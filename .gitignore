@@ -9,3 +9,4 @@ out/
 *.sln.DotSettings.user
 graphify-out/
 /graphify-out/
+/poc/
