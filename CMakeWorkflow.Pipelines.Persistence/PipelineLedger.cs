@@ -46,7 +46,7 @@ public sealed partial class PipelineLedger : IDisposable
             Execute("PRAGMA synchronous=FULL;");
             using SqliteCommand version = Command("PRAGMA user_version;");
             long schema = (long)(version.ExecuteScalar() ?? -1L);
-            if (schema is not 0 and not 1 and not 2 and not 3)
+            if (schema is not 0 and not 1 and not 2 and not 3 and not 4)
             {
                 throw new InvalidDataException($"Unsupported pipeline ledger schema: {schema}.");
             }

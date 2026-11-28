@@ -10,6 +10,13 @@ public static class StdioBridge
     public static async Task RunAsync(string endpoint, Stream input, Stream output, CancellationToken ct)
     {
         await using Stream connection = await LocalTransport.ConnectAsync(endpoint, ct);
+#if RECOVERY_FAULT_INJECTION
+        if (SshBridgeFault.Read(endpoint) is { } fault)
+        {
+            await fault.RunAsync(input, output, connection, ct);
+            return;
+        }
+#endif
         await ForwardAsync(input, output, connection, ct);
     }
 

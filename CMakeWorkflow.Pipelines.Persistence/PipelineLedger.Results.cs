@@ -5,8 +5,9 @@ namespace CMakeWorkflow.Pipelines.Persistence;
 
 internal sealed record ExperimentArtifact(string Id, string Kind, string? Node, string Path,
     long Size, long Ticks, string Sha256);
+internal sealed record ExperimentReportDocument(string Id, string Blob, long Size);
 internal sealed record ExperimentEvidence(string Operation, string ReportHash, string History,
-    ReadOnlyMemory<byte> Report, IReadOnlyList<ExperimentArtifact> Artifacts);
+    ReadOnlyMemory<byte> Report, IReadOnlyList<ExperimentArtifact> Artifacts, ExperimentReportDocument? Document = null);
 
 public sealed partial class PipelineLedger
 {
@@ -33,6 +34,15 @@ public sealed partial class PipelineLedger
         ) STRICT, WITHOUT ROWID;
         """;
 
+    private const string ReportDocumentSchema = """
+        CREATE TABLE IF NOT EXISTS experiment_result_documents (
+            plan_id TEXT PRIMARY KEY REFERENCES experiment_results(plan_id),
+            document_id TEXT NOT NULL CHECK(length(document_id)=64),
+            blob_id TEXT NOT NULL CHECK(length(blob_id)=64),
+            stored_length INTEGER NOT NULL CHECK(stored_length BETWEEN 16 AND 16777224)
+        ) STRICT, WITHOUT ROWID;
+        """;
+
     internal ExperimentEvidence? ReadExperimentEvidence(string id)
     {
         using SqliteTransaction tx = db.BeginTransaction();
@@ -40,7 +50,7 @@ public sealed partial class PipelineLedger
         if (exists.ExecuteScalar() is not 1L)
         {
             using SqliteCommand version = Command("PRAGMA user_version;", tx);
-            return version.ExecuteScalar() is 3L
+            return version.ExecuteScalar() is long schema && schema >= 3
                 ? throw new InvalidDataException("Missing native experiment result table.")
                 : null;
         }
@@ -92,7 +102,20 @@ public sealed partial class PipelineLedger
         {
             throw new InvalidDataException("Incomplete experiment artifact catalog.");
         }
-        ExperimentEvidence result = new(operation, hash, history, report, artifacts);
+        ExperimentReportDocument? document = null;
+        using (SqliteCommand version = Command("PRAGMA user_version;", tx))
+        {
+            if (version.ExecuteScalar() is 4L)
+            {
+                using SqliteCommand reference = Command("""
+                    SELECT document_id,blob_id,stored_length FROM experiment_result_documents WHERE plan_id=$id;
+                    """, tx);
+                Add(reference, "$id", id);
+                using SqliteDataReader reader = reference.ExecuteReader();
+                document = reader.Read() ? new(reader.GetString(0), reader.GetString(1), reader.GetInt64(2)) : null;
+            }
+        }
+        ExperimentEvidence result = new(operation, hash, history, report, artifacts, document);
         VerifyExperimentEvidence(id, result, tx);
         return result;
     }
@@ -107,9 +130,13 @@ public sealed partial class PipelineLedger
         Add(stage, "$id", id);
         Add(stage, "$operation", result.Operation);
         Add(stage, "$reference", $"child-report:{result.Operation}:sha256:{result.ReportHash.ToUpperInvariant()}");
-        if (stage.ExecuteScalar() is not 1L ||
-            !string.Equals(Convert.ToHexString(SHA256.HashData(result.Report.Span)), result.ReportHash, StringComparison.OrdinalIgnoreCase) ||
-            result.Artifacts.Count(a => a.Path == "run.json" && a.Size == result.Report.Length &&
+        bool validPayload = result.Document is { } document
+            ? result.Report.IsEmpty && result.Artifacts.Count(a => a.Id == "native-report" &&
+                a.Size == document.Size && string.Equals(a.Sha256, document.Blob, StringComparison.OrdinalIgnoreCase)) == 1
+            : !result.Report.IsEmpty && string.Equals(Convert.ToHexString(SHA256.HashData(result.Report.Span)),
+                result.ReportHash, StringComparison.OrdinalIgnoreCase);
+        if (stage.ExecuteScalar() is not 1L || !validPayload ||
+            result.Artifacts.Count(a => a.Path == "run.json" && (result.Document is not null || a.Size == result.Report.Length) &&
                 string.Equals(a.Sha256, result.ReportHash, StringComparison.OrdinalIgnoreCase)) != 1)
         {
             throw new InvalidDataException("Experiment result differs from durable child evidence.");
@@ -125,7 +152,8 @@ public sealed partial class PipelineLedger
         if (previous is not null)
         {
             if (previous.Operation != result.Operation || previous.ReportHash != result.ReportHash ||
-                previous.History != result.History || !previous.Report.Span.SequenceEqual(result.Report.Span) ||
+                previous.History != result.History || previous.Document != result.Document ||
+                !previous.Report.Span.SequenceEqual(result.Report.Span) ||
                 !previous.Artifacts.SequenceEqual(result.Artifacts))
             {
                 throw new InvalidDataException("Conflicting experiment result evidence.");
@@ -162,7 +190,20 @@ public sealed partial class PipelineLedger
             Add(row, "$hash", artifact.Sha256);
             _ = row.ExecuteNonQuery();
         }
-        Execute("PRAGMA user_version=3;", tx);
+        ExperimentReportDocument document = result.Document
+            ?? throw new InvalidDataException("New experiment evidence requires a native report document.");
+        Execute(ReportDocumentSchema, tx);
+        using (SqliteCommand row = Command("""
+            INSERT INTO experiment_result_documents VALUES($id,$document,$blob,$size);
+            """, tx))
+        {
+            Add(row, "$id", id);
+            Add(row, "$document", document.Id);
+            Add(row, "$blob", document.Blob);
+            Add(row, "$size", document.Size);
+            _ = row.ExecuteNonQuery();
+        }
+        Execute("PRAGMA user_version=4;", tx);
         tx.Commit();
     }
 }

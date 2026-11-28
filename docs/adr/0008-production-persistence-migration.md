@@ -57,3 +57,11 @@ The archive verifies persistence and equivalence without changing execution auth
 ## Native execution follow-on
 
 [ADR-0009](0009-binary-workflow-execution.md) defines the explicitly initialized native workflow execution workspace. This archive contract remains in force for historical legacy operations.
+
+The [current P4.E acceptance matrix](../p4-e-native-persistence-verification.md)
+tracks epoch-10 verification and the remaining implementation and platform
+gates. Fresh native workflow operations retain ordered selections in SQLite
+starting at Host epoch 10. The existing request digest contract and the stored
+selection reader for older epochs are preserved. Native experiment result
+publication and its separate controller database fence are described in
+[ADR-0016](0016-native-experiment-controller.md).

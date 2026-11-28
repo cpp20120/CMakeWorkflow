@@ -179,4 +179,6 @@ if [[ ${CMWF_SSHNET_TEST_BINARY:-0} == 1 ]]; then
   done
   CMWF_SSHNET_NATIVE_CONTROLLER=1 timeout --signal=TERM --kill-after=5s 720s \
     dotnet "$suite" --sshnet-live-lifecycle-tests binary-experiment
+  CMWF_SSHNET_NATIVE_CONTROLLER=1 CMWF_SSHNET_TRANSPORT_MATRIX=1 timeout --signal=TERM --kill-after=5s 720s \
+    dotnet "$suite" --sshnet-live-lifecycle-tests binary-experiment
 fi

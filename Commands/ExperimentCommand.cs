@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Text.Json;
 using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.CMake.Recovery;
+using CMakeWorkflow.CMake.Reporting;
+using CMakeWorkflow.CMake.Serialization;
 using CMakeWorkflow.Client;
 using CMakeWorkflow.Client.Experiments;
 using CMakeWorkflow.Client.Workflows;
@@ -11,6 +13,7 @@ using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.History.Analysis;
 using CMakeWorkflow.Pipelines.Coordinator;
 using CMakeWorkflow.Pipelines.Persistence;
+using CMakeWorkflow.Storage.Documents;
 
 namespace CMakeWorkflow.Commands;
 
@@ -409,22 +412,104 @@ internal static class ExperimentCommand
             return 0;
         }
 
-        ExperimentResult saved = await SaveResultAsync(directory, id, plan, pipeline, final, client, ct);
+        ExperimentResult saved;
         if (nativeController)
         {
-            byte[] report = await ReadVerifiedRunAsync(saved.RunJson, saved.ReportSha256, ct);
-            ExperimentEvidence evidence = new(saved.OperationId, saved.ReportSha256, saved.HistoryStatus, report,
-                [.. saved.Artifacts.Select(a => new ExperimentArtifact(a.ArtifactId, a.Kind, a.NodeId,
-                    a.RelativePath, a.Size, a.LastWriteUtcTicks, a.Sha256))]);
+            ExperimentEvidence evidence = await CaptureNativeResultAsync(directory, id, plan, final, client, ct);
+            await RecoveryFaults.HitAsync("controller-before-result-commit", null, ct);
             ledger.RecordExperimentEvidence(id, evidence);
             saved = await ProjectNativeResultAsync(directory, id, plan, pipeline, evidence, ct);
         }
         else
         {
+            saved = await SaveResultAsync(directory, id, plan, pipeline, final, client, ct);
             await PublishAsync(resultPath, JsonSerializer.SerializeToUtf8Bytes(saved, ExperimentJson.Default.ExperimentResult), ct);
         }
         PrintResult(saved, resultPath);
         return final.Status == PipelineStageStates.Succeeded ? 0 : 1;
+    }
+
+    private static async Task<ExperimentEvidence> CaptureNativeResultAsync(string directory, string id,
+        ExperimentPlan plan, PipelineStageSnapshot stage, CMakeWorkflowClient client, CancellationToken ct)
+    {
+        string child = stage.ChildOperationId ?? throw new InvalidDataException("Terminal experiment has no Host operation.");
+        WorkflowOperation operation = client.Operations.GetHandle(child);
+        OperationArtifactList catalog = await operation.ListArtifactsAsync(ct);
+        OperationArtifactInfo native = catalog.Artifacts.Single(a => a.ArtifactId == "native-report");
+        OperationArtifactInfo projection = catalog.Artifacts.Single(a => a.RelativePath == "run.json");
+        if (catalog.OperationId != child || stage.EvidenceReference != ReportReference(child, catalog.ReportSha256) ||
+            catalog.NativeReportDocumentId is not { } document || catalog.NativeReportBlobId is not { } blob ||
+            native.Size is < 16 or > DocumentStore.MaximumStoredDocumentBytes ||
+            !string.Equals(native.Sha256, blob, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(projection.Sha256, catalog.ReportSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException("Host catalog does not bind the native experiment report.");
+        }
+
+        string history = (await client.History.GetIndexStatusAsync(child, ct)).State.ToString();
+        string incoming = Path.Combine(directory, "pending-execution-report.capnp");
+        DocumentStore store = await DocumentStore.OpenReportStoreAsync(ReportStorePath(directory), ct);
+        string reference = "experiment-report/" + id;
+        DocumentDescriptor? descriptor = await store.ResolveReferenceAsync(reference, ct);
+        if (descriptor is null)
+        {
+            // The controller lease protects the staging path and the terminal SQLite transaction.
+            File.Delete(incoming);
+            try
+            {
+                _ = await operation.DownloadArtifactAsync(native, incoming, ct: ct);
+                await using FileStream stream = File.OpenRead(incoming);
+                if (stream.Length != native.Size)
+                {
+                    throw new InvalidDataException("Staged experiment report has an unexpected size.");
+                }
+                byte[] frame = new byte[native.Size];
+                await stream.ReadExactlyAsync(frame, ct);
+                if (stream.Length != native.Size || !string.Equals(ExperimentPlan.Hash(frame), blob, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException("Staged experiment report differs from the verified Host blob.");
+                }
+                NativeExecutionReport terminal = NativeExecutionReportCodec.Decode(frame);
+                _ = ProjectVerifiedReport(plan, child, catalog.ReportSha256, projection.Size, terminal);
+                descriptor = await store.PublishExecutionReportAsync(terminal, reference, ct);
+            }
+            finally
+            {
+                File.Delete(incoming);
+            }
+        }
+
+        ExperimentReportDocument report = new(document, blob, native.Size);
+        VerifyReportDescriptor(descriptor, report);
+        using DocumentSession verified = await store.OpenAsync(descriptor.Id, ct: ct);
+        _ = ProjectVerifiedReport(plan, child, catalog.ReportSha256, projection.Size, verified.MaterializeExecutionReport());
+        return new(child, catalog.ReportSha256, history, ReadOnlyMemory<byte>.Empty,
+            [.. catalog.Artifacts.Select(a => new ExperimentArtifact(a.ArtifactId, a.Kind, a.NodeId,
+                a.RelativePath, a.Size, a.LastWriteUtcTicks, a.Sha256))], report);
+    }
+
+    private static string ReportStorePath(string directory) => Path.Combine(directory, "documents");
+
+    private static void VerifyReportDescriptor(DocumentDescriptor descriptor, ExperimentReportDocument expected)
+    {
+        if (!string.Equals(descriptor.Id.Value, expected.Id, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(descriptor.Blob.Value, expected.Blob, StringComparison.OrdinalIgnoreCase) ||
+            descriptor.StoredLength != expected.Size || descriptor.SchemaVersion != 1 ||
+            descriptor.Codec != DocumentCodec.ExecutionReportCapnp)
+        {
+            throw new InvalidDataException("Verified experiment report differs from its native reference.");
+        }
+    }
+
+    private static byte[] ProjectVerifiedReport(ExperimentPlan plan, string child, string hash,
+        long size, NativeExecutionReport terminal)
+    {
+        byte[] projection = JsonSerializer.SerializeToUtf8Bytes(terminal.Report, WorkflowJson.Default.WorkflowReport);
+        return terminal.OperationId == child && terminal.Report.SourceSnapshotId == plan.SourceSnapshotId &&
+            string.Equals(terminal.Report.ManifestHash, plan.ManifestSha256, StringComparison.OrdinalIgnoreCase) &&
+            projection.Length == size && string.Equals(ExperimentPlan.Hash(projection), hash, StringComparison.OrdinalIgnoreCase)
+            ? projection
+            : throw new InvalidDataException("Native experiment report differs from its finalized child evidence.");
     }
 
     private static async Task<ExperimentResult> ProjectNativeResultAsync(string directory, string id,
@@ -437,8 +522,22 @@ internal static class ExperimentCommand
             throw new InvalidDataException("Native experiment result differs from the terminal stage.");
         }
         string runPath = Path.Combine(directory, "run.json");
-        await PublishAsync(runPath, evidence.Report.ToArray(), ct, replaceProjection: true);
-        using JsonDocument raw = JsonDocument.Parse(evidence.Report);
+        byte[] projection;
+        if (evidence.Document is { } report)
+        {
+            DocumentStore store = DocumentStore.OpenExistingReportStore(ReportStorePath(directory));
+            using DocumentSession session = await store.OpenAsync(new(report.Id), ct: ct);
+            VerifyReportDescriptor(session.Descriptor, report);
+            long size = evidence.Artifacts.Single(a => a.Path == "run.json").Size;
+            projection = ProjectVerifiedReport(plan, evidence.Operation, evidence.ReportHash, size,
+                session.MaterializeExecutionReport());
+        }
+        else
+        {
+            projection = evidence.Report.ToArray();
+        }
+        await PublishAsync(runPath, projection, ct, replaceProjection: true);
+        using JsonDocument raw = JsonDocument.Parse(projection);
         _ = await WorkflowHtmlReport.ExecuteAsync(directory, ct);
         ExperimentResult result = new(1, id, plan.Repository, plan.RequestedRef, plan.Commit, plan.SourceSnapshotId,
             plan.ManifestSha256, plan.Host.Destination, plan.Host.Workspace, pipeline.OperationId,
@@ -538,7 +637,11 @@ internal static class ExperimentCommand
 
     private static string[] BenchmarkInputs(ExperimentPlan plan)
     {
-        using JsonDocument document = JsonDocument.Parse(plan.Manifest);
+        string manifest = plan.SchemaVersion == 4 && plan.BinaryManifest is { } frame
+            ? JsonSerializer.Serialize(ProductionWorkflowCodec.Decode(CapnpWire.Unframe(frame.Span)),
+                WorkflowDefinitionJson.Default.WorkflowDocument)
+            : plan.Manifest;
+        using JsonDocument document = JsonDocument.Parse(manifest);
         return [.. document.RootElement.GetProperty("nodes").EnumerateArray()
             .Where(node => node.GetProperty("id").GetString() == "benchmark_build" ||
                            node.GetProperty("id").GetString()!.StartsWith("timing_", StringComparison.Ordinal))
@@ -570,9 +673,10 @@ internal static class ExperimentCommand
         using PipelineLedger ledger = new(Path.Combine(directory, "pipeline.db"));
         PipelineRunSnapshot? pipeline = ledger.Find(id);
         PipelineStageSnapshot? terminal = pipeline?.Stages.Single();
-        if (plan.SchemaVersion == 4 && ledger.ReadExperimentEvidence(id) is { } evidence)
+        if (plan.SchemaVersion == 4)
         {
-            if (terminal?.Status != PipelineStageStates.Succeeded)
+            ExperimentEvidence? evidence = ledger.ReadExperimentEvidence(id);
+            if (evidence is null || terminal?.Status != PipelineStageStates.Succeeded)
             {
                 throw new InvalidDataException("Comparison requires a successful experiment.");
             }

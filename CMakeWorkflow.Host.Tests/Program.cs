@@ -65,6 +65,12 @@ if (args is ["--native-script-recovery-tests", string nativeScriptCli, string fa
     return;
 }
 
+if (args is ["--live-native-profiler-tests", string profilerCli, string profilerTarget])
+{
+    await BinaryWorkflowWireTests.VerifyLiveNativeProfilerAsync(profilerCli, profilerTarget);
+    return;
+}
+
 if (args is ["--native-profile-history-tests", string profileCli, string profileFaultCli])
 {
     await BinaryWorkflowWireTests.VerifyNativeProfileHistoryAsync(profileCli, profileFaultCli);
@@ -77,10 +83,11 @@ if (args is ["--binary-operation-kinds-tests", string executable])
     return;
 }
 
-if (args.Length is >= 3 and <= 11 && args[0] == "--binary-workflow-wire-tests")
+if (args.Length is >= 3 and <= 12 && args[0] == "--binary-workflow-wire-tests")
 {
     await BinaryWorkflowWireTests.RunAsync(args[1], args[2], args.ElementAtOrDefault(3), args.ElementAtOrDefault(4),
-        args.ElementAtOrDefault(5), args.ElementAtOrDefault(6), args.ElementAtOrDefault(7), args.ElementAtOrDefault(8), args.ElementAtOrDefault(9), args.ElementAtOrDefault(10));
+        args.ElementAtOrDefault(5), args.ElementAtOrDefault(6), args.ElementAtOrDefault(7), args.ElementAtOrDefault(8), args.ElementAtOrDefault(9), args.ElementAtOrDefault(10),
+        args.ElementAtOrDefault(11));
     return;
 }
 

@@ -181,3 +181,157 @@
   The epoch-9 executable SHA-256 is `d2b24b6a7184f9697a23ed7986bb3053694747da0665bf14253162506bd341b7`. The executable is 40,581,752 bytes and the publish directory is 206,953,972 bytes. The strict Host build reported zero warnings and errors. The full Host and CLI integration suites, History suite and profiling backend suite passed. The additional process fixture stopped the Host before launch, before recording child start and exit, and before and after terminal finalization. It also simulated concurrent resume claims and tested refusal to dispatch while an identified child survived. The script fixture killed the controller after terminal report publication and verified one external effect across two exact retries. The profiling fixture restarted with removed and invalid compatibility sidecars, refused a corrupted native report, and then indexed the restored perf evidence from both captures.
   
   The implementation plan now treats the Linux native profiling path and representative lifecycle and reindexing cases as verified. Strict Release, NativeAOT, real SSH, current and historical wire readers, and the controlled cache import cases have verified results. P4.E as a whole remains open for transport-level reply loss across the full controller sequence, the exhaustive fault matrix, and the unexecuted live platform cases. The SSH interruption test loses the controller after staging. It does not drop the upload packet itself. The coordinator's lost-start-reply test runs at the SDK coordinator boundary. No status for P4.F or P4.G changes here.
+
+## Epoch 10 acceptance update
+
+The checked baseline is `0521a7d`. It already implements ordered native
+workflow selection in Host epoch 10 and controller result retention in
+Pipeline SQLite schema 3. This increment preserves the request digest and
+historical report hash contracts. New controller results use Pipeline SQLite
+schema 4 and the existing Cap’n Proto `ExecutionReport` schema 1. The
+controller verifies and retains the native document before the result
+transaction. A schema-3 row continues to verify and return its exact published
+bytes. The workspace writer mode and controller plan format are unchanged.
+
+| Acceptance slice | Existing verification and new or outstanding coverage |
+| --- | --- |
+| E.0 inventory | The [persistence inventory](persistence-inventory.md) classifies native authority, historical state, public formats, raw data and temporary files. The private target-preparation binding and standalone campaign History completion marker are tracked separately below. |
+| E.1 immutable evidence | Native execution report, checkpoint, process, profile and artifact suites verify document identity, catalog integrity, and removal/corruption of projections. Pipeline tests cover schema-4 reference removal, schema-3 exact bytes, and an incomplete catalog. |
+| E.2 History | The native report suite exercises import and lost acknowledgement. Linux perf verifies typed metrics and refusal of corrupt report evidence after a real Host restart. The SSH matrix exercises lost index-status and retry responses. |
+| E.3 state and recovery | Native process tests exercise the durable dispatch gate, cancellation, process identity, concurrent claims, and Host termination before/after commit. The workflow wire suite tests current execution with archived epoch 2–9 readers and old-executable write fencing. The operation-kinds suite reopens the typed selection for a selected node and its ancestors. |
+| E.4 Action Cache | The import test exercises an archived epoch-3 producer, interrupted metadata commit, concurrent import, cache use, eviction and missing/corrupt blobs. |
+| E.5 Controller and pipeline | Pipeline ledger, coordinator, GitHub and federation suites exercise transitions, recovery and provider delivery identities. The script suite stops the controller before terminal commit and verifies one effect across exact retries. The real SSH experiment exercises managed Clang, vcpkg and CTest plus durable controller result recovery. |
+| E.6 artifact and report projections | SSH workflow and source/artifact tests exercise catalog authorization and verified download. Controller report recovery and comparison use retained evidence when public projections are missing or corrupt. |
+| Integration | Strict Release build and independent Linux x64 NativeAOT/fault publishes. Integration cases include managed Host tests, CLI integration, all nine CMake operation types, native reports, native process recovery, native script recovery, cross-epoch operation reads and Action Cache import. |
+
+### Linux results
+
+- Strict solution and Host test builds passed with zero warnings and errors,
+  including IDE0046. The Linux x64 NativeAOT CLI and the separate fault-enabled
+  CLI published successfully. The NativeAOT executable was 40,635,976 bytes
+  with SHA-256
+  `adb7969137ac00379fc9b5acc98ea988c7f7d41873a692d380d404d712b606ad`.
+- The standalone CLI regression, pipeline suites, History, profiling,
+  campaigns, managed wire, code generation and document store passed. Final
+  NativeAOT checks passed for all nine CMake operation kinds, the typed perf
+  History import, reports, scripting, historical epoch fencing and cache import.
+  The fault-enabled process test suite passed, and a process SDK smoke against
+  the NativeAOT Host produced typed events and a terminal frame decoded by the
+  official Cap’n Proto CLI.
+- Official Cap’n Proto 1.2.0 interoperability passed for managed wire layouts,
+  production workflow and document frames, and generated C# and C++ fixtures.
+- The real loopback SSH.NET transport matrix passed with a managed controller
+  and again with the final NativeAOT controller. The NativeAOT run recovered
+  operation `86eab28ca54642afa78d687718dbd3ca`. It recorded twelve successful
+  response drops and one pre-send request drop, verified exactly three
+  benchmark effects, and refused missing and corrupt native evidence. The SSH
+  handshake, private and persistent workflow, staging, binary recovery and
+  source/artifact suites also passed against the disposable sshd. Independent
+  SSH runs passed for controller termination after staging with a schema-4
+  plan and for a legacy schema-3 controller plan.
+
+### Real SSH.NET failure boundaries
+
+The fault build receives an arm file naming one exact RPC occurrence. For a
+response fault, the bridge reads a full successful result from the Host and
+withholds that frame from the client. For a request fault, it closes the SSH
+channel before any bytes of the selected request reach the Host. The bridge
+marks the observed fault before ending its own SSH command. The fixture checks
+that the persistent Host PID is still alive. Controller and Host termination
+scenarios use separate markers and explicit process kills.
+
+| Boundary | Real fault and assertion |
+| --- | --- |
+| Upload | Drop the reply to an actual source chunk after the cursor probe. Retry dependency planning using the same source. |
+| Stage admission | Drop `experiment/stage` after publication. Repeat through the stored controller approval. |
+| Start | Drop `execution/start` response after admission. The intent is initially unbound. Exact request lookup binds the same operation. |
+| Active status | Drop `operations/get` and active `operations/overview` independently. Check stable local child operation. |
+| Resume | Drop `workflow/resume` and `workflow/resumeExecute` on the restarted Host. Check exactly one revision increment and the original operation. |
+| Completion | Drop the terminal `operations/overview` result. The controller remains waiting until it receives verified final evidence. |
+| History | Drop `history/indexStatus` and `history/retryIndex`. Verify no incomplete local result and idempotent re-observation. |
+| Native result publication | Drop the controller’s native-report chunk reply. Separately stop the controller after document publication and before SQLite commit. Reopen, verify exact projected bytes, and refuse missing/corrupt authoritative bytes. |
+| Artifact download | Drop the first output chunk reply. The SDK can retain a zero-byte private checkpoint; the output path stays absent until a verified explicit retry. |
+| Ambiguous before send | Drop another plan’s `execution/start` request. Both observation and repeated approval preserve the unbound intent. Only the first operation and its three expected benchmark effects may exist. |
+
+The table lists deterministic boundary cases. It does not represent a full
+Cartesian product of workload, host platform, transport and failure instant.
+A dropped Windows/macOS response, repeated losses in one multi-megabyte
+artifact, and simultaneous transport faults on independent controllers were
+outside this Linux matrix.
+
+### Reproduction
+
+Run from the repository root with `ulimit -c 0` for the destructive Linux test
+fixtures. Use the official Cap’n Proto 1.2.0 executable in `CAPNP` and the
+`Schema` directory as `SCHEMA`. Keep binaries and logs outside the worktree.
+
+```bash
+dotnet build CMakeWorkflow.slnx -c Release -warnaserror
+dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -o "$NATIVE"
+dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror \
+  -p:PublishAot=false -p:RecoveryFaultInjection=true -o "$FAULT"
+dotnet build CMakeWorkflow.Host.Tests -c Release -warnaserror -p:RecoveryFaultInjection=true
+SUITE=CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
+SCHEMA="$PWD/CMakeWorkflow.Binary.Capnp/Schema"
+dotnet "$SUITE"
+dotnet "$SUITE" --binary-operation-kinds-tests "$NATIVE/CMakeWorkflow"
+CMWF_TEST_CAPNP="$CAPNP" CMWF_TEST_PROFILE_SCHEMA="$SCHEMA/executionReport.capnp" \
+  dotnet "$SUITE" --native-profile-history-tests "$NATIVE/CMakeWorkflow" "$FAULT/CMakeWorkflow"
+CMWF_TEST_NATIVE_HISTORY=1 dotnet "$SUITE" --native-report-tests \
+  "$NATIVE/CMakeWorkflow" "$FAULT/CMakeWorkflow" "$CAPNP" "$SCHEMA/executionReport.capnp"
+dotnet "$SUITE" --native-process-tests "$CAPNP" "$SCHEMA/processEvidence.capnp"
+dotnet "$SUITE" --native-script-recovery-tests "$NATIVE/CMakeWorkflow" "$FAULT/CMakeWorkflow" \
+  "$PWD/CMakeWorkflow.Scripting/CMakeWorkflow.Scripting.csproj"
+dotnet "$SUITE" --binary-workflow-wire-tests "$NATIVE/CMakeWorkflow" "$FAULT/CMakeWorkflow" \
+  "$PRE_P4" "$EPOCH2" "$EPOCH3" "$EPOCH4" "$EPOCH5" "$EPOCH6" "$EPOCH7" "$EPOCH8" "$EPOCH9"
+dotnet "$SUITE" --import-action-cache-tests "$NATIVE/CMakeWorkflow" "$FAULT/CMakeWorkflow" "$EPOCH3"
+dotnet run --project tests/CMakeWorkflow.IntegrationTests.csproj -c Release \
+  -p:TreatWarningsAsErrors=true -- "$NATIVE/CMakeWorkflow"
+CMWF_SSHNET_TEST_BINARY=1 bash tests/infrastructure/sshnet/run-tests.sh
+```
+
+The managed suites were also run with `dotnet run --project "$project" -c
+Release -p:TreatWarningsAsErrors=true` for `CMakeWorkflow.Pipelines.Tests`,
+`CMakeWorkflow.Pipelines.Persistence.Tests`, `CMakeWorkflow.Pipelines.Coordinator.Tests`,
+`CMakeWorkflow.Pipelines.GitHub.Tests`, `CMakeWorkflow.Pipelines.Federation.Tests`,
+`CMakeWorkflow.History.Tests`, `CMakeWorkflow.Profiling.Tests`, `CMakeWorkflow.Campaigns.Tests`,
+`CMakeWorkflow.Storage.Documents.Tests`, `CMakeWorkflow.Binary.Capnp.Tests`,
+`Capnp.Managed.Tests` and `Capnp.Managed.CodeGen.Tests`. The official tool
+generated compiler requests for all eight production schema files, and the
+managed plugin accepted each in `--check` mode.
+
+### Platform gates
+
+- Windows ETW is **unexecuted**. The manual
+  [live profiler workflow](../.github/workflows/p4e-live-profilers.yml) needs a
+  dedicated elevated x64 runner labelled `cmwf-etw` with Windows Performance
+  Recorder and tracerpt. It requires real target CPU samples in native History.
+- macOS Instruments is **unexecuted**. The same workflow needs an ARM64 runner
+  labelled `cmwf-instruments` with full Xcode and recording privileges. It
+  requires a real Time Profiler trace, successful TOC export and native History
+  indexing after reopening. No fixture result satisfies either live gate.
+
+### Residual implementation contracts
+
+- The connection-scoped mutation and weak-memory campaign endpoints still
+  publish the [documented campaign completion interchange](en/profiling-and-campaigns.md)
+  for generic History imports. That contract verifies the raw harness report
+  SHA-256 and is separate from native workflow admission and recovery.
+  Standalone profile replay also consumes documented public report paths.
+- Legacy target and profile replay preparation retain private immutable
+  JSON bindings used to detect conflicts before publishing public JSON workflow
+  manifests. Those convenience endpoints use legacy workflow admission.
+  A typed native preparation contract for them is still unimplemented.
+- Legacy JSON store readers and opt-in legacy writers retain their documented
+  behavior. No global writer cutover, workspace upgrade or cross-store
+  retention change is included.
+
+### Matched Linux observation
+
+In the existing narrow `--measure-binary-workflow` benchmark, the current
+legacy path admitted a one-node observed workflow in a median 2.212 ms,
+finalized in 37.620 ms and indexed in 38.883 ms. The epoch-10 native path
+measured 6.276 ms, 44.617 ms and 47.728 ms respectively across seven warmed
+runs. Run alongside development builds, these measurements describe this
+workload and do not isolate controller result publication or a specific
+persistence cost.

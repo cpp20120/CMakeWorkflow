@@ -6,6 +6,7 @@
         <IsAotCompatible>true</IsAotCompatible>
         <EnableStreamJsonRpcInterceptors>true</EnableStreamJsonRpcInterceptors>
         <DefineConstants Condition="'$(RpcCancellationTesting)' == 'true'">$(DefineConstants);RPC_CANCELLATION_TESTING</DefineConstants>
+        <DefineConstants Condition="'$(RecoveryFaultInjection)' == 'true'">$(DefineConstants);RECOVERY_FAULT_INJECTION</DefineConstants>
     </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="StreamJsonRpc" Version="2.26.150"/>

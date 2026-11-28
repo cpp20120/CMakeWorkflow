@@ -59,18 +59,37 @@ The P4.C/D baseline for this audit is `6a29258021af0e203c4a828dc8683213a1850e75`
 | Temporary contract serialization, workflow selection, toolchain fingerprints and planner views | Selection JSON is stored in a ledger column, toolchain projections contribute to existing hashes, and plan DTO views are public. Their compatibility constraints differ. | Preserve old request and fingerprint derivation. Use new versioned preimages when changing authority. Keep intentional public projections. |
 | Managed store and Lore, `ManagedEnvironmentLocks`, `VcpkgProjects`, `LoreSnapshotStore` | Binary and legacy managed documents coexist. Binary dependency evidence resides in the managed installation and first-receipt pin. Lore stores source snapshots independently. | Bind recoverable references before considering automatic release. Existing collectors own only their documented namespaces. |
 
-### Native experiment result retention (pipeline schema 3)
+### Host epoch 10 and controller result retention
 
-Native controller schema 4 now retains the terminal child result in typed SQLite
-rows. The artifact catalog is ordered and committed atomically with the report
-bytes and History observation; the exact report SHA-256 is checked against the
-terminal pipeline transition and the report catalog entry. The downloaded report
-is an existing external Host JSON projection retained as opaque bytes, not a new
-controller JSON serialization contract. `result.json`, `run.json` and HTML are
-regenerated exports for retained results. Legacy controllers retain their old
-writer and reader. Older native controllers without a retained result can obtain
-one again from the original finalized Host; their historical comparison reader
-remains available. The schema changes on first result publication, so older
-pipeline binaries refuse the new schema on open. This is not an upgrade protocol
-for already-open older writers (P4.F). Tests cover reopen, replay and incomplete
-catalog refusal; the SSH fixture exercises recreation of missing/invalid exports.
+Fresh epoch-10 binary workflow admissions atomically write the selection count
+and ordered node IDs in SQLite with the accepted operation. Serialized
+selection JSON still supplies the historical request digest preimage and the
+stored column remains readable in earlier epochs. Native execution obtains
+the selection from verified typed rows.
+
+Schema-4 experiment plans retain new terminal results using Pipeline SQLite
+schema 4 and the existing `ExecutionReport` Cap’n Proto schema 1. The immutable
+document is verified and published before the result transaction. The result
+row retains the exact public report SHA-256, History observation and ordered
+artifact catalog. Schema-3 result rows still verify the original byte payload
+against the original hash. JSON and HTML exports can be recreated from local
+retained evidence. A pre-retention controller can use the original finalized
+Host to capture the result. Comparison requires retained evidence for native
+plans. The opt-in controller plan writer and its approval domain are unchanged.
+
+### Uses of JSON in the current production surface
+
+| Classification | Owners and examples | Contract |
+| --- | --- | --- |
+| Public interchange | Host and Client RPC, workflow/process/pipeline manifests, IDE APIs, developer and project SDK configuration, History import/export, script results | Caller and integration formats with their own compatibility requirements. |
+| Public projection | Workflow and experiment report and HTML inputs, artifact listings and chunks, plan and tool diagnostics, profile replay reports | Rendered from verified evidence where a native result exists. Explicit standalone report and analysis commands can consume these formats. |
+| Historical compatibility | Host workflow selections and acceptance snapshots for older epochs, process and CMake checkpoints and event files, schema-1–3 controller plans, pipeline-schema-3 retained payload, legacy artifact and cache receipts | Existing readers verify the original identity and preserve exact hashes. Legacy writers remain available under the existing policy. |
+| Internal immutable typed evidence | Execution and process reports, checkpoints and plan bindings, workflow manifests, artifact manifests, managed environment locks and vcpkg receipts | Cap’n Proto under the owning ledger and store. Virtual JSON report artifacts retain an independent projection hash. |
+| Internal authoritative mutable state | Host operation transitions, event order and selections, pipeline launches, approvals, provider deliveries, History claims and acknowledgement, indexed CAS roots | Typed SQLite in the opted-in paths. Target and profile replay preparation still persist private JSON bindings for their legacy convenience endpoints. |
+| External tool protocol | CMake File API and presets, compile databases, vcpkg manifest and registry payloads, VS discovery, GitHub events, trace parsers and standalone perf tools | The producer or integration specifies the format. |
+| Raw artifact payload | Benchmark stdout and machine-readable trial data, mutation and Relacy harness reports, profiler ETL and trace bundles, fuzz crash inputs and coverage | Preserve byte or directory identity and path authorization. |
+| Campaign interchange and standalone History evidence | Mutation and weak-memory `campaign-completion.json` binds externally produced report bytes. Fuzz `report.json` and indexes are explicit inputs to triage, merge and History. | Campaign RPCs are connection-scoped. There is no durable native campaign replay through these sidecars. The generic History importer still treats the completion marker as evidence. |
+| Temporary implementation detail | Legacy digest preimages, projected metrics, RPC staging and temporary export files | In-memory encoding or staged transport. Native recovery uses committed evidence. |
+
+The [verification report](p4-e-native-persistence-verification.md) lists tested
+boundaries and the remaining P4.E acceptance gates.

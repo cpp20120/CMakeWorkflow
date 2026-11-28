@@ -202,8 +202,10 @@ internal static class PipelineLedgerTests
         const string operation = "child-operation";
         byte[] report = "{\"status\":\"succeeded\"}"u8.ToArray();
         string hash = Convert.ToHexString(SHA256.HashData(report));
-        ExperimentEvidence evidence = new(operation, hash, "Indexed", report,
-            [new("report", "report", null, "run.json", report.Length, 1, hash)]);
+        ExperimentReportDocument document = new(new string('a', 64), new string('b', 64), 128);
+        ExperimentEvidence evidence = new(operation, hash, "Indexed", ReadOnlyMemory<byte>.Empty,
+            [new("report", "report", null, "run.json", report.Length, 1, hash),
+             new("native-report", "native-report", null, "execution-report.capnp", document.Size, 1, document.Blob)], document);
         using (PipelineLedger ledger = new(path))
         {
             PipelineRunSnapshot accepted = ledger.Accept(id, Document());
@@ -218,21 +220,48 @@ internal static class PipelineLedgerTests
         using (PipelineLedger reopened = new(path))
         {
             ExperimentEvidence? restored = reopened.ReadExperimentEvidence(id);
-            Check(restored is not null && restored.Report.Span.SequenceEqual(report) &&
+            Check(restored is not null && restored.Report.IsEmpty && restored.Document == document &&
                 restored.Artifacts.SequenceEqual(evidence.Artifacts), "Native result did not survive reopen");
         }
         using (SqliteConnection connection = new($"Data Source={path};Pooling=False"))
         {
             connection.Open();
             using SqliteCommand cmd = connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM experiment_result_documents;";
+            _ = cmd.ExecuteNonQuery();
+            using (PipelineLedger damaged = new(path))
+            {
+                ExpectInvalidExperimentEvidence(damaged, id, "Missing result document binding was accepted");
+            }
+
+            // Restore the equivalent schema-3 representation, using its original bytes and digest.
+            cmd.CommandText = """
+                DROP TABLE experiment_result_documents;
+                UPDATE experiment_results SET report=$report;
+                PRAGMA user_version=3;
+                """;
+            _ = cmd.Parameters.AddWithValue("$report", report);
+            _ = cmd.ExecuteNonQuery();
+            using (PipelineLedger historical = new(path))
+            {
+                ExperimentEvidence? restored = historical.ReadExperimentEvidence(id);
+                Check(restored is { Document: null } && restored.Report.Span.SequenceEqual(report) &&
+                    restored.ReportHash == hash, "Historical report bytes or identity changed");
+            }
+
             cmd.CommandText = "DELETE FROM experiment_result_artifacts;";
             _ = cmd.ExecuteNonQuery();
         }
-        using PipelineLedger damaged = new(path);
+        using PipelineLedger incomplete = new(path);
+        ExpectInvalidExperimentEvidence(incomplete, id, "Incomplete native result catalog was accepted");
+    }
+
+    private static void ExpectInvalidExperimentEvidence(PipelineLedger ledger, string id, string failure)
+    {
         bool refused = false;
-        try { _ = damaged.ReadExperimentEvidence(id); }
+        try { _ = ledger.ReadExperimentEvidence(id); }
         catch (InvalidDataException) { refused = true; }
-        Check(refused, "Incomplete native result catalog was accepted");
+        Check(refused, failure);
     }
 
     private static void ExerciseIntegrityCheck(string path)

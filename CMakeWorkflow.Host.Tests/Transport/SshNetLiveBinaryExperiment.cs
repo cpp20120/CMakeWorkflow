@@ -8,6 +8,9 @@ using CMakeWorkflow.Client.Workflows;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Host.Tests.Durability;
 using Microsoft.Data.Sqlite;
+using StreamJsonRpc;
+using CMakeWorkflow.Pipelines.Persistence;
+using CMakeWorkflow.Storage.Documents;
 using CMakeWorkflowClient = CMakeWorkflow.Client.CMakeWorkflowClient;
 
 namespace CMakeWorkflow.Host.Tests.Transport;
@@ -21,6 +24,7 @@ internal static partial class SshNetLiveLifecycleTests
         deadline.CancelAfter(TimeSpan.FromMinutes(10));
         ct = deadline.Token;
         bool nativeController = Environment.GetEnvironmentVariable("CMWF_SSHNET_NATIVE_CONTROLLER") == "1";
+        bool transport = nativeController && Environment.GetEnvironmentVariable("CMWF_SSHNET_TRANSPORT_MATRIX") == "1";
         string workspace = options.Workspace + "/exp-" + Guid.NewGuid().ToString("N")[..8];
         string endpoint = workspace + "/host.sock";
         string marker = workspace + "/fault";
@@ -86,14 +90,16 @@ internal static partial class SshNetLiveLifecycleTests
 
             pid = StartPersistentHost(probe, workspace, endpoint, faultExecutable, environment +
                 " CMAKEWORKFLOW_TEST_FAULT=after-checkpoint CMAKEWORKFLOW_TEST_NODE=timing_002 CMAKEWORKFLOW_TEST_MARKER=" + Quote(marker));
-            string planned = await RunExperimentCommandAsync(controller, ["experiment", "plan", "--repo", new Uri(project).AbsoluteUri,
+            string bridge = transport ? faultExecutable : options.RemoteExecutable;
+            string[] planArguments = ["experiment", "plan", "--repo", new Uri(project).AbsoluteUri,
                 "--ref", commit, "--host", options.Host, "--workspace", workspace, "--endpoint", endpoint,
                 "--user", options.Username, "--port", options.Port.ToString(CultureInfo.InvariantCulture),
                 "--key-file", options.PrivateKeyPath, "--host-key-sha256", options.HostKeySha256,
-                "--remote-executable", options.RemoteExecutable, nativeController ? "--native-controller" : "--binary",
+                "--remote-executable", bridge, nativeController ? "--native-controller" : "--binary",
                 "--managed-clang", "--config", "Release",
                 "--environment-lock", lockId, "--vcpkg", "--benchmark-target", "benchmark", "--repeats", "3",
-                "--benchmark-arg", effects], scratch, true, ct);
+                "--benchmark-arg", effects];
+            string planned = await RunExperimentCommandAsync(controller, planArguments, scratch, true, ct);
             planId = LineValue(planned, "Plan ID ");
             string planRoot = Path.Combine(scratch.FullName, "plans", planId);
             string planName = nativeController ? "plan.capnp" : "plan.json";
@@ -122,6 +128,11 @@ internal static partial class SshNetLiveLifecycleTests
             File.Copy(controllerPlan, Path.Combine(otherPlan, planName));
             _ = await RunExperimentCommandAsync(controller, ["experiment", "run", "--plan", ordinarySha, "--approve"], scratch, false, ct);
 
+            if (transport)
+            {
+                await DropControllerAsync("response", "experiment/sourceChunk", 2, ["experiment", "deps", "plan", planId]);
+            }
+
             string plannedDeps = await RunExperimentCommandAsync(controller, ["experiment", "deps", "plan", planId], scratch, true, ct);
             string dependency = LineValue(plannedDeps, "Dependency plan SHA-256 ");
             _ = await RunExperimentCommandAsync(controller, ["experiment", "run", "--plan", planId, "--approve",
@@ -149,7 +160,18 @@ internal static partial class SshNetLiveLifecycleTests
                 ["experiment", "run", "--plan", planId, "--approve", "--wait-seconds", "0"]);
 
             string launched;
-            if (nativeController && Environment.GetEnvironmentVariable("CMWF_SSHNET_FAULT_CONTROLLER") is { } faultController)
+            if (transport)
+            {
+                string[] approve = ["experiment", "run", "--plan", planId, "--approve", "--wait-seconds", "0"];
+                await DropControllerAsync("response", "experiment/stage", 1, approve);
+                await DropControllerAsync("response", "execution/start", 1, ["experiment", "report", planId, "--wait-seconds", "0"]);
+                PipelineStageSnapshot intent = ReadControllerStage(planRoot, planId);
+                Check(intent.Status == PipelineStageStates.DispatchIntent && intent.ChildOperationId is null,
+                    "Lost admission response improperly bound or repeated a child.");
+                launched = await RunExperimentCommandAsync(controller, ["experiment", "report", planId, "--wait-seconds", "0"],
+                    scratch, true, ct);
+            }
+            else if (nativeController && Environment.GetEnvironmentVariable("CMWF_SSHNET_FAULT_CONTROLLER") is { } faultController)
             {
                 await InterruptControllerAfterStageAsync(faultController, planId, scratch, ct);
                 launched = await RunExperimentCommandAsync(controller, ["experiment", "report", planId,
@@ -173,6 +195,17 @@ internal static partial class SshNetLiveLifecycleTests
             Check(probe.Exists(marker) && probe.Read(effects) == "timing\n",
                 "Managed experiment failed to reach the checkpoint after the first timed invocation.");
 
+            ExperimentHost host = new(options.Host, workspace, endpoint, bridge,
+                options.Username, options.PrivateKeyPath, options.HostKeySha256, options.Port);
+            if (transport)
+            {
+                await DropSdkAsync(host, "operations/get", async client =>
+                    _ = await client.Operations.GetAsync(operationId, ct));
+                await DropControllerAsync("response", "operations/overview", 1, ["experiment", "report", planId, "--wait-seconds", "0"]);
+                Check(ReadControllerStage(planRoot, planId).ChildOperationId == operationId,
+                    "Lost status changed operation identity.");
+            }
+
             string interrupted = pid.ToString(CultureInfo.InvariantCulture);
             _ = probe.Run("kill -KILL " + interrupted);
             await probe.WaitForExitAsync(pid, ct);
@@ -181,8 +214,6 @@ internal static partial class SshNetLiveLifecycleTests
                 " && " + remote + " cas " + Quote(workspace + "/.cmakeworkflow/execution-documents") + " gc --apply");
             pid = StartPersistentHost(probe, workspace, endpoint, options.RemoteExecutable, environment);
 
-            ExperimentHost host = new(options.Host, workspace, endpoint, options.RemoteExecutable,
-                options.Username, options.PrivateKeyPath, options.HostKeySha256, options.Port);
             await using (CMakeWorkflowClient resumed = await host.ConnectAsync(ct))
             {
                 Check(resumed.Host.ProcessId == pid &&
@@ -193,11 +224,43 @@ internal static partial class SshNetLiveLifecycleTests
                 RecoverySnapshot reconciled = await operation.ReconcileBinaryRetryAsync(checkpoint.Revision, "timing_002",
                     checkpoint.CheckpointSha256 ?? throw new InvalidDataException("Missing experiment checkpoint."),
                     "The second benchmark did not launch at the injected checkpoint.", confirmedQuiescent: true, ct);
-                RecoverySnapshot admitted = await operation.AdmitResumeAsync(reconciled.Revision, confirmedQuiescent: true, ct);
-                _ = await operation.ExecuteResumeAsync(admitted.Revision, ct);
+                if (transport)
+                {
+                    await DropSdkAsync(host, "workflow/resume", async client =>
+                        _ = await client.Operations.GetHandle(operationId).AdmitResumeAsync(reconciled.Revision,
+                            confirmedQuiescent: true, ct));
+                    RecoverySnapshot admitted = await operation.InspectRecoveryAsync(ct);
+                    Check(admitted.Revision == reconciled.Revision + 1,
+                        "Lost resume admission response did not commit exactly one revision.");
+                    await DropSdkAsync(host, "workflow/resumeExecute", async client =>
+                        _ = await client.Operations.GetHandle(operationId).ExecuteResumeAsync(admitted.Revision, ct));
+                }
+                else
+                {
+                    RecoverySnapshot admitted = await operation.AdmitResumeAsync(reconciled.Revision, confirmedQuiescent: true, ct);
+                    _ = await operation.ExecuteResumeAsync(admitted.Revision, ct);
+                }
                 Check((await operation.WaitForCompletionAsync(ct: ct)).State == "succeeded", "Native experiment resume failed.");
                 Check((await resumed.History.WaitForIndexAsync(operationId, ct: ct)).State == HistoryIndexState.Indexed,
                     "Native experiment history was not indexed.");
+            }
+
+            if (transport)
+            {
+                string[] reportCommand = ["experiment", "report", planId, "--wait-seconds", "30"];
+                await DropControllerAsync("response", "operations/overview", 1, reportCommand);
+                Check(ReadControllerStage(planRoot, planId).Status == PipelineStageStates.WaitingExternal,
+                    "Lost completion observation published a local terminal result.");
+                await DropControllerAsync("response", "history/indexStatus", 1, reportCommand);
+                Check(!File.Exists(Path.Combine(planRoot, "result.json")), "Lost History reply published an incomplete result.");
+                await DropSdkAsync(host, "history/retryIndex", async client =>
+                    _ = await client.History.RetryIndexAsync(operationId, ct));
+                await DropControllerAsync("response", "operations/artifacts/readChunk", 1, reportCommand);
+                string faultController = Environment.GetEnvironmentVariable("CMWF_SSHNET_FAULT_CONTROLLER")
+                    ?? throw new InvalidOperationException("The test controller executable is required.");
+                await InterruptControllerAsync(faultController, reportCommand, "controller-before-result-commit", scratch, ct);
+                Check(!File.Exists(Path.Combine(planRoot, "result.json")),
+                    "Controller wrote a projection before the native result commit.");
             }
 
             _ = await RunExperimentCommandAsync(controller, ["experiment", "report", planId, "--wait-seconds", "30"], scratch, true, ct);
@@ -220,10 +283,57 @@ internal static partial class SshNetLiveLifecycleTests
                 artifact.TryGetProperty("nodeId", out JsonElement node) && node.GetString() == "timing_001" &&
                 artifact.GetProperty("kind").GetString() == "stdout").GetProperty("artifactId").GetString()!;
             string downloaded = Path.Combine(scratch.FullName, "benchmark.txt");
-            _ = await RunExperimentCommandAsync(controller, ["experiment", "download", planId, "--artifact", artifactId,
-                "--output", downloaded], scratch, true, ct);
+            string[] download = ["experiment", "download", planId, "--artifact", artifactId, "--output", downloaded];
+            if (transport)
+            {
+                await DropControllerAsync("response", "operations/artifacts/readChunk", 1, download);
+                Check(!File.Exists(downloaded) && new FileInfo(downloaded + ".cmwf.part").Length == 0 &&
+                    File.Exists(downloaded + ".cmwf.part.meta"),
+                    "A lost first response must leave a zero-length resumable checkpoint and no published output.");
+                byte[] exact = await File.ReadAllBytesAsync(Path.Combine(planRoot, "run.json"), ct);
+                File.Delete(Path.Combine(planRoot, "run.json"));
+                await File.WriteAllTextAsync(Path.Combine(planRoot, "result.json"), "corrupt projection", ct);
+                _ = await RunExperimentCommandAsync(controller, ["experiment", "compare", planId, planId, "--across-hosts"],
+                    scratch, true, ct);
+                byte[] projected = await File.ReadAllBytesAsync(Path.Combine(planRoot, "run.json"), ct);
+                Check(exact.SequenceEqual(projected),
+                    "Native result did not recover its exact report projection.");
+                string documents = Path.Combine(planRoot, "documents");
+                DocumentStore retained = DocumentStore.OpenExistingReportStore(documents);
+                DocumentDescriptor descriptor = await retained.ResolveReferenceAsync("experiment-report/" + planId, ct)
+                    ?? throw new InvalidDataException("Controller did not retain the native report.");
+                string blobPath = Path.Combine(documents, "blobs", descriptor.Blob.Value);
+                byte[] valid = await File.ReadAllBytesAsync(blobPath, ct);
+                await File.WriteAllBytesAsync(blobPath, [0, 1, 2], ct);
+                _ = await RunExperimentCommandAsync(controller, ["experiment", "report", planId], scratch, false, ct);
+                File.Delete(blobPath);
+                _ = await RunExperimentCommandAsync(controller, ["experiment", "report", planId], scratch, false, ct);
+                await File.WriteAllBytesAsync(blobPath, valid, ct);
+            }
+            _ = await RunExperimentCommandAsync(controller, download, scratch, true, ct);
             Check((await File.ReadAllTextAsync(downloaded, ct)).Contains("binary provisioning receipt", StringComparison.Ordinal),
                 "Downloaded artifact lost the approved vcpkg workload output.");
+            if (transport)
+            {
+                Check(!File.Exists(downloaded + ".cmwf.part") && !File.Exists(downloaded + ".cmwf.part.meta"),
+                    "A completed resume left download checkpoint files.");
+                string[] alternate = [.. planArguments];
+                alternate[Array.IndexOf(alternate, "--repeats") + 1] = "2";
+                string otherId = LineValue(await RunExperimentCommandAsync(controller, alternate, scratch, true, ct), "Plan ID ");
+                string[] otherRun = ["experiment", "run", "--plan", otherId, "--approve", "--wait-seconds", "0"];
+                await DropControllerAsync("request", "execution/start", 1, otherRun);
+                PipelineStageSnapshot uncertain = ReadControllerStage(Path.Combine(scratch.FullName, "plans", otherId), otherId);
+                _ = await RunExperimentCommandAsync(controller, ["experiment", "report", otherId, "--wait-seconds", "0"],
+                    scratch, false, ct);
+                _ = await RunExperimentCommandAsync(controller, otherRun, scratch, false, ct);
+                Check(uncertain.Status == PipelineStageStates.DispatchIntent && uncertain.ChildOperationId is null &&
+                    ReadControllerStage(Path.Combine(scratch.FullName, "plans", otherId), otherId) == uncertain,
+                    "Before-send disconnect caused unsafe redispatch or changed the intent.");
+                await using CMakeWorkflowClient observer = await host.ConnectAsync(ct);
+                Check((await observer.Operations.ListAsync(ct: ct)).Items.Count == 1 && probe.Read(effects) == "timing\ntiming\ntiming\n",
+                    "Transport replay admitted another operation or repeated benchmark effects.");
+                Console.WriteLine("SSH transport matrix passed, including pre-send ambiguity and exact result projection replay.");
+            }
             await VerifyBinaryExperimentLedgerAsync(probe, workspace, scratch.FullName, operationId, ct);
             Console.WriteLine($"Native Git experiment {planId} recovered {operationId}, verified receipt {receipt}.");
         }
@@ -247,6 +357,42 @@ internal static partial class SshNetLiveLifecycleTests
             scratch.Delete(recursive: true);
         }
 
+        void Arm(string direction, string method, int ordinal)
+        {
+            string path = Quote(endpoint + ".transport-fault");
+            _ = probe.Run("rm -f -- " + Quote(endpoint + ".transport-fault.observed") +
+                " && printf '%s' " + Quote(FormattableString.Invariant($"{direction} {method} {ordinal}")) + " > " + path);
+        }
+
+        void VerifyDrop(string direction, string method, int ordinal)
+        {
+            Check(probe.Read(endpoint + ".transport-fault.observed") == FormattableString.Invariant($"{direction} {method} {ordinal}") &&
+                probe.Alive(pid), "The selected frame was not dropped over SSH while the Host was alive.");
+            Console.WriteLine($"SSH dropped {direction} for {method} #{ordinal}.");
+        }
+
+        async Task DropControllerAsync(string direction, string method, int ordinal, string[] command)
+        {
+            Arm(direction, method, ordinal);
+            _ = await RunExperimentCommandAsync(controller, command, scratch, false, ct);
+            VerifyDrop(direction, method, ordinal);
+        }
+
+        async Task DropSdkAsync(ExperimentHost host, string method, Func<CMakeWorkflowClient, Task> invoke)
+        {
+            Arm("response", method, 1);
+            await using CMakeWorkflowClient client = await host.ConnectAsync(ct);
+            try
+            {
+                await invoke(client);
+                throw new UnreachableException("A dropped response reached the SDK.");
+            }
+            catch (ConnectionLostException)
+            {
+                VerifyDrop("response", method, 1);
+            }
+        }
+
         async Task RejectTamperedAsync(string path, string[] arguments)
         {
             string backup = path + ".original";
@@ -260,6 +406,12 @@ internal static partial class SshNetLiveLifecycleTests
                 _ = probe.Run("mv -- " + Quote(backup) + " " + Quote(path));
             }
         }
+    }
+
+    private static PipelineStageSnapshot ReadControllerStage(string planRoot, string planId)
+    {
+        using PipelineLedger ledger = new(Path.Combine(planRoot, "pipeline.db"));
+        return ledger.Find(planId)?.Stages.Single() ?? throw new InvalidDataException("Missing experiment intent.");
     }
 
     private static async Task VerifyBinaryExperimentLedgerAsync(Probe probe, string workspace, string local,
@@ -289,16 +441,21 @@ internal static partial class SshNetLiveLifecycleTests
             "Remote experiment used a persisted JSON report or was missing its canonical report blob.");
     }
 
-    private static async Task InterruptControllerAfterStageAsync(string executable, string planId, DirectoryInfo scratch,
-        CancellationToken ct)
+    private static Task InterruptControllerAfterStageAsync(string executable, string planId, DirectoryInfo scratch,
+        CancellationToken ct) => InterruptControllerAsync(executable,
+        ["experiment", "run", "--plan", planId, "--approve", "--wait-seconds", "0"],
+        "controller-stage-before-dispatch", scratch, ct);
+
+    private static async Task InterruptControllerAsync(string executable, string[] command, string fault,
+        DirectoryInfo scratch, CancellationToken ct)
     {
-        string marker = Path.Combine(scratch.FullName, "controller-staged");
+        string marker = Path.Combine(scratch.FullName, fault);
         ProcessStartInfo start = new(executable);
         start.Environment["CMAKEWORKFLOW_EXPERIMENT_STORE"] = Path.Combine(scratch.FullName, "plans");
-        start.Environment["CMAKEWORKFLOW_TEST_FAULT"] = "controller-stage-before-dispatch";
+        start.Environment["CMAKEWORKFLOW_TEST_FAULT"] = fault;
         start.Environment["CMAKEWORKFLOW_TEST_MARKER"] = marker;
         _ = start.Environment.Remove("CMAKEWORKFLOW_TEST_NODE");
-        foreach (string arg in new[] { "experiment", "run", "--plan", planId, "--approve", "--wait-seconds", "0" })
+        foreach (string arg in command)
         {
             start.ArgumentList.Add(arg);
         }
@@ -308,7 +465,7 @@ internal static partial class SshNetLiveLifecycleTests
         {
             while (!File.Exists(marker))
             {
-                Check(!child.HasExited, "Controller exited before the staged experiment fault boundary.");
+                Check(!child.HasExited, $"Controller exited before the {fault} boundary.");
                 await Task.Delay(25, ct);
             }
         }

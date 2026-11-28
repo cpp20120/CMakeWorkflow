@@ -20,7 +20,7 @@ internal static partial class BinaryWorkflowWireTests
 {
     internal static async Task RunAsync(string cli, string faultCli, string? oldCli, string? inlineCli,
         string? previousDocumentCli, string? layoutCli, string? journalCli, string? reportCli, string? checkpointCli,
-        string? processCli)
+        string? processCli, string? profileCli)
     {
         using CancellationTokenSource timeout = new(TimeSpan.FromMinutes(3));
         CancellationToken ct = timeout.Token;
@@ -174,6 +174,12 @@ internal static partial class BinaryWorkflowWireTests
             {
                 await CheckOldHostAsync(processCli, root, ct);
                 await VerifyPreviousWorkspaceAsync(processCli, cli, CreateWorkspace(root, "epoch8"), epoch: 8, ct);
+            }
+
+            if (profileCli is not null)
+            {
+                await CheckOldHostAsync(profileCli, root, ct);
+                await VerifyPreviousWorkspaceAsync(profileCli, cli, CreateWorkspace(root, "epoch9"), epoch: 9, ct);
             }
 
 
