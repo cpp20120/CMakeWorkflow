@@ -46,7 +46,7 @@ internal static class SdkSmokeTests
         {
             if (File.Exists(Path.Combine(current.FullName, "CMakeWorkflow.slnx")))
             {
-                executable = Path.Combine(current.FullName, "bin", "Release", "net10.0",
+                executable = Path.Combine(current.FullName, "src", "CMakeWorkflow", "bin", "Release", "net10.0",
                     OperatingSystem.IsWindows() ? "CMakeWorkflow.exe" : "CMakeWorkflow");
                 break;
             }
