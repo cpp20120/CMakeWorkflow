@@ -9,7 +9,7 @@
 Выполняйте команды из корня репозитория. Понадобятся CMake 3.27+, Ninja, компилятор с поддержкой C++17
 и [релизный бинарник](https://github.com/cpp20120/CMakeWorkflow/releases) в PATH. Если
 [собрали CLI из исходников](getting-started.md#собрать-и-построить-план), используйте
-`dotnet bin/Release/net10.0/CMakeWorkflow.dll` вместо `CMakeWorkflow`.
+`dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll` вместо `CMakeWorkflow`.
 
 ## Запустить базовую версию
 

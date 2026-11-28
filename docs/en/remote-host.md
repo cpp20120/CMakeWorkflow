@@ -41,7 +41,7 @@ to the remote machine, and start `host serve` independently as its user. For a
 Linux x64 Host the existing publish command is:
 
 ```sh
-dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -o out/native
+dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -o out/native
 ```
 
 Publishing and machine provisioning are explicit operator actions. This SDK
@@ -195,19 +195,19 @@ state and event replay only; artifact/report downloading belongs to stage D.
 From the repository root, each invocation is bounded:
 
 ```sh
-timeout 120s dotnet build CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj \
+timeout 120s dotnet build tests/CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj \
   -c Release --no-restore -m:1 -p:BuildInParallel=false
-timeout 30s dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
+timeout 30s dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
   --bridge-unit-tests
-timeout --kill-after=5s 60s dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
+timeout --kill-after=5s 60s dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
   --bridge-tests
-timeout --kill-after=2s 15s dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
+timeout --kill-after=2s 15s dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
   --ssh-lifecycle-tests
-timeout --kill-after=5s 60s dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
+timeout --kill-after=5s 60s dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
   --ssh-tests
-timeout --kill-after=5s 60s dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
+timeout --kill-after=5s 60s dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
   --ssh-integration-tests
-timeout --kill-after=5s 90s dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
+timeout --kill-after=5s 90s dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
   --ssh-workflow-tests
 ```
 

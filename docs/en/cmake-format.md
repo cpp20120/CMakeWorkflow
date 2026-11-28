@@ -41,5 +41,5 @@ Local .NET callers can use `SourceFormatting.RunAsync(FormatRequest)` or `ClangT
 The integration runner can also measure formatter batching. Pass the CLI and a native cmakefmt executable.
 
 ```console
-dotnet run --project tests/CMakeWorkflow.IntegrationTests.csproj -c Release -- /path/to/CMakeWorkflow --format-benchmark /path/to/cmakefmt --files 1000 --jobs 4 --repeats 5
+dotnet run --project tests/CMakeWorkflow.IntegrationTests/CMakeWorkflow.IntegrationTests.csproj -c Release -- /path/to/CMakeWorkflow --format-benchmark /path/to/cmakefmt --files 1000 --jobs 4 --repeats 5
 ```

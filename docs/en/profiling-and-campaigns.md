@@ -50,7 +50,7 @@ Run from an elevated PowerShell with Windows Performance Toolkit (`wpr`, `tracer
 
 ```powershell
 wpr -pmcsources
-$cli = 'bin/Release/net10.0/CMakeWorkflow.dll'
+$cli = 'src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll'
 dotnet $cli profile run --build-dir out/hello-release --target workflow_demo --config Release `
   --backend etw --mode counters --repeats 1 --pmc-events TotalCycles,InstructionRetired `
   --pmc-interval 65536 --results-dir out/etw-pmc --history-db out/etw-pmc.sqlite -- --hold
@@ -156,7 +156,7 @@ Fuzz backends: `libfuzzer`, `aflpp`, `honggfuzz`; they must match the configured
 **1–86,400 seconds**, input timeout **1–3,600 seconds**, max length **1–1,048,576 bytes**. Coverage merge can actually
 execute a fuzzer; it is not merely a file copy. Mutation and weak-memory reports use `campaign-completion.json` with a
 report SHA-256 to establish completeness. A partially written report is not a completed campaign; cancellation does not
-roll back created outputs or corpora. See [CampaignCommand](../../CMakeWorkflow.Campaigns/CampaignCommand.cs).
+roll back created outputs or corpora. See [CampaignCommand](../../src/CMakeWorkflow.Campaigns/CampaignCommand.cs).
 
 ## Analysis quality and perf counters
 
@@ -322,7 +322,7 @@ complete paired blocks, balance, CLI refusal, saved-order recovery and active
 process cancellation. The NativeAOT consumer runs every PRNG and strategy:
 
 ```sh
-dotnet publish CMakeWorkflow.Profiling.AotSmoke -c Release -r linux-x64 \
+dotnet publish tests/CMakeWorkflow.Profiling.AotSmoke -c Release -r linux-x64 \
   -p:TreatWarningsAsErrors=true -o out/profiling-aot
 out/profiling-aot/CMakeWorkflow.Profiling.AotSmoke
 ```
@@ -336,10 +336,10 @@ both process-level fixtures:
 dotnet build CMakeWorkflow.slnx -c Release
 # 14-second silent process, live TTY/redirected progress, durable resume,
 # cancellation of a real shell + descendant, unknown-effect replay refusal:
-dotnet CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --progress-e2e
+dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --progress-e2e
 # Real CLI invoking a silent 14-second CMake/Ninja target; checks that a
 # heartbeat appears *before* the CLI exits:
-bash scripts/test-progress-e2e.sh
+bash tests/infrastructure/progress/run-tests.sh
 ```
 
 Neither test requires DagFlow, `perf`, elevated privileges or a production historical run. The tests exercise the actual

@@ -34,11 +34,11 @@ Host contract, recovery, cancellation, approval, history, tooling, workflow inte
 
     git worktree add --detach /tmp/cmwf-baseline b56f06083a36a67a8d62404e930641b7cbcb4b21
     dotnet publish /tmp/cmwf-baseline/CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -o /tmp/cmwf-baseline-native
-    dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -o /tmp/cmwf-current-native
+    dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -o /tmp/cmwf-current-native
     cmake -S examples/hello -B /tmp/cmwf-plan-build -G Ninja
-    dotnet run --file scripts/measure-persistence-startup.cs -- /tmp/cmwf-baseline-native/CMakeWorkflow /tmp/cmwf-plan-build
-    dotnet run --file scripts/measure-persistence-startup.cs -- /tmp/cmwf-current-native/CMakeWorkflow /tmp/cmwf-plan-build
-    dotnet run --project CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --workflow-archive-tests /tmp/cmwf-current-native/CMakeWorkflow /tmp/cmwf-baseline-native/CMakeWorkflow
+    dotnet run --file benchmarks/measure-persistence-startup.cs -- /tmp/cmwf-baseline-native/CMakeWorkflow /tmp/cmwf-plan-build
+    dotnet run --file benchmarks/measure-persistence-startup.cs -- /tmp/cmwf-current-native/CMakeWorkflow /tmp/cmwf-plan-build
+    dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --workflow-archive-tests /tmp/cmwf-current-native/CMakeWorkflow /tmp/cmwf-baseline-native/CMakeWorkflow
 
 The system-wide before/after comparison remains incomplete. Managed allocation and GC profiles, detailed admission and plan persistence latency, managed environment and dependency flows, remote execution, cache and history throughput, recovery, cancellation latency and repeated inspection need comparable production workloads after writer cutover. Procedure-level correctness runs do not substitute for those measurements.
 

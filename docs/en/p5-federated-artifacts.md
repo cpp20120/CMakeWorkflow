@@ -45,7 +45,7 @@ attempts and cross-stage/host identity mismatches. No global content-addressed s
 
 ```sh
 dotnet build CMakeWorkflow.slnx -c Release -p:TreatWarningsAsErrors=true
-dotnet CMakeWorkflow.Pipelines.GitHub.Tests/bin/Release/net10.0/CMakeWorkflow.Pipelines.GitHub.Tests.dll
+dotnet tests/CMakeWorkflow.Pipelines.GitHub.Tests/bin/Release/net10.0/CMakeWorkflow.Pipelines.GitHub.Tests.dll
 ```
 
 ## P5b1: bounded GitHub ZIP verifier (incremental change)
@@ -72,8 +72,8 @@ verifier, using separate no-token archive download with redirect-host policy and
 Test in the P5 branch:
 
 ```sh
-dotnet build CMakeWorkflow.Pipelines.GitHub.Tests -c Release -p:TreatWarningsAsErrors=true
-dotnet CMakeWorkflow.Pipelines.GitHub.Tests/bin/Release/net10.0/CMakeWorkflow.Pipelines.GitHub.Tests.dll
+dotnet build tests/CMakeWorkflow.Pipelines.GitHub.Tests -c Release -p:TreatWarningsAsErrors=true
+dotnet tests/CMakeWorkflow.Pipelines.GitHub.Tests/bin/Release/net10.0/CMakeWorkflow.Pipelines.GitHub.Tests.dll
 dotnet build CMakeWorkflow.slnx -c Release -p:TreatWarningsAsErrors=true
 ```
 

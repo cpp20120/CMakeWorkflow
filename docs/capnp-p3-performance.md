@@ -137,13 +137,13 @@ Buffered is the default. Mapped reads reduce managed copying by about one frame 
 
 Run from the repository root with .NET 10. To obtain the P2 baseline, run the same BenchmarkDotNet selections on the P2 source state before applying P3.
 
-    dotnet run -c Release --project CMakeWorkflow.Binary.Capnp.Benchmarks -- --buildTimeout 300 --filter '*BinaryLookup' '*BinaryTraverse' '*BinaryDecode' '*BinaryMappedLookup'
-    dotnet run -c Release --project CMakeWorkflow.Binary.Capnp.Benchmarks -- --buildTimeout 300 --filter '*BinaryEncode' '*BinaryCanonicalize'
-    dotnet run -c Release --project Capnp.Managed.CodeGen.Benchmarks -- --buildTimeout 300 --filter '*Enumeration'
-    dotnet run -c Release --project CMakeWorkflow.Storage.Documents.Benchmarks
-    dotnet run -c Release --project CMakeWorkflow.Storage.Documents.Benchmarks -- --cold 512
-    dotnet run -c Release -p:TreatWarningsAsErrors=true --project CMakeWorkflow.Storage.Documents.Tests -- --oracle /path/to/cmwf-capnp-oracle
-    dotnet publish CMakeWorkflow.Storage.Documents.AotSmoke -c Release -r linux-x64 -warnaserror -o out/capnp-documents-aot
+    dotnet run -c Release --project benchmarks/CMakeWorkflow.Binary.Capnp.Benchmarks -- --buildTimeout 300 --filter '*BinaryLookup' '*BinaryTraverse' '*BinaryDecode' '*BinaryMappedLookup'
+    dotnet run -c Release --project benchmarks/CMakeWorkflow.Binary.Capnp.Benchmarks -- --buildTimeout 300 --filter '*BinaryEncode' '*BinaryCanonicalize'
+    dotnet run -c Release --project benchmarks/Capnp.Managed.CodeGen.Benchmarks -- --buildTimeout 300 --filter '*Enumeration'
+    dotnet run -c Release --project benchmarks/CMakeWorkflow.Storage.Documents.Benchmarks
+    dotnet run -c Release --project benchmarks/CMakeWorkflow.Storage.Documents.Benchmarks -- --cold 512
+    dotnet run -c Release -p:TreatWarningsAsErrors=true --project tests/CMakeWorkflow.Storage.Documents.Tests -- --oracle /path/to/cmwf-capnp-oracle
+    dotnet publish tests/CMakeWorkflow.Storage.Documents.AotSmoke -c Release -r linux-x64 -warnaserror -o out/capnp-documents-aot
     ./out/capnp-documents-aot/CMakeWorkflow.Storage.Documents.AotSmoke
 
-Set TMPDIR to an empty directory on the filesystem you want to measure. The test oracle is built from CMakeWorkflow.Binary.Capnp/Interop against the official Cap’n Proto compiler and library. The native executable and SQLite library were about 4.2 MiB and 1.5 MiB on Linux x64. The executable links glibc, libm and the dynamic loader. Microsoft.Data.Sqlite loads the included libe_sqlite3.so provider, which links glibc and the loader. The Linux program ran through database initialization, publication, identity verification, both owners, generated access, DTO and JSON projection, migration, reopen, retention and collection with AOT and trim warnings treated as errors. Windows x64 is in the experimental CI matrix and requires the bundled native SQLite provider and the Windows NativeAOT toolchain. Windows was unavailable for the local run.
+Set TMPDIR to an empty directory on the filesystem you want to measure. The test oracle is built from tests/CMakeWorkflow.Binary.Capnp.Tests/Interop against the official Cap’n Proto compiler and library. The native executable and SQLite library were about 4.2 MiB and 1.5 MiB on Linux x64. The executable links glibc, libm and the dynamic loader. Microsoft.Data.Sqlite loads the included libe_sqlite3.so provider, which links glibc and the loader. The Linux program ran through database initialization, publication, identity verification, both owners, generated access, DTO and JSON projection, migration, reopen, retention and collection with AOT and trim warnings treated as errors. Windows x64 is in the experimental CI matrix and requires the bundled native SQLite provider and the Windows NativeAOT toolchain. Windows was unavailable for the local run.

@@ -41,5 +41,5 @@ cmakeworkflow format --language cmake --check --tool-policy ManagedOnly
 Тестовый C# runner измеряет пакетное форматирование. Передайте пути к CLI и нативному исполняемому файлу cmakefmt.
 
 ```console
-dotnet run --project tests/CMakeWorkflow.IntegrationTests.csproj -c Release -- /path/to/CMakeWorkflow --format-benchmark /path/to/cmakefmt --files 1000 --jobs 4 --repeats 5
+dotnet run --project tests/CMakeWorkflow.IntegrationTests/CMakeWorkflow.IntegrationTests.csproj -c Release -- /path/to/CMakeWorkflow --format-benchmark /path/to/cmakefmt --files 1000 --jobs 4 --repeats 5
 ```

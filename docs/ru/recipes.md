@@ -16,10 +16,10 @@
 ```sh
 CMakeWorkflow workflow generate benchmark \
   --build-dir out/build/release --target my_benchmark --config Release \
-  --repeats 10 --timeout-seconds 300 --output workflows/chain.json \
+  --repeats 10 --timeout-seconds 300 --output out/workflows/chain.json \
   -- --benchmark chain --workers 2
-CMakeWorkflow workflow plan workflows/chain.json --json
-CMakeWorkflow workflow run workflows/chain.json --jobs 8 --results-dir out/results --json
+CMakeWorkflow workflow plan out/workflows/chain.json --json
+CMakeWorkflow workflow run out/workflows/chain.json --jobs 8 --results-dir out/results --json
 CMakeWorkflow workflow report RUN_DIRECTORY --json
 ```
 

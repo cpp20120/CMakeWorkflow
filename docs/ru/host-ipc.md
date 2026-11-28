@@ -93,13 +93,13 @@ exactly-once здесь нет. Результат кампании содерж
 
 ```sh
 host_dir=$(mktemp -d /tmp/cmwf.XXXXXX)
-dotnet bin/Release/net10.0/CMakeWorkflow.dll host serve --endpoint "$host_dir/rpc.sock"
+dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll host serve --endpoint "$host_dir/rpc.sock"
 ```
 
 Из второго терминала (подставьте реальный путь):
 
 ```sh
-dotnet bin/Release/net10.0/CMakeWorkflow.dll host doctor \
+dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll host doctor \
   --endpoint /tmp/cmwf.XXXXXX/rpc.sock --workspace "$PWD" --profile cmake --json
 ```
 
@@ -110,11 +110,11 @@ Socket directory должен существовать, иметь права 07
 На Windows PowerShell:
 
 ```powershell
-dotnet bin/Release/net10.0/CMakeWorkflow.dll host serve --endpoint '\\.\pipe\cmakeworkflow-demo'
+dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll host serve --endpoint '\\.\pipe\cmakeworkflow-demo'
 ```
 
 ```powershell
-dotnet bin/Release/net10.0/CMakeWorkflow.dll host doctor `
+dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll host doctor `
   --endpoint '\\.\pipe\cmakeworkflow-demo' `
   --workspace "$PWD" --profile cmake --json
 ```
@@ -168,13 +168,13 @@ host (включая SSH/WSL/Dev Container). Оно может поднять с
 Для проверки:
 
 ```sh
-dotnet run --project CMakeWorkflow.Host.Tests
-dotnet run --project CMakeWorkflow.Tooling.Tests
-dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 \
+dotnet run --project tests/CMakeWorkflow.Host.Tests
+dotnet run --project tests/CMakeWorkflow.Tooling.Tests
+dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 \
   -o out/host-native -p:TreatWarningsAsErrors=true
 ```
 
 У расширения отдельные тесты; чтобы включить реальную Host integration, задайте `CMAKEWORKFLOW_HOST_TEST_BINARY`
 абсолютным путём к исполняемому CLI. Без этого mock-тесты не подтверждают полный cross-language IPC. Точная спецификация
-DTO: [исходники Host](../../CMakeWorkflow.Host/) и [клиент SDK](../../CMakeWorkflow.Client/). Исходная запись о
+DTO: [исходники Host](../../src/CMakeWorkflow.Host/) и [клиент SDK](../../src/CMakeWorkflow.Client/). Исходная запись о
 решении: [ADR-0002](adr/0002-local-host-ipc.md).

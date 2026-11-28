@@ -2,17 +2,17 @@
 
 **[English](cli.md) · [Русский](../cli.md) · [Index](README.md)**
 
-The CLI command contract is implemented by [routing](../../Commands/CliApplication.cs) and its subcommand handlers;
-[Program.cs](../../Program.cs) owns process cancellation and exit diagnostics. Below,
+The CLI command contract is implemented by [routing](../../src/CMakeWorkflow/Commands/CliApplication.cs) and its subcommand handlers;
+[Program.cs](../../src/CMakeWorkflow/Program.cs) owns process cancellation and exit diagnostics. Below,
 `CMakeWorkflow` denotes a published executable or a launcher on PATH; for source development use
-`dotnet bin/Release/net10.0/CMakeWorkflow.dll` instead. Replace all uppercase placeholders with real values and quote
+`dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll` instead. Replace all uppercase placeholders with real values and quote
 paths with spaces.
 
 ## Build and NativeAOT publish
 
 ```sh
 dotnet build CMakeWorkflow.slnx -c Release
-dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -o out/native
+dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -o out/native
 ```
 
 Choose a runtime identifier appropriate to the host; a native Windows executable has the `.exe` suffix. Building from
@@ -205,7 +205,7 @@ interrupted outcome-unknown checkpoint. `workflow report` exit code 0 only says 
 `history detect` can exit successfully with a **regression** verdict; inspect its JSON.
 
 Expected input, filesystem, tool, database and transport failures produce a concise diagnostic and exit status 1.
-Exceptions outside the explicit [CLI failure classification](../../Commands/CliErrors.cs) propagate with runtime
+Exceptions outside the explicit [CLI failure classification](../../src/CMakeWorkflow/Commands/CliErrors.cs) propagate with runtime
 diagnostics. Automatic History indexing reports expected import failures without replacing the workflow result.
 
 Keep stdout, stderr, spawn errors, exit status and termination signals separate. `--json` is supported by the relevant

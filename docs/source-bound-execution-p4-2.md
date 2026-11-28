@@ -15,10 +15,10 @@ workspace path**. A developer CLI in `CMakeWorkflow.Sources.Tests` exposes the p
 ```bash
 RID=linux-x64   # or osx-arm64 / win-x64
 WORKSPACE="$(realpath /path/to/workspace)"
-dotnet run --project CMakeWorkflow.Sources.Tests -c Release -r "$RID" -- \
+dotnet run --project tests/CMakeWorkflow.Sources.Tests -c Release -r "$RID" -- \
   store-path "$WORKSPACE"
 # Use the printed store path with capture-git or capture-files.
-dotnet run --project CMakeWorkflow.Sources.Tests -c Release -r "$RID" -- \
+dotnet run --project tests/CMakeWorkflow.Sources.Tests -c Release -r "$RID" -- \
   capture-git '<printed-store-path>' '/path/to/workspace/source'
 ```
 
@@ -69,9 +69,9 @@ identity from the terminal report. Existing History databases migrate to schema
 The CI matrix runs the Lore E2E and then the RID-specific Host E2E:
 
 ```bash
-dotnet restore CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj -r linux-x64
-dotnet build CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj -c Release -r linux-x64 -warnaserror
-dotnet run --project CMakeWorkflow.Host.Tests -c Release -r linux-x64 --no-build -- --source-binding-tests
+dotnet restore tests/CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj -r linux-x64
+dotnet build tests/CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj -c Release -r linux-x64 -warnaserror
+dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r linux-x64 --no-build -- --source-binding-tests
 ```
 
 The E2E accepts a snapshot, modifies the live source before dispatch, executes a

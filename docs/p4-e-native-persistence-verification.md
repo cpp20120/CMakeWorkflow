@@ -32,15 +32,15 @@
   ## Reproduction
   
   ```sh
-  dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror --artifacts-path /tmp/cmwf-e-native-build -o /tmp/cmwf-e-native
-  dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -p:PublishAot=false -p:RecoveryFaultInjection=true --artifacts-path /tmp/cmwf-e-fault-build -o /tmp/cmwf-e-fault
-  dotnet build CMakeWorkflow.Host.Tests -c Release -r linux-x64 -warnaserror
-  suite=CMakeWorkflow.Host.Tests/bin/Release/net10.0/linux-x64/CMakeWorkflow.Host.Tests.dll
-  CMWF_TEST_NATIVE_HISTORY=1 dotnet "$suite" --native-report-tests /tmp/cmwf-e-native/CMakeWorkflow /tmp/cmwf-e-fault/CMakeWorkflow /absolute/capnp CMakeWorkflow.Binary.Capnp/Schema/executionReport.capnp
+  dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror --artifacts-path /tmp/cmwf-e-native-build -o /tmp/cmwf-e-native
+  dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -p:PublishAot=false -p:RecoveryFaultInjection=true --artifacts-path /tmp/cmwf-e-fault-build -o /tmp/cmwf-e-fault
+  dotnet build tests/CMakeWorkflow.Host.Tests -c Release -r linux-x64 -warnaserror
+  suite=tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/linux-x64/CMakeWorkflow.Host.Tests.dll
+  CMWF_TEST_NATIVE_HISTORY=1 dotnet "$suite" --native-report-tests /tmp/cmwf-e-native/CMakeWorkflow /tmp/cmwf-e-fault/CMakeWorkflow /absolute/capnp src/CMakeWorkflow.Binary.Capnp/Schema/executionReport.capnp
   dotnet "$suite" --binary-operation-kinds-tests /tmp/cmwf-e-native/CMakeWorkflow
   dotnet "$suite" --source-binding-tests
   dotnet "$suite" --binary-workflow-wire-tests /tmp/cmwf-e-native/CMakeWorkflow /tmp/cmwf-e-fault/CMakeWorkflow
-  dotnet run --project CMakeWorkflow.History.Tests -c Release -p:TreatWarningsAsErrors=true
+  dotnet run --project tests/CMakeWorkflow.History.Tests -c Release -p:TreatWarningsAsErrors=true
   CMWF_SSHNET_TEST_BINARY=1 bash tests/infrastructure/sshnet/run-tests.sh
   ```
   
@@ -58,7 +58,7 @@
   | Current JSON path | 845 B | 2.540 ms | 38.349 ms |
   | Current native path | 408 B | 5.557 ms | 47.299 ms |
   
-  These observations use a local workstation and its then-current load. The native path commits structured checkpoint rows under synchronous FULL. These probes do not isolate or compare equal durability work. Reproduce with `dotnet scripts/measure-persistence-startup.cs CURRENT` and the Host suite option `--measure-binary-workflow CURRENT PREVIOUS`.
+  These observations use a local workstation and its then-current load. The native path commits structured checkpoint rows under synchronous FULL. These probes do not isolate or compare equal durability work. Reproduce with `dotnet benchmarks/measure-persistence-startup.cs CURRENT` and the Host suite option `--measure-binary-workflow CURRENT PREVIOUS`.
   
   ## Prerequisites and performance backlog
   
@@ -106,17 +106,17 @@
   Run from the repository root with .NET 10, CMake, Ninja, the official Cap’n Proto 1.2.0 executable and the archived runtimes. Linux fault fixtures require the separate interruption build.
   
   ```sh
-  dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -o /tmp/cmwf-native
-  dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror \
+  dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -o /tmp/cmwf-native
+  dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror \
     -p:PublishAot=false -p:RecoveryFaultInjection=true -o /tmp/cmwf-fault
-  dotnet build CMakeWorkflow.Host.Tests -c Release -warnaserror -p:RecoveryFaultInjection=true
-  suite=CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
-  dotnet "$suite" --native-process-tests /absolute/capnp CMakeWorkflow.Binary.Capnp/Schema/processEvidence.capnp
+  dotnet build tests/CMakeWorkflow.Host.Tests -c Release -warnaserror -p:RecoveryFaultInjection=true
+  suite=tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
+  dotnet "$suite" --native-process-tests /absolute/capnp src/CMakeWorkflow.Binary.Capnp/Schema/processEvidence.capnp
   dotnet "$suite" --process-recovery-tests
   dotnet "$suite" --binary-operation-kinds-tests /tmp/cmwf-native/CMakeWorkflow
   CMWF_TEST_NATIVE_HISTORY=1 dotnet "$suite" --native-report-tests \
     /tmp/cmwf-native/CMakeWorkflow /tmp/cmwf-fault/CMakeWorkflow /absolute/capnp \
-    CMakeWorkflow.Binary.Capnp/Schema/executionReport.capnp
+    src/CMakeWorkflow.Binary.Capnp/Schema/executionReport.capnp
   dotnet "$suite" --import-action-cache-tests /tmp/cmwf-native/CMakeWorkflow \
     /tmp/cmwf-fault/CMakeWorkflow out/p4-ef-verification.zNU9Md/epoch3/CMakeWorkflow
   CMWF_SSHNET_TEST_BINARY=1 bash tests/infrastructure/sshnet/run-tests.sh
@@ -129,7 +129,7 @@
   
   The repeated schema-4 SSH run recovered operation `4e470ad07fb34cc0afd857b17a6ac6bc` after a controller interruption and then a Host interruption. It verified vcpkg receipt `659d3f378619c87e1eecf848f473889e095b0ea1abd24617cefbbb3a825165a7`. The controller process ran the official Cap’n Proto 1.2.0 canonical byte comparison against the actual approved frame. The ordinary Host, History, pipeline coordinator, managed Cap’n Proto, code generation and Document Store suites passed.
   
-  The epoch-8 NativeAOT publish sampled by `dotnet run --file scripts/measure-persistence-startup.cs -- /absolute/CMakeWorkflow` was 40,506,776 bytes. Its publish directory held 206,624,697 bytes of files, including symbols and runtime dependencies. Median catalog startup was 14.720 ms, median Host endpoint readiness was 14.819 ms, and median idle RSS was 29,487,104 bytes across seven samples after two warm-ups. These are workstation observations. Separate transaction cost, peak RSS and terminal latency measurements remain part of the open verification work.
+  The epoch-8 NativeAOT publish sampled by `dotnet run --file benchmarks/measure-persistence-startup.cs -- /absolute/CMakeWorkflow` was 40,506,776 bytes. Its publish directory held 206,624,697 bytes of files, including symbols and runtime dependencies. Median catalog startup was 14.720 ms, median Host endpoint readiness was 14.819 ms, and median idle RSS was 29,487,104 bytes across seven samples after two warm-ups. These are workstation observations. Separate transaction cost, peak RSS and terminal latency measurements remain part of the open verification work.
   
   The final Linux x64 NativeAOT executable has SHA-256 `5d6919fea0fdcf161e6a3b9e6f5aeda4453e7e77b50163c50496a3ec341fe50f` and a 206,624,489-byte publish directory. The final executable passed all nine CMake operation kinds and a separate process-domain SDK run that verified SQLite events, the JSON projection, and the downloadable native artifact. The official Cap’n Proto canonical segment matched that artifact byte for byte. The real SSH schema-3 compatibility run and native source-artifact case also passed.
   
@@ -146,10 +146,10 @@
   After the native and fault publishes described above, build the Host suite with fault injection enabled. These commands use disposable stores and workloads.
   
   ```sh
-  CMWF_TEST_CAPNP=/absolute/capnp CMWF_TEST_PROFILE_SCHEMA=CMakeWorkflow.Binary.Capnp/Schema/executionReport.capnp \
+  CMWF_TEST_CAPNP=/absolute/capnp CMWF_TEST_PROFILE_SCHEMA=src/CMakeWorkflow.Binary.Capnp/Schema/executionReport.capnp \
     dotnet "$suite" --native-profile-history-tests /tmp/cmwf-native/CMakeWorkflow /tmp/cmwf-fault/CMakeWorkflow
   dotnet "$suite" --native-script-recovery-tests /tmp/cmwf-native/CMakeWorkflow /tmp/cmwf-fault/CMakeWorkflow \
-    CMakeWorkflow.Scripting/CMakeWorkflow.Scripting.csproj
+    src/CMakeWorkflow.Scripting/CMakeWorkflow.Scripting.csproj
   dotnet "$suite" --measure-binary-workflow /tmp/cmwf-native/CMakeWorkflow \
     out/p4-ef-verification.zNU9Md/epoch3/CMakeWorkflow
   dotnet "$suite" --measure-process-persistence "$PWD/out"
@@ -267,12 +267,12 @@ fixtures. Use the official Cap’n Proto 1.2.0 executable in `CAPNP` and the
 
 ```bash
 dotnet build CMakeWorkflow.slnx -c Release -warnaserror
-dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -o "$NATIVE"
-dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror \
+dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -o "$NATIVE"
+dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror \
   -p:PublishAot=false -p:RecoveryFaultInjection=true -o "$FAULT"
-dotnet build CMakeWorkflow.Host.Tests -c Release -warnaserror -p:RecoveryFaultInjection=true
-SUITE=CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
-SCHEMA="$PWD/CMakeWorkflow.Binary.Capnp/Schema"
+dotnet build tests/CMakeWorkflow.Host.Tests -c Release -warnaserror -p:RecoveryFaultInjection=true
+SUITE=tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
+SCHEMA="$PWD/src/CMakeWorkflow.Binary.Capnp/Schema"
 dotnet "$SUITE"
 dotnet "$SUITE" --binary-operation-kinds-tests "$NATIVE/CMakeWorkflow"
 CMWF_TEST_CAPNP="$CAPNP" CMWF_TEST_PROFILE_SCHEMA="$SCHEMA/executionReport.capnp" \
@@ -281,11 +281,11 @@ CMWF_TEST_NATIVE_HISTORY=1 dotnet "$SUITE" --native-report-tests \
   "$NATIVE/CMakeWorkflow" "$FAULT/CMakeWorkflow" "$CAPNP" "$SCHEMA/executionReport.capnp"
 dotnet "$SUITE" --native-process-tests "$CAPNP" "$SCHEMA/processEvidence.capnp"
 dotnet "$SUITE" --native-script-recovery-tests "$NATIVE/CMakeWorkflow" "$FAULT/CMakeWorkflow" \
-  "$PWD/CMakeWorkflow.Scripting/CMakeWorkflow.Scripting.csproj"
+  "$PWD/src/CMakeWorkflow.Scripting/CMakeWorkflow.Scripting.csproj"
 dotnet "$SUITE" --binary-workflow-wire-tests "$NATIVE/CMakeWorkflow" "$FAULT/CMakeWorkflow" \
   "$PRE_P4" "$EPOCH2" "$EPOCH3" "$EPOCH4" "$EPOCH5" "$EPOCH6" "$EPOCH7" "$EPOCH8" "$EPOCH9"
 dotnet "$SUITE" --import-action-cache-tests "$NATIVE/CMakeWorkflow" "$FAULT/CMakeWorkflow" "$EPOCH3"
-dotnet run --project tests/CMakeWorkflow.IntegrationTests.csproj -c Release \
+dotnet run --project tests/CMakeWorkflow.IntegrationTests/CMakeWorkflow.IntegrationTests.csproj -c Release \
   -p:TreatWarningsAsErrors=true -- "$NATIVE/CMakeWorkflow"
 CMWF_SSHNET_TEST_BINARY=1 bash tests/infrastructure/sshnet/run-tests.sh
 ```
@@ -355,13 +355,13 @@ target for each requested pass and supplies deterministic trace payloads.
 
 ```bash
 dotnet build CMakeWorkflow.slnx -c Release -warnaserror
-dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -o "$NATIVE"
-dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror \
+dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -o "$NATIVE"
+dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror \
   -p:PublishAot=false -p:RecoveryFaultInjection=true -o "$FAULT"
-dotnet build CMakeWorkflow.Host.Tests -c Release -warnaserror -p:RecoveryFaultInjection=true
-SUITE=CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
+dotnet build tests/CMakeWorkflow.Host.Tests -c Release -warnaserror -p:RecoveryFaultInjection=true
+SUITE=tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
 dotnet "$SUITE" --native-preparation-tests "$NATIVE/CMakeWorkflow" "$FAULT/CMakeWorkflow" \
-  "$CAPNP" "$PWD/CMakeWorkflow.Binary.Capnp/Schema/productionWorkflow.capnp"
+  "$CAPNP" "$PWD/src/CMakeWorkflow.Binary.Capnp/Schema/productionWorkflow.capnp"
 CMWF_SSHNET_TEST_BINARY=1 bash tests/infrastructure/sshnet/run-tests.sh
 ```
 

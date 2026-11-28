@@ -17,13 +17,13 @@ Use Cap’n Proto 1.2.0 as the schema frontend. Generate strongly typed, borrowe
 
 `Bootstrap.cs` is the small checked-in reader for the 1.2.0 `CodeGeneratorRequest`. Its wire offsets come from the pinned `schema.capnp` and the official `capnpc-capnp` layout dump. Compiler metadata supplies the actual struct sizes, scalar and pointer offsets, ordinals, union discriminants, group layouts, type IDs, enumerants, and serialized default objects. The plugin checks the version, frame, node scopes, reference kinds, bounds and overlaps, discriminants, defaults, and naming collisions before writing any files. An imported constant may be folded by the frontend, so its requested-file import record can name a file node absent from the request. References to emitted types still require a resolvable declaration.
 
-The bootstrap bounds each request to a 16 MiB message payload, 8,192 schema nodes, 128 requested files, 4,096 members per declaration, and the wire traversal and nesting budgets. Type and scope nesting are additionally bounded. Emitted text is capped at 16 Mi characters per file and 32 Mi characters per request. Unsupported requests produce a diagnostic on stderr and a nonzero status. [Official plugin protocol](https://capnproto.org/otherlang.html#how-to-write-compiler-plugins) · [Bootstrap](../../Capnp.Managed.Schema/Bootstrap.cs) · [Validation](../../Capnp.Managed.CodeGen/Analysis.cs)
+The bootstrap bounds each request to a 16 MiB message payload, 8,192 schema nodes, 128 requested files, 4,096 members per declaration, and the wire traversal and nesting budgets. Type and scope nesting are additionally bounded. Emitted text is capped at 16 Mi characters per file and 32 Mi characters per request. Unsupported requests produce a diagnostic on stderr and a nonzero status. [Official plugin protocol](https://capnproto.org/otherlang.html#how-to-write-compiler-plugins) · [Bootstrap](../../src/Capnp.Managed.Schema/Bootstrap.cs) · [Validation](../../src/Capnp.Managed.CodeGen/Analysis.cs)
 
 The emitter generated and compiled bindings for the official `schema.capnp`. The required-oracle test used those bindings to read a real request and compared node kinds, names, counts, struct sizes, field offsets, types, and discriminants against the checked-in bootstrap. The plugin entry point still uses the small bootstrap. This establishes that generated protocol bindings can consume the request and provides a check for updating the bootstrap on a compiler version change.
 
 ## Generated API and language coverage
 
-For the checked-in fixture, a standalone consumer can construct and inspect a message with only its generated source and the wire library. [Standalone NativeAOT example](../../Capnp.Managed.CodeGen.AotSmoke/Program.cs)
+For the checked-in fixture, a standalone consumer can construct and inspect a message with only its generated source and the wire library. [Standalone NativeAOT example](../../tests/Capnp.Managed.CodeGen.AotSmoke/Program.cs)
 
 ```csharp
 using Capnp.Generated.Probe;
@@ -70,7 +70,7 @@ The supported type subset is unbranded declarations plus unconstrained `AnyPoint
 
 ## MSBuild and checked-in generation
 
-Checked-in bindings build and run without native compiler tools. The [opt-in targets](../../Capnp.Managed.Build/build/Capnp.Managed.targets) use explicit tool paths and a dedicated generated directory, normally under `obj`. MSBuild invokes the frontend with `-o-` and feeds the binary request to the selected generator. This also avoids relying on shell path resolution for the plugin.
+Checked-in bindings build and run without native compiler tools. The [opt-in targets](../../src/Capnp.Managed.Build/build/Capnp.Managed.targets) use explicit tool paths and a dedicated generated directory, normally under `obj`. MSBuild invokes the frontend with `-o-` and feeds the binary request to the selected generator. This also avoids relying on shell path resolution for the plugin.
 
 ```xml
 <PropertyGroup>
@@ -131,36 +131,36 @@ The standalone generated consumer IL assembly is 30,208 bytes, and the generated
 Run from the repository root with .NET 10 and the [pinned 1.2.0 reference install from P0](0004-capnp-persistence-feasibility.md#reproduction). The commands assume `capnp_work` points to that reference workspace and `capnp` is on PATH.
 
 ```sh
-dotnet build Capnp.Managed.Compiler -c Release -warnaserror
-plugin="$PWD/Capnp.Managed.Compiler/bin/Release/net10.0/capnpc-csharp"
-capnp compile --src-prefix=CMakeWorkflow.Binary.Capnp/Schema \
-  "-o$plugin:CMakeWorkflow.Binary.Capnp/Generated" CMakeWorkflow.Binary.Capnp/Schema/workflow.capnp
-capnp compile --src-prefix=CMakeWorkflow.Binary.Capnp/Schema -o- \
-  CMakeWorkflow.Binary.Capnp/Schema/workflow.capnp > "$capnp_work/workflow.request"
-(cd CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$capnp_work/workflow.request")
+dotnet build src/Capnp.Managed.Compiler -c Release -warnaserror
+plugin="$PWD/src/Capnp.Managed.Compiler/bin/Release/net10.0/capnpc-csharp"
+capnp compile --src-prefix=src/CMakeWorkflow.Binary.Capnp/Schema \
+  "-o$plugin:src/CMakeWorkflow.Binary.Capnp/Generated" src/CMakeWorkflow.Binary.Capnp/Schema/workflow.capnp
+capnp compile --src-prefix=src/CMakeWorkflow.Binary.Capnp/Schema -o- \
+  src/CMakeWorkflow.Binary.Capnp/Schema/workflow.capnp > "$capnp_work/workflow.request"
+(cd src/CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$capnp_work/workflow.request")
 
 mkdir -p "$capnp_work/protocol"
 capnp compile --src-prefix="$capnp_work/install/include/capnp" "-o$plugin:$capnp_work/protocol" \
   "$capnp_work/install/include/capnp/schema.capnp"
-cmake -S Capnp.Managed.CodeGen.Tests/Interop -B "$capnp_work/codegen" -G Ninja \
+cmake -S tests/Capnp.Managed.CodeGen.Tests/Interop -B "$capnp_work/codegen" -G Ninja \
   -DCMAKE_PREFIX_PATH="$capnp_work/install"
 cmake --build "$capnp_work/codegen"
-dotnet run -c Release -p:TreatWarningsAsErrors=true --project Capnp.Managed.CodeGen.Tests \
+dotnet run -c Release -p:TreatWarningsAsErrors=true --project tests/Capnp.Managed.CodeGen.Tests \
   -p:CapnpProtocolBindings="$capnp_work/protocol/Capnp.Generated.Schema.g.cs" -- \
   --oracle "$capnp_work/install/bin/capnp" "$capnp_work/codegen/capnp-codegen-oracle"
-dotnet run -c Release --no-build --project Capnp.Managed.CodeGen.Tests -- \
+dotnet run -c Release --no-build --project tests/Capnp.Managed.CodeGen.Tests -- \
   --msbuild "$PWD" "$capnp_work/install/bin/capnp" "$plugin"
 
-dotnet run -c Release --project Capnp.Managed.CodeGen.Benchmarks -- \
+dotnet run -c Release --project benchmarks/Capnp.Managed.CodeGen.Benchmarks -- \
   --filter '*' --artifacts "$capnp_work/generated-bench"
-dotnet run -c Release --project CMakeWorkflow.Binary.Capnp.Benchmarks -- \
+dotnet run -c Release --project benchmarks/CMakeWorkflow.Binary.Capnp.Benchmarks -- \
   --filter '*ManifestBenchmarks.Binary*' --artifacts "$capnp_work/workflow-bench"
-dotnet publish Capnp.Managed.CodeGen.AotSmoke -c Release -r linux-x64 -warnaserror -o "$capnp_work/generated-aot"
+dotnet publish tests/Capnp.Managed.CodeGen.AotSmoke -c Release -r linux-x64 -warnaserror -o "$capnp_work/generated-aot"
 "$capnp_work/generated-aot/Capnp.Managed.CodeGen.AotSmoke"
-dotnet publish Capnp.Managed.Compiler -c Release -r linux-x64 -p:PublishAot=true -warnaserror -o "$capnp_work/plugin-aot"
+dotnet publish src/Capnp.Managed.Compiler -c Release -r linux-x64 -p:PublishAot=true -warnaserror -o "$capnp_work/plugin-aot"
 ```
 
-To regenerate the companion fixtures, invoke the plugin with `--src-prefix=Capnp.Managed.CodeGen.Tests/Schema`, output directory `Capnp.Managed.CodeGen.Tests/Generated`, and all four schema files from that schema directory. The required oracle compares them against the checked-in sources.
+To regenerate the companion fixtures, invoke the plugin with `--src-prefix=tests/Capnp.Managed.CodeGen.Tests/Schema`, output directory `tests/Capnp.Managed.CodeGen.Tests/Generated`, and all four schema files from that schema directory. The required oracle compares them against the checked-in sources.
 
 ## P3 readiness
 

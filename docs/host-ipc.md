@@ -24,13 +24,13 @@ Linux/macOS, first terminal (keep it running):
 ```sh
 host_dir=$(mktemp -d /tmp/cmwf.XXXXXX)
 printf 'Host endpoint: %s/rpc.sock\n' "$host_dir"
-dotnet bin/Release/net10.0/CMakeWorkflow.dll host serve --endpoint "$host_dir/rpc.sock"
+dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll host serve --endpoint "$host_dir/rpc.sock"
 ```
 
 Second terminal, substitute the endpoint printed above:
 
 ```sh
-dotnet bin/Release/net10.0/CMakeWorkflow.dll host doctor \
+dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll host doctor \
   --endpoint /tmp/cmwf.XXXXXX/rpc.sock \
   --workspace "$PWD" --profile cmake --json
 ```
@@ -43,13 +43,13 @@ choose a new private directory.
 Windows PowerShell, first terminal:
 
 ```powershell
-dotnet bin/Release/net10.0/CMakeWorkflow.dll host serve --endpoint '\\.\pipe\cmakeworkflow-demo'
+dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll host serve --endpoint '\\.\pipe\cmakeworkflow-demo'
 ```
 
 Second terminal:
 
 ```powershell
-dotnet bin/Release/net10.0/CMakeWorkflow.dll host doctor `
+dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll host doctor `
   --endpoint '\\.\pipe\cmakeworkflow-demo' `
   --workspace "$PWD" --profile cmake --json
 ```
@@ -122,9 +122,9 @@ metadata. Formatter options explicitly match that context. The protocol avoids R
 streams/progress objects.
 
 ```sh
-dotnet run --project CMakeWorkflow.Host.Tests
-dotnet run --project CMakeWorkflow.Tooling.Tests
-dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 \
+dotnet run --project tests/CMakeWorkflow.Host.Tests
+dotnet run --project tests/CMakeWorkflow.Tooling.Tests
+dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 \
   -o out/host-native -p:TreatWarningsAsErrors=true
 ```
 

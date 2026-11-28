@@ -13,7 +13,7 @@ CMakeWorkflow запускает сценарии вокруг CMake-проек�
 
 ```sh
 dotnet build CMakeWorkflow.slnx -c Release
-dotnet bin/Release/net10.0/CMakeWorkflow.dll workflow plan examples/hello/workflow.json --json
+dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll workflow plan examples/hello/workflow.json --json
 ```
 
 `workflow plan` валидирует граф и читает существующие метаданные build tree. Он **не запускает** configure или build
@@ -22,14 +22,14 @@ dotnet bin/Release/net10.0/CMakeWorkflow.dll workflow plan examples/hello/workfl
 ## Выполнить и открыть результат
 
 ```sh
-dotnet bin/Release/net10.0/CMakeWorkflow.dll workflow run examples/hello/workflow.json --results-dir out/results --json
+dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll workflow run examples/hello/workflow.json --results-dir out/results --json
 ```
 
 Пример задаёт `configure → build → run` и `build → ctest`. JSONL-поток сообщает настоящий `runDirectory`. Не вычисляйте
 имя каталога самостоятельно:
 
 ```sh
-dotnet bin/Release/net10.0/CMakeWorkflow.dll workflow report RUN_DIRECTORY --json
+dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll workflow report RUN_DIRECTORY --json
 ```
 
 **`run.json` — авторитетное состояние.** `events.jsonl` и логи дополняют отчёт. Код 0 у `workflow report` означает, что
@@ -38,8 +38,8 @@ dotnet bin/Release/net10.0/CMakeWorkflow.dll workflow report RUN_DIRECTORY --jso
 ## Использовать уже настроенный build tree
 
 ```sh
-dotnet bin/Release/net10.0/CMakeWorkflow.dll context inspect BUILD_DIR --json
-dotnet bin/Release/net10.0/CMakeWorkflow.dll target resolve --build-dir BUILD_DIR --target EXECUTABLE --json
+dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll context inspect BUILD_DIR --json
+dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll target resolve --build-dir BUILD_DIR --target EXECUTABLE --json
 ```
 
 В манифесте используйте `mode: "adopt"`, `provenancePolicy: "allowUnverified"`, не добавляйте `configure`-узел. Это

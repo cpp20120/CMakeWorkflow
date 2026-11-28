@@ -30,7 +30,7 @@ recorded toolchain.
 
 ## Optional CMake target bridge
 
-[cmake/CMakeWorkflowTargetBridge.cmake](../../cmake/CMakeWorkflowTargetBridge.cmake) allows a custom target to invoke a
+[src/CMakeWorkflow/cmake/CMakeWorkflowTargetBridge.cmake](../../src/CMakeWorkflow/cmake/CMakeWorkflowTargetBridge.cmake) allows a custom target to invoke a
 **prepared executable** without recursively building its own controller tree. `WORKFLOW_RUNNER_EXECUTABLE` must point to
 the published CLI and native prerequisites must be declared with CMake `DEPENDS`.
 
@@ -65,11 +65,11 @@ for configuration and compatibility details.
 ## Testing boundaries
 
 ```sh
-dotnet tests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll bin/Release/net10.0/CMakeWorkflow
-dotnet CMakeWorkflow.History.Tests/bin/Release/net10.0/CMakeWorkflow.History.Tests.dll
-dotnet CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll
-dotnet CMakeWorkflow.Campaigns.Tests/bin/Release/net10.0/CMakeWorkflow.Campaigns.Tests.dll
-dotnet CMakeWorkflow.Tooling.Tests/bin/Release/net10.0/CMakeWorkflow.Tooling.Tests.dll
+dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow
+dotnet tests/CMakeWorkflow.History.Tests/bin/Release/net10.0/CMakeWorkflow.History.Tests.dll
+dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll
+dotnet tests/CMakeWorkflow.Campaigns.Tests/bin/Release/net10.0/CMakeWorkflow.Campaigns.Tests.dll
+dotnet tests/CMakeWorkflow.Tooling.Tests/bin/Release/net10.0/CMakeWorkflow.Tooling.Tests.dll
 ```
 
 On Windows the executable path in the first invocation ends with `.exe`. `.github/workflows/ci.yml` checks a platform

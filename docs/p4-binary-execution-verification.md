@@ -28,10 +28,10 @@ Linux x64, .NET 10.0.114 and the same local platform as P4.A. Runtime test state
 
 Input sizes include the different absolute fixture paths. Startup data collected during the change recorded a Host median of 11.99 ms and idle RSS of 27.95 MiB, versus 9.79 ms and 27.81 MiB in the prior P4.A report. The runs were on the same machine at different times and are not an isolated startup regression measurement. The current native executable was about 39.56 MB versus 39.41 MB for P4.A. The publish directory including debug symbols was about 203.50 MB versus 202.90 MB. The CLI and Host still use the bundled native SQLite and Lore providers for their existing storage and source capabilities.
 
-    dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -o out/binary-native
-    dotnet publish CMakeWorkflow.csproj -c Release -p:PublishAot=false -p:RecoveryFaultInjection=true -warnaserror --artifacts-path out/fault-build -o out/fault
-    dotnet run --project CMakeWorkflow.Host.Tests -c Release -- --binary-workflow-wire-tests out/binary-native/CMakeWorkflow out/fault/CMakeWorkflow /absolute/path/to/p4a/CMakeWorkflow
-    dotnet run --project CMakeWorkflow.Host.Tests -c Release -- --measure-binary-workflow out/binary-native/CMakeWorkflow /absolute/path/to/p4a/CMakeWorkflow
+    dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -o out/binary-native
+    dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -p:PublishAot=false -p:RecoveryFaultInjection=true -warnaserror --artifacts-path out/fault-build -o out/fault
+    dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -- --binary-workflow-wire-tests out/binary-native/CMakeWorkflow out/fault/CMakeWorkflow /absolute/path/to/p4a/CMakeWorkflow
+    dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -- --measure-binary-workflow out/binary-native/CMakeWorkflow /absolute/path/to/p4a/CMakeWorkflow
 
 P5 priorities are repeated full document verification, the admission inspection pass, CAS lock wait time, and the additional authorization binding and checkpoint transactions. Broader measurements for remote execution, allocation and GC, managed environment or dependency provisioning, and durable recovery on deployment filesystems remain outstanding. [Execution architecture and remaining P4 slices](adr/0009-binary-workflow-execution.md)
 
@@ -83,11 +83,11 @@ Build and run the typed Linux verification harness. Its normal source checks use
 
 ```sh
 work=$(mktemp -d)
-dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -o "$work/native"
-dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror \
+dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -o "$work/native"
+dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror \
   -p:PublishAot=false -p:RecoveryFaultInjection=true --artifacts-path "$work/fault-build" -o "$work/fault"
-dotnet build CMakeWorkflow.Host.Tests -c Release -r linux-x64 -warnaserror
-suite=CMakeWorkflow.Host.Tests/bin/Release/net10.0/linux-x64/CMakeWorkflow.Host.Tests.dll
+dotnet build tests/CMakeWorkflow.Host.Tests -c Release -r linux-x64 -warnaserror
+suite=tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/linux-x64/CMakeWorkflow.Host.Tests.dll
 dotnet "$suite" --binary-workflow-wire-tests "$work/native/CMakeWorkflow" "$work/fault/CMakeWorkflow"
 dotnet "$suite" --binary-operation-kinds-tests "$work/native/CMakeWorkflow"
 dotnet "$suite" --binary-action-cache-tests "$work/native/CMakeWorkflow"
@@ -126,7 +126,7 @@ Linux x64, CachyOS kernel 7.3.4 and glibc 2.44, on an active workstation. Seven 
 | Current legacy | 845 | 1.396 ms | 36.342 ms |
 | Current native | 408 | 4.446 ms | 39.386 ms |
 
-The Linux NativeAOT executable measured 39.77 MB and the full publish tree including debug symbols measured 204.19 MB. The existing startup harness observed a 12.81 ms median to the listening endpoint and 28.0 MiB median idle RSS. These are workload observations from the same workstation. Peak RSS and isolated publication, receipt verification and remote recovery timings remain open. Reproduce the admission comparison with `--measure-binary-workflow CURRENT PREVIOUS` and startup with `dotnet scripts/measure-persistence-startup.cs CURRENT`.
+The Linux NativeAOT executable measured 39.77 MB and the full publish tree including debug symbols measured 204.19 MB. The existing startup harness observed a 12.81 ms median to the listening endpoint and 28.0 MiB median idle RSS. These are workload observations from the same workstation. Peak RSS and isolated publication, receipt verification and remote recovery timings remain open. Reproduce the admission comparison with `--measure-binary-workflow CURRENT PREVIOUS` and startup with `dotnet benchmarks/measure-persistence-startup.cs CURRENT`.
 
 ### Remaining backlog
 

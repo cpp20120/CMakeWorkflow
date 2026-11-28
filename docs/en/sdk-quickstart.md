@@ -54,4 +54,4 @@ dotnet run --no-restore -- HOST_ENDPOINT ABSOLUTE_WORKSPACE
 
 Optionally pass the absolute path of an existing historical campaign inside the workspace as a third argument.
 Paths returned by the SDK are on the Host. See the [public API inventory](../public-api.md) and the
-[package-only NativeAOT smoke](../../CMakeWorkflow.Client.AotSmoke/README.md) for the SDK boundary and validation.
+[package-only NativeAOT smoke](../../tests/CMakeWorkflow.Client.AotSmoke/README.md) for the SDK boundary and validation.

@@ -15,7 +15,7 @@ Run these commands from the repository root on Linux with .NET 10, CMake 3.26+, 
 ```sh
 feed="$PWD/out/scripting-feed"
 for package in Contracts Client Scripting; do
-    dotnet pack "CMakeWorkflow.$package/CMakeWorkflow.$package.csproj" -c Release -p:Version=0.1.0-script.1 -o "$feed"
+    dotnet pack "src/CMakeWorkflow.$package/CMakeWorkflow.$package.csproj" -c Release -p:Version=0.1.0-script.1 -o "$feed"
 done
 export RestoreAdditionalProjectSources="$feed"
 dotnet pack examples/scripting/NativeFragments -c Release -p:Version=0.1.0-script.1 -o "$feed"

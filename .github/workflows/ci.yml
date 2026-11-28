@@ -61,70 +61,70 @@ jobs:
       - name: Build solution
         run: dotnet build CMakeWorkflow.slnx -c Release -p:TreatWarningsAsErrors=true
       - name: Project SDK catalog validation
-        run: dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --sdk-catalog-tests
+        run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --sdk-catalog-tests
       - name: Pure workflow SDK checks
-        run: dotnet CMakeWorkflow.Contracts.Tests/bin/Release/net10.0/CMakeWorkflow.Contracts.Tests.dll
+        run: dotnet tests/CMakeWorkflow.Contracts.Tests/bin/Release/net10.0/CMakeWorkflow.Contracts.Tests.dll
       - name: Pure pipeline v1 planner checks
-        run: dotnet CMakeWorkflow.Pipelines.Tests/bin/Release/net10.0/CMakeWorkflow.Pipelines.Tests.dll
+        run: dotnet tests/CMakeWorkflow.Pipelines.Tests/bin/Release/net10.0/CMakeWorkflow.Pipelines.Tests.dll
       - name: Durable pipeline ledger checks
-        run: dotnet CMakeWorkflow.Pipelines.Persistence.Tests/bin/Release/net10.0/CMakeWorkflow.Pipelines.Persistence.Tests.dll
+        run: dotnet tests/CMakeWorkflow.Pipelines.Persistence.Tests/bin/Release/net10.0/CMakeWorkflow.Pipelines.Persistence.Tests.dll
       - name: Durable workflow child coordinator checks
-        run: dotnet CMakeWorkflow.Pipelines.Coordinator.Tests/bin/Release/net10.0/CMakeWorkflow.Pipelines.Coordinator.Tests.dll
+        run: dotnet tests/CMakeWorkflow.Pipelines.Coordinator.Tests/bin/Release/net10.0/CMakeWorkflow.Pipelines.Coordinator.Tests.dll
       - name: GitHub Actions pinned attempt watch checks
-        run: dotnet CMakeWorkflow.Pipelines.GitHub.Tests/bin/Release/net10.0/CMakeWorkflow.Pipelines.GitHub.Tests.dll
+        run: dotnet tests/CMakeWorkflow.Pipelines.GitHub.Tests/bin/Release/net10.0/CMakeWorkflow.Pipelines.GitHub.Tests.dll
       - name: Federated artifacts recovery, isolation, expiry and integrity checks
-        run: dotnet CMakeWorkflow.Pipelines.Federation.Tests/bin/Release/net10.0/CMakeWorkflow.Pipelines.Federation.Tests.dll
+        run: dotnet tests/CMakeWorkflow.Pipelines.Federation.Tests/bin/Release/net10.0/CMakeWorkflow.Pipelines.Federation.Tests.dll
       - name: Campaign checks
-        run: dotnet CMakeWorkflow.Campaigns.Tests/bin/Release/net10.0/CMakeWorkflow.Campaigns.Tests.dll
+        run: dotnet tests/CMakeWorkflow.Campaigns.Tests/bin/Release/net10.0/CMakeWorkflow.Campaigns.Tests.dll
       - name: Generic CMake integration
-        run: dotnet tests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll bin/Release/net10.0/${{ matrix.executable }}
+        run: dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll src/CMakeWorkflow/bin/Release/net10.0/${{ matrix.executable }}
       - name: Project SDK P0 and P1
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          bash tests/infrastructure/project-sdk/run-tests.sh "$PWD/bin/Release/net10.0/${{ matrix.executable }}"
-          bash tests/infrastructure/project-sdk/run-p1-tests.sh "$PWD/bin/Release/net10.0/${{ matrix.executable }}"
+          bash tests/infrastructure/project-sdk/run-tests.sh "$PWD/src/CMakeWorkflow/bin/Release/net10.0/${{ matrix.executable }}"
+          bash tests/infrastructure/project-sdk/run-p1-tests.sh "$PWD/src/CMakeWorkflow/bin/Release/net10.0/${{ matrix.executable }}"
       - name: Build isolated recovery fault-injection CLI
-        run: dotnet publish CMakeWorkflow.csproj -c Release -p:PublishAot=false -p:RecoveryFaultInjection=true --artifacts-path out/recovery-artifacts -o out/recovery-cli
+        run: dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -p:PublishAot=false -p:RecoveryFaultInjection=true --artifacts-path out/recovery-artifacts -o out/recovery-cli
       - name: Recovery faults and manual reconciliation
-        run: dotnet tests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll out/recovery-cli/${{ matrix.executable }} --recovery
+        run: dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll out/recovery-cli/${{ matrix.executable }} --recovery
       - name: Project SDK P3 configuration, matrix and recovery
         if: runner.os != 'Windows'
         shell: bash
         run: |
           options=()
           if [[ "$RUNNER_OS" == Linux ]]; then options+=("$PWD/out/recovery-cli/${{ matrix.executable }}"); fi
-          bash tests/infrastructure/configuration/run-tests.sh "$PWD/bin/Release/net10.0/${{ matrix.executable }}" "${options[@]}"
+          bash tests/infrastructure/configuration/run-tests.sh "$PWD/src/CMakeWorkflow/bin/Release/net10.0/${{ matrix.executable }}" "${options[@]}"
       - name: History checks
-        run: dotnet CMakeWorkflow.History.Tests/bin/Release/net10.0/CMakeWorkflow.History.Tests.dll
+        run: dotnet tests/CMakeWorkflow.History.Tests/bin/Release/net10.0/CMakeWorkflow.History.Tests.dll
       - name: Profiling checks
-        run: dotnet CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll
+        run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll
       - name: Tool provisioning checks
-        run: dotnet CMakeWorkflow.Tooling.Tests/bin/Release/net10.0/CMakeWorkflow.Tooling.Tests.dll
+        run: dotnet tests/CMakeWorkflow.Tooling.Tests/bin/Release/net10.0/CMakeWorkflow.Tooling.Tests.dll
       - name: Lore source snapshot E2E (${{ matrix.rid }})
         shell: pwsh
         run: |
-          dotnet restore CMakeWorkflow.Sources.Tests/CMakeWorkflow.Sources.Tests.csproj -r ${{ matrix.rid }}
+          dotnet restore tests/CMakeWorkflow.Sources.Tests/CMakeWorkflow.Sources.Tests.csproj -r ${{ matrix.rid }}
           if ($LASTEXITCODE -ne 0) { throw "Lore restore failed: $LASTEXITCODE" }
-          dotnet build CMakeWorkflow.Sources.Tests/CMakeWorkflow.Sources.Tests.csproj -c Release -r ${{ matrix.rid }} --no-restore -p:TreatWarningsAsErrors=true
+          dotnet build tests/CMakeWorkflow.Sources.Tests/CMakeWorkflow.Sources.Tests.csproj -c Release -r ${{ matrix.rid }} --no-restore -p:TreatWarningsAsErrors=true
           if ($LASTEXITCODE -ne 0) { throw "Lore build failed: $LASTEXITCODE" }
-          dotnet run --project CMakeWorkflow.Sources.Tests/CMakeWorkflow.Sources.Tests.csproj -c Release -r ${{ matrix.rid }} --no-build -- self-test
+          dotnet run --project tests/CMakeWorkflow.Sources.Tests/CMakeWorkflow.Sources.Tests.csproj -c Release -r ${{ matrix.rid }} --no-build -- self-test
           if ($LASTEXITCODE -ne 0) { throw "Lore snapshot E2E failed: $LASTEXITCODE" }
       - name: Source-bound Host execution E2E (${{ matrix.rid }})
         shell: pwsh
         run: |
-          dotnet restore CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj -r ${{ matrix.rid }}
+          dotnet restore tests/CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj -r ${{ matrix.rid }}
           if ($LASTEXITCODE -ne 0) { throw "Source Host restore failed: $LASTEXITCODE" }
-          dotnet build CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj -c Release -r ${{ matrix.rid }} --no-restore -p:TreatWarningsAsErrors=true
+          dotnet build tests/CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj -c Release -r ${{ matrix.rid }} --no-restore -p:TreatWarningsAsErrors=true
           if ($LASTEXITCODE -ne 0) { throw "Source Host build failed: $LASTEXITCODE" }
-          dotnet run --project CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj -c Release -r ${{ matrix.rid }} --no-build -- --source-binding-tests
+          dotnet run --project tests/CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj -c Release -r ${{ matrix.rid }} --no-build -- --source-binding-tests
           if ($LASTEXITCODE -ne 0) { throw "Source Host E2E failed: $LASTEXITCODE" }
       - name: Host IPC and session checks
-        run: dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
+        run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
       - name: Artifact handle-relative path security checks
-        run: dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --artifact-path-tests
+        run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --artifact-path-tests
       - name: SSH.NET options and host-key pin validation
-        run: dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --sshnet-contract-tests
+        run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --sshnet-contract-tests
       - name: Windows host provisioning CLI plan (read-only)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -137,7 +137,7 @@ jobs:
             windowsPowerScheme = '381b4222-f694-41f0-9685-ff5bb260df2e'
           } | ConvertTo-Json -Compress
           Set-Content -LiteralPath $requirements -Value $payload -Encoding utf8
-          $output = & dotnet bin/Release/net10.0/CMakeWorkflow.dll env plan $requirements --json
+          $output = & dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll env plan $requirements --json
           if ($LASTEXITCODE -ne 0) { throw "env plan exit code: $LASTEXITCODE" }
           $plan = ($output -join "`n") | ConvertFrom-Json
           if ($plan.schemaVersion -ne 1 -or
@@ -151,12 +151,12 @@ jobs:
           Write-Host 'Windows env plan JSON smoke passed (read-only).'
       - name: Publish NativeAOT CLI and Host
         shell: pwsh
-        run: dotnet publish CMakeWorkflow.csproj -c Release -r ${{ matrix.rid }} -o out/native -p:Version=$env:SDK_VERSION -p:TreatWarningsAsErrors=true
+        run: dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r ${{ matrix.rid }} -o out/native -p:Version=$env:SDK_VERSION -p:TreatWarningsAsErrors=true
       - name: NativeAOT workflow archive and shared CAS collection
-        run: dotnet run --project CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --workflow-archive-tests out/native/${{ matrix.executable }}
+        run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --workflow-archive-tests out/native/${{ matrix.executable }}
       - name: NativeAOT binary workflow admission and interrupted Host recovery
         if: runner.os == 'Linux' || runner.os == 'Windows'
-        run: dotnet run --project CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --binary-workflow-wire-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
+        run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --binary-workflow-wire-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
       - name: NativeAOT toolchain catalog
         shell: pwsh
         run: |
@@ -202,7 +202,7 @@ jobs:
       - name: Developer Lifecycle with independent NativeAOT consumer
         shell: bash
         run: |
-          dotnet publish CMakeWorkflow.Developer.AotSmoke/CMakeWorkflow.Developer.AotSmoke.csproj -c Release -r ${{ matrix.rid }} -o out/developer-aot -p:TreatWarningsAsErrors=true
+          dotnet publish tests/CMakeWorkflow.Developer.AotSmoke/CMakeWorkflow.Developer.AotSmoke.csproj -c Release -r ${{ matrix.rid }} -o out/developer-aot -p:TreatWarningsAsErrors=true
           suffix=""
           if [[ "$RUNNER_OS" == Windows ]]; then suffix=".exe"; fi
           bash tests/infrastructure/developer-lifecycle/run-tests.sh "$PWD/out/native/${{ matrix.executable }}" "$PWD/out/developer-aot/CMakeWorkflow.Developer.AotSmoke${suffix}"
@@ -223,7 +223,7 @@ jobs:
       - name: Publish and exercise NativeAOT historical scheduling
         shell: pwsh
         run: |
-          dotnet publish CMakeWorkflow.Profiling.AotSmoke/CMakeWorkflow.Profiling.AotSmoke.csproj -c Release -r ${{ matrix.rid }} -o out/profiling-aot -p:TreatWarningsAsErrors=true
+          dotnet publish tests/CMakeWorkflow.Profiling.AotSmoke/CMakeWorkflow.Profiling.AotSmoke.csproj -c Release -r ${{ matrix.rid }} -o out/profiling-aot -p:TreatWarningsAsErrors=true
           if ($LASTEXITCODE -ne 0) { throw "Profiling NativeAOT publish failed: $LASTEXITCODE" }
           $executable = if ($IsWindows) { 'CMakeWorkflow.Profiling.AotSmoke.exe' } else { 'CMakeWorkflow.Profiling.AotSmoke' }
           & (Join-Path out/profiling-aot $executable)
@@ -231,17 +231,17 @@ jobs:
       - name: Pack NuGet contracts, client SDK and scripting SDK
         shell: pwsh
         run: |
-          dotnet pack CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj -c Release -p:Version=$env:SDK_VERSION -p:PackageVersion=$env:SDK_VERSION -p:TreatWarningsAsErrors=true -o out/sdk-packages
+          dotnet pack src/CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj -c Release -p:Version=$env:SDK_VERSION -p:PackageVersion=$env:SDK_VERSION -p:TreatWarningsAsErrors=true -o out/sdk-packages
           if ($LASTEXITCODE -ne 0) { throw "Contracts pack failed: $LASTEXITCODE" }
-          dotnet pack CMakeWorkflow.Client/CMakeWorkflow.Client.csproj -c Release -p:Version=$env:SDK_VERSION -p:PackageVersion=$env:SDK_VERSION -p:TreatWarningsAsErrors=true -o out/sdk-packages
+          dotnet pack src/CMakeWorkflow.Client/CMakeWorkflow.Client.csproj -c Release -p:Version=$env:SDK_VERSION -p:PackageVersion=$env:SDK_VERSION -p:TreatWarningsAsErrors=true -o out/sdk-packages
           if ($LASTEXITCODE -ne 0) { throw "Client pack failed: $LASTEXITCODE" }
-          dotnet pack CMakeWorkflow.Scripting/CMakeWorkflow.Scripting.csproj -c Release -p:Version=$env:SDK_VERSION -p:PackageVersion=$env:SDK_VERSION -p:TreatWarningsAsErrors=true -o out/sdk-packages
+          dotnet pack src/CMakeWorkflow.Scripting/CMakeWorkflow.Scripting.csproj -c Release -p:Version=$env:SDK_VERSION -p:PackageVersion=$env:SDK_VERSION -p:TreatWarningsAsErrors=true -o out/sdk-packages
           if ($LASTEXITCODE -ne 0) { throw "Scripting pack failed: $LASTEXITCODE" }
       - name: NativeAOT workflow authoring from NuGet
         shell: pwsh
         run: |
           $packages = (Resolve-Path out/sdk-packages).Path
-          dotnet publish CMakeWorkflow.Scripting.AotSmoke/CMakeWorkflow.Scripting.AotSmoke.csproj -c Release -r ${{ matrix.rid }} -p:ScriptingPackageVersion=$env:SDK_VERSION "-p:RestoreAdditionalProjectSources=$packages" -p:TreatWarningsAsErrors=true --artifacts-path out/scripting-smoke-artifacts -o out/scripting-aot
+          dotnet publish tests/CMakeWorkflow.Scripting.AotSmoke/CMakeWorkflow.Scripting.AotSmoke.csproj -c Release -r ${{ matrix.rid }} -p:ScriptingPackageVersion=$env:SDK_VERSION "-p:RestoreAdditionalProjectSources=$packages" -p:TreatWarningsAsErrors=true --artifacts-path out/scripting-smoke-artifacts -o out/scripting-aot
           if ($LASTEXITCODE -ne 0) { throw "Scripting NativeAOT publish failed: $LASTEXITCODE" }
           $suffix = if ($IsWindows) { '.exe' } else { '' }
           & "out/scripting-aot/CMakeWorkflow.Scripting.AotSmoke$suffix" --self-test
@@ -249,25 +249,25 @@ jobs:
       - name: Execute an authored native DAG through Host
         if: runner.os == 'Linux'
         shell: pwsh
-        run: ./scripts/ci-native-smoke.ps1 -Cli out/native/${{ matrix.executable }} -Consumer out/scripting-aot/CMakeWorkflow.Scripting.AotSmoke -LogDirectory out/smoke-logs/scripting
+        run: ./tools/scripts/ci-native-smoke.ps1 -Cli out/native/${{ matrix.executable }} -Consumer out/scripting-aot/CMakeWorkflow.Scripting.AotSmoke -LogDirectory out/smoke-logs/scripting
       - name: Clang tooling batches and translation-unit analysis
         if: runner.os == 'Linux'
-        run: dotnet tests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll out/native/CMakeWorkflow --clang-tools
+        run: dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll out/native/CMakeWorkflow --clang-tools
       - name: Managed CMake formatting and workflow gate
         shell: pwsh
         run: ./tests/infrastructure/cmake-format/run-tests.ps1 -Cli out/native/${{ matrix.executable }}
       - name: Formatting timeout and cancellation cleanup
         if: runner.os == 'Linux'
-        run: dotnet tests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll out/native/CMakeWorkflow --format-cancellation
+        run: dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll out/native/CMakeWorkflow --format-cancellation
       - name: Programmable Engineering Kit campaign and History gates
         if: runner.os == 'Linux'
         shell: bash
         run: bash tests/infrastructure/engineering-kits/campaign-test.sh "$PWD/out/native/CMakeWorkflow"
       - name: Durable workflow History receipts and recovery
         if: runner.os == 'Linux'
-        run: dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --durable-workflow-wire-tests
+        run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --durable-workflow-wire-tests
       - name: Workflow manifest preparation wire validation
-        run: dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --manifest-preparation-wire-tests
+        run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --manifest-preparation-wire-tests
       - name: File-based workflow CLI and external fragment package
         shell: pwsh
         run: ./tests/infrastructure/scripting/run-tests.ps1 -Cli out/native/${{ matrix.executable }} -Feed out/sdk-packages -Version $env:SDK_VERSION
@@ -275,7 +275,7 @@ jobs:
         shell: pwsh
         run: |
           $packages = (Resolve-Path out/sdk-packages).Path
-          dotnet publish CMakeWorkflow.Client.AotSmoke/CMakeWorkflow.Client.AotSmoke.csproj -c Release -r ${{ matrix.rid }} -p:SdkPackageVersion=$env:SDK_VERSION "-p:RestoreAdditionalProjectSources=$packages" -p:TreatWarningsAsErrors=true --artifacts-path out/sdk-smoke-artifacts -o out/sdk-aot
+          dotnet publish tests/CMakeWorkflow.Client.AotSmoke/CMakeWorkflow.Client.AotSmoke.csproj -c Release -r ${{ matrix.rid }} -p:SdkPackageVersion=$env:SDK_VERSION "-p:RestoreAdditionalProjectSources=$packages" -p:TreatWarningsAsErrors=true --artifacts-path out/sdk-smoke-artifacts -o out/sdk-aot
       - name: Audit NuGet package and consumer dependencies
         shell: pwsh
         run: |
@@ -288,12 +288,12 @@ jobs:
         run: out/sdk-aot/${{ matrix.consumer }} --experiment-planner
       - name: NativeAOT Host IPC smoke
         shell: pwsh
-        run: ./scripts/ci-native-smoke.ps1 -Cli out/native/${{ matrix.executable }} -Consumer out/sdk-aot/${{ matrix.consumer }}
+        run: ./tools/scripts/ci-native-smoke.ps1 -Cli out/native/${{ matrix.executable }} -Consumer out/sdk-aot/${{ matrix.consumer }}
       - name: Publish isolated NativeAOT RPC cancellation test Host
-        run: dotnet publish CMakeWorkflow.csproj -c Release -r ${{ matrix.rid }} -p:RpcCancellationTesting=true -p:TreatWarningsAsErrors=true --artifacts-path out/rpc-test-artifacts -o out/rpc-test-native
+        run: dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r ${{ matrix.rid }} -p:RpcCancellationTesting=true -p:TreatWarningsAsErrors=true --artifacts-path out/rpc-test-artifacts -o out/rpc-test-native
       - name: NativeAOT in-flight request cancellation
         shell: pwsh
-        run: ./scripts/ci-native-smoke.ps1 -Cli out/rpc-test-native/${{ matrix.executable }} -Consumer out/sdk-aot/${{ matrix.consumer }} -InFlight -LogDirectory out/smoke-logs/inflight
+        run: ./tools/scripts/ci-native-smoke.ps1 -Cli out/rpc-test-native/${{ matrix.executable }} -Consumer out/sdk-aot/${{ matrix.consumer }} -InFlight -LogDirectory out/smoke-logs/inflight
       - name: NativeAOT smoke
         shell: bash
         env:
@@ -319,7 +319,7 @@ jobs:
           grep -q '"workflow":"' out/smoke-logs/native-history.json
       - name: Prepare downloadable archives
         shell: pwsh
-        run: ./scripts/ci-package-artifacts.ps1 -Rid ${{ matrix.rid }}
+        run: ./tools/scripts/ci-package-artifacts.ps1 -Rid ${{ matrix.rid }}
       - name: Upload tested native binaries and NuGet SDK
         uses: actions/upload-artifact@v4
         with:

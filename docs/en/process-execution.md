@@ -110,8 +110,8 @@ who can rewrite the workspace. Executables and external inputs are not snapshott
 Build with deterministic recovery fault hooks enabled, then run:
 
 ```sh
-dotnet build CMakeWorkflow.Host.Tests -c Release -p:RecoveryFaultInjection=true -m:1
-dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --process-recovery-tests
+dotnet build tests/CMakeWorkflow.Host.Tests -c Release -p:RecoveryFaultInjection=true -m:1
+dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --process-recovery-tests
 ```
 
 The dedicated suite currently requires Linux for SIGKILL and symlink checks. It uses

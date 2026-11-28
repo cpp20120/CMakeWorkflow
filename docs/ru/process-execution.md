@@ -93,8 +93,8 @@ Quiescence — утверждение оператора, а не автомат
 ## Проверка
 
 ```sh
-dotnet build CMakeWorkflow.Host.Tests -c Release -p:RecoveryFaultInjection=true -m:1
-dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --process-recovery-tests
+dotnet build tests/CMakeWorkflow.Host.Tests -c Release -p:RecoveryFaultInjection=true -m:1
+dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --process-recovery-tests
 ```
 
 Suite использует реальные процессы, SIGKILL, symlink и локальный JSON-RPC, включая

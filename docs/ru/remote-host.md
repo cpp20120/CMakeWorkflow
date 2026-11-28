@@ -179,7 +179,7 @@ handshake ждал ответа на `$/cancelRequest`. Добавлено ло�
 
 ```sh
 timeout --kill-after=5s 90s dotnet \
-  CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
+  tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
   --ssh-workflow-tests
 ```
 

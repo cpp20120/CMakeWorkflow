@@ -49,10 +49,10 @@ For the tested stopped-store copy, the Host was terminated at a known pre-extern
 Use two separate build directories so the production executable contains no test fault hooks.
 
 ```sh
-dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror --artifacts-path /tmp/cmwf-native-build -o /tmp/cmwf-native
-dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -p:PublishAot=false -p:RecoveryFaultInjection=true --artifacts-path /tmp/cmwf-fault-build -o /tmp/cmwf-fault
-dotnet build CMakeWorkflow.Host.Tests -c Release -r linux-x64 -warnaserror
-suite=CMakeWorkflow.Host.Tests/bin/Release/net10.0/linux-x64/CMakeWorkflow.Host.Tests.dll
+dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror --artifacts-path /tmp/cmwf-native-build -o /tmp/cmwf-native
+dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -p:PublishAot=false -p:RecoveryFaultInjection=true --artifacts-path /tmp/cmwf-fault-build -o /tmp/cmwf-fault
+dotnet build tests/CMakeWorkflow.Host.Tests -c Release -r linux-x64 -warnaserror
+suite=tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/linux-x64/CMakeWorkflow.Host.Tests.dll
 dotnet "$suite" --source-binding-tests
 dotnet "$suite" --binary-operation-kinds-tests /tmp/cmwf-native/CMakeWorkflow
 dotnet "$suite" --binary-workflow-wire-tests /tmp/cmwf-native/CMakeWorkflow /tmp/cmwf-fault/CMakeWorkflow
@@ -81,7 +81,7 @@ The tested contract covers process termination and restart with the operating sy
 
 The Linux x64 NativeAOT executable was 39,909,192 bytes, compared with 39,771,848 bytes for the archived baseline. The publish tree including symbols and companion libraries was 204,621,291 bytes, compared with 204,170,890 bytes for the baseline. Managed tool archives and workspace payloads were outside both trees.
 
-The startup probe `dotnet scripts/measure-persistence-startup.cs CURRENT` observed 25.226 ms for CLI catalog, 22.421 ms for Host readiness and 29,470,720 idle RSS bytes. The seven-sample `--measure-binary-workflow CURRENT PREVIOUS` run under test load observed 842 bytes and 2.697/68.655 ms median admission/terminal time for baseline JSON, 845 bytes and 2.069/68.217 ms for current JSON, and 408 bytes and 5.816/77.582 ms for binary. These are local probe results under the recorded workload.
+The startup probe `dotnet benchmarks/measure-persistence-startup.cs CURRENT` observed 25.226 ms for CLI catalog, 22.421 ms for Host readiness and 29,470,720 idle RSS bytes. The seven-sample `--measure-binary-workflow CURRENT PREVIOUS` run under test load observed 842 bytes and 2.697/68.655 ms median admission/terminal time for baseline JSON, 845 bytes and 2.069/68.217 ms for current JSON, and 408 bytes and 5.816/77.582 ms for binary. These are local probe results under the recorded workload.
 
 ## Modified projects and interfaces
 

@@ -37,14 +37,14 @@ cp "$tmp/id_ed25519.pub" "$tmp/authorized_keys"
 
 # The Docker image supplies the .NET runtime; the CLI is built on the host and
 # mounted read-only. This tests actual SSH/network transport, not NativeAOT.
-dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 \
+dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 \
   --self-contained false -p:PublishAot=false -m:2 -nr:false -o "$tmp/publish"
 test -x "$tmp/publish/CMakeWorkflow"
 # Keep umask 077 for the private SSH key and temporary credentials, but the
 # published CLI is mounted read-only and executed as the unprivileged cmwf user.
 # It must be traversable/readable by that user; root's test -x alone is not enough.
 chmod -R a+rX "$tmp/publish"
-dotnet build CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj -c Release -m:2 -nr:false
+dotnet build tests/CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj -c Release -m:2 -nr:false
 
 docker build --quiet -t "$image" -f tests/infrastructure/sshnet/Dockerfile \
   tests/infrastructure/sshnet >/dev/null
@@ -93,7 +93,7 @@ export CMWF_SSHNET_PUBLISH="$tmp/publish"
 export CMWF_SSHNET_EXE=/opt/cmwf/CMakeWorkflow
 export CMWF_SSHNET_ENDPOINT=/home/cmwf/private/host.sock
 
-suite=CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
+suite=tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
 for scenario in handshake workflow persistent experiment-stage; do
   echo "=== Real sshd / SSH.NET: $scenario ==="
   timeout --signal=TERM --kill-after=5s 150s dotnet "$suite" \
@@ -101,9 +101,9 @@ for scenario in handshake workflow persistent experiment-stage; do
 done
 
 echo '=== Real sshd / SSH.NET: Engineering Kit staged evidence ==='
-dotnet build CMakeWorkflow.Developer.AotSmoke/CMakeWorkflow.Developer.AotSmoke.csproj -c Release -m:2 -nr:false
+dotnet build tests/CMakeWorkflow.Developer.AotSmoke/CMakeWorkflow.Developer.AotSmoke.csproj -c Release -m:2 -nr:false
 timeout --signal=TERM --kill-after=5s 150s bash tests/infrastructure/engineering-kits/ssh-test.sh \
-  "$tmp/publish/CMakeWorkflow" "$repo_root/CMakeWorkflow.Developer.AotSmoke/bin/Release/net10.0/CMakeWorkflow.Developer.AotSmoke" \
+  "$tmp/publish/CMakeWorkflow" "$repo_root/tests/CMakeWorkflow.Developer.AotSmoke/bin/Release/net10.0/CMakeWorkflow.Developer.AotSmoke" \
   "$container" "$tmp"
 
 echo '=== Real sshd / SSH.NET: F2 provisioning ==='
@@ -116,7 +116,7 @@ echo 'PASS F2 real SSH.NET Host provisioning: approved SFTP install, SHA256 veri
 echo '=== Real sshd / SSH.NET: pinned Git experiment and lost start response ==='
 test_peer="$tmp/test-peer"
 mkdir "$test_peer"
-cp -a CMakeWorkflow.Host.Tests/bin/Release/net10.0/. "$test_peer"
+cp -a tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/. "$test_peer"
 docker cp "$test_peer" "$container:/opt/cmwf-test-peer"
 docker exec "$container" chmod -R a+rX /opt/cmwf-test-peer
 echo '=== Real sshd / SSH.NET: file-based workflow, interrupted manifest transfer and lost start response ==='
@@ -159,9 +159,9 @@ fi
 
 if [[ ${CMWF_SSHNET_TEST_BINARY:-0} == 1 ]]; then
   echo '=== Real sshd / SSH.NET: native workflow and managed Git experiment recovery ==='
-  dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -m:2 \
+  dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -m:2 \
     --artifacts-path "$tmp/native-build" -o "$tmp/native"
-  dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -m:2 \
+  dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -m:2 \
     -p:PublishAot=false -p:RecoveryFaultInjection=true \
     --artifacts-path "$tmp/fault-build" -o "$tmp/fault"
   chmod -R a+rX "$tmp/native" "$tmp/fault"
@@ -172,8 +172,8 @@ if [[ ${CMWF_SSHNET_TEST_BINARY:-0} == 1 ]]; then
   export CMWF_SSHNET_FAULT_EXE=/opt/cmwf-fault/CMakeWorkflow
   export CMWF_SSHNET_FAULT_CONTROLLER="$tmp/fault/CMakeWorkflow"
   export CMWF_SSHNET_TOOL_STORE=/home/cmwf/.local/share/CMakeWorkflow
-  dotnet build CMakeWorkflow.Host.Tests -c Release -r linux-x64 -warnaserror -m:2 -nr:false
-  suite=CMakeWorkflow.Host.Tests/bin/Release/net10.0/linux-x64/CMakeWorkflow.Host.Tests.dll
+  dotnet build tests/CMakeWorkflow.Host.Tests -c Release -r linux-x64 -warnaserror -m:2 -nr:false
+  suite=tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/linux-x64/CMakeWorkflow.Host.Tests.dll
   for scenario in binary-recovery binary-source-artifacts binary-experiment native-preparation; do
     timeout --signal=TERM --kill-after=5s 720s dotnet "$suite" --sshnet-live-lifecycle-tests "$scenario"
   done

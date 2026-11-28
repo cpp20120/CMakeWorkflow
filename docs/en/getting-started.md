@@ -15,7 +15,7 @@ CMake project. You do **not** have to integrate CMakeWorkflow into your own CMak
 
 ```sh
 dotnet build CMakeWorkflow.slnx -c Release
-dotnet bin/Release/net10.0/CMakeWorkflow.dll workflow plan examples/hello/workflow.json --json
+dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll workflow plan examples/hello/workflow.json --json
 ```
 
 Planning reads existing build-tree metadata and checks the workflow graph. It does **not** implicitly configure or
@@ -24,14 +24,14 @@ compile your project. A managed context gets its configure operation from an exp
 ## Run and inspect
 
 ```sh
-dotnet bin/Release/net10.0/CMakeWorkflow.dll workflow run examples/hello/workflow.json --results-dir out/results --json
+dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll workflow run examples/hello/workflow.json --results-dir out/results --json
 ```
 
 The example defines `configure → build → run` and `build → ctest`. Output uses **JSON Lines**: parse one object per
 line, and read the `runDirectory` value instead of guessing the generated path. Then inspect the persisted report:
 
 ```sh
-dotnet bin/Release/net10.0/CMakeWorkflow.dll workflow report RUN_DIRECTORY --json
+dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll workflow report RUN_DIRECTORY --json
 ```
 
 `run.json` is the authoritative saved status. `events.jsonl` and process stdout/stderr are additional artifacts. Exit
@@ -42,8 +42,8 @@ code 0 from `workflow report` means the report was read, **not** that its workfl
 If an IDE or another tool has already configured a build directory, inspect it without rebuilding:
 
 ```sh
-dotnet bin/Release/net10.0/CMakeWorkflow.dll context inspect BUILD_DIR --json
-dotnet bin/Release/net10.0/CMakeWorkflow.dll target resolve --build-dir BUILD_DIR --target EXECUTABLE --json
+dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll context inspect BUILD_DIR --json
+dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll target resolve --build-dir BUILD_DIR --target EXECUTABLE --json
 ```
 
 For an existing configured tree, use `mode: "adopt"` and `provenancePolicy: "allowUnverified"` in the workflow context,

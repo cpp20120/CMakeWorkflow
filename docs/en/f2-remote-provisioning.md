@@ -17,7 +17,7 @@ The publish directory must contain a `CMakeWorkflow` executable and all of its
 runtime dependencies:
 
 ```sh
-dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -o /tmp/cmwf-publish
+dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -o /tmp/cmwf-publish
 ```
 
 The remote workspace must already exist and be writable by the SSH user.

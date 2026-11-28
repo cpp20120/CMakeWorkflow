@@ -34,8 +34,8 @@ recipe отдельных CPU и scheduler captures, а не новый унив
 
 ## Backend и возможности
 
-Источник — [ProfileWorkflowExecutor](../CMakeWorkflow.Profiling/Workflows/ProfileWorkflowExecutor.cs)
-и [Backends](../CMakeWorkflow.Profiling/Backends).
+Источник — [ProfileWorkflowExecutor](../src/CMakeWorkflow.Profiling/Workflows/ProfileWorkflowExecutor.cs)
+и [Backends](../src/CMakeWorkflow.Profiling/Backends).
 
 | Хост    | Backend       | Режимы backend                    |
 |---------|---------------|-----------------------------------|
@@ -62,7 +62,7 @@ Analyze обрабатывает сохранённые captures; он не за
 `analysis.json`, timing
 `comparison.json`, `counter-comparison.json`, нормализованные stack/scheduler данные и дополнительные отчёты. Исходные
 traces и manifests остаются артефактами. Источник точных
-outputs — [ProfileCommand.cs](../CMakeWorkflow.Profiling/ProfileCommand.cs).
+outputs — [ProfileCommand.cs](../src/CMakeWorkflow.Profiling/ProfileCommand.cs).
 
 Эти profile-команды не имеют общего JSON completion protocol. При успешном анализе CLI печатает
 `Profile analysis: PATH_TO_ANALYSIS_JSON`, при replay —
@@ -72,7 +72,7 @@ outputs — [ProfileCommand.cs](../CMakeWorkflow.Profiling/ProfileCommand.cs).
 ## Replay сохранённой пары
 
 В текущем рабочем дереве реализован
-[ProfileReplayCommand](../CMakeWorkflow.Profiling/Replay/ProfileReplayCommand.cs):
+[ProfileReplayCommand](../src/CMakeWorkflow.Profiling/Replay/ProfileReplayCommand.cs):
 
 ```sh
 CMakeWorkflow profile replay BASELINE_DIRECTORY CANDIDATE_DIRECTORY --node RUN_NODE --backend auto --timeout-seconds 300 --results-dir out/profiles
@@ -97,7 +97,7 @@ Invoke-узел может явно задать `harnessDirectory` относи
 
 После успешного invoke CLI сохраняет копии под run-каталогом и записывает ссылки в outputs/events. Поддерживаются
 snapshot и native replay metadata в соответствии с
-[DagFlowHarnessSnapshot.cs](../CMakeWorkflow.CMake/Artifacts/DagFlowHarnessSnapshot.cs). Плагин не должен самостоятельно искать
+[DagFlowHarnessSnapshot.cs](../src/CMakeWorkflow.CMake/Artifacts/DagFlowHarnessSnapshot.cs). Плагин не должен самостоятельно искать
 подходящий harness в build tree.
 
 History импортирует успешные non-warmup samples с методом `dagflow-harness`, проверяя структуру, идентичность и
@@ -106,7 +106,7 @@ measurements. Instrumented diagnostic builds не следует использ�
 
 ## Остальные кампании
 
-Реализация: [CampaignCommand.cs](../CMakeWorkflow.Campaigns/CampaignCommand.cs). Эти команды предметно связаны с
+Реализация: [CampaignCommand.cs](../src/CMakeWorkflow.Campaigns/CampaignCommand.cs). Эти команды предметно связаны с
 DagFlow; обычному CMake-проекту они не нужны.
 
 | Команда                   | Основные параметры                                                                                                                      |

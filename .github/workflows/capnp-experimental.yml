@@ -3,18 +3,30 @@ name: Experimental Cap’n Proto runtime
 on:
   push:
     paths:
-      - 'Capnp.Managed*/**'
-      - 'CMakeWorkflow.Binary.Capnp*/**'
-      - 'CMakeWorkflow.Storage.Documents*/**'
-      - 'CMakeWorkflow.Core/CMakeWorkflow.Core.csproj'
+      - 'src/Capnp.Managed*/**'
+      - 'tests/Capnp.Managed*/**'
+      - 'benchmarks/Capnp.Managed*/**'
+      - 'src/CMakeWorkflow.Binary.Capnp*/**'
+      - 'tests/CMakeWorkflow.Binary.Capnp*/**'
+      - 'benchmarks/CMakeWorkflow.Binary.Capnp*/**'
+      - 'src/CMakeWorkflow.Storage.Documents*/**'
+      - 'tests/CMakeWorkflow.Storage.Documents*/**'
+      - 'benchmarks/CMakeWorkflow.Storage.Documents*/**'
+      - 'src/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj'
       - '.github/workflows/capnp-experimental.yml'
       - 'Directory.Build.props'
   pull_request:
     paths:
-      - 'Capnp.Managed*/**'
-      - 'CMakeWorkflow.Binary.Capnp*/**'
-      - 'CMakeWorkflow.Storage.Documents*/**'
-      - 'CMakeWorkflow.Core/CMakeWorkflow.Core.csproj'
+      - 'src/Capnp.Managed*/**'
+      - 'tests/Capnp.Managed*/**'
+      - 'benchmarks/Capnp.Managed*/**'
+      - 'src/CMakeWorkflow.Binary.Capnp*/**'
+      - 'tests/CMakeWorkflow.Binary.Capnp*/**'
+      - 'benchmarks/CMakeWorkflow.Binary.Capnp*/**'
+      - 'src/CMakeWorkflow.Storage.Documents*/**'
+      - 'tests/CMakeWorkflow.Storage.Documents*/**'
+      - 'benchmarks/CMakeWorkflow.Storage.Documents*/**'
+      - 'src/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj'
       - '.github/workflows/capnp-experimental.yml'
       - 'Directory.Build.props'
   workflow_dispatch:
@@ -48,13 +60,13 @@ jobs:
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
       - name: Managed wire tests and seeded corpus
-        run: dotnet run -c Release -p:TreatWarningsAsErrors=true --project Capnp.Managed.Tests
+        run: dotnet run -c Release -p:TreatWarningsAsErrors=true --project tests/Capnp.Managed.Tests
       - name: Workflow projection regressions and seeded corpus
-        run: dotnet run -c Release -p:TreatWarningsAsErrors=true --project CMakeWorkflow.Binary.Capnp.Tests
+        run: dotnet run -c Release -p:TreatWarningsAsErrors=true --project tests/CMakeWorkflow.Binary.Capnp.Tests
       - name: Managed code-generation regression tests
-        run: dotnet run -c Release -p:TreatWarningsAsErrors=true --project Capnp.Managed.CodeGen.Tests
+        run: dotnet run -c Release -p:TreatWarningsAsErrors=true --project tests/Capnp.Managed.CodeGen.Tests
       - name: Document store, concurrent access, fault injection and retention model
-        run: dotnet run -c Release -p:TreatWarningsAsErrors=true --project CMakeWorkflow.Storage.Documents.Tests
+        run: dotnet run -c Release -p:TreatWarningsAsErrors=true --project tests/CMakeWorkflow.Storage.Documents.Tests
       - name: Required official interoperability
         if: runner.os == 'Linux'
         shell: bash
@@ -66,72 +78,72 @@ jobs:
           cmake --build "$ref/build" --parallel 2
           cmake --install "$ref/build"
           export PATH="$ref/install/bin:$PATH"
-          cmake -S Capnp.Managed.Tests/Interop -B "$ref/runtime" -G Ninja -DCMAKE_PREFIX_PATH="$ref/install"
+          cmake -S tests/Capnp.Managed.Tests/Interop -B "$ref/runtime" -G Ninja -DCMAKE_PREFIX_PATH="$ref/install"
           cmake --build "$ref/runtime"
-          cmake -S CMakeWorkflow.Binary.Capnp/Interop -B "$ref/workflow" -G Ninja -DCMAKE_PREFIX_PATH="$ref/install"
+          cmake -S tests/CMakeWorkflow.Binary.Capnp.Tests/Interop -B "$ref/workflow" -G Ninja -DCMAKE_PREFIX_PATH="$ref/install"
           cmake --build "$ref/workflow"
-          dotnet run -c Release --no-build --project Capnp.Managed.Tests -- \
+          dotnet run -c Release --no-build --project tests/Capnp.Managed.Tests -- \
             --oracle "$ref/runtime/capnp-managed-oracle"
-          dotnet run -c Release --no-build --project CMakeWorkflow.Binary.Capnp.Tests -- \
+          dotnet run -c Release --no-build --project tests/CMakeWorkflow.Binary.Capnp.Tests -- \
             "$ref/install/bin/capnp" "$ref/workflow/cmwf-capnp-oracle"
-          dotnet run -c Release --no-build --project CMakeWorkflow.Storage.Documents.Tests -- \
+          dotnet run -c Release --no-build --project tests/CMakeWorkflow.Storage.Documents.Tests -- \
             --oracle "$ref/workflow/cmwf-capnp-oracle"
-          dotnet build Capnp.Managed.Compiler -c Release -warnaserror
-          plugin="$PWD/Capnp.Managed.Compiler/bin/Release/net10.0/capnpc-csharp"
-          capnp compile --src-prefix=CMakeWorkflow.Binary.Capnp/Schema -o- \
-            CMakeWorkflow.Binary.Capnp/Schema/workflow.capnp > "$ref/workflow.request"
-          (cd CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/workflow.request")
-          capnp compile --src-prefix=CMakeWorkflow.Binary.Capnp/Schema -o- \
-            CMakeWorkflow.Binary.Capnp/Schema/productionWorkflow.capnp > "$ref/production-workflow.request"
-          (cd CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/production-workflow.request")
-          capnp compile --src-prefix=CMakeWorkflow.Binary.Capnp/Schema -o- \
-            CMakeWorkflow.Binary.Capnp/Schema/executionBinding.capnp > "$ref/execution-binding.request"
-          capnp compile --src-prefix=CMakeWorkflow.Binary.Capnp/Schema -o- \
-            CMakeWorkflow.Binary.Capnp/Schema/managedToolchain.capnp > "$ref/managed-toolchain.request"
-          (cd CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/execution-binding.request")
-          (cd CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/managed-toolchain.request")
-          capnp compile --src-prefix=CMakeWorkflow.Binary.Capnp/Schema -o- \
-            CMakeWorkflow.Binary.Capnp/Schema/artifactEvidence.capnp > "$ref/artifact-evidence.request"
-          (cd CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/artifact-evidence.request")
-          capnp compile --src-prefix=CMakeWorkflow.Binary.Capnp/Schema -o- \
-            CMakeWorkflow.Binary.Capnp/Schema/executionReport.capnp > "$ref/execution-report.request"
-          (cd CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/execution-report.request")
-          capnp compile --src-prefix=CMakeWorkflow.Binary.Capnp/Schema -o- \
-            CMakeWorkflow.Binary.Capnp/Schema/processEvidence.capnp > "$ref/process-evidence.request"
-          (cd CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/process-evidence.request")
-          capnp compile --src-prefix=CMakeWorkflow.Binary.Capnp/Schema -o- \
-            CMakeWorkflow.Binary.Capnp/Schema/experimentController.capnp > "$ref/experiment-controller.request"
-          (cd CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/experiment-controller.request")
+          dotnet build src/Capnp.Managed.Compiler -c Release -warnaserror
+          plugin="$PWD/src/Capnp.Managed.Compiler/bin/Release/net10.0/capnpc-csharp"
+          capnp compile --src-prefix=src/CMakeWorkflow.Binary.Capnp/Schema -o- \
+            src/CMakeWorkflow.Binary.Capnp/Schema/workflow.capnp > "$ref/workflow.request"
+          (cd src/CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/workflow.request")
+          capnp compile --src-prefix=src/CMakeWorkflow.Binary.Capnp/Schema -o- \
+            src/CMakeWorkflow.Binary.Capnp/Schema/productionWorkflow.capnp > "$ref/production-workflow.request"
+          (cd src/CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/production-workflow.request")
+          capnp compile --src-prefix=src/CMakeWorkflow.Binary.Capnp/Schema -o- \
+            src/CMakeWorkflow.Binary.Capnp/Schema/executionBinding.capnp > "$ref/execution-binding.request"
+          capnp compile --src-prefix=src/CMakeWorkflow.Binary.Capnp/Schema -o- \
+            src/CMakeWorkflow.Binary.Capnp/Schema/managedToolchain.capnp > "$ref/managed-toolchain.request"
+          (cd src/CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/execution-binding.request")
+          (cd src/CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/managed-toolchain.request")
+          capnp compile --src-prefix=src/CMakeWorkflow.Binary.Capnp/Schema -o- \
+            src/CMakeWorkflow.Binary.Capnp/Schema/artifactEvidence.capnp > "$ref/artifact-evidence.request"
+          (cd src/CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/artifact-evidence.request")
+          capnp compile --src-prefix=src/CMakeWorkflow.Binary.Capnp/Schema -o- \
+            src/CMakeWorkflow.Binary.Capnp/Schema/executionReport.capnp > "$ref/execution-report.request"
+          (cd src/CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/execution-report.request")
+          capnp compile --src-prefix=src/CMakeWorkflow.Binary.Capnp/Schema -o- \
+            src/CMakeWorkflow.Binary.Capnp/Schema/processEvidence.capnp > "$ref/process-evidence.request"
+          (cd src/CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/process-evidence.request")
+          capnp compile --src-prefix=src/CMakeWorkflow.Binary.Capnp/Schema -o- \
+            src/CMakeWorkflow.Binary.Capnp/Schema/experimentController.capnp > "$ref/experiment-controller.request"
+          (cd src/CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/experiment-controller.request")
           mkdir -p "$ref/protocol"
           capnp compile --src-prefix="$ref/install/include/capnp" "-o$plugin:$ref/protocol" \
             "$ref/install/include/capnp/schema.capnp"
-          cmake -S Capnp.Managed.CodeGen.Tests/Interop -B "$ref/codegen" -G Ninja -DCMAKE_PREFIX_PATH="$ref/install"
+          cmake -S tests/Capnp.Managed.CodeGen.Tests/Interop -B "$ref/codegen" -G Ninja -DCMAKE_PREFIX_PATH="$ref/install"
           cmake --build "$ref/codegen"
-          dotnet run -c Release -p:TreatWarningsAsErrors=true --project Capnp.Managed.CodeGen.Tests \
+          dotnet run -c Release -p:TreatWarningsAsErrors=true --project tests/Capnp.Managed.CodeGen.Tests \
             -p:CapnpProtocolBindings="$ref/protocol/Capnp.Generated.Schema.g.cs" -- \
             --oracle "$ref/install/bin/capnp" "$ref/codegen/capnp-codegen-oracle"
-          dotnet run -c Release --no-build --project Capnp.Managed.CodeGen.Tests -- \
+          dotnet run -c Release --no-build --project tests/Capnp.Managed.CodeGen.Tests -- \
             --msbuild "$PWD" "$ref/install/bin/capnp" "$plugin"
       - name: Native process recovery and official terminal frame decode
         if: runner.os == 'Linux'
         run: |
           dotnet run -c Release -p:RecoveryFaultInjection=true -p:TreatWarningsAsErrors=true \
-            --project CMakeWorkflow.Host.Tests -- --native-process-tests \
+            --project tests/CMakeWorkflow.Host.Tests -- --native-process-tests \
             "$RUNNER_TEMP/capnp-reference/install/bin/capnp" \
-            "$PWD/CMakeWorkflow.Binary.Capnp/Schema/processEvidence.capnp"
+            "$PWD/src/CMakeWorkflow.Binary.Capnp/Schema/processEvidence.capnp"
       - name: Publish generic NativeAOT smoke
-        run: dotnet publish Capnp.Managed.AotSmoke -c Release -r ${{ matrix.rid }} -warnaserror -o out/capnp-aot
+        run: dotnet publish tests/Capnp.Managed.AotSmoke -c Release -r ${{ matrix.rid }} -warnaserror -o out/capnp-aot
       - name: Execute generic NativeAOT smoke
         run: ./out/capnp-aot/Capnp.Managed.AotSmoke${{ matrix.suffix }}
       - name: Publish workflow NativeAOT smoke
-        run: dotnet publish CMakeWorkflow.Binary.Capnp.AotSmoke -c Release -r ${{ matrix.rid }} -warnaserror -o out/capnp-workflow-aot
+        run: dotnet publish tests/CMakeWorkflow.Binary.Capnp.AotSmoke -c Release -r ${{ matrix.rid }} -warnaserror -o out/capnp-workflow-aot
       - name: Execute workflow NativeAOT smoke
         run: ./out/capnp-workflow-aot/CMakeWorkflow.Binary.Capnp.AotSmoke${{ matrix.suffix }}
       - name: Publish generated-bindings NativeAOT smoke
-        run: dotnet publish Capnp.Managed.CodeGen.AotSmoke -c Release -r ${{ matrix.rid }} -warnaserror -o out/capnp-codegen-aot
+        run: dotnet publish tests/Capnp.Managed.CodeGen.AotSmoke -c Release -r ${{ matrix.rid }} -warnaserror -o out/capnp-codegen-aot
       - name: Execute generated-bindings NativeAOT smoke
         run: ./out/capnp-codegen-aot/Capnp.Managed.CodeGen.AotSmoke${{ matrix.suffix }}
       - name: Publish document-store NativeAOT smoke
-        run: dotnet publish CMakeWorkflow.Storage.Documents.AotSmoke -c Release -r ${{ matrix.rid }} -warnaserror -o out/capnp-documents-aot
+        run: dotnet publish tests/CMakeWorkflow.Storage.Documents.AotSmoke -c Release -r ${{ matrix.rid }} -warnaserror -o out/capnp-documents-aot
       - name: Execute document-store NativeAOT smoke
         run: ./out/capnp-documents-aot/CMakeWorkflow.Storage.Documents.AotSmoke${{ matrix.suffix }}

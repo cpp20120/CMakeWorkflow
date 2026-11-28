@@ -51,7 +51,7 @@ reports, artifact catalog and resumable SHA-256 downloads.
 ## Tests
 
 ```sh
-dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --sshnet-contract-tests
+dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --sshnet-contract-tests
 ```
 
 A real-sshd smoke is explicitly opt-in. Start a persistent remote Host and

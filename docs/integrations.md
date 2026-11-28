@@ -29,14 +29,14 @@ Profiles: `native`, `cmake`, `ninja`, `profiling`, `fuzz`, `development`, `all`.
 Fallback CMake/CTest на Linux x64/arm64 использует Kitware release с опубликованным SHA-256 digest и проверкой архива.
 Store задаётся `CMAKEWORKFLOW_TOOL_STORE`. Для неподдерживаемых installer/platform combinations выводятся manual
 diagnostics. Windows ADK и Xcode автоматически не устанавливаются.
-Смотрите [ToolingService](../CMakeWorkflow.Tooling/Tools/ToolingService.cs).
+Смотрите [ToolingService](../src/CMakeWorkflow.Tooling/Tools/ToolingService.cs).
 
 Workflow никогда не запускает provisioning автоматически. Готовность toolchain не равна доступности profiler permissions
 и не гарантирует, что проект корректно настроен.
 
 ## CMake target bridge
 
-Необязательный [CMakeWorkflowTargetBridge.cmake](../cmake/CMakeWorkflowTargetBridge.cmake)
+Необязательный [CMakeWorkflowTargetBridge.cmake](../src/CMakeWorkflow/cmake/CMakeWorkflowTargetBridge.cmake)
 позволяет CMake custom target вызвать подготовленный executable, не входя рекурсивно в собственный build tree.
 `WORKFLOW_RUNNER_EXECUTABLE` указывает на CLI; native prerequisite должен быть выражен через CMake `DEPENDS`.
 
@@ -77,11 +77,11 @@ Remote SSH, WSL и Dev Container. Укажите в `cmakeWorkflow.executable` �
 Репозиторий содержит executable test projects. После сборки solution:
 
 ```sh
-dotnet tests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll bin/Release/net10.0/CMakeWorkflow
-dotnet CMakeWorkflow.History.Tests/bin/Release/net10.0/CMakeWorkflow.History.Tests.dll
-dotnet CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll
-dotnet CMakeWorkflow.Campaigns.Tests/bin/Release/net10.0/CMakeWorkflow.Campaigns.Tests.dll
-dotnet CMakeWorkflow.Tooling.Tests/bin/Release/net10.0/CMakeWorkflow.Tooling.Tests.dll
+dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow
+dotnet tests/CMakeWorkflow.History.Tests/bin/Release/net10.0/CMakeWorkflow.History.Tests.dll
+dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll
+dotnet tests/CMakeWorkflow.Campaigns.Tests/bin/Release/net10.0/CMakeWorkflow.Campaigns.Tests.dll
+dotnet tests/CMakeWorkflow.Tooling.Tests/bin/Release/net10.0/CMakeWorkflow.Tooling.Tests.dll
 ```
 
 На Windows в первом вызове передаётся apphost `CMakeWorkflow.exe`.

@@ -35,9 +35,9 @@ Native `lorelib` is RID-specific. Restore with an explicit RID:
 
 ```bash
 # Linux
- dotnet restore CMakeWorkflow.Sources.Tests/CMakeWorkflow.Sources.Tests.csproj -r linux-x64
- dotnet build CMakeWorkflow.Sources.Tests/CMakeWorkflow.Sources.Tests.csproj -c Release -r linux-x64 -warnaserror
- dotnet run --project CMakeWorkflow.Sources.Tests -c Release -r linux-x64 --no-build -- self-test
+ dotnet restore tests/CMakeWorkflow.Sources.Tests/CMakeWorkflow.Sources.Tests.csproj -r linux-x64
+ dotnet build tests/CMakeWorkflow.Sources.Tests/CMakeWorkflow.Sources.Tests.csproj -c Release -r linux-x64 -warnaserror
+ dotnet run --project tests/CMakeWorkflow.Sources.Tests -c Release -r linux-x64 --no-build -- self-test
 
 # Windows: use win-x64; macOS Apple Silicon: osx-arm64
 ```
@@ -45,11 +45,11 @@ Native `lorelib` is RID-specific. Restore with an explicit RID:
 Manual capture and restore using the same test console:
 
 ```bash
- dotnet run --project CMakeWorkflow.Sources.Tests -r linux-x64 -- \
+ dotnet run --project tests/CMakeWorkflow.Sources.Tests -r linux-x64 -- \
    capture-git /tmp/cmwf-store /path/to/repository
- dotnet run --project CMakeWorkflow.Sources.Tests -r linux-x64 -- \
+ dotnet run --project tests/CMakeWorkflow.Sources.Tests -r linux-x64 -- \
    capture-git /tmp/cmwf-store /path/to/repository --include-untracked
- dotnet run --project CMakeWorkflow.Sources.Tests -r linux-x64 -- \
+ dotnet run --project tests/CMakeWorkflow.Sources.Tests -r linux-x64 -- \
    restore /tmp/cmwf-store <snapshot-id> /tmp/restored-tree
 ```
 

@@ -23,15 +23,15 @@ export CMWF_SSHNET_PORT=22                         # необязательно
 остальные пути — удалённые. Persistent Host запускать не нужно.
 
 ```bash
-dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
+dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
   --sshnet-live-lifecycle-tests handshake
 
-dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
+dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
   --sshnet-live-lifecycle-tests workflow
 
 # Отдельно: при уже запущенном persistent Host
 export CMWF_SSHNET_ENDPOINT=/home/builder/.cmwf/host.sock
-dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
+dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
   --sshnet-live-lifecycle-tests persistent
 ```
 

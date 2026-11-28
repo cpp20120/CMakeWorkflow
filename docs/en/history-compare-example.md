@@ -8,7 +8,7 @@ process generates the same data and prints the same median.
 
 From the repository root, use CMake 3.27+, Ninja, a C++17 compiler and a
 [release binary](https://github.com/cpp20120/CMakeWorkflow/releases) on your PATH. You can also substitute
-`dotnet bin/Release/net10.0/CMakeWorkflow.dll` after [building the CLI](getting-started.md#build-and-plan).
+`dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll` after [building the CLI](getting-started.md#build-and-plan).
 
 ## Run the baseline
 

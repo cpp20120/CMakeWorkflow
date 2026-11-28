@@ -32,9 +32,9 @@ within one filesystem and does not overwrite an existing destination.
 For deterministic integration coverage on POSIX with local IPC, CMake and Ninja:
 
 ```sh
-dotnet build CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj -c Release
+dotnet build tests/CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj -c Release
 timeout --kill-after=5s 100s dotnet \
-  CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
+  tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
   --ssh-download-tests
 ```
 

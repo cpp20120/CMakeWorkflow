@@ -142,5 +142,5 @@ test "$comparison_status" = 1
 grep -F 'Regression' "$plan_dir/compare.log"
 
 CMWF_SSHNET_PLAN="$candidate_plan" CMWF_SSHNET_PLAN_ID="$candidate" \
-  timeout 120s dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
+  timeout 120s dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
   --sshnet-live-lifecycle-tests experiment-sdk

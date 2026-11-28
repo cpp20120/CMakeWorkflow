@@ -37,8 +37,8 @@ three sources; no claim of release readiness is made by this patch alone.
 
 ```bash
 # From the existing cmwf-p5 worktree, after applying this patch:
-dotnet build CMakeWorkflow.Pipelines.Federation.Tests -c Release -p:TreatWarningsAsErrors=true && \
-dotnet CMakeWorkflow.Pipelines.Federation.Tests/bin/Release/net10.0/CMakeWorkflow.Pipelines.Federation.Tests.dll && \
+dotnet build tests/CMakeWorkflow.Pipelines.Federation.Tests -c Release -p:TreatWarningsAsErrors=true && \
+dotnet tests/CMakeWorkflow.Pipelines.Federation.Tests/bin/Release/net10.0/CMakeWorkflow.Pipelines.Federation.Tests.dll && \
 dotnet build CMakeWorkflow.slnx -c Release -p:TreatWarningsAsErrors=true
 ```
 

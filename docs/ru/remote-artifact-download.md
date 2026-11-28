@@ -29,9 +29,9 @@ reconnect или повторного `workflow/start` нет.
 Проверка на POSIX с CMake, Ninja и локальным IPC:
 
 ```sh
-dotnet build CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj -c Release
+dotnet build tests/CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj -c Release
 timeout --kill-after=5s 100s dotnet \
-  CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
+  tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
   --ssh-download-tests
 ```
 

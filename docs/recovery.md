@@ -120,10 +120,10 @@ Exactly-once для произвольных побочных эффектов �
 Обычная сборка не содержит environment-controlled fault hooks. Для тестов:
 
 ```sh
-dotnet build tests/CMakeWorkflow.IntegrationTests.csproj -c Release
-dotnet publish CMakeWorkflow.csproj -c Release -p:PublishAot=false \
+dotnet build tests/CMakeWorkflow.IntegrationTests/CMakeWorkflow.IntegrationTests.csproj -c Release
+dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -p:PublishAot=false \
   -p:RecoveryFaultInjection=true --artifacts-path out/recovery-artifacts -o out/recovery-cli
-dotnet tests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll \
+dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll \
   out/recovery-cli/CMakeWorkflow --recovery
 ```
 

@@ -31,15 +31,15 @@ export CMWF_SSHNET_PORT=22                         # optional
 From the repository root after a Release build:
 
 ```bash
-dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
+dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
   --sshnet-live-lifecycle-tests handshake
 
-dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
+dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
   --sshnet-live-lifecycle-tests workflow
 
 # Optional: only if an independently running persistent Host already exists:
 export CMWF_SSHNET_ENDPOINT=/home/builder/.cmwf/host.sock
-dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
+dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll \
   --sshnet-live-lifecycle-tests persistent
 ```
 

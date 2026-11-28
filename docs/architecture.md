@@ -10,16 +10,16 @@
 
 | Компонент       | Ответственность                                                                    | Основные исходники                                                                                                                                     |
 |-----------------|------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| CLI entry point | Entry point, SIGINT и маршрутизация CLI-команд | [Program.cs](../Program.cs), [CliApplication.cs](../Commands/CliApplication.cs) |
-| Contracts       | Модели workflow, fluent builders и версионированные рецепты                        | [Contracts](../CMakeWorkflow.Contracts/) |
-| Core            | Общий scheduler, запуск команд, hashing, контракт дополнительных операций          | [ExecutionScheduler.cs](../CMakeWorkflow.Core/Execution/ExecutionScheduler.cs), [CommandExecution.cs](../CMakeWorkflow.Core/CommandExecution.cs) |
-| CMake           | File API, наблюдение build tree, provenance, leases, план и исполнение DAG         | [WorkflowDocument.cs](../CMakeWorkflow.Contracts/Workflows/WorkflowDocument.cs), [WorkflowRunner.cs](../CMakeWorkflow.CMake/Execution/WorkflowRunner.cs)                             |
-| Profiling       | Платформенные captures, анализ и replay                                            | [ProfileCommand.cs](../CMakeWorkflow.Profiling/ProfileCommand.cs), [ProfileWorkflowExecutor.cs](../CMakeWorkflow.Profiling/Workflows/ProfileWorkflowExecutor.cs) |
-| Campaigns       | Предметные DagFlow mutation, weak-memory и fuzz-сценарии                           | [CampaignCommand.cs](../CMakeWorkflow.Campaigns/CampaignCommand.cs)                                                                                    |
-| History         | Импорт результатов в SQLite, запросы, сравнения и detection                        | [HistoryStore.cs](../CMakeWorkflow.History/Storage/HistoryStore.cs), [HistoryCommand.cs](../CMakeWorkflow.History/HistoryCommand.cs)                           |
-| Tooling         | Обнаружение инструментов, план и явная установка                                   | [ToolingCommand.cs](../CMakeWorkflow.Tooling/ToolingCommand.cs)                                                                                        |
-| Host            | JSON-RPC sessions, durable admission, владение операциями и доступ к результатам   | [HostServer.cs](../CMakeWorkflow.Host/Transport/HostServer.cs), [DurableExecutionCoordinator.cs](../CMakeWorkflow.Host/Workflows/DurableExecutionCoordinator.cs) |
-| Client          | Типизированный SDK, локальный/SSH transport, загрузка артефактов и provisioning    | [CMakeWorkflowClient.cs](../CMakeWorkflow.Client/CMakeWorkflowClient.cs) |
+| CLI entry point | Entry point, SIGINT и маршрутизация CLI-команд | [Program.cs](../src/CMakeWorkflow/Program.cs), [CliApplication.cs](../src/CMakeWorkflow/Commands/CliApplication.cs) |
+| Contracts       | Модели workflow, fluent builders и версионированные рецепты                        | [Contracts](../src/CMakeWorkflow.Contracts/) |
+| Core            | Общий scheduler, запуск команд, hashing, контракт дополнительных операций          | [ExecutionScheduler.cs](../src/CMakeWorkflow.Core/Execution/ExecutionScheduler.cs), [CommandExecution.cs](../src/CMakeWorkflow.Core/CommandExecution.cs) |
+| CMake           | File API, наблюдение build tree, provenance, leases, план и исполнение DAG         | [WorkflowDocument.cs](../src/CMakeWorkflow.Contracts/Workflows/WorkflowDocument.cs), [WorkflowRunner.cs](../src/CMakeWorkflow.CMake/Execution/WorkflowRunner.cs)                             |
+| Profiling       | Платформенные captures, анализ и replay                                            | [ProfileCommand.cs](../src/CMakeWorkflow.Profiling/ProfileCommand.cs), [ProfileWorkflowExecutor.cs](../src/CMakeWorkflow.Profiling/Workflows/ProfileWorkflowExecutor.cs) |
+| Campaigns       | Предметные DagFlow mutation, weak-memory и fuzz-сценарии                           | [CampaignCommand.cs](../src/CMakeWorkflow.Campaigns/CampaignCommand.cs)                                                                                    |
+| History         | Импорт результатов в SQLite, запросы, сравнения и detection                        | [HistoryStore.cs](../src/CMakeWorkflow.History/Storage/HistoryStore.cs), [HistoryCommand.cs](../src/CMakeWorkflow.History/HistoryCommand.cs)                           |
+| Tooling         | Обнаружение инструментов, план и явная установка                                   | [ToolingCommand.cs](../src/CMakeWorkflow.Tooling/ToolingCommand.cs)                                                                                        |
+| Host            | JSON-RPC sessions, durable admission, владение операциями и доступ к результатам   | [HostServer.cs](../src/CMakeWorkflow.Host/Transport/HostServer.cs), [DurableExecutionCoordinator.cs](../src/CMakeWorkflow.Host/Workflows/DurableExecutionCoordinator.cs) |
+| Client          | Типизированный SDK, локальный/SSH transport, загрузка артефактов и provisioning    | [CMakeWorkflowClient.cs](../src/CMakeWorkflow.Client/CMakeWorkflowClient.cs) |
 
 Исходники сгруппированы внутри существующих проектов по назначению, без дополнительной вложенности:
 
@@ -84,12 +84,12 @@ inventory реализации приведены в [справочнике в�
 
 ## Execution engine и доменные адаптеры
 
-Общий [ExecutionScheduler](../CMakeWorkflow.Core/Execution/ExecutionScheduler.cs) работает с
+Общий [ExecutionScheduler](../src/CMakeWorkflow.Core/Execution/ExecutionScheduler.cs) работает с
 `ExecutionPlan<TPayload>` и `ExecutionNode<TPayload>`: ID, prerequisites, `exclusive` и непрозрачный payload.
 Он выбирает готовые узлы, ограничивает число активных задач, ждёт их завершения и распространяет состояния
 зависимостей. Значение payload, конфликты ресурсов и формат сохранённого состояния определяет адаптер.
 
-Граница проходит через [ExecutionSchedulerHooks](../CMakeWorkflow.Core/Execution/ExecutionContracts.cs):
+Граница проходит через [ExecutionSchedulerHooks](../src/CMakeWorkflow.Core/Execution/ExecutionContracts.cs):
 
 - `GetStatus`, `Conflicts`, `MarkCanceled`, `MarkBlocked` связывают граф с доменной моделью состояния.
 - `Reserve` отмечает допущенные узлы; `PersistCheckpoint` сохраняет всю выбранную партию перед её запуском.
@@ -102,8 +102,8 @@ Scheduler не сериализует отчёты, не обращается к
 
 | Адаптер | Что добавляет к общему engine |
 |---------|------------------------------|
-| [WorkflowRunner](../CMakeWorkflow.CMake/Execution/WorkflowRunner.cs) | CMake plan, build contexts, physical tree/resource conflicts, toolchain identity, provenance, `WorkflowReport`, recovery и profiling extension |
-| [ProcessWorkflowRunner](../CMakeWorkflow.Host/Execution/ProcessWorkflowRunner.cs) | Отдельный manifest `domain: process`, executable/arguments/cwd/environment, DAG, named resources, exclusive, timeout и собственный `ProcessOperationReport` |
+| [WorkflowRunner](../src/CMakeWorkflow.CMake/Execution/WorkflowRunner.cs) | CMake plan, build contexts, physical tree/resource conflicts, toolchain identity, provenance, `WorkflowReport`, recovery и profiling extension |
+| [ProcessWorkflowRunner](../src/CMakeWorkflow.Host/Execution/ProcessWorkflowRunner.cs) | Отдельный manifest `domain: process`, executable/arguments/cwd/environment, DAG, named resources, exclusive, timeout и собственный `ProcessOperationReport` |
 
 Process-домен доступен через `execution/start` и `Client.Executions.StartAsync`; значение `cmake` в этом же API
 направляется в существующий CMake-путь. Совместимый `workflow/start` сохранён. Process-домен не использует
@@ -114,8 +114,8 @@ CMake contexts, targets или CMake report: его manifest и `run.json` им�
 Подробнее — [process recovery](ru/process-execution.md).
 
 Общие примитивы находятся в Core: scheduler — в `Execution`,
-[WorkflowProcessBackend](../CMakeWorkflow.Core/Processes/WorkflowProcessBackend.cs) — в `Processes`,
-[DurableByteWriter](../CMakeWorkflow.Core/Persistence/DurableByteWriter.cs) — в `Persistence`.
+[WorkflowProcessBackend](../src/CMakeWorkflow.Core/Processes/WorkflowProcessBackend.cs) — в `Processes`,
+[DurableByteWriter](../src/CMakeWorkflow.Core/Persistence/DurableByteWriter.cs) — в `Persistence`.
 CMake и Host получают доступ к внутренним типам через `InternalsVisibleTo`.
 `CMakeProcessExecution` остаётся адаптером подготовки CMake-процесса.
 
@@ -141,7 +141,7 @@ CMake и Host получают доступ к внутренним типам �
 
 ### Запуск и сопровождение процессов
 
-[CMakeWorkflowNodeExecutor](../CMakeWorkflow.CMake/Execution/CMakeWorkflowNodeExecutor.cs) интерпретирует вид CMake-узла
+[CMakeWorkflowNodeExecutor](../src/CMakeWorkflow.CMake/Execution/CMakeWorkflowNodeExecutor.cs) интерпретирует вид CMake-узла
 и готовит операцию. `WorkflowProcessDispatcher` сохраняет совместимую точку входа, а
 `CMakeProcessExecution` формирует `ProcessStartInfo`, environment, CPU-affinity launcher, передачу build-tree ownership
 и пути stdout/stderr. Затем нейтральный `WorkflowProcessBackend` запускает процесс, параллельно читает оба потока,
@@ -181,7 +181,7 @@ Host и SDK используют закрытые DTO, source-generated `System.
 ## Durable-операции и восстановление
 
 Host хранит admission в `<workspace>/.cmakeworkflow/operations.sqlite` через
-[DurableAcceptanceStore](../CMakeWorkflow.Host/Workflows/DurableAcceptanceStore.cs). Запись включает идентичность
+[DurableAcceptanceStore](../src/CMakeWorkflow.Host/Workflows/DurableAcceptanceStore.cs). Запись включает идентичность
 запроса, неизменяемый snapshot manifest, допуск dispatch и сведения о checkpoint.
 Для process домена сохраняются также точные байты последнего dispatch checkpoint: аудит resume связывается
 с их hash при существующем `ClaimResumeAttempt`. Отдельного recovery store нет. Повтор исходного запроса с тем же
@@ -261,7 +261,7 @@ planner явно: одной реализации интерфейса недо�
 
 Сейчас `WorkflowRunner` — CMake-адаптер общего `ExecutionScheduler`, а `ProcessWorkflowRunner` — второй потребитель
 того же engine. Добавление домена требует явной регистрации в
-[HostOperationComposition](../CMakeWorkflow.Host/Workflows/HostOperationComposition.cs), адаптера исполнения,
+[HostOperationComposition](../src/CMakeWorkflow.Host/Workflows/HostOperationComposition.cs), адаптера исполнения,
 проверки checkpoint evidence и соответствующих API чтения результатов. Динамической загрузки доменов нет.
 
 MSBuild используется обычным образом при сборке .NET solution, но не исполняет пользовательские workflow.

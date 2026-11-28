@@ -10,7 +10,7 @@ local_source="$scratch/controller only"
 remote_source="$CMWF_SSHNET_WORKSPACE/script-project"
 mkdir -p "$feed" "$local_source"
 for package in Contracts Client Scripting; do
-    dotnet pack "CMakeWorkflow.$package/CMakeWorkflow.$package.csproj" -c Release \
+    dotnet pack "src/CMakeWorkflow.$package/CMakeWorkflow.$package.csproj" -c Release \
         -p:Version="$version" -p:TreatWarningsAsErrors=true --artifacts-path "$scratch/scripting-pack" -o "$feed"
 done
 export RestoreAdditionalProjectSources="$feed"

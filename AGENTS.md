@@ -22,6 +22,14 @@ BenchmarkDotNet for managed microbenchmarks.
 C# file-based apps for standalone auxiliary tools.
 External scripting languages — only if there is a specific technical justification.
 
+## Repository layout
+
+Run solution commands from the root with `CMakeWorkflow.slnx`. The CLI project
+is `src/CMakeWorkflow/CMakeWorkflow.csproj`. Integration tests live in
+`tests/CMakeWorkflow.IntegrationTests/`, shared fixtures in `tests/fixtures/`,
+and acceptance harnesses in `tests/infrastructure/`. Dedicated benchmarks
+and engineering scripts are under `benchmarks/` and `tools/scripts/`.
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.

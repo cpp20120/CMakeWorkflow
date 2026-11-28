@@ -36,8 +36,8 @@ tree.
 
 ```sh
 dotnet build CMakeWorkflow.slnx -c Release
-dotnet bin/Release/net10.0/CMakeWorkflow.dll workflow plan examples/hello/workflow.json --json
-dotnet bin/Release/net10.0/CMakeWorkflow.dll workflow run examples/hello/workflow.json --results-dir out/results --json
+dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll workflow plan examples/hello/workflow.json --json
+dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll workflow run examples/hello/workflow.json --results-dir out/results --json
 ```
 
 Для `workflow report` используйте каталог из события `runDirectory`, а не угадывайте имя run. Сведения о реальной

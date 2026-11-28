@@ -39,8 +39,8 @@ workflows remain compatible.
 
 ```bash
 dotnet build CMakeWorkflow.slnx -c Release -p:TreatWarningsAsErrors=true
-dotnet CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --durable-persistence-tests
-dotnet restore CMakeWorkflow.Sources.Tests/CMakeWorkflow.Sources.Tests.csproj -r linux-x64
-dotnet build CMakeWorkflow.Sources.Tests/CMakeWorkflow.Sources.Tests.csproj -c Release -r linux-x64 -warnaserror
-dotnet run --project CMakeWorkflow.Sources.Tests -c Release -r linux-x64 --no-build -- self-test
+dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --durable-persistence-tests
+dotnet restore tests/CMakeWorkflow.Sources.Tests/CMakeWorkflow.Sources.Tests.csproj -r linux-x64
+dotnet build tests/CMakeWorkflow.Sources.Tests/CMakeWorkflow.Sources.Tests.csproj -c Release -r linux-x64 -warnaserror
+dotnet run --project tests/CMakeWorkflow.Sources.Tests -c Release -r linux-x64 --no-build -- self-test
 ```

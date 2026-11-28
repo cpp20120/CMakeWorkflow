@@ -16,7 +16,7 @@ SFTP с проверкой ключа сервера, проверяются `sh
 Пример:
 
 ```bash
-dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -o /tmp/cmwf-publish
+dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -o /tmp/cmwf-publish
 cmakeworkflow remote provision plan \
   --host builder.example --user builder \
   --key-file /home/me/.ssh/id_ed25519 --host-key-sha256 SHA256:TRUSTED_PIN \

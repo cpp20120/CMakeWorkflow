@@ -11,8 +11,8 @@ The current SDK distribution and external-consumer validation cover the followin
 | `CMakeWorkflow.Scripting` | [LINQ composition and manifest materialization](en/scripting.md) over Contracts and Client. |
 
 This boundary is evidenced by the [package and package-only NativeAOT consumer steps](../.github/workflows/ci.yml),
-[distribution packaging](../scripts/ci-package-artifacts.ps1) and
-[package dependency audit](../CMakeWorkflow.Client.AotSmoke/PackageAudit.cs). The Client project references Contracts,
+[distribution packaging](../tools/scripts/ci-package-artifacts.ps1) and
+[package dependency audit](../tests/CMakeWorkflow.Client.AotSmoke/PackageAudit.cs). The Client project references Contracts,
 StreamJsonRpc and SSH.NET; external consumers do not need references to Host, Core, CMake, History, Tooling, Profiling
 or Campaigns.
 
@@ -60,8 +60,8 @@ profiling adapter; it is not a third-party plugin loading API. See [architecture
 `IClientRpc`, source-generated JSON metadata and operation-handle implementations. External callers use
 `WorkflowOperation.ListArtifactsAsync`, `ReadArtifactChunkAsync` and `DownloadArtifactAsync` with the public artifact
 models. Those public result/catalog models remain in the SDK export inventory. The corresponding Host wire shapes and
-JSON fields are unchanged. See [artifact contracts](../CMakeWorkflow.Client/Workflows/OperationArtifactContracts.cs)
-and [operation handle](../CMakeWorkflow.Client/Workflows/WorkflowOperation.cs).
+JSON fields are unchanged. See [artifact contracts](../src/CMakeWorkflow.Client/Workflows/OperationArtifactContracts.cs)
+and [operation handle](../src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs).
 
 Public errors and returned data models remain relevant to consumers even when their namespace is `Protocol` or their
 implementation uses serialization. Namespace names alone do not determine support status.
@@ -127,12 +127,12 @@ Release assembly metadata.
 
 | Public type | Source | Members |
 | --- | --- | --- |
-| `Workflow` | [Workflow.cs](../CMakeWorkflow.Scripting/Workflow.cs) | `Name`, `Define`, `Scope`, `Context`, `Inspect`, `Configure`, `Build`, `Invoke`, `CTest`, `Run`, `Profile`, `ProfileSnapshot`, `Compose` |
-| `ContextRef`, `NodeRef`, `TargetBuildRef` | [WorkflowReferences.cs](../CMakeWorkflow.Scripting/WorkflowReferences.cs) | `Id` on context and node references; `TargetBuildRef` inherits from `NodeRef` |
-| `WorkflowManifest` | [WorkflowManifest.cs](../CMakeWorkflow.Scripting/WorkflowManifest.cs) | `Name`, `Sha256`, `FileName`, `CopyBytes`, `ToDefinition`, `SaveAsync`, `PrepareAsync`, `AtHost` |
-| `WorkflowScript` | [WorkflowScript.cs](../CMakeWorkflow.Scripting/WorkflowScript.cs) | `ExportAsync` |
-| `WorkflowScope` | [WorkflowScope.cs](../CMakeWorkflow.Scripting/WorkflowScope.cs) | `Workflow`, `InstanceId`, `Id`, `Scope` |
-| `WorkflowBenchmarks` | [WorkflowBenchmarks.cs](../CMakeWorkflow.Scripting/WorkflowBenchmarks.cs) | `Benchmark` |
+| `Workflow` | [Workflow.cs](../src/CMakeWorkflow.Scripting/Workflow.cs) | `Name`, `Define`, `Scope`, `Context`, `Inspect`, `Configure`, `Build`, `Invoke`, `CTest`, `Run`, `Profile`, `ProfileSnapshot`, `Compose` |
+| `ContextRef`, `NodeRef`, `TargetBuildRef` | [WorkflowReferences.cs](../src/CMakeWorkflow.Scripting/WorkflowReferences.cs) | `Id` on context and node references; `TargetBuildRef` inherits from `NodeRef` |
+| `WorkflowManifest` | [WorkflowManifest.cs](../src/CMakeWorkflow.Scripting/WorkflowManifest.cs) | `Name`, `Sha256`, `FileName`, `CopyBytes`, `ToDefinition`, `SaveAsync`, `PrepareAsync`, `AtHost` |
+| `WorkflowScript` | [WorkflowScript.cs](../src/CMakeWorkflow.Scripting/WorkflowScript.cs) | `ExportAsync` |
+| `WorkflowScope` | [WorkflowScope.cs](../src/CMakeWorkflow.Scripting/WorkflowScope.cs) | `Workflow`, `InstanceId`, `Id`, `Scope` |
+| `WorkflowBenchmarks` | [WorkflowBenchmarks.cs](../src/CMakeWorkflow.Scripting/WorkflowBenchmarks.cs) | `Benchmark` |
 
 The [Scripting guide](en/scripting.md) documents deterministic ordering and the boundary between preparation and
 durable Host submission.
@@ -151,7 +151,7 @@ committed; the SDK does not reconnect or retry it automatically. For uncertain s
 workspace and find the saved ClientRequestId before deciding what to do. Connected persistent Hosts outlive this client.
 Launched private Hosts are owned by the client and stop with its lifetime.
 
-Source: [CMakeWorkflow.Client/CMakeWorkflowClient.cs](../CMakeWorkflow.Client/CMakeWorkflowClient.cs#L27), [CMakeWorkflow.Client/Transport/CMakeWorkflowClient.Ssh.cs](../CMakeWorkflow.Client/Transport/CMakeWorkflowClient.Ssh.cs#L8), [CMakeWorkflow.Client/Transport/CMakeWorkflowClient.SshNet.cs](../CMakeWorkflow.Client/Transport/CMakeWorkflowClient.SshNet.cs#L6), [CMakeWorkflow.Client/Transport/CMakeWorkflowClient.SshNetLaunch.cs](../CMakeWorkflow.Client/Transport/CMakeWorkflowClient.SshNetLaunch.cs#L6)
+Source: [src/CMakeWorkflow.Client/CMakeWorkflowClient.cs](../src/CMakeWorkflow.Client/CMakeWorkflowClient.cs#L27), [src/CMakeWorkflow.Client/Transport/CMakeWorkflowClient.Ssh.cs](../src/CMakeWorkflow.Client/Transport/CMakeWorkflowClient.Ssh.cs#L8), [src/CMakeWorkflow.Client/Transport/CMakeWorkflowClient.SshNet.cs](../src/CMakeWorkflow.Client/Transport/CMakeWorkflowClient.SshNet.cs#L6), [src/CMakeWorkflow.Client/Transport/CMakeWorkflowClient.SshNetLaunch.cs](../src/CMakeWorkflow.Client/Transport/CMakeWorkflowClient.SshNetLaunch.cs#L6)
 
 ```csharp
 public sealed class CMakeWorkflowClient : System.IAsyncDisposable
@@ -183,7 +183,7 @@ public sealed class CMakeWorkflowClient : System.IAsyncDisposable
 
 Options for local Host connection establishment.
 
-Source: [CMakeWorkflow.Client/ClientOptions.cs](../CMakeWorkflow.Client/ClientOptions.cs#L6)
+Source: [src/CMakeWorkflow.Client/ClientOptions.cs](../src/CMakeWorkflow.Client/ClientOptions.cs#L6)
 
 ```csharp
 public sealed record ClientOptions(string Endpoint, string Workspace);
@@ -193,7 +193,7 @@ public sealed record ClientOptions(string Endpoint, string Workspace);
 
 Options for local Host connection establishment.
 
-Source: [CMakeWorkflow.Client/LaunchOptions.cs](../CMakeWorkflow.Client/LaunchOptions.cs#L7)
+Source: [src/CMakeWorkflow.Client/LaunchOptions.cs](../src/CMakeWorkflow.Client/LaunchOptions.cs#L7)
 
 ```csharp
 public sealed record LaunchOptions(string Executable, string Workspace, string? Endpoint = null);
@@ -203,7 +203,7 @@ public sealed record LaunchOptions(string Executable, string Workspace, string? 
 
 #### `CampaignResult`
 
-Source: [CMakeWorkflow.Client/Campaigns/CampaignResult.cs](../CMakeWorkflow.Client/Campaigns/CampaignResult.cs#L3)
+Source: [src/CMakeWorkflow.Client/Campaigns/CampaignResult.cs](../src/CMakeWorkflow.Client/Campaigns/CampaignResult.cs#L3)
 
 ```csharp
 public sealed record CampaignResult(int SchemaVersion, string Kind, string Status, int ExitCode, string? ArtifactDirectory);
@@ -217,7 +217,7 @@ Campaigns can execute tools and write corpus/report artifacts. Cancellation/disc
 methods do not return durable operation handles, promise idempotency or automatically retry/reconnect. All paths are
 interpreted on the initialized Host.
 
-Source: [CMakeWorkflow.Client/Campaigns/CampaignService.cs](../CMakeWorkflow.Client/Campaigns/CampaignService.cs#L9)
+Source: [src/CMakeWorkflow.Client/Campaigns/CampaignService.cs](../src/CMakeWorkflow.Client/Campaigns/CampaignService.cs#L9)
 
 ```csharp
 public sealed class CampaignService(CMakeWorkflow.Client.CMakeWorkflowClient client)
@@ -233,7 +233,7 @@ public sealed class CampaignService(CMakeWorkflow.Client.CMakeWorkflowClient cli
 
 #### `FuzzMergeCampaignOptions`
 
-Source: [CMakeWorkflow.Client/Campaigns/FuzzMergeCampaignOptions.cs](../CMakeWorkflow.Client/Campaigns/FuzzMergeCampaignOptions.cs#L3)
+Source: [src/CMakeWorkflow.Client/Campaigns/FuzzMergeCampaignOptions.cs](../src/CMakeWorkflow.Client/Campaigns/FuzzMergeCampaignOptions.cs#L3)
 
 ```csharp
 public sealed record FuzzMergeCampaignOptions(string RunDirectory, string? OutputDirectory = null, bool Coverage = false);
@@ -241,7 +241,7 @@ public sealed record FuzzMergeCampaignOptions(string RunDirectory, string? Outpu
 
 #### `FuzzRunCampaignOptions`
 
-Source: [CMakeWorkflow.Client/Campaigns/FuzzRunCampaignOptions.cs](../CMakeWorkflow.Client/Campaigns/FuzzRunCampaignOptions.cs#L3)
+Source: [src/CMakeWorkflow.Client/Campaigns/FuzzRunCampaignOptions.cs](../src/CMakeWorkflow.Client/Campaigns/FuzzRunCampaignOptions.cs#L3)
 
 ```csharp
 public sealed record FuzzRunCampaignOptions(string BuildDirectory, string Layer, string ResultsDirectory, string? Backend = null, string? CorpusDirectory = null, string? Configuration = null, int DurationSeconds = 60, int InputTimeoutSeconds = 15, int MaxLength = 4096, bool ReplayOnly = false);
@@ -249,7 +249,7 @@ public sealed record FuzzRunCampaignOptions(string BuildDirectory, string Layer,
 
 #### `FuzzSeedCampaignOptions`
 
-Source: [CMakeWorkflow.Client/Campaigns/FuzzSeedCampaignOptions.cs](../CMakeWorkflow.Client/Campaigns/FuzzSeedCampaignOptions.cs#L3)
+Source: [src/CMakeWorkflow.Client/Campaigns/FuzzSeedCampaignOptions.cs](../src/CMakeWorkflow.Client/Campaigns/FuzzSeedCampaignOptions.cs#L3)
 
 ```csharp
 public sealed record FuzzSeedCampaignOptions(string Layer, string OutputDirectory);
@@ -257,7 +257,7 @@ public sealed record FuzzSeedCampaignOptions(string Layer, string OutputDirector
 
 #### `FuzzTriageCampaignOptions`
 
-Source: [CMakeWorkflow.Client/Campaigns/FuzzTriageCampaignOptions.cs](../CMakeWorkflow.Client/Campaigns/FuzzTriageCampaignOptions.cs#L3)
+Source: [src/CMakeWorkflow.Client/Campaigns/FuzzTriageCampaignOptions.cs](../src/CMakeWorkflow.Client/Campaigns/FuzzTriageCampaignOptions.cs#L3)
 
 ```csharp
 public sealed record FuzzTriageCampaignOptions(string RunDirectory);
@@ -265,7 +265,7 @@ public sealed record FuzzTriageCampaignOptions(string RunDirectory);
 
 #### `MutationCampaignOptions`
 
-Source: [CMakeWorkflow.Client/Campaigns/MutationCampaignOptions.cs](../CMakeWorkflow.Client/Campaigns/MutationCampaignOptions.cs#L3)
+Source: [src/CMakeWorkflow.Client/Campaigns/MutationCampaignOptions.cs](../src/CMakeWorkflow.Client/Campaigns/MutationCampaignOptions.cs#L3)
 
 ```csharp
 public sealed record MutationCampaignOptions(string SourceDirectory, string? ReportPath = null, string Suite = "all", string Compiler = "c++", string Seed = "496833221358", int Cases = 48, int Steps = 48, int TimeoutSeconds = 30);
@@ -273,7 +273,7 @@ public sealed record MutationCampaignOptions(string SourceDirectory, string? Rep
 
 #### `WeakMemoryCampaignOptions`
 
-Source: [CMakeWorkflow.Client/Campaigns/WeakMemoryCampaignOptions.cs](../CMakeWorkflow.Client/Campaigns/WeakMemoryCampaignOptions.cs#L3)
+Source: [src/CMakeWorkflow.Client/Campaigns/WeakMemoryCampaignOptions.cs](../src/CMakeWorkflow.Client/Campaigns/WeakMemoryCampaignOptions.cs#L3)
 
 ```csharp
 public sealed record WeakMemoryCampaignOptions(string SourceDirectory, string RelacyDirectory, string? ReportPath = null, string Protocol = "all", string Compiler = "c++", int TimeoutSeconds = 60);
@@ -283,7 +283,7 @@ public sealed record WeakMemoryCampaignOptions(string SourceDirectory, string Re
 
 #### `HistoryArtifact`
 
-Source: [CMakeWorkflow.Client/History/HistoryReadModels.cs](../CMakeWorkflow.Client/History/HistoryReadModels.cs#L6)
+Source: [src/CMakeWorkflow.Client/History/HistoryReadModels.cs](../src/CMakeWorkflow.Client/History/HistoryReadModels.cs#L6)
 
 ```csharp
 public sealed record HistoryArtifact(string RunId, string? NodeId, string Type, string Path, string? Sha256, string? Metadata, bool Available = true);
@@ -291,7 +291,7 @@ public sealed record HistoryArtifact(string RunId, string? NodeId, string Type, 
 
 #### `HistoryBuildEnvironment`
 
-Source: [CMakeWorkflow.Client/History/HistoryReadModels.cs](../CMakeWorkflow.Client/History/HistoryReadModels.cs#L15)
+Source: [src/CMakeWorkflow.Client/History/HistoryReadModels.cs](../src/CMakeWorkflow.Client/History/HistoryReadModels.cs#L15)
 
 ```csharp
 public sealed record HistoryBuildEnvironment(string Directory, string? Configuration, string? Generator, string? Compiler, string? CompilerId, string? CompilerVersion, string? Flags, string Fingerprint);
@@ -299,7 +299,7 @@ public sealed record HistoryBuildEnvironment(string Directory, string? Configura
 
 #### `HistoryCompareQuery`
 
-Source: [CMakeWorkflow.Client/History/HistoryReadQueries.cs](../CMakeWorkflow.Client/History/HistoryReadQueries.cs#L19)
+Source: [src/CMakeWorkflow.Client/History/HistoryReadQueries.cs](../src/CMakeWorkflow.Client/History/HistoryReadQueries.cs#L19)
 
 ```csharp
 public sealed record HistoryCompareQuery(string DatabasePath, string BaselineRunId, string CandidateRunId);
@@ -307,7 +307,7 @@ public sealed record HistoryCompareQuery(string DatabasePath, string BaselineRun
 
 #### `HistoryDetail`
 
-Source: [CMakeWorkflow.Client/History/HistoryReadModels.cs](../CMakeWorkflow.Client/History/HistoryReadModels.cs#L25)
+Source: [src/CMakeWorkflow.Client/History/HistoryReadModels.cs](../src/CMakeWorkflow.Client/History/HistoryReadModels.cs#L25)
 
 ```csharp
 public sealed record HistoryDetail(CMakeWorkflow.Client.History.HistoryRun Run, System.Collections.Generic.List<CMakeWorkflow.Client.History.HistoryNode> Nodes, System.Collections.Generic.List<CMakeWorkflow.Client.History.HistoryMeasurement> Measurements, System.Collections.Generic.List<CMakeWorkflow.Client.History.HistoryArtifact> Artifacts);
@@ -315,7 +315,7 @@ public sealed record HistoryDetail(CMakeWorkflow.Client.History.HistoryRun Run, 
 
 #### `HistoryDetectQuery`
 
-Source: [CMakeWorkflow.Client/History/HistoryReadQueries.cs](../CMakeWorkflow.Client/History/HistoryReadQueries.cs#L21)
+Source: [src/CMakeWorkflow.Client/History/HistoryReadQueries.cs](../src/CMakeWorkflow.Client/History/HistoryReadQueries.cs#L21)
 
 ```csharp
 public sealed record HistoryDetectQuery(string DatabasePath, string BaselineRunId, string CandidateRunId, string Metric, string Direction, double MinimumEffectPercent, string? Variant = null, string? Scenario = null, double Alpha = 0.05);
@@ -323,7 +323,7 @@ public sealed record HistoryDetectQuery(string DatabasePath, string BaselineRunI
 
 #### `HistoryDetection`
 
-Source: [CMakeWorkflow.Client/History/HistoryReadModels.cs](../CMakeWorkflow.Client/History/HistoryReadModels.cs#L114)
+Source: [src/CMakeWorkflow.Client/History/HistoryReadModels.cs](../src/CMakeWorkflow.Client/History/HistoryReadModels.cs#L114)
 
 ```csharp
 public sealed record HistoryDetection(string Metric, string Unit, string? Variant, string? Scenario, string Method, string Status, string Reason, CMakeWorkflow.Client.History.HistoryStats? Baseline, CMakeWorkflow.Client.History.HistoryStats? Candidate, double? AbsoluteChange, double? PercentChange, double? PValue, double? AdjustedPValue, int? Permutations, bool? Exact);
@@ -331,7 +331,7 @@ public sealed record HistoryDetection(string Metric, string Unit, string? Varian
 
 #### `HistoryDetectionReport`
 
-Source: [CMakeWorkflow.Client/History/HistoryReadModels.cs](../CMakeWorkflow.Client/History/HistoryReadModels.cs#L131)
+Source: [src/CMakeWorkflow.Client/History/HistoryReadModels.cs](../src/CMakeWorkflow.Client/History/HistoryReadModels.cs#L131)
 
 ```csharp
 public sealed record HistoryDetectionReport(int SchemaVersion, string BaselineRun, string CandidateRun, string Metric, string Direction, double MinimumEffectPercent, double Alpha, string Test, System.Collections.Generic.List<CMakeWorkflow.Client.History.HistoryDetection> Results);
@@ -339,7 +339,7 @@ public sealed record HistoryDetectionReport(int SchemaVersion, string BaselineRu
 
 #### `HistoryDifference`
 
-Source: [CMakeWorkflow.Client/History/HistoryReadModels.cs](../CMakeWorkflow.Client/History/HistoryReadModels.cs#L101)
+Source: [src/CMakeWorkflow.Client/History/HistoryReadModels.cs](../src/CMakeWorkflow.Client/History/HistoryReadModels.cs#L101)
 
 ```csharp
 public sealed record HistoryDifference(string Metric, string Unit, string? Variant, string? Scenario, string Method, string Status, string? Reason, CMakeWorkflow.Client.History.HistoryStats? Baseline, CMakeWorkflow.Client.History.HistoryStats? Candidate, double? AbsoluteChange, double? PercentChange);
@@ -347,7 +347,7 @@ public sealed record HistoryDifference(string Metric, string Unit, string? Varia
 
 #### `HistoryHostEnvironment`
 
-Source: [CMakeWorkflow.Client/History/HistoryReadModels.cs](../CMakeWorkflow.Client/History/HistoryReadModels.cs#L35)
+Source: [src/CMakeWorkflow.Client/History/HistoryReadModels.cs](../src/CMakeWorkflow.Client/History/HistoryReadModels.cs#L35)
 
 ```csharp
 public sealed record HistoryHostEnvironment(string? HostId, string? CpuModel, string? Architecture, int? LogicalProcessors, int? AvailableProcessors, int? PhysicalPackages, int? PhysicalCores, string? OperatingSystem, string? KernelVersion, string? Affinity, string? Governor, string? Fingerprint);
@@ -355,7 +355,7 @@ public sealed record HistoryHostEnvironment(string? HostId, string? CpuModel, st
 
 #### `HistoryMeasurement`
 
-Source: [CMakeWorkflow.Client/History/HistoryReadModels.cs](../CMakeWorkflow.Client/History/HistoryReadModels.cs#L49)
+Source: [src/CMakeWorkflow.Client/History/HistoryReadModels.cs](../src/CMakeWorkflow.Client/History/HistoryReadModels.cs#L49)
 
 ```csharp
 public sealed record HistoryMeasurement(string RunId, string? NodeId, string Metric, string Unit, double Value, string? Variant, string? Scenario, string Source, string Method, int SampleIndex, string? Workload, string? Environment)
@@ -367,7 +367,7 @@ public sealed record HistoryMeasurement(string RunId, string? NodeId, string Met
 
 #### `HistoryMetricsQuery`
 
-Source: [CMakeWorkflow.Client/History/HistoryReadQueries.cs](../CMakeWorkflow.Client/History/HistoryReadQueries.cs#L16)
+Source: [src/CMakeWorkflow.Client/History/HistoryReadQueries.cs](../src/CMakeWorkflow.Client/History/HistoryReadQueries.cs#L16)
 
 ```csharp
 public sealed record HistoryMetricsQuery(string DatabasePath, string? RunId = null, string? Metric = null, string? Variant = null, string? Scenario = null);
@@ -375,7 +375,7 @@ public sealed record HistoryMetricsQuery(string DatabasePath, string? RunId = nu
 
 #### `HistoryNode`
 
-Source: [CMakeWorkflow.Client/History/HistoryReadModels.cs](../CMakeWorkflow.Client/History/HistoryReadModels.cs#L63)
+Source: [src/CMakeWorkflow.Client/History/HistoryReadModels.cs](../src/CMakeWorkflow.Client/History/HistoryReadModels.cs#L63)
 
 ```csharp
 public sealed record HistoryNode(string RunId, string Id, string Kind, string Status, double? DurationSeconds, string? Dependencies, string? BuildDirectory, string? Configuration, string? Target);
@@ -383,7 +383,7 @@ public sealed record HistoryNode(string RunId, string Id, string Kind, string St
 
 #### `HistoryRun`
 
-Source: [CMakeWorkflow.Client/History/HistoryReadModels.cs](../CMakeWorkflow.Client/History/HistoryReadModels.cs#L74)
+Source: [src/CMakeWorkflow.Client/History/HistoryReadModels.cs](../src/CMakeWorkflow.Client/History/HistoryReadModels.cs#L74)
 
 ```csharp
 public sealed record HistoryRun(string Id, string Directory, string Format, string? Workflow, string? ManifestHash, string? StartedAt, string? FinishedAt, string Status, string? Revision, string SourceHash, bool SourceAvailable = true, string? HostId = null, string? EnvironmentFingerprint = null, CMakeWorkflow.Client.History.HistoryHostEnvironment? Environment = null, System.Collections.Generic.List<CMakeWorkflow.Client.History.HistoryBuildEnvironment>? BuildEnvironments = null)
@@ -394,7 +394,7 @@ public sealed record HistoryRun(string Id, string Directory, string Format, stri
 
 #### `HistoryRunPage`
 
-Source: [CMakeWorkflow.Client/History/HistoryRunPage.cs](../CMakeWorkflow.Client/History/HistoryRunPage.cs#L4)
+Source: [src/CMakeWorkflow.Client/History/HistoryRunPage.cs](../src/CMakeWorkflow.Client/History/HistoryRunPage.cs#L4)
 
 ```csharp
 public sealed record HistoryRunPage(int SchemaVersion, System.Collections.Generic.List<CMakeWorkflow.Client.History.HistoryRun> Items, string? NextCursor);
@@ -406,7 +406,7 @@ Browse historical runs newest-first with an opaque workspace-bound cursor.
 
 Importing new runs does not insert them into an existing traversal. Reimports and deletions are not snapshot-isolated.
 
-Source: [CMakeWorkflow.Client/History/HistoryReadQueries.cs](../CMakeWorkflow.Client/History/HistoryReadQueries.cs#L10)
+Source: [src/CMakeWorkflow.Client/History/HistoryReadQueries.cs](../src/CMakeWorkflow.Client/History/HistoryReadQueries.cs#L10)
 
 ```csharp
 public sealed record HistoryRunsPageQuery(string DatabasePath, int Limit = 50, string? Status = null, string? Since = null, string? Until = null, string? Workflow = null, string? Variant = null, string? Cursor = null);
@@ -414,7 +414,7 @@ public sealed record HistoryRunsPageQuery(string DatabasePath, int Limit = 50, s
 
 #### `HistoryRunsQuery`
 
-Source: [CMakeWorkflow.Client/History/HistoryReadQueries.cs](../CMakeWorkflow.Client/History/HistoryReadQueries.cs#L4)
+Source: [src/CMakeWorkflow.Client/History/HistoryReadQueries.cs](../src/CMakeWorkflow.Client/History/HistoryReadQueries.cs#L4)
 
 ```csharp
 public sealed record HistoryRunsQuery(string DatabasePath, int Limit = 50, string? Status = null, string? Since = null, string? Until = null, string? Workflow = null, string? Variant = null);
@@ -427,7 +427,7 @@ Typed reads, analysis and imports over a Host-owned history database.
 Database and run paths are interpreted on the initialized Host. This facade borrows the client lifetime. Cancellation is
 request-scoped and RPC failures propagate without automatic reconnect or retry.
 
-Source: [CMakeWorkflow.Client/History/HistoryService.cs](../CMakeWorkflow.Client/History/HistoryService.cs#L8)
+Source: [src/CMakeWorkflow.Client/History/HistoryService.cs](../src/CMakeWorkflow.Client/History/HistoryService.cs#L8)
 
 ```csharp
 public sealed class HistoryService(CMakeWorkflow.Client.CMakeWorkflowClient client)
@@ -447,7 +447,7 @@ public sealed class HistoryService(CMakeWorkflow.Client.CMakeWorkflowClient clie
 
 #### `HistoryShowQuery`
 
-Source: [CMakeWorkflow.Client/History/HistoryReadQueries.cs](../CMakeWorkflow.Client/History/HistoryReadQueries.cs#L14)
+Source: [src/CMakeWorkflow.Client/History/HistoryReadQueries.cs](../src/CMakeWorkflow.Client/History/HistoryReadQueries.cs#L14)
 
 ```csharp
 public sealed record HistoryShowQuery(string DatabasePath, string RunId);
@@ -455,7 +455,7 @@ public sealed record HistoryShowQuery(string DatabasePath, string RunId);
 
 #### `HistoryStats`
 
-Source: [CMakeWorkflow.Client/History/HistoryReadModels.cs](../CMakeWorkflow.Client/History/HistoryReadModels.cs#L93)
+Source: [src/CMakeWorkflow.Client/History/HistoryReadModels.cs](../src/CMakeWorkflow.Client/History/HistoryReadModels.cs#L93)
 
 ```csharp
 public sealed record HistoryStats(int Count, double Median, double Min, double Max, double Mean, double StandardDeviation);
@@ -463,7 +463,7 @@ public sealed record HistoryStats(int Count, double Median, double Min, double M
 
 #### `ImportHistoryOptions`
 
-Source: [CMakeWorkflow.Client/History/ImportHistoryOptions.cs](../CMakeWorkflow.Client/History/ImportHistoryOptions.cs#L3)
+Source: [src/CMakeWorkflow.Client/History/ImportHistoryOptions.cs](../src/CMakeWorkflow.Client/History/ImportHistoryOptions.cs#L3)
 
 ```csharp
 public sealed record ImportHistoryOptions(string DatabasePath, string Directory, bool Recursive = false);
@@ -471,7 +471,7 @@ public sealed record ImportHistoryOptions(string DatabasePath, string Directory,
 
 #### `ImportHistoryResult`
 
-Source: [CMakeWorkflow.Client/History/ImportHistoryResult.cs](../CMakeWorkflow.Client/History/ImportHistoryResult.cs#L3)
+Source: [src/CMakeWorkflow.Client/History/ImportHistoryResult.cs](../src/CMakeWorkflow.Client/History/ImportHistoryResult.cs#L3)
 
 ```csharp
 public sealed record ImportHistoryResult(int SchemaVersion, int Imported, int Unchanged, int Skipped);
@@ -481,7 +481,7 @@ public sealed record ImportHistoryResult(int SchemaVersion, int Imported, int Un
 
 #### `AnalyzeProfileOptions`
 
-Source: [CMakeWorkflow.Client/Profiling/AnalyzeProfileOptions.cs](../CMakeWorkflow.Client/Profiling/AnalyzeProfileOptions.cs#L3)
+Source: [src/CMakeWorkflow.Client/Profiling/AnalyzeProfileOptions.cs](../src/CMakeWorkflow.Client/Profiling/AnalyzeProfileOptions.cs#L3)
 
 ```csharp
 public sealed record AnalyzeProfileOptions(string RunDirectory);
@@ -489,7 +489,7 @@ public sealed record AnalyzeProfileOptions(string RunDirectory);
 
 #### `AnalyzedProfile`
 
-Source: [CMakeWorkflow.Client/Profiling/AnalyzedProfile.cs](../CMakeWorkflow.Client/Profiling/AnalyzedProfile.cs#L3)
+Source: [src/CMakeWorkflow.Client/Profiling/AnalyzedProfile.cs](../src/CMakeWorkflow.Client/Profiling/AnalyzedProfile.cs#L3)
 
 ```csharp
 public sealed record AnalyzedProfile(int SchemaVersion, string RunDirectory, string AnalysisFile);
@@ -497,7 +497,7 @@ public sealed record AnalyzedProfile(int SchemaVersion, string RunDirectory, str
 
 #### `PrepareProfileOptions`
 
-Source: [CMakeWorkflow.Client/Profiling/PrepareProfileOptions.cs](../CMakeWorkflow.Client/Profiling/PrepareProfileOptions.cs#L4)
+Source: [src/CMakeWorkflow.Client/Profiling/PrepareProfileOptions.cs](../src/CMakeWorkflow.Client/Profiling/PrepareProfileOptions.cs#L4)
 
 ```csharp
 public sealed record PrepareProfileOptions(string RequestId, string ResultsDirectory, string Target, System.Collections.Generic.List<CMakeWorkflow.Client.Profiling.ProfileVariantOptions> Variants, int Repeats = 3, double TimeoutSeconds = 300, string Backend = "auto", string Mode = "cpu", string? Configuration = null, string? SourceDirectory = null, string? ConfigurePreset = null, string[]? Arguments = null, string? PmcEvents = null, int? PmcInterval = null, string? MemoryStallEvent = null);
@@ -507,7 +507,7 @@ public sealed record PrepareProfileOptions(string RequestId, string ResultsDirec
 
 Identifies two saved runs and the node to replay. `ResultsDirectory` is the Host directory for the prepared manifest.
 
-Source: [CMakeWorkflow.Client/Profiling/PrepareReplayProfileOptions.cs](../CMakeWorkflow.Client/Profiling/PrepareReplayProfileOptions.cs#L4)
+Source: [src/CMakeWorkflow.Client/Profiling/PrepareReplayProfileOptions.cs](../src/CMakeWorkflow.Client/Profiling/PrepareReplayProfileOptions.cs#L4)
 
 ```csharp
 public sealed record PrepareReplayProfileOptions(string RequestId, string ResultsDirectory, string BaselineDirectory, string CandidateDirectory, string NodeId, string? CaseName = null, int HarnessIndex = 0, string Backend = "auto", double TimeoutSeconds = 300);
@@ -521,7 +521,7 @@ Paths are interpreted on the Host. Calls propagate cancellation and transport fa
 executes work under the request and connection lifetime. `PrepareReplayAsync` prepares a replay manifest for explicit
 durable admission through `Workflows.StartAsync`.
 
-Source: [CMakeWorkflow.Client/Profiling/ProfileService.cs](../CMakeWorkflow.Client/Profiling/ProfileService.cs#L11)
+Source: [src/CMakeWorkflow.Client/Profiling/ProfileService.cs](../src/CMakeWorkflow.Client/Profiling/ProfileService.cs#L11)
 
 ```csharp
 public sealed class ProfileService(CMakeWorkflow.Client.CMakeWorkflowClient client)
@@ -536,7 +536,7 @@ public sealed class ProfileService(CMakeWorkflow.Client.CMakeWorkflowClient clie
 
 #### `ProfileVariantOptions`
 
-Source: [CMakeWorkflow.Client/Profiling/ProfileVariantOptions.cs](../CMakeWorkflow.Client/Profiling/ProfileVariantOptions.cs#L5)
+Source: [src/CMakeWorkflow.Client/Profiling/ProfileVariantOptions.cs](../src/CMakeWorkflow.Client/Profiling/ProfileVariantOptions.cs#L5)
 
 ```csharp
 public sealed record ProfileVariantOptions(string Name, string BuildDirectory, CMakeWorkflow.Contracts.Workflows.WorkflowToolchainBinding? Toolchain = null);
@@ -544,7 +544,7 @@ public sealed record ProfileVariantOptions(string Name, string BuildDirectory, C
 
 #### `RenderHistoricalProfileOptions`
 
-Source: [CMakeWorkflow.Client/Profiling/RenderHistoricalProfileOptions.cs](../CMakeWorkflow.Client/Profiling/RenderHistoricalProfileOptions.cs#L4)
+Source: [src/CMakeWorkflow.Client/Profiling/RenderHistoricalProfileOptions.cs](../src/CMakeWorkflow.Client/Profiling/RenderHistoricalProfileOptions.cs#L4)
 
 ```csharp
 public sealed record RenderHistoricalProfileOptions(string RunDirectory);
@@ -552,7 +552,7 @@ public sealed record RenderHistoricalProfileOptions(string RunDirectory);
 
 #### `RenderedHistoricalProfile`
 
-Source: [CMakeWorkflow.Client/Profiling/RenderedHistoricalProfile.cs](../CMakeWorkflow.Client/Profiling/RenderedHistoricalProfile.cs#L4)
+Source: [src/CMakeWorkflow.Client/Profiling/RenderedHistoricalProfile.cs](../src/CMakeWorkflow.Client/Profiling/RenderedHistoricalProfile.cs#L4)
 
 ```csharp
 public sealed record RenderedHistoricalProfile(int SchemaVersion, string RunDirectory, string IndexFile, string SamplingSummaryFile, string FramePointerSummaryFile, int FlamegraphCount);
@@ -560,7 +560,7 @@ public sealed record RenderedHistoricalProfile(int SchemaVersion, string RunDire
 
 #### `ReplayProfileOptions`
 
-Source: [CMakeWorkflow.Client/Profiling/ReplayProfileOptions.cs](../CMakeWorkflow.Client/Profiling/ReplayProfileOptions.cs#L3)
+Source: [src/CMakeWorkflow.Client/Profiling/ReplayProfileOptions.cs](../src/CMakeWorkflow.Client/Profiling/ReplayProfileOptions.cs#L3)
 
 ```csharp
 public sealed record ReplayProfileOptions(string BaselineDirectory, string CandidateDirectory, string NodeId, string ResultsDirectory, string? CaseName = null, int HarnessIndex = 0, string Backend = "auto", double TimeoutSeconds = 300);
@@ -568,7 +568,7 @@ public sealed record ReplayProfileOptions(string BaselineDirectory, string Candi
 
 #### `ReplayProfileResult`
 
-Source: [CMakeWorkflow.Client/Profiling/ReplayProfileResult.cs](../CMakeWorkflow.Client/Profiling/ReplayProfileResult.cs#L3)
+Source: [src/CMakeWorkflow.Client/Profiling/ReplayProfileResult.cs](../src/CMakeWorkflow.Client/Profiling/ReplayProfileResult.cs#L3)
 
 ```csharp
 public sealed record ReplayProfileResult(int SchemaVersion, string RunDirectory, string AnalysisFile);
@@ -580,7 +580,7 @@ public sealed record ReplayProfileResult(int SchemaVersion, string RunDirectory,
 
 A stable Host application refusal with a machine-readable code.
 
-Source: [CMakeWorkflow.Client/Protocol/RpcRefusals.cs](../CMakeWorkflow.Client/Protocol/RpcRefusals.cs#L8)
+Source: [src/CMakeWorkflow.Client/Protocol/RpcRefusals.cs](../src/CMakeWorkflow.Client/Protocol/RpcRefusals.cs#L8)
 
 ```csharp
 public sealed class CMakeWorkflowRpcRefusalException(string code, string message, System.Exception inner) : System.Exception
@@ -591,7 +591,7 @@ public sealed class CMakeWorkflowRpcRefusalException(string code, string message
 
 #### `HostIdentity`
 
-Source: [CMakeWorkflow.Client/Protocol/HostIdentity.cs](../CMakeWorkflow.Client/Protocol/HostIdentity.cs#L5)
+Source: [src/CMakeWorkflow.Client/Protocol/HostIdentity.cs](../src/CMakeWorkflow.Client/Protocol/HostIdentity.cs#L5)
 
 ```csharp
 public sealed record HostIdentity(int ProtocolVersion, int ProcessId, string WorkspaceDirectory, string[] Capabilities, System.Text.Json.JsonElement Profiles);
@@ -599,7 +599,7 @@ public sealed record HostIdentity(int ProtocolVersion, int ProcessId, string Wor
 
 #### `RpcErrorData`
 
-Source: [CMakeWorkflow.Client/Protocol/RpcErrorData.cs](../CMakeWorkflow.Client/Protocol/RpcErrorData.cs#L3)
+Source: [src/CMakeWorkflow.Client/Protocol/RpcErrorData.cs](../src/CMakeWorkflow.Client/Protocol/RpcErrorData.cs#L3)
 
 ```csharp
 public sealed record RpcErrorData(string Code, string Message);
@@ -609,7 +609,7 @@ public sealed record RpcErrorData(string Code, string Message);
 
 #### `HostApplyFixOptions`
 
-Source: [CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L26)
+Source: [src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L26)
 
 ```csharp
 public sealed record HostApplyFixOptions(string OperationId, string PlanId);
@@ -617,7 +617,7 @@ public sealed record HostApplyFixOptions(string OperationId, string PlanId);
 
 #### `HostDoctorOptions`
 
-Source: [CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L14)
+Source: [src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L14)
 
 ```csharp
 public sealed record HostDoctorOptions(string OperationId, string[] Profiles, string? InstallDirectory = null)
@@ -628,7 +628,7 @@ public sealed record HostDoctorOptions(string OperationId, string[] Profiles, st
 
 #### `HostFixPlan`
 
-Source: [CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L60)
+Source: [src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L60)
 
 ```csharp
 public sealed record HostFixPlan(int SchemaVersion, string PlanId, System.DateTimeOffset ExpiresAt, CMakeWorkflow.Client.Provisioning.HostToolingPlan Plan, string? RunDirectory = null, string? RunSnapshot = null);
@@ -636,7 +636,7 @@ public sealed record HostFixPlan(int SchemaVersion, string PlanId, System.DateTi
 
 #### `HostFixResult`
 
-Source: [CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L62)
+Source: [src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L62)
 
 ```csharp
 public sealed record HostFixResult(int SchemaVersion, string Status, CMakeWorkflow.Client.Provisioning.HostToolingResult? Installation, CMakeWorkflow.Client.Provisioning.HostToolingPlan? Verification, string[] Diagnostics, bool ReadyToResume = false);
@@ -644,7 +644,7 @@ public sealed record HostFixResult(int SchemaVersion, string Status, CMakeWorkfl
 
 #### `HostManagedToolRelease`
 
-Source: [CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs)
+Source: [src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs)
 
 ```csharp
 public sealed record HostManagedToolRelease(string Id, string Version, string Platform, string Source, string Sha256, string TreeSha256, string? TarRoot);
@@ -652,7 +652,7 @@ public sealed record HostManagedToolRelease(string Id, string Version, string Pl
 
 #### `HostPackageManagerKind`
 
-Source: [CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L11)
+Source: [src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L11)
 
 ```csharp
 public enum HostPackageManagerKind
@@ -669,7 +669,7 @@ public enum HostPackageManagerKind
 
 #### `HostPlanFixOptions`
 
-Source: [CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L19)
+Source: [src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L19)
 
 ```csharp
 public sealed record HostPlanFixOptions(string[] Profiles, string? InstallDirectory = null, CMakeWorkflow.Client.Provisioning.HostPackageManagerKind PackageManager = Auto, bool AllowFallback = true, string? RunDirectory = null, CMakeWorkflow.Client.Provisioning.HostVisualStudioSetupOptions? VisualStudio = null)
@@ -682,7 +682,7 @@ public sealed record HostPlanFixOptions(string[] Profiles, string? InstallDirect
 
 Host-side tool inspection and explicit, single-use fix-plan execution.
 
-Source: [CMakeWorkflow.Client/Provisioning/HostProvisioningService.cs](../CMakeWorkflow.Client/Provisioning/HostProvisioningService.cs#L6)
+Source: [src/CMakeWorkflow.Client/Provisioning/HostProvisioningService.cs](../src/CMakeWorkflow.Client/Provisioning/HostProvisioningService.cs#L6)
 
 ```csharp
 public sealed class HostProvisioningService(CMakeWorkflow.Client.CMakeWorkflowClient client)
@@ -695,7 +695,7 @@ public sealed class HostProvisioningService(CMakeWorkflow.Client.CMakeWorkflowCl
 
 #### `HostToolPlatform`
 
-Source: [CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L8)
+Source: [src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L8)
 
 ```csharp
 public enum HostToolPlatform
@@ -708,7 +708,7 @@ public enum HostToolPlatform
 
 #### `HostToolResolutionPolicy`
 
-Source: [CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs)
+Source: [src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs)
 
 ```csharp
 public enum HostToolResolutionPolicy
@@ -720,7 +720,7 @@ public enum HostToolResolutionPolicy
 
 #### `HostToolStatus`
 
-Source: [CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L28)
+Source: [src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L28)
 
 ```csharp
 public sealed record HostToolStatus(string Id, string DisplayName, bool Installed, string? Command, string? Version, string? MinimumVersion, string? Diagnostic)
@@ -735,7 +735,7 @@ public sealed record HostToolStatus(string Id, string DisplayName, bool Installe
 
 #### `HostToolingPlan`
 
-Source: [CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L36)
+Source: [src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L36)
 
 ```csharp
 public sealed record HostToolingPlan(int SchemaVersion, CMakeWorkflow.Client.Provisioning.HostToolPlatform Platform, string[] Profiles, string InstallDirectory, CMakeWorkflow.Client.Provisioning.HostPackageManagerKind PackageManager, bool Ready, System.Collections.Generic.List<CMakeWorkflow.Client.Provisioning.HostToolStatus> Tools, System.Collections.Generic.List<CMakeWorkflow.Client.Provisioning.HostToolingStep> Steps)
@@ -746,7 +746,7 @@ public sealed record HostToolingPlan(int SchemaVersion, CMakeWorkflow.Client.Pro
 
 #### `HostToolingResult`
 
-Source: [CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L46)
+Source: [src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L46)
 
 ```csharp
 public sealed record HostToolingResult(int SchemaVersion, bool Success, string[] Ready, string[] Failed, string[] Diagnostics);
@@ -754,7 +754,7 @@ public sealed record HostToolingResult(int SchemaVersion, bool Success, string[]
 
 #### `HostToolingStep`
 
-Source: [CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L30)
+Source: [src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs](../src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs#L30)
 
 ```csharp
 public sealed record HostToolingStep(string Tool, string Method, string? Executable, string[] Arguments, string? Source, string? Diagnostic)
@@ -770,7 +770,7 @@ uploads via pinned SFTP, verifies bytes on the remote machine and atomically act
 invokes sudo or installs system packages. No persistent Host is killed. The exclusive directory lock fails closed after
 a crashed installer: remove it manually only after confirming that no installer is still running.
 
-Source: [CMakeWorkflow.Client/Provisioning/SshNetHostProvisioner.cs](../CMakeWorkflow.Client/Provisioning/SshNetHostProvisioner.cs#L16)
+Source: [src/CMakeWorkflow.Client/Provisioning/SshNetHostProvisioner.cs](../src/CMakeWorkflow.Client/Provisioning/SshNetHostProvisioner.cs#L16)
 
 ```csharp
 public static class SshNetHostProvisioner
@@ -782,7 +782,7 @@ public static class SshNetHostProvisioner
 
 #### `SshNetProvisionFile`
 
-Source: [CMakeWorkflow.Client/Provisioning/SshNetProvisionOptions.cs](../CMakeWorkflow.Client/Provisioning/SshNetProvisionOptions.cs#L12)
+Source: [src/CMakeWorkflow.Client/Provisioning/SshNetProvisionOptions.cs](../src/CMakeWorkflow.Client/Provisioning/SshNetProvisionOptions.cs#L12)
 
 ```csharp
 public sealed record SshNetProvisionFile(string RelativePath, string Sha256, long Size);
@@ -792,7 +792,7 @@ public sealed record SshNetProvisionFile(string RelativePath, string Sha256, lon
 
 Explicit, user-scoped Linux Host installation over authenticated SSH.NET.
 
-Source: [CMakeWorkflow.Client/Provisioning/SshNetProvisionOptions.cs](../CMakeWorkflow.Client/Provisioning/SshNetProvisionOptions.cs#L4)
+Source: [src/CMakeWorkflow.Client/Provisioning/SshNetProvisionOptions.cs](../src/CMakeWorkflow.Client/Provisioning/SshNetProvisionOptions.cs#L4)
 
 ```csharp
 public sealed record SshNetProvisionOptions(string Host, string Username, string PrivateKeyPath, string HostKeySha256, string Workspace, string PublishDirectory, string InstallRoot, string RuntimeIdentifier)
@@ -806,7 +806,7 @@ public sealed record SshNetProvisionOptions(string Host, string Username, string
 
 Read-only plan. Approval binds host identity, target, RID and every local file hash.
 
-Source: [CMakeWorkflow.Client/Provisioning/SshNetProvisionOptions.cs](../CMakeWorkflow.Client/Provisioning/SshNetProvisionOptions.cs#L15)
+Source: [src/CMakeWorkflow.Client/Provisioning/SshNetProvisionOptions.cs](../src/CMakeWorkflow.Client/Provisioning/SshNetProvisionOptions.cs#L15)
 
 ```csharp
 public sealed record SshNetProvisionPlan(string ApprovalSha256, string RuntimeIdentifier, string RemoteArchitecture, string InstallRoot, string ReleaseDirectory, string Executable, bool AlreadyActive, string[] ToolProbes, CMakeWorkflow.Client.Provisioning.SshNetProvisionFile[] Files);
@@ -814,7 +814,7 @@ public sealed record SshNetProvisionPlan(string ApprovalSha256, string RuntimeId
 
 #### `SshNetProvisionReceipt`
 
-Source: [CMakeWorkflow.Client/Provisioning/SshNetProvisionOptions.cs](../CMakeWorkflow.Client/Provisioning/SshNetProvisionOptions.cs#L28)
+Source: [src/CMakeWorkflow.Client/Provisioning/SshNetProvisionOptions.cs](../src/CMakeWorkflow.Client/Provisioning/SshNetProvisionOptions.cs#L28)
 
 ```csharp
 public sealed record SshNetProvisionReceipt(string ApprovalSha256, string ReleaseDirectory, string Executable, bool AlreadyActive);
@@ -826,7 +826,7 @@ public sealed record SshNetProvisionReceipt(string ApprovalSha256, string Releas
 
 Prepares benchmark recipes on the connected Host; borrows the client lifetime.
 
-Source: [CMakeWorkflow.Client/Recipes/BenchmarkService.cs](../CMakeWorkflow.Client/Recipes/BenchmarkService.cs#L4)
+Source: [src/CMakeWorkflow.Client/Recipes/BenchmarkService.cs](../src/CMakeWorkflow.Client/Recipes/BenchmarkService.cs#L4)
 
 ```csharp
 public sealed class BenchmarkService(CMakeWorkflow.Client.CMakeWorkflowClient client)
@@ -839,7 +839,7 @@ public sealed class BenchmarkService(CMakeWorkflow.Client.CMakeWorkflowClient cl
 
 Inputs for commit-once Host recipe preparation.
 
-Source: [CMakeWorkflow.Client/Recipes/PrepareBenchmarkMatrixOptions.cs](../CMakeWorkflow.Client/Recipes/PrepareBenchmarkMatrixOptions.cs#L9)
+Source: [src/CMakeWorkflow.Client/Recipes/PrepareBenchmarkMatrixOptions.cs](../src/CMakeWorkflow.Client/Recipes/PrepareBenchmarkMatrixOptions.cs#L9)
 
 ```csharp
 public sealed record PrepareBenchmarkMatrixOptions(string RequestId, string OutputPath, CMakeWorkflow.Contracts.Recipes.BenchmarkMatrixRecipeV1 Recipe);
@@ -849,7 +849,7 @@ public sealed record PrepareBenchmarkMatrixOptions(string RequestId, string Outp
 
 Inputs for commit-once Host recipe preparation.
 
-Source: [CMakeWorkflow.Client/Recipes/PrepareBenchmarkOptions.cs](../CMakeWorkflow.Client/Recipes/PrepareBenchmarkOptions.cs#L9)
+Source: [src/CMakeWorkflow.Client/Recipes/PrepareBenchmarkOptions.cs](../src/CMakeWorkflow.Client/Recipes/PrepareBenchmarkOptions.cs#L9)
 
 ```csharp
 public sealed record PrepareBenchmarkOptions(string RequestId, string OutputPath, CMakeWorkflow.Contracts.Recipes.BenchmarkRecipeV1 Recipe);
@@ -859,7 +859,7 @@ public sealed record PrepareBenchmarkOptions(string RequestId, string OutputPath
 
 Inputs for commit-once Host recipe preparation.
 
-Source: [CMakeWorkflow.Client/Recipes/PrepareBuildMatrixOptions.cs](../CMakeWorkflow.Client/Recipes/PrepareBuildMatrixOptions.cs#L9)
+Source: [src/CMakeWorkflow.Client/Recipes/PrepareBuildMatrixOptions.cs](../src/CMakeWorkflow.Client/Recipes/PrepareBuildMatrixOptions.cs#L9)
 
 ```csharp
 public sealed record PrepareBuildMatrixOptions(string RequestId, string OutputPath, CMakeWorkflow.Contracts.Recipes.BuildMatrixRecipeV1 Recipe);
@@ -869,7 +869,7 @@ public sealed record PrepareBuildMatrixOptions(string RequestId, string OutputPa
 
 Inputs for commit-once Host recipe preparation.
 
-Source: [CMakeWorkflow.Client/Recipes/PrepareProfileRecipeOptions.cs](../CMakeWorkflow.Client/Recipes/PrepareProfileRecipeOptions.cs#L9)
+Source: [src/CMakeWorkflow.Client/Recipes/PrepareProfileRecipeOptions.cs](../src/CMakeWorkflow.Client/Recipes/PrepareProfileRecipeOptions.cs#L9)
 
 ```csharp
 public sealed record PrepareProfileRecipeOptions(string RequestId, string OutputPath, CMakeWorkflow.Contracts.Recipes.ProfileRecipeV1 Recipe);
@@ -879,7 +879,7 @@ public sealed record PrepareProfileRecipeOptions(string RequestId, string Output
 
 Inputs for commit-once Host recipe preparation.
 
-Source: [CMakeWorkflow.Client/Recipes/PrepareTestMatrixOptions.cs](../CMakeWorkflow.Client/Recipes/PrepareTestMatrixOptions.cs#L9)
+Source: [src/CMakeWorkflow.Client/Recipes/PrepareTestMatrixOptions.cs](../src/CMakeWorkflow.Client/Recipes/PrepareTestMatrixOptions.cs#L9)
 
 ```csharp
 public sealed record PrepareTestMatrixOptions(string RequestId, string OutputPath, CMakeWorkflow.Contracts.Recipes.TestMatrixRecipeV1 Recipe);
@@ -889,7 +889,7 @@ public sealed record PrepareTestMatrixOptions(string RequestId, string OutputPat
 
 Prepared Host manifest evidence; does not imply admission or execution.
 
-Source: [CMakeWorkflow.Client/Recipes/PreparedBenchmark.cs](../CMakeWorkflow.Client/Recipes/PreparedBenchmark.cs#L7)
+Source: [src/CMakeWorkflow.Client/Recipes/PreparedBenchmark.cs](../src/CMakeWorkflow.Client/Recipes/PreparedBenchmark.cs#L7)
 
 ```csharp
 public sealed record PreparedBenchmark(int SchemaVersion, string Manifest, string ManifestSha256);
@@ -899,7 +899,7 @@ public sealed record PreparedBenchmark(int SchemaVersion, string Manifest, strin
 
 Prepared Host manifest evidence; does not imply admission or execution.
 
-Source: [CMakeWorkflow.Client/Recipes/PreparedRecipe.cs](../CMakeWorkflow.Client/Recipes/PreparedRecipe.cs#L7)
+Source: [src/CMakeWorkflow.Client/Recipes/PreparedRecipe.cs](../src/CMakeWorkflow.Client/Recipes/PreparedRecipe.cs#L7)
 
 ```csharp
 public sealed record PreparedRecipe(int SchemaVersion, string Manifest, string ManifestSha256);
@@ -914,7 +914,7 @@ interrupted write may leave that binding or the manifest committed; retry explic
 Conflicting committed bytes are refused. Preparation neither executes nodes nor admits a durable workflow operation.
 This facade borrows the client lifetime and does not automatically reconnect or retry.
 
-Source: [CMakeWorkflow.Client/Recipes/RecipeService.cs](../CMakeWorkflow.Client/Recipes/RecipeService.cs#L10)
+Source: [src/CMakeWorkflow.Client/Recipes/RecipeService.cs](../src/CMakeWorkflow.Client/Recipes/RecipeService.cs#L10)
 
 ```csharp
 public sealed class RecipeService(CMakeWorkflow.Client.CMakeWorkflowClient client)
@@ -930,7 +930,7 @@ public sealed class RecipeService(CMakeWorkflow.Client.CMakeWorkflowClient clien
 
 #### `DeveloperEnvironmentRequest`
 
-Source: [CMakeWorkflow.Client/Toolchains/DeveloperEnvironmentRequest.cs](../CMakeWorkflow.Client/Toolchains/DeveloperEnvironmentRequest.cs#L3)
+Source: [src/CMakeWorkflow.Client/Toolchains/DeveloperEnvironmentRequest.cs](../src/CMakeWorkflow.Client/Toolchains/DeveloperEnvironmentRequest.cs#L3)
 
 ```csharp
 public sealed record DeveloperEnvironmentRequest(string EnvironmentProfileId, string HostArchitecture = "x64", string TargetArchitecture = "x64", string? WindowsSdkVersion = null, string? ToolsetVersion = null);
@@ -938,7 +938,7 @@ public sealed record DeveloperEnvironmentRequest(string EnvironmentProfileId, st
 
 #### `DeveloperEnvironmentSnapshot`
 
-Source: [CMakeWorkflow.Client/Toolchains/DeveloperEnvironmentSnapshot.cs](../CMakeWorkflow.Client/Toolchains/DeveloperEnvironmentSnapshot.cs#L4)
+Source: [src/CMakeWorkflow.Client/Toolchains/DeveloperEnvironmentSnapshot.cs](../src/CMakeWorkflow.Client/Toolchains/DeveloperEnvironmentSnapshot.cs#L4)
 
 ```csharp
 public sealed record DeveloperEnvironmentSnapshot(int SchemaVersion, string EnvironmentProfileId, string HostArchitecture, string TargetArchitecture, string Fingerprint, System.Collections.Generic.Dictionary<string, string> VisibleVariables, System.Collections.Generic.List<string> Diagnostics);
@@ -946,7 +946,7 @@ public sealed record DeveloperEnvironmentSnapshot(int SchemaVersion, string Envi
 
 #### `ToolchainCandidate`
 
-Source: [CMakeWorkflow.Client/Toolchains/ToolchainCandidate.cs](../CMakeWorkflow.Client/Toolchains/ToolchainCandidate.cs#L4)
+Source: [src/CMakeWorkflow.Client/Toolchains/ToolchainCandidate.cs](../src/CMakeWorkflow.Client/Toolchains/ToolchainCandidate.cs#L4)
 
 ```csharp
 public sealed record ToolchainCandidate(string Id, string Role, string Flavor, string Provider, string Path, string? Version = null, string? VisualStudioInstanceId = null, string? EnvironmentProfileId = null);
@@ -954,7 +954,7 @@ public sealed record ToolchainCandidate(string Id, string Role, string Flavor, s
 
 #### `ToolchainInventory`
 
-Source: [CMakeWorkflow.Client/Toolchains/ToolchainInventory.cs](../CMakeWorkflow.Client/Toolchains/ToolchainInventory.cs#L4)
+Source: [src/CMakeWorkflow.Client/Toolchains/ToolchainInventory.cs](../src/CMakeWorkflow.Client/Toolchains/ToolchainInventory.cs#L4)
 
 ```csharp
 public sealed record ToolchainInventory(int SchemaVersion, string Platform, System.Collections.Generic.List<CMakeWorkflow.Client.Toolchains.VisualStudioInstance> VisualStudio, System.Collections.Generic.List<CMakeWorkflow.Client.Toolchains.ToolchainCandidate> Candidates, System.Collections.Generic.List<string> Diagnostics);
@@ -962,7 +962,7 @@ public sealed record ToolchainInventory(int SchemaVersion, string Platform, Syst
 
 #### `ToolchainResolution`
 
-Source: [CMakeWorkflow.Client/Toolchains/ToolchainResolution.cs](../CMakeWorkflow.Client/Toolchains/ToolchainResolution.cs#L4)
+Source: [src/CMakeWorkflow.Client/Toolchains/ToolchainResolution.cs](../src/CMakeWorkflow.Client/Toolchains/ToolchainResolution.cs#L4)
 
 ```csharp
 public sealed record ToolchainResolution(int SchemaVersion, string Status, CMakeWorkflow.Client.Toolchains.ToolchainCandidate? CMake, CMakeWorkflow.Client.Toolchains.ToolchainCandidate? Ninja, CMakeWorkflow.Client.Toolchains.ToolchainCandidate? Compiler, CMakeWorkflow.Client.Toolchains.ToolchainCandidate? Sdk, string? EnvironmentProfileId, System.Collections.Generic.List<string> Diagnostics);
@@ -970,7 +970,7 @@ public sealed record ToolchainResolution(int SchemaVersion, string Status, CMake
 
 #### `ToolchainSelection`
 
-Source: [CMakeWorkflow.Client/Toolchains/ToolchainSelection.cs](../CMakeWorkflow.Client/Toolchains/ToolchainSelection.cs#L5)
+Source: [src/CMakeWorkflow.Client/Toolchains/ToolchainSelection.cs](../src/CMakeWorkflow.Client/Toolchains/ToolchainSelection.cs#L5)
 
 ```csharp
 public sealed record ToolchainSelection(string? CMakeCandidateId = null, string? NinjaCandidateId = null, string? CompilerCandidateId = null, string? SdkCandidateId = null, string? EnvironmentProfileId = null, string Generator = "Ninja");
@@ -983,7 +983,7 @@ Host-local toolchain inspection facade borrowing the client lifetime.
 Queries do not establish future tool availability or reserve candidates. Workflow admission resolves IDs afresh.
 Cancellation affects the query only; the SDK does not reconnect or retry automatically.
 
-Source: [CMakeWorkflow.Client/Toolchains/ToolchainService.cs](../CMakeWorkflow.Client/Toolchains/ToolchainService.cs#L8)
+Source: [src/CMakeWorkflow.Client/Toolchains/ToolchainService.cs](../src/CMakeWorkflow.Client/Toolchains/ToolchainService.cs#L8)
 
 ```csharp
 public sealed class ToolchainService(CMakeWorkflow.Client.CMakeWorkflowClient client)
@@ -996,7 +996,7 @@ public sealed class ToolchainService(CMakeWorkflow.Client.CMakeWorkflowClient cl
 
 #### `VisualStudioInstance`
 
-Source: [CMakeWorkflow.Client/Toolchains/VisualStudioInstance.cs](../CMakeWorkflow.Client/Toolchains/VisualStudioInstance.cs#L3)
+Source: [src/CMakeWorkflow.Client/Toolchains/VisualStudioInstance.cs](../src/CMakeWorkflow.Client/Toolchains/VisualStudioInstance.cs#L3)
 
 ```csharp
 public sealed record VisualStudioInstance(string Id, string Name, string Version, string InstallationPath, string? DeveloperCommandPath);
@@ -1008,7 +1008,7 @@ public sealed record VisualStudioInstance(string Id, string Name, string Version
 
 SSH transport failed before a usable Host connection was established.
 
-Source: [CMakeWorkflow.Client/Transport/SshConnectionException.cs](../CMakeWorkflow.Client/Transport/SshConnectionException.cs#L5)
+Source: [src/CMakeWorkflow.Client/Transport/SshConnectionException.cs](../src/CMakeWorkflow.Client/Transport/SshConnectionException.cs#L5)
 
 ```csharp
 public sealed class SshConnectionException(string message, string diagnostics, int? exitCode, System.Exception inner) : System.IO.IOException
@@ -1024,7 +1024,7 @@ Connects to an independently running Linux Host via the installed OpenSSH client
 
 All remote paths refer to the remote filesystem. No files are synchronized.
 
-Source: [CMakeWorkflow.Client/Transport/SshHostOptions.cs](../CMakeWorkflow.Client/Transport/SshHostOptions.cs#L5)
+Source: [src/CMakeWorkflow.Client/Transport/SshHostOptions.cs](../src/CMakeWorkflow.Client/Transport/SshHostOptions.cs#L5)
 
 ```csharp
 public sealed record SshHostOptions(string Destination, string Endpoint, string Workspace)
@@ -1040,7 +1040,7 @@ public sealed record SshHostOptions(string Destination, string Endpoint, string 
 A direct SSH.NET connection to a persistent Linux Host, without spawning OpenSSH. The caller must pin the server host
 key and provide a private-key file.
 
-Source: [CMakeWorkflow.Client/Transport/SshNetHostOptions.cs](../CMakeWorkflow.Client/Transport/SshNetHostOptions.cs#L7)
+Source: [src/CMakeWorkflow.Client/Transport/SshNetHostOptions.cs](../src/CMakeWorkflow.Client/Transport/SshNetHostOptions.cs#L7)
 
 ```csharp
 public sealed record SshNetHostOptions(string Host, string Username, string PrivateKeyPath, string HostKeySha256, string Endpoint, string Workspace)
@@ -1056,7 +1056,7 @@ public sealed record SshNetHostOptions(string Host, string Username, string Priv
 Launch a private, single-session Linux Host on an SSH.NET exec channel. Unlike a persistent Host connection, disposing
 this client stops its Host and cancels any work still running there. It does not deploy the executable.
 
-Source: [CMakeWorkflow.Client/Transport/SshNetLaunchOptions.cs](../CMakeWorkflow.Client/Transport/SshNetLaunchOptions.cs#L8)
+Source: [src/CMakeWorkflow.Client/Transport/SshNetLaunchOptions.cs](../src/CMakeWorkflow.Client/Transport/SshNetLaunchOptions.cs#L8)
 
 ```csharp
 public sealed record SshNetLaunchOptions(string Host, string Username, string PrivateKeyPath, string HostKeySha256, string Workspace)
@@ -1071,7 +1071,7 @@ public sealed record SshNetLaunchOptions(string Host, string Username, string Pr
 
 #### `ExperimentPlanner`, `ExperimentPlanOptions` and `ExperimentHost`
 
-Source [ExperimentPlanner.cs](../CMakeWorkflow.Client/Experiments/ExperimentPlanner.cs).
+Source [ExperimentPlanner.cs](../src/CMakeWorkflow.Client/Experiments/ExperimentPlanner.cs).
 The planner requires Git on a Linux or macOS controller and publishes the same bundle as the CLI.
 
 ```csharp
@@ -1100,8 +1100,8 @@ public sealed record ExperimentHost(string Destination, string Workspace, string
 
 #### `ExperimentService` and `PreparedExperimentPlan`
 
-Sources [ExperimentService.cs](../CMakeWorkflow.Client/Experiments/ExperimentService.cs) and
-[PreparedExperimentPlan.cs](../CMakeWorkflow.Client/Experiments/PreparedExperimentPlan.cs).
+Sources [ExperimentService.cs](../src/CMakeWorkflow.Client/Experiments/ExperimentService.cs) and
+[PreparedExperimentPlan.cs](../src/CMakeWorkflow.Client/Experiments/PreparedExperimentPlan.cs).
 
 ```csharp
 public sealed class ExperimentService(CMakeWorkflowClient client)
@@ -1139,7 +1139,7 @@ public sealed class PreparedExperimentPlan
 
 #### `BuildContextObservation`
 
-Source: [CMakeWorkflow.Client/Workflows/BuildContextObservation.cs](../CMakeWorkflow.Client/Workflows/BuildContextObservation.cs#L4)
+Source: [src/CMakeWorkflow.Client/Workflows/BuildContextObservation.cs](../src/CMakeWorkflow.Client/Workflows/BuildContextObservation.cs#L4)
 
 ```csharp
 public sealed record BuildContextObservation(string BuildDirectory, string State, string Freshness, string PresetState, string? SourceDirectory, string? Generator, bool? MultiConfig, System.Collections.Generic.IReadOnlyList<string> Configurations, string? IndexFile, string? IndexHash, string? CMakeExecutable, string? CTestExecutable, bool HasCodeModel, bool HasCacheReply, System.Collections.Generic.IReadOnlyList<string> Toolchains, System.Collections.Generic.IReadOnlyList<CMakeWorkflow.Client.Workflows.TargetObservation> Targets, System.Collections.Generic.IReadOnlyList<string> Diagnostics, CMakeWorkflow.Client.Workflows.ConfigureObservation? ManagedConfigure);
@@ -1152,7 +1152,7 @@ Result of a durable cancellation-intent mutation.
 Requested=true is not proof of stopped workers or a terminal canceled outcome. Revision belongs to cancellation intent
 and is independent of recovery reconciliation revisions.
 
-Source: [CMakeWorkflow.Client/Workflows/CancellationReceipt.cs](../CMakeWorkflow.Client/Workflows/CancellationReceipt.cs#L12)
+Source: [src/CMakeWorkflow.Client/Workflows/CancellationReceipt.cs](../src/CMakeWorkflow.Client/Workflows/CancellationReceipt.cs#L12)
 
 ```csharp
 public sealed record CancellationReceipt(string OperationId, string State, long Revision, bool Requested);
@@ -1160,7 +1160,7 @@ public sealed record CancellationReceipt(string OperationId, string State, long 
 
 #### `ConfigureObservation`
 
-Source: [CMakeWorkflow.Client/Workflows/BuildContextObservation.cs](../CMakeWorkflow.Client/Workflows/BuildContextObservation.cs#L29)
+Source: [src/CMakeWorkflow.Client/Workflows/BuildContextObservation.cs](../src/CMakeWorkflow.Client/Workflows/BuildContextObservation.cs#L29)
 
 ```csharp
 public sealed record ConfigureObservation(string State, System.DateTimeOffset At, string BuildDirectory, string SourceDirectory, string? Preset, string? IndexFile, string? IndexHash, int? ExitCode, string? Executable, string? WorkingDirectory, System.Collections.Generic.IReadOnlyList<string> Arguments);
@@ -1172,7 +1172,7 @@ Bounded operation journal page using an exclusive sequence cursor.
 
 An empty page does not imply terminal state. The journal is audit evidence, not a recovery checkpoint.
 
-Source: [CMakeWorkflow.Client/Workflows/EventPage.cs](../CMakeWorkflow.Client/Workflows/EventPage.cs#L15)
+Source: [src/CMakeWorkflow.Client/Workflows/EventPage.cs](../src/CMakeWorkflow.Client/Workflows/EventPage.cs#L15)
 
 ```csharp
 public sealed record EventPage(string OperationId, long AfterSequence, long NextSequence, bool HasMore, System.Collections.Generic.List<System.Text.Json.JsonElement> Events);
@@ -1182,7 +1182,7 @@ public sealed record EventPage(string OperationId, long AfterSequence, long Next
 
 Domain-qualified execution facade borrowing the client connection.
 
-Source: [CMakeWorkflow.Client/Workflows/ExecutionService.cs](../CMakeWorkflow.Client/Workflows/ExecutionService.cs#L5)
+Source: [src/CMakeWorkflow.Client/Workflows/ExecutionService.cs](../src/CMakeWorkflow.Client/Workflows/ExecutionService.cs#L5)
 
 ```csharp
 public sealed class ExecutionService(CMakeWorkflow.Client.CMakeWorkflowClient client)
@@ -1199,7 +1199,7 @@ Domain-qualified durable admission parameters, interpreted on the Host.
 Paths and hashes refer to the Host filesystem; the SDK sends them unchanged. Save ClientRequestId before submission.
 Acceptance is not proof of dispatch or completion.
 
-Source: [CMakeWorkflow.Client/Workflows/ExecutionStartOptions.cs](../CMakeWorkflow.Client/Workflows/ExecutionStartOptions.cs#L15)
+Source: [src/CMakeWorkflow.Client/Workflows/ExecutionStartOptions.cs](../src/CMakeWorkflow.Client/Workflows/ExecutionStartOptions.cs#L15)
 
 ```csharp
 public sealed record ExecutionStartOptions(string Domain, string ClientRequestId, string Manifest, string ManifestSha256, int Jobs, string ResultsDirectory);
@@ -1209,7 +1209,7 @@ public sealed record ExecutionStartOptions(string Domain, string ClientRequestId
 
 One byte range; callers must verify the assembled file against the catalog SHA-256.
 
-Source: [CMakeWorkflow.Client/Workflows/OperationArtifactContracts.cs](../CMakeWorkflow.Client/Workflows/OperationArtifactContracts.cs#L44)
+Source: [src/CMakeWorkflow.Client/Workflows/OperationArtifactContracts.cs](../src/CMakeWorkflow.Client/Workflows/OperationArtifactContracts.cs#L44)
 
 ```csharp
 public sealed record OperationArtifactChunk(string ArtifactId, long Offset, long TotalSize, long LastWriteUtcTicks, byte[] Content, bool Eof);
@@ -1219,7 +1219,7 @@ public sealed record OperationArtifactChunk(string ArtifactId, long Offset, long
 
 Finalized file evidence; artifact IDs are opaque and scoped to the operation.
 
-Source: [CMakeWorkflow.Client/Workflows/OperationArtifactContracts.cs](../CMakeWorkflow.Client/Workflows/OperationArtifactContracts.cs#L26)
+Source: [src/CMakeWorkflow.Client/Workflows/OperationArtifactContracts.cs](../src/CMakeWorkflow.Client/Workflows/OperationArtifactContracts.cs#L26)
 
 ```csharp
 public sealed record OperationArtifactInfo(string ArtifactId, string Kind, string? NodeId, string RelativePath, long Size, long LastWriteUtcTicks, string Sha256);
@@ -1229,7 +1229,7 @@ public sealed record OperationArtifactInfo(string ArtifactId, string Kind, strin
 
 Catalog of verified finalized run files.
 
-Source: [CMakeWorkflow.Client/Workflows/OperationArtifactContracts.cs](../CMakeWorkflow.Client/Workflows/OperationArtifactContracts.cs#L33)
+Source: [src/CMakeWorkflow.Client/Workflows/OperationArtifactContracts.cs](../src/CMakeWorkflow.Client/Workflows/OperationArtifactContracts.cs#L33)
 
 ```csharp
 public sealed record OperationArtifactList(string OperationId, string ReportSha256, System.Collections.Generic.List<CMakeWorkflow.Client.Workflows.OperationArtifactInfo> Artifacts);
@@ -1239,7 +1239,7 @@ public sealed record OperationArtifactList(string OperationId, string ReportSha2
 
 Verified terminal node evidence; fields may be unavailable for nodes that never executed.
 
-Source: [CMakeWorkflow.Client/Workflows/OperationOverview.cs](../CMakeWorkflow.Client/Workflows/OperationOverview.cs#L39)
+Source: [src/CMakeWorkflow.Client/Workflows/OperationOverview.cs](../src/CMakeWorkflow.Client/Workflows/OperationOverview.cs#L39)
 
 ```csharp
 public sealed record OperationNodeView(string Id, string Kind, string Status, System.Collections.Generic.List<string> Dependencies, System.DateTimeOffset? StartedAt, System.DateTimeOffset? FinishedAt, int? ExitCode, string? Error, string? Stdout, string? Stderr);
@@ -1252,7 +1252,7 @@ Read-only domain-neutral projection backed by verified terminal evidence.
 Before finalization, Nodes is empty and report-derived nullable fields are null; this does not mean the DAG is empty.
 Even finalized reports may omit domain-specific environment/timing details.
 
-Source: [CMakeWorkflow.Client/Workflows/OperationOverview.cs](../CMakeWorkflow.Client/Workflows/OperationOverview.cs#L20)
+Source: [src/CMakeWorkflow.Client/Workflows/OperationOverview.cs](../src/CMakeWorkflow.Client/Workflows/OperationOverview.cs#L20)
 
 ```csharp
 public sealed record OperationOverview(int SchemaVersion, CMakeWorkflow.Client.Workflows.OperationSnapshot Operation, bool IsFinalized, string? RunDirectory, string? ReportSha256, System.DateTimeOffset? StartedAt, System.DateTimeOffset? FinishedAt, string? Error, string? HostId, string? EnvironmentFingerprint, System.Collections.Generic.List<CMakeWorkflow.Client.Workflows.OperationNodeView> Nodes)
@@ -1265,7 +1265,7 @@ public sealed record OperationOverview(int SchemaVersion, CMakeWorkflow.Client.W
 
 Bounded page of durable operations, newest first.
 
-Source: [CMakeWorkflow.Client/Workflows/OperationQuery.cs](../CMakeWorkflow.Client/Workflows/OperationQuery.cs#L19)
+Source: [src/CMakeWorkflow.Client/Workflows/OperationQuery.cs](../src/CMakeWorkflow.Client/Workflows/OperationQuery.cs#L19)
 
 ```csharp
 public sealed record OperationPage(int SchemaVersion, System.Collections.Generic.List<CMakeWorkflow.Client.Workflows.OperationSnapshot> Items, string? NextCursor);
@@ -1277,7 +1277,7 @@ Workspace operation filter and keyset cursor.
 
 A cursor excludes later admissions, but state transitions are not snapshot-isolated.
 
-Source: [CMakeWorkflow.Client/Workflows/OperationQuery.cs](../CMakeWorkflow.Client/Workflows/OperationQuery.cs#L12)
+Source: [src/CMakeWorkflow.Client/Workflows/OperationQuery.cs](../src/CMakeWorkflow.Client/Workflows/OperationQuery.cs#L12)
 
 ```csharp
 public sealed record OperationQuery(int Limit = 50, string? State = null, string? Domain = null, string? Cursor = null);
@@ -1287,7 +1287,7 @@ public sealed record OperationQuery(int Limit = 50, string? State = null, string
 
 Verified operation-bound terminal CMake report.
 
-Source: [CMakeWorkflow.Client/Workflows/OperationReportSnapshot.cs](../CMakeWorkflow.Client/Workflows/OperationReportSnapshot.cs#L10)
+Source: [src/CMakeWorkflow.Client/Workflows/OperationReportSnapshot.cs](../src/CMakeWorkflow.Client/Workflows/OperationReportSnapshot.cs#L10)
 
 ```csharp
 public sealed record OperationReportSnapshot(int SchemaVersion, string RunDirectory, string Revision, System.Text.Json.JsonElement Report);
@@ -1299,7 +1299,7 @@ Queries durable operations in the initialized Host workspace.
 
 Handles borrow the client and do not own remote execution. Calls do not automatically retry or reconnect.
 
-Source: [CMakeWorkflow.Client/Workflows/OperationService.cs](../CMakeWorkflow.Client/Workflows/OperationService.cs#L7)
+Source: [src/CMakeWorkflow.Client/Workflows/OperationService.cs](../src/CMakeWorkflow.Client/Workflows/OperationService.cs#L7)
 
 ```csharp
 public sealed class OperationService(CMakeWorkflow.Client.CMakeWorkflowClient client)
@@ -1319,7 +1319,7 @@ Durable operation state projection, not a live worker snapshot.
 Terminal states are succeeded, failed and canceled. cancel_requested records intent only. accepted_not_dispatched and
 dispatch_authorized describe admission; authorized does not prove a process started.
 
-Source: [CMakeWorkflow.Client/Workflows/OperationSnapshot.cs](../CMakeWorkflow.Client/Workflows/OperationSnapshot.cs#L15)
+Source: [src/CMakeWorkflow.Client/Workflows/OperationSnapshot.cs](../src/CMakeWorkflow.Client/Workflows/OperationSnapshot.cs#L15)
 
 ```csharp
 public sealed record OperationSnapshot(string WorkspaceId, string OperationId, string ClientRequestId, string Kind, string State, string ManifestSha256, string ManifestBaseDirectory);
@@ -1327,7 +1327,7 @@ public sealed record OperationSnapshot(string WorkspaceId, string OperationId, s
 
 #### `PrepareTargetOptions`
 
-Source: [CMakeWorkflow.Client/Workflows/PrepareTargetOptions.cs](../CMakeWorkflow.Client/Workflows/PrepareTargetOptions.cs#L5)
+Source: [src/CMakeWorkflow.Client/Workflows/PrepareTargetOptions.cs](../src/CMakeWorkflow.Client/Workflows/PrepareTargetOptions.cs#L5)
 
 ```csharp
 public sealed record PrepareTargetOptions(string RequestId, string ResultsDirectory, string Action, string BuildDirectory, string? Target = null, string? SecondTarget = null, string? Configuration = null, string[]? Arguments = null, string[]? SecondArguments = null, CMakeWorkflow.Contracts.Workflows.WorkflowToolchainBinding? Toolchain = null);
@@ -1337,7 +1337,7 @@ public sealed record PrepareTargetOptions(string RequestId, string ResultsDirect
 
 Host-side manifest preparation result; no operation has been started.
 
-Source: [CMakeWorkflow.Client/Workflows/PreparedWorkflow.cs](../CMakeWorkflow.Client/Workflows/PreparedWorkflow.cs#L10)
+Source: [src/CMakeWorkflow.Client/Workflows/PreparedWorkflow.cs](../src/CMakeWorkflow.Client/Workflows/PreparedWorkflow.cs#L10)
 
 ```csharp
 public sealed record PreparedWorkflow(int SchemaVersion, string Manifest, string ManifestSha256, string ResultsDirectory);
@@ -1350,7 +1350,7 @@ Durable recovery evidence and operator decision for an operation.
 Null fields indicate evidence or decisions not recorded; they do not prove absence of external effects. Recovery
 revision is separate from cancellation-intent revision.
 
-Source: [CMakeWorkflow.Client/Workflows/RecoverySnapshot.cs](../CMakeWorkflow.Client/Workflows/RecoverySnapshot.cs#L17)
+Source: [src/CMakeWorkflow.Client/Workflows/RecoverySnapshot.cs](../src/CMakeWorkflow.Client/Workflows/RecoverySnapshot.cs#L17)
 
 ```csharp
 public sealed record RecoverySnapshot(string OperationId, string AcceptanceState, string? TerminalState, bool CancellationRequested, string? RunDirectory, string? CheckpointSha256, string? Decision, long Revision, string? Note);
@@ -1363,7 +1363,7 @@ Immutable durable workflow admission inputs interpreted on the connected Host.
 Identical normalized request identities under one ID return the same acceptance; conflicting reuse fails. Cancellation
 or a missing reply does not establish rejection. Persist the ID and find it in the same workspace.
 
-Source: [CMakeWorkflow.Client/Workflows/StartWorkflowOptions.cs](../CMakeWorkflow.Client/Workflows/StartWorkflowOptions.cs#L13)
+Source: [src/CMakeWorkflow.Client/Workflows/StartWorkflowOptions.cs](../src/CMakeWorkflow.Client/Workflows/StartWorkflowOptions.cs#L13)
 
 ```csharp
 public sealed record StartWorkflowOptions(string ClientRequestId, string Manifest, string ManifestSha256, int Jobs, string ResultsDirectory)
@@ -1375,7 +1375,7 @@ public sealed record StartWorkflowOptions(string ClientRequestId, string Manifes
 
 #### `TargetObservation`
 
-Source: [CMakeWorkflow.Client/Workflows/BuildContextObservation.cs](../CMakeWorkflow.Client/Workflows/BuildContextObservation.cs#L25)
+Source: [src/CMakeWorkflow.Client/Workflows/BuildContextObservation.cs](../src/CMakeWorkflow.Client/Workflows/BuildContextObservation.cs#L25)
 
 ```csharp
 public sealed record TargetObservation(string Name, string Configuration, string Type, string? Executable, string Evidence);
@@ -1383,7 +1383,7 @@ public sealed record TargetObservation(string Name, string Configuration, string
 
 #### `TargetResolution`
 
-Source: [CMakeWorkflow.Client/Workflows/TargetResolution.cs](../CMakeWorkflow.Client/Workflows/TargetResolution.cs#L4)
+Source: [src/CMakeWorkflow.Client/Workflows/TargetResolution.cs](../src/CMakeWorkflow.Client/Workflows/TargetResolution.cs#L4)
 
 ```csharp
 public sealed record TargetResolution(int SchemaVersion, string BuildDirectory, string Target, string? Configuration, string Executable);
@@ -1393,7 +1393,7 @@ public sealed record TargetResolution(int SchemaVersion, string BuildDirectory, 
 
 Prepares Host target workflows without admitting execution; borrows the client lifetime.
 
-Source: [CMakeWorkflow.Client/Workflows/TargetService.cs](../CMakeWorkflow.Client/Workflows/TargetService.cs#L4)
+Source: [src/CMakeWorkflow.Client/Workflows/TargetService.cs](../src/CMakeWorkflow.Client/Workflows/TargetService.cs#L4)
 
 ```csharp
 public sealed class TargetService(CMakeWorkflow.Client.CMakeWorkflowClient client)
@@ -1406,7 +1406,7 @@ public sealed class TargetService(CMakeWorkflow.Client.CMakeWorkflowClient clien
 
 #### `WorkflowEvent`
 
-Source: [CMakeWorkflow.Client/Workflows/WorkflowEvent.cs](../CMakeWorkflow.Client/Workflows/WorkflowEvent.cs#L5)
+Source: [src/CMakeWorkflow.Client/Workflows/WorkflowEvent.cs](../src/CMakeWorkflow.Client/Workflows/WorkflowEvent.cs#L5)
 
 ```csharp
 public sealed record WorkflowEvent(long Sequence, string Kind, System.Text.Json.JsonElement Data);
@@ -1420,7 +1420,7 @@ Creating or abandoning a handle has no remote effect. Dispose/reconnect the clie
 individual RPCs, polling or local transfer work; they do not request durable operation cancellation. Use
 RequestCancellationAsync for that separate mutation. No method implicitly reconnects or resubmits a workflow.
 
-Source: [CMakeWorkflow.Client/Workflows/WorkflowOperation.cs](../CMakeWorkflow.Client/Workflows/WorkflowOperation.cs#L11)
+Source: [src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs](../src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs#L11)
 
 ```csharp
 public sealed class WorkflowOperation(CMakeWorkflow.Client.CMakeWorkflowClient client, string operationId)
@@ -1447,7 +1447,7 @@ public sealed class WorkflowOperation(CMakeWorkflow.Client.CMakeWorkflowClient c
 
 One planner diagnostic; does not establish future runtime availability.
 
-Source: [CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs](../CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs#L19)
+Source: [src/CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs](../src/CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs#L19)
 
 ```csharp
 public sealed record WorkflowPreflightDiagnostic(string Severity, string Message);
@@ -1457,7 +1457,7 @@ public sealed record WorkflowPreflightDiagnostic(string Severity, string Message
 
 Observed prospective node and its admission diagnostics.
 
-Source: [CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs](../CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs#L32)
+Source: [src/CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs](../src/CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs#L32)
 
 ```csharp
 public sealed record WorkflowPreflightNode(string Id, string Kind, string Target, string BuildDirectory, string? Configuration, System.Collections.Generic.List<string> Dependencies, System.Collections.Generic.List<string> Resources, bool Exclusive, string ObservedState, System.Collections.Generic.List<CMakeWorkflow.Client.Workflows.WorkflowPreflightDiagnostic> Diagnostics);
@@ -1470,7 +1470,7 @@ Read-only preflight inputs using exact bytes on the connected Host.
 Passing preflight does not reserve trees or authorize dispatch. Explicit durable start rechecks manifest identity.
 Canceling this read does not create or cancel a workflow operation.
 
-Source: [CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs](../CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs#L13)
+Source: [src/CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs](../src/CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs#L13)
 
 ```csharp
 public sealed record WorkflowPreflightOptions(string Manifest, string ManifestSha256, int Jobs, string ResultsDirectory)
@@ -1487,7 +1487,7 @@ Read-only preflight evidence suitable for explicit start request construction.
 Valid reflects this observation only. The result is neither execution admission nor a reservation. Changes in manifest
 bytes or Host environment may invalidate later admission.
 
-Source: [CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs](../CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs#L53)
+Source: [src/CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs](../src/CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs#L53)
 
 ```csharp
 public sealed record WorkflowPreflightResult(int SchemaVersion, string Manifest, string ManifestSha256, int Jobs, string ResultsDirectory, bool Valid, System.Collections.Generic.List<CMakeWorkflow.Client.Workflows.WorkflowPreflightNode> Nodes)
@@ -1507,7 +1507,7 @@ Workflow planning and admission facade borrowing the client connection.
 Paths are Host filesystem paths and are sent unchanged, including over SSH. Calls do not automatically reconnect or
 retry. Preflight is advisory; start rechecks admission requirements.
 
-Source: [CMakeWorkflow.Client/Workflows/WorkflowService.cs](../CMakeWorkflow.Client/Workflows/WorkflowService.cs#L12)
+Source: [src/CMakeWorkflow.Client/Workflows/WorkflowService.cs](../src/CMakeWorkflow.Client/Workflows/WorkflowService.cs#L12)
 
 ```csharp
 public sealed class WorkflowService(CMakeWorkflow.Client.CMakeWorkflowClient client)
@@ -1530,7 +1530,7 @@ public sealed class WorkflowService(CMakeWorkflow.Client.CMakeWorkflowClient cli
 
 A typed reference usable as the source of a run or profile node.
 
-Source: [CMakeWorkflow.Contracts/Builders/BuildNodeRef.cs](../CMakeWorkflow.Contracts/Builders/BuildNodeRef.cs#L8)
+Source: [src/CMakeWorkflow.Contracts/Builders/BuildNodeRef.cs](../src/CMakeWorkflow.Contracts/Builders/BuildNodeRef.cs#L8)
 
 ```csharp
 public readonly record struct BuildNodeRef(string Id)
@@ -1544,7 +1544,7 @@ public readonly record struct BuildNodeRef(string Id)
 Builds schema-v2 workflow documents in memory. Never invokes CMake, the Host, or the filesystem. The planner remains
 authoritative for target metadata, paths and execution admission.
 
-Source: [CMakeWorkflow.Contracts/Builders/WorkflowBuilder.cs](../CMakeWorkflow.Contracts/Builders/WorkflowBuilder.cs#L11)
+Source: [src/CMakeWorkflow.Contracts/Builders/WorkflowBuilder.cs](../src/CMakeWorkflow.Contracts/Builders/WorkflowBuilder.cs#L11)
 
 ```csharp
 public sealed class WorkflowBuilder
@@ -1569,7 +1569,7 @@ Mutable fluent adapter over a workflow DTO.
 Methods only modify the supplied DTO and return this builder. They perform no execution or persistence. The caller owns
 the DTO; planning remains authoritative for semantic validation.
 
-Source: [CMakeWorkflow.Contracts/Builders/WorkflowContextBuilder.cs](../CMakeWorkflow.Contracts/Builders/WorkflowContextBuilder.cs#L12)
+Source: [src/CMakeWorkflow.Contracts/Builders/WorkflowContextBuilder.cs](../src/CMakeWorkflow.Contracts/Builders/WorkflowContextBuilder.cs#L12)
 
 ```csharp
 public sealed class WorkflowContextBuilder(CMakeWorkflow.Contracts.Workflows.WorkflowContext context)
@@ -1594,7 +1594,7 @@ Mutable fluent adapter over a workflow DTO.
 Methods only modify the supplied DTO and return this builder. They perform no execution or persistence. The caller owns
 the DTO; planning remains authoritative for semantic validation.
 
-Source: [CMakeWorkflow.Contracts/Builders/WorkflowNodeBuilder.cs](../CMakeWorkflow.Contracts/Builders/WorkflowNodeBuilder.cs#L12)
+Source: [src/CMakeWorkflow.Contracts/Builders/WorkflowNodeBuilder.cs](../src/CMakeWorkflow.Contracts/Builders/WorkflowNodeBuilder.cs#L12)
 
 ```csharp
 public sealed class WorkflowNodeBuilder(CMakeWorkflow.Contracts.Workflows.WorkflowNode node, CMakeWorkflow.Contracts.Builders.WorkflowBuilder owner)
@@ -1622,7 +1622,7 @@ public sealed class WorkflowNodeBuilder(CMakeWorkflow.Contracts.Workflows.Workfl
 
 A reference to a previously declared node. It is not a running operation.
 
-Source: [CMakeWorkflow.Contracts/Builders/WorkflowNodeRef.cs](../CMakeWorkflow.Contracts/Builders/WorkflowNodeRef.cs#L6)
+Source: [src/CMakeWorkflow.Contracts/Builders/WorkflowNodeRef.cs](../src/CMakeWorkflow.Contracts/Builders/WorkflowNodeRef.cs#L6)
 
 ```csharp
 public readonly record struct WorkflowNodeRef(string Id);
@@ -1630,8 +1630,8 @@ public readonly record struct WorkflowNodeRef(string Id);
 
 ### Namespace `CMakeWorkflow.Contracts.History`
 
-Source: [History policy](../CMakeWorkflow.Contracts/History/HistoryPolicy.cs) and
-[indexing status](../CMakeWorkflow.Contracts/History/HistoryIndexStatus.cs).
+Source: [History policy](../src/CMakeWorkflow.Contracts/History/HistoryPolicy.cs) and
+[indexing status](../src/CMakeWorkflow.Contracts/History/HistoryIndexStatus.cs).
 
 ```csharp
 public sealed record HistoryPolicy(CMakeWorkflow.Contracts.History.HistoryPolicyMode Mode, string? DatabasePath = null);
@@ -1649,7 +1649,7 @@ One argument axis in a Cartesian benchmark matrix.
 Names and flags must be unique in the recipe. Each value contributes a literal flag/value pair. The DTO itself performs
 no I/O or validation; recipe builders enforce these requirements.
 
-Source: [CMakeWorkflow.Contracts/Recipes/BenchmarkAxisV1.cs](../CMakeWorkflow.Contracts/Recipes/BenchmarkAxisV1.cs#L15)
+Source: [src/CMakeWorkflow.Contracts/Recipes/BenchmarkAxisV1.cs](../src/CMakeWorkflow.Contracts/Recipes/BenchmarkAxisV1.cs#L15)
 
 ```csharp
 public sealed record BenchmarkAxisV1(string Name, string Flag, string[] Values)
@@ -1666,7 +1666,7 @@ Kind is benchmark-matrix. Requires 1..32 distinct variants, 0..8 axes, repeats 1
 builds. ExecutionOrder is sequential or round-robin; round-robin reverses variant order on even repetitions. The DTO
 itself performs no I/O or validation; recipe builders enforce these requirements.
 
-Source: [CMakeWorkflow.Contracts/Recipes/BenchmarkMatrixRecipeV1.cs](../CMakeWorkflow.Contracts/Recipes/BenchmarkMatrixRecipeV1.cs#L22)
+Source: [src/CMakeWorkflow.Contracts/Recipes/BenchmarkMatrixRecipeV1.cs](../src/CMakeWorkflow.Contracts/Recipes/BenchmarkMatrixRecipeV1.cs#L22)
 
 ```csharp
 public sealed record BenchmarkMatrixRecipeV1(string Kind, int SchemaVersion, CMakeWorkflow.Contracts.Recipes.BuildVariantV1[] Variants, string Target, int Repeats, double TimeoutSeconds, string[] FixedArguments, CMakeWorkflow.Contracts.Recipes.BenchmarkAxisV1[] Axes, string ExecutionOrder)
@@ -1682,7 +1682,7 @@ Build followed by a serial chain of timing runs.
 Kind is benchmark. Repeats is 1..1000. The recipe can adopt an existing tree or configure a managed tree with
 `SourceDirectory` and `ConfigurePreset`. See [compiler cache profiles](en/compiler-cache.md).
 
-Source: [CMakeWorkflow.Contracts/Recipes/BenchmarkRecipeV1.cs](../CMakeWorkflow.Contracts/Recipes/BenchmarkRecipeV1.cs#L22)
+Source: [src/CMakeWorkflow.Contracts/Recipes/BenchmarkRecipeV1.cs](../src/CMakeWorkflow.Contracts/Recipes/BenchmarkRecipeV1.cs#L22)
 
 ```csharp
 public sealed record BenchmarkRecipeV1(string Kind, int SchemaVersion, string BuildDirectory, string Target, string? Configuration, int Repeats, double TimeoutSeconds, string[] Arguments)
@@ -1701,7 +1701,7 @@ Build every target in every variant without adding artificial ordering dependenc
 Kind is build-matrix. Requires 1..32 unique variants with distinct build trees, unique targets, and at most 512 expanded
 nodes. The DTO itself performs no I/O or validation; recipe builders enforce these requirements.
 
-Source: [CMakeWorkflow.Contracts/Recipes/BuildMatrixRecipeV1.cs](../CMakeWorkflow.Contracts/Recipes/BuildMatrixRecipeV1.cs#L16)
+Source: [src/CMakeWorkflow.Contracts/Recipes/BuildMatrixRecipeV1.cs](../src/CMakeWorkflow.Contracts/Recipes/BuildMatrixRecipeV1.cs#L16)
 
 ```csharp
 public sealed record BuildMatrixRecipeV1(string Kind, int SchemaVersion, CMakeWorkflow.Contracts.Recipes.BuildVariantV1[] Variants, string[] Targets);
@@ -1714,7 +1714,7 @@ Named build-tree variant used by matrix recipes.
 Variant names match [a-z][a-z0-9_]* and must be unique within the recipe. The DTO itself performs no I/O or validation;
 recipe builders enforce these requirements.
 
-Source: [CMakeWorkflow.Contracts/Recipes/BuildVariantV1.cs](../CMakeWorkflow.Contracts/Recipes/BuildVariantV1.cs#L15)
+Source: [src/CMakeWorkflow.Contracts/Recipes/BuildVariantV1.cs](../src/CMakeWorkflow.Contracts/Recipes/BuildVariantV1.cs#L15)
 
 ```csharp
 public sealed record BuildVariantV1(string Name, string BuildDirectory, string? Configuration = null)
@@ -1731,7 +1731,7 @@ Kind is profile. Requires 1..32 variants and 1..100 repetitions. Timing runs wai
 configure preset requires exactly one variant and an absolute source directory; otherwise existing trees are adopted.
 The DTO itself performs no I/O or validation; recipe builders enforce these requirements.
 
-Source: [CMakeWorkflow.Contracts/Recipes/ProfileRecipeV1.cs](../CMakeWorkflow.Contracts/Recipes/ProfileRecipeV1.cs#L26)
+Source: [src/CMakeWorkflow.Contracts/Recipes/ProfileRecipeV1.cs](../src/CMakeWorkflow.Contracts/Recipes/ProfileRecipeV1.cs#L26)
 
 ```csharp
 public sealed record ProfileRecipeV1(string Kind, int SchemaVersion, CMakeWorkflow.Contracts.Recipes.ProfileVariant[] Variants, string Target, string? Configuration, int Repeats, double TimeoutSeconds, string[] Arguments, string Backend, string Mode, string Platform, string? SourceDirectory = null, string? ConfigurePreset = null, string? PmcEvents = null, int? PmcInterval = null, string? MemoryStallEvent = null);
@@ -1744,7 +1744,7 @@ Named build-tree variant used for timing and profile capture.
 Names match [a-z][a-z0-9_]*; names and normalized build directories must be distinct in a profile recipe. The DTO itself
 performs no I/O or validation; recipe builders enforce these requirements.
 
-Source: [CMakeWorkflow.Contracts/Recipes/ProfileVariant.cs](../CMakeWorkflow.Contracts/Recipes/ProfileVariant.cs#L14)
+Source: [src/CMakeWorkflow.Contracts/Recipes/ProfileVariant.cs](../src/CMakeWorkflow.Contracts/Recipes/ProfileVariant.cs#L14)
 
 ```csharp
 public sealed record ProfileVariant(string Name, string BuildDirectory);
@@ -1757,7 +1757,7 @@ Named CTest selection with exactly one non-null filter.
 The selected regex must be nonempty, contain no NUL, and pass regex validation. The DTO itself performs no I/O or
 validation; recipe builders enforce these requirements.
 
-Source: [CMakeWorkflow.Contracts/Recipes/TestMatrixGroupV1.cs](../CMakeWorkflow.Contracts/Recipes/TestMatrixGroupV1.cs#L15)
+Source: [src/CMakeWorkflow.Contracts/Recipes/TestMatrixGroupV1.cs](../src/CMakeWorkflow.Contracts/Recipes/TestMatrixGroupV1.cs#L15)
 
 ```csharp
 public sealed record TestMatrixGroupV1(string Name, string? TestRegex = null, string? LabelRegex = null);
@@ -1770,7 +1770,7 @@ Build once, then execute filtered CTest groups.
 Kind is test-matrix. Requires 1..64 uniquely named groups. Parallel groups depend on the build; sequential groups form a
 chain. The DTO itself performs no I/O or validation; recipe builders enforce these requirements.
 
-Source: [CMakeWorkflow.Contracts/Recipes/TestMatrixRecipeV1.cs](../CMakeWorkflow.Contracts/Recipes/TestMatrixRecipeV1.cs#L20)
+Source: [src/CMakeWorkflow.Contracts/Recipes/TestMatrixRecipeV1.cs](../src/CMakeWorkflow.Contracts/Recipes/TestMatrixRecipeV1.cs#L20)
 
 ```csharp
 public sealed record TestMatrixRecipeV1(string Kind, int SchemaVersion, string BuildDirectory, string Target, string? Configuration, CMakeWorkflow.Contracts.Recipes.TestMatrixGroupV1[] Groups, string ExecutionOrder, double TimeoutSeconds);
@@ -1782,7 +1782,7 @@ public sealed record TestMatrixRecipeV1(string Kind, int SchemaVersion, string B
 
 Optional declarations for extracting numeric fields from a benchmark run's JSON stdout.
 
-Source: [CMakeWorkflow.Contracts/Workflows/BenchmarkMetrics.cs](../CMakeWorkflow.Contracts/Workflows/BenchmarkMetrics.cs)
+Source: [src/CMakeWorkflow.Contracts/Workflows/BenchmarkMetrics.cs](../src/CMakeWorkflow.Contracts/Workflows/BenchmarkMetrics.cs)
 
 ```csharp
 public sealed record BenchmarkMetricField(string Path, string Name, string Unit, string Direction);
@@ -1793,7 +1793,7 @@ public sealed record BenchmarkMetrics(string Source, string Format, System.Colle
 
 Resolved recipe axes, baseline variant, and execution order for a generated matrix run.
 
-Sources: [BenchmarkAxisCoordinate.cs](../CMakeWorkflow.Contracts/Workflows/BenchmarkAxisCoordinate.cs), [BenchmarkTrial.cs](../CMakeWorkflow.Contracts/Workflows/BenchmarkTrial.cs)
+Sources: [BenchmarkAxisCoordinate.cs](../src/CMakeWorkflow.Contracts/Workflows/BenchmarkAxisCoordinate.cs), [BenchmarkTrial.cs](../src/CMakeWorkflow.Contracts/Workflows/BenchmarkTrial.cs)
 
 ```csharp
 public sealed record BenchmarkAxisCoordinate(string Name, string Flag, string Value, string? Role);
@@ -1802,7 +1802,7 @@ public sealed record BenchmarkTrial(string BaselineVariant, string ExecutionOrde
 
 #### Experiment dependency contracts
 
-Source [ExperimentDependencies.cs](../CMakeWorkflow.Contracts/Workflows/ExperimentDependencies.cs).
+Source [ExperimentDependencies.cs](../src/CMakeWorkflow.Contracts/Workflows/ExperimentDependencies.cs).
 
 ```csharp
 public sealed record ExperimentDependencyRequest(string ExperimentId, string Commit, string SourceSnapshotId,
@@ -1815,7 +1815,7 @@ public sealed record ExperimentDependencyResult(string PlanSha256, string Plan, 
 
 #### Experiment resource contracts
 
-Source [ExperimentResources.cs](../CMakeWorkflow.Contracts/Workflows/ExperimentResources.cs).
+Source [ExperimentResources.cs](../src/CMakeWorkflow.Contracts/Workflows/ExperimentResources.cs).
 
 ```csharp
 public sealed record ExperimentResourceRequest(bool ManagedClang);
@@ -1828,7 +1828,7 @@ public sealed record ExperimentPlacement(string Name, int MinProcessors, Experim
 
 Bounded experiment staging on a Linux Host. See [Git experiments](en/experiments.md).
 
-Source [ExperimentStage.cs](../CMakeWorkflow.Contracts/Workflows/ExperimentStage.cs).
+Source [ExperimentStage.cs](../src/CMakeWorkflow.Contracts/Workflows/ExperimentStage.cs).
 
 ```csharp
 /// <summary>One regular file in a bounded, source-only experiment upload.</summary>
@@ -1867,7 +1867,7 @@ public sealed record ExperimentSourceChunk(string ExperimentId, string Sha256, l
 
 #### `ProcessResourceUsage`
 
-Source: [CMakeWorkflow.Contracts/Workflows/ProcessResourceUsage.cs](../CMakeWorkflow.Contracts/Workflows/ProcessResourceUsage.cs)
+Source: [src/CMakeWorkflow.Contracts/Workflows/ProcessResourceUsage.cs](../src/CMakeWorkflow.Contracts/Workflows/ProcessResourceUsage.cs)
 
 ```csharp
 public sealed record ProcessResourceUsage(int SchemaVersion, string Scope, string Method, int SampleIntervalMilliseconds, int Samples, long? PeakRssBytes, double? CpuSeconds);
@@ -1880,7 +1880,7 @@ Input evidence from a filesystem path or a named producer output.
 At least Path or From must be supplied. From requires Artifact and adds a DAG dependency. Artifact without From is
 invalid. Evidence is checked before execution; an optional hash constrains expected bytes.
 
-Source: [CMakeWorkflow.Contracts/Workflows/WorkflowArtifactInput.cs](../CMakeWorkflow.Contracts/Workflows/WorkflowArtifactInput.cs#L10)
+Source: [src/CMakeWorkflow.Contracts/Workflows/WorkflowArtifactInput.cs](../src/CMakeWorkflow.Contracts/Workflows/WorkflowArtifactInput.cs#L10)
 
 ```csharp
 public sealed class WorkflowArtifactInput
@@ -1900,7 +1900,7 @@ Named output evidence captured after a node succeeds.
 Names must be unique within the producer. Inspect nodes cannot declare outputs. A declaration records and validates
 files; it does not make an external command transactional.
 
-Source: [CMakeWorkflow.Contracts/Workflows/WorkflowArtifactOutput.cs](../CMakeWorkflow.Contracts/Workflows/WorkflowArtifactOutput.cs#L10)
+Source: [src/CMakeWorkflow.Contracts/Workflows/WorkflowArtifactOutput.cs](../src/CMakeWorkflow.Contracts/Workflows/WorkflowArtifactOutput.cs#L10)
 
 ```csharp
 public sealed class WorkflowArtifactOutput
@@ -1920,7 +1920,7 @@ A context describes one native build tree. Planning observes its current state; 
 mode permits explicit configure nodes; adopt mode accepts an existing tree under the provenance policy. Null optional
 fields mean no explicit request or expectation, rather than an empty string.
 
-Source: [CMakeWorkflow.Contracts/Workflows/WorkflowContext.cs](../CMakeWorkflow.Contracts/Workflows/WorkflowContext.cs#L11)
+Source: [src/CMakeWorkflow.Contracts/Workflows/WorkflowContext.cs](../src/CMakeWorkflow.Contracts/Workflows/WorkflowContext.cs#L11)
 
 ```csharp
 public sealed class WorkflowContext
@@ -1943,7 +1943,7 @@ public sealed class WorkflowContext
 References an approved Project SDK configuration lock in the context source tree.
 Both values are lowercase SHA-256 digests.
 
-Source [WorkflowVariantBinding.cs](../CMakeWorkflow.Contracts/Workflows/WorkflowVariantBinding.cs).
+Source [WorkflowVariantBinding.cs](../src/CMakeWorkflow.Contracts/Workflows/WorkflowVariantBinding.cs).
 
 ```csharp
 public sealed record WorkflowVariantBinding(string Id, string LockSha256);
@@ -1952,12 +1952,12 @@ public sealed record WorkflowVariantBinding(string Id, string LockSha256);
 #### `WorkflowManifestPreparation` and `WorkflowManifestPreparationReceipt`
 
 Bounded manifest delivery request and immutable Host receipt.
-[WorkflowManifestPreparation.cs](../CMakeWorkflow.Contracts/Workflows/WorkflowManifestPreparation.cs)
+[WorkflowManifestPreparation.cs](../src/CMakeWorkflow.Contracts/Workflows/WorkflowManifestPreparation.cs)
 
 #### `WorkflowDefinitionJson`
 
 Source-generated serialization metadata for the workflow manifest and its DTOs.
-[WorkflowDefinitionJson.cs](../CMakeWorkflow.Contracts/Workflows/WorkflowDefinitionJson.cs)
+[WorkflowDefinitionJson.cs](../src/CMakeWorkflow.Contracts/Workflows/WorkflowDefinitionJson.cs)
 
 #### `WorkflowDocument`
 
@@ -1967,7 +1967,7 @@ Schema versions 1 and 2 are supported. Context keys and node IDs are case-sensit
 DAG, including unselected branches; dependencies must exist and be acyclic. Collections and their elements must remain
 non-null. Paths are interpreted on the execution host.
 
-Source: [CMakeWorkflow.Contracts/Workflows/WorkflowDocument.cs](../CMakeWorkflow.Contracts/Workflows/WorkflowDocument.cs#L13)
+Source: [src/CMakeWorkflow.Contracts/Workflows/WorkflowDocument.cs](../src/CMakeWorkflow.Contracts/Workflows/WorkflowDocument.cs#L13)
 
 ```csharp
 public sealed class WorkflowDocument
@@ -1985,7 +1985,7 @@ Optional execution requirements checked before external dispatch.
 CPU affinity applies only to run/profile nodes; profiler requirements apply only to profile nodes. Null means no
 corresponding requirement. Inspect nodes cannot request execution constraints.
 
-Source: [CMakeWorkflow.Contracts/Workflows/WorkflowExecutionConstraints.cs](../CMakeWorkflow.Contracts/Workflows/WorkflowExecutionConstraints.cs#L10)
+Source: [src/CMakeWorkflow.Contracts/Workflows/WorkflowExecutionConstraints.cs](../src/CMakeWorkflow.Contracts/Workflows/WorkflowExecutionConstraints.cs#L10)
 
 ```csharp
 public sealed class WorkflowExecutionConstraints
@@ -2006,7 +2006,7 @@ contribute dependencies. A node runs only after its prerequisites succeed. Colle
 does not validate kind-specific combinations. After interruption, a persisted running intent is uncertain evidence and
 must not be blindly re-executed.
 
-Source: [CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs](../CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs#L15)
+Source: [src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs](../src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs#L15)
 
 ```csharp
 public sealed class WorkflowNode
@@ -2045,7 +2045,7 @@ Explicit profiler capability requirement for a profile node.
 Backend and Mode must match the node options; backend auto is not a concrete requirement. The profiling extension must
 verify the requested capability before capture.
 
-Source: [CMakeWorkflow.Contracts/Workflows/WorkflowProfilerRequirement.cs](../CMakeWorkflow.Contracts/Workflows/WorkflowProfilerRequirement.cs#L10)
+Source: [src/CMakeWorkflow.Contracts/Workflows/WorkflowProfilerRequirement.cs](../src/CMakeWorkflow.Contracts/Workflows/WorkflowProfilerRequirement.cs#L10)
 
 ```csharp
 public sealed class WorkflowProfilerRequirement
@@ -2063,7 +2063,7 @@ Host-local toolchain identity requests; candidate IDs are never executable paths
 The execution host resolves IDs afresh and validates build-tree identity before dispatch. Null candidate/profile IDs
 leave that selection unspecified.
 
-Source: [CMakeWorkflow.Contracts/Workflows/WorkflowToolchainBinding.cs](../CMakeWorkflow.Contracts/Workflows/WorkflowToolchainBinding.cs#L22)
+Source: [src/CMakeWorkflow.Contracts/Workflows/WorkflowToolchainBinding.cs](../src/CMakeWorkflow.Contracts/Workflows/WorkflowToolchainBinding.cs#L22)
 
 ```csharp
 public sealed record WorkflowToolchainBinding(string? CMakeCandidateId = null, string? NinjaCandidateId = null, string? CompilerCandidateId = null, string? SdkCandidateId = null, string? EnvironmentProfileId = null, string Generator = "Ninja", string HostArchitecture = "x64", string TargetArchitecture = "x64")

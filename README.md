@@ -8,6 +8,17 @@ It provides explicit DAG planning, durable operation tracking, crash recovery, p
 
 CMake and Ninja manage native builds. CMakeWorkflow coordinates the operations around them.
 
+## Build from source
+
+```sh
+dotnet restore CMakeWorkflow.slnx
+dotnet build CMakeWorkflow.slnx -c Release -warnaserror
+dotnet run --project src/CMakeWorkflow -c Release -- workflow plan examples/hello/workflow.json
+```
+
+See the [repository layout and project inventory](docs/repository-layout.md)
+for source ownership, test entry points and the migration record.
+
 ## Documentation
 
 - [Getting started](docs/en/getting-started.md) and [CLI reference](docs/en/cli.md)

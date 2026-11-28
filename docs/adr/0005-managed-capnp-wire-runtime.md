@@ -68,7 +68,7 @@ A validated immutable owner could cache the result of a wire walk under an exact
 
 The walk visits pointer children in preorder, materializes the canonical form in one segment, truncates trailing zero data and pointer words, uniformly trims inline composite struct widths, uses offset −1 for non-null empty structs, and clears primitive-list padding. It follows valid far landing pads and omits source segment boundaries, pads and unreachable arena words. Canonicalization is schema-independent. It distinguishes an absent/null pointer from a present empty value. `HashSegment` takes the unframed canonical bytes. `HashExactBytes` takes whichever exact bytes are being stored or transferred. [Official canonicalization rules](https://capnproto.org/encoding.html#canonicalization)
 
-The C++ runtime generated the same fixture in one segment (216 framed bytes), ten segments with a far root (328 bytes), and five segments with a double-far Data pointer (296 bytes). Their canonical SHA-256 is `18957059d13e675d611102a9307e3af301b65cb509c56ccaf4874d164500ea07`. The managed builder emitted the same canonical bytes in two construction orders, and C++ verified all schema fields and canonicality of the managed frame. The workflow oracle also resegmented the original fixture and checked that the managed DTO projection and P0 canonical digest survived. The original P0 golden-vector, unknown-field, truncation, malformed-input and 10,000-case corpus checks still pass. The independent runtime suite adds 128 deterministic segment placements, full truncation sweeps, limit enforcement, builder growth and ownership checks, and 5,000 seeded malformed-frame or mutation cases. [Generic fixture](../../Capnp.Managed.Tests/Interop/probe.capnp) · [Independent oracle](../../Capnp.Managed.Tests/Interop/oracle.cpp) · [Generated-code example](../../Capnp.Managed.Tests/Probe.cs)
+The C++ runtime generated the same fixture in one segment (216 framed bytes), ten segments with a far root (328 bytes), and five segments with a double-far Data pointer (296 bytes). Their canonical SHA-256 is `18957059d13e675d611102a9307e3af301b65cb509c56ccaf4874d164500ea07`. The managed builder emitted the same canonical bytes in two construction orders, and C++ verified all schema fields and canonicality of the managed frame. The workflow oracle also resegmented the original fixture and checked that the managed DTO projection and P0 canonical digest survived. The original P0 golden-vector, unknown-field, truncation, malformed-input and 10,000-case corpus checks still pass. The independent runtime suite adds 128 deterministic segment placements, full truncation sweeps, limit enforcement, builder growth and ownership checks, and 5,000 seeded malformed-frame or mutation cases. [Generic fixture](../../tests/Capnp.Managed.Tests/Interop/probe.capnp) · [Independent oracle](../../tests/Capnp.Managed.Tests/Interop/oracle.cpp) · [Generated-code example](../../tests/Capnp.Managed.Tests/Probe.cs)
 
 ## Measurements
 
@@ -149,26 +149,26 @@ Both standalone Linux x64 executables published with warnings as errors and ran 
 Run from the repository root on .NET 10. Managed tests run without native tools. For the required-oracle modes, build Cap’n Proto 1.2.0 using the [P0 reference installation commands](0004-capnp-persistence-feasibility.md#reproduction), which initialize `capnp_work` and add the reference tools to PATH.
 
 ```sh
-dotnet build Capnp.Managed -c Release -warnaserror
-dotnet run -c Release -p:TreatWarningsAsErrors=true --project Capnp.Managed.Tests
-dotnet run -c Release -p:TreatWarningsAsErrors=true --project CMakeWorkflow.Binary.Capnp.Tests
+dotnet build src/Capnp.Managed -c Release -warnaserror
+dotnet run -c Release -p:TreatWarningsAsErrors=true --project tests/Capnp.Managed.Tests
+dotnet run -c Release -p:TreatWarningsAsErrors=true --project tests/CMakeWorkflow.Binary.Capnp.Tests
 
-cmake -S Capnp.Managed.Tests/Interop -B "$capnp_work/runtime-oracle" -G Ninja \
+cmake -S tests/Capnp.Managed.Tests/Interop -B "$capnp_work/runtime-oracle" -G Ninja \
   -DCMAKE_PREFIX_PATH="$capnp_work/install" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$capnp_work/runtime-oracle"
-dotnet run --no-build -c Release --project Capnp.Managed.Tests -- \
+dotnet run --no-build -c Release --project tests/Capnp.Managed.Tests -- \
   --oracle "$capnp_work/runtime-oracle/capnp-managed-oracle"
-dotnet run --no-build -c Release --project CMakeWorkflow.Binary.Capnp.Tests -- \
+dotnet run --no-build -c Release --project tests/CMakeWorkflow.Binary.Capnp.Tests -- \
   "$capnp_work/install/bin/capnp" "$capnp_work/oracle/cmwf-capnp-oracle"
 
-dotnet run -c Release --project Capnp.Managed.Benchmarks -- \
+dotnet run -c Release --project benchmarks/Capnp.Managed.Benchmarks -- \
   --filter '*' --artifacts "$capnp_work/runtime-bench"
-dotnet run -c Release --project CMakeWorkflow.Binary.Capnp.Benchmarks -- \
+dotnet run -c Release --project benchmarks/CMakeWorkflow.Binary.Capnp.Benchmarks -- \
   --filter '*' --artifacts "$capnp_work/workflow-bench"
 
-dotnet publish Capnp.Managed.AotSmoke -c Release -r linux-x64 -warnaserror -o "$capnp_work/runtime-aot"
+dotnet publish tests/Capnp.Managed.AotSmoke -c Release -r linux-x64 -warnaserror -o "$capnp_work/runtime-aot"
 "$capnp_work/runtime-aot/Capnp.Managed.AotSmoke"
-dotnet publish CMakeWorkflow.Binary.Capnp.AotSmoke -c Release -r linux-x64 -warnaserror -o "$capnp_work/workflow-aot"
+dotnet publish tests/CMakeWorkflow.Binary.Capnp.AotSmoke -c Release -r linux-x64 -warnaserror -o "$capnp_work/workflow-aot"
 "$capnp_work/workflow-aot/CMakeWorkflow.Binary.Capnp.AotSmoke"
 ```
 
