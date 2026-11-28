@@ -72,11 +72,7 @@ public static class ProfileReplayCommand
             && conditions.ValueKind == JsonValueKind.Object
             && conditions.TryGetProperty("cpuSetRequested", out JsonElement requested))
         {
-            cpuSet = requested.ValueKind == JsonValueKind.String ? requested.GetString() : null;
-            if (cpuSet is null)
-            {
-                throw new InvalidDataException("Recorded replay CPU affinity is invalid.");
-            }
+            cpuSet = (requested.ValueKind == JsonValueKind.String ? requested.GetString() : null) ?? throw new InvalidDataException("Recorded replay CPU affinity is invalid.");
         }
         return await LoadDirectAsync(directory, nodeId, executable, expected,
             node.GetProperty("environmentOverrideHash").GetString(),
