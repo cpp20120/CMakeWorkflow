@@ -29,6 +29,7 @@ public sealed partial class DurableAcceptanceStore
     private const int NativeCheckpointLedgerVersion = 7;
     private const int NativeProcessLedgerVersion = 8;
     private const int NativeProfileLedgerVersion = 9;
+    private const int NativeSelectionLedgerVersion = 10;
 
     internal bool BinaryLedger { get; }
     private int binaryLedgerVersion;
@@ -39,6 +40,7 @@ public sealed partial class DurableAcceptanceStore
     internal bool UsesNativeWorkflowCheckpoints => binaryLedgerVersion >= NativeCheckpointLedgerVersion;
     internal bool UsesNativeProcessCheckpoints => binaryLedgerVersion >= NativeProcessLedgerVersion;
     internal bool UsesNativeProfileAnalysis => binaryLedgerVersion >= NativeProfileLedgerVersion;
+    private bool UsesNativeSelections => binaryLedgerVersion >= NativeSelectionLedgerVersion;
     private bool UsesStableProcessIdentity => binaryLedgerVersion >= NativeProfileLedgerVersion;
     internal int? NativeFormatEpoch => BinaryLedger ? binaryLedgerVersion : null;
 
@@ -52,7 +54,7 @@ public sealed partial class DurableAcceptanceStore
         sql.CommandText = "PRAGMA user_version;";
         long version = (long)(sql.ExecuteScalar() ?? -1L);
         if (application == BinaryApplicationId &&
-            version is InlineBindingLedgerVersion or DocumentPlanLedgerVersion or SourceManifestArtifactLedgerVersion or NativeEventLedgerVersion or NativeReportLedgerVersion or NativeCheckpointLedgerVersion or NativeProcessLedgerVersion or NativeProfileLedgerVersion)
+            version is InlineBindingLedgerVersion or DocumentPlanLedgerVersion or SourceManifestArtifactLedgerVersion or NativeEventLedgerVersion or NativeReportLedgerVersion or NativeCheckpointLedgerVersion or NativeProcessLedgerVersion or NativeProfileLedgerVersion or NativeSelectionLedgerVersion)
         {
             binaryLedgerVersion = (int)version;
             tx?.Commit();
@@ -85,11 +87,11 @@ public sealed partial class DurableAcceptanceStore
                 plan_document_id TEXT NOT NULL CHECK(length(plan_document_id)=64)
             ) STRICT;
             PRAGMA application_id=1129142082;
-            PRAGMA user_version=9;
-            """ + NativeWorkflowEventSchema + NativeWorkflowReportSchema + NativeWorkflowCheckpointSchema + NativeProcessCheckpointSchema + StableProcessIdentitySchema;
+            PRAGMA user_version=10;
+            """ + NativeWorkflowEventSchema + NativeWorkflowReportSchema + NativeWorkflowCheckpointSchema + NativeProcessCheckpointSchema + StableProcessIdentitySchema + NativeSelectionSchema;
         _ = sql.ExecuteNonQuery();
         tx!.Commit();
-        binaryLedgerVersion = NativeProfileLedgerVersion;
+        binaryLedgerVersion = NativeSelectionLedgerVersion;
     }
 
     internal Task<DocumentStore> OpenExecutionDocumentsAsync(CancellationToken ct)

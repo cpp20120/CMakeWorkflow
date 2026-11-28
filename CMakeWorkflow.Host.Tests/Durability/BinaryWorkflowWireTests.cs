@@ -518,6 +518,11 @@ internal static partial class BinaryWorkflowWireTests
                 HistoryPolicy = marker is null ? null : new(HistoryPolicyMode.ExplicitDatabase, historyDatabase)
             }, ct)
             : await rpc.WorkflowStartAsync(new("kinds", manifest, sha, 2, run) { Only = selection }, ct);
+        using (DurableAcceptanceStore selectionLedger = new(root, readOnly: true))
+        {
+            Require(selectionLedger.GetWorkflowSelection(operation.OperationId).SequenceEqual(selection),
+                "Accepted workflow selection did not survive ledger reopen.");
+        }
         await WaitForAsync(async () => (await rpc.OperationGetAsync(new(operation.OperationId), ct)).State
             is "succeeded" or "failed" or "canceled", ct);
         WorkflowReportSnapshot report = await rpc.OperationReportAsync(new(operation.OperationId), ct);

@@ -485,7 +485,11 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             InsertBinaryInput(transaction, operationId, binary);
         }
 
-        if (request.WorkflowSelection is { } selection)
+        if (UsesNativeSelections)
+        {
+            InsertNativeSelection(transaction, operationId, request.WorkflowSelection);
+        }
+        else if (request.WorkflowSelection is { } selection)
         {
             using SqliteCommand insertSelection = connection.CreateCommand();
             insertSelection.Transaction = transaction;
@@ -1639,6 +1643,11 @@ public sealed partial class DurableAcceptanceStore : IDisposable
     // All execution paths open a writable ledger, which creates this additive table for older workspaces.
     internal string[] GetWorkflowSelection(string operationId)
     {
+        if (UsesNativeSelections)
+        {
+            return ReadNativeSelection(operationId);
+        }
+
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT node_ids FROM workflow_selections WHERE operation_id=$id;";
         _ = command.Parameters.AddWithValue("$id", operationId);
