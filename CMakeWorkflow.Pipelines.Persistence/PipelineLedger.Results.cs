@@ -40,11 +40,9 @@ public sealed partial class PipelineLedger
         if (exists.ExecuteScalar() is not 1L)
         {
             using SqliteCommand version = Command("PRAGMA user_version;", tx);
-            if (version.ExecuteScalar() is 3L)
-            {
-                throw new InvalidDataException("Missing native experiment result table.");
-            }
-            return null;
+            return version.ExecuteScalar() is 3L
+                ? throw new InvalidDataException("Missing native experiment result table.")
+                : null;
         }
 
         ExperimentEvidence? result = ReadExperimentEvidence(id, tx);
