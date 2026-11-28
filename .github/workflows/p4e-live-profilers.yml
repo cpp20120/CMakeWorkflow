@@ -28,12 +28,14 @@ jobs:
         run: |
           dotnet publish CMakeWorkflow.csproj -c Release -r win-x64 -warnaserror -o out/p4e-profiler/cli
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet publish CMakeWorkflow.csproj -c Release -r win-x64 -warnaserror -p:PublishAot=false -p:RecoveryFaultInjection=true --artifacts-path out/p4e-profiler/fault-build -o out/p4e-profiler/fault
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake -S tests/infrastructure/profile-live -B out/p4e-profiler/target
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build out/p4e-profiler/target --config Release
       - name: Verify ETL, target samples and native History
         shell: pwsh
-        run: dotnet run --project CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --live-native-profiler-tests out/p4e-profiler/cli/CMakeWorkflow.exe out/p4e-profiler/target/Release/profile-target.exe
+        run: dotnet run --project CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --live-native-profiler-tests out/p4e-profiler/cli/CMakeWorkflow.exe out/p4e-profiler/target/Release/profile-target.exe out/p4e-profiler/fault/CMakeWorkflow.exe
 
   macos-instruments:
     runs-on: [self-hosted, macOS, ARM64, cmwf-instruments]
@@ -48,7 +50,8 @@ jobs:
       - name: Build native CLI and capture target
         run: |
           dotnet publish CMakeWorkflow.csproj -c Release -r osx-arm64 -warnaserror -o out/p4e-profiler/cli
+          dotnet publish CMakeWorkflow.csproj -c Release -r osx-arm64 -warnaserror -p:PublishAot=false -p:RecoveryFaultInjection=true --artifacts-path out/p4e-profiler/fault-build -o out/p4e-profiler/fault
           cmake -S tests/infrastructure/profile-live -B out/p4e-profiler/target -DCMAKE_BUILD_TYPE=Release
           cmake --build out/p4e-profiler/target --config Release
       - name: Verify Time Profiler trace export and native History
-        run: dotnet run --project CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --live-native-profiler-tests out/p4e-profiler/cli/CMakeWorkflow out/p4e-profiler/target/profile-target
+        run: dotnet run --project CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --live-native-profiler-tests out/p4e-profiler/cli/CMakeWorkflow out/p4e-profiler/target/profile-target out/p4e-profiler/fault/CMakeWorkflow

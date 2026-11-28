@@ -155,6 +155,14 @@ public sealed class DocumentStore
         return PublishAsync(WorkflowDocuments.ImportBinary(officialFrame, production), ct, reference);
     }
 
+    internal Task<DocumentDescriptor> ImportPreparedWorkflowAsync(ReadOnlySpan<byte> frame, string reference,
+        CancellationToken ct)
+    {
+        RequireName(reference);
+        ct.ThrowIfCancellationRequested();
+        return PublishAsync(WorkflowDocuments.ImportBinary(frame, production), ct, reference, immutableReference: true);
+    }
+
     private async Task<DocumentDescriptor> PublishAsync(EncodedDocument document, CancellationToken ct, string? reference = null,
         bool immutableReference = false)
     {

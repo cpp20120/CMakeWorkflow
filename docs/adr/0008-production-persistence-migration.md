@@ -65,3 +65,12 @@ starting at Host epoch 10. The existing request digest contract and the stored
 selection reader for older epochs are preserved. Native experiment result
 publication and its separate controller database fence are described in
 [ADR-0016](0016-native-experiment-controller.md).
+
+### P4.E preparation and acceptance
+
+The opt-in [native preparation contract](0009-binary-workflow-execution.md#native-preparation-for-target-and-profile-replay)
+closes the target and profile replay implementation work. See the
+[final acceptance update](../p4-e-native-persistence-verification.md#final-native-preparation-acceptance)
+for implementation, available regression and live platform status. Workspace
+upgrade, deployment retention, default writer cutover and legacy retirement
+remain P4.F or P4.G work.

@@ -2,6 +2,10 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using CMakeWorkflow.CMake.Serialization;
+using CMakeWorkflow.CMake.Reporting;
+using CMakeWorkflow.Binary.Capnp;
+using CMakeWorkflow.Host.Workflows;
+using CMakeWorkflow.Storage.Documents;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Host.Profiling;
 using CMakeWorkflow.Host.Protocol;
@@ -23,14 +27,28 @@ public sealed partial class DoctorSession
             string directory = paths.Require(request.ResultsDirectory);
             string baseline = paths.Require(request.BaselineDirectory);
             string candidate = paths.Require(request.CandidateDirectory);
-            WorkflowDocument workflow = await ProfileReplayCommand.PrepareWorkflowAsync(
-                new ProfileReplayOptions(baseline, candidate, request.NodeId, request.CaseName,
-                    request.HarnessIndex, request.Backend, directory, request.TimeoutSeconds),
+            ProfileReplayOptions options = new(baseline, candidate, request.NodeId, request.CaseName,
+                request.HarnessIndex, request.Backend, directory, request.TimeoutSeconds);
+            string id = CanonicalRequestId(request.RequestId);
+            if (request.Native)
+            {
+                using DurableAcceptanceStore ledger = NativeWorkflowPreparation.OpenLedger(paths);
+                (NativeExecutionReport before, DocumentId beforeId) = await ledger.ReadReplaySourceAsync(baseline, ct);
+                (NativeExecutionReport after, DocumentId afterId) = await ledger.ReadReplaySourceAsync(candidate, ct);
+                WorkflowDocument native = await ProfileReplayCommand.PrepareNativeWorkflowAsync(options, before, after,
+                    path => { _ = paths.Require(path); }, ct);
+                ReplayPreparation replay = new(beforeId.Value, afterId.Value, request.NodeId, request.CaseName,
+                    request.HarnessIndex);
+                (string nativeManifest, string nativeHash) = await NativeWorkflowPreparation.PublishAsync(paths, ledger,
+                    id, directory, native, replay, ct);
+                return new ProfilePreparation(1, nativeManifest, nativeHash, directory);
+            }
+
+            WorkflowDocument workflow = await ProfileReplayCommand.PrepareWorkflowAsync(options,
                 path => { _ = paths.Require(path); }, ct);
             byte[] bytes = Encoding.UTF8.GetBytes(
                 JsonSerializer.Serialize(workflow, WorkflowJson.Default.WorkflowDocument) + "\n");
             string hash = Convert.ToHexString(SHA256.HashData(bytes));
-            string id = CanonicalRequestId(request.RequestId);
             string manifest = paths.Require(Path.Combine(directory, "profile-replay-workflow-" + id + ".json"));
             string bindingDirectory = paths.Require(Path.Combine(paths.WorkspaceDirectory,
                 ".cmakeworkflow", "profile-replay-preparations"));

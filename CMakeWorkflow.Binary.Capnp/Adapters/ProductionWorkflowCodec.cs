@@ -8,7 +8,9 @@ namespace CMakeWorkflow.Binary.Capnp;
 /// <remarks>The workflow planner remains responsible for domain validation and admission.</remarks>
 public static partial class ProductionWorkflowCodec
 {
-    public static byte[] Encode(WorkflowDocument document)
+    public static byte[] Encode(WorkflowDocument document) => Encode(document, null);
+
+    internal static byte[] Encode(WorkflowDocument document, WorkflowPreparation? preparation)
     {
         ArgumentNullException.ThrowIfNull(document);
         CheckVersion(document.SchemaVersion);
@@ -16,6 +18,10 @@ public static partial class ProductionWorkflowCodec
         Binding.Manifest.Builder root = Binding.Manifest.InitRoot(builder);
         root.SetFormatVersion(1);
         root.SetSchemaVersion((uint)document.SchemaVersion);
+        if (preparation is not null)
+        {
+            WritePreparation(root.InitPreparation(), preparation);
+        }
         Binding.Manifest.ContextsListBuilder contexts = root.InitContexts(document.Contexts.Count);
         int contextIndex = 0;
         foreach ((string name, WorkflowContext context) in document.Contexts.OrderBy(pair => pair.Key, StringComparer.Ordinal))

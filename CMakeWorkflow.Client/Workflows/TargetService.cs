@@ -20,15 +20,21 @@ public sealed class TargetService(CMakeWorkflowClient client)
         return RpcRefusals.TranslateAsync(() => client.Proxy.ResolveTargetAsync(new(buildDirectory, target, configuration), ct));
     }
 
-    // After PrepareAsync use Workflows.PlanAsync and Workflows.StartAsync for durable execution.
     /// <summary>Persists a target workflow manifest for subsequent explicit preflight/start.</summary>
     /// <remarks>
     /// Host paths remain remote over SSH. Commit-once preparation may leave persisted files after cancellation/lost reply.
-    /// Recover explicitly with the same preparation identity; no automatic reconnect, retry or execution occurs.
+    /// Recover explicitly with the same preparation identity. For a native preparation, pass its identifier,
+    /// digest and results directory to Executions.StartAsync in the cmake-capnp-v1 domain.
+    /// Legacy preparations use Workflows.PlanAsync and Workflows.StartAsync.
     /// </remarks>
     public Task<PreparedWorkflow> PrepareAsync(PrepareTargetOptions options, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(options);
         client.RequireCapability("target/prepare");
+        if (options.Native)
+        {
+            client.RequireCapability("workflow/nativePreparation-v1");
+        }
         return client.Proxy.TargetPrepareAsync(options, ct);
     }
 }

@@ -335,3 +335,91 @@ measured 6.276 ms, 44.617 ms and 47.728 ms respectively across seven warmed
 runs. Run alongside development builds, these measurements describe this
 workload and do not isolate controller result publication or a specific
 persistence cost.
+
+## Final native preparation acceptance
+
+This increment starts at `4d4919d`. Target and profile replay preparation now
+have explicit native contracts. The production Cap’n Proto `Manifest` adds
+the optional field `preparation @4` with preparation schema 1. It binds the
+workspace, preparation request ID, results directory, effective workflow and
+replay source report identities. Host epoch 10 and the existing Document
+Store catalog fence remain sufficient.
+
+### Reproduce preparation and remaining transport faults
+
+Use the same Linux Release, NativeAOT and fault builds from the epoch-10
+commands above. Build the Host test executable after publishing both CLIs.
+The focused workload needs CMake, Ninja, a C compiler and the official
+Cap’n Proto CLI. Its Linux profiling adapter fixture executes the actual
+target for each requested pass and supplies deterministic trace payloads.
+
+```bash
+dotnet build CMakeWorkflow.slnx -c Release -warnaserror
+dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -o "$NATIVE"
+dotnet publish CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror \
+  -p:PublishAot=false -p:RecoveryFaultInjection=true -o "$FAULT"
+dotnet build CMakeWorkflow.Host.Tests -c Release -warnaserror -p:RecoveryFaultInjection=true
+SUITE=CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
+dotnet "$SUITE" --native-preparation-tests "$NATIVE/CMakeWorkflow" "$FAULT/CMakeWorkflow" \
+  "$CAPNP" "$PWD/CMakeWorkflow.Binary.Capnp/Schema/productionWorkflow.capnp"
+CMWF_SSHNET_TEST_BINARY=1 bash tests/infrastructure/sshnet/run-tests.sh
+```
+
+The focused Host test kills the preparation process before and after
+publication and verifies that only committed evidence survives. It also
+checks conflict refusal, stable identity, corrupt or absent retained
+evidence, rejection of legacy admission on a reserved identifier, and target
+and replay execution with repeated admission. The SSH `native-preparation`
+scenario uses independent persistent Hosts and concurrent controllers. It
+drops preparation and admission replies, then drops two responses at
+nonzero offsets in each of two multi-megabyte artifact downloads. It
+verifies the final SHA-256, clean transfer promotion and a single external
+effect per controller.
+
+### Live platform profiler gates
+
+Windows ETW and macOS Instruments are infrastructure-blocked on this
+workstation. The repository runner inventory reported zero registered
+self-hosted runners and the live workflow had no recorded runs when checked.
+The workflow uses dedicated Windows x64 `cmwf-etw` and macOS ARM64
+`cmwf-instruments` labels. Windows requires an elevated runner token, WPR,
+tracerpt and the x64 C/C++ and .NET 10 build toolchains. macOS requires full
+Xcode, a permitted Instruments recording session for the runner user, CMake
+and the .NET 10 ARM64 SDK. The jobs stop the capture Host at the
+`before-native-history-import` barrier after real trace publication. They
+remove the compatibility projections and start the production NativeAOT Host
+before checking History. Windows requires typed target CPU samples from ETL.
+macOS requires successful Time Profiler trace TOC export.
+
+The exact publish, fixture build and test commands are maintained in
+[`p4e-live-profilers.yml`](../.github/workflows/p4e-live-profilers.yml). The
+local test argument order is production CLI, capture target and fault CLI.
+
+### Final status by acceptance slice
+
+| Slice | Implementation | Available verification | Remaining limitation |
+| --- | --- | --- | --- |
+| P4.E.0 inventory | Complete. The inventory records typed native authority and retained public, external and historical JSON contracts. | Reviewed the target, replay, report, artifact, pipeline and recovery entry points against their production readers. | Workspace conversion and default changes belong to P4.F and P4.G. |
+| P4.E.1 immutable evidence | Complete. The Document Store owns preparation references and native reports. Native harness sources carry verified artifact hashes. | Official schema and oracle checks, concurrent Document Store tests, native report integrity, and the direct and harness replay paths passed. | Pre-existing native harness reports without bound raw artifact digests remain readable as historical results. Their raw files cannot authorize native replay. |
+| P4.E.2 History | Complete. Typed execution and profiling evidence is indexed through the existing History acknowledgement protocol. | Linux perf and native report regression, SSH lost History replies and managed History tests passed. | Live Windows and macOS profiler acceptance is infrastructure-blocked. |
+| P4.E.3 recovery | Complete. Preparation publication is immutable, then native operation admission and recovery take over. | Host termination on both sides of publication, restart, exact admission, compatibility projection rejection, all nine operation kinds, scripting recovery and archived epoch 2–9 workspaces passed. | Reconciliation continues to require the existing conservative quiescence rules. |
+| P4.E.4 Action Cache | Complete under the established opt-in writer policy. | Historical import, interrupted publication, concurrent import, cache validation, corrupt/missing content and eviction checks passed. | Cache writer defaults and legacy retirement belong to P4.G. |
+| P4.E.5 controller and pipeline | Complete. Native controller results and both native preparation endpoints use verified immutable workflow or report evidence. | The managed pipeline suites and NativeAOT Git experiment with managed Clang, vcpkg and SSH fault injection passed. Two independent controllers preserved accepted operation identities under concurrent loss. | Cross-store retention and production workspace upgrade belong to P4.F. |
+| P4.E.6 artifact and projection boundaries | Complete. Verified physical artifacts and regenerable projections have distinct identities. | Repeated nonzero-offset SSH loss passed for both controllers. Native replay rejected altered originals and corrupt retained evidence. Historical readers and default JSON SDK contracts passed their regressions. | This is a representative fault matrix. Live platform-specific capture remains governed by the platform gates above. |
+
+The Linux x64 production CLI published with SHA-256
+`4701bc8fa1c84cc72c455705e7aacfdce57a26163618bef42ec4dc53ec81781d`.
+Strict Release solution and fault-enabled builds passed with zero warnings
+and errors. The production CLI handled both focused preparation workloads
+and the two-controller SSH transfer scenario. The official Cap’n Proto
+compiler and C++ oracle verified current production frames and the
+unchanged ordinary workflow identities. All eight production schema
+requests passed generated-binding `--check`.
+
+P4.E implementation and available Linux regression verification are complete.
+The Linux run included the managed Host and CLI suites, fault-enabled
+historical and native process recovery, production reports, scripting,
+historical workspace fencing, Action Cache import, managed pipeline and
+provider suites, and official wire and Document Store interoperability.
+The Sources self-test used the published Linux Lore runtime. Live platform
+acceptance remains pending dedicated infrastructure.

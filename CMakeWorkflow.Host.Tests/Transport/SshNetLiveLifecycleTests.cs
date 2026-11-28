@@ -23,7 +23,7 @@ internal static partial class SshNetLiveLifecycleTests
 {
     internal static async Task RunAsync(string? scenario)
     {
-        if (scenario is not (null or "handshake" or "workflow" or "persistent" or "experiment-stage" or "experiment-sdk" or "binary-recovery" or "binary-experiment" or "binary-source-artifacts"))
+        if (scenario is not (null or "handshake" or "workflow" or "persistent" or "experiment-stage" or "experiment-sdk" or "binary-recovery" or "binary-experiment" or "binary-source-artifacts" or "native-preparation"))
         {
             throw new ArgumentException("Unknown SSH.NET live lifecycle scenario.");
         }
@@ -84,6 +84,11 @@ internal static partial class SshNetLiveLifecycleTests
         if (scenario == "binary-source-artifacts")
         {
             await BinarySourceArtifactsAsync(probe, options, Required("CMWF_SSHNET_FAULT_EXE"), timeout.Token);
+        }
+
+        if (scenario == "native-preparation")
+        {
+            await NativePreparationFaultsAsync(options, Required("CMWF_SSHNET_FAULT_EXE"), timeout.Token);
         }
 
         Console.WriteLine("PASS SSH.NET live lifecycle: " + (scenario ?? "handshake, workflow"));

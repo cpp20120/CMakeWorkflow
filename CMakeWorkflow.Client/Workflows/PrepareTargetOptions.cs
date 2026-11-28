@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using CMakeWorkflow.Contracts.Workflows;
 
 namespace CMakeWorkflow.Client.Workflows;
@@ -20,4 +21,9 @@ string[]? Arguments = null
 string[]? SecondArguments = null
 #pragma warning restore CA1819
 ,
-    WorkflowToolchainBinding? Toolchain = null);
+    WorkflowToolchainBinding? Toolchain = null)
+{
+    /// <summary>Use a retained binary workflow in an explicitly initialized native workspace.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Native { get; init; }
+}

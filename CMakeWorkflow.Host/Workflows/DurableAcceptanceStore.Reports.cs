@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using CMakeWorkflow.CMake.Planning;
 using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.CMake.Reporting;
 using CMakeWorkflow.CMake.Serialization;
@@ -37,6 +38,27 @@ public sealed partial class DurableAcceptanceStore
         _ = sql.Parameters.AddWithValue("$operation", operation);
         using SqliteDataReader row = sql.ExecuteReader();
         return row.Read() ? new(new(row.GetString(0)), new(row.GetString(1)), row.GetInt32(2), row.GetInt64(3)) : null;
+    }
+
+    internal async Task<(NativeExecutionReport Report, DocumentId Document)> ReadReplaySourceAsync(
+        string directory, CancellationToken ct)
+    {
+        using SqliteCommand sql = connection.CreateCommand();
+        sql.CommandText = """
+            SELECT operation_id FROM operation_finalizations
+            WHERE run_directory=$directory AND terminal_state='succeeded';
+            """;
+        _ = sql.Parameters.AddWithValue("$directory", directory);
+        string operation = (string?)await sql.ExecuteScalarAsync(ct)
+            ?? throw new InvalidDataException("Replay source has no succeeded native finalization.");
+        AcceptedWorkflow accepted = Get(operation)
+            ?? throw new InvalidDataException("Missing replay source operation.");
+        NativeReportReference reference = ReadNativeReportReference(operation)
+            ?? throw new InvalidDataException("Missing native replay source report.");
+        NativeExecutionReport report = await ReadNativeReportAsync(accepted, reference, ct);
+        return WorkflowPlanner.PathComparer.Equals(report.RunDirectory, directory)
+            ? (report, reference.Document)
+            : throw new InvalidDataException("Native replay source directory differs from finalization.");
     }
 
     private void InsertNativeReportReference(string operation, NativeReportReference reference, SqliteTransaction tx)

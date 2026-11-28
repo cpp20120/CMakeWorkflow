@@ -47,3 +47,39 @@ All listed identity domains append LF before the hashed payload. Existing legacy
 ## Scope and verification
 
 See [ADR-0011](0011-source-artifact-paths-and-deployment-fencing.md) for epoch 4 and the [P4.C and P4.D verification report](../p4-binary-execution-verification.md) for reproduction commands, test evidence and outstanding scope. P4.E covers report, History, journal and cache metadata formats. P4.F covers deployment migration, Windows verification and mixed-version operations on supported filesystems. P4.G covers changes to the default writer and legacy retirement. P5 covers performance analysis and optimization under matched workloads.
+
+## Native preparation for target and profile replay
+
+Target and profile replay preparation accept a per-request `native: true`
+option. Clients negotiate `workflow/nativePreparation-v1`. A workspace must
+already use the native workflow checkpoint catalog. The preparation response
+keeps its existing fields. In native mode the manifest value is an absolute
+Host identifier under `.cmakeworkflow/prepared-workflows/{kind}/`, with no
+corresponding file. Start it through `execution/start` in the
+`cmake-capnp-v1` domain using its exact SHA-256 and prepared results directory.
+
+The production `Manifest` adds the optional Cap’n Proto field
+`preparation @4`. Preparation version 1 binds workspace, normalized preparation
+request ID, results directory and a target or replay discriminator. The full
+effective workflow remains in the same canonical frame. Replay binds both
+original terminal report DocumentIds and the node, case and harness index.
+The workflow carries the selected executable digests, argv, working
+directories, capture settings and CPU affinity. A harness case uses its
+original external manifest bytes and saved executable only when the native
+terminal report binds both physical hashes.
+
+The Document Store commits a named immutable reference and its verified
+workflow descriptor in one catalog transaction after physical publication.
+Exact retries compare the retained frame. Conflicting retries and missing or
+corrupt retained blobs fail. A newer Host resolves the reserved preparation
+identifier at admission, verifies the retained binding and takes ownership
+through the existing operation ledger and dispatch protocol. The reserved
+identifier cannot be resolved from a physical JSON manifest. The accepted
+workflow keeps the same immutable digest during execution and recovery.
+
+The production wire format remains 1 and the Host ledger remains epoch 10.
+Ordinary immutable workflow frames still use their existing identities.
+Historical clients use the default legacy preparation flow and existing
+standalone replay uses its documented public report inputs. Original native
+harness results produced without bound manifest hashes can still be read but
+cannot authorize a native harness replay.

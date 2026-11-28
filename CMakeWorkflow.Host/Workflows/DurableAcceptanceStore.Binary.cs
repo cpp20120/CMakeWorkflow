@@ -1,3 +1,4 @@
+using CMakeWorkflow.Binary.Capnp;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -301,7 +302,9 @@ public sealed partial class DurableAcceptanceStore
         WorkspaceReadPaths paths = new(workspace);
         string source = paths.Require(request.Manifest);
         string results = paths.Require(request.ResultsDirectory);
-        if (WorkflowLedgerPath.InBinaryMetadata(workspace, source) || WorkflowLedgerPath.InBinaryMetadata(workspace, results))
+        bool preparation = NativeWorkflowPreparation.Contains(workspace, source);
+        if (WorkflowLedgerPath.InBinaryMetadata(workspace, source) || WorkflowLedgerPath.InBinaryMetadata(workspace, results) ||
+            NativeWorkflowPreparation.Contains(workspace, results))
         {
             throw new ArgumentException("Submission and results paths must be outside execution metadata.", nameof(request));
         }
@@ -317,6 +320,14 @@ public sealed partial class DurableAcceptanceStore
         }
         string requestDigest = BinaryRequestDigest(source, results, request.Jobs, expected, selectionJson, historyMode,
             historyDatabase, snapshot);
+        if (preparation && (snapshot is not null || selection.Length != 0))
+        {
+            throw new ArgumentException("Prepared execution requires its entire retained workflow.", nameof(request));
+        }
+
+        using DocumentSession? retained = preparation
+            ? await NativeWorkflowPreparation.OpenAsync(paths, this, source, results, expected, ct)
+            : null;
         if (Find(request.ClientRequestId) is { } existing)
         {
             return existing.RequestDigest == requestDigest && ReadBinaryInput(existing.OperationId) is not null
@@ -324,6 +335,25 @@ public sealed partial class DurableAcceptanceStore
                 : throw new InvalidOperationException("request_id_conflict");
         }
 
+        using DocumentSession session = retained ?? await ImportSubmissionAsync(source, expected, ct);
+        DocumentDescriptor descriptor = session.Descriptor;
+        WorkflowDocument workflow = session.Materialize();
+        if (snapshot is null)
+        {
+            RequireDispatchablePlan(await WorkflowPlanner.LoadDocumentAsync(source, workflow, expected.Value.ToUpperInvariant(), selection, null, ct, paths.Read));
+        }
+        else
+        {
+            await ValidateBinarySourceAsync(paths, source, workflow, selection, snapshot, ct);
+        }
+        ct.ThrowIfCancellationRequested();
+        return AcceptImmutableCanonical(new(request.ClientRequestId, source, expected.Value, results, requestDigest,
+            WorkflowSelection: selectionJson, HistoryDatabase: historyDatabase, HistoryMode: historyMode,
+            SourceSnapshotId: snapshot), new(descriptor, source, results, request.Jobs));
+    }
+
+    private async Task<DocumentSession> ImportSubmissionAsync(string source, BlobId expected, CancellationToken ct)
+    {
         await using FileStream file = OperationArtifactFile.OpenRead(workspace, source);
         if (file.Length is < 16 or > DocumentStore.MaximumStoredDocumentBytes)
         {
@@ -337,22 +367,14 @@ public sealed partial class DurableAcceptanceStore
             throw new InvalidOperationException("stale_manifest");
         }
 
+        if (ProductionWorkflowCodec.ReadPreparation(global::Capnp.Managed.FrameCodec.Read(bytes, CapnpWire.ViewLimits)) is not null)
+        {
+            throw new InvalidDataException("Prepared workflows require their retained preparation identifier.");
+        }
+
         DocumentStore documents = await OpenExecutionDocumentsAsync(ct);
         DocumentDescriptor descriptor = await documents.ImportBinaryRetainedAsync(bytes, "execution-input/" + expected.Value, ct);
-        using DocumentSession session = await documents.OpenAsync(descriptor.Id, ct: ct);
-        WorkflowDocument workflow = session.Materialize();
-        if (snapshot is null)
-        {
-            RequireDispatchablePlan(await WorkflowPlanner.LoadDocumentAsync(source, workflow, Hex(bytes), selection, null, ct, paths.Read));
-        }
-        else
-        {
-            await ValidateBinarySourceAsync(paths, source, workflow, selection, snapshot, ct);
-        }
-        ct.ThrowIfCancellationRequested();
-        return AcceptImmutableCanonical(new(request.ClientRequestId, source, expected.Value, results, requestDigest,
-            WorkflowSelection: selectionJson, HistoryDatabase: historyDatabase, HistoryMode: historyMode,
-            SourceSnapshotId: snapshot), new(descriptor, source, results, request.Jobs));
+        return await documents.OpenAsync(descriptor.Id, ct: ct);
     }
 
     private async Task ValidateBinarySourceAsync(WorkspaceReadPaths paths, string manifest, WorkflowDocument workflow,

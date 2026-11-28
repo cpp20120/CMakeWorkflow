@@ -15,7 +15,7 @@ namespace CMakeWorkflow.Host.Tests.Durability;
 
 internal static partial class BinaryWorkflowWireTests
 {
-    internal static async Task VerifyLiveNativeProfilerAsync(string cli, string target)
+    internal static async Task VerifyLiveNativeProfilerAsync(string cli, string target, string faultCli)
     {
         string backend = OperatingSystem.IsWindows() ? "etw" : OperatingSystem.IsMacOS() ? "instruments"
             : throw new PlatformNotSupportedException("Windows ETW or macOS Instruments is required.");
@@ -47,12 +47,13 @@ internal static partial class BinaryWorkflowWireTests
             string manifest = Path.Combine(root, "workflow.capnp");
             string run = Path.Combine(root, "run");
             string historyDatabase = Path.Combine(root, "history.sqlite");
+            string marker = Path.Combine(root, "before-history");
             await File.WriteAllBytesAsync(manifest, frame, ct);
 
             string operation;
             string document;
             string blob;
-            using (Peer host = await Peer.StartAsync(cli, root, ct))
+            using (Peer host = await Peer.StartAsync(faultCli, root, ct, marker, "before-native-history-import", node: null))
             using (JsonRpc connection = HostConnection.Create(await LocalTransport.ConnectAsync(host.Endpoint, ct)))
             {
                 IHostRpc rpc = await ConnectAsync(connection, root, ct);
@@ -69,6 +70,10 @@ internal static partial class BinaryWorkflowWireTests
                 OperationArtifactList artifacts = await rpc.OperationArtifactListAsync(new(operation), ct);
                 document = artifacts.NativeReportDocumentId ?? throw new InvalidDataException("No native report document.");
                 blob = artifacts.NativeReportBlobId ?? throw new InvalidDataException("No native report blob.");
+                await WaitForAsync(() => Task.FromResult(File.Exists(marker)), ct);
+                Require((await rpc.HistoryIndexStatusAsync(new(operation), ct)).State != HistoryIndexState.Indexed,
+                    "History indexed before the live capture Host was restarted.");
+                await host.KillAsync(ct);
             }
 
             foreach (string sidecar in Directory.EnumerateFiles(run, "*.json"))

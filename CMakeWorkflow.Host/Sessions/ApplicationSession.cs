@@ -28,7 +28,7 @@ public sealed partial class DoctorSession
 ];
     private static readonly string[] ReadCapabilities =
     [
-        "context/inspect", "target/resolve", "workflow/plan", "workflow/preflight", "workflow/prepareManifest", "workflow/prepareBinaryManifest", "runs/get",
+        "context/inspect", "target/resolve", "workflow/plan", "workflow/preflight", "workflow/prepareManifest", "workflow/prepareBinaryManifest", "workflow/nativePreparation-v1", "runs/get",
         "profile/prepare", "profileReplay/prepare", "benchmark/prepare", "profileRecipe/prepare", "testMatrix/prepare", "buildMatrix/prepare",
         "benchmarkMatrix/prepare", "profile/analyze", "profile/renderHistorical", "operations/find", "operations/get", "operations/list", "operations/cancel",
         "workflow/start", "workflow/nodeSelection", "workflow/compilerCacheProfile", "workflow/actionCache", "execution/start", "execution/cmake-capnp-v1", "execution/report", "workflow/recoveryInspect", "workflow/reconcile", "workflow/resume", "workflow/resumeExecute",
@@ -65,6 +65,10 @@ public sealed partial class DoctorSession
         WorkspaceReadPaths paths = new(workspace);
         string manifest = paths.Require(request.Manifest);
         string output = paths.Require(request.ResultsDirectory);
+        if (NativeWorkflowPreparation.Contains(paths.WorkspaceDirectory, Path.GetFullPath(request.Manifest)))
+        {
+            throw new InvalidOperationException("native_preparation_requires_binary_admission");
+        }
         // Accept commits the immutable manifest before any response or scheduling.
         // Request cancellation is intentionally not propagated after acceptance.
         try

@@ -6,6 +6,7 @@
     </PropertyGroup>
     <ItemGroup>
         <InternalsVisibleTo Include="CMakeWorkflow.Storage.Documents"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Host"/>
         <ProjectReference Include="../Capnp.Managed/Capnp.Managed.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
     </ItemGroup>

@@ -333,19 +333,25 @@ public static class WorkflowRunner
                     ConfirmDispatch = beforeExternalDispatch is null
                         ? null : token => beforeExternalDispatch(output, token),
                     BeforeExecute = (item, token) => RecoveryFaults.HitAsync("after-checkpoint", item.Id, token),
-                    Execute = (item, snapshot, token) =>
+                    Execute = async (item, snapshot, token) =>
                     {
                         PlannedNode node = item.Payload;
                         Dictionary<string, NodeResult> sources = node.Definition.Inputs.Where(x => x.From is not null)
                             .Select(x => x.From!).Distinct(StringComparer.Ordinal)
                             .ToDictionary(id => id, id => states[id], StringComparer.Ordinal);
-                        return CMakeWorkflowNodeExecutor.ExecuteAsync(node,
+                        NodeResult result = await CMakeWorkflowNodeExecutor.ExecuteAsync(node,
                             node.Definition.From is { } source ? states[source] : null,
                             snapshot, node.Definition.Kind is "profile_snapshot" or "format_check"
                                 ? new BuildContextSession() : sessions[node.Target.BuildDirectory],
                             output, LogStem(report, item.Id), extension,
                             toolchains.GetValueOrDefault(node.Target.BuildDirectory), CacheProfile(node),
                             plan.File, sources, ct: token);
+                        if (checkpoint is not null && result is { Kind: "invoke", Status: "succeeded" })
+                        {
+                            await DagFlowHarnessSnapshot.BindReplayEvidenceAsync(output, result, token);
+                        }
+
+                        return result;
                     },
                     AfterExecute = (item, token) => RecoveryFaults.HitAsync("after-execution", item.Id, token),
                     Complete = (item, result) =>

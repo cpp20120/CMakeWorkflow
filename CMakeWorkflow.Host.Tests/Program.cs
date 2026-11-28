@@ -65,9 +65,15 @@ if (args is ["--native-script-recovery-tests", string nativeScriptCli, string fa
     return;
 }
 
-if (args is ["--live-native-profiler-tests", string profilerCli, string profilerTarget])
+if (args is ["--native-preparation-tests", string prepareCli, string prepareFault, string prepareCapnp, string prepareSchema])
 {
-    await BinaryWorkflowWireTests.VerifyLiveNativeProfilerAsync(profilerCli, profilerTarget);
+    await BinaryWorkflowWireTests.VerifyNativePreparationAsync(prepareCli, prepareFault, prepareCapnp, prepareSchema);
+    return;
+}
+
+if (args is ["--live-native-profiler-tests", string profilerCli, string profilerTarget, string profilerFault])
+{
+    await BinaryWorkflowWireTests.VerifyLiveNativeProfilerAsync(profilerCli, profilerTarget, profilerFault);
     return;
 }
 

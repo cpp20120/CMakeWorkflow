@@ -1,3 +1,4 @@
+using CMakeWorkflow.CMake.Reporting;
 using System.Security.Cryptography;
 using System.Text.Json;
 using CMakeWorkflow.CMake.Build;
@@ -10,6 +11,22 @@ namespace CMakeWorkflow.CMake.Artifacts;
 // "Harness result: .../summary.json" marker authorizes snapshot discovery.
 internal static class DagFlowHarnessSnapshot
 {
+    internal static async Task BindReplayEvidenceAsync(string directory, NodeResult result, CancellationToken ct)
+    {
+        foreach ((string name, string relative) in result.Outputs)
+        {
+            if (!name.StartsWith("dagflow-", StringComparison.Ordinal) ||
+                !(name.EndsWith("-manifest.json", StringComparison.Ordinal) ||
+                  name.EndsWith("-replay-binary", StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            string path = Path.GetFullPath(relative, directory);
+            result.DeclaredArtifacts.Add(new(name, path, await WorkflowArtifacts.HashAsync(path, ct), "output"));
+        }
+    }
+
     private static string Source(string buildDirectory, string relative)
     {
         string root = BuildTreeOwnership.CanonicalPath(buildDirectory);

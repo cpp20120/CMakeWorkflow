@@ -373,6 +373,10 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         WorkspaceReadPaths paths = new(workspace);
         string source = paths.Require(manifestPath);
         string result = paths.Require(resultsDirectory);
+        if (NativeWorkflowPreparation.Contains(workspace, source) || NativeWorkflowPreparation.Contains(workspace, result))
+        {
+            throw new InvalidOperationException("native_preparation_requires_binary_admission");
+        }
         string[] selection = WorkflowNodeSelection.Normalize(request.Only);
         string? selectionJson = selection.Length == 0 ? null
             : JsonSerializer.Serialize(selection, HostJson.Default.StringArray);

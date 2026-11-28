@@ -85,7 +85,7 @@ plans. The opt-in controller plan writer and its approval domain are unchanged.
 | Public projection | Workflow and experiment report and HTML inputs, artifact listings and chunks, plan and tool diagnostics, profile replay reports | Rendered from verified evidence where a native result exists. Explicit standalone report and analysis commands can consume these formats. |
 | Historical compatibility | Host workflow selections and acceptance snapshots for older epochs, process and CMake checkpoints and event files, schema-1–3 controller plans, pipeline-schema-3 retained payload, legacy artifact and cache receipts | Existing readers verify the original identity and preserve exact hashes. Legacy writers remain available under the existing policy. |
 | Internal immutable typed evidence | Execution and process reports, checkpoints and plan bindings, workflow manifests, artifact manifests, managed environment locks and vcpkg receipts | Cap’n Proto under the owning ledger and store. Virtual JSON report artifacts retain an independent projection hash. |
-| Internal authoritative mutable state | Host operation transitions, event order and selections, pipeline launches, approvals, provider deliveries, History claims and acknowledgement, indexed CAS roots | Typed SQLite in the opted-in paths. Target and profile replay preparation still persist private JSON bindings for their legacy convenience endpoints. |
+| Internal authoritative mutable state | Host operation transitions, event order and selections, pipeline launches, approvals, provider deliveries, History claims and acknowledgement, indexed CAS roots | Typed SQLite in the opted-in paths. Native target and profile replay retain immutable typed workflow preparations through the Document Store. The legacy endpoints retain their historical private JSON bindings. |
 | External tool protocol | CMake File API and presets, compile databases, vcpkg manifest and registry payloads, VS discovery, GitHub events, trace parsers and standalone perf tools | The producer or integration specifies the format. |
 | Raw artifact payload | Benchmark stdout and machine-readable trial data, mutation and Relacy harness reports, profiler ETL and trace bundles, fuzz crash inputs and coverage | Preserve byte or directory identity and path authorization. |
 | Campaign interchange and standalone History evidence | Mutation and weak-memory `campaign-completion.json` binds externally produced report bytes. Fuzz `report.json` and indexes are explicit inputs to triage, merge and History. | Campaign RPCs are connection-scoped. There is no durable native campaign replay through these sidecars. The generic History importer still treats the completion marker as evidence. |
@@ -93,3 +93,24 @@ plans. The opt-in controller plan writer and its approval domain are unchanged.
 
 The [verification report](p4-e-native-persistence-verification.md) lists tested
 boundaries and the remaining P4.E acceptance gates.
+
+
+### Final preparation audit
+
+Target and profile replay use the optional version-1 `Manifest.preparation`
+section on explicitly opted-in requests in native checkpoint workspaces.
+The Document Store owns the immutable request reference. After admission,
+the Host ledger owns execution and recovery. Profile replay verifies source
+terminal documents and their mandatory executable hashes; snapshotted
+harness replay also verifies the raw external manifest hash against the
+original native report. No native preparation or retry reads JSON bindings,
+workflow projections or `run.json` files.
+
+The older preparation endpoints still publish their documented JSON
+manifests and keep historical conflict bindings. Standalone profile replay
+reads public workflow reports by design. Recipe, profile and benchmark JSON
+preparation remains a public legacy manifest interface. Native CMake
+execution can consume public manifests only through the corresponding
+explicitly chosen admission and archival contracts. Provider and tool JSON
+payloads, documented campaign completion markers, raw profiling traces,
+legacy readers and JSON-RPC remain independently versioned interfaces.

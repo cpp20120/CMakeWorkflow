@@ -18,8 +18,7 @@ namespace CMakeWorkflow.Host.Sessions;
 
 public sealed partial class DoctorSession
 {
-    // Target build/invoke/run/sequence use the SAME durable DAG admission as
-    // workflow/start; this operation merely prepares an immutable manifest.
+    // Preparation publishes immutable evidence without starting the workflow.
     public Task<TargetPreparation> TargetPrepareAsync(TargetPrepareRequest request,
         CancellationToken cancellationToken) =>
         ApplicationCallAsync(request, async (paths, ct) =>
@@ -34,6 +33,14 @@ public sealed partial class DoctorSession
             WorkflowDocument workflow = TargetWorkflowBuilder.Build(request.Action, build, request.Target,
                 request.SecondTarget, request.Configuration, request.Arguments, request.SecondArguments,
                 request.Toolchain);
+            if (request.Native)
+            {
+                using DurableAcceptanceStore ledger = NativeWorkflowPreparation.OpenLedger(paths);
+                (string nativeManifest, string nativeHash) = await NativeWorkflowPreparation.PublishAsync(paths, ledger,
+                    CanonicalRequestId(request.RequestId), output, workflow, null, ct);
+                return new TargetPreparation(1, nativeManifest, nativeHash, output);
+            }
+
             byte[] bytes = Encoding.UTF8.GetBytes(
                 JsonSerializer.Serialize(workflow, WorkflowJson.Default.WorkflowDocument) + "\n");
             string hash = Convert.ToHexString(SHA256.HashData(bytes));

@@ -11,6 +11,7 @@
         <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.0"/>
         <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5"/>
         <InternalsVisibleTo Include="CMakeWorkflow"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Host"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Storage.Documents.Tests"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Storage.Documents.Benchmarks"/>
     </ItemGroup>

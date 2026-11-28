@@ -216,7 +216,7 @@ public static partial class Input
 public static partial class Manifest
 {
     public const ulong SchemaId = 0xBBFBAD91884E965CUL;
-    public static StructLayout Layout => new(1, 2);
+    public static StructLayout Layout => new(1, 3);
     public static Reader ReadRoot(MessageReader message) => new(message.Root.AsStruct());
     public static Builder InitRoot(MessageBuilder message) => new(message.InitRoot(Layout));
     public readonly ref struct ContextsListReader
@@ -275,6 +275,8 @@ public static partial class Manifest
         public bool HasNodes => !(wire.GetPointer(1)).IsNull;
         public NodesListReader Nodes => new NodesListReader((wire.GetPointer(1)).AsList(ListElementSize.Composite));
         public ushort FormatVersion => unchecked((ushort)wire.ReadScalar(32, 16, 0x0UL));
+        public bool HasPreparation => !(wire.GetPointer(2)).IsNull;
+        public global::Capnp.Generated.ProductionWorkflow.Preparation.Reader Preparation => new global::Capnp.Generated.ProductionWorkflow.Preparation.Reader((wire.GetPointer(2)).AsStruct());
     }
     public readonly ref struct Builder
     {
@@ -286,6 +288,8 @@ public static partial class Manifest
         public NodesListBuilder InitNodes(int count) { return new(wire.GetPointer(1).InitStructList(count, global::Capnp.Generated.ProductionWorkflow.Node.Layout)); }
         public void ClearNodes() { wire.GetPointer(1).Clear(); }
         public void SetFormatVersion(ushort value) { wire.SetScalar(32, 16, unchecked((ulong)value), 0x0UL); }
+        public global::Capnp.Generated.ProductionWorkflow.Preparation.Builder InitPreparation() { return new(wire.GetPointer(2).InitStruct(global::Capnp.Generated.ProductionWorkflow.Preparation.Layout)); }
+        public void ClearPreparation() { wire.GetPointer(2).Clear(); }
     }
 }
 
@@ -752,6 +756,58 @@ public static partial class Output
     }
 }
 
+public static partial class Preparation
+{
+    public const ulong SchemaId = 0x8A11D3BBB0CB2FEDUL;
+    public static StructLayout Layout => new(1, 4);
+    public static Reader ReadRoot(MessageReader message) => new(message.Root.AsStruct());
+    public static Builder InitRoot(MessageBuilder message) => new(message.InitRoot(Layout));
+    public enum Variant : ushort
+    {
+        Target = 0,
+        ProfileReplay = 1,
+    }
+    public readonly ref struct Reader
+    {
+        private readonly StructReader wire;
+        public Reader(StructReader wire) => this.wire = wire;
+        public Variant Which => (Variant)wire.ReadScalar(16, 16);
+        public ushort Version => unchecked((ushort)wire.ReadScalar(0, 16, 0x0UL));
+        public bool HasWorkspaceId => !(wire.GetPointer(0)).IsNull;
+        public ReadOnlySpan<byte> WorkspaceIdUtf8 => (wire.GetPointer(0)).AsText();
+        public string? DecodeWorkspaceId() => (wire.GetPointer(0)).DecodeText();
+        public bool HasRequestId => !(wire.GetPointer(1)).IsNull;
+        public ReadOnlySpan<byte> RequestIdUtf8 => (wire.GetPointer(1)).AsText();
+        public string? DecodeRequestId() => (wire.GetPointer(1)).DecodeText();
+        public bool HasResultsDirectory => !(wire.GetPointer(2)).IsNull;
+        public ReadOnlySpan<byte> ResultsDirectoryUtf8 => (wire.GetPointer(2)).AsText();
+        public string? DecodeResultsDirectory() => (wire.GetPointer(2)).DecodeText();
+        public bool IsTarget => Which == Variant.Target;
+        public bool HasProfileReplay => !((Which == Variant.ProfileReplay ? wire.GetPointer(3) : throw new InvalidOperationException("Inactive union member."))).IsNull;
+        public global::Capnp.Generated.ProductionWorkflow.ReplaySource.Reader ProfileReplay => new global::Capnp.Generated.ProductionWorkflow.ReplaySource.Reader(((Which == Variant.ProfileReplay ? wire.GetPointer(3) : throw new InvalidOperationException("Inactive union member."))).AsStruct());
+    }
+    public readonly ref struct Builder
+    {
+        private readonly StructBuilder wire;
+        public Builder(StructBuilder wire) => this.wire = wire;
+        private void Select(ushort variant)
+        {
+            wire.GetPointer(3).Clear();
+            wire.SetScalar(16, 16, variant);
+        }
+        public void SetVersion(ushort value) { wire.SetScalar(0, 16, unchecked((ulong)value), 0x0UL); }
+        public void SetWorkspaceId(string? value) { wire.GetPointer(0).SetText(value); }
+        public void ClearWorkspaceId() { wire.GetPointer(0).Clear(); }
+        public void SetRequestId(string? value) { wire.GetPointer(1).SetText(value); }
+        public void ClearRequestId() { wire.GetPointer(1).Clear(); }
+        public void SetResultsDirectory(string? value) { wire.GetPointer(2).SetText(value); }
+        public void ClearResultsDirectory() { wire.GetPointer(2).Clear(); }
+        public void SelectTarget() { Select(0); }
+        public global::Capnp.Generated.ProductionWorkflow.ReplaySource.Builder InitProfileReplay() { Select(1); return new(wire.GetPointer(3).InitStruct(global::Capnp.Generated.ProductionWorkflow.ReplaySource.Layout)); }
+        public void ClearProfileReplay() { Select(1); wire.GetPointer(3).Clear(); }
+    }
+}
+
 public static partial class Profiler
 {
     public const ulong SchemaId = 0xD19F38E2639043A3UL;
@@ -810,6 +866,46 @@ public static partial class Property
         public void ClearKey() { wire.GetPointer(0).Clear(); }
         public void SetValue(string? value) { wire.GetPointer(1).SetText(value); }
         public void ClearValue() { wire.GetPointer(1).Clear(); }
+    }
+}
+
+public static partial class ReplaySource
+{
+    public const ulong SchemaId = 0xBD4E8644F5CA2FBBUL;
+    public static StructLayout Layout => new(1, 4);
+    public static Reader ReadRoot(MessageReader message) => new(message.Root.AsStruct());
+    public static Builder InitRoot(MessageBuilder message) => new(message.InitRoot(Layout));
+    public readonly ref struct Reader
+    {
+        private readonly StructReader wire;
+        public Reader(StructReader wire) => this.wire = wire;
+        public bool HasBaselineReport => !(wire.GetPointer(0)).IsNull;
+        public ReadOnlySpan<byte> BaselineReportUtf8 => (wire.GetPointer(0)).AsText();
+        public string? DecodeBaselineReport() => (wire.GetPointer(0)).DecodeText();
+        public bool HasCandidateReport => !(wire.GetPointer(1)).IsNull;
+        public ReadOnlySpan<byte> CandidateReportUtf8 => (wire.GetPointer(1)).AsText();
+        public string? DecodeCandidateReport() => (wire.GetPointer(1)).DecodeText();
+        public bool HasNodeId => !(wire.GetPointer(2)).IsNull;
+        public ReadOnlySpan<byte> NodeIdUtf8 => (wire.GetPointer(2)).AsText();
+        public string? DecodeNodeId() => (wire.GetPointer(2)).DecodeText();
+        public bool HasCaseName => !(wire.GetPointer(3)).IsNull;
+        public ReadOnlySpan<byte> CaseNameUtf8 => (wire.GetPointer(3)).AsText();
+        public string? DecodeCaseName() => (wire.GetPointer(3)).DecodeText();
+        public ushort HarnessIndex => unchecked((ushort)wire.ReadScalar(0, 16, 0x0UL));
+    }
+    public readonly ref struct Builder
+    {
+        private readonly StructBuilder wire;
+        public Builder(StructBuilder wire) => this.wire = wire;
+        public void SetBaselineReport(string? value) { wire.GetPointer(0).SetText(value); }
+        public void ClearBaselineReport() { wire.GetPointer(0).Clear(); }
+        public void SetCandidateReport(string? value) { wire.GetPointer(1).SetText(value); }
+        public void ClearCandidateReport() { wire.GetPointer(1).Clear(); }
+        public void SetNodeId(string? value) { wire.GetPointer(2).SetText(value); }
+        public void ClearNodeId() { wire.GetPointer(2).Clear(); }
+        public void SetCaseName(string? value) { wire.GetPointer(3).SetText(value); }
+        public void ClearCaseName() { wire.GetPointer(3).Clear(); }
+        public void SetHarnessIndex(ushort value) { wire.SetScalar(0, 16, unchecked((ulong)value), 0x0UL); }
     }
 }
 

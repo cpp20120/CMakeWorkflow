@@ -8,6 +8,26 @@ struct Manifest {
   contexts @1 :List(ContextEntry);
   nodes @2 :List(Node);
   formatVersion @3 :UInt16;
+  preparation @4 :Preparation;
+}
+
+struct Preparation {
+  version @0 :UInt16;
+  workspaceId @1 :Text;
+  requestId @2 :Text;
+  resultsDirectory @3 :Text;
+  union {
+    target @4 :Void;
+    profileReplay @5 :ReplaySource;
+  }
+}
+
+struct ReplaySource {
+  baselineReport @0 :Text;
+  candidateReport @1 :Text;
+  nodeId @2 :Text;
+  caseName @3 :Text;
+  harnessIndex @4 :UInt16;
 }
 
 struct ContextEntry {

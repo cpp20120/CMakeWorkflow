@@ -23,6 +23,11 @@ public sealed partial class DoctorSession
         // Paths refer to the Host, including when invoked over SSH. Authorization
         // precedes immutable acceptance and survives loss of the RPC response.
         string manifest = paths.Require(request.Manifest);
+        if (NativeWorkflowPreparation.Contains(paths.WorkspaceDirectory, Path.GetFullPath(request.Manifest)) &&
+            !CMakeWorkflow.CMake.Planning.WorkflowPlanner.PathComparer.Equals(Path.GetFullPath(request.Manifest), manifest))
+        {
+            throw new InvalidDataException("Native preparation namespace is redirected.");
+        }
         string output = paths.Require(request.ResultsDirectory);
         return HostOperationComposition.StartAsync(durableExecutions, paths.WorkspaceDirectory,
             request with { Manifest = manifest, ResultsDirectory = output }, cancellationToken);
