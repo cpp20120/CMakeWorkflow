@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using CMakeWorkflow.Pipelines;
 using CMakeWorkflow.Pipelines.Persistence;
 using Microsoft.Data.Sqlite;
@@ -16,6 +17,7 @@ internal static class PipelineLedgerTests
             ExerciseSuccessfulPipeline(db);
             ExerciseFailedPipeline(db);
             ExerciseIntegrityCheck(db);
+            ExerciseExperimentEvidence(Path.Combine(root, "experiment.sqlite"));
         }
         finally
         {
@@ -192,6 +194,45 @@ internal static class PipelineLedgerTests
             "Failed dependency allowed downstream execution");
         Refused(() => ledger.RecordOutcome(accepted.OperationId, "debug", failed.Revision,
             true, "overwrite"), "Failed terminal state was overwritten");
+    }
+
+    private static void ExerciseExperimentEvidence(string path)
+    {
+        const string id = "native-experiment";
+        const string operation = "child-operation";
+        byte[] report = "{\"status\":\"succeeded\"}"u8.ToArray();
+        string hash = Convert.ToHexString(SHA256.HashData(report));
+        ExperimentEvidence evidence = new(operation, hash, "Indexed", report,
+            [new("report", "report", null, "run.json", report.Length, 1, hash)]);
+        using (PipelineLedger ledger = new(path))
+        {
+            PipelineRunSnapshot accepted = ledger.Accept(id, Document());
+            Check(ledger.ReadExperimentEvidence(id) is null, "Unexpected result before dispatch");
+            PipelineRunSnapshot reserved = ledger.ReserveWorkflow(accepted.OperationId, "debug", accepted.Revision);
+            PipelineRunSnapshot bound = ledger.BindChild(accepted.OperationId, "debug", reserved.Revision, operation);
+            _ = ledger.RecordOutcome(accepted.OperationId, "debug", bound.Revision, true,
+                $"child-report:{operation}:sha256:{hash}");
+            ledger.RecordExperimentEvidence(id, evidence);
+            ledger.RecordExperimentEvidence(id, evidence);
+        }
+        using (PipelineLedger reopened = new(path))
+        {
+            ExperimentEvidence? restored = reopened.ReadExperimentEvidence(id);
+            Check(restored is not null && restored.Report.Span.SequenceEqual(report) &&
+                restored.Artifacts.SequenceEqual(evidence.Artifacts), "Native result did not survive reopen");
+        }
+        using (SqliteConnection connection = new($"Data Source={path};Pooling=False"))
+        {
+            connection.Open();
+            using SqliteCommand cmd = connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM experiment_result_artifacts;";
+            _ = cmd.ExecuteNonQuery();
+        }
+        using PipelineLedger damaged = new(path);
+        bool refused = false;
+        try { _ = damaged.ReadExperimentEvidence(id); }
+        catch (InvalidDataException) { refused = true; }
+        Check(refused, "Incomplete native result catalog was accepted");
     }
 
     private static void ExerciseIntegrityCheck(string path)

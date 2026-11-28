@@ -305,7 +305,14 @@ internal static class ExperimentCommand
             Console.WriteLine($"Experiment {id} is pending approval. Run with --plan {id} --approve.");
             return 0;
         }
-        if (File.Exists(resultPath))
+        ExperimentEvidence? retained = nativeController ? ledger.ReadExperimentEvidence(id) : null;
+        if (retained is not null)
+        {
+            ExperimentResult result = await ProjectNativeResultAsync(directory, id, plan, pipeline!, retained, ct);
+            PrintResult(result, resultPath);
+            return result.State == PipelineStageStates.Succeeded ? 0 : 1;
+        }
+        if (!nativeController && File.Exists(resultPath))
         {
             ExperimentResult result = JsonSerializer.Deserialize(await File.ReadAllBytesAsync(resultPath, ct),
                 ExperimentJson.Default.ExperimentResult) ?? throw new InvalidDataException("Invalid experiment result.");
@@ -403,9 +410,45 @@ internal static class ExperimentCommand
         }
 
         ExperimentResult saved = await SaveResultAsync(directory, id, plan, pipeline, final, client, ct);
-        await PublishAsync(resultPath, JsonSerializer.SerializeToUtf8Bytes(saved, ExperimentJson.Default.ExperimentResult), ct);
+        if (nativeController)
+        {
+            byte[] report = await ReadVerifiedRunAsync(saved.RunJson, saved.ReportSha256, ct);
+            ExperimentEvidence evidence = new(saved.OperationId, saved.ReportSha256, saved.HistoryStatus, report,
+                [.. saved.Artifacts.Select(a => new ExperimentArtifact(a.ArtifactId, a.Kind, a.NodeId,
+                    a.RelativePath, a.Size, a.LastWriteUtcTicks, a.Sha256))]);
+            ledger.RecordExperimentEvidence(id, evidence);
+            saved = await ProjectNativeResultAsync(directory, id, plan, pipeline, evidence, ct);
+        }
+        else
+        {
+            await PublishAsync(resultPath, JsonSerializer.SerializeToUtf8Bytes(saved, ExperimentJson.Default.ExperimentResult), ct);
+        }
         PrintResult(saved, resultPath);
         return final.Status == PipelineStageStates.Succeeded ? 0 : 1;
+    }
+
+    private static async Task<ExperimentResult> ProjectNativeResultAsync(string directory, string id,
+        ExperimentPlan plan, PipelineRunSnapshot pipeline, ExperimentEvidence evidence, CancellationToken ct)
+    {
+        PipelineStageSnapshot stage = pipeline.Stages.Single();
+        if (stage.ChildOperationId != evidence.Operation ||
+            stage.EvidenceReference != ReportReference(evidence.Operation, evidence.ReportHash))
+        {
+            throw new InvalidDataException("Native experiment result differs from the terminal stage.");
+        }
+        string runPath = Path.Combine(directory, "run.json");
+        await PublishAsync(runPath, evidence.Report.ToArray(), ct, replaceProjection: true);
+        using JsonDocument raw = JsonDocument.Parse(evidence.Report);
+        _ = await WorkflowHtmlReport.ExecuteAsync(directory, ct);
+        ExperimentResult result = new(1, id, plan.Repository, plan.RequestedRef, plan.Commit, plan.SourceSnapshotId,
+            plan.ManifestSha256, plan.Host.Destination, plan.Host.Workspace, pipeline.OperationId,
+            stage.ChildRequestId!, evidence.Operation, stage.Status, evidence.ReportHash, runPath,
+            Path.Combine(directory, "report.html"), evidence.History,
+            [.. evidence.Artifacts.Select(a => new OperationArtifactInfo(a.Id, a.Kind, a.Node, a.Path,
+                a.Size, a.Ticks, a.Sha256))], raw.RootElement.Clone());
+        await PublishAsync(Path.Combine(directory, "result.json"),
+            JsonSerializer.SerializeToUtf8Bytes(result, ExperimentJson.Default.ExperimentResult), ct, replaceProjection: true);
+        return result;
     }
 
     private static async Task<ExperimentResult> SaveResultAsync(string directory, string id, ExperimentPlan plan,
@@ -522,8 +565,20 @@ internal static class ExperimentCommand
     {
         string directory = PlanDirectory(id);
         ExperimentPlan plan = await ReadPlanAsync(directory, id, ct);
+        await using FileStream lease = new(Path.Combine(directory, "controller.lock"), FileMode.OpenOrCreate,
+            FileAccess.ReadWrite, FileShare.None);
         using PipelineLedger ledger = new(Path.Combine(directory, "pipeline.db"));
-        PipelineStageSnapshot? terminal = ledger.Find(id)?.Stages.Single();
+        PipelineRunSnapshot? pipeline = ledger.Find(id);
+        PipelineStageSnapshot? terminal = pipeline?.Stages.Single();
+        if (plan.SchemaVersion == 4 && ledger.ReadExperimentEvidence(id) is { } evidence)
+        {
+            if (terminal?.Status != PipelineStageStates.Succeeded)
+            {
+                throw new InvalidDataException("Comparison requires a successful experiment.");
+            }
+            ExperimentResult projected = await ProjectNativeResultAsync(directory, id, plan, pipeline!, evidence, ct);
+            return (plan, projected.RunJson, projected.ReportSha256);
+        }
         ExperimentResult? result = JsonSerializer.Deserialize(await File.ReadAllBytesAsync(Path.Combine(directory, "result.json"), ct),
             ExperimentJson.Default.ExperimentResult);
         return result is not null && result.ExperimentId == id && result.State == PipelineStageStates.Succeeded &&
@@ -590,7 +645,7 @@ internal static class ExperimentCommand
             : ExperimentPlan.ReadAsync(Path.Combine(directory, "plan.json"), id, ct);
     }
 
-    private static async Task PublishAsync(string path, byte[] bytes, CancellationToken ct)
+    private static async Task PublishAsync(string path, byte[] bytes, CancellationToken ct, bool replaceProjection = false)
     {
         string temporary = path + "." + Guid.NewGuid().ToString("N");
         try
@@ -601,7 +656,7 @@ internal static class ExperimentCommand
                 await output.WriteAsync(bytes, ct);
                 await output.FlushAsync(ct);
             }
-            try { File.Move(temporary, path); }
+            try { File.Move(temporary, path, overwrite: replaceProjection); }
             catch (IOException) when (File.Exists(path))
             {
                 if (!(await File.ReadAllBytesAsync(path, ct)).AsSpan().SequenceEqual(bytes))

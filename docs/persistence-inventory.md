@@ -58,3 +58,19 @@ The P4.C/D baseline for this audit is `6a29258021af0e203c4a828dc8683213a1850e75`
 | Scripting, `WorkflowScript`, workflow snapshots, `ScriptCommand` | Exact JSON snapshots are a supported interchange and the existing SDK hash contract. Binary compose exports a workflow frame. Opt-in `script run-binary` encodes the composed definition in memory and stages the frame through native Host admission. | Keep the script response protocol and public export. Preserve historical JSON hashes. |
 | Temporary contract serialization, workflow selection, toolchain fingerprints and planner views | Selection JSON is stored in a ledger column, toolchain projections contribute to existing hashes, and plan DTO views are public. Their compatibility constraints differ. | Preserve old request and fingerprint derivation. Use new versioned preimages when changing authority. Keep intentional public projections. |
 | Managed store and Lore, `ManagedEnvironmentLocks`, `VcpkgProjects`, `LoreSnapshotStore` | Binary and legacy managed documents coexist. Binary dependency evidence resides in the managed installation and first-receipt pin. Lore stores source snapshots independently. | Bind recoverable references before considering automatic release. Existing collectors own only their documented namespaces. |
+
+### Native experiment result retention (pipeline schema 3)
+
+Native controller schema 4 now retains the terminal child result in typed SQLite
+rows. The artifact catalog is ordered and committed atomically with the report
+bytes and History observation; the exact report SHA-256 is checked against the
+terminal pipeline transition and the report catalog entry. The downloaded report
+is an existing external Host JSON projection retained as opaque bytes, not a new
+controller JSON serialization contract. `result.json`, `run.json` and HTML are
+regenerated exports for retained results. Legacy controllers retain their old
+writer and reader. Older native controllers without a retained result can obtain
+one again from the original finalized Host; their historical comparison reader
+remains available. The schema changes on first result publication, so older
+pipeline binaries refuse the new schema on open. This is not an upgrade protocol
+for already-open older writers (P4.F). Tests cover reopen, replay and incomplete
+catalog refusal; the SSH fixture exercises recreation of missing/invalid exports.

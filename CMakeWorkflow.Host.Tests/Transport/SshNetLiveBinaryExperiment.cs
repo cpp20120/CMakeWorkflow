@@ -201,6 +201,14 @@ internal static partial class SshNetLiveLifecycleTests
             }
 
             _ = await RunExperimentCommandAsync(controller, ["experiment", "report", planId, "--wait-seconds", "30"], scratch, true, ct);
+            if (nativeController)
+            {
+                string resultDirectory = Path.Combine(scratch.FullName, "plans", planId);
+                File.Delete(Path.Combine(resultDirectory, "run.json"));
+                await File.WriteAllTextAsync(Path.Combine(resultDirectory, "result.json"), "invalid projection", ct);
+                _ = await RunExperimentCommandAsync(controller, ["experiment", "report", planId, "--wait-seconds", "0"], scratch, true, ct);
+                Check(File.Exists(Path.Combine(resultDirectory, "run.json")), "Native controller did not restore its report projection.");
+            }
             using JsonDocument report = JsonDocument.Parse(await File.ReadAllBytesAsync(
                 Path.Combine(scratch.FullName, "plans", planId, "result.json"), ct));
             JsonElement run = report.RootElement.GetProperty("run");
