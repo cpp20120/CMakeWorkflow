@@ -1,3 +1,4 @@
+using CMakeWorkflow.Binary.Capnp;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -416,6 +417,31 @@ try
             throw new System.Diagnostics.UnreachableException("campaign hash drift accepted");
         }
         catch (InvalidDataException)
+        {
+        }
+    }
+
+    string nativeDirectory = Directory.CreateDirectory(Path.Combine(campaign, CampaignTerminalEvidence.DirectoryName)).FullName;
+    string nativeCompletion = Path.Combine(nativeDirectory, CampaignTerminalEvidence.FileName);
+    string campaignReport = Path.Combine(campaign, "report.json");
+    byte[] reportBytes = await File.ReadAllBytesAsync(campaignReport, CancellationToken.None);
+    DateTimeOffset start = DateTimeOffset.UtcNow;
+    CampaignTerminalEvidence terminal = new("mutation", "report.json",
+        Convert.ToHexStringLower(SHA256.HashData(reportBytes)), start, start, "succeeded");
+    await File.WriteAllBytesAsync(nativeCompletion, terminal.Encode(), CancellationToken.None);
+    Write(campaign, "campaign-completion.json", "{}");
+    using (HistoryStore store = new(dbPath))
+    {
+        _ = await store.ImportAsync(campaign, false);
+        HistoryRun row = store.Runs(50, null, null, null, null, null).Single(x => x.Directory == campaign);
+        Check(row.Workflow == "mutation", "native campaign completion did not supersede its JSON projection");
+        File.Delete(nativeCompletion);
+        try
+        {
+            _ = await store.ImportAsync(campaign, false);
+            throw new System.Diagnostics.UnreachableException("missing native campaign completion accepted");
+        }
+        catch (FileNotFoundException)
         {
         }
     }

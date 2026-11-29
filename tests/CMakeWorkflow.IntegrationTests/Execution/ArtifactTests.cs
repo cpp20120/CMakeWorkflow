@@ -69,12 +69,31 @@ internal static class ArtifactTests
         byte[] bytes = System.Text.Encoding.UTF8.GetBytes(interrupted.ToJsonString());
         File.WriteAllBytes(checkpoint, bytes);
         string checkpointHash = Convert.ToHexString(SHA256.HashData(bytes));
-        string reconcile = RunCli(1, "workflow", "reconcile", runDirectory,
+        string refusal = RunCli(1, "workflow", "reconcile", runDirectory,
+            "--node", "produce", "--decision", "succeeded", "--reason", "operator saw output",
+            "--expected-checkpoint", checkpointHash, "--confirm-stopped");
+        Check(refusal.Contains("Checkpoint changed", StringComparison.OrdinalIgnoreCase)
+              && File.ReadAllBytes(checkpoint).SequenceEqual(bytes),
+            "The native run accepted a forged JSON projection.");
+        _ = RunCli(0, "workflow", "report", runDirectory, "--json");
+        File.Delete(checkpoint);
+        Check(S(J(RunCli(0, "workflow", "report", runDirectory, "--json"))["status"]) == "succeeded",
+            "Standalone report lookup required a JSON projection.");
+        string authority = Path.Combine(runDirectory, "run.native", "evidence.sqlite");
+        File.Move(authority, authority + ".missing");
+        File.WriteAllBytes(checkpoint, bytes);
+        _ = RunCli(1, "workflow", "report", runDirectory, "--json");
+        File.Move(authority + ".missing", authority);
+
+        string historical = Directory.CreateDirectory(Path.Combine(root, "historical-checkpoint")).FullName;
+        string historicalReport = Path.Combine(historical, "run.json");
+        File.WriteAllBytes(historicalReport, bytes);
+        string reconcile = RunCli(1, "workflow", "reconcile", historical,
             "--node", "produce", "--decision", "succeeded", "--reason", "operator saw output",
             "--expected-checkpoint", checkpointHash, "--confirm-stopped");
         Check(reconcile.Contains("cannot establish declared artifact", StringComparison.OrdinalIgnoreCase)
-              && File.ReadAllBytes(checkpoint).SequenceEqual(bytes),
-            "Manual success silently certified declared artifacts.");
+              && File.ReadAllBytes(historicalReport).SequenceEqual(bytes),
+            "Historical manual success silently certified declared artifacts.");
 
         File.Delete(Path.Combine(build, "generated.hpp"));
         JsonObject missing = Document();

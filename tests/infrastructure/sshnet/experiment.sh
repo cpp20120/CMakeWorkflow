@@ -20,10 +20,10 @@ plan_args=(--repo "file://$git_project" --host "$CMWF_SSHNET_HOST" --workspace "
   --host-key-sha256 "$CMWF_SSHNET_PIN" --port "$CMWF_SSHNET_PORT"
   --remote-executable /opt/cmwf-experiment-bridge --preset release --ctest
   --benchmark-target benchmarks --repeats 3 --benchmark-arg "$CMWF_SSHNET_WORKSPACE/experiment-effects")
-plan=$("$cli" experiment plan "${plan_args[@]}" --ref main | awk '/^Plan ID / {print $3}')
+plan=$("$cli" experiment plan --legacy "${plan_args[@]}" --ref main | awk '/^Plan ID / {print $3}')
 plan_dir=$CMAKEWORKFLOW_EXPERIMENT_STORE/$plan
 for revision in refs/tags/approved "$approved_commit"; do
-  other=$("$cli" experiment plan "${plan_args[@]}" --ref "$revision" | awk '/^Plan ID / {print $3}')
+  other=$("$cli" experiment plan --legacy "${plan_args[@]}" --ref "$revision" | awk '/^Plan ID / {print $3}')
   jq -e --arg commit "$approved_commit" '.commit == $commit' "$CMAKEWORKFLOW_EXPERIMENT_STORE/$other/plan.json"
 done
 
@@ -35,7 +35,7 @@ git -C "$git_project" tag slower
 ln -s benchmark.c "$git_project/unsupported-link"
 git -C "$git_project" add unsupported-link
 git -C "$git_project" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm symlink
-if "$cli" experiment plan "${plan_args[@]}" --ref main >"$plan_dir/unsupported.log" 2>&1; then
+if "$cli" experiment plan --legacy "${plan_args[@]}" --ref main >"$plan_dir/unsupported.log" 2>&1; then
   echo 'Source symlink unexpectedly accepted' >&2
   exit 1
 fi
@@ -123,12 +123,12 @@ jq -n --arg destination "$CMWF_SSHNET_HOST" --arg workspace "$CMWF_SSHNET_WORKSP
 pool_args=(--repo "file://$git_project" --ref refs/tags/slower --host-pool "$pool"
   --preset release --benchmark-target benchmarks --repeats 3
   --benchmark-arg "$CMWF_SSHNET_WORKSPACE/experiment-effects")
-if "$cli" experiment plan "${pool_args[@]}" --min-cpus 2147483647 > "$plan_dir/pool-insufficient.log" 2>&1; then
+if "$cli" experiment plan --legacy "${pool_args[@]}" --min-cpus 2147483647 > "$plan_dir/pool-insufficient.log" 2>&1; then
   echo 'Host accepted with insufficient CPU capacity' >&2
   exit 1
 fi
 grep -F 'No Host in the pool meets' "$plan_dir/pool-insufficient.log"
-candidate=$("$cli" experiment plan "${pool_args[@]}" --min-cpus 1 2>"$plan_dir/pool-selection.log" | awk '/^Plan ID / {print $3}')
+candidate=$("$cli" experiment plan --legacy "${pool_args[@]}" --min-cpus 1 2>"$plan_dir/pool-selection.log" | awk '/^Plan ID / {print $3}')
 candidate_plan=$CMAKEWORKFLOW_EXPERIMENT_STORE/$candidate/plan.json
 grep -F 'Host missing-workspace unavailable' "$plan_dir/pool-selection.log"
 jq -e '.placement.name == "ready-host" and .placement.resources.availableProcessors >= 1' "$candidate_plan"

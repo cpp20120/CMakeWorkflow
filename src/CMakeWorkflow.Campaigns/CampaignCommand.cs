@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 
+using CMakeWorkflow.Binary.Capnp;
+using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Campaigns.FuzzCorpus;
 using CMakeWorkflow.Campaigns.Mutation;
 using CMakeWorkflow.Campaigns.WeakMemory;
@@ -100,13 +102,22 @@ public static class CampaignCommand
         Func<Task<int>> execute)
     {
         reportPath = Path.GetFullPath(reportPath);
+        string output = Path.GetDirectoryName(reportPath)!;
+        string root = Path.Combine(output, CampaignTerminalEvidence.DirectoryName);
+        string authority = Path.Combine(root, CampaignTerminalEvidence.FileName);
+        string marker = Path.Combine(output, "campaign-completion.json");
+        string lockPath = Path.Combine(root, ".lock");
+        foreach (string path in new[] { root, authority, authority + ".tmp", marker, marker + ".tmp", lockPath })
+        {
+            ArtifactStoreFiles.RequireUnredirected(path);
+        }
+
+        _ = Directory.CreateDirectory(root);
+        await using FileStream lease = new(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        File.Delete(authority);
+        DurableByteWriter.SyncDeploymentDirectory(root);
         DateTimeOffset started = DateTimeOffset.UtcNow;
         string status = "failed";
-        string marker = Path.Combine(Path.GetDirectoryName(reportPath)!, "campaign-completion.json");
-        if (File.Exists(marker))
-        {
-            File.Delete(marker);
-        }
 
         try
         {
@@ -125,15 +136,15 @@ public static class CampaignCommand
                 && File.GetLastWriteTimeUtc(reportPath) >= started.UtcDateTime)
             {
 
-                CampaignCompletion value = new(1, campaign, Path.GetFileName(reportPath),
-                                    Convert.ToHexStringLower(SHA256.HashData(
-                                        await File.ReadAllBytesAsync(reportPath))),
-                                    started, DateTimeOffset.UtcNow, status);
-
-                string temporary = marker + ".tmp";
-                await File.WriteAllTextAsync(temporary,
-                    JsonSerializer.Serialize(value, CampaignCompletionJson.Default.CampaignCompletion) + "\n");
-                File.Move(temporary, marker, overwrite: true);
+                await using FileStream report = File.OpenRead(reportPath);
+                CampaignTerminalEvidence terminal = new(campaign, Path.GetFileName(reportPath),
+                    Convert.ToHexStringLower(await SHA256.HashDataAsync(report)), started, DateTimeOffset.UtcNow, status);
+                await DurableByteWriter.WriteAsync(authority, terminal.Encode(), CancellationToken.None);
+                CampaignCompletion projection = new(1, terminal.Campaign, terminal.Report, terminal.ReportSha256,
+                    terminal.StartedAt, terminal.FinishedAt, terminal.Status);
+                await DurableByteWriter.WriteAsync(marker,
+                    System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(projection,
+                        CampaignCompletionJson.Default.CampaignCompletion) + "\n"), CancellationToken.None);
             }
         }
     }

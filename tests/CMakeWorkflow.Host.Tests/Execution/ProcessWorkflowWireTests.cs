@@ -2,8 +2,10 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using CMakeWorkflow.Client.Workflows;
+using CMakeWorkflow.Host.Execution;
 using CMakeWorkflow.Host.Transport;
 using CMakeWorkflow.Host.Workflows;
+using Microsoft.Data.Sqlite;
 using StreamJsonRpc;
 using CMakeWorkflowClient = CMakeWorkflow.Client.CMakeWorkflowClient;
 using OperationArtifactChunk = CMakeWorkflow.Host.Workflows.OperationArtifactChunk;
@@ -70,6 +72,9 @@ internal static class ProcessWorkflowWireTests
                 await Task.Delay(20, deadline.Token);
             }
         }
+
+        File.Delete(path);
+        Check(!File.Exists(Path.Combine(output, "run.json")), "Native process wrote a private JSON report.");
 
         using (Stream wire = await LocalTransport.ConnectAsync(endpoint, ct))
         using (JsonRpc rpc = HostConnection.Create(wire))
@@ -158,7 +163,37 @@ internal static class ProcessWorkflowWireTests
                   restarted.GetFinalization(operationId) is { State: "succeeded", ExitCode: 0 },
                 "Process domain identity/finalization was not durable.");
         }
-        Console.WriteLine("Process domain wire checks passed: durable RPC, reconnect, single effect, events, report and artifacts.");
+        using (SqliteConnection database = new(new SqliteConnectionStringBuilder
+        {
+            DataSource = WorkflowLedgerPath.Resolve(workspace),
+            Pooling = false
+        }.ToString()))
+        {
+            await database.OpenAsync(ct);
+            using SqliteCommand query = database.CreateCommand();
+            query.CommandText = """
+                SELECT count(*) FROM process_admitted_inputs n JOIN accepted_workflows a USING(operation_id)
+                WHERE n.operation_id=$id AND n.format=1 AND length(n.frame)>0 AND length(a.snapshot)=0;
+                """;
+            _ = query.Parameters.AddWithValue("$id", operationId);
+            Check((long)(await query.ExecuteScalarAsync(ct))! == 1, "Fresh process admission did not bind native input.");
+            query.CommandText = "UPDATE process_admitted_inputs SET frame=zeroblob(length(frame)) WHERE operation_id=$id;";
+            Check(await query.ExecuteNonQueryAsync(ct) == 1, "Failed to inject input corruption.");
+        }
+        using (DurableAcceptanceStore restarted = new(workspace))
+        {
+            bool refused = false;
+            try
+            {
+                _ = restarted.AcceptImmutable(ProcessWorkflowDomain.Admission(request));
+            }
+            catch (InvalidDataException)
+            {
+                refused = true;
+            }
+            Check(refused, "Exact retry accepted corrupt native process input.");
+        }
+        Console.WriteLine("Process domain wire checks passed: native input, source deletion, corruption refusal, single effect, events and artifacts.");
     }
 
     private static async Task<string> ReadMarkerAsync(string path, CancellationToken ct)

@@ -1,3 +1,4 @@
+using CMakeWorkflow.CMake.Recovery;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CMakeWorkflow.CMake.Reporting;
@@ -29,7 +30,7 @@ internal static class WorkflowHtmlReport
         JsonArray warnings = [];
         ParsedRun harness = new() { Run = new("", directory, "workflow", null, null, null, null, "", null, "") };
         string? status = null;
-        if (journal is not null)
+        if (journal is not null || StandaloneWorkflowEvidence.Exists(directory))
         {
             WorkflowReport report = (await WorkflowQueries.ReportAsync(directory, ct)).Report;
             status = report.Status;

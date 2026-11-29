@@ -1,3 +1,4 @@
+using CMakeWorkflow.Binary.Capnp;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -90,6 +91,10 @@ public sealed partial class DoctorSession
                 request.Suite == "queue" ? "out/queue-mutations/report.json" : "out/protocol-mutations/report.json"));
             _ = paths.Require(Path.Combine(Path.GetDirectoryName(report)!, "campaign-completion.json"));
             _ = paths.Require(Path.Combine(Path.GetDirectoryName(report)!, "campaign-completion.json.tmp"));
+            string native = paths.Require(Path.Combine(Path.GetDirectoryName(report)!, CampaignTerminalEvidence.DirectoryName));
+            _ = paths.Require(Path.Combine(native, CampaignTerminalEvidence.FileName));
+            _ = paths.Require(Path.Combine(native, CampaignTerminalEvidence.FileName + ".tmp"));
+            _ = paths.Require(Path.Combine(native, ".lock"));
             int code = await CampaignService.MutationAsync(new MutationOptions(source, request.Suite,
                 request.Compiler, request.Seed, request.Cases, request.Steps, request.TimeoutSeconds, report), ct);
             return Result("mutation", code, Path.GetDirectoryName(report));
@@ -104,6 +109,10 @@ public sealed partial class DoctorSession
             string report = paths.Require(request.ReportPath ?? Path.Combine(source, "out/weak-memory/report.json"));
             _ = paths.Require(Path.Combine(Path.GetDirectoryName(report)!, "campaign-completion.json"));
             _ = paths.Require(Path.Combine(Path.GetDirectoryName(report)!, "campaign-completion.json.tmp"));
+            string native = paths.Require(Path.Combine(Path.GetDirectoryName(report)!, CampaignTerminalEvidence.DirectoryName));
+            _ = paths.Require(Path.Combine(native, CampaignTerminalEvidence.FileName));
+            _ = paths.Require(Path.Combine(native, CampaignTerminalEvidence.FileName + ".tmp"));
+            _ = paths.Require(Path.Combine(native, ".lock"));
             int code = await CampaignService.WeakMemoryAsync(new WeakMemoryOptions(source,
                 request.Protocol, relacy, request.Compiler, request.TimeoutSeconds, report), ct);
             return Result("weak-memory", code, Path.GetDirectoryName(report));

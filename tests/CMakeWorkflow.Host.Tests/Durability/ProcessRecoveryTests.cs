@@ -325,18 +325,20 @@ internal static class ProcessRecoveryTests
         await AdmitAsync(f);
         await Crash(f, true, "process-before-resume-claim");
         File.Delete(f.Manifest);
-        bool[] claims = await Task.WhenAll(Task.Run(AttemptResumeAsync), Task.Run(AttemptResumeAsync));
-        Check(claims.Count(claimed => claimed) == 1, "Concurrent native resume attempts did not establish one owner.");
+        (int? ExitCode, string? Error)[] claims = await Task.WhenAll(Task.Run(AttemptResumeAsync), Task.Run(AttemptResumeAsync));
+        Check(claims.Count(claim => claim.ExitCode == 0) == 1,
+            "Concurrent native resume attempts did not establish one owner: " +
+            string.Join(" | ", claims.Select(claim => claim.Error ?? $"exit code {claim.ExitCode}")));
 
-        async Task<bool> AttemptResumeAsync()
+        async Task<(int?, string?)> AttemptResumeAsync()
         {
             try
             {
-                return await DurableProcessWorkflowExecutor.ExecuteResumedAsync(f.Root, f.Id, default) == 0;
+                return (await DurableProcessWorkflowExecutor.ExecuteResumedAsync(f.Root, f.Id, default), null);
             }
             catch (Exception error) when (error is IOException or InvalidOperationException)
             {
-                return false;
+                return (null, error.Message);
             }
         }
 

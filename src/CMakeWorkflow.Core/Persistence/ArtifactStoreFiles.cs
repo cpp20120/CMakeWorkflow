@@ -18,7 +18,7 @@ internal sealed class ArtifactStoreFiles(string directory)
     internal string Blob(string digest) => Path.Combine(Blobs, NormalizeDigest(digest));
 
     internal async Task<StoreLease> OpenLeaseAsync(bool create, CancellationToken ct, bool requireDocumentFormat = false,
-        bool requireIndexedActions = false)
+        bool requireIndexedActions = false, bool preferIndexedActions = false)
     {
         string lockPath = Path.Combine(Root, ".lock");
         FileMode mode = create ? FileMode.OpenOrCreate : FileMode.Open;
@@ -34,14 +34,20 @@ internal sealed class ArtifactStoreFiles(string directory)
             string marker = Path.Combine(Root, ".cas-format");
             if (create && !File.Exists(marker))
             {
-                if (Directory.EnumerateFileSystemEntries(Root).Any(path =>
-                        Path.GetFileName(path) is not (".lock" or ".cas-format.tmp")))
+                string intent = Path.Combine(Root, ".cas-indexed-init");
+                RequireUnredirected(intent);
+                RequireUnredirected(intent + ".tmp");
+                bool resumeIndexed = File.Exists(intent);
+                if (requireIndexedActions || preferIndexedActions || resumeIndexed)
                 {
-                    throw new InvalidDataException("Choose an empty directory for a new artifact CAS.");
+                    await InitializeIndexedAsync(marker, intent, resumeIndexed, ct);
                 }
-
-                await DurableByteWriter.WriteAsync(marker,
-                    Encoding.UTF8.GetBytes(requireIndexedActions ? IndexedFormat : requireDocumentFormat ? DocumentFormat : Format), ct);
+                else
+                {
+                    RequireUninitializedRoot();
+                    await DurableByteWriter.WriteAsync(marker,
+                        Encoding.UTF8.GetBytes(requireDocumentFormat ? DocumentFormat : Format), ct);
+                }
             }
 
             string format = await ReadFormatAsync(ct);
@@ -72,6 +78,67 @@ internal sealed class ArtifactStoreFiles(string directory)
             }
             await deployment.DisposeAsync();
             throw;
+        }
+    }
+
+    private void RequireUninitializedRoot()
+    {
+        if (Directory.EnumerateFileSystemEntries(Root).Any(path =>
+                Path.GetFileName(path) is not (".lock" or ".cas-format.tmp" or ".cas-indexed-init.tmp")))
+        {
+            throw new InvalidDataException("Choose an empty directory for a new artifact CAS.");
+        }
+    }
+
+    private async Task InitializeIndexedAsync(string marker, string intent, bool resume, CancellationToken ct)
+    {
+        if (resume)
+        {
+            if (new FileInfo(intent).Length != IndexedFormat.Length || await File.ReadAllTextAsync(intent, ct) != IndexedFormat)
+            {
+                throw new InvalidDataException("Invalid indexed CAS initialization receipt.");
+            }
+
+            foreach (string path in Directory.EnumerateFileSystemEntries(Root))
+            {
+                RequireUnredirected(path);
+                string name = Path.GetFileName(path);
+                if (name is ".lock" or ".cas-format.tmp" or ".cas-indexed-init" or ".cas-indexed-init.tmp" or
+                    DocumentCatalogName or "documents.sqlite-wal" or "documents.sqlite-shm" or "documents.sqlite-journal")
+                {
+                    continue;
+                }
+                if (name is not ("blobs" or "operations" or "staging" or "actions") || !Directory.Exists(path) ||
+                    Directory.EnumerateFileSystemEntries(path).Any(entry => name != "actions" ||
+                        Path.GetFileName(entry) is not ("index.sqlite" or "index.sqlite-wal" or "index.sqlite-shm" or "index.sqlite-journal")))
+                {
+                    throw new InvalidDataException("Unexpected files in an interrupted indexed CAS initializer.");
+                }
+            }
+        }
+        else
+        {
+            RequireUninitializedRoot();
+            await DurableByteWriter.WriteAsync(intent, Encoding.UTF8.GetBytes(IndexedFormat), ct);
+        }
+
+        _ = Directory.CreateDirectory(Blobs);
+        _ = Directory.CreateDirectory(Operations);
+        _ = Directory.CreateDirectory(Actions);
+        _ = Directory.CreateDirectory(Staging);
+        IndexedArtifactStoreInitialization.Initialize(this);
+        DurableByteWriter.SyncDeploymentDirectory(Actions);
+        await DurableByteWriter.WriteAsync(marker, Encoding.UTF8.GetBytes(IndexedFormat), ct);
+        File.Delete(intent);
+        DurableByteWriter.SyncDeploymentDirectory(Root);
+    }
+
+    internal static void RequireUnredirected(string path)
+    {
+        FileInfo info = new(path);
+        if (info.LinkTarget is not null || (Path.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0))
+        {
+            throw new InvalidDataException("Artifact CAS initialization path cannot be redirected: " + path);
         }
     }
 

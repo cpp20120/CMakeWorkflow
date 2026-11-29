@@ -77,9 +77,43 @@ through the existing operation ledger and dispatch protocol. The reserved
 identifier cannot be resolved from a physical JSON manifest. The accepted
 workflow keeps the same immutable digest during execution and recovery.
 
-The production wire format remains 1 and the Host ledger remains epoch 10.
+The production workflow wire format remains 1. The preparation contract was introduced at Host epoch 10.
 Ordinary immutable workflow frames still use their existing identities.
 Historical clients use the default legacy preparation flow and existing
 standalone replay uses its documented public report inputs. Original native
 harness results produced without bound manifest hashes can still be read but
 cannot authorize a native harness replay.
+
+
+## Epoch 11 Host admission
+
+A fresh Host workspace takes the native directory fence before admission.
+JSON workflow ingress preserves the exact submitted SHA-256, source path and
+path base, selection and History policy. The Host validates the typed workflow
+before publication, verifies a lossless native round trip and commits its
+DocumentId, BlobId and CanonicalDigest with the original request identity.
+The authoritative plan continues to bind both identities. Exact replay opens
+the retained native document and does not require the caller's original file.
+Binary frame admission continues to use its separate request identity.
+
+Fresh process requests retain the version-1 `ProcessInput` frame in SQLite.
+It carries the original request SHA separately from the frame SHA and is read
+by dispatch, recovery and exact retry. Epoch 11 fences older writers because
+they do not understand the empty legacy snapshot for these operations. An
+approved 10→11 upgrade preserves earlier binary workflows and explicitly
+records retained historical process inputs. See [ADR-0018](0018-offline-deployment-lifecycle.md)
+and the [cutover verification](../p4-g-native-cutover-verification.md).
+
+## Standalone workflow evidence
+
+The standalone runner owns a run-directory lease and uses the same CMake
+workflow, dispatch-binding and checkpoint codecs as the Host. It stores the
+verified workflow and plan together with the write-ahead checkpoint in
+`run.native/evidence.sqlite`. Report inspection, recovery and replay verify
+that evidence. The standalone operation does not acquire a Host admission
+handle. A dead CLI leaves explicit local recovery to the operator.
+
+The standalone ledger is bound to its run-directory path. Its active
+`run.json` projection is fenced from historical writers. Terminal projections
+retain the published report shape. Historical directories keep the original
+report digest and recovery contract.

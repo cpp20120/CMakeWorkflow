@@ -16,7 +16,12 @@ using Microsoft.Data.Sqlite;
 
 namespace CMakeWorkflow.Host.Workflows;
 
-internal sealed record BinaryWorkflowInput(DocumentDescriptor Document, string ManifestPath, string ResultsDirectory, int Jobs);
+internal sealed record BinaryWorkflowInput(DocumentDescriptor Document, string ManifestPath, string ResultsDirectory, int Jobs,
+    string? JsonSourceSha256 = null)
+{
+    // The public input digest and the physical native document digest are different identities.
+    internal string ManifestSha256 => JsonSourceSha256 ?? Document.Blob.Value;
+}
 internal sealed record StoredPlanAuthorization(DocumentId Document, string Identity);
 
 public sealed partial class DurableAcceptanceStore
@@ -31,6 +36,9 @@ public sealed partial class DurableAcceptanceStore
     private const int NativeProcessLedgerVersion = 8;
     private const int NativeProfileLedgerVersion = 9;
     private const int NativeSelectionLedgerVersion = 10;
+    private const int NativeJsonAdmissionLedgerVersion = 11;
+
+    internal bool UsesNativeJsonAdmission => binaryLedgerVersion >= NativeJsonAdmissionLedgerVersion;
 
     internal bool BinaryLedger { get; }
     private int binaryLedgerVersion;
@@ -55,7 +63,7 @@ public sealed partial class DurableAcceptanceStore
         sql.CommandText = "PRAGMA user_version;";
         long version = (long)(sql.ExecuteScalar() ?? -1L);
         if (application == BinaryApplicationId &&
-            version is InlineBindingLedgerVersion or DocumentPlanLedgerVersion or SourceManifestArtifactLedgerVersion or NativeEventLedgerVersion or NativeReportLedgerVersion or NativeCheckpointLedgerVersion or NativeProcessLedgerVersion or NativeProfileLedgerVersion or NativeSelectionLedgerVersion)
+            version is InlineBindingLedgerVersion or DocumentPlanLedgerVersion or SourceManifestArtifactLedgerVersion or NativeEventLedgerVersion or NativeReportLedgerVersion or NativeCheckpointLedgerVersion or NativeProcessLedgerVersion or NativeProfileLedgerVersion or NativeSelectionLedgerVersion or NativeJsonAdmissionLedgerVersion)
         {
             binaryLedgerVersion = (int)version;
             tx?.Commit();
@@ -88,11 +96,11 @@ public sealed partial class DurableAcceptanceStore
                 plan_document_id TEXT NOT NULL CHECK(length(plan_document_id)=64)
             ) STRICT;
             PRAGMA application_id=1129142082;
-            PRAGMA user_version=10;
-            """ + NativeWorkflowEventSchema + NativeWorkflowReportSchema + NativeWorkflowCheckpointSchema + NativeProcessCheckpointSchema + StableProcessIdentitySchema + NativeSelectionSchema;
+            PRAGMA user_version=11;
+            """ + NativeWorkflowEventSchema + NativeWorkflowReportSchema + NativeWorkflowCheckpointSchema + NativeProcessCheckpointSchema + StableProcessIdentitySchema + NativeSelectionSchema + NativeJsonAdmissionSchema + NativeProcessInputSchema;
         _ = sql.ExecuteNonQuery();
         tx!.Commit();
-        binaryLedgerVersion = NativeSelectionLedgerVersion;
+        binaryLedgerVersion = NativeJsonAdmissionLedgerVersion;
     }
 
     internal Task<DocumentStore> OpenExecutionDocumentsAsync(CancellationToken ct)
@@ -101,6 +109,14 @@ public sealed partial class DurableAcceptanceStore
         return UsesNativeWorkflowReports ? DocumentStore.OpenReportStoreAsync(root, ct)
             : UsesDocumentPlans ? DocumentStore.OpenExecutionStoreAsync(root, ct)
             : DocumentStore.OpenProductionStoreAsync(root, ct);
+    }
+
+    internal DocumentStore OpenExecutionDocumentReader()
+    {
+        string root = WorkflowLedgerPath.Documents(workspace);
+        return UsesNativeWorkflowReports ? DocumentStore.OpenExistingReportStore(root)
+            : UsesDocumentPlans ? DocumentStore.OpenExistingExecutionStore(root)
+            : DocumentStore.OpenExistingProductionStore(root);
     }
 
     internal async Task<StoredPlanAuthorization?> PublishExecutionPlanAsync(string operationId, byte[] binding, CancellationToken ct)
@@ -127,7 +143,7 @@ public sealed partial class DurableAcceptanceStore
         }
 
         StoredPlanAuthorization authorization = ReadPlanAuthorization(operationId, null);
-        DocumentStore documents = await OpenExecutionDocumentsAsync(ct);
+        DocumentStore documents = OpenExecutionDocumentReader();
         DocumentSession plan = await documents.OpenAsync(authorization.Document, ct: ct);
         if (plan.Descriptor.Codec != DocumentCodec.ExecutionPlanCapnp || !plan.Verification.SchemaProjection ||
             !plan.InspectStoredBytes(bytes => (binding is null || bytes.SequenceEqual(binding)) &&
@@ -153,17 +169,35 @@ public sealed partial class DurableAcceptanceStore
             return null;
         }
 
-        using SqliteCommand sql = connection.CreateCommand();
+        using SqliteCommand sql = UsesNativeJsonAdmission
+            ? new SqliteCommand("""
+                SELECT b.format,b.document_id,b.blob_id,b.canonical_digest,b.schema_version,b.stored_length,
+                       b.manifest_path,b.results_directory,b.jobs,j.source_sha256,a.manifest_sha256,length(a.snapshot),
+                       COALESCE(d.domain_kind,'workflow')
+                FROM accepted_workflows a LEFT JOIN workflow_binary_inputs b ON a.operation_id=b.operation_id
+                LEFT JOIN workflow_json_inputs j ON j.operation_id=b.operation_id
+                LEFT JOIN operation_domains d ON d.operation_id=a.operation_id
+                WHERE a.operation_id=$operation;
+                """, connection)
+            : new SqliteCommand("""
+                SELECT b.format,b.document_id,b.blob_id,b.canonical_digest,b.schema_version,b.stored_length,
+                       b.manifest_path,b.results_directory,b.jobs,NULL,a.manifest_sha256,length(a.snapshot)
+                FROM workflow_binary_inputs b JOIN accepted_workflows a ON a.operation_id=b.operation_id
+                WHERE b.operation_id=$operation;
+                """, connection);
         sql.Transaction = tx;
-        sql.CommandText = """
-            SELECT format,document_id,blob_id,canonical_digest,schema_version,stored_length,manifest_path,results_directory,jobs
-            FROM workflow_binary_inputs WHERE operation_id=$operation;
-            """;
         _ = sql.Parameters.AddWithValue("$operation", operationId);
         using SqliteDataReader row = sql.ExecuteReader();
         if (!row.Read())
         {
             return null;
+        }
+
+        if (row.IsDBNull(0))
+        {
+            return UsesNativeJsonAdmission && row.GetString(12) == "workflow"
+                ? throw new InvalidDataException("Native workflow input authority is missing.")
+                : null;
         }
 
         if (row.GetInt32(0) != 1)
@@ -173,7 +207,15 @@ public sealed partial class DurableAcceptanceStore
 
         DocumentDescriptor descriptor = new(new(row.GetString(1)), DocumentCodec.ProductionWorkflowCapnp, row.GetInt32(4),
             new(row.GetString(2)), new CanonicalDigest(row.GetString(3)), row.GetInt64(5));
-        return new(descriptor, row.GetString(6), row.GetString(7), row.GetInt32(8));
+        string? sourceSha = row.IsDBNull(9) ? null : row.GetString(9);
+        if (sourceSha is not null && !ArtifactStoreFiles.IsCanonicalHex(sourceSha, 64))
+        {
+            throw new InvalidDataException("Invalid native JSON source identity.");
+        }
+        BinaryWorkflowInput input = new(descriptor, row.GetString(6), row.GetString(7), row.GetInt32(8), sourceSha);
+        return !string.Equals(input.ManifestSha256, row.GetString(10), StringComparison.OrdinalIgnoreCase) || row.GetInt64(11) != 0
+            ? throw new InvalidDataException("Native input identity differs from acceptance.")
+            : input;
     }
 
     private void InsertBinaryInput(SqliteTransaction tx, string operationId, BinaryWorkflowInput input)
@@ -195,6 +237,19 @@ public sealed partial class DurableAcceptanceStore
         _ = sql.Parameters.AddWithValue("$results", input.ResultsDirectory);
         _ = sql.Parameters.AddWithValue("$jobs", input.Jobs);
         _ = sql.ExecuteNonQuery();
+        if (input.JsonSourceSha256 is { } sourceSha)
+        {
+            if (!UsesNativeJsonAdmission)
+            {
+                throw new InvalidOperationException("native_json_admission_requires_epoch_11");
+            }
+            using SqliteCommand origin = connection.CreateCommand();
+            origin.Transaction = tx;
+            origin.CommandText = "INSERT INTO workflow_json_inputs(operation_id,source_sha256) VALUES($operation,$sha);";
+            _ = origin.Parameters.AddWithValue("$operation", operationId);
+            _ = origin.Parameters.AddWithValue("$sha", sourceSha);
+            _ = origin.ExecuteNonQuery();
+        }
     }
 
     private void BindBinaryDispatch(SqliteTransaction tx, string operationId, byte[] plan,
@@ -330,9 +385,14 @@ public sealed partial class DurableAcceptanceStore
             : null;
         if (Find(request.ClientRequestId) is { } existing)
         {
-            return existing.RequestDigest == requestDigest && ReadBinaryInput(existing.OperationId) is not null
-                ? existing
-                : throw new InvalidOperationException("request_id_conflict");
+            if (existing.RequestDigest != requestDigest ||
+                ReadBinaryInput(existing.OperationId) is not { JsonSourceSha256: null } input)
+            {
+                throw new InvalidOperationException("request_id_conflict");
+            }
+
+            using DocumentSession verified = await BinaryWorkflowSubmission.OpenVerifiedAsync(this, input.Document, ct);
+            return existing;
         }
 
         using DocumentSession session = retained ?? await ImportSubmissionAsync(source, expected, ct);
@@ -347,9 +407,13 @@ public sealed partial class DurableAcceptanceStore
             await ValidateBinarySourceAsync(paths, source, workflow, selection, snapshot, ct);
         }
         ct.ThrowIfCancellationRequested();
-        return AcceptImmutableCanonical(new(request.ClientRequestId, source, expected.Value, results, requestDigest,
-            WorkflowSelection: selectionJson, HistoryDatabase: historyDatabase, HistoryMode: historyMode,
-            SourceSnapshotId: snapshot), new(descriptor, source, results, request.Jobs));
+        BinaryWorkflowInput admitted = new(descriptor, source, results, request.Jobs);
+        AcceptedWorkflow accepted = AcceptImmutableCanonical(new(request.ClientRequestId, source, expected.Value, results,
+            requestDigest, WorkflowSelection: selectionJson, HistoryDatabase: historyDatabase, HistoryMode: historyMode,
+            SourceSnapshotId: snapshot), admitted);
+        return ReadBinaryInput(accepted.OperationId) == admitted
+            ? accepted
+            : throw new InvalidDataException("Native binary admission differs from the published document.");
     }
 
     private async Task<DocumentSession> ImportSubmissionAsync(string source, BlobId expected, CancellationToken ct)

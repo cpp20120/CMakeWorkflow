@@ -1,3 +1,4 @@
+using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.Core.Persistence;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
@@ -242,7 +243,7 @@ public sealed class HistoryStore : IDisposable
         {
             ct.ThrowIfCancellationRequested();
             pathGuard?.Invoke(path);
-            ParsedRun? parsed = await HistoryReports.ParseAsync(path, ct);
+            ParsedRun? parsed = await HistoryReports.ParseAsync(path, ct, pathGuard);
             if (parsed is null)
             {
                 skipped++;
@@ -404,7 +405,8 @@ public sealed class HistoryStore : IDisposable
         {
             string path = pending.Pop();
             yield return path;
-            if (File.Exists(Path.Combine(path, "run.json"))
+            if (StandaloneWorkflowEvidence.Exists(path) || File.Exists(Path.Combine(path, "run.json"))
+                || HistoryReports.CampaignEvidenceRoot(path) is not null
                 || File.Exists(Path.Combine(path, "campaign-completion.json"))
                 || File.Exists(Path.Combine(path, "report.json"))
                 || File.Exists(Path.Combine(path, "historical-completion.json"))

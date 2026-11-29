@@ -29,3 +29,15 @@ Current CAS writers and collectors, Lore capture, managed installs and receipts,
 The restore checkpoint beside each destination records the approved manifest digest. All checkpoints are durable before the first root is published. Restore stages each root on its destination volume and accepts previously published roots only after matching their approved bytes. The workspace is published last. Its checkpoint continues to block writable admission until ledger, root and evidence checks succeed. Its checkpoint is removed last. Each rename is local to a root. The checkpoint is the recovery mechanism between renames. Retry the same approved restore after a crash. An unrelated checkpoint or changed root requires operator review.
 
 Execution inputs, plans, terminal evidence and replay roots remain retained by their owning catalog. History indexes are derived and do not release authoritative documents. Action Cache eviction removes the action row under its CAS lease, after which GC can reclaim the unreferenced payload. Artifact unpin and document release use their existing namespace operations. Lore payloads, managed installations, controller evidence and History receipts are retained for the life of the owned store. This extension adds no implicit expiry or cross-store deletion.
+
+
+## Host epoch 11
+
+The approved upgrade from 10 to 11 uses a separate plan from 9→10. The
+transition and approval receipt commit with the new SQLite schema. Existing
+workflow Document Store descriptors stay unchanged. If epoch 10 still has
+authoritative CMake JSON snapshots, the plan cannot be applied. Already
+retained process JSON inputs are explicitly marked historical and their
+original hashes and bytes remain authoritative. New process admissions use
+native input frames under epoch 11. Stopped epoch-11 backup and restore verify
+the corresponding native evidence at the original canonical paths.

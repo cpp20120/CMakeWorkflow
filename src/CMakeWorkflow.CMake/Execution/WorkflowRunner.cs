@@ -270,7 +270,7 @@ public static class WorkflowRunner
         BuildTreeOwnership? ownership = null;
         using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         await using WorkflowEventJournal events = await WorkflowEventJournal.OpenAsync(
-            output, eventsToStdout, resume ? report : null, appendEvent, previousEventSequence, checkpoint is not null);
+            output, eventsToStdout, resume ? report : null, appendEvent, previousEventSequence, checkpoint is { WriteProjection: false });
         await SaveAsync(report, output, events, checkpoint);
         try
         {
@@ -489,6 +489,7 @@ public static class WorkflowRunner
 
         ct.ThrowIfCancellationRequested();
         checkpoint.Save(report);
-        return Task.CompletedTask;
+        return checkpoint.WriteProjection
+            ? WorkflowCheckpoint.SaveAsync(report, output, ct, standaloneProjection: true) : Task.CompletedTask;
     }
 }

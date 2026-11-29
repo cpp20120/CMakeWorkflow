@@ -1,5 +1,8 @@
 using System.Text.Json;
+using CMakeWorkflow.CMake;
 using CMakeWorkflow.CMake.Build;
+using CMakeWorkflow.CMake.Reporting;
+using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.CMake.Execution;
 using CMakeWorkflow.CMake.Serialization;
 
@@ -51,37 +54,16 @@ internal static class TargetCommand
         if (!prepared && command != "resolve")
         {
             BuildTreeOwnership.RejectController(buildDir, controller);
+            return await RunStandaloneAsync(command, buildDir, targetName, config, runArgs, ct);
         }
+
         // Prepared calls run under the native caller's DEPENDS/ownership contract.
-        // Taking our lock there could deadlock an explicit invoke of that bridge.
-        using BuildTreeOwnership? ownership = !prepared && command != "resolve"
-            ? await BuildTreeOwnership.AcquireAsync([buildDir], ct)
-            : null;
+        // Taking our lock here could deadlock an explicit invoke of that bridge.
         CMakeTargetRef target = await CMakeConfiguration.ResolveAsync(
             new CMakeTargetRef(buildDir, targetName, config), ct);
-        if (command == "invoke" || (command == "build" && !prepared))
-        {
-            ObservedBuildContext observed = await CMakeInspection.InspectAsync(buildDir, ct);
-            if (command == "build")
-            {
-                _ = CMakeInspection.RequireTarget(observed, target);
-            }
-
-            CMakeBuildCommand invocation = await CMakeBuildCommand.CreateAsync(target, ct);
-            await Console.Error.WriteLineAsync(command == "invoke"
-                ? "[CMakeWorkflow] Explicit target invocation; arbitrary native commands may execute."
-                : "[CMakeWorkflow] Native build request; incremental verification belongs to CMake/backend.");
-            await ProcessRunner.RunAsync(observed.CMakeExecutable ?? "cmake", invocation.Arguments,
-                invocation.WorkingDirectory, ct);
-            return 0;
-        }
-
-        ICMakeBuildContext context = prepared
-            ? new PreparedCMakeBuildContext()
-            : new ExternalCMakeBuildContext();
         BuiltArtifact artifact = command == "resolve"
             ? await CMakeFileApi.ResolveExecutableAsync(target, ct)
-            : await context.EnsureBuiltAsync(target, ct);
+            : await new PreparedCMakeBuildContext().EnsureBuiltAsync(target, ct);
         await Console.Error.WriteLineAsync(
             $"[CMakeWorkflow] {target.Target} ({target.Configuration ?? "default"}) => {artifact.ExecutablePath}");
         if (json)
@@ -103,4 +85,47 @@ internal static class TargetCommand
 
         return 0;
     }
+
+    private static async Task<int> RunStandaloneAsync(string command, string buildDir, string target, string? configuration,
+        List<string> arguments, CancellationToken ct)
+    {
+        string buildNode = command == "invoke" ? "invoke" : "build";
+        WorkflowDocument request = new()
+        {
+            SchemaVersion = 2,
+            Contexts = { ["target"] = new() { BuildDirectory = buildDir, Mode = "adopt", Configuration = configuration } },
+            Nodes = [new() { Id = buildNode, Kind = buildNode, Context = "target", Target = target }]
+        };
+        if (command == "run")
+        {
+            request.Nodes.Add(new() { Id = "run", Kind = "run", From = buildNode, Arguments = arguments });
+        }
+
+        string output = Path.Combine(buildDir, ".cmakeworkflow", "target-runs", Guid.NewGuid().ToString("N"));
+        int code = await WorkflowCommand.RunPreparedAsync(request, Path.Combine(output, "target-workflow.json"),
+            output, null, directory => Console.Error.WriteLine($"[CMakeWorkflow] Results: {directory}"), ct);
+        WorkflowReport report = (await WorkflowQueries.ReportAsync(output, CancellationToken.None)).Report;
+        foreach (NodeResult node in report.Nodes)
+        {
+            await WriteOutputAsync(output, node.Stdout, Console.Out);
+            await WriteOutputAsync(output, node.Stderr, Console.Error);
+        }
+
+        return code;
+    }
+
+    private static async Task WriteOutputAsync(string directory, string? filename, TextWriter writer)
+    {
+        if (filename is not null && File.Exists(Path.Combine(directory, filename)))
+        {
+            using StreamReader input = File.OpenText(Path.Combine(directory, filename));
+            char[] buffer = new char[4096];
+            int count;
+            while ((count = await input.ReadAsync(buffer.AsMemory())) != 0)
+            {
+                await writer.WriteAsync(buffer.AsMemory(0, count));
+            }
+        }
+    }
+
 }

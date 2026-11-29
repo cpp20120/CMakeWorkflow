@@ -22,3 +22,14 @@ struct Artifact {
   size @4 :UInt64;
   mediaType @5 :Text;
 }
+
+# Completion binding for a connection-scoped campaign and its external report.
+struct CampaignTerminal {
+  formatVersion @0 :UInt16;
+  campaign @1 :Text;
+  report @2 :Text;
+  reportSha256 @3 :Text;
+  startedUtcTicks @4 :Int64;
+  finishedUtcTicks @5 :Int64;
+  status @6 :Text;
+}

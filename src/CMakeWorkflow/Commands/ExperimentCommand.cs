@@ -25,8 +25,10 @@ internal static class ExperimentCommand
         CMakeWorkflow experiment plan --repo URL --ref REF
             (--host HOST --workspace PATH --endpoint SOCKET | --host-pool FILE [--arch ARCH] [--min-cpus N])
             (--preset NAME [--config NAME] | --managed-clang --config NAME) [--build-target TARGET]... [--ctest]
-            [--vcpkg] [--binary | --native-controller] [--environment-lock ID] [--benchmark-target TARGET --repeats N [--benchmark-arg ARG]... [--profile]]
+            [--vcpkg] [--legacy | --binary | --native-controller] [--environment-lock ID] [--benchmark-target TARGET --repeats N [--benchmark-arg ARG]... [--profile]]
             [--remote-executable PATH] [--user USER --key-file PATH --host-key-sha256 HASH [--port PORT]]
+        Native controller is the default; --legacy and --binary select historical plan schemas.
+        Managed native experiments require --environment-lock ID.
         CMakeWorkflow experiment inspect ID
         CMakeWorkflow experiment deps plan ID
         CMakeWorkflow experiment deps apply ID --approve --plan-sha SHA256
@@ -73,8 +75,7 @@ internal static class ExperimentCommand
         bool profile = false;
         bool managed = false;
         bool vcpkg = false;
-        bool binary = false;
-        bool nativeController = false;
+        string? persistence = null;
         for (int i = 0; i < args.Length; i++)
         {
             string option = args[i];
@@ -82,8 +83,13 @@ internal static class ExperimentCommand
             {
                 case "--profile": profile = true; break;
                 case "--vcpkg": vcpkg = true; break;
-                case "--binary": binary = true; break;
-                case "--native-controller": binary = nativeController = true; break;
+                case "--legacy" or "--binary" or "--native-controller":
+                    if (persistence is not null)
+                    {
+                        throw new ArgumentException("Select at most one experiment persistence option.");
+                    }
+                    persistence = option;
+                    break;
                 case "--managed-clang": managed = true; break;
                 case "--ctest": break; // Always included in this recipe.
                 case "--build-target": targets.Add(Next(args, ref i)); break;
@@ -101,6 +107,8 @@ internal static class ExperimentCommand
             }
         }
 
+        bool binary = persistence != "--legacy";
+        bool nativeController = persistence is null or "--native-controller";
         string? benchmark = options.GetValueOrDefault("--benchmark-target");
         if (benchmark is null && options.ContainsKey("--repeats"))
         {

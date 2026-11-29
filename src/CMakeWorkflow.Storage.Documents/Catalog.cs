@@ -80,48 +80,15 @@ internal sealed class Catalog : IDisposable
 
     private void CreateSchema(int version)
     {
-        string codecs = version switch
-        {
-            ReportVersion => "1,2,3,4,5",
-            ExecutionVersion => "1,2,3,4",
-            WorkflowVersion => "1,2,3",
-            _ => "1,2"
-        };
-        string production = version >= WorkflowVersion
-            ? "OR (codec=3 AND schema_version IN (1,2) AND canonical IS NOT NULL)" : "";
-        string plans = version >= ExecutionVersion
-            ? "OR (codec=4 AND schema_version=1 AND canonical IS NOT NULL)" : "";
-        string reports = version >= ReportVersion
-            ? "OR (codec=5 AND schema_version=1 AND canonical IS NOT NULL)" : "";
         using SqliteTransaction transaction = connection.BeginTransaction();
-        _ = Execute($"""
-            CREATE TABLE documents (
-                id TEXT PRIMARY KEY NOT NULL CHECK(length(id)=64),
-                codec INTEGER NOT NULL CHECK(codec IN ({codecs})),
-                schema_version INTEGER NOT NULL,
-                blob TEXT NOT NULL CHECK(length(blob)=64),
-                canonical TEXT CHECK(canonical IS NULL OR length(canonical)=64),
-                stored_length INTEGER NOT NULL CHECK(stored_length BETWEEN 1 AND 16777224),
-                CHECK((codec=1 AND schema_version IN (1,2) AND canonical IS NULL)
-                    OR (codec=2 AND schema_version=2 AND canonical IS NOT NULL) {production} {plans} {reports})
-            ) STRICT;
-            CREATE INDEX documents_by_blob ON documents(blob);
-            CREATE TABLE retention (
-                role INTEGER NOT NULL CHECK(role IN (1,2)),
-                name TEXT NOT NULL,
-                document TEXT NOT NULL REFERENCES documents(id) ON DELETE RESTRICT,
-                PRIMARY KEY(role,name)
-            ) STRICT;
-            CREATE INDEX retention_by_document ON retention(document);
-            CREATE TABLE equivalence (
-                legacy TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
-                binary TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
-                projection TEXT NOT NULL CHECK(length(projection)=64),
-                PRIMARY KEY(legacy,binary)
-            ) STRICT;
-            PRAGMA application_id=1129142084;
-            """, transaction);
-        _ = Execute(FormattableString.Invariant($"PRAGMA user_version={version};"), transaction);
+        _ = Execute(version switch
+        {
+            PrototypeVersion => DocumentCatalogSchema.Prototype,
+            WorkflowVersion => DocumentCatalogSchema.ProductionWorkflow,
+            ExecutionVersion => DocumentCatalogSchema.Execution,
+            ReportVersion => DocumentCatalogSchema.Terminal,
+            _ => throw new ArgumentOutOfRangeException(nameof(version))
+        }, transaction);
         transaction.Commit();
     }
 

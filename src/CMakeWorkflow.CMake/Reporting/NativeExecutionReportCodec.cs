@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Capnp.Managed;
 using CMakeWorkflow.Binary.Capnp;
 using Wire = Capnp.Generated.ExecutionReport;
@@ -84,7 +85,8 @@ internal static partial class NativeExecutionReportCodec
     }
 
     private static bool IsHex(string text, int length) => text.Length == length && text.All(Uri.IsHexDigit);
-    private static string Required(string? value) => value ?? throw new InvalidDataException("Missing terminal report text.");
+    private static string Required(string? value, [CallerArgumentExpression(nameof(value))] string? field = null) =>
+        value ?? throw new InvalidDataException("Missing native report text: " + field);
 
     private static void Write(Wire.Timestamp.Builder wire, DateTimeOffset value)
     {

@@ -7,7 +7,6 @@ using CMakeWorkflow.CMake;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.CMake.Recipes;
 using CMakeWorkflow.CMake.Reporting;
-using CMakeWorkflow.CMake.Serialization;
 using CMakeWorkflow.Host.Toolchains;
 using CMakeWorkflow.Host.Workflows;
 using CMakeWorkflow.Storage.Documents;
@@ -23,7 +22,7 @@ internal static class WorkflowCliCommand
         ["reconcile", .. string[] tail] => WorkflowReconcileCommand.ExecuteAsync(tail, ct),
         ["binary-info", string workspace, string operation] => ReadBinaryAsync(workspace, operation, export: false, ct),
         ["binary-export-json", string workspace, string operation] => ReadBinaryAsync(workspace, operation, export: true, ct),
-        ["init-binary", string workspace] => InitializeBinaryAsync(workspace),
+        ["init" or "init-binary", string workspace] => InitializeBinaryAsync(workspace),
         ["storage", .. string[] tail] => WorkflowDeploymentCommand.ExecuteAsync(tail, ct),
         ["storage-inspect", string workspace] => InspectStorageAsync(workspace, ct),
         ["pack-binary", string json, string frame] => PackBinaryAsync(json, frame, ct),
@@ -141,9 +140,15 @@ internal static class WorkflowCliCommand
         }
 
         string directory = Path.GetFullPath(args[0]);
-        WorkflowReport saved = JsonSerializer.Deserialize(await File.ReadAllBytesAsync(
-            Path.Combine(directory, "run.json"), ct), WorkflowJson.Default.WorkflowReport)
-            ?? throw new InvalidDataException("Invalid run report.");
+        WorkflowReport saved;
+        try
+        {
+            saved = (await WorkflowQueries.ReportAsync(directory, ct)).Report;
+        }
+        catch (InvalidDataException error)
+        {
+            throw new InvalidDataException("Invalid run report: " + error.Message, error);
+        }
         return await WorkflowCommand.ExecuteAsync("run", [saved.Workflow, "--resume-dir", directory], ct,
             new ProfileWorkflowExecutor(), toolchainProvider: new WorkflowToolchainProvider());
     }

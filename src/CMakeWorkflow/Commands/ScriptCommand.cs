@@ -16,7 +16,8 @@ internal static class ScriptCommand
     internal const string Usage = """
         CMakeWorkflow script compose[-binary] FILE.cs [--output-dir DIR] [--timeout-seconds N] [-- ARGS...]
         CMakeWorkflow script plan FILE.cs [HOST OPTIONS] [-- ARGS...]
-        CMakeWorkflow script run[-binary] FILE.cs --approve [--request-id ID] [HOST OPTIONS] [-- ARGS...]
+        CMakeWorkflow script run FILE.cs --approve [--request-id ID] [HOST OPTIONS] [-- ARGS...]
+        run-binary is an alias; run-legacy uses JSON ingress (historical persistence only on a historical ledger).
 
         Host options: --workspace DIR, --manifest-base RELATIVE_DIR, --results-dir HOST_DIR,
                       --jobs N, --only NODE (repeatable), --no-history or --history-db HOST_FILE
@@ -32,7 +33,7 @@ internal static class ScriptCommand
             Console.WriteLine(Usage);
             return 0;
         }
-        if (args is not ["compose" or "compose-binary" or "plan" or "run" or "run-binary", string source, .. string[] tail])
+        if (args is not ["compose" or "compose-binary" or "plan" or "run" or "run-binary" or "run-legacy", string source, .. string[] tail])
         {
             throw new ArgumentException(Usage);
         }
@@ -42,11 +43,11 @@ internal static class ScriptCommand
         int split = Array.IndexOf(tail, "--");
         string[] scriptArguments = split < 0 ? [] : tail[(split + 1)..];
         string[] commandArguments = split < 0 ? tail : tail[..split];
-        bool executes = action is "run" or "run-binary";
+        bool executes = action is "run" or "run-binary" or "run-legacy";
         bool approved = commandArguments.Contains("--approve", StringComparer.Ordinal);
         if (executes != approved)
         {
-            throw new ArgumentException("Use --approve with script run or run-binary.");
+            throw new ArgumentException("Use --approve with script run or run-binary (or run-legacy).");
         }
         (string[] clean, HistoryPolicy? history) = CliHistory.Parse(
             [.. commandArguments.Where(value => value != "--approve")]);
@@ -104,7 +105,7 @@ internal static class ScriptCommand
         PreparedWorkflow prepared;
         Func<Task<WorkflowOperation>> start;
         ExecutionStartOptions? nativeRequest = null;
-        if (action == "run-binary")
+        if (action is "run" or "run-binary")
         {
             byte[] frame = CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(manifest.ToDefinition())));
             prepared = await client.Workflows.PrepareBinaryManifestAsync(frame, results, manifestBase, ct);

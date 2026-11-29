@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using CMakeWorkflow.IntegrationTests.Support;
 using static CMakeWorkflow.IntegrationTests.Support.TestHarness;
@@ -162,7 +161,9 @@ internal static class RecoveryTests
             byte[] quarantined = File.ReadAllBytes(journal);
             JsonObject checkpoint = J(System.Text.Encoding.UTF8.GetString(quarantined));
             string? node = Status(checkpoint, faultNode) == "outcome_unknown" ? faultNode : null;
-            string hash = Convert.ToHexString(SHA256.HashData(quarantined));
+            const string label = "Checkpoint SHA256: ";
+            string hash = RunCli(0, "workflow", "report", directory).Split('\n')
+                .Single(line => line.StartsWith(label, StringComparison.Ordinal))[label.Length..].Trim();
             List<string> args =
             [
                 "workflow", "reconcile", directory, "--decision", decision,

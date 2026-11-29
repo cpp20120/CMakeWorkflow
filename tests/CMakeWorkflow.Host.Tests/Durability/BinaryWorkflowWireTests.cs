@@ -504,6 +504,10 @@ internal static partial class BinaryWorkflowWireTests
         {
             BinaryWorkflowSubmission.InitializeWorkspace(root);
         }
+        else
+        {
+            using DurableAcceptanceStore legacy = new(root);
+        }
         byte[] bytes = binary ? CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(document)))
             : JsonSerializer.SerializeToUtf8Bytes(document, WorkflowDefinitionJson.Default.WorkflowDocument);
         string manifest = Path.Combine(root, binary ? "workflow.capnp" : "workflow.json");
@@ -642,6 +646,10 @@ internal static partial class BinaryWorkflowWireTests
         if (binary)
         {
             BinaryWorkflowSubmission.InitializeWorkspace(workspace);
+        }
+        else if (name == "current legacy")
+        {
+            using DurableAcceptanceStore legacy = new(workspace);
         }
 
         byte[] bytes = binary ? CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(doc)))

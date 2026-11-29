@@ -1,11 +1,16 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
+using System.Text.Json;
 using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.CMake.Build;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Core.Persistence;
+using CMakeWorkflow.Host.Execution;
+using CMakeWorkflow.Host.Protocol;
+using CMakeWorkflow.Host.Transport;
 using CMakeWorkflow.Host.Workflows;
 using CMakeWorkflow.History.Storage;
+using StreamJsonRpc;
 
 namespace CMakeWorkflow.Host.Tests.Durability;
 
@@ -21,6 +26,10 @@ internal static partial class BinaryWorkflowWireTests
         try
         {
             string workspace = Directory.CreateDirectory(Path.Combine(root, "original")).FullName;
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(workspace, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
             string backup = Path.Combine(root, "backup");
             string marker = Path.Combine(root, "fault.marker");
             string original = historical ?? cli;
@@ -192,6 +201,34 @@ internal static partial class BinaryWorkflowWireTests
                     await File.ReadAllTextAsync(effects, ct) == "once\n", "Upgrade replay duplicated an external effect.");
                 _ = await Command(cli, ["workflow", "binary-export-json", workspace, operation!]);
                 _ = await Command(cli, ["cas", Path.Combine(workspace, ".cmakeworkflow", "execution-documents"), "gc", "--apply"]);
+                string processFile = Path.Combine(workspace, "historical-process.json");
+                string processEffects = Path.Combine(workspace, "historical-process-effects");
+                ProcessWorkflowManifest processManifest = new(1, "process",
+                    [new("effect", "dotnet",
+                        [typeof(BinaryWorkflowWireTests).Assembly.Location, "--process-recovery-child", processEffects, "once", "fast"])]);
+                byte[] processBytes = JsonSerializer.SerializeToUtf8Bytes(processManifest,
+                    ProcessWorkflowJson.Default.ProcessWorkflowManifest);
+                await File.WriteAllBytesAsync(processFile, processBytes, ct);
+                ExecutionStartRequest processRequest = new("process", "original-process", processFile,
+                    Sha256(processBytes), 1, Path.Combine(workspace, "historical-process-results"));
+                string originalProcess = await RunDeploymentProcessAsync(cli, workspace, processRequest, ct);
+                File.Delete(processFile);
+                string nextPlan = Path.Combine(root, "upgrade-json-admission.capnp");
+                _ = await Command(cli, ["workflow", "storage", "plan", workspace, nextPlan, "--offline"]);
+                string nextApproval = Sha256(await File.ReadAllBytesAsync(nextPlan, ct));
+                string[] nextApply = ["workflow", "storage", "apply", workspace, nextPlan, nextApproval,
+                    Path.Combine(root, "before-epoch11"), "--offline"];
+                _ = await Command(faultCli, nextApply, success: false, failure: "deployment-upgrade-before-commit");
+                Require((await WorkflowStorageFormats.InspectAsync(workspace, ct)).OperationLedgerFormat == "binary-10",
+                    "Uncommitted JSON admission upgrade changed the epoch.");
+                _ = await Command(faultCli, nextApply, success: false, failure: "deployment-upgrade-after-commit");
+                _ = await Command(cli, nextApply);
+                Require((await WorkflowStorageFormats.InspectAsync(workspace, ct)).OperationLedgerFormat == "binary-11" &&
+                    (await Command(cli, Request())).Trim() == operation &&
+                    await File.ReadAllTextAsync(effects, ct) == "once\n", "Epoch 11 upgrade changed replay identity.");
+                Require(await RunDeploymentProcessAsync(cli, workspace, processRequest, ct) == originalProcess &&
+                    (await File.ReadAllLinesAsync(processEffects, ct)).SequenceEqual(["once"]),
+                    "Epoch 11 lost historical process authority or repeated its effect.");
                 backup = Path.Combine(root, "after-upgrade");
                 _ = await Command(cli, ["workflow", "storage", "backup", workspace, backup, "--offline"]);
                 approval = Sha256(await File.ReadAllBytesAsync(Path.Combine(backup, "deployment.capnp"), ct));
@@ -299,4 +336,23 @@ internal static partial class BinaryWorkflowWireTests
     }
 
     private static string Sha256(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
+
+    private static async Task<string> RunDeploymentProcessAsync(string cli, string workspace,
+        ExecutionStartRequest request, CancellationToken ct)
+    {
+        using Peer peer = await Peer.StartAsync(cli, workspace, ct);
+        using JsonRpc rpc = HostConnection.Create(await LocalTransport.ConnectAsync(peer.Endpoint, ct));
+        IHostRpc host = await ConnectAsync(rpc, workspace, ct);
+        OperationReference accepted = await host.ExecutionStartAsync(request, ct);
+        await WaitForAsync(async () => (await host.OperationGetAsync(new(accepted.OperationId), ct)).State
+            is "succeeded" or "failed" or "canceled", ct);
+        OperationReference finished = await host.OperationGetAsync(new(accepted.OperationId), ct);
+        Require(finished.State == "succeeded", "Retained historical process did not succeed.");
+        await peer.KillAsync(ct);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.Delete(peer.Endpoint);
+        }
+        return finished.OperationId;
+    }
 }

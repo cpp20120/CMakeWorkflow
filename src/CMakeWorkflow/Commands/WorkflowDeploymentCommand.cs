@@ -36,7 +36,14 @@ internal static partial class WorkflowDeploymentCommand
         workspace = ExistingWorkspace(workspace);
         plan = ExternalDestination(workspace, plan);
         using FileStream lease = WorkspaceDeploymentLease.Open(workspace, exclusive: true);
-        DeploymentManifest manifest = await CaptureAsync(workspace, upgradeTarget: 10, includeExternal, ct);
+        WorkflowStorageFormats formats = await WorkflowStorageFormats.InspectAsync(workspace, ct);
+        ushort targetEpoch = formats.OperationLedgerFormat switch
+        {
+            "binary-9" => 10,
+            "binary-10" => 11,
+            _ => throw new InvalidOperationException("Upgrade requires a native epoch 9 or 10 workspace.")
+        };
+        DeploymentManifest manifest = await CaptureAsync(workspace, targetEpoch, includeExternal, ct);
         using ExternalLeases external = new(manifest, plan);
         await RequireExternalInventoriesAsync(manifest, ct);
         byte[] frame = manifest.Encode();
@@ -53,7 +60,7 @@ internal static partial class WorkflowDeploymentCommand
         }
 
         PrintManifest(manifest, Digest(frame));
-        Console.WriteLine("Upgrade requires a verified pre-upgrade backup and externally stopped historical writers. Epoch 10 fences epoch 9 writers.");
+        Console.WriteLine(FormattableString.Invariant($"Upgrade requires a verified pre-upgrade backup and externally stopped historical writers. Epoch {targetEpoch} fences previous writers."));
         return 0;
     }
 
@@ -65,10 +72,11 @@ internal static partial class WorkflowDeploymentCommand
         backup = ExternalDestination(workspace, backup);
         (DeploymentManifest plan, byte[] frame) = await ReadManifestAsync(planPath, approval, ct);
         RequireCompatible(plan, workspace);
-        if (plan.UpgradeTargetEpoch != 10)
+        if (plan.UpgradeTargetEpoch is not (10 or 11))
         {
-            throw new InvalidDataException("The approved frame is not an epoch 9 to 10 upgrade plan.");
+            throw new InvalidDataException("The approved frame is not a supported upgrade plan.");
         }
+        ushort targetEpoch = plan.UpgradeTargetEpoch;
 
         using FileStream lease = WorkspaceDeploymentLease.Open(workspace, exclusive: true);
         string ledgerPath = WorkflowLedgerPath.Resolve(workspace);
@@ -90,9 +98,9 @@ internal static partial class WorkflowDeploymentCommand
         }
         using (DurableAcceptanceStore ledger = new(workspace, readOnly: true))
         {
-            if (ledger.NativeFormatEpoch == 10)
+            if (ledger.NativeFormatEpoch == targetEpoch)
             {
-                if (ledger.ReadDeploymentUpgradeApproval() != Digest(frame))
+                if (ledger.ReadDeploymentUpgradeApproval(targetEpoch) != Digest(frame))
                 {
                     throw new InvalidOperationException("The destination epoch has a different upgrade approval.");
                 }
@@ -103,7 +111,7 @@ internal static partial class WorkflowDeploymentCommand
             }
         }
 
-        DeploymentManifest current = await CaptureAsync(workspace, upgradeTarget: 10, plan.ExternalRoots.Count != 0, ct);
+        DeploymentManifest current = await CaptureAsync(workspace, targetEpoch, plan.ExternalRoots.Count != 0, ct);
         if (!frame.AsSpan().SequenceEqual(current.Encode()))
         {
             throw new InvalidOperationException("Approved upgrade plan is stale. Inspect and plan the stopped deployment again.");
@@ -113,15 +121,15 @@ internal static partial class WorkflowDeploymentCommand
         await RequireExternalInventoriesAsync(current, ct);
         await PublishBackupAsync(current, frame, backup, ct);
         await RequireInventoryAsync(workspace, current, ct);
-        await DurableAcceptanceStore.UpgradeDeploymentEpochAsync(workspace, plan.WorkspaceId, Digest(frame), ct);
+        await DurableAcceptanceStore.UpgradeDeploymentEpochAsync(workspace, plan.WorkspaceId, Digest(frame), targetEpoch, ct);
         await RecoveryFaults.HitAsync("deployment-upgrade-after-commit", null, ct);
         using DurableAcceptanceStore upgraded = new(workspace, readOnly: true);
-        if (upgraded.NativeFormatEpoch != 10 || upgraded.ReadDeploymentUpgradeApproval() != Digest(frame))
+        if (upgraded.NativeFormatEpoch != targetEpoch || upgraded.ReadDeploymentUpgradeApproval(targetEpoch) != Digest(frame))
         {
             throw new InvalidDataException("Committed deployment upgrade receipt failed verification.");
         }
         await upgraded.VerifyDeploymentAsync(ct, current.ExternalRoots.Count == 0 ? null : current.Roots.History, current.ExternalRoots.Count != 0);
-        Console.WriteLine("Approved upgrade committed at epoch 10.");
+        Console.WriteLine(FormattableString.Invariant($"Approved upgrade committed at epoch {targetEpoch}."));
         return 0;
     }
 
@@ -195,10 +203,11 @@ internal static partial class WorkflowDeploymentCommand
     private static async Task<DeploymentManifest> CaptureAsync(string workspace, ushort upgradeTarget, bool includeExternal, CancellationToken ct)
     {
         WorkflowStorageFormats formats = await WorkflowStorageFormats.InspectAsync(workspace, ct);
-        if (formats.OperationLedgerFormat is not ("binary-9" or "binary-10") ||
-            (upgradeTarget != 0 && formats.OperationLedgerFormat != "binary-9"))
+        if (formats.OperationLedgerFormat is not ("binary-9" or "binary-10" or "binary-11") ||
+            (upgradeTarget != 0 && !((upgradeTarget == 10 && formats.OperationLedgerFormat == "binary-9") ||
+                (upgradeTarget == 11 && formats.OperationLedgerFormat == "binary-10"))))
         {
-            throw new InvalidOperationException("Unsupported deployment layout. Upgrade requires a native epoch 9 workspace.");
+            throw new InvalidOperationException("Unsupported deployment layout or upgrade target.");
         }
         DeploymentRoots roots = DiscoverRoots(formats.SourceStore, formats.ToolStore);
         IReadOnlyList<DeploymentStorageRoot> external = includeExternal

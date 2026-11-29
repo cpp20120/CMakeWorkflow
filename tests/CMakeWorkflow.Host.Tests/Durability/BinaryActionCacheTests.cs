@@ -25,10 +25,9 @@ internal static partial class BinaryWorkflowWireTests
         {
             string root = temp.FullName;
             string cas = Path.Combine(root, "cas");
-            if (previous is not null)
+            if (importFault is not null)
             {
                 await RunCommandAsync(cli, ["cas", cas, "init-indexed"], ct);
-                await RunCommandRejectedAsync(previous, ["cas", cas, "gc", "--apply"], ct);
             }
             string legacyCas = importFault is null ? cas : Path.Combine(root, "legacy-cas");
             Environment.SetEnvironmentVariable("CMAKEWORKFLOW_ARTIFACT_CAS", legacyCas);
@@ -102,7 +101,17 @@ internal static partial class BinaryWorkflowWireTests
                 IHostRpc producerRpc = await ConnectAsync(producerConnection, root, ct);
                 legacy = await RunAsync(producerRpc, binary: false, selected: [], "succeeded");
             }
-            Require(legacy.ActionCacheHit == false, "Cold legacy action unexpectedly hit the cache.");
+            Require(legacy.ActionCacheHit == false, "Cold action unexpectedly hit the cache.");
+            if (legacyProducer is null)
+            {
+                string index = Path.Combine(cas, "actions", "index.sqlite");
+                Require(File.Exists(index) && !Directory.EnumerateFiles(Path.Combine(cas, "actions"), "*.json").Any(),
+                    "Default publication did not initialize the indexed Action Cache.");
+            }
+            if (previous is not null)
+            {
+                await RunCommandRejectedAsync(previous, ["cas", cas, "gc", "--apply"], ct);
+            }
             if (importFault is not null)
             {
                 string reference = Path.Combine(legacyCas, "actions", legacy.ActionDigest + ".json");
@@ -190,6 +199,8 @@ internal static partial class BinaryWorkflowWireTests
                 Require(!File.Exists(legacyBlob), "GC retained an evicted indexed action.");
                 File.Move(index, index + ".unavailable");
                 await RunCommandRejectedAsync(cli, ["cas", cas, "gc", "--apply"], ct);
+                await RunCommandRejectedAsync(cli, ["cas", cas, "init-indexed"], ct);
+                Require(!File.Exists(index), "Initialization replaced a missing committed Action Cache index.");
             }
 
             async Task<NodeResult> RunAsync(IHostRpc target, bool binary, IReadOnlyList<string> selected, string expected)

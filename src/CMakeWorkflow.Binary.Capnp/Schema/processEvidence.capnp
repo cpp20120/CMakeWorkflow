@@ -39,3 +39,26 @@ struct ProcessNode {
   stderr @8 :Text;
   dependencies @9 :List(Text);
 }
+
+struct ProcessInput {
+  version @0 :UInt16;
+  sourceSha256 @1 :Text;
+  nodes @2 :List(ProcessInputNode);
+}
+
+struct ProcessInputNode {
+  id @0 :Text;
+  executable @1 :Text;
+  arguments @2 :List(Text);
+  dependencies @3 :List(Text);
+  directory @4 :Text;
+  environment @5 :List(EnvironmentEntry);
+  resources @6 :List(Text);
+  exclusive @7 :Bool;
+  timeoutSeconds @8 :UInt32;
+}
+
+struct EnvironmentEntry {
+  key @0 :Text;
+  value @1 :Text;
+}

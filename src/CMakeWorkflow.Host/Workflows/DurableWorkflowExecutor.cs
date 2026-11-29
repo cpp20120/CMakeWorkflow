@@ -273,7 +273,7 @@ public static class DurableWorkflowExecutor
 
         if (!WorkflowPlanner.PathComparer.Equals(manifest, binary.ManifestPath) ||
             !WorkflowPlanner.PathComparer.Equals(output, binary.ResultsDirectory) ||
-            !string.Equals(accepted.ManifestSha256, binary.Document.Blob.Value, StringComparison.OrdinalIgnoreCase))
+            !string.Equals(accepted.ManifestSha256, binary.ManifestSha256, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException("Binary execution context differs from its admitted input.");
         }

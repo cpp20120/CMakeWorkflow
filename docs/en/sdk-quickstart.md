@@ -6,7 +6,11 @@ Put the matching `CMakeWorkflow.Client` and `CMakeWorkflow.Contracts` packages f
 The client package brings in Contracts, StreamJsonRpc and SSH.NET through NuGet. Run the CMakeWorkflow Host
 executable on the machine that owns the workspace.
 
-On Linux or macOS, start the Host using a private Unix socket directory:
+A fresh Host workspace stores `Workflows.StartAsync` submissions as native
+documents while preserving the exact SHA-256 of the supplied JSON. A matching
+retry uses the retained document when the original file is gone.
+
+Start the Host in a private Unix socket directory on Linux or macOS.
 
 ```sh
 host_dir=$(mktemp -d)

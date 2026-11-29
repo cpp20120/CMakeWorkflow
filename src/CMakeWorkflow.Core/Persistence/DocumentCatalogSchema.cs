@@ -1,0 +1,49 @@
+namespace CMakeWorkflow.Core.Persistence;
+
+internal static class DocumentCatalogSchema
+{
+    private const string Prefix = """
+        CREATE TABLE documents (
+            id TEXT PRIMARY KEY NOT NULL CHECK(length(id)=64),
+            codec INTEGER NOT NULL CHECK(codec IN (
+        """;
+
+    private const string Columns = """
+        )),
+            schema_version INTEGER NOT NULL,
+            blob TEXT NOT NULL CHECK(length(blob)=64),
+            canonical TEXT CHECK(canonical IS NULL OR length(canonical)=64),
+            stored_length INTEGER NOT NULL CHECK(stored_length BETWEEN 1 AND 16777224),
+            CHECK((codec=1 AND schema_version IN (1,2) AND canonical IS NULL)
+                OR (codec=2 AND schema_version=2 AND canonical IS NOT NULL)
+        """;
+
+    private const string Suffix = """
+        )
+        ) STRICT;
+        CREATE INDEX documents_by_blob ON documents(blob);
+        CREATE TABLE retention (
+            role INTEGER NOT NULL CHECK(role IN (1,2)),
+            name TEXT NOT NULL,
+            document TEXT NOT NULL REFERENCES documents(id) ON DELETE RESTRICT,
+            PRIMARY KEY(role,name)
+        ) STRICT;
+        CREATE INDEX retention_by_document ON retention(document);
+        CREATE TABLE equivalence (
+            legacy TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+            binary TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+            projection TEXT NOT NULL CHECK(length(projection)=64),
+            PRIMARY KEY(legacy,binary)
+        ) STRICT;
+        PRAGMA application_id=1129142084;
+        """;
+
+    private const string Workflow = " OR (codec=3 AND schema_version IN (1,2) AND canonical IS NOT NULL)";
+    private const string Plan = " OR (codec=4 AND schema_version=1 AND canonical IS NOT NULL)";
+    private const string Report = " OR (codec=5 AND schema_version=1 AND canonical IS NOT NULL)";
+
+    internal const string Prototype = Prefix + "1,2" + Columns + Suffix + " PRAGMA user_version=1;";
+    internal const string ProductionWorkflow = Prefix + "1,2,3" + Columns + Workflow + Suffix + " PRAGMA user_version=2;";
+    internal const string Execution = Prefix + "1,2,3,4" + Columns + Workflow + Plan + Suffix + " PRAGMA user_version=3;";
+    internal const string Terminal = Prefix + "1,2,3,4,5" + Columns + Workflow + Plan + Report + Suffix + " PRAGMA user_version=4;";
+}

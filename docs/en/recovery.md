@@ -2,8 +2,10 @@
 
 **[English](recovery.md) · [Русский](../recovery.md) · [Index](README.md)**
 
-`run.json` is the **only execution checkpoint**. There is no second recovery database, automatic retry after an unknown
-outcome or general exactly-once guarantee for arbitrary external side effects.
+Fresh standalone runs use the SQLite checkpoint in `run.native/evidence.sqlite`.
+Historical run directories use `run.json`. Fresh Host operations use the Host
+ledger and operation revision. Each approved native Host epoch transition,
+9→10 and 10→11, requires its own offline plan.
 
 ## Inspect an interrupted run
 
@@ -18,9 +20,9 @@ the actual external outputs, process state and logs first. Stop or await leftove
 leases protect participating runners but cannot identify all orphaned processes or prevent an independent Ninja/IDE
 build.
 
-The human-readable `workflow report` shows `Checkpoint SHA256`. For automation, hash the **raw bytes of `run.json`**,
-not JSON reserialized by a client. Pass the hash with each decision so a stale operator cannot approve a changed
-checkpoint.
+Pass the `Checkpoint SHA256` printed by `workflow report` with each decision.
+For a native run it identifies the committed checkpoint frame. Historical runs
+use the digest of the original `run.json` bytes.
 
 ## Reconcile a node
 
@@ -71,7 +73,8 @@ impossible, investigate further and decide on a new workflow or an explicit retr
 
 `run.json.reconciliations` records decision ID, timestamp, local actor/host, node ID (or null), reason, decision, prior
 checkpoint SHA-256, prior run/recovery state and a snapshot of the prior node result. The decision and updated state are
-persisted in **one atomic replacement of `run.json`** under its run lease. A stale `--expected-checkpoint` is rejected
+persisted together under the run lease. Native runs commit one SQLite transaction
+and historical runs replace `run.json` atomically. A stale `--expected-checkpoint` is rejected
 without mutation. If a client loses the response after commit, re-read the report rather than blindly retrying the old
 request.
 
@@ -81,7 +84,9 @@ unsigned. A user with write access to its directory can modify it, so local acto
 
 ## Checkpoint persistence barriers
 
-Before dispatch, the runner serializes to `run.json.tmp`, calls `FileStream.Flush(true)`, and replaces `run.json`
+A native standalone run commits its checkpoint transaction before dispatch.
+Its interim JSON projection carries schema version 2 to fence historical
+standalone recovery writers. For historical runs, the runner serializes to `run.json.tmp`, calls `FileStream.Flush(true)`, and replaces `run.json`
 without an intermediate delete or copy/delete fallback. Linux/macOS also fsync the directory and parents; macOS uses
 `F_FULLFSYNC`. Windows uses `MoveFileExW(REPLACE_EXISTING | WRITE_THROUGH)` after flushing the file. A write, flush,
 replacement or synchronization error blocks new dispatch. If replacement was visible but final sync failed, durability

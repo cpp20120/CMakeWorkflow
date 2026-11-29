@@ -1,3 +1,6 @@
+using CMakeWorkflow.CMake.Recovery;
+using CMakeWorkflow.CMake.Reporting;
+using CMakeWorkflow.CMake.Serialization;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -501,14 +504,14 @@ public static class ProfileAnalyzer
     private static async Task WriteTimingComparisonAsync(string directory, CancellationToken ct)
     {
         string journal = Path.Combine(directory, "run.json");
-        if (!File.Exists(journal))
+        if (!StandaloneWorkflowEvidence.Exists(directory) && !File.Exists(journal))
         {
             return;
         }
 
-        using JsonDocument document = JsonDocument.Parse(await File.ReadAllTextAsync(journal, ct));
+        JsonElement report = await ReadWorkflowProjectionAsync(directory, journal, ct);
         Dictionary<string, List<double>> groups = new(StringComparer.Ordinal);
-        foreach (JsonElement node in document.RootElement.GetProperty("nodes").EnumerateArray())
+        foreach (JsonElement node in report.GetProperty("nodes").EnumerateArray())
         {
             if (node.GetProperty("kind").GetString() != "run"
                 || node.GetProperty("status").GetString() != "succeeded"
@@ -810,16 +813,29 @@ public static class ProfileAnalyzer
     private static async Task<List<string>> ReadBuildVariantOrderAsync(string directory, CancellationToken ct)
     {
         string path = Path.Combine(directory, "run.json");
-        if (!File.Exists(path))
+        if (!StandaloneWorkflowEvidence.Exists(directory) && !File.Exists(path))
         {
             return [];
         }
 
-        using JsonDocument document = JsonDocument.Parse(await File.ReadAllTextAsync(path, ct));
-        return [.. document.RootElement.GetProperty("nodes").EnumerateArray()
+        JsonElement report = await ReadWorkflowProjectionAsync(directory, path, ct);
+        return [.. report.GetProperty("nodes").EnumerateArray()
             .Where(x => x.GetProperty("kind").GetString() == "build")
             .Select(x => x.GetProperty("id").GetString()!)
             .Where(x => x.StartsWith("build_", StringComparison.Ordinal))
             .Select(x => x["build_".Length..])];
     }
+
+    private static async Task<JsonElement> ReadWorkflowProjectionAsync(string directory, string path, CancellationToken ct)
+    {
+        if (StandaloneWorkflowEvidence.Exists(directory))
+        {
+            WorkflowReportSnapshot saved = await WorkflowQueries.ReportAsync(directory, ct);
+            return JsonSerializer.SerializeToElement(saved.Report, WorkflowJson.Default.WorkflowReport);
+        }
+
+        using JsonDocument document = JsonDocument.Parse(await File.ReadAllBytesAsync(path, ct));
+        return document.RootElement.Clone();
+    }
+
 }

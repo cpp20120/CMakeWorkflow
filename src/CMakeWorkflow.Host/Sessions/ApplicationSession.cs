@@ -74,15 +74,19 @@ public sealed partial class DoctorSession
         try
         {
             WorkflowStartRequest canonical = request with { Manifest = manifest, ResultsDirectory = output };
-            if (request.SourceSnapshotId is not null)
+            // Native admission validates source/dependency evidence itself. Keep the
+            // older check only for an already existing historical JSON ledger.
+            string database = WorkflowLedgerPath.Resolve(paths.WorkspaceDirectory);
+            if (request.SourceSnapshotId is not null && File.Exists(database) &&
+                !WorkflowLedgerPath.IsBinary(paths.WorkspaceDirectory, database))
             {
-                using DurableAcceptanceStore store = new(paths.WorkspaceDirectory);
+                using DurableAcceptanceStore store = new(paths.WorkspaceDirectory, readOnly: true);
                 if (store.Find(request.ClientRequestId) is null)
                 {
                     await ValidateSourceDependenciesAsync(paths, canonical, cancellationToken);
                 }
             }
-            return durableExecutions.Start(paths.WorkspaceDirectory, canonical);
+            return await durableExecutions.StartWorkflowAsync(paths.WorkspaceDirectory, canonical, cancellationToken);
         }
         catch (ApplicationRefusal error)
         {
@@ -538,6 +542,10 @@ public sealed partial class DoctorSession
                 {
                     ct.ThrowIfCancellationRequested();
                     _ = paths.Require(candidate);
+                    if (!Directory.Exists(candidate))
+                    {
+                        return;
+                    }
                     foreach (string? name in CompletedReportNames)
                     {
                         _ = paths.Require(Path.Combine(candidate, name));

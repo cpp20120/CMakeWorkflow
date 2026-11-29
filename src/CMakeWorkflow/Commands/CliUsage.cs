@@ -54,7 +54,7 @@ internal static class CliUsage
         "       CMakeWorkflow history matrix|sweep --metric NAME [--run ID] [--db PATH] --html OUTPUT.html\n" +
         "       CMakeWorkflow history runs --metric NAME [FILTERS] --html OUTPUT.html\n" +
         "       CMakeWorkflow history compare|detect BASELINE_ID CANDIDATE_ID [OPTIONS] --html OUTPUT.html\n" +
-        "       CMakeWorkflow workflow init-binary WORKSPACE\n" +
+        "       CMakeWorkflow workflow init WORKSPACE (init-binary alias)\n" +
         "       CMakeWorkflow workflow storage-inspect WORKSPACE\n" +
         "       CMakeWorkflow workflow storage plan WORKSPACE PLAN --offline [--include-external]\n" +
         "       CMakeWorkflow workflow storage apply WORKSPACE PLAN SHA256 BACKUP --offline\n" +

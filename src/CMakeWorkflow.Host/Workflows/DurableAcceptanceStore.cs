@@ -1,3 +1,4 @@
+using CMakeWorkflow.Host.Execution;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
@@ -363,6 +364,14 @@ public sealed partial class DurableAcceptanceStore : IDisposable
 
     internal AcceptedWorkflow Accept(WorkflowStartRequest request)
     {
+        DurableImmutableRequest normalized = NormalizeWorkflowRequest(request);
+        return UsesNativeJsonAdmission && Find(normalized.ClientRequestId) is null
+            ? throw new InvalidOperationException("native_json_admission_requires_async_entry_point")
+            : AcceptImmutableCanonical(normalized);
+    }
+
+    private DurableImmutableRequest NormalizeWorkflowRequest(WorkflowStartRequest request)
+    {
         (string clientRequestId, string manifestPath, string expectedManifestSha256, int jobs, string resultsDirectory) = request;
         ArgumentNullException.ThrowIfNull(expectedManifestSha256);
         if (string.IsNullOrWhiteSpace(clientRequestId) || clientRequestId.Length > 128 || jobs < 1
@@ -402,9 +411,9 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             digest = Hex(Encoding.UTF8.GetBytes($"workflow/start:source:v1\n{digest}\n{sourceSnapshotId.ToUpperInvariant()}"));
         }
         // Do not resolve paths again between digest derivation and admission.
-        return AcceptImmutableCanonical(new DurableImmutableRequest(clientRequestId, source,
+        return new DurableImmutableRequest(clientRequestId, source,
             expectedManifestSha256, result, digest, WorkflowSelection: selectionJson, HistoryDatabase: historyDatabase,
-            HistoryMode: historyMode, SourceSnapshotId: request.SourceSnapshotId?.ToUpperInvariant()));
+            HistoryMode: historyMode, SourceSnapshotId: request.SourceSnapshotId?.ToUpperInvariant());
     }
 
     // Neutral immutable admission: the trusted domain adapter owns the request digest.
@@ -429,7 +438,12 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         WorkspaceReadPaths paths = new(workspace);
         string source = paths.Require(request.SnapshotPath);
         string result = paths.Require(request.ResultsDirectory);
-        return AcceptImmutableCanonical(request with { SnapshotPath = source, ResultsDirectory = result });
+        AcceptedWorkflow accepted = AcceptImmutableCanonical(request with { SnapshotPath = source, ResultsDirectory = result });
+        if (UsesNativeJsonAdmission && request.DomainKind == "process")
+        {
+            _ = ReadProcessPlan(accepted.OperationId);
+        }
+        return accepted;
     }
 
     private AcceptedWorkflow AcceptImmutableCanonical(DurableImmutableRequest request, BinaryWorkflowInput? binary = null)
@@ -462,11 +476,29 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             }
         }
 
+        if (UsesNativeJsonAdmission && request.DomainKind == "workflow" && binary is null)
+        {
+            throw new InvalidOperationException("native_workflow_document_required");
+        }
+
         // Only a new acceptance needs to validate current manifest bytes.
-        byte[] snapshot = binary is null ? File.ReadAllBytes(source) : [];
+        bool nativeProcess = UsesNativeJsonAdmission && request.DomainKind == "process";
+        byte[] snapshot = [];
+        if (binary is null)
+        {
+            snapshot = nativeProcess ? ReadProcessSubmission(source) : File.ReadAllBytes(source);
+        }
         if (binary is null && !string.Equals(Hex(snapshot), expectedManifestSha256, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("stale_manifest");
+        }
+
+        byte[]? processFrame = null;
+        if (nativeProcess)
+        {
+            ProcessWorkflowManifest process = ProcessWorkflowDomain.ReadPlan(snapshot, new(workspace));
+            processFrame = NativeProcessInput.Encode(process, Convert.ToHexString(Convert.FromHexString(expectedManifestSha256)));
+            snapshot = [];
         }
 
         string operationId = Guid.NewGuid().ToString("N");
@@ -485,6 +517,11 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             _ = insert.Parameters.AddWithValue("$base", baseDirectory);
             insert.Parameters.Add("$snapshot", SqliteType.Blob).Value = snapshot;
             _ = insert.ExecuteNonQuery();
+        }
+
+        if (processFrame is not null)
+        {
+            InsertProcessInput(operationId, processFrame, transaction);
         }
 
         if (binary is not null)
@@ -558,9 +595,12 @@ public sealed partial class DurableAcceptanceStore : IDisposable
 
     // An old database may not have operation_domains. Such operations always
     // belong to the original CMake workflow domain.
-    public string GetDomainKind(string operationId)
+    public string GetDomainKind(string operationId) => GetDomainKind(operationId, null);
+
+    private string GetDomainKind(string operationId, SqliteTransaction? transaction)
     {
         using SqliteCommand table = connection.CreateCommand();
+        table.Transaction = transaction;
         table.CommandText =
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='operation_domains';";
         if (table.ExecuteScalar() is null)
@@ -569,6 +609,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         }
 
         using SqliteCommand read = connection.CreateCommand();
+        read.Transaction = transaction;
         read.CommandText = "SELECT domain_kind FROM operation_domains WHERE operation_id=$id;";
         _ = read.Parameters.AddWithValue("$id", operationId);
         return (string?)read.ExecuteScalar() ?? "workflow";
@@ -1015,7 +1056,11 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         }
         else
         {
-            bool process = IsNativeProcess(operationId);
+            bool process = IsNativeProcess(operationId, tx);
+            if (process && UsesNativeJsonAdmission)
+            {
+                _ = ReadProcessPlan(operationId, transaction: tx);
+            }
             byte[] bytes = process ? ReadProcessCheckpoint(operationId, directory, tx)
                 : File.ReadAllBytes(new WorkspaceReadPaths(workspace).Require(Path.Combine(directory, "run.json")));
             IOperationCheckpointEvidenceCodec codec = process ? ProcessEvidenceCodec : checkpointCodec;
@@ -1293,12 +1338,16 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         // Bind the dispatch to the exact admitted representation.
         BinaryWorkflowInput? binary = ReadBinaryInput(operationId, transaction);
         if (binary != verifiedBinary || (binary is not null &&
-            !string.Equals(binary.Document.Blob.Value, sha, StringComparison.OrdinalIgnoreCase)))
+            !string.Equals(binary.ManifestSha256, sha, StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidDataException("Verified execution input does not match admission.");
         }
 
-        if (binary is null)
+        if (UsesNativeJsonAdmission && binary is null && GetDomainKind(operationId, transaction) == "process")
+        {
+            _ = ReadProcessPlan(operationId, transaction: transaction);
+        }
+        else if (binary is null)
         {
             VerifyLegacyDispatch(operationId, sha, transaction);
         }
@@ -1392,6 +1441,11 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             RequireBinaryDispatch(operationId, null, planAuthorization, transaction);
         }
 
+        bool nativeProcessInput = processDomain && UsesNativeJsonAdmission;
+        if (nativeProcessInput)
+        {
+            _ = ReadProcessPlan(operationId, transaction: transaction);
+        }
         using (SqliteCommand verify = connection.CreateCommand())
         {
             verify.Transaction = transaction;
@@ -1411,8 +1465,9 @@ public sealed partial class DurableAcceptanceStore : IDisposable
 
             if (reader.GetString(1) != "dispatch_authorized" ||
                 !string.Equals(reader.GetString(0), evidence.SnapshotSha256, StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(binary?.Document.Blob.Value ?? Hex((byte[])reader.GetValue(2)), reader.GetString(0),
-                    StringComparison.OrdinalIgnoreCase) ||
+                (!nativeProcessInput &&
+                    !string.Equals(binary?.ManifestSha256 ?? Hex((byte[])reader.GetValue(2)), reader.GetString(0),
+                        StringComparison.OrdinalIgnoreCase)) ||
                 (binary is not null && !PathComparer.Equals(binary.ResultsDirectory, directory)))
             {
                 throw new InvalidOperationException("dispatch_checkpoint_mismatch");

@@ -54,7 +54,7 @@ test -z "$(docker exec "$container" find "$CMWF_SSHNET_WORKSPACE" -name '.cmwf-m
     --remote-executable "$CMWF_SSHNET_EXE"
 docker exec "$container" test ! -d "$remote_source/build"
 docker exec "$container" test ! -e "$remote_source/workflow.cs"
-"$cli" script run "$local_source/workflow.cs" "${connection[@]}" "${options[@]}" \
+"$cli" script run-legacy "$local_source/workflow.cs" "${connection[@]}" "${options[@]}" \
     --remote-executable /opt/cmwf-script-recover --approve --request-id script-lost-start | tee "$scratch/script-execution.log"
 grep -Fx succeeded "$scratch/script-execution.log"
 recorded="$(docker exec "$container" cat "$CMWF_SSHNET_WORKSPACE/script-lost-start")"

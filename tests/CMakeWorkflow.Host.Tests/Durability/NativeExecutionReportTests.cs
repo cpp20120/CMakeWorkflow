@@ -206,13 +206,17 @@ internal static partial class BinaryWorkflowWireTests
         byte[] legacy = JsonSerializer.SerializeToUtf8Bytes(document, WorkflowDefinitionJson.Default.WorkflowDocument);
         string legacyPath = Path.Combine(root, "history.json");
         await File.WriteAllBytesAsync(legacyPath, legacy, ct);
-        string legacyId = (await current.WorkflowStartAsync(new("legacy-history", legacyPath,
-            Convert.ToHexString(SHA256.HashData(legacy)), 1, Path.Combine(root, "legacy-history"))
+        // Keep a genuine legacy report in the same History index without creating
+        // legacy authoritative rows in an epoch-11 execution ledger.
+        string? legacyRun = null;
+        int legacyExit = await CMakeWorkflow.CMake.WorkflowCommand.ExecuteAsync("run",
+            [legacyPath, "--results-dir", Path.Combine(root, "legacy-history")], ct,
+            onRunDirectory: directory => legacyRun = directory);
+        Require(legacyExit == 0 && legacyRun is not null, "Historical History fixture failed.");
+        using (CMakeWorkflow.History.Storage.HistoryStore historyStore = new(Path.Combine(root, ".cmakeworkflow", "history.sqlite")))
         {
-            HistoryPolicy = history
-        }, ct)).OperationId;
-        await WaitForAsync(async () => (await current.HistoryIndexStatusAsync(new(legacyId), ct)).State ==
-            HistoryIndexState.Indexed, ct);
+            _ = await historyStore.ImportAsync(legacyRun!, false, ct: ct);
+        }
 
         string marker = Path.Combine(root, "history-committed");
         string operation;

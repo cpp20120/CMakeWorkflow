@@ -2,8 +2,7 @@
 
 > **Язык / Language:** [Русский](recovery.md) · [English](en/recovery.md) · [Documentation index](README.md)
 
-`run.json` остаётся единственным checkpoint исполнения. Нет автоматического повтора операций после неизвестного
-результата и нет второй базы recovery.
+Новые standalone-запуски хранят checkpoint в `run.native/evidence.sqlite`. Исторические каталоги используют `run.json`. Свежие операции Host используют native checkpoint в SQLite и сохраняют терминальные отчёты под собственным контрактом. При неизвестном исходе автоматический повтор запрещён.
 
 ## Проверить и продолжить прерванный run
 
@@ -17,9 +16,9 @@
 CMakeWorkflow workflow report RUN_DIRECTORY
 ```
 
-Обычный текстовый отчёт выводит `Checkpoint SHA256`. Скопируйте hash именно проверенного отчёта в решение. JSON-отчёт
-сохраняет прежний формат; автоматизация может вычислить SHA-256 **исходных байтов** `run.json`, а не
-пересериализованного JSON.
+Используйте `Checkpoint SHA256` из текстового вывода `workflow report`.
+Для native-запуска это хеш сохранённого checkpoint. Для исторического запуска
+это хеш исходных байтов `run.json`.
 
 Принять проверенный результат конкретного узла:
 
@@ -75,7 +74,8 @@ profile/harness outputs в подтверждённые measurements. При н�
 
 `run.json.reconciliations` содержит ID решения, timestamp, локальные actor/host, nodeId (либо null), decision, reason,
 hash предыдущего checkpoint, его run status / recovery phase и снимок предыдущего NodeResult. Решение и новое состояние
-узла сохраняются **одной атомарной заменой** `run.json` под run lease.
+узла сохраняются под run lease в одной SQLite-транзакции для native-запусков.
+Исторические запуски сохраняют их атомарной заменой `run.json`.
 
 Несовпавший `--expected-checkpoint` отклоняется без записи. Если клиент потерял ответ после commit, перечитайте отчёт:
 повтор старого решения будет отклонён. Прерванная запись `.tmp` не считается принятым решением и не восстанавливается
@@ -90,7 +90,10 @@ Actor/host не заменяют аутентификацию.
 
 ## Сохранность checkpoint
 
-До запуска операций выполняются:
+В native standalone-запуске транзакция checkpoint завершается до dispatch.
+Промежуточная JSON-проекция использует schema version 2, поэтому старый CLI
+отклоняет её как checkpoint для resume. Для исторических запусков до dispatch
+выполняются следующие шаги.
 
 1. Полная сериализация в `run.json.tmp` в том же каталоге.
 2. `FileStream.Flush(true)` для временного файла.
@@ -144,7 +147,7 @@ macOS; наличие job не означает, что все платформ�
 ## Остановка deployment, upgrade и восстановление backup
 
 1. Остановите Host, контроллер, дочерние процессы, provisioning, индексаторы History и сборщики мусора. Для старого executable и SSH-сессий это внешнее условие. Используйте ту же учётную запись и ту же конфигурацию путей, что при выполнении операций.
-2. Выполните `workflow storage-inspect WORKSPACE`. Для перехода с native epoch 9 создайте неизменяемый план командой `workflow storage plan WORKSPACE PLAN --offline`. Сверьте пути, форматы и напечатанный `approvalSha256`.
+2. Выполните `workflow storage-inspect WORKSPACE`. Для каждого перехода 9 → 10 и 10 → 11 создайте неизменяемый план командой `workflow storage plan WORKSPACE PLAN --offline`. Сверьте пути, форматы и напечатанный `approvalSha256`.
 3. Запустите `workflow storage apply WORKSPACE PLAN SHA256 BACKUP --offline`. Каталог backup располагается вне workspace. После потери ответа повторите ту же команду с прежним планом, digest и путём backup.
 4. Для отдельного backup используйте `workflow storage backup WORKSPACE BACKUP --offline`. Сохраните напечатанный SHA-256 отдельно. Проверьте копию через `workflow storage verify BACKUP SHA256`.
 5. Перед restore подтвердите, что после снятия копии не было более поздних внешних эффектов, которые резервная копия не учитывает. Если это неизвестно, оставьте deployment остановленным для сверки. Сохраните прежнее дерево отдельно и восстановите снимок по исходному абсолютному пути через `workflow storage restore WORKSPACE BACKUP SHA256 --offline --confirm-no-later-effects`. Имя назначения должно быть свободно либо уже содержать точный снимок. После потери ответа ту же команду можно повторить.

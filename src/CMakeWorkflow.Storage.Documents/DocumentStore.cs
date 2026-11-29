@@ -52,6 +52,8 @@ public sealed class DocumentStore
     public static Task<DocumentStore> OpenReportStoreAsync(string path, CancellationToken ct = default) =>
         InitializeAsync(path, Catalog.ReportVersion, null, indexedActions: false, ct);
 
+    internal static DocumentStore OpenExistingExecutionStore(string path) => new(path, Catalog.ExecutionVersion);
+
     /// <summary>Accesses a report catalog without creating missing storage metadata.</summary>
     public static DocumentStore OpenExistingReportStore(string path)
     {
@@ -83,10 +85,11 @@ public sealed class DocumentStore
         }
 
         using ArtifactStoreFiles.StoreLease lease = await store.AcquireAsync(create: true, ct).ConfigureAwait(false);
-        using Catalog catalog = store.OpenCatalog(initialize: true);
+        // Indexed stores publish their format marker only after both databases exist.
+        using Catalog catalog = store.OpenCatalog(initialize: !indexedActions);
         if (indexedActions)
         {
-            using CasReferenceIndex index = new(store.files, initialize: true);
+            using CasReferenceIndex index = new(store.files);
         }
         return store;
     }

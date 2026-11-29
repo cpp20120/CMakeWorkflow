@@ -130,3 +130,47 @@ public static partial class ArtifactManifest
         public void ClearReportProjectionBlob() { wire.GetPointer(7).Clear(); }
     }
 }
+
+public static partial class CampaignTerminal
+{
+    public const ulong SchemaId = 0xB325C5C4A7D3A350UL;
+    public static StructLayout Layout => new(3, 4);
+    public static Reader ReadRoot(MessageReader message) => new(message.Root.AsStruct());
+    public static Builder InitRoot(MessageBuilder message) => new(message.InitRoot(Layout));
+    public readonly ref struct Reader
+    {
+        private readonly StructReader wire;
+        public Reader(StructReader wire) => this.wire = wire;
+        public ushort FormatVersion => unchecked((ushort)wire.ReadScalar(0, 16, 0x0UL));
+        public bool HasCampaign => !(wire.GetPointer(0)).IsNull;
+        public ReadOnlySpan<byte> CampaignUtf8 => (wire.GetPointer(0)).AsText();
+        public string? DecodeCampaign() => (wire.GetPointer(0)).DecodeText();
+        public bool HasReport => !(wire.GetPointer(1)).IsNull;
+        public ReadOnlySpan<byte> ReportUtf8 => (wire.GetPointer(1)).AsText();
+        public string? DecodeReport() => (wire.GetPointer(1)).DecodeText();
+        public bool HasReportSha256 => !(wire.GetPointer(2)).IsNull;
+        public ReadOnlySpan<byte> ReportSha256Utf8 => (wire.GetPointer(2)).AsText();
+        public string? DecodeReportSha256() => (wire.GetPointer(2)).DecodeText();
+        public long StartedUtcTicks => unchecked((long)wire.ReadScalar(64, 64, 0x0UL));
+        public long FinishedUtcTicks => unchecked((long)wire.ReadScalar(128, 64, 0x0UL));
+        public bool HasStatus => !(wire.GetPointer(3)).IsNull;
+        public ReadOnlySpan<byte> StatusUtf8 => (wire.GetPointer(3)).AsText();
+        public string? DecodeStatus() => (wire.GetPointer(3)).DecodeText();
+    }
+    public readonly ref struct Builder
+    {
+        private readonly StructBuilder wire;
+        public Builder(StructBuilder wire) => this.wire = wire;
+        public void SetFormatVersion(ushort value) { wire.SetScalar(0, 16, unchecked((ulong)value), 0x0UL); }
+        public void SetCampaign(string? value) { wire.GetPointer(0).SetText(value); }
+        public void ClearCampaign() { wire.GetPointer(0).Clear(); }
+        public void SetReport(string? value) { wire.GetPointer(1).SetText(value); }
+        public void ClearReport() { wire.GetPointer(1).Clear(); }
+        public void SetReportSha256(string? value) { wire.GetPointer(2).SetText(value); }
+        public void ClearReportSha256() { wire.GetPointer(2).Clear(); }
+        public void SetStartedUtcTicks(long value) { wire.SetScalar(64, 64, unchecked((ulong)value), 0x0UL); }
+        public void SetFinishedUtcTicks(long value) { wire.SetScalar(128, 64, unchecked((ulong)value), 0x0UL); }
+        public void SetStatus(string? value) { wire.GetPointer(3).SetText(value); }
+        public void ClearStatus() { wire.GetPointer(3).Clear(); }
+    }
+}

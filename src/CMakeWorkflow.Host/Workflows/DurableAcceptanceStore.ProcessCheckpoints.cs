@@ -78,7 +78,8 @@ public sealed partial class DurableAcceptanceStore
         BEGIN SELECT raise(ABORT,'Process birth evidence is immutable'); END;
         """;
 
-    private bool IsNativeProcess(string operationId) => UsesNativeProcessCheckpoints && GetDomainKind(operationId) == "process";
+    private bool IsNativeProcess(string operationId, SqliteTransaction? transaction = null) =>
+        UsesNativeProcessCheckpoints && GetDomainKind(operationId, transaction) == "process";
 
     internal ProcessCheckpointEvidenceCodec ProcessEvidenceCodec => UsesNativeProcessCheckpoints
         ? ProcessCheckpointEvidenceCodec.Native : ProcessCheckpointEvidenceCodec.Instance;

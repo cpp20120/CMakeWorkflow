@@ -83,7 +83,7 @@ internal static class ProcessWorkflowRecovery
         ProcessCheckpointEvidenceCodec codec = store.ProcessEvidenceCodec;
         ProcessOperationReport report = codec.Read(bytes);
         AcceptedWorkflow accepted = store.Get(operationId) ?? throw new KeyNotFoundException("Unknown operation.");
-        ProcessWorkflowManifest manifest = ProcessWorkflowDomain.ReadPlan(store.GetSnapshot(operationId), paths);
+        ProcessWorkflowManifest manifest = store.ReadProcessPlan(operationId, paths);
         ValidatePlan(report, manifest, accepted.ManifestSha256, paths, output);
         store.VerifyProcessRetryCandidates(operationId, report);
         ct.ThrowIfCancellationRequested();

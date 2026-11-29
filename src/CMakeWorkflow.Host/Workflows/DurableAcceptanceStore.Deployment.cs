@@ -14,9 +14,9 @@ public sealed partial class DurableAcceptanceStore
     // A terminal-only offline snapshot never copies an unresolved dispatch claim.
     internal async Task VerifyDeploymentAsync(CancellationToken ct, string? externalHistory = null, bool externalSources = false)
     {
-        if (NativeFormatEpoch is not (NativeProfileLedgerVersion or NativeSelectionLedgerVersion))
+        if (NativeFormatEpoch is not (NativeProfileLedgerVersion or NativeSelectionLedgerVersion or NativeJsonAdmissionLedgerVersion))
         {
-            throw new InvalidDataException("Deployment lifecycle supports native operation ledger epochs 9 and 10.");
+            throw new InvalidDataException("Deployment lifecycle supports native operation ledger epochs 9 through 11.");
         }
 
         CheckDatabase(connection);
@@ -75,6 +75,7 @@ public sealed partial class DurableAcceptanceStore
             {
                 Finalization finalized = GetFinalization(operation) ??
                     throw new InvalidDataException("Missing process finalization.");
+                _ = ReadProcessPlan(operation);
                 _ = ReadProcessCheckpoint(operation, finalized.RunDirectory, terminal: true);
                 _ = ReadProcessCheckpoint(operation, finalized.RunDirectory);
                 continue;
@@ -87,6 +88,10 @@ public sealed partial class DurableAcceptanceStore
             AcceptedWorkflow accepted = Get(operation) ?? throw new InvalidDataException("Missing accepted operation.");
             BinaryWorkflowInput input = ReadBinaryInput(operation) ??
                 throw new InvalidDataException("Missing native accepted workflow input.");
+            if (!string.Equals(input.ManifestSha256, accepted.ManifestSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException("Retained workflow input digest differs from admission.");
+            }
             RequireDeploymentPath(input.ResultsDirectory, requirePresent: false);
             DocumentStore documents = DocumentStore.OpenExistingReportStore(root);
             using DocumentSession verified = await documents.OpenAsync(input.Document.Id, ct: ct);
@@ -161,16 +166,25 @@ public sealed partial class DurableAcceptanceStore
         }
     }
 
-    internal string? ReadDeploymentUpgradeApproval()
+    internal string? ReadDeploymentUpgradeApproval(int targetEpoch = NativeSelectionLedgerVersion)
     {
         using SqliteCommand query = connection.CreateCommand();
-        query.CommandText = "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='deployment_upgrade';";
+        string table = targetEpoch switch
+        {
+            NativeSelectionLedgerVersion => "deployment_upgrade",
+            NativeJsonAdmissionLedgerVersion => "deployment_json_upgrade",
+            _ => throw new ArgumentOutOfRangeException(nameof(targetEpoch))
+        };
+        query.CommandText = "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=$table;";
+        _ = query.Parameters.AddWithValue("$table", table);
         if (query.ExecuteScalar() is null)
         {
             return null;
         }
-        query.CommandText = "SELECT approval FROM deployment_upgrade WHERE source_epoch=9 AND target_epoch=10;";
-        return (string?)query.ExecuteScalar() ?? throw new InvalidDataException("Deployment upgrade receipt is missing.");
+        using SqliteCommand receipt = targetEpoch == NativeSelectionLedgerVersion
+            ? new SqliteCommand("SELECT approval FROM deployment_upgrade WHERE source_epoch=9 AND target_epoch=10;", connection)
+            : new SqliteCommand("SELECT approval FROM deployment_json_upgrade WHERE source_epoch=10 AND target_epoch=11;", connection);
+        return (string?)receipt.ExecuteScalar() ?? throw new InvalidDataException("Deployment upgrade receipt is missing.");
     }
 
     internal static void RecoverInterruptedDeploymentUpgrade(string workspace)
@@ -194,8 +208,12 @@ public sealed partial class DurableAcceptanceStore
     }.ToString());
 
     internal static async Task UpgradeDeploymentEpochAsync(string workspace, string workspaceId, string approval,
-        CancellationToken ct)
+        int targetEpoch, CancellationToken ct)
     {
+        if (targetEpoch is not (NativeSelectionLedgerVersion or NativeJsonAdmissionLedgerVersion))
+        {
+            throw new ArgumentOutOfRangeException(nameof(targetEpoch));
+        }
         using SqliteConnection database = OpenDeploymentConnection(WorkflowLedgerPath.Resolve(workspace));
         await database.OpenAsync(ct);
         using SqliteCommand sql = database.CreateCommand();
@@ -204,7 +222,7 @@ public sealed partial class DurableAcceptanceStore
         await using SqliteTransaction transaction = (SqliteTransaction)await database.BeginTransactionAsync(ct);
         sql.Transaction = transaction;
         sql.CommandText = "SELECT user_version FROM pragma_user_version WHERE (SELECT application_id FROM pragma_application_id)=1129142082;";
-        if (await sql.ExecuteScalarAsync(ct) is not (long)NativeProfileLedgerVersion)
+        if (await sql.ExecuteScalarAsync(ct) is not long sourceEpoch || sourceEpoch != targetEpoch - 1)
         {
             throw new InvalidDataException("Approved upgrade source epoch changed.");
         }
@@ -220,6 +238,38 @@ public sealed partial class DurableAcceptanceStore
         if (await sql.ExecuteScalarAsync(ct) is not null)
         {
             throw new InvalidOperationException("Deployment gained an unfinalized operation.");
+        }
+
+        if (targetEpoch == NativeJsonAdmissionLedgerVersion)
+        {
+            // Existing native inputs are exact binary submissions; they have no
+            // JSON-origin row. Never migrate a legacy authoritative snapshot by inference.
+            sql.CommandText = """
+                SELECT 1 FROM accepted_workflows a
+                LEFT JOIN operation_domains d ON d.operation_id=a.operation_id
+                LEFT JOIN workflow_binary_inputs b ON b.operation_id=a.operation_id
+                WHERE COALESCE(d.domain_kind,'workflow')='workflow' AND b.operation_id IS NULL LIMIT 1;
+                """;
+            if (await sql.ExecuteScalarAsync(ct) is not null)
+            {
+                throw new InvalidDataException("Epoch 10 contains legacy workflow authority; JSON admission upgrade is unsupported.");
+            }
+            sql.CommandText = NativeJsonAdmissionSchema + NativeProcessInputSchema + """
+                INSERT INTO process_admitted_inputs(operation_id,format)
+                SELECT operation_id,0 FROM operation_domains WHERE domain_kind='process';
+                CREATE TABLE deployment_json_upgrade (
+                    source_epoch INTEGER PRIMARY KEY CHECK(source_epoch=10),
+                    target_epoch INTEGER NOT NULL CHECK(target_epoch=11),
+                    approval TEXT NOT NULL CHECK(length(approval)=64)
+                ) STRICT;
+                INSERT INTO deployment_json_upgrade VALUES(10,11,$approval);
+                PRAGMA user_version=11;
+                """;
+            _ = sql.Parameters.AddWithValue("$approval", ArtifactStoreFiles.NormalizeDigest(approval));
+            _ = await sql.ExecuteNonQueryAsync(ct);
+            await RecoveryFaults.HitAsync("deployment-upgrade-before-commit", null, ct);
+            await transaction.CommitAsync(CancellationToken.None);
+            return;
         }
 
         // Epoch 9 stores normalized selection arrays. Copy their order verbatim

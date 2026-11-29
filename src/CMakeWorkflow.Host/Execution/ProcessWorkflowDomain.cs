@@ -42,15 +42,19 @@ internal static class ProcessWorkflowDomain
     /// </remarks>
     /// <param name="snapshot">Original accepted manifest bytes; this method does not verify their hash against the ledger.</param>
     /// <param name="paths">Workspace policy used to authorize explicit working directories.</param>
-    internal static ProcessWorkflowManifest ReadPlan(byte[] snapshot, WorkspaceReadPaths paths)
-    {
-        if (snapshot.Length > 2 * 1024 * 1024)
-        {
-            throw new InvalidDataException("Process manifest exceeds 2 MiB.");
-        }
+    internal static ProcessWorkflowManifest ReadPlan(byte[] snapshot, WorkspaceReadPaths paths) =>
+        ValidatePlan(ParsePlan(snapshot), paths);
 
-        ProcessWorkflowManifest manifest = JsonSerializer.Deserialize(snapshot, ProcessWorkflowJson.Default.ProcessWorkflowManifest)
-                       ?? throw new InvalidDataException("Invalid process execution manifest.");
+    internal static ProcessWorkflowManifest ParsePlan(byte[] snapshot)
+    {
+        return snapshot.Length > 2 * 1024 * 1024
+            ? throw new InvalidDataException("Process manifest exceeds 2 MiB.")
+            : JsonSerializer.Deserialize(snapshot, ProcessWorkflowJson.Default.ProcessWorkflowManifest)
+                ?? throw new InvalidDataException("Invalid process execution manifest.");
+    }
+
+    internal static ProcessWorkflowManifest ValidatePlan(ProcessWorkflowManifest manifest, WorkspaceReadPaths? paths)
+    {
         if (manifest.Domain != "process" || manifest.SchemaVersion != 1 ||
             manifest.Nodes is not { Count: > 0 and <= 128 })
         {
@@ -76,7 +80,7 @@ internal static class ProcessWorkflowDomain
                 throw new InvalidDataException("Invalid process node arguments, resources or environment.");
             }
 
-            if (node.WorkingDirectory is not null)
+            if (paths is not null && node.WorkingDirectory is not null)
             {
                 string wd = Path.IsPathFullyQualified(node.WorkingDirectory)
                     ? node.WorkingDirectory : Path.Combine(paths.WorkspaceDirectory, node.WorkingDirectory);

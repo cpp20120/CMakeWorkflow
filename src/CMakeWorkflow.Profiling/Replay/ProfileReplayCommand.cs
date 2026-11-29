@@ -1,9 +1,10 @@
+using CMakeWorkflow.CMake;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CMakeWorkflow.CMake.Execution;
 using CMakeWorkflow.CMake.Reporting;
-using CMakeWorkflow.Core;
+using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Profiling.Analysis;
 using CMakeWorkflow.Profiling.Workflows;
@@ -29,9 +30,16 @@ public static class ProfileReplayCommand
         string? caseName, int harnessIndex, CancellationToken ct, Action<string>? pathGuard = null)
     {
         directory = Path.GetFullPath(directory);
-        pathGuard?.Invoke(Path.Combine(directory, "run.json"));
-        using JsonDocument doc = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "run.json"), ct));
-        JsonElement root = doc.RootElement;
+        if (StandaloneWorkflowEvidence.Exists(directory))
+        {
+            WorkflowReportSnapshot saved = await WorkflowQueries.ReportAsync(directory, ct, pathGuard);
+            return await LoadNativeAsync(saved.Report, directory, nodeId, caseName, harnessIndex, pathGuard, ct);
+        }
+
+        string path = Path.Combine(directory, "run.json");
+        pathGuard?.Invoke(path);
+        using JsonDocument document = JsonDocument.Parse(await File.ReadAllBytesAsync(path, ct));
+        JsonElement root = document.RootElement;
         if (root.GetProperty("status").GetString() != "succeeded")
         {
             throw new InvalidDataException("Profile replay requires a succeeded workflow run.");
@@ -328,25 +336,25 @@ public static class ProfileReplayCommand
         NativeExecutionReport baseline, NativeExecutionReport candidate, Action<string> pathGuard, CancellationToken ct)
     {
         ValidatePreparation(request);
-        Input before = await LoadNativeAsync(baseline, request, pathGuard, ct);
-        Input after = await LoadNativeAsync(candidate, request, pathGuard, ct);
+        Input before = await LoadNativeAsync(baseline.Report, baseline.RunDirectory, request.NodeId, request.CaseName, request.HarnessIndex, pathGuard, ct);
+        Input after = await LoadNativeAsync(candidate.Report, candidate.RunDirectory, request.NodeId, request.CaseName, request.HarnessIndex, pathGuard, ct);
         return BuildReplay(request, before, after);
     }
 
-    private static Task<Input> LoadNativeAsync(NativeExecutionReport terminal, ProfileReplayOptions request,
-        Action<string> pathGuard, CancellationToken ct)
+    private static Task<Input> LoadNativeAsync(WorkflowReport report, string directory, string nodeId, string? caseName,
+        int harnessIndex, Action<string>? pathGuard, CancellationToken ct)
     {
-        NodeResult? candidate = terminal.Report.Nodes.SingleOrDefault(n => n.Id == request.NodeId);
-        NodeResult node = terminal.Report.Status == "succeeded" && candidate is { Status: "succeeded" } &&
+        NodeResult? candidate = report.Nodes.SingleOrDefault(n => n.Id == nodeId);
+        NodeResult node = report.Status == "succeeded" && candidate is { Status: "succeeded" } &&
             candidate.ActionCacheHit != true
             ? candidate
             : throw new InvalidDataException("Native profile replay requires a succeeded original process.");
 
-        return (request.CaseName, node.Kind, node.Artifact) switch
+        return (caseName, node.Kind, node.Artifact) switch
         {
-            ({ } name, "invoke", _) => LoadHarnessCaseAsync(terminal.RunDirectory, node.Outputs, node.Id, name,
-                request.HarnessIndex, pathGuard, node, ct),
-            (null, "run", { } artifact) => LoadDirectAsync(terminal.RunDirectory, node.Id, artifact.Executable,
+            ({ } name, "invoke", _) => LoadHarnessCaseAsync(directory, node.Outputs, node.Id, name,
+                harnessIndex, pathGuard, node, ct),
+            (null, "run", { } artifact) => LoadDirectAsync(directory, node.Id, artifact.Executable,
                 artifact.Sha256, node.EnvironmentOverrideHash, node.WorkingDirectory, [.. node.Arguments],
                 node.ExecutionConditions.GetValueOrDefault("cpuSetRequested"), pathGuard, ct),
             _ => throw new InvalidDataException("Replay requires a direct run or a verified native harness case.")
@@ -446,36 +454,11 @@ public static class ProfileReplayCommand
             request.CaseName, request.HarnessIndex, ct, pathGuard);
         Input after = await LoadAsync(request.CandidateDirectory, request.NodeId,
             request.CaseName, request.HarnessIndex, ct, pathGuard);
-        if (!before.Arguments.SequenceEqual(after.Arguments, StringComparer.Ordinal))
-        {
-            throw new InvalidOperationException(
-                "Baseline and candidate argv differ; automatic replay requires the identical workload.");
-        }
-
-        if (!string.Equals(before.WorkloadRecipe, after.WorkloadRecipe, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException("Baseline and candidate harness case recipes differ.");
-        }
-
-        if (!string.Equals(before.CpuSet, after.CpuSet, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException("Baseline and candidate CPU affinity differ.");
-        }
-
-        if (string.Equals(before.Executable, after.Executable,
-                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException(
-                "Baseline/candidate reference the same mutable executable path; use independently preserved builds.");
-        }
-
-        string backend = request.Backend;
-        double duration = request.TimeoutSeconds;
+        WorkflowDocument replay = BuildReplay(request, before, after);
         string destination = Path.GetFullPath(request.ResultsDirectory);
         string output = Path.Combine(destination, "profile-replay-" + DateTime.UtcNow.ToString("yyyyMMddTHHmmssZ", System.Globalization.CultureInfo.CurrentCulture)
                                                                  + "-" + Guid.NewGuid().ToString("N"));
         _ = Directory.CreateDirectory(output);
-        onRunDirectory?.Invoke(output);
         JsonObject metadata = new()
         {
             ["schemaVersion"] = 1,
@@ -491,43 +474,12 @@ public static class ProfileReplayCommand
                 "Independent, instrumented replays of verified original run argv; not additional uninstrumented timing samples."
         };
         await File.WriteAllTextAsync(Path.Combine(output, "replay.json"), metadata.ToJsonString() + "\n", ct);
-        ProfileWorkflowExecutor executor = new();
-        string[] modes = OperatingSystem.IsLinux() ? ["counters", "cpu", "scheduler"]
-            : OperatingSystem.IsWindows() ? ["cpu", "scheduler"] : ["cpu"];
-        foreach (string? mode in modes)
+        int code = await WorkflowCommand.RunPreparedAsync(replay, Path.Combine(output, "replay-workflow.json"), output,
+            new ProfileWorkflowExecutor(), onRunDirectory, ct);
+        ct.ThrowIfCancellationRequested();
+        if (code != 0)
         {
-            foreach ((string? label, Input? item) in new[] { ("before", before), ("after", after) })
-            {
-                // Check binary identity again immediately before each pass;
-                // externally mutated build trees are never silently accepted.
-                await using (FileStream stream = File.OpenRead(item.Executable))
-                {
-                    if (!string.Equals(item.Sha256, Convert.ToHexString(await SHA256.HashDataAsync(stream, ct)),
-                        StringComparison.OrdinalIgnoreCase))
-                    {
-                        throw new InvalidOperationException("Executable changed during profiling replay.");
-                    }
-                }
-
-                string name = $"{(mode == "counters" ? "counters" : mode == "scheduler" ? "scheduler" : "capture")}_{label}";
-                Dictionary<string, string> affinity = WorkflowExecutionAdmission.Require(item.CpuSet is null
-                    ? null
-                    : new WorkflowExecutionConstraints { CpuSet = item.CpuSet });
-                WorkflowOperationResult result = await executor.ExecuteAsync(new WorkflowOperationRequest(
-                    "profile", item.Executable, item.Arguments, item.WorkingDirectory,
-                    new Dictionary<string, string>(), new Dictionary<string, string>
-                    {
-                        ["backend"] = backend,
-                        ["mode"] = mode,
-                        ["captureTimeoutSeconds"] = duration.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                    },
-                    output, name, CpuSet: item.CpuSet,
-                    CpuAffinityLauncher: affinity.GetValueOrDefault("cpuAffinityLauncher")), ct);
-                if (result.ExitCode != 0)
-                {
-                    throw new InvalidOperationException($"Profile replay {name} failed with exit code {result.ExitCode}.");
-                }
-            }
+            throw new InvalidOperationException($"Profile replay workflow failed with exit code {code}.");
         }
 
         _ = await ProfileAnalyzer.AnalyzeAsync(output, ct, emitResultPath: false);

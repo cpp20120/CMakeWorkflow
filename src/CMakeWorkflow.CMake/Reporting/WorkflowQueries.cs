@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using CMakeWorkflow.CMake.Build;
 using CMakeWorkflow.CMake.Planning;
+using CMakeWorkflow.CMake.Recovery;
 
 namespace CMakeWorkflow.CMake.Reporting;
 
@@ -23,6 +24,13 @@ public static class WorkflowQueries
         Action<string>? readGuard = null)
     {
         directory = Path.GetFullPath(directory);
+        if (StandaloneWorkflowEvidence.Exists(directory))
+        {
+            ct.ThrowIfCancellationRequested();
+            using StandaloneWorkflowEvidence evidence = StandaloneWorkflowEvidence.Open(directory, guard: readGuard);
+            return evidence.ReadCheckpoint(evidence.ReadInput());
+        }
+
         string path = Path.Combine(directory, "run.json");
         readGuard?.Invoke(path);
         byte[] bytes = await File.ReadAllBytesAsync(path, ct);

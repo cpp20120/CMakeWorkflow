@@ -14,7 +14,7 @@ internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
 {
     internal async Task<bool> TryRestoreAsync(string key, string output, CancellationToken ct)
     {
-        await using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(true, ct);
+        await using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(true, ct, preferIndexedActions: true);
         string reference = PathFor(files, key);
         using CasReferenceIndex? index = await files.HasIndexedActionsAsync(ct) ? new(files) : null;
         CasActionResult? entry = index is not null ? index.Find(key, keyPolicy)
@@ -45,7 +45,7 @@ internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
         }
 
         CasActionResult result = new(1, key, ArtifactStoreFiles.NormalizeDigest(expectedDigest), source.Length);
-        await using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(true, ct);
+        await using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(true, ct, preferIndexedActions: true);
         string reference = PathFor(files, key);
         using CasReferenceIndex? index = await files.HasIndexedActionsAsync(ct) ? new(files) : null;
         CasActionResult? existing = index is not null ? index.Find(key, keyPolicy)

@@ -58,7 +58,7 @@ internal static class BinaryWorkflowRecovery
                 ?? throw new InvalidDataException("Invalid workflow checkpoint.");
         }
         if (report.SchemaVersion != 1 || !WorkflowPlanner.PathComparer.Equals(report.Workflow, input.ManifestPath) ||
-            !string.Equals(report.ManifestHash, input.Document.Blob.Value, StringComparison.OrdinalIgnoreCase))
+            !string.Equals(report.ManifestHash, input.ManifestSha256, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException("Binary recovery checkpoint does not match admitted input.");
         }

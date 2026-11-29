@@ -33,8 +33,7 @@ internal static partial class BinaryWorkflowWireTests
                 NodeRef effect = workflow.Invoke("effect", context, "effect", [configure]);
                 return await WorkflowScript.ExportAsync(workflow.Compose([effect]));
                 """, ct);
-            await RunCommandAsync(cli, ["workflow", "init-binary", root], ct);
-            string[] args = ["script", "run-binary", script, "--approve", "--workspace", root, "--no-history",
+            string[] args = ["script", "run", script, "--approve", "--workspace", root, "--no-history",
                 "--request-id", "script-replay", "--results-dir", Path.Combine(root, "results")];
             string marker = Path.Combine(root, "terminal");
             ProcessStartInfo fault = StartInfo(faultCli, args);
@@ -66,13 +65,15 @@ internal static partial class BinaryWorkflowWireTests
 
             string operation = ReadOperation(root, "dispatch_authorized");
             await RunCommandAsync(cli, args, ct);
-            await RunCommandAsync(cli, args, ct);
+            string[] alias = [.. args];
+            alias[1] = "run-binary";
+            await RunCommandAsync(cli, alias, ct);
             Require(ReadOperation(root, "succeeded") == operation, "Script replay changed operation identity.");
             Require((await File.ReadAllLinesAsync(Path.Combine(root, "effects.txt"), ct)).SequenceEqual(["ran"]),
                 "A stopped script controller repeated an external effect.");
             Require(!File.Exists(Path.Combine(root, "results", "run.json")) &&
                 !Directory.EnumerateFiles(root, ".cmwf-workflow-*.json").Any(), "Native script persisted a legacy JSON manifest or report.");
-            Console.WriteLine("Script run-binary recovered a published report under the same request and ran the effect once.");
+            Console.WriteLine("Default script run recovered a published report under the same request and ran the effect once.");
         }
         finally
         {

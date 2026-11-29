@@ -44,7 +44,7 @@ internal sealed class ArtifactCas(string directory)
             throw new InvalidDataException("Duplicate artifact ID in finalized catalog.");
         }
 
-        using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(true, ct);
+        using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(true, ct, preferIndexedActions: true);
         using CasReferenceIndex? index = await files.HasIndexedActionsAsync(ct) ? new(files) : null;
         CasOperation? existing = await TryReadAsync(id, index, ct);
         if (existing is not null && (existing.WorkspaceId != snapshot.WorkspaceId

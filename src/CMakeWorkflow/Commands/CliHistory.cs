@@ -1,3 +1,4 @@
+using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.History.Storage;
 using CMakeWorkflow.Contracts.History;
 
@@ -61,7 +62,7 @@ internal static class CliHistory
             {
                 try
                 {
-                    if (File.Exists(Path.Combine(directory, "run.json")) ||
+                    if (StandaloneWorkflowEvidence.Exists(directory) || File.Exists(Path.Combine(directory, "run.json")) ||
                         Directory.EnumerateFiles(directory, "*.results.json").Any())
                     {
                         string path = policy?.DatabasePath ?? HistoryStore.DefaultDatabasePath;

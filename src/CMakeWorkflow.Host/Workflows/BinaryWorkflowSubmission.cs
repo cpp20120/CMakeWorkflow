@@ -17,6 +17,7 @@ public static class BinaryWorkflowSubmission
         }
 
         string canonical = new WorkspaceReadPaths(workspace).WorkspaceDirectory;
+        using FileStream lease = WorkspaceDeploymentLease.Open(canonical, exclusive: false);
         WorkflowLedgerPath.Fence(canonical);
         using DurableAcceptanceStore ledger = new(canonical);
     }
@@ -46,7 +47,7 @@ public static class BinaryWorkflowSubmission
     internal static async Task<DocumentSession> OpenVerifiedAsync(DurableAcceptanceStore ledger, DocumentDescriptor expected,
         CancellationToken ct)
     {
-        DocumentStore documents = await ledger.OpenExecutionDocumentsAsync(ct);
+        DocumentStore documents = ledger.OpenExecutionDocumentReader();
         DocumentSession session = await documents.OpenAsync(expected.Id, ct: ct);
         if (session.Descriptor != expected || !session.Verification.CanonicalSegment)
         {

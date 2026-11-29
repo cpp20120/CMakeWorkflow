@@ -22,6 +22,18 @@ internal static class WorkflowLedgerPath
     internal static bool IsBinary(string workspace, string database) =>
         !WorkflowPlanner.PathComparer.Equals(LegacyPath(workspace), database);
 
+    // Caller holds the deployment lease. Never replace an existing legacy file;
+    // concurrent creation of the file and directory still competes atomically.
+    internal static void FenceFresh(string workspace)
+    {
+        string legacy = LegacyPath(workspace);
+        RequireUnredirected(legacy);
+        if (!File.Exists(legacy))
+        {
+            Fence(workspace);
+        }
+    }
+
     internal static void Fence(string workspace)
     {
         string legacy = LegacyPath(workspace);

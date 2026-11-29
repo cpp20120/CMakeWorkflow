@@ -28,7 +28,7 @@ internal static class DurableWorkflowWireTests
         }
     }
 
-    public static async Task RunAsync(string endpoint, string parent, CancellationToken ct)
+    public static async Task RunAsync(string endpoint, string parent, CancellationToken ct, bool native = false)
     {
         string workspace = Path.Combine(parent, "wire durable " + Guid.NewGuid().ToString("N"));
         string source = Path.Combine(workspace, "source");
@@ -60,6 +60,11 @@ internal static class DurableWorkflowWireTests
         await File.WriteAllBytesAsync(manifest, bytes, ct);
         WorkflowStartRequest request = new("wire-client-id", manifest,
             Convert.ToHexString(SHA256.HashData(bytes)), 1, output);
+
+        if (!native)
+        {
+            using DurableAcceptanceStore legacy = new(workspace);
+        }
 
         string operationId;
         // Connection A goes away while the external command is executing.
@@ -122,6 +127,10 @@ internal static class DurableWorkflowWireTests
                   overview.Nodes[0].Status == "succeeded" && overview.ReportSha256 is { Length: 64 },
                 "CMake domain-neutral terminal overview missing verified node state.");
             OperationReference found = await client.OperationFindAsync(new(request.ClientRequestId), ct);
+            if (native)
+            {
+                File.Delete(manifest);
+            }
             OperationReference terminalRetry = await client.WorkflowStartAsync(request, ct);
             Check(found.State == "succeeded" && terminalRetry.State == "succeeded"
                                              && terminalRetry.OperationId == operationId,
@@ -132,17 +141,53 @@ internal static class DurableWorkflowWireTests
                 "Detached execution duplicated or lost the external effect.");
         }
 
-        Check(File.Exists(Path.Combine(output, "run.json")), "Terminal runner report missing.");
+        Check(File.Exists(Path.Combine(output, "run.json")) != native, "Unexpected physical report authority.");
         using (DurableAcceptanceStore store = new(workspace, readOnly: true))
         {
             Check(store.Get(operationId)?.State == "succeeded" &&
                   store.GetFinalization(operationId) is { State: "succeeded", ExitCode: 0 },
                 "RPC terminal state was not durable.");
+            if (native)
+            {
+                Check(store.NativeFormatEpoch == 11 && store.ReadBinaryInput(operationId) is { } input &&
+                      string.Equals(input.JsonSourceSha256, request.ManifestSha256, StringComparison.OrdinalIgnoreCase) &&
+                      input.Document.Blob.Value != input.JsonSourceSha256,
+                    "JSON ingress did not commit separate native authority.");
+            }
+        }
+
+        if (native)
+        {
+            using DurableAcceptanceStore store = new(workspace);
+            BinaryWorkflowInput input = store.ReadBinaryInput(operationId)!;
+            string blob = Path.Combine(WorkflowLedgerPath.Documents(workspace), "blobs", input.Document.Blob.Value);
+            string retained = blob + ".saved";
+            File.Move(blob, retained);
+            try
+            {
+                bool refused = false;
+                try
+                {
+                    _ = await store.AcceptWorkflowAsync(request, ct);
+                }
+                catch (IOException)
+                {
+                    refused = true;
+                }
+                Check(refused, "Exact JSON retry accepted missing native authority.");
+            }
+            finally
+            {
+                File.Move(retained, blob);
+            }
         }
 
         Console.WriteLine(
             "Workflow/start JSON-RPC lifecycle checks passed: disconnect, reconnect, terminal lookup and single dispatch.");
-        await CheckDurableHistoryAsync(endpoint, workspace, manifest, request.ManifestSha256, marker, ct);
+        if (!native)
+        {
+            await CheckDurableHistoryAsync(endpoint, workspace, manifest, request.ManifestSha256, marker, ct);
+        }
     }
 
     private static async Task CheckDurableHistoryAsync(string endpoint, string workspace, string manifest,

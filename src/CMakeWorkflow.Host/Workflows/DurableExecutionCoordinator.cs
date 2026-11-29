@@ -24,7 +24,11 @@ public sealed class DurableExecutionCoordinator(CancellationToken shutdown) : ID
     /// <remarks>
     /// A returned reference acknowledges acceptance, not execution completion. Existing non-initial state is returned without implicit redispatch.
     /// </remarks>
-    public OperationReference Start(string workspace, WorkflowStartRequest request)
+    public OperationReference Start(string workspace, WorkflowStartRequest request) =>
+        Task.Run(() => StartWorkflowAsync(workspace, request, CancellationToken.None)).GetAwaiter().GetResult();
+
+    // The synchronous compatibility entry point and the RPC share admission and replay verification.
+    internal async Task<OperationReference> StartWorkflowAsync(string workspace, WorkflowStartRequest request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (Volatile.Read(ref disposed) != 0 || shutdown.IsCancellationRequested)
@@ -32,8 +36,21 @@ public sealed class DurableExecutionCoordinator(CancellationToken shutdown) : ID
             throw new InvalidOperationException("host_shutting_down");
         }
 
-        using DurableAcceptanceStore store = new(workspace);
-        return ScheduleWorkflow(workspace, store, store.Accept(request), request);
+        ct.ThrowIfCancellationRequested();
+        string canonical = new WorkspaceReadPaths(workspace).WorkspaceDirectory;
+        using FileStream lease = WorkspaceDeploymentLease.Open(canonical, exclusive: false);
+        WorkflowLedgerPath.FenceFresh(canonical);
+        using DurableAcceptanceStore store = new(canonical);
+        AcceptedWorkflow accepted = await store.AcceptWorkflowAsync(request, ct);
+        if (store.ReadBinaryInput(accepted.OperationId) is not null && store.UsesNativeWorkflowReports &&
+            accepted.State is "dispatch_authorized" or "cancel_requested" &&
+            !IsActive(accepted.WorkspaceId, accepted.OperationId) &&
+            await TryCommitPublishedReportAsync(canonical, store, accepted, ct))
+        {
+            accepted = store.Get(accepted.OperationId)!;
+            ScheduleHistoryRecovery(canonical);
+        }
+        return ScheduleWorkflow(canonical, store, accepted, request);
     }
 
     internal async Task<OperationReference> StartBinaryAsync(string workspace, ExecutionStartRequest request, CancellationToken ct)
@@ -43,7 +60,11 @@ public sealed class DurableExecutionCoordinator(CancellationToken shutdown) : ID
             throw new InvalidOperationException("host_shutting_down");
         }
 
-        using DurableAcceptanceStore store = new(workspace);
+        ct.ThrowIfCancellationRequested();
+        string canonical = new WorkspaceReadPaths(workspace).WorkspaceDirectory;
+        using FileStream lease = WorkspaceDeploymentLease.Open(canonical, exclusive: false);
+        WorkflowLedgerPath.Fence(canonical);
+        using DurableAcceptanceStore store = new(canonical);
         AcceptedWorkflow accepted = await store.AcceptBinaryAsync(request, ct);
         BinaryWorkflowInput input = store.ReadBinaryInput(accepted.OperationId)
             ?? throw new InvalidDataException("Missing admitted binary workflow input.");
@@ -55,7 +76,7 @@ public sealed class DurableExecutionCoordinator(CancellationToken shutdown) : ID
             ScheduleHistoryRecovery(workspace);
         }
 
-        WorkflowStartRequest execution = new(accepted.ClientRequestId, input.ManifestPath, input.Document.Blob.Value,
+        WorkflowStartRequest execution = new(accepted.ClientRequestId, input.ManifestPath, input.ManifestSha256,
             input.Jobs, input.ResultsDirectory)
         {
             HistoryPolicy = request.HistoryPolicy
@@ -174,7 +195,9 @@ public sealed class DurableExecutionCoordinator(CancellationToken shutdown) : ID
         // Domain-specific resource limits must not alter legacy CMake admission.
         WorkspaceReadPaths paths = new(workspace);
         string manifestPath = paths.Require(request.Manifest);
-        using DurableAcceptanceStore store = new(workspace, false, ProcessCheckpointEvidenceCodec.Instance);
+        using FileStream lease = WorkspaceDeploymentLease.Open(paths.WorkspaceDirectory, exclusive: false);
+        WorkflowLedgerPath.FenceFresh(paths.WorkspaceDirectory);
+        using DurableAcceptanceStore store = new(paths.WorkspaceDirectory, false, ProcessCheckpointEvidenceCodec.Instance);
         if (store.Find(request.ClientRequestId) is null &&
             (!File.Exists(manifestPath) || new FileInfo(manifestPath).Length > 2 * 1024 * 1024))
         {

@@ -33,11 +33,11 @@ args=(--repo "file://$project" --ref main --host "$CMWF_SSHNET_HOST" --workspace
   --endpoint "$CMWF_SSHNET_ENDPOINT" --user "$CMWF_SSHNET_USER" --key-file "$CMWF_SSHNET_KEY"
   --host-key-sha256 "$CMWF_SSHNET_PIN" --port "$CMWF_SSHNET_PORT" --remote-executable "${CMWF_SSHNET_VCPKG_EXE:-$CMWF_SSHNET_EXE}"
   --managed-clang --config Release --vcpkg --benchmark-target benchmarks --repeats 3)
-plan=$("$cli" experiment plan "${args[@]}" | awk '/^Plan ID / {print $3}')
+plan=$("$cli" experiment plan --legacy "${args[@]}" | awk '/^Plan ID / {print $3}')
 dir=$CMAKEWORKFLOW_EXPERIMENT_STORE/$plan
 printf '{}\n' > "$project/vcpkg.json"
 git -C "$project" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qam moved
-if "$cli" experiment plan "${args[@]}" >"$dir/baseline.log" 2>&1; then exit 1; fi
+if "$cli" experiment plan --legacy "${args[@]}" >"$dir/baseline.log" 2>&1; then exit 1; fi
 grep -F 'explicit builtin-baseline' "$dir/baseline.log"
 "$cli" experiment deps plan "$plan" > "$dir/dependencies.log"
 sha=$(awk '/^Dependency plan SHA-256 / {print $4}' "$dir/dependencies.log")

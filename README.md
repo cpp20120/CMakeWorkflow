@@ -19,6 +19,13 @@ dotnet run --project src/CMakeWorkflow -c Release -- workflow plan examples/hell
 See the [repository layout and project inventory](docs/repository-layout.md)
 for source ownership, test entry points and the migration record.
 
+## Host persistence
+
+Fresh Host workspaces use native persistence for workflow and process requests.
+JSON remains supported by the CLI and SDK. An existing native deployment needs a
+separate offline approval for each epoch transition. See the [recovery guide](docs/en/recovery.md) and
+[cutover verification](docs/p4-g-native-cutover-verification.md) for the remaining standalone and compatibility work.
+
 ## Documentation
 
 - [Getting started](docs/en/getting-started.md) and [CLI reference](docs/en/cli.md)

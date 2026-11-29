@@ -2,7 +2,11 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.Contracts.Workflows;
+using CMakeWorkflow.CMake.Recovery;
+using CMakeWorkflow.CMake.Reporting;
+using CMakeWorkflow.CMake.Serialization;
 using CMakeWorkflow.History.Models;
 
 namespace CMakeWorkflow.History.Storage;
@@ -109,21 +113,38 @@ internal static partial class HistoryReports
     /// </remarks>
     /// <param name="directory">Directory normalized by full path and trailing-separator trimming; not symlink canonicalization.</param>
     /// <param name="ct">Cancellation for reading and parsing the result.</param>
+    /// <param name="pathGuard">Optional caller policy for native evidence and referenced reports.</param>
     /// <returns>Detached import evidence, or null when there is no importable completed result.</returns>
-    internal static async Task<ParsedRun?> ParseAsync(string directory, CancellationToken ct)
+    internal static async Task<ParsedRun?> ParseAsync(string directory, CancellationToken ct, Action<string>? pathGuard = null)
     {
         directory = Canonical(directory);
         string workflow = Path.Combine(directory, "run.json");
         string fuzz = Path.Combine(directory, "report.json");
         string completion = Path.Combine(directory, "campaign-completion.json");
+        if (StandaloneWorkflowEvidence.Exists(directory))
+        {
+            WorkflowReportSnapshot snapshot = await WorkflowQueries.ReportAsync(directory, ct, pathGuard);
+            byte[] projection = JsonSerializer.SerializeToUtf8Bytes(snapshot.Report, WorkflowJson.Default.WorkflowReport);
+            return await ParseWorkflowProjectionAsync(directory, workflow, projection, snapshot.Revision,
+                null, includeSupplemental: true, authoritativeFile: false, ct);
+        }
         if (File.Exists(workflow))
         {
             return await ParseWorkflowAsync(directory, workflow, null, null, ct);
         }
 
+        if (CampaignEvidenceRoot(directory) is { } campaignRoot)
+        {
+            string authority = Path.Combine(campaignRoot, CampaignTerminalEvidence.FileName);
+            pathGuard?.Invoke(authority);
+            CMakeWorkflow.Core.Persistence.ArtifactStoreFiles.RequireUnredirected(campaignRoot);
+            CMakeWorkflow.Core.Persistence.ArtifactStoreFiles.RequireUnredirected(authority);
+            return await ParseCampaignAsync(directory, authority, pathGuard, native: true, ct);
+        }
+
         if (File.Exists(completion))
         {
-            return await ParseCampaignAsync(directory, completion, ct);
+            return await ParseCampaignAsync(directory, completion, pathGuard, native: false, ct);
         }
 
         if (File.Exists(fuzz))
@@ -152,11 +173,15 @@ internal static partial class HistoryReports
         pathGuard?.Invoke(path);
         byte[] bytes = await File.ReadAllBytesAsync(path, ct);
         string sourceHash = Hash(bytes);
-        if (reportSha256 is not null && !string.Equals(sourceHash, reportSha256, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidDataException("Workflow report differs from durable finalization.");
-        }
+        return reportSha256 is not null && !string.Equals(sourceHash, reportSha256, StringComparison.OrdinalIgnoreCase)
+            ? throw new InvalidDataException("Workflow report differs from durable finalization.")
+            : await ParseWorkflowProjectionAsync(directory, path, bytes, sourceHash, pathGuard, includeSupplemental,
+                authoritativeFile: true, ct);
+    }
 
+    private static async Task<ParsedRun?> ParseWorkflowProjectionAsync(string directory, string path, byte[] bytes,
+        string sourceHash, Action<string>? pathGuard, bool includeSupplemental, bool authoritativeFile, CancellationToken ct)
+    {
         using JsonDocument doc = JsonDocument.Parse(bytes);
         JsonElement root = doc.RootElement;
         Version(root, path, 1);
@@ -245,7 +270,10 @@ internal static partial class HistoryReports
             }
         }
 
-        AddArtifact(run, null, "workflow-report", path, run.Run.SourceHash);
+        if (authoritativeFile)
+        {
+            AddArtifact(run, null, "workflow-report", path, run.Run.SourceHash);
+        }
         string eventJournal = Path.Combine(directory, "events.jsonl");
         if (File.Exists(eventJournal))
         {
@@ -795,33 +823,52 @@ internal static partial class HistoryReports
     /// a missing finish timestamp or nonterminal marker is skipped. Source identity combines marker and report
     /// hashes so changed completion evidence refreshes history rather than licensing campaign replay.
     /// </remarks>
-    private static async Task<ParsedRun?> ParseCampaignAsync(string directory, string marker, CancellationToken ct)
+    internal static string? CampaignEvidenceRoot(string directory)
+    {
+        string path = Path.Combine(directory, CampaignTerminalEvidence.DirectoryName);
+        return Path.Exists(path) || new DirectoryInfo(path).LinkTarget is not null ? path : null;
+    }
+
+    private static async Task<ParsedRun?> ParseCampaignAsync(string directory, string marker, Action<string>? pathGuard, bool native, CancellationToken ct)
     {
         byte[] bytes = await File.ReadAllBytesAsync(marker, ct);
-        using JsonDocument doc = JsonDocument.Parse(bytes);
-        JsonElement root = doc.RootElement;
-        Version(root, marker, 1);
-        string? name = Str(root, "report");
+        string? name, campaign, claimedHash, status;
+        string? started, finished;
+        if (native)
+        {
+            CampaignTerminalEvidence evidence = CampaignTerminalEvidence.Decode(bytes);
+            (campaign, name, claimedHash, started, finished, status) = (evidence.Campaign, evidence.Report,
+                evidence.ReportSha256, evidence.StartedAt.ToString("O", CultureInfo.InvariantCulture),
+                evidence.FinishedAt.ToString("O", CultureInfo.InvariantCulture), evidence.Status);
+        }
+        else
+        {
+            using JsonDocument doc = JsonDocument.Parse(bytes);
+            JsonElement root = doc.RootElement;
+            Version(root, marker, 1);
+            (campaign, name, claimedHash, started, finished, status) = (Str(root, "campaign"), Str(root, "report"),
+                Str(root, "reportSha256"), Time(root, "startedAt"), Time(root, "finishedAt"), Str(root, "status"));
+        }
+
         if (string.IsNullOrWhiteSpace(name) || name != Path.GetFileName(name))
         {
             throw new InvalidDataException($"{marker}: report must be a file name in the same directory.");
         }
 
         string reportPath = Path.Combine(directory, name);
+        pathGuard?.Invoke(reportPath);
         if (!File.Exists(reportPath))
         {
             throw new FileNotFoundException($"Campaign report referenced by {marker} is missing.", reportPath);
         }
 
         string reportHash = await HashFileAsync(reportPath, ct);
-        if (reportHash != Str(root, "reportSha256"))
+        if (reportHash != claimedHash)
         {
             throw new InvalidDataException($"{marker}: report hash changed after completion; rerun the campaign.");
         }
 
-        string? status = Str(root, "status");
-        if (status is not ("succeeded" or "failed" or "canceled")
-            || Time(root, "finishedAt") is null)
+        if (status is not ("succeeded" or "failed" or "canceled") || finished is null)
         {
             return null;
         }
@@ -830,7 +877,7 @@ internal static partial class HistoryReports
         ParsedRun run = new()
         {
             Run = new(Id(directory), directory, "campaign",
-                Str(root, "campaign"), null, Time(root, "startedAt"), Time(root, "finishedAt"),
+                campaign, null, started, finished,
                 status, null, Hash(Encoding.UTF8.GetBytes(markerHash + reportHash)))
         };
         AddArtifact(run, null, "campaign-completion", marker, markerHash);

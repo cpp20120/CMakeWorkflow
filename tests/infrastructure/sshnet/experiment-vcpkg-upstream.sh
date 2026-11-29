@@ -27,7 +27,7 @@ printf '\nenable_testing()\nadd_test(NAME fmt_consumer COMMAND HelloWorld)\n' >>
 GIT_AUTHOR_DATE=2025-12-12T00:00:00Z GIT_COMMITTER_DATE=2025-12-12T00:00:00Z \
   git -C "$project" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qam "Pin registry and add CTest smoke"
 commit=$(git -C "$project" rev-parse HEAD)
-plan=$("$cli" experiment plan --repo "file://$project" --ref "$commit" \
+plan=$("$cli" experiment plan --legacy --repo "file://$project" --ref "$commit" \
   --host "$CMWF_SSHNET_HOST" --workspace "$CMWF_SSHNET_WORKSPACE" --endpoint "$CMWF_SSHNET_ENDPOINT" \
   --user "$CMWF_SSHNET_USER" --key-file "$CMWF_SSHNET_KEY" --host-key-sha256 "$CMWF_SSHNET_PIN" \
   --port "$CMWF_SSHNET_PORT" --remote-executable "$CMWF_SSHNET_EXE" \

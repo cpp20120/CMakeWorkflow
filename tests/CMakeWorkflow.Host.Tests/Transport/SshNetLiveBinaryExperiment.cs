@@ -158,10 +158,14 @@ internal static partial class SshNetLiveLifecycleTests
                 "--ref", commit, "--host", options.Host, "--workspace", workspace, "--endpoint", endpoint,
                 "--user", options.Username, "--port", options.Port.ToString(CultureInfo.InvariantCulture),
                 "--key-file", options.PrivateKeyPath, "--host-key-sha256", options.HostKeySha256,
-                "--remote-executable", bridge, nativeController ? "--native-controller" : "--binary",
+                "--remote-executable", bridge,
                 "--managed-clang", "--config", "Release",
                 "--environment-lock", lockId, "--vcpkg", "--benchmark-target", "benchmark", "--repeats", "3",
                 "--benchmark-arg", effects];
+            if (!nativeController)
+            {
+                planArguments = [.. planArguments, "--binary"];
+            }
             string planned = await RunExperimentCommandAsync(controller, planArguments, scratch, true, ct);
             planId = LineValue(planned, "Plan ID ");
             string planRoot = Path.Combine(scratch.FullName, "plans", planId);

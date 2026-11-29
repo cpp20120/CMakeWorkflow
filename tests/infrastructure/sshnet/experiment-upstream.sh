@@ -6,7 +6,7 @@ cli=${1:?Usage: experiment-upstream.sh /path/to/CMakeWorkflow}
 : "${CMAKEWORKFLOW_EXPERIMENT_STORE:?Set a controller evidence directory}"
 repo=https://github.com/fmtlib/fmt.git
 commit=40626af88bd7df9a5fb80be7b25ac85b122d6c21 # fmt 11.2.0
-plan=$("$cli" experiment plan --repo "$repo" --ref "$commit" \
+plan=$("$cli" experiment plan --legacy --repo "$repo" --ref "$commit" \
   --host "$CMWF_SSHNET_HOST" --workspace "$CMWF_SSHNET_WORKSPACE" --endpoint "$CMWF_SSHNET_ENDPOINT" \
   --user "$CMWF_SSHNET_USER" --key-file "$CMWF_SSHNET_KEY" --host-key-sha256 "$CMWF_SSHNET_PIN" \
   --port "$CMWF_SSHNET_PORT" --remote-executable "$CMWF_SSHNET_EXE" \

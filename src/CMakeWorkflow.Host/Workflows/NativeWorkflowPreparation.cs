@@ -22,6 +22,11 @@ internal static class NativeWorkflowPreparation
     {
         string workspace = paths.WorkspaceDirectory;
         string database = WorkflowLedgerPath.Resolve(workspace);
+        if (!File.Exists(database))
+        {
+            BinaryWorkflowSubmission.InitializeWorkspace(workspace);
+            database = WorkflowLedgerPath.Resolve(workspace);
+        }
         if (!WorkflowLedgerPath.IsBinary(workspace, database) || !File.Exists(paths.Database(database)))
         {
             throw new InvalidOperationException("binary_workspace_not_initialized");

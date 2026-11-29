@@ -4,7 +4,7 @@ using CMakeWorkflow.Core.Persistence;
 
 namespace CMakeWorkflow.CMake.Recovery;
 
-internal sealed record WorkflowCheckpointPersistence(Func<WorkflowReport> Load, Action<WorkflowReport> Save);
+internal sealed record WorkflowCheckpointPersistence(Func<WorkflowReport> Load, Action<WorkflowReport> Save, bool WriteProjection = false);
 
 // run.json and its audit are a single commit. Callers must hold the run lease.
 /// <summary>Serializes authoritative run evidence through the durable byte replacement boundary.</summary>
@@ -20,12 +20,28 @@ internal static class WorkflowCheckpoint
     /// confirmed durability; dispatch must wait for successful completion. Fault-injection barriers can interrupt
     /// between file flush, replacement and directory sync without rolling back bytes already written.
     /// </remarks>
-    public static Task SaveAsync(WorkflowReport report, string directory, CancellationToken ct)
+    public static Task SaveAsync(WorkflowReport report, string directory, CancellationToken ct,
+        bool standaloneProjection = false)
     {
         string path = Path.Combine(directory, "run.json");
         string? faultNode = report.Nodes.FirstOrDefault(n => n.Status == "running")?.Id
                         ?? report.Reconciliations.LastOrDefault()?.NodeId;
-        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(report, Serialization.WorkflowJson.Default.WorkflowReport);
+        int schema = report.SchemaVersion;
+        byte[] bytes;
+        try
+        {
+            // Older standalone writers accept schema 1 as recovery authority.
+            // A live projection must be readable only as a projection.
+            if (standaloneProjection && report.Status is not ("succeeded" or "failed" or "canceled"))
+            {
+                report.SchemaVersion = 2;
+            }
+            bytes = JsonSerializer.SerializeToUtf8Bytes(report, Serialization.WorkflowJson.Default.WorkflowReport);
+        }
+        finally
+        {
+            report.SchemaVersion = schema;
+        }
         return WriteDurableBytesAsync(path, bytes, ct, faultNode, injectRecoveryFaults: true);
     }
 

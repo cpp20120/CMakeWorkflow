@@ -72,15 +72,19 @@ public static class WorkflowReconcileCommand
 
         await using FileStream lease = new(Path.Combine(directory, ".workflow-run.lock"),
             FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        byte[] bytes = await File.ReadAllBytesAsync(Path.Combine(directory, "run.json"), ct);
-        string hash = Convert.ToHexString(SHA256.HashData(bytes));
+        using StandaloneWorkflowEvidence? native = StandaloneWorkflowEvidence.Exists(directory)
+            ? StandaloneWorkflowEvidence.Open(directory, writable: true) : null;
+        StandaloneWorkflowEvidence.Input? input = native?.ReadInput();
+        WorkflowReportSnapshot checkpoint = input is null
+            ? await WorkflowQueries.ReportAsync(directory, ct)
+            : native!.ReadCheckpoint(input);
+        string hash = checkpoint.Revision;
         if (!hash.Equals(expected, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException("Checkpoint changed; inspect the current report before deciding again.");
         }
 
-        WorkflowReport report = JsonSerializer.Deserialize(bytes, Serialization.WorkflowJson.Default.WorkflowReport)
-                     ?? throw new InvalidDataException("Invalid run report.");
+        WorkflowReport report = checkpoint.Report;
         if (report.SchemaVersion != 1 || report.Status != "outcome_unknown" ||
             report.Nodes.Any(n => n.Status == "running"))
         {
@@ -103,7 +107,9 @@ public static class WorkflowReconcileCommand
                 "Run-level retry is only for an interrupted checkpoint with no unknown nodes; reconcile each unknown node first.");
         }
 
-        WorkflowPlan plan = await WorkflowPlanner.LoadAsync(report.Workflow, [], null, ct);
+        WorkflowPlan plan = input is null
+            ? await WorkflowPlanner.LoadAsync(report.Workflow, [], null, ct)
+            : await StandaloneWorkflowEvidence.LoadPlanAsync(input, report, ct);
         if (plan.ManifestHash != report.ManifestHash || plan.Nodes.Count != report.Nodes.Count
                                                      || plan.Nodes.Where((n, i) =>
                                                              n.Definition.Id != report.Nodes[i].Id ||
@@ -199,7 +205,11 @@ public static class WorkflowReconcileCommand
         report.Error = report.Status == "needs_attention"
             ? "Manually reconciled; explicit resume is required."
             : "Additional unknown nodes require manual reconciliation.";
-        await WorkflowCheckpoint.SaveAsync(report, directory, ct);
+        if (input is not null)
+        {
+            native!.Save(input, report);
+        }
+        await WorkflowCheckpoint.SaveAsync(report, directory, ct, standaloneProjection: input is not null);
         if (json)
         {
             await Console.Out.WriteLineAsync(JsonSerializer.Serialize(report, Serialization.WorkflowJson.Default.WorkflowReport));

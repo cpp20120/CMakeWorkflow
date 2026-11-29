@@ -25,6 +25,8 @@ internal static class ProfileWorkflowWireTests
         string source = Path.Combine(workspace, "source");
         string build = Path.Combine(workspace, "build");
         _ = Directory.CreateDirectory(source);
+        // This fixture deliberately exercises the historical physical-report contract.
+        using (CMakeWorkflow.Host.Workflows.DurableAcceptanceStore legacy = new(workspace)) { }
         _ = Directory.CreateDirectory(build);
         await File.WriteAllTextAsync(Path.Combine(source, "CMakeLists.txt"),
             "cmake_minimum_required(VERSION 3.26)\nproject(profile_wire LANGUAGES CXX)\nadd_executable(worker worker.cpp)\n", CancellationToken.None);

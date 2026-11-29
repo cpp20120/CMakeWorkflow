@@ -1,4 +1,3 @@
-using System.Text.Json;
 using CMakeWorkflow.CMake.Reporting;
 using CMakeWorkflow.Host.Execution;
 using CMakeWorkflow.Host.Protocol;
@@ -80,9 +79,7 @@ internal static class OperationOverviewReader
             // The immutable admission snapshot is the authority for DAG edges;
             // the terminal process report intentionally records outcomes only.
             using DurableAcceptanceStore store = new(paths.WorkspaceDirectory, readOnly: true);
-            byte[] snapshot = store.GetSnapshot(operationId);
-            ProcessWorkflowManifest plan = JsonSerializer.Deserialize(snapshot, ProcessWorkflowJson.Default.ProcessWorkflowManifest)
-                ?? throw new ApplicationRefusal("report_changed", "Missing process operation plan.");
+            ProcessWorkflowManifest plan = store.ReadProcessPlan(operationId);
             if (plan.Domain != "process" || plan.SchemaVersion != 1 || plan.Nodes is null ||
                 plan.Nodes.Count != verified.Report.Nodes.Count ||
                 plan.Nodes.Select(n => n.Id).Distinct(StringComparer.Ordinal).Count() != plan.Nodes.Count)

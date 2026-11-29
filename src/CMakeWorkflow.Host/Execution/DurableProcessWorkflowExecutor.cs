@@ -1,5 +1,4 @@
 using CMakeWorkflow.CMake.Recovery;
-using System.Security.Cryptography;
 using CMakeWorkflow.Host.Sessions;
 using CMakeWorkflow.Host.Workflows;
 
@@ -53,8 +52,7 @@ internal static class DurableProcessWorkflowExecutor
                       ?? throw new InvalidOperationException("resume_checkpoint_missing");
         string output = paths.Require(RunDirectory);
         _ = paths.Require(accepted.ManifestBaseDirectory);
-        byte[] snapshot = store.GetSnapshot(operationId); // verifies the stored SHA
-        ProcessWorkflowManifest plan = ProcessWorkflowDomain.ReadPlan(snapshot, paths);
+        ProcessWorkflowManifest plan = store.ReadProcessPlan(operationId, paths);
         byte[] bytes = await store.ReadProcessEvidenceAsync(paths, operationId, output, cancellationToken);
         OperationCheckpointEvidence evidence = store.ProcessEvidenceCodec.ForResume(bytes);
         ProcessOperationReport report = store.ProcessEvidenceCodec.Read(bytes);
@@ -119,14 +117,7 @@ internal static class DurableProcessWorkflowExecutor
             throw new InvalidOperationException("operation_request_mismatch");
         }
 
-        byte[] snapshot = store.GetSnapshot(operationId);
-        ProcessWorkflowManifest plan = ProcessWorkflowDomain.ReadPlan(snapshot, paths);
-        if (!string.Equals(Convert.ToHexString(SHA256.HashData(snapshot)), accepted.ManifestSha256,
-                StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidDataException("Immutable process manifest changed.");
-        }
-
+        ProcessWorkflowManifest plan = store.ReadProcessPlan(operationId, paths);
         if (accepted.State != "accepted_not_dispatched")
         {
             return RecoverFinalization(store, operationId, paths, plan, accepted.ManifestSha256);

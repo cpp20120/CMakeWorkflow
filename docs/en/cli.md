@@ -212,3 +212,12 @@ Keep stdout, stderr, spawn errors, exit status and termination signals separate.
 handlers, not every command. Workflow execution emits JSONL; profile run/analyze/replay and DagFlow campaign commands
 **do not share one universal JSON completion protocol**. For editor integrations, consume the command-specific result
 and saved artifacts instead of guessing names.
+
+### Standalone workflow evidence
+
+Ordinary `workflow run` creates native evidence in its results directory.
+Use `workflow report RUN_DIRECTORY` to obtain the checkpoint SHA-256
+required by `workflow reconcile`. `workflow report RUN_DIRECTORY --json`
+exports a report even when the physical projection is absent. Keep the
+`run.native` directory with the results when retaining execution evidence.
+Historical run directories continue to use their original checkpoint format.

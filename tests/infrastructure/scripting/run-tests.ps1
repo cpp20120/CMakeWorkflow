@@ -108,7 +108,9 @@ return 0;
         Invoke-Case 1 'request_id_conflict' ($runArgs + @('--jobs', '2'))
         if (-not (Test-Path $database)) { throw 'The Host did not index the requested History database.' }
         $history = Join-Path $workspace '.cmakeworkflow/script-results'
-        if (-not (Get-ChildItem -LiteralPath $history -Recurse -Filter 'run.json')) { throw 'Missing durable run report.' }
+        if (Get-ChildItem -LiteralPath $history -Recurse -Filter 'run.json') { throw 'Native script persisted a JSON report.' }
+        $ledger = Join-Path $workspace '.cmakeworkflow/operations.sqlite/execution-v2.sqlite'
+        if (-not (Test-Path -LiteralPath $ledger -PathType Leaf)) { throw 'Missing native operation ledger.' }
     }
 } finally {
     [Environment]::SetEnvironmentVariable('RestoreAdditionalProjectSources', $previousSources)

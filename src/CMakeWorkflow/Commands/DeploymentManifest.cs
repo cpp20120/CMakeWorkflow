@@ -104,9 +104,10 @@ internal sealed record DeploymentManifest(string Workspace, string WorkspaceId, 
         string? ledger = root.DecodeLedgerFormat();
         string? runtime = root.DecodeRuntimeId();
         if (root.Version is not (1 or 2) || root.Entries.Count > MaximumEntries || workspace is null || !Path.IsPathFullyQualified(workspace) ||
-            string.IsNullOrWhiteSpace(runtime) || !ArtifactStoreFiles.IsCanonicalHex(id, 32) || ledger is not ("binary-9" or "binary-10") ||
-            root.CatalogVersion is not (0 or 4) || root.UpgradeTargetEpoch is not (0 or 10) ||
-            (root.UpgradeTargetEpoch == 10 && ledger != "binary-9"))
+            string.IsNullOrWhiteSpace(runtime) || !ArtifactStoreFiles.IsCanonicalHex(id, 32) || ledger is not ("binary-9" or "binary-10" or "binary-11") ||
+            root.CatalogVersion is not (0 or 4) || root.UpgradeTargetEpoch is not (0 or 10 or 11) ||
+            (root.UpgradeTargetEpoch == 10 && ledger != "binary-9") ||
+            (root.UpgradeTargetEpoch == 11 && ledger != "binary-10"))
         {
             throw new InvalidDataException("Unsupported deployment manifest identity or version.");
         }
