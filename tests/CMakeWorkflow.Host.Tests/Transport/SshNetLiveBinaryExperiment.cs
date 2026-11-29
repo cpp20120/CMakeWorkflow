@@ -7,6 +7,7 @@ using CMakeWorkflow.Client.Transport;
 using CMakeWorkflow.Client.Workflows;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Host.Tests.Durability;
+using CMakeWorkflow.Host.Execution;
 using Microsoft.Data.Sqlite;
 using StreamJsonRpc;
 using CMakeWorkflow.Pipelines.Persistence;
@@ -30,10 +31,33 @@ internal static partial class SshNetLiveLifecycleTests
         string marker = workspace + "/fault";
         string effects = workspace + "/effects";
         string remote = Quote(options.RemoteExecutable);
+        string? epoch9 = Environment.GetEnvironmentVariable("CMWF_SSHNET_DEPLOYMENT_EPOCH9");
+        string deployment = workspace + "-storage";
+        if (epoch9 is not null)
+        {
+            store = deployment + "/tools";
+        }
+        string? shared = epoch9 is null ? null : Environment.GetEnvironmentVariable("CMWF_SSHNET_SHARED_DEPLOYMENT_ROOT");
+        DirectoryInfo scratch = shared is null ? Directory.CreateTempSubdirectory("cmwf-native-experiment-")
+            : Directory.CreateDirectory(Path.Combine(shared, "experiment-" + Guid.NewGuid().ToString("N")));
+        string controllerStore = Path.Combine(scratch.FullName, "plans");
         string environment = "CMAKEWORKFLOW_TOOL_STORE=" + Quote(store);
-        DirectoryInfo scratch = Directory.CreateTempSubdirectory("cmwf-native-experiment-");
+        if (shared is not null)
+        {
+            environment += " CMAKEWORKFLOW_EXPERIMENT_STORE=" + Quote(controllerStore);
+        }
+        if (epoch9 is not null)
+        {
+            environment += " XDG_DATA_HOME=" + Quote(deployment + "/data") +
+                " CMAKEWORKFLOW_STATE_DIR=" + Quote(deployment + "/state") +
+                " CMAKEWORKFLOW_HISTORY_DB=" + Quote(workspace + "/.cmakeworkflow/history.sqlite");
+            _ = probe.Run("mkdir -m 700 -- " + Quote(deployment));
+        }
         int pid = 0;
         string planId = "";
+        ExecutionStartOptions? historicalRequest = null;
+        string? historicalId = null;
+        string historicalEffects = workspace + "/historical-effects";
         _ = probe.Run("mkdir -m 700 -- " + Quote(workspace));
         try
         {
@@ -72,10 +96,49 @@ internal static partial class SshNetLiveLifecycleTests
                 "user.email=fixture@example.invalid", "commit", "-qm", "Native Git workflow"], scratch, true, ct);
             string commit = (await RunExperimentCommandAsync("git", ["-C", project, "rev-parse", "HEAD"], scratch, true, ct)).Trim();
 
-            _ = probe.Run(remote + " workflow init-binary " + Quote(workspace));
+            if (epoch9 is null)
+            {
+                _ = probe.Run(remote + " workflow init-binary " + Quote(workspace));
+            }
+            else
+            {
+                _ = probe.Run("env " + environment + " " + Quote(epoch9) + " workflow init-binary " + Quote(workspace));
+                pid = StartPersistentHost(probe, workspace, endpoint, epoch9, environment);
+                ExperimentHost historicalHost = new(options.Host, workspace, endpoint, options.RemoteExecutable,
+                    options.Username, options.PrivateKeyPath, options.HostKeySha256, options.Port);
+                string processManifest = workspace + "/historical-process.json";
+                ProcessWorkflowManifest declaration = new(1, "process",
+                    [new("once", "/bin/sh", ["-c", "echo executed >> \"$1\"", "fixture", historicalEffects])]);
+                byte[] processFrame = JsonSerializer.SerializeToUtf8Bytes(declaration, ProcessWorkflowJson.Default.ProcessWorkflowManifest);
+                probe.Upload(processManifest, processFrame);
+                historicalRequest = new("process", "historical-operation", processManifest,
+                    Convert.ToHexString(SHA256.HashData(processFrame)), 1, workspace + "/historical-run");
+                await using (CMakeWorkflowClient archived = await historicalHost.ConnectAsync(ct))
+                {
+                    WorkflowOperation operation = await archived.Executions.StartAsync(historicalRequest, ct);
+                    historicalId = operation.OperationId;
+                    Check((await operation.WaitForCompletionAsync(ct: ct)).State == "succeeded" &&
+                        probe.Read(historicalEffects) == "executed\n", "Historical process did not finalize once.");
+                }
+                _ = probe.Run("kill -TERM " + pid.ToString(CultureInfo.InvariantCulture));
+                await probe.WaitForExitAsync(pid, ct);
+                pid = 0;
+                _ = probe.Run("rm -f -- " + Quote(endpoint));
+                string plan = deployment + "/epoch9.capnp";
+                string storageCommand = "env " + environment + " " + remote + " workflow storage ";
+                string approval = LineValue(probe.Run(storageCommand + "plan " + Quote(workspace) + " " +
+                    Quote(plan) + " --offline --include-external"), "approvalSha256=").Split(' ')[0];
+                _ = probe.Run(storageCommand + "apply " + Quote(workspace) + " " + Quote(plan) +
+                    " " + Quote(approval) + " " + Quote(deployment + "/before-upgrade") + " --offline");
+            }
+            if (epoch9 is not null && Environment.GetEnvironmentVariable("CMWF_SSHNET_DEPLOYMENT_TOOL_SEED") is { } seed)
+            {
+                _ = probe.Run("mkdir -p -- " + Quote(store) + " && cp -a -- " + Quote(seed + "/.") +
+                    " " + Quote(store), TimeSpan.FromMinutes(4));
+            }
             string toolingPlan = workspace + "/tools.capnp";
             string tooling = " --profile linux-clang --profile vcpkg --tool-policy ManagedOnly --binary-plan " + Quote(toolingPlan);
-            string reviewed = probe.Run("env " + environment + " " + remote + " tooling plan" + tooling + " 2>&1");
+            string reviewed = probe.Run("env " + environment + " " + remote + " tooling plan" + tooling + " 2>&1", TimeSpan.FromMinutes(2));
             string toolingIdentity = LineValue(reviewed, "Binary plan approval: ");
             _ = probe.Run("env " + environment + " " + remote + " tooling setup" + tooling +
                 " --yes --plan-sha " + Quote(toolingIdentity), TimeSpan.FromMinutes(8));
@@ -127,6 +190,7 @@ internal static partial class SshNetLiveLifecycleTests
             string otherPlan = Directory.CreateDirectory(Path.Combine(scratch.FullName, "plans", ordinarySha)).FullName;
             File.Copy(controllerPlan, Path.Combine(otherPlan, planName));
             _ = await RunExperimentCommandAsync(controller, ["experiment", "run", "--plan", ordinarySha, "--approve"], scratch, false, ct);
+            Directory.Delete(otherPlan, recursive: true);
 
             if (transport)
             {
@@ -330,12 +394,60 @@ internal static partial class SshNetLiveLifecycleTests
                     ReadControllerStage(Path.Combine(scratch.FullName, "plans", otherId), otherId) == uncertain,
                     "Before-send disconnect caused unsafe redispatch or changed the intent.");
                 await using CMakeWorkflowClient observer = await host.ConnectAsync(ct);
-                Check((await observer.Operations.ListAsync(ct: ct)).Items.Count == 1 && probe.Read(effects) == "timing\ntiming\ntiming\n",
+                Check((await observer.Operations.ListAsync(ct: ct)).Items.Count == (historicalId is null ? 1 : 2) && probe.Read(effects) == "timing\ntiming\ntiming\n",
                     "Transport replay admitted another operation or repeated benchmark effects.");
                 Console.WriteLine("SSH transport matrix passed, including pre-send ambiguity and exact result projection replay.");
             }
             await VerifyBinaryExperimentLedgerAsync(probe, workspace, scratch.FullName, operationId, ct);
             Console.WriteLine($"Native Git experiment {planId} recovered {operationId}, verified receipt {receipt}.");
+            if (epoch9 is not null)
+            {
+                _ = probe.Run("kill -TERM " + pid.ToString(CultureInfo.InvariantCulture));
+                await probe.WaitForExitAsync(pid, ct);
+                pid = 0;
+                _ = probe.Run("rm -f -- " + Quote(endpoint));
+                string storageCommand = "env " + environment + " " + remote + " workflow storage ";
+                string backup = deployment + "/finished";
+                TimeSpan storageTimeout = TimeSpan.FromMinutes(4);
+                string approval = LineValue(probe.Run(storageCommand + "backup " + Quote(workspace) + " " +
+                    Quote(backup) + " --offline --include-external", storageTimeout), "approvalSha256=").Split(' ')[0];
+                _ = probe.Run(storageCommand + "verify " + Quote(backup) + " " + Quote(approval), storageTimeout);
+                string retired = deployment + "/retired";
+                _ = probe.Run("mkdir -m 700 -- " + Quote(retired) + " && mv -- " + Quote(workspace) + " " +
+                    Quote(store) + " " + Quote(deployment + "/data") + " " + Quote(deployment + "/state") + " " + Quote(retired));
+                if (shared is not null)
+                {
+                    Directory.Move(controllerStore, Path.Combine(scratch.FullName, "retired-plans"));
+                }
+                _ = probe.Run(storageCommand + "restore " + Quote(workspace) + " " + Quote(backup) + " " +
+                    Quote(approval) + " --offline --confirm-no-later-effects", storageTimeout);
+                pid = StartPersistentHost(probe, workspace, endpoint, options.RemoteExecutable, environment);
+                await using CMakeWorkflowClient restored = await host.ConnectAsync(ct);
+                Check((await restored.Operations.FindAsync(requestId, ct)).OperationId == operationId &&
+                    probe.Read(effects) == "timing\ntiming\ntiming\n", "Restored SSH deployment changed execution identity or repeated effects.");
+                Check((await restored.History.WaitForIndexAsync(operationId, ct: ct)).State == HistoryIndexState.Indexed,
+                    "Restored SSH History provenance is unavailable.");
+                await VerifyBinaryExperimentLedgerAsync(probe, workspace, scratch.FullName, operationId, ct);
+                WorkflowOperation replay = await restored.Executions.StartAsync(historicalRequest!, ct);
+                Check(replay.OperationId == historicalId && probe.Read(historicalEffects) == "executed\n",
+                    "Restoring the historical operation granted duplicate execution.");
+                WorkflowOperation next = await restored.Executions.StartAsync(historicalRequest! with
+                {
+                    ClientRequestId = "new-operation-after-restore",
+                    ResultsDirectory = workspace + "/new-run"
+                }, ct);
+                Check(next.OperationId != historicalId && (await next.WaitForCompletionAsync(ct: ct)).State == "succeeded" &&
+                    probe.Read(historicalEffects) == "executed\nexecuted\n", "A restored deployment refused fresh execution.");
+                if (shared is not null)
+                {
+                    _ = await RunExperimentCommandAsync(controller,
+                        ["experiment", "run", "--plan", planId, "--approve", "--wait-seconds", "0"], scratch, true, ct);
+                    Check(probe.Read(effects) == "timing\ntiming\ntiming\n",
+                        "Restored controller replay changed external effects.");
+                    Console.WriteLine("SSH deployment and independently stored controller result restored together.");
+                }
+                Console.WriteLine("SSH Host deployment upgrade, recovery and multi-store restore passed.");
+            }
         }
         catch
         {
@@ -353,7 +465,7 @@ internal static partial class SshNetLiveLifecycleTests
                 _ = probe.Run("kill -TERM " + pid.ToString(CultureInfo.InvariantCulture));
                 await probe.WaitForExitAsync(pid, CancellationToken.None);
             }
-            _ = probe.Run("rm -rf -- " + Quote(workspace));
+            _ = probe.Run("rm -rf -- " + Quote(workspace) + (epoch9 is null ? "" : " " + Quote(deployment)));
             scratch.Delete(recursive: true);
         }
 

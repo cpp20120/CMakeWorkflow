@@ -423,3 +423,5 @@ historical workspace fencing, Action Cache import, managed pipeline and
 provider suites, and official wire and Document Store interoperability.
 The Sources self-test used the published Linux Lore runtime. Live platform
 acceptance remains pending dedicated infrastructure.
+
+The [P4.F storage lifecycle verification report](p4-f-storage-lifecycle-verification.md) tracks the offline upgrade, backup and restore work separately from these P4.E results.

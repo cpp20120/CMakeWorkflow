@@ -17,19 +17,20 @@ internal sealed class ArtifactStoreFiles(string directory)
 
     internal string Blob(string digest) => Path.Combine(Blobs, NormalizeDigest(digest));
 
-    internal async Task<FileStream> OpenLeaseAsync(bool create, CancellationToken ct, bool requireDocumentFormat = false,
+    internal async Task<StoreLease> OpenLeaseAsync(bool create, CancellationToken ct, bool requireDocumentFormat = false,
         bool requireIndexedActions = false)
     {
-        if (create)
-        {
-            _ = Directory.CreateDirectory(Root);
-        }
-
         string lockPath = Path.Combine(Root, ".lock");
         FileMode mode = create ? FileMode.OpenOrCreate : FileMode.Open;
-        FileStream lease = await AcquireAsync(lockPath, mode, ct);
+        FileStream deployment = DeploymentStorageLease.Open(Root);
+        FileStream? lease = null;
         try
         {
+            if (create)
+            {
+                _ = Directory.CreateDirectory(Root);
+            }
+            lease = await AcquireAsync(lockPath, mode, ct);
             string marker = Path.Combine(Root, ".cas-format");
             if (create && !File.Exists(marker))
             {
@@ -61,12 +62,31 @@ internal sealed class ArtifactStoreFiles(string directory)
                 _ = Directory.CreateDirectory(Staging);
             }
 
-            return lease;
+            return new(lease, deployment);
         }
         catch
         {
-            await lease.DisposeAsync();
+            if (lease is not null)
+            {
+                await lease.DisposeAsync();
+            }
+            await deployment.DisposeAsync();
             throw;
+        }
+    }
+
+    internal sealed class StoreLease(FileStream store, FileStream deployment) : IDisposable, IAsyncDisposable
+    {
+        public void Dispose()
+        {
+            try { store.Dispose(); }
+            finally { deployment.Dispose(); }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            try { await store.DisposeAsync(); }
+            finally { await deployment.DisposeAsync(); }
         }
     }
 

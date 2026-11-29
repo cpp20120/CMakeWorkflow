@@ -1,3 +1,4 @@
+using CMakeWorkflow.Core.Persistence;
 using System.Text.Json.Serialization;
 
 namespace CMakeWorkflow.Tooling.Tools;
@@ -69,6 +70,7 @@ public static class ManagedEnvironmentLocks
         {
             throw new InvalidDataException("Cannot publish an environment lock under a different digest.");
         }
+        using FileStream deployment = DeploymentStorageLease.Open(ManagedToolStore.GetRoot());
         string path = ManifestPath(digest, binary);
         ManagedToolStore.EnsureDirectory(Path.GetDirectoryName(path)!);
         if (binary)

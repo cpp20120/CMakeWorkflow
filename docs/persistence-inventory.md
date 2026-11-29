@@ -114,3 +114,17 @@ execution can consume public manifests only through the corresponding
 explicitly chosen admission and archival contracts. Provider and tool JSON
 payloads, documented campaign completion markers, raw profiling traces,
 legacy readers and JSON-RPC remain independently versioned interfaces.
+
+## Offline deployment lifecycle
+
+The workspace operation ledger, execution documents, and workspace-scoped results are inventoried together by `workflow storage`. Its canonical binary manifest binds the workspace ID, canonical path, ledger/catalog formats, configured storage paths, and exact file lengths and hashes. Backup files are self-contained copies and create no retention pins in the source stores. Execution document and artifact CAS collection validates its retained reference metadata under the namespace lease before deleting any candidate.
+
+| Storage family | Lifecycle ownership |
+| --- | --- |
+| Workflow input, preparation, replay and execution plans | The Host publishes immutable documents before publishing authoritative references. Execution references survive History reindexing. |
+| Native workflow reports and process evidence | Workflow reports and required output digests are verified from the native evidence. Process checkpoints and finalizations are bound to the original operation. |
+| Artifact and Action Cache | The CAS namespace lease covers indexed and legacy receipt reads, action refs, publication and collection. Pinned artifacts and retained action payloads must be valid before collection. |
+| Backup | A verified binary manifest and staged, checked file tree are published together. Backup retention is independent of the original stores. |
+| Lore, tooling, controller, History, environment | Path discovery identifies independently configured roots. Existing external storage currently precludes the offline snapshot. Participation in coordinated retention across these stores is still open. |
+
+[Offline deployment decisions](adr/0018-offline-deployment-lifecycle.md) and [verification status](p4-f-storage-lifecycle-verification.md) describe the supported layout and verification limits.

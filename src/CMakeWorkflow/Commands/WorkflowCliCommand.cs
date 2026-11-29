@@ -24,6 +24,7 @@ internal static class WorkflowCliCommand
         ["binary-info", string workspace, string operation] => ReadBinaryAsync(workspace, operation, export: false, ct),
         ["binary-export-json", string workspace, string operation] => ReadBinaryAsync(workspace, operation, export: true, ct),
         ["init-binary", string workspace] => InitializeBinaryAsync(workspace),
+        ["storage", .. string[] tail] => WorkflowDeploymentCommand.ExecuteAsync(tail, ct),
         ["storage-inspect", string workspace] => InspectStorageAsync(workspace, ct),
         ["pack-binary", string json, string frame] => PackBinaryAsync(json, frame, ct),
         ["run-binary", string workspace, string frame, string sha, string id, string results] =>

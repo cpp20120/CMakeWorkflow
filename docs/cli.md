@@ -455,3 +455,18 @@ CMakeWorkflow cas STORE gc [--apply]
 Разделяйте stdout, stderr, spawn error, exit code и termination signal.
 `--json` поддерживается только соответствующими обработчиками; у profile run/analyze/replay и DagFlow campaigns нет
 общего JSONL-протокола завершения.
+
+## Offline workflow storage
+
+```text
+workflow storage-inspect WORKSPACE
+workflow storage plan WORKSPACE PLAN --offline [--include-external]
+workflow storage apply WORKSPACE PLAN SHA256 BACKUP --offline
+workflow storage backup WORKSPACE BACKUP --offline [--include-external]
+workflow storage verify BACKUP SHA256
+workflow storage restore WORKSPACE BACKUP SHA256 --offline --confirm-no-later-effects
+```
+
+`plan` поддерживает переход native epoch 9 → 10. `backup` и `restore` поддерживают остановленные native workspaces эпох 9 и 10. `SHA256` задаётся в нижнем регистре и берётся из проверенного вывода `plan` или `backup`. Перед выполнением `--offline` остановите старые Host и прочих writer’ов. Восстановление выполняется по исходному каноническому пути с прежней конфигурацией хранилищ. [Порядок остановки, проверки и восстановления](recovery.md#остановка-deployment-upgrade-и-восстановление-backup)
+
+Для выделенных внешних хранилищ добавьте `--include-external` при планировании или создании backup. Одобренный манифест связывает пути всех включённых хранилищ. Повтор restore с тем же digest продолжает публикацию по исходным путям. [ADR-0018](adr/0018-offline-deployment-lifecycle.md#external-storage-extension)

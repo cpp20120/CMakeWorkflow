@@ -7,6 +7,7 @@
         <DefineConstants Condition="'$(RecoveryFaultInjection)' == 'true'">$(DefineConstants);RECOVERY_FAULT_INJECTION</DefineConstants>
     </PropertyGroup>
     <ItemGroup>
+        <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Tooling.Tests"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Host"/>

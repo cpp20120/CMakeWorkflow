@@ -45,7 +45,7 @@ public sealed partial class PipelineLedger
 
     internal ExperimentEvidence? ReadExperimentEvidence(string id)
     {
-        using SqliteTransaction tx = db.BeginTransaction();
+        using SqliteTransaction tx = db.BeginTransaction(deferred: true);
         using SqliteCommand exists = Command("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='experiment_results';", tx);
         if (exists.ExecuteScalar() is not 1L)
         {

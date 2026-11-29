@@ -340,7 +340,7 @@ internal static partial class BinaryWorkflowWireTests
         await Task.WhenAll(RunCommandAsync(cli, import, ct), RunCommandAsync(cli, import, ct));
         ArtifactStoreFiles files = new(stash);
         CasReferenceIndex.ReceiptReference before;
-        using (FileStream lease = await files.OpenLeaseAsync(false, ct))
+        using (ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(false, ct))
         {
             using CasReferenceIndex index = new(files);
             before = index.FindReceipt(operation) ?? throw new InvalidDataException("Native artifact manifest is absent.");
@@ -356,7 +356,7 @@ internal static partial class BinaryWorkflowWireTests
         await RunCommandAsync(cli, ["cas", stash, "unpin", operation], ct);
         await RunCommandAsync(cli, ["cas", stash, "gc", "--apply"], ct);
         await RunCommandRejectedAsync(cli, ["cas", stash, "pin", operation], ct);
-        using (FileStream lease = await files.OpenLeaseAsync(false, ct))
+        using (ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(false, ct))
         {
             using CasReferenceIndex index = new(files);
             Require(index.FindReceipt(operation) == before with { Pinned = false } && File.Exists(files.Blob(before.Blob)),

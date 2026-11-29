@@ -14,7 +14,7 @@ internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
 {
     internal async Task<bool> TryRestoreAsync(string key, string output, CancellationToken ct)
     {
-        await using FileStream lease = await files.OpenLeaseAsync(true, ct);
+        await using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(true, ct);
         string reference = PathFor(files, key);
         using CasReferenceIndex? index = await files.HasIndexedActionsAsync(ct) ? new(files) : null;
         CasActionResult? entry = index is not null ? index.Find(key, keyPolicy)
@@ -45,7 +45,7 @@ internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
         }
 
         CasActionResult result = new(1, key, ArtifactStoreFiles.NormalizeDigest(expectedDigest), source.Length);
-        await using FileStream lease = await files.OpenLeaseAsync(true, ct);
+        await using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(true, ct);
         string reference = PathFor(files, key);
         using CasReferenceIndex? index = await files.HasIndexedActionsAsync(ct) ? new(files) : null;
         CasActionResult? existing = index is not null ? index.Find(key, keyPolicy)
@@ -78,13 +78,13 @@ internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
             throw new InvalidOperationException("Action Cache import requires a supported key policy.");
         }
 
-        await using FileStream sourceLease = await source.OpenLeaseAsync(create: false, ct);
+        await using ArtifactStoreFiles.StoreLease sourceLease = await source.OpenLeaseAsync(create: false, ct);
         if (await source.HasIndexedActionsAsync(ct))
         {
             throw new InvalidDataException("Action Cache import requires a legacy JSON source store.");
         }
 
-        await using FileStream destinationLease = await files.OpenLeaseAsync(create: false, ct, requireIndexedActions: true);
+        await using ArtifactStoreFiles.StoreLease destinationLease = await files.OpenLeaseAsync(create: false, ct, requireIndexedActions: true);
         using CasReferenceIndex index = new(files);
         List<CasActionResult> additions = [];
         foreach (string path in Directory.EnumerateFiles(source.Actions, "*.json").Order(StringComparer.Ordinal))
@@ -150,7 +150,7 @@ internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
 
     internal async Task DropAsync(string key, CancellationToken ct)
     {
-        await using FileStream lease = await files.OpenLeaseAsync(false, ct);
+        await using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(false, ct);
         string normalized = ArtifactStoreFiles.NormalizeDigest(key);
         if (await files.HasIndexedActionsAsync(ct))
         {
@@ -164,7 +164,7 @@ internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
     }
 
     // Callers own the store lease while reading references for collection.
-    internal static async Task AddRootsAsync(ArtifactStoreFiles files, ISet<string> reachable, CancellationToken ct)
+    internal static async Task AddRootsAsync(ArtifactStoreFiles files, ISet<string> reachable, bool verifyPayloads, CancellationToken ct)
     {
         IEnumerable<string> legacy = Directory.EnumerateFiles(files.Actions, "*.json");
         if (await files.HasIndexedActionsAsync(ct))
@@ -175,13 +175,17 @@ internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
             }
 
             using CasReferenceIndex index = new(files);
-            index.AddRoots(reachable, ct);
+            await index.AddRootsAsync(files, reachable, verifyPayloads, ct);
             return;
         }
 
         foreach (string path in legacy)
         {
             CasActionResult entry = await ReadAsync(files, Path.GetFileNameWithoutExtension(path), ct);
+            if (verifyPayloads)
+            {
+                await ArtifactStoreFiles.VerifyAsync(files.Blob(entry.Digest), entry.Digest, entry.Size, ct);
+            }
             _ = reachable.Add(entry.Digest);
         }
     }

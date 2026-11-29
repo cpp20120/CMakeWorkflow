@@ -16,7 +16,7 @@ internal static class ActionCachePersistenceMeasurements
         {
             ArtifactStoreFiles legacy = new(Path.Combine(root, "legacy"));
             ArtifactStoreFiles indexed = new(Path.Combine(root, "indexed"));
-            await using (FileStream lease = await indexed.OpenLeaseAsync(create: true, ct, requireIndexedActions: true))
+            await using (ArtifactStoreFiles.StoreLease lease = await indexed.OpenLeaseAsync(create: true, ct, requireIndexedActions: true))
             {
                 using CasReferenceIndex index = new(indexed, initialize: true);
             }

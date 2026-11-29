@@ -1,3 +1,4 @@
+using CMakeWorkflow.Core.Persistence;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -17,22 +18,48 @@ public sealed partial class PipelineLedger : IDisposable
 {
     private const int MaxManifestBytes = 1024 * 1024;
     private readonly SqliteConnection db;
+    private readonly FileStream? deployment;
 
-    public PipelineLedger(string databasePath)
+    public PipelineLedger(string databasePath) : this(databasePath, readOnly: false)
+    {
+    }
+
+    internal static PipelineLedger OpenReadOnly(string databasePath) => new(databasePath, readOnly: true);
+
+    private PipelineLedger(string databasePath, bool readOnly)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         SQLitePCL.Batteries.Init();
         string absolutePath = Path.GetFullPath(databasePath);
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(absolutePath)!);
+        string directory = Path.GetDirectoryName(absolutePath)!;
         db = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = absolutePath,
-            Mode = SqliteOpenMode.ReadWriteCreate,
+            Mode = readOnly ? SqliteOpenMode.ReadOnly : SqliteOpenMode.ReadWriteCreate,
             Pooling = false
         }.ToString());
         try
         {
+            // The experiment layout places a single pipeline.db under a plan ID.
+            if (!readOnly && Path.GetFileName(absolutePath) == "pipeline.db" &&
+                Path.GetFileName(directory) is { Length: 64 } id && id.All(char.IsAsciiHexDigitUpper))
+            {
+                deployment = DeploymentStorageLease.Open(Path.GetDirectoryName(directory)!);
+            }
+            if (!readOnly)
+            {
+                _ = Directory.CreateDirectory(directory);
+            }
             db.Open();
+            if (readOnly)
+            {
+                using SqliteCommand versionCheck = Command("PRAGMA user_version;");
+                if (versionCheck.ExecuteScalar() is not (1L or 2L or 3L or 4L))
+                {
+                    throw new InvalidDataException("Unsupported read-only pipeline ledger.");
+                }
+                return;
+            }
             Execute("PRAGMA busy_timeout=5000;");
             Execute("PRAGMA foreign_keys=ON;");
             using (SqliteCommand journal = Command("PRAGMA journal_mode=WAL;"))
@@ -123,6 +150,7 @@ public sealed partial class PipelineLedger : IDisposable
         catch
         {
             db.Dispose();
+            deployment?.Dispose();
             throw;
         }
     }
@@ -702,5 +730,9 @@ public sealed partial class PipelineLedger : IDisposable
         }
     }
 
-    public void Dispose() => db.Dispose();
+    public void Dispose()
+    {
+        try { db.Dispose(); }
+        finally { deployment?.Dispose(); }
+    }
 }

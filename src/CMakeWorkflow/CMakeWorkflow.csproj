@@ -23,6 +23,9 @@
         <Compile Include="Commands/ProfileCliCommand.cs"/>
         <Compile Include="Commands/TargetCommand.cs"/>
         <Compile Include="Commands/WorkflowCliCommand.cs"/>
+        <Compile Include="Commands/DeploymentManifest.cs"/>
+        <Compile Include="Commands/WorkflowDeploymentCommand.cs"/>
+        <Compile Include="Commands/WorkflowDeploymentCommand.Roots.cs"/>
         <Compile Include="Commands/RemoteCommand.cs"/>
         <Compile Include="Commands/ScriptCommand.cs"/>
         <Compile Include="Commands/ExperimentCommand.cs"/>

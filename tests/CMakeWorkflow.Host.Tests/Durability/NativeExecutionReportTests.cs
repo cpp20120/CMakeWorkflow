@@ -103,7 +103,7 @@ internal static partial class BinaryWorkflowWireTests
             await RunCommandAsync(cli, ["remote", "stash", "--transport", "local", "--endpoint", current.Endpoint,
                 "--workspace", root, "--operation", operation, "--store", stash], ct);
             ArtifactStoreFiles artifactFiles = new(stash);
-            using (FileStream lease = await artifactFiles.OpenLeaseAsync(false, ct))
+            using (ArtifactStoreFiles.StoreLease lease = await artifactFiles.OpenLeaseAsync(false, ct))
             {
                 using CasReferenceIndex index = new(artifactFiles);
                 CasReferenceIndex.ReceiptReference indexed = index.FindReceipt(operation)

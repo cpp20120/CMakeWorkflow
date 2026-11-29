@@ -1,3 +1,4 @@
+using CMakeWorkflow.Core.Persistence;
 using System.Text.Json.Serialization;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -44,6 +45,7 @@ public static class VcpkgProjects
     {
         ManagedEnvironmentLocks.RequireDigest(digest);
         string store = ManagedToolStore.GetRoot();
+        using FileStream deployment = DeploymentStorageLease.Open(store);
         string paths = Path.Combine(store, "locks");
         ManagedToolStore.EnsureDirectory(paths);
         string lockPath = Path.Combine(paths, "vcpkg-" + digest + ".lock");

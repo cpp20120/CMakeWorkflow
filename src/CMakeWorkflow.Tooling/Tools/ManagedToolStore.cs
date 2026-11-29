@@ -1,3 +1,4 @@
+using CMakeWorkflow.Core.Persistence;
 using System.Diagnostics;
 using System.Formats.Tar;
 using System.IO.Compression;
@@ -98,6 +99,7 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
 
     internal async Task InstallAsync(string store, ManagedToolRelease release, IToolingRuntime runtime, CancellationToken ct)
     {
+        using FileStream deployment = DeploymentStorageLease.Open(store);
         if (release.Id != ManagedCMakeFormatter.Id && !OperatingSystem.IsLinux())
         {
             throw new PlatformNotSupportedException("Managed tool installation requires Linux.");

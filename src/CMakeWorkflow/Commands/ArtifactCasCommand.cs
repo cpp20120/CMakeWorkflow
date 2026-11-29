@@ -50,9 +50,10 @@ internal static class ArtifactCasCommand
                 break;
             case [string root, "drop-action", string action]:
                 await new CasActions(new ArtifactStoreFiles(root)).DropAsync(action, ct);
+                await RecoveryFaults.HitAsync("deployment-action-after-release", null, ct);
                 break;
             case [string, "gc"] or [string, "gc", "--apply"]:
-                CasGcResult report = await new ArtifactCas(args[0]).CollectAsync(args.Length == 3, ct);
+                CasGcResult report = await new ArtifactCas(args[0]).CollectAsync(args.Length == 3, verifyPayloads: false, ct);
                 Console.WriteLine(JsonSerializer.Serialize(report, ArtifactCasJson.Default.CasGcResult));
                 break;
             default:

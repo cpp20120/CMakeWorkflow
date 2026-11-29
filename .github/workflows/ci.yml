@@ -157,6 +157,8 @@ jobs:
       - name: NativeAOT binary workflow admission and interrupted Host recovery
         if: runner.os == 'Linux' || runner.os == 'Windows'
         run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --binary-workflow-wire-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
+      - name: NativeAOT offline storage backup and restore
+        run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --deployment-lifecycle-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
       - name: NativeAOT toolchain catalog
         shell: pwsh
         run: |

@@ -54,6 +54,20 @@ try
     Check(same.All(value => value == doc), "Concurrent identical publication differs.");
     Check((await store.CollectAsync(ct)).BlobsRemoved == 0, "Referenced document collected.");
 
+    DocumentDescriptor danglingCandidate = await store.PublishAsync(Fixture("gc-candidate"), ct);
+    using (SqliteConnection tamper = new($"Data Source={Path.Combine(path, "documents.sqlite")};Pooling=false;Foreign Keys=False"))
+    {
+        await tamper.OpenAsync(ct);
+        using SqliteCommand damage = tamper.CreateCommand();
+        damage.CommandText = "INSERT INTO retention(role,name,document) VALUES(1,'damaged',printf('%064d',0));";
+        _ = await damage.ExecuteNonQueryAsync(ct);
+        await Fail<InvalidDataException>(() => store.CollectAsync(ct));
+        Check(await store.FindAsync(danglingCandidate.Id, ct) is not null, "Collection modified a corrupt namespace.");
+        damage.CommandText = "DELETE FROM retention WHERE name='damaged';";
+        _ = await damage.ExecuteNonQueryAsync(ct);
+    }
+    Check((await store.CollectAsync(ct)).BlobsRemoved == 1, "Collection did not recover after repairing references.");
+
     byte[] officialFrame;
     using (DocumentSession buffered = await store.OpenAsync(doc.Id, ct: ct))
     using (DocumentSession mapped = await store.OpenAsync(doc.Id, DocumentAccess.Mapped, ct: ct))

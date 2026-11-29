@@ -24,6 +24,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
     private readonly SqliteConnection connection;
     private readonly IOperationCheckpointEvidenceCodec checkpointCodec;
     private readonly string workspace;
+    private readonly FileStream? deploymentLease;
     /// <summary>Persistent ledger workspace identity used to scope operation ownership.</summary>
     public string WorkspaceId { get; }
 
@@ -77,9 +78,10 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             Pooling = false,
             DefaultTimeout = 30
         }.ToString());
-        connection.Open();
         try
         {
+            deploymentLease = readOnly ? null : WorkspaceDeploymentLease.Open(workspace, exclusive: false);
+            connection.Open();
             if (BinaryLedger)
             {
                 OpenBinaryLedgerEpoch(readOnly);
@@ -297,6 +299,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         catch
         {
             connection.Dispose();
+            deploymentLease?.Dispose();
             throw;
         }
     }
@@ -1721,5 +1724,15 @@ public sealed partial class DurableAcceptanceStore : IDisposable
     private static string Hex(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
     private static bool IsSha256(string value) => value.Length == 64 && value.All(Uri.IsHexDigit);
     /// <summary>Closes this ledger connection; does not delete durable records or cancel execution.</summary>
-    public void Dispose() => connection.Dispose();
+    public void Dispose()
+    {
+        try
+        {
+            connection.Dispose();
+        }
+        finally
+        {
+            deploymentLease?.Dispose();
+        }
+    }
 }

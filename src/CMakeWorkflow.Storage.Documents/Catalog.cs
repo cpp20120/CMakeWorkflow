@@ -230,9 +230,32 @@ internal sealed class Catalog : IDisposable
             : throw new InvalidDataException("Invalid catalog migration equivalence.");
     }
 
-    internal bool IsRetained(string blob) => Exists("""
-        SELECT 1 FROM documents d JOIN retention r ON r.document=d.id WHERE d.blob=$blob;
-        """, ("$blob", blob));
+    internal List<DocumentDescriptor> ReadRetained()
+    {
+        if (Exists("""
+            SELECT 1 FROM retention r LEFT JOIN documents d ON d.id=r.document
+            WHERE d.id IS NULL OR r.role NOT IN (1,2) OR length(r.name)=0;
+            """))
+        {
+            throw new InvalidDataException("Invalid document retention reference.");
+        }
+
+        List<DocumentId> ids = [];
+        using (SqliteCommand query = Command("SELECT DISTINCT document FROM retention;"))
+        using (SqliteDataReader rows = query.ExecuteReader())
+        {
+            while (rows.Read())
+            {
+                string id = rows.GetString(0);
+                ids.Add(ArtifactStoreFiles.IsCanonicalHex(id, 64)
+                    ? new(id)
+                    : throw new InvalidDataException("Invalid retained document identity."));
+            }
+        }
+
+        return [.. ids.Select(id => Find(id) ??
+            throw new InvalidDataException("Retained document descriptor missing."))];
+    }
 
     internal int Prune(string blob, SqliteTransaction tx) =>
         Execute("DELETE FROM documents WHERE blob=$blob;", tx, ("$blob", blob));

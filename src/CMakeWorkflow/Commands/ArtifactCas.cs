@@ -44,7 +44,7 @@ internal sealed class ArtifactCas(string directory)
             throw new InvalidDataException("Duplicate artifact ID in finalized catalog.");
         }
 
-        using FileStream lease = await files.OpenLeaseAsync(true, ct);
+        using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(true, ct);
         using CasReferenceIndex? index = await files.HasIndexedActionsAsync(ct) ? new(files) : null;
         CasOperation? existing = await TryReadAsync(id, index, ct);
         if (existing is not null && (existing.WorkspaceId != snapshot.WorkspaceId
@@ -98,14 +98,14 @@ internal sealed class ArtifactCas(string directory)
 
     internal async Task<CasOperation> ShowAsync(string operation, CancellationToken ct)
     {
-        using FileStream lease = await files.OpenLeaseAsync(false, ct);
+        using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(false, ct);
         using CasReferenceIndex? index = await files.HasIndexedActionsAsync(ct) ? new(files) : null;
         return await ReadAsync(OperationId(operation), index, ct);
     }
 
     internal async Task<CasOperation> PinAsync(string operation, bool pinned, CancellationToken ct)
     {
-        using FileStream lease = await files.OpenLeaseAsync(false, ct);
+        using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(false, ct);
         using CasReferenceIndex? index = await files.HasIndexedActionsAsync(ct) ? new(files) : null;
         CasOperation current = await ReadAsync(OperationId(operation), index, ct);
         if (pinned)
@@ -122,7 +122,7 @@ internal sealed class ArtifactCas(string directory)
 
     internal async Task FetchAsync(string operation, string artifactId, string destination, CancellationToken ct)
     {
-        using FileStream lease = await files.OpenLeaseAsync(false, ct);
+        using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(false, ct);
         using CasReferenceIndex? index = await files.HasIndexedActionsAsync(ct) ? new(files) : null;
         CasOperation reference = await ReadAsync(OperationId(operation), index, ct);
         CasArtifact entry = reference.Artifacts.SingleOrDefault(a => a.ArtifactId == artifactId)
@@ -130,9 +130,10 @@ internal sealed class ArtifactCas(string directory)
         await files.RestoreAsync(entry.Digest, entry.Size, destination, ct);
     }
 
-    internal async Task<CasGcResult> CollectAsync(bool apply, CancellationToken ct)
+    internal async Task<CasGcResult> CollectAsync(bool apply, bool verifyPayloads, CancellationToken ct)
     {
-        using FileStream lease = await files.OpenLeaseAsync(false, ct);
+        using FileStream? deployment = OpenExecutionDeploymentLease();
+        using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(false, ct);
         HashSet<string> reachable = new(StringComparer.Ordinal);
         IEnumerable<string> legacy = Directory.EnumerateFiles(files.Operations, "*.json");
         if (await files.HasIndexedActionsAsync(ct))
@@ -148,7 +149,7 @@ internal sealed class ArtifactCas(string directory)
                 _ = reachable.Add(reference.Blob);
                 if (operation.Pinned)
                 {
-                    reachable.UnionWith(operation.Artifacts.Select(a => a.Digest));
+                    await AddPinnedRootsAsync(operation, reachable, verifyPayloads, ct);
                 }
             }
         }
@@ -160,12 +161,12 @@ internal sealed class ArtifactCas(string directory)
                 CasOperation operation = await ReadLegacyAsync(OperationId(Path.GetFileNameWithoutExtension(path)), ct);
                 if (operation.Pinned)
                 {
-                    reachable.UnionWith(operation.Artifacts.Select(a => a.Digest));
+                    await AddPinnedRootsAsync(operation, reachable, verifyPayloads, ct);
                 }
             }
         }
 
-        await CasActions.AddRootsAsync(files, reachable, ct);
+        await CasActions.AddRootsAsync(files, reachable, verifyPayloads, ct);
 
         long count, size, protectedBlobs;
         if (await files.HasDocumentFormatAsync(ct))
@@ -193,6 +194,29 @@ internal sealed class ArtifactCas(string directory)
         }
 
         return new(apply, protectedBlobs, count, size);
+    }
+
+    private async Task AddPinnedRootsAsync(CasOperation operation, HashSet<string> reachable, bool verifyPayloads, CancellationToken ct)
+    {
+        foreach (CasArtifact artifact in operation.Artifacts.DistinctBy(entry => entry.Digest))
+        {
+            if (verifyPayloads)
+            {
+                await ArtifactStoreFiles.VerifyAsync(files.Blob(artifact.Digest), artifact.Digest, artifact.Size, ct);
+            }
+            _ = reachable.Add(artifact.Digest);
+        }
+    }
+
+    private FileStream? OpenExecutionDeploymentLease()
+    {
+        DirectoryInfo? metadata = Directory.GetParent(files.Root);
+        return metadata?.Parent is { } workspace &&
+            string.Equals(Path.TrimEndingDirectorySeparator(files.Root),
+                Host.Workflows.WorkflowLedgerPath.Documents(workspace.FullName),
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+            ? Host.Workflows.WorkspaceDeploymentLease.Open(workspace.FullName, exclusive: false)
+            : null;
     }
 
     private (long Count, long Size) CollectArtifacts(HashSet<string> reachable, bool apply, CancellationToken ct)

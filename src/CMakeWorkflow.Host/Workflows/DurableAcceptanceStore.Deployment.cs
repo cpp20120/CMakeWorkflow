@@ -1,0 +1,256 @@
+using CMakeWorkflow.CMake.Recovery;
+using CMakeWorkflow.CMake.Reporting;
+using CMakeWorkflow.Core.Persistence;
+using CMakeWorkflow.Contracts.History;
+using CMakeWorkflow.History.Storage;
+using CMakeWorkflow.Sources;
+using CMakeWorkflow.Storage.Documents;
+using Microsoft.Data.Sqlite;
+
+namespace CMakeWorkflow.Host.Workflows;
+
+public sealed partial class DurableAcceptanceStore
+{
+    // A terminal-only offline snapshot never copies an unresolved dispatch claim.
+    internal async Task VerifyDeploymentAsync(CancellationToken ct, string? externalHistory = null, bool externalSources = false)
+    {
+        if (NativeFormatEpoch is not (NativeProfileLedgerVersion or NativeSelectionLedgerVersion))
+        {
+            throw new InvalidDataException("Deployment lifecycle supports native operation ledger epochs 9 and 10.");
+        }
+
+        CheckDatabase(connection);
+        List<string> operations = [];
+        using (SqliteCommand query = connection.CreateCommand())
+        {
+            query.CommandText = """
+                SELECT a.operation_id, f.run_directory, h.database_path
+                FROM accepted_workflows a
+                LEFT JOIN operation_finalizations f ON a.operation_id=f.operation_id
+                LEFT JOIN workflow_history_intents h ON a.operation_id=h.operation_id ORDER BY a.operation_id;
+                """;
+            using System.Data.Common.DbDataReader rows = await query.ExecuteReaderAsync(ct);
+            while (await rows.ReadAsync(ct))
+            {
+                if (await rows.IsDBNullAsync(1, ct))
+                {
+                    throw new InvalidOperationException("Deployment contains an operation without a durable finalization.");
+                }
+                RequireDeploymentPath(rows.GetString(1));
+                if (!await rows.IsDBNullAsync(2, ct))
+                {
+                    string history = rows.GetString(2);
+                    if (externalHistory is null || !string.Equals(externalHistory, history, StringComparison.Ordinal))
+                    {
+                        RequireDeploymentPath(history);
+                    }
+                    else if (!File.Exists(history))
+                    {
+                        throw new InvalidDataException("External History database is missing.");
+                    }
+                }
+                operations.Add(rows.GetString(0));
+            }
+        }
+
+        string root = WorkflowLedgerPath.Documents(workspace);
+        if (Directory.Exists(root))
+        {
+            await DocumentStore.VerifyProductionRetentionAsync(root, ct);
+        }
+        foreach (string operation in operations)
+        {
+            ct.ThrowIfCancellationRequested();
+            string[] selection = GetWorkflowSelection(operation);
+            if (GetHistoryIndexStatus(operation) is { State: HistoryIndexState.Indexed, DatabasePath: { } historyPath })
+            {
+                IReadOnlyList<IndexedRunIdentity> historyRuns = IndexedHistoryRuns(operation);
+                using HistoryStore history = new(historyPath, readOnly: true);
+                if (historyRuns.Count == 0 || historyRuns.Any(run => !history.ContainsIndexedRun(run.RunId, run.SourceHash)))
+                {
+                    throw new InvalidDataException("Indexed History provenance differs from its operation receipt.");
+                }
+            }
+            if (GetDomainKind(operation) == "process")
+            {
+                Finalization finalized = GetFinalization(operation) ??
+                    throw new InvalidDataException("Missing process finalization.");
+                _ = ReadProcessCheckpoint(operation, finalized.RunDirectory, terminal: true);
+                _ = ReadProcessCheckpoint(operation, finalized.RunDirectory);
+                continue;
+            }
+            if (GetDomainKind(operation) != "workflow")
+            {
+                throw new InvalidDataException("Unsupported deployment operation domain.");
+            }
+
+            AcceptedWorkflow accepted = Get(operation) ?? throw new InvalidDataException("Missing accepted operation.");
+            BinaryWorkflowInput input = ReadBinaryInput(operation) ??
+                throw new InvalidDataException("Missing native accepted workflow input.");
+            RequireDeploymentPath(input.ResultsDirectory, requirePresent: false);
+            DocumentStore documents = DocumentStore.OpenExistingReportStore(root);
+            using DocumentSession verified = await documents.OpenAsync(input.Document.Id, ct: ct);
+            if (verified.Descriptor != input.Document)
+            {
+                throw new InvalidDataException("Retained workflow identity differs from the admission.");
+            }
+            if (GetSourceSnapshotId(operation) is { } snapshot)
+            {
+                if (externalSources)
+                {
+                    await ValidateBinarySourceAsync(new Sessions.WorkspaceReadPaths(workspace), input.ManifestPath,
+                        verified.Materialize(), selection, snapshot, ct);
+                }
+                else
+                {
+                    string sourceRoot = SourceStorePaths.ForWorkspace(workspace);
+                    RequireDeploymentPath(sourceRoot);
+                    _ = await new LoreSnapshotStore(sourceRoot).VerifyAsync(snapshot, ct);
+                }
+            }
+            if (GetDispatchCheckpoint(operation) is not null)
+            {
+                await VerifyStoredDispatchAsync(operation, ct);
+            }
+            if (ReadNativeReportReference(operation) is not { } reference)
+            {
+                throw new InvalidDataException("Missing finalized native workflow report.");
+            }
+            NativeExecutionReport report = await ReadNativeReportAsync(accepted, reference, ct);
+            await OperationArtifactReader.VerifyTerminalArtifactsAsync(new Sessions.WorkspaceReadPaths(workspace), report, ct);
+        }
+    }
+
+    internal static void VerifyDeploymentLedger(string snapshot, string id, string format)
+    {
+        using DurableAcceptanceStore ledger = new(snapshot, readOnly: true);
+        if (ledger.WorkspaceId != id || ledger.NativeFormatEpoch is not { } epoch ||
+            !string.Equals(FormattableString.Invariant($"binary-{epoch}"), format, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("Snapshot ledger identity differs from the approved manifest.");
+        }
+
+        CheckDatabase(ledger.connection);
+    }
+
+    private void RequireDeploymentPath(string path, bool requirePresent = true)
+    {
+        Sessions.WorkspaceReadPaths paths = new(workspace);
+        if (!paths.Contains(path))
+        {
+            throw new InvalidOperationException("Deployment evidence outside the workspace requires separate storage coordination: " + path);
+        }
+        if (requirePresent && !Path.Exists(path))
+        {
+            throw new InvalidDataException("Finalized deployment evidence is missing: " + path);
+        }
+    }
+
+    private static void CheckDatabase(SqliteConnection database)
+    {
+        using SqliteCommand check = database.CreateCommand();
+        check.CommandText = "PRAGMA integrity_check;";
+        if (check.ExecuteScalar() is not "ok")
+        {
+            throw new InvalidDataException("Operation ledger failed SQLite integrity verification.");
+        }
+        check.CommandText = "PRAGMA foreign_key_check;";
+        if (check.ExecuteScalar() is not null)
+        {
+            throw new InvalidDataException("Operation ledger contains a dangling foreign key.");
+        }
+    }
+
+    internal string? ReadDeploymentUpgradeApproval()
+    {
+        using SqliteCommand query = connection.CreateCommand();
+        query.CommandText = "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='deployment_upgrade';";
+        if (query.ExecuteScalar() is null)
+        {
+            return null;
+        }
+        query.CommandText = "SELECT approval FROM deployment_upgrade WHERE source_epoch=9 AND target_epoch=10;";
+        return (string?)query.ExecuteScalar() ?? throw new InvalidDataException("Deployment upgrade receipt is missing.");
+    }
+
+    internal static void RecoverInterruptedDeploymentUpgrade(string workspace)
+    {
+        Sessions.WorkspaceReadPaths paths = new(workspace);
+        string ledger = WorkflowLedgerPath.Resolve(workspace);
+        _ = paths.Database(ledger);
+        using SqliteConnection database = OpenDeploymentConnection(ledger);
+        database.Open();
+        // SQLite resolves any hot rollback journal before the first read.
+        CheckDatabase(database);
+    }
+
+    private static SqliteConnection OpenDeploymentConnection(string ledger) => new(new SqliteConnectionStringBuilder
+    {
+        DataSource = ledger,
+        Mode = SqliteOpenMode.ReadWrite,
+        Pooling = false,
+        ForeignKeys = true,
+        DefaultTimeout = 1
+    }.ToString());
+
+    internal static async Task UpgradeDeploymentEpochAsync(string workspace, string workspaceId, string approval,
+        CancellationToken ct)
+    {
+        using SqliteConnection database = OpenDeploymentConnection(WorkflowLedgerPath.Resolve(workspace));
+        await database.OpenAsync(ct);
+        using SqliteCommand sql = database.CreateCommand();
+        sql.CommandText = "PRAGMA synchronous=FULL;";
+        _ = await sql.ExecuteNonQueryAsync(ct);
+        await using SqliteTransaction transaction = (SqliteTransaction)await database.BeginTransactionAsync(ct);
+        sql.Transaction = transaction;
+        sql.CommandText = "SELECT user_version FROM pragma_user_version WHERE (SELECT application_id FROM pragma_application_id)=1129142082;";
+        if (await sql.ExecuteScalarAsync(ct) is not (long)NativeProfileLedgerVersion)
+        {
+            throw new InvalidDataException("Approved upgrade source epoch changed.");
+        }
+        sql.CommandText = "SELECT id FROM workspace_identity;";
+        if (await sql.ExecuteScalarAsync(ct) is not string id || id != workspaceId)
+        {
+            throw new InvalidDataException("Approved upgrade workspace identity changed.");
+        }
+        sql.CommandText = """
+            SELECT 1 FROM accepted_workflows a LEFT JOIN operation_finalizations f ON a.operation_id=f.operation_id
+            WHERE f.operation_id IS NULL LIMIT 1;
+            """;
+        if (await sql.ExecuteScalarAsync(ct) is not null)
+        {
+            throw new InvalidOperationException("Deployment gained an unfinalized operation.");
+        }
+
+        // Epoch 9 stores normalized selection arrays. Copy their order verbatim
+        // so request digests and exact-replay semantics survive the epoch change.
+        sql.CommandText = NativeSelectionSchema + """
+            INSERT INTO native_workflow_selections(operation_id,node_count)
+            SELECT a.operation_id, COALESCE(json_array_length(s.node_ids), 0)
+            FROM accepted_workflows a LEFT JOIN workflow_selections s ON a.operation_id=s.operation_id;
+            INSERT INTO native_workflow_selection_nodes(operation_id,ordinal,node_id)
+            SELECT s.operation_id, n.key, n.value FROM workflow_selections s, json_each(s.node_ids) n;
+            CREATE TABLE deployment_upgrade (
+                source_epoch INTEGER PRIMARY KEY CHECK(source_epoch=9),
+                target_epoch INTEGER NOT NULL CHECK(target_epoch=10),
+                approval TEXT NOT NULL CHECK(length(approval)=64)
+            ) STRICT;
+            INSERT INTO deployment_upgrade VALUES(9,10,$approval);
+            PRAGMA user_version=10;
+            """;
+        _ = sql.Parameters.AddWithValue("$approval", ArtifactStoreFiles.NormalizeDigest(approval));
+        _ = await sql.ExecuteNonQueryAsync(ct);
+        sql.CommandText = """
+            SELECT 1 FROM native_workflow_selections s
+            WHERE s.node_count != (
+                SELECT count(*) FROM native_workflow_selection_nodes n WHERE n.operation_id=s.operation_id
+            );
+            """;
+        if (await sql.ExecuteScalarAsync(ct) is not null)
+        {
+            throw new InvalidDataException("Epoch 10 selections failed migration verification.");
+        }
+        await RecoveryFaults.HitAsync("deployment-upgrade-before-commit", null, ct);
+        await transaction.CommitAsync(CancellationToken.None);
+    }
+}

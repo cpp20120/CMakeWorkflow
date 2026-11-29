@@ -82,7 +82,7 @@ public sealed class DocumentStore
             throw new InvalidDataException("Choose a directory outside the existing artifact CAS.");
         }
 
-        using FileStream lease = await store.AcquireAsync(create: true, ct).ConfigureAwait(false);
+        using ArtifactStoreFiles.StoreLease lease = await store.AcquireAsync(create: true, ct).ConfigureAwait(false);
         using Catalog catalog = store.OpenCatalog(initialize: true);
         if (indexedActions)
         {
@@ -166,7 +166,7 @@ public sealed class DocumentStore
     private async Task<DocumentDescriptor> PublishAsync(EncodedDocument document, CancellationToken ct, string? reference = null,
         bool immutableReference = false)
     {
-        using FileStream lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
+        using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
         using Catalog catalog = OpenCatalog();
         DocumentDescriptor? prior = catalog.Find(document.Descriptor.Id);
         if (prior is not null && prior != document.Descriptor)
@@ -210,7 +210,7 @@ public sealed class DocumentStore
 
         DocumentDescriptor descriptor;
         FileStream blob;
-        using (FileStream lease = await AcquireAsync(create: false, ct).ConfigureAwait(false))
+        using (ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false))
         {
             using Catalog catalog = OpenCatalog();
             descriptor = catalog.Find(id) ?? throw new KeyNotFoundException("Workflow document is absent.");
@@ -261,7 +261,7 @@ public sealed class DocumentStore
     public async Task<DocumentDescriptor?> FindAsync(DocumentId id, CancellationToken ct = default)
     {
         RequireId(id);
-        using FileStream lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
+        using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
         using Catalog catalog = OpenCatalog();
         return catalog.Find(id);
     }
@@ -274,7 +274,7 @@ public sealed class DocumentStore
     public async Task<DocumentDescriptor?> ResolveReferenceAsync(string name, CancellationToken ct = default)
     {
         RequireName(name);
-        using FileStream lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
+        using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
         using Catalog catalog = OpenCatalog();
         return catalog.Resolve(1, name);
     }
@@ -282,7 +282,7 @@ public sealed class DocumentStore
     public async Task<bool> DeleteAsync(DocumentId id, CancellationToken ct = default)
     {
         RequireId(id);
-        using FileStream lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
+        using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
         using Catalog catalog = OpenCatalog();
         using SqliteTransaction tx = catalog.Begin();
         int removed = catalog.Delete(id, tx);
@@ -294,7 +294,7 @@ public sealed class DocumentStore
 
     public async Task<CollectionResult> CollectAsync(CancellationToken ct = default)
     {
-        using FileStream lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
+        using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
         return Directory.EnumerateFileSystemEntries(files.Actions).Any()
             || Directory.EnumerateFileSystemEntries(files.Operations).Any()
             ? throw new InvalidDataException("This CAS contains artifact roots. Collect through the artifact CAS command.")
@@ -307,10 +307,37 @@ public sealed class DocumentStore
         string root, IReadOnlySet<string> artifactRoots, bool apply, CancellationToken ct) =>
         new DocumentStore(root, Catalog.CollectProduction).CollectLeasedAsync(artifactRoots, apply, ct);
 
+    // The namespace lease prevents publication and collection while validating retained roots.
+    internal static Task VerifyProductionRetentionAsync(string root, CancellationToken ct) =>
+        new DocumentStore(root, Catalog.CollectProduction).VerifyRetainedAsync(ct);
+
+    private async Task VerifyRetainedAsync(CancellationToken ct)
+    {
+        using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
+        using Catalog catalog = OpenCatalog();
+        _ = await VerifyRetainedAsync(catalog, ct).ConfigureAwait(false);
+    }
+
+    private async Task<HashSet<string>> VerifyRetainedAsync(Catalog catalog, CancellationToken ct)
+    {
+        HashSet<string> retainedBlobs = new(StringComparer.Ordinal);
+        foreach (DocumentDescriptor descriptor in catalog.ReadRetained())
+        {
+            string path = files.Blob(descriptor.Blob.Value);
+            CheckPath(path);
+            await ArtifactStoreFiles.VerifyAsync(path, descriptor.Blob.Value, descriptor.StoredLength, ct)
+                .ConfigureAwait(false);
+            _ = retainedBlobs.Add(descriptor.Blob.Value);
+        }
+
+        return retainedBlobs;
+    }
+
     private async Task<(CollectionResult Result, long Bytes, long Protected)> CollectLeasedAsync(
         IReadOnlySet<string> artifactRoots, bool apply, CancellationToken ct)
     {
         using Catalog catalog = OpenCatalog();
+        HashSet<string> retainedBlobs = await VerifyRetainedAsync(catalog, ct).ConfigureAwait(false);
         int documents = 0, blobs = 0, active = 0, staged = 0;
         long bytes = 0, protectedBlobs = artifactRoots.Count;
         foreach (string path in Directory.EnumerateFiles(files.Blobs))
@@ -322,7 +349,7 @@ public sealed class DocumentStore
                 continue;
             }
 
-            if (catalog.IsRetained(name))
+            if (retainedBlobs.Contains(name))
             {
                 protectedBlobs++;
                 continue;
@@ -411,7 +438,7 @@ public sealed class DocumentStore
         }
 
         MigrationResult result = new(legacy.Descriptor, binary.Descriptor, DocumentDescriptor.Hash(projected));
-        using FileStream lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
+        using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
         using Catalog catalog = OpenCatalog();
         await PublishBlobAsync(legacy, ct).ConfigureAwait(false);
         await PublishBlobAsync(binary, ct).ConfigureAwait(false);
@@ -434,7 +461,7 @@ public sealed class DocumentStore
     {
         RequireId(legacy);
         RequireId(binary);
-        using FileStream lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
+        using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
         using Catalog catalog = OpenCatalog();
         return catalog.Equivalence(legacy, binary);
     }
@@ -489,7 +516,7 @@ public sealed class DocumentStore
     {
         RequireId(id);
         RequireName(name);
-        using FileStream lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
+        using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
         using Catalog catalog = OpenCatalog();
         _ = catalog.Find(id) ?? throw new KeyNotFoundException("Workflow document is absent.");
         catalog.Retain(role, name, id);
@@ -498,7 +525,7 @@ public sealed class DocumentStore
     private async Task<bool> ReleaseAsync(int role, string name, CancellationToken ct)
     {
         RequireName(name);
-        using FileStream lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
+        using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
         using Catalog catalog = OpenCatalog();
         using SqliteTransaction tx = catalog.Begin();
         int removed = catalog.Release(role, name, tx);
@@ -519,7 +546,7 @@ public sealed class DocumentStore
         return new(database, catalogVersion, initialize);
     }
 
-    private async Task<FileStream> AcquireAsync(bool create, CancellationToken ct)
+    private async Task<ArtifactStoreFiles.StoreLease> AcquireAsync(bool create, CancellationToken ct)
     {
         CheckAncestors(Root);
         CheckPath(files.Root);
@@ -530,7 +557,7 @@ public sealed class DocumentStore
         CheckPath(files.Staging);
         CheckPath(files.Actions);
         CheckPath(files.Operations);
-        FileStream lease = await files.OpenLeaseAsync(create, ct, requireDocumentFormat: production,
+        ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(create, ct, requireDocumentFormat: production,
             requireIndexedActions: requireIndexedActions).ConfigureAwait(false);
         return lease;
     }

@@ -92,3 +92,5 @@ The changes from the starting revision cover workflow wire schemas and generated
 Finish full native terminal and benchmark/profiler evidence publication, History versioning and retries, checkpoint and process recovery migrations, controller evidence, coordinated retention and backup, and an enforceably quiescent workspace upgrade with actual old executable rehearsals before approving any default cutover. Complete the unavailable platform and filesystem fault testing.
 
 P4.G covers production default writer changes and retirement of supported legacy writers after the release gates. P5 tracks matched cold and hot end-to-end workloads, journal transaction cost and contention, report decoding and materialization, steady-state Host memory and mapping lifetimes, action lookup and GC cost, mixed-store deployment footprint, and remote admission and recovery timing. Keep reproducible baseline workloads and symbols for diagnosis.
+
+Current offline storage implementation and outstanding acceptance are tracked in the [P4.F storage lifecycle verification report](p4-f-storage-lifecycle-verification.md).

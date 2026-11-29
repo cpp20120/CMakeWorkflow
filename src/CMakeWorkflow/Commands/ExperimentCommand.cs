@@ -10,6 +10,7 @@ using CMakeWorkflow.Client.Experiments;
 using CMakeWorkflow.Client.Workflows;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Contracts.Workflows;
+using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.History.Analysis;
 using CMakeWorkflow.Pipelines.Coordinator;
 using CMakeWorkflow.Pipelines.Persistence;
@@ -35,7 +36,14 @@ internal static class ExperimentCommand
         CMakeWorkflow experiment download ID --artifact ARTIFACT_ID --output FILE
         """;
 
-    internal static Task<int> ExecuteAsync(string[] args, CancellationToken ct) => args switch
+    internal static async Task<int> ExecuteAsync(string[] args, CancellationToken ct)
+    {
+        using FileStream? lease = args is [] or ["help" or "--help"]
+            ? null : DeploymentStorageLease.Open(ExperimentStore());
+        return await ExecuteLeasedAsync(args, ct);
+    }
+
+    private static Task<int> ExecuteLeasedAsync(string[] args, CancellationToken ct) => args switch
     {
         [] => Help(),
         ["help" or "--help"] => Help(),
@@ -742,6 +750,42 @@ internal static class ExperimentCommand
         PreparedExperimentPlan.FromPlan(plan, id,
             Path.Combine(directory, plan.SchemaVersion == 4 ? NativeExperimentController.PlanFile : "plan.json"));
 
+    internal static async Task VerifyDeploymentStoreAsync(string store, CancellationToken ct)
+    {
+        foreach (string directory in Directory.EnumerateDirectories(store))
+        {
+            string id = Path.GetFileName(directory);
+            if (id.Length != 64 || !id.All(char.IsAsciiHexDigitUpper))
+            {
+                continue;
+            }
+            ExperimentPlan plan = await ReadPlanAsync(directory, id, ct);
+            string database = Path.Combine(directory, "pipeline.db");
+            if (File.Exists(database))
+            {
+                await WorkflowDeploymentCommand.VerifyStoreDatabaseAsync(database, [1, 2, 3, 4], ct);
+                if (plan.SchemaVersion == 4)
+                {
+                    using PipelineLedger ledger = PipelineLedger.OpenReadOnly(database);
+                    ExperimentEvidence? evidence = ledger.ReadExperimentEvidence(id);
+                    if (evidence is { Document: { } report })
+                    {
+                        DocumentStore documents = DocumentStore.OpenExistingReportStore(ReportStorePath(directory));
+                        using DocumentSession session = await documents.OpenAsync(new(report.Id), ct: ct);
+                        VerifyReportDescriptor(session.Descriptor, report);
+                        _ = ProjectVerifiedReport(plan, evidence.Operation, evidence.ReportHash,
+                            evidence.Artifacts.Single(item => item.Path == "run.json").Size, session.MaterializeExecutionReport());
+                    }
+                }
+            }
+            string reports = ReportStorePath(directory);
+            if (Directory.Exists(reports))
+            {
+                await DocumentStore.VerifyProductionRetentionAsync(reports, ct);
+            }
+        }
+    }
+
     private static Task<ExperimentPlan> ReadPlanAsync(string directory, string id, CancellationToken ct)
     {
         string native = Path.Combine(directory, NativeExperimentController.PlanFile);
@@ -780,7 +824,7 @@ internal static class ExperimentCommand
             ? Path.Combine(ExperimentStore(), id)
             : throw new ArgumentException("Experiment ID must be the 64-character uppercase plan SHA-256.", nameof(id));
 
-    private static string ExperimentStore() => Path.GetFullPath(
+    internal static string ExperimentStore() => Path.GetFullPath(
         Environment.GetEnvironmentVariable("CMAKEWORKFLOW_EXPERIMENT_STORE") ??
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
             Environment.SpecialFolderOption.DoNotVerify), "CMakeWorkflow", "experiments"));

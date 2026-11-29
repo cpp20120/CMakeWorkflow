@@ -16,6 +16,13 @@ using CMakeWorkflow.Tooling.Tools;
 using StreamJsonRpc;
 using IHostRpc = CMakeWorkflow.Host.Protocol.IHostRpc;
 
+if (args is ["--deployment-lifecycle-tests", string deploymentCli, string deploymentFaultCli, ..])
+{
+    await BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync(deploymentCli, deploymentFaultCli,
+        args.ElementAtOrDefault(3), args.ElementAtOrDefault(4));
+    return;
+}
+
 if (args is ["--managed-provisioning-fault-tests", string cli, string fault, string verifiedStore])
 {
     await ManagedProvisioningFaultTests.RunAsync(cli, fault, verifiedStore);

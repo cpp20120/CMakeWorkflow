@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace CMakeWorkflow.Core.Persistence;
 
@@ -114,6 +115,55 @@ internal static class DurableByteWriter
         }
     }
 
+    // Both paths are siblings on a local filesystem. The caller excludes other
+    // publishers and flushes all staged files before committing the directory.
+    internal static void PublishNewDirectory(string temporary, string destination)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            if (!MoveFileExW(WindowsPath(temporary), WindowsPath(destination), 0x8))
+            {
+                throw NativeError("Deployment directory publication");
+            }
+            return;
+        }
+
+        Directory.Move(temporary, destination);
+        for (string? parent = Path.GetDirectoryName(destination);
+             parent is not null;
+             parent = Path.GetDirectoryName(parent))
+        {
+            SyncDirectory(parent);
+        }
+    }
+
+    internal static void SyncDeploymentFile(FileStream stream)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            if (!FlushFileBuffers(stream.SafeFileHandle))
+            {
+                throw NativeError("Sync deployment file");
+            }
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            FullSync(stream);
+        }
+        else
+        {
+            SyncDescriptor(stream.SafeFileHandle.DangerousGetHandle().ToInt32(), "Sync deployment file");
+        }
+    }
+
+    internal static void SyncDeploymentDirectory(string path)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            SyncDirectory(path);
+        }
+    }
+
     private static string WindowsPath(string path) => path.StartsWith(@"\\?\", StringComparison.Ordinal) ? path
         : path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + path[2..] : @"\\?\" + path;
 
@@ -134,20 +184,25 @@ internal static class DurableByteWriter
 
         try
         {
-            int result;
-            do
-            {
-                result = Fsync(fd);
-            } while (result != 0 && Marshal.GetLastPInvokeError() == 4); // EINTR
-
-            if (result != 0)
-            {
-                throw NativeError("Sync checkpoint directory");
-            }
+            SyncDescriptor(fd, "Sync checkpoint directory");
         }
         finally
         {
             _ = Close(fd);
+        }
+    }
+
+    private static void SyncDescriptor(int fd, string operation)
+    {
+        int result;
+        do
+        {
+            result = Fsync(fd);
+        } while (result != 0 && Marshal.GetLastPInvokeError() == 4); // EINTR
+
+        if (result != 0)
+        {
+            throw NativeError(operation);
         }
     }
 
@@ -204,6 +259,11 @@ internal static class DurableByteWriter
     [DllImport("libc", EntryPoint = "fcntl", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static extern int Fcntl(int fd, int command);
+
+    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern bool FlushFileBuffers(SafeFileHandle file);
 
     [DllImport("kernel32.dll", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

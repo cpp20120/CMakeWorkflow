@@ -1,3 +1,4 @@
+using CMakeWorkflow.Core.Persistence;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -22,6 +23,7 @@ public sealed class HistoryStore : IDisposable
                 "CMakeWorkflow", "history.sqlite");
 
     private readonly SqliteConnection db;
+    private readonly FileStream? deployment;
 
     public HistoryStore(string path, bool readOnly = false)
     {
@@ -40,6 +42,7 @@ public sealed class HistoryStore : IDisposable
         }.ToString());
         try
         {
+            deployment = readOnly ? null : DeploymentStorageLease.Open(path);
             db.Open();
             using (SqliteCommand foreignKeys = db.CreateCommand())
             {
@@ -131,6 +134,7 @@ public sealed class HistoryStore : IDisposable
         catch
         {
             db.Dispose();
+            deployment?.Dispose();
             throw;
         }
     }
@@ -736,5 +740,9 @@ public sealed class HistoryStore : IDisposable
         return list;
     }
 
-    public void Dispose() => db.Dispose();
+    public void Dispose()
+    {
+        try { db.Dispose(); }
+        finally { deployment?.Dispose(); }
+    }
 }

@@ -1,3 +1,4 @@
+using CMakeWorkflow.Core.Persistence;
 #pragma warning disable IDE0046 // Keep explicit verification/guard branches in source integrity checks.
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -33,6 +34,7 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
     {
         ArgumentNullException.ThrowIfNull(sourceRoot);
         ArgumentNullException.ThrowIfNull(relativeFiles);
+        using FileStream deployment = DeploymentStorageLease.Open(_storeRoot);
         ct.ThrowIfCancellationRequested();
         if (relativeFiles.Count == 0)
         {

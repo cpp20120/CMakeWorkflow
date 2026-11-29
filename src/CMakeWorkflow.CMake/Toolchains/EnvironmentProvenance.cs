@@ -1,3 +1,4 @@
+using CMakeWorkflow.Core.Persistence;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -231,7 +232,7 @@ internal static class EnvironmentProvenance
                 ? Path.Combine(Path.GetFullPath(stateDirectory), "host-id")
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "CMakeWorkflow", "host-id");
-            _ = Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            using FileStream deployment = DeploymentStorageLease.Open(path);
             if (!File.Exists(path))
             {
                 try

@@ -140,3 +140,15 @@ build artifact. Также обрывает запись самого решен
 SIGKILL/TerminateProcess и fault injection **не симулируют отключение питания**. Для аппаратного power-loss утверждения
 нужны отдельные reboot/VM/storage fault тесты на целевых filesystem. CI запускает recovery suite на Linux, Windows и
 macOS; наличие job не означает, что все платформы проверены локально.
+
+## Остановка deployment, upgrade и восстановление backup
+
+1. Остановите Host, контроллер, дочерние процессы, provisioning, индексаторы History и сборщики мусора. Для старого executable и SSH-сессий это внешнее условие. Используйте ту же учётную запись и ту же конфигурацию путей, что при выполнении операций.
+2. Выполните `workflow storage-inspect WORKSPACE`. Для перехода с native epoch 9 создайте неизменяемый план командой `workflow storage plan WORKSPACE PLAN --offline`. Сверьте пути, форматы и напечатанный `approvalSha256`.
+3. Запустите `workflow storage apply WORKSPACE PLAN SHA256 BACKUP --offline`. Каталог backup располагается вне workspace. После потери ответа повторите ту же команду с прежним планом, digest и путём backup.
+4. Для отдельного backup используйте `workflow storage backup WORKSPACE BACKUP --offline`. Сохраните напечатанный SHA-256 отдельно. Проверьте копию через `workflow storage verify BACKUP SHA256`.
+5. Перед restore подтвердите, что после снятия копии не было более поздних внешних эффектов, которые резервная копия не учитывает. Если это неизвестно, оставьте deployment остановленным для сверки. Сохраните прежнее дерево отдельно и восстановите снимок по исходному абсолютному пути через `workflow storage restore WORKSPACE BACKUP SHA256 --offline --confirm-no-later-effects`. Имя назначения должно быть свободно либо уже содержать точный снимок. После потери ответа ту же команду можно повторить.
+
+Команды поддерживают изолированные native workspaces epoch 9 и 10. Незавершённая операция, внешний корень хранилища с данными или непроверяемый файл приводят к отказу. Остановленные остатки `.cmwf-deployment-*.stage` не считаются backup или доступным deployment. Удаляйте их только убедившись, что соответствующая команда остановлена. [Протокол и ограничения](adr/0018-offline-deployment-lifecycle.md)
+
+Для отдельных хранилищ укажите `--include-external` в `workflow storage plan` или `workflow storage backup`. Используйте выделенные непересекающиеся пути и запускайте команды на остановленном SSH Host с его прежней конфигурацией. Данные контроллера на другой машине в этот снимок не входят. После прерывания восстановления повторите restore с тем же backup и SHA-256. Файлы `*.cmwf-restore` удерживают блокировку допуска до завершения проверки. [ADR-0018](adr/0018-offline-deployment-lifecycle.md#external-storage-extension)
