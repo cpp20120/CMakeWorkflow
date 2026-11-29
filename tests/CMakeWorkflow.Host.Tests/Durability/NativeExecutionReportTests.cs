@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.CMake.Reporting;
+using CMakeWorkflow.CMake.Toolchains;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Core.Persistence;
@@ -277,6 +278,14 @@ internal static partial class BinaryWorkflowWireTests
             StartedAt = time,
             FinishedAt = time.AddSeconds(1),
             Status = "succeeded",
+            Toolchains =
+            [
+                new(directory, "cmake", "ninja", "cc", null, null, "Ninja", digest)
+                {
+                    Linux = new(new(null, null, null, digest), new("system", "1", null, digest),
+                        new("", null, null, digest), "cc", digest, digest, "x86_64-linux-gnu")
+                }
+            ],
             Nodes =
             [
                 new()
@@ -293,6 +302,9 @@ internal static partial class BinaryWorkflowWireTests
         byte[] encoded = NativeExecutionReportCodec.Encode(input);
         NativeExecutionReport decoded = NativeExecutionReportCodec.Decode(encoded);
         NodeResult node = decoded.Report.Nodes.Single();
+        LinuxToolchainIdentity? linux = decoded.Report.Toolchains.Single().Linux;
+        Require(linux is { CMake.Origin: null, CTest.Origin: "system", Ninja.Origin: "" } &&
+            linux.CMake.BinarySha256 == digest, "Native report changed optional tool provenance or binary identity.");
         Require(decoded.Report.StartedAt.EqualsExact(time) &&
             BitConverter.DoubleToInt64Bits(node.ProcessDurationSeconds!.Value) == BitConverter.DoubleToInt64Bits(-0.0) &&
             node.DurationSeconds is null && node.ProcessResources is { PeakRssBytes: null, CpuSeconds: 0 } &&

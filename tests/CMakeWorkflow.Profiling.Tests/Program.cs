@@ -568,7 +568,7 @@ try
             CancellationToken.None);
         throw new System.Diagnostics.UnreachableException("Expected same-binary replay rejection");
     }
-    catch (InvalidOperationException e) when (e.Message.Contains("same mutable executable", StringComparison.Ordinal))
+    catch (InvalidOperationException e) when (e.Message.Contains("independently preserved baseline and candidate binaries", StringComparison.Ordinal))
     {
     }
 

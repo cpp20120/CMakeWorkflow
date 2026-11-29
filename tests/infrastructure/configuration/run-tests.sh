@@ -236,9 +236,10 @@ if [[ -n "$recovery_cli" ]]; then
     status=0
     "$recovery_cli" workflow resume "$run_dir" || status=$?
     test "$status" = 4
-    expected=$(sha256sum "$checkpoint" | awk '{print $1}')
+    expected=$("$recovery_cli" workflow report "$run_dir" | awk '/^Checkpoint SHA256: / {print $3}')
+    test "${#expected}" = 64
     node=()
-    if jq -e '.nodes[] | select(.id == "variant-01-build" and .status == "outcome_unknown")' "$checkpoint" >/dev/null; then
+    if "$recovery_cli" workflow report "$run_dir" --json | jq -e '.nodes[] | select(.id == "variant-01-build" and .status == "outcome_unknown")' >/dev/null; then
         node=(--node variant-01-build)
     fi
     "$recovery_cli" workflow reconcile "$run_dir" --decision retry --reason "Fixture stopped before dispatch" \

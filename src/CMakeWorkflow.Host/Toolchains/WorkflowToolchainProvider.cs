@@ -292,7 +292,7 @@ public sealed class WorkflowToolchainProvider : IWorkflowToolchainProvider
         candidate is null || (tool.Sha256 is not null && candidate == "sha256:" + tool.Sha256);
 
     private static async Task<WorkflowToolSelection> IdentifyAsync(ToolStatus tool, CancellationToken ct) =>
-        new(tool.Origin!, tool.Version, tool.Sha256, await CommandExecution.Sha256Async(tool.Command!, ct));
+        new(tool.Origin, tool.Version, tool.Sha256, await CommandExecution.Sha256Async(tool.Command!, ct));
 
     private static Dictionary<string, string> CreateEnvironment(string cmake, string ninja, string cc, string cxx,
         string generator)

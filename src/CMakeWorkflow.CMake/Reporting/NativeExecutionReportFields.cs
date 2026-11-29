@@ -1165,7 +1165,7 @@ internal static partial class NativeExecutionReportCodec
     private static WorkflowToolSelection ReadWorkflowToolSelection(Wire.WorkflowToolSelection.Reader wire)
     {
         return new(
-            Required(wire.DecodeOrigin()),
+            wire.DecodeOrigin(),
             wire.DecodeVersion(),
             wire.DecodeArtifactSha256(),
             Required(wire.DecodeBinarySha256()));
