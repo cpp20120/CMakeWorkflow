@@ -188,7 +188,7 @@ internal sealed class ArtifactStoreFiles(string directory)
             {
                 return new FileStream(path, mode, FileAccess.ReadWrite, FileShare.None);
             }
-            catch (IOException error) when ((error.HResult & 0xffff) is 11 or 32 or 33
+            catch (IOException error) when ((error.HResult & 0xffff) is 11 or 32 or 33 or 35
                                             && waiting.Elapsed < TimeSpan.FromSeconds(10))
             {
                 await Task.Delay(50, ct);

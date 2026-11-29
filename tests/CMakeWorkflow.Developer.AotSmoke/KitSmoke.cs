@@ -118,8 +118,12 @@ internal static class KitSmoke
         WorkflowOperation operation = host.Client.Operations.GetHandle(operationId);
         RecoverySnapshot before = await operation.InspectRecoveryAsync(ct);
         Check(before.CheckpointSha256 is not null && before.TerminalState is null, "interrupted Kit checkpoint");
-        RecoverySnapshot reviewed = await operation.ReconcileAsync(before.Revision, "needs_attention",
-            "The test stopped the Host at the pre-dispatch fault barrier.", true, ct);
+        string checkpoint = before.CheckpointSha256 ?? throw new InvalidDataException("Missing Kit checkpoint.");
+        RecoverySnapshot reviewed = await operation.ReconcileBinaryRetryAsync(before.Revision, "release-build", checkpoint,
+            "The test stopped the Host after the durable dispatch checkpoint and before process launch.",
+            confirmedQuiescent: true, ct);
+        Check(reviewed.Revision == before.Revision + 1 && reviewed.Decision == "needs_attention",
+            "native Kit reconciliation");
         RecoverySnapshot admitted = await operation.AdmitResumeAsync(reviewed.Revision, true, ct);
         _ = await operation.ExecuteResumeAsync(admitted.Revision, ct);
         OperationOverview outcome = await host.WaitForOperationAsync(operationId, ct);
@@ -127,6 +131,11 @@ internal static class KitSmoke
         OperationReportSnapshot report = await operation.GetReportAsync(ct);
         Check(report.Report.GetProperty("toolchains")[0].GetProperty("environmentProfileId").GetString() == "linux-ambient-gcc",
             "original Kit after active selection change");
+        System.Text.Json.JsonElement audit = report.Report.GetProperty("reconciliations").EnumerateArray().Single();
+        Check(audit.GetProperty("nodeId").GetString() == "release-build" &&
+            audit.GetProperty("decision").GetString() == "retry" &&
+            string.Equals(audit.GetProperty("checkpointSha256").GetString(), checkpoint, StringComparison.OrdinalIgnoreCase),
+            "retained native Kit reconciliation audit");
         await Console.Out.WriteLineAsync("Kit recovery smoke passed");
     }
 

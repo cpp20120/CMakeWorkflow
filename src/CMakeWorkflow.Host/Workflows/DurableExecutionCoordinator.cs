@@ -104,7 +104,7 @@ public sealed class DurableExecutionCoordinator(CancellationToken shutdown) : ID
         {
             return new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         }
-        catch (IOException error) when ((error.HResult & 0xffff) is 11 or 32 or 33)
+        catch (IOException error) when ((error.HResult & 0xffff) is 11 or 32 or 33 or 35)
         {
             return null;
         }

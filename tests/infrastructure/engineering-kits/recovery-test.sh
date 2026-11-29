@@ -12,7 +12,8 @@ kit=$("$cli" kit plan linux-gcc --project "$project" | jq -er .kitLockSha256)
 "$cli" kit lock linux-gcc --project "$project" --plan-sha "$kit"
 configuration=$("$cli" restore --project "$project" --kit linux-gcc --plan --json | jq -er .configurationLockSha256)
 "$cli" restore --project "$project" --kit linux-gcc --configuration-plan-sha "$configuration"
-CMAKEWORKFLOW_TEST_FAULT=before-dispatch CMAKEWORKFLOW_TEST_NODE=release-build CMAKEWORKFLOW_TEST_MARKER="$tmp/ready" \
+# Stop after the running intent and dispatch binding are durable, before the process starts.
+CMAKEWORKFLOW_TEST_FAULT=after-checkpoint CMAKEWORKFLOW_TEST_NODE=release-build CMAKEWORKFLOW_TEST_MARKER="$tmp/ready" \
   "$cli" build --project "$project" --kit linux-gcc --no-history > "$tmp/run.log" 2>&1 &
 process=$!
 for (( attempt=0; attempt<150; attempt++ )); do
