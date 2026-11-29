@@ -42,7 +42,7 @@ internal static class WorkflowCheckpoint
         {
             report.SchemaVersion = schema;
         }
-        return WriteDurableBytesAsync(path, bytes, ct, faultNode, injectRecoveryFaults: true);
+        return WriteDurableBytesAsync(path, bytes, ct, faultNode, injectRecoveryFaults: !standaloneProjection);
     }
 
     // Same write-ahead durability boundary for the DAG report and ordered

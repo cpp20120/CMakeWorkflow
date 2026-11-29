@@ -195,7 +195,13 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
         _ = write.Parameters.AddWithValue("$frame", bytes);
         _ = write.Parameters.AddWithValue("$sha", Hex(bytes));
         _ = write.ExecuteNonQuery();
+        string? faultNode = report.Nodes.FirstOrDefault(n => n.Status == "running")?.Id
+                            ?? report.Reconciliations.LastOrDefault()?.NodeId;
+        RecoveryFaults.HitAsync("native-checkpoint-before-commit", faultNode, CancellationToken.None)
+            .GetAwaiter().GetResult();
         transaction.Commit();
+        RecoveryFaults.HitAsync("native-checkpoint-after-commit", faultNode, CancellationToken.None)
+            .GetAwaiter().GetResult();
     }
 
     internal async Task VerifyPlanAsync(Input input, WorkflowPlan plan,

@@ -35,8 +35,8 @@ internal static class RecoveryTests
         foreach ((string? point, string? decision, string? faultNode) in new[]
                  {
                      ("before-dispatch", "retry", "effect"),
-                     ("checkpoint-flushed", "retry", "effect"),
-                     ("checkpoint-replaced", "retry", "effect"),
+                     ("native-checkpoint-before-commit", "retry", "effect"),
+                     ("native-checkpoint-after-commit", "retry", "effect"),
                      ("after-checkpoint", "retry", "effect"),
                      ("during-process", "retry", "effect"),
                      ("after-execution", "retry", "effect"),
@@ -45,13 +45,6 @@ internal static class RecoveryTests
                      ("after-execution", "succeeded", "build")
                  })
         {
-            // Windows uses MoveFileEx WRITE_THROUGH as one operation, so there
-            // is no separate post-rename/pre-directory-sync fault boundary.
-            if (OperatingSystem.IsWindows() && point == "checkpoint-replaced")
-            {
-                continue;
-            }
-
             string caseRoot = Path.Combine(temp.Path, point + "-" + decision + "-" + faultNode);
             _ = Directory.CreateDirectory(caseRoot);
             string gate = Path.Combine(caseRoot, "release gate");
@@ -159,11 +152,9 @@ internal static class RecoveryTests
             Check(Count() == before + executed, "Quarantine replayed an operation");
             _ = RunCli(1, "workflow", "resume", directory);
             byte[] quarantined = File.ReadAllBytes(journal);
-            JsonObject checkpoint = J(System.Text.Encoding.UTF8.GetString(quarantined));
+            JsonObject checkpoint = J(RunCli("workflow", "report", directory, "--json"));
             string? node = Status(checkpoint, faultNode) == "outcome_unknown" ? faultNode : null;
-            const string label = "Checkpoint SHA256: ";
-            string hash = RunCli(0, "workflow", "report", directory).Split('\n')
-                .Single(line => line.StartsWith(label, StringComparison.Ordinal))[label.Length..].Trim();
+            string hash = Revision(directory);
             List<string> args =
             [
                 "workflow", "reconcile", directory, "--decision", decision,
@@ -186,21 +177,25 @@ internal static class RecoveryTests
             }
 
             Check(File.ReadAllBytes(journal).SequenceEqual(quarantined), "Rejected decision modified the checkpoint");
+            Check(Revision(directory) == hash, "Rejected decision modified native authority");
             JsonObject reconciled;
             if (point == "after-execution" && decision == "succeeded" && faultNode == "effect")
             {
-                CrashReconcile(args, "checkpoint-flushed", caseRoot);
+                CrashReconcile(args, "native-checkpoint-before-commit", caseRoot);
                 Check(File.ReadAllBytes(journal).SequenceEqual(quarantined),
                     "Uncommitted audit replaced the old checkpoint");
-                if (!OperatingSystem.IsWindows())
-                {
-                    CrashReconcile(args, "checkpoint-replaced", caseRoot);
-                    reconciled = J(File.ReadAllText(journal));
-                }
-                else
-                {
-                    reconciled = J(RunCli([.. args]));
-                }
+                // A killed SQLite writer may leave a hot rollback journal. Open the
+                // writable recovery path with a deliberately stale revision first;
+                // it may recover SQLite but must not apply a reconciliation.
+                _ = RunCli(1, invalid);
+                Check(Revision(directory) == hash, "Uncommitted native audit changed the revision");
+                Check(J(RunCli("workflow", "report", directory, "--json"))["reconciliations"]!.AsArray().Count == 0,
+                    "Uncommitted native audit survived rollback");
+                CrashReconcile(args, "native-checkpoint-after-commit", caseRoot);
+                Check(Revision(directory) != hash, "Committed native audit did not change the revision");
+                Check(File.ReadAllBytes(journal).SequenceEqual(quarantined),
+                    "Fault after native commit unexpectedly published the JSON projection");
+                reconciled = J(RunCli("workflow", "report", directory, "--json"));
             }
             else
             {
@@ -221,8 +216,10 @@ internal static class RecoveryTests
 
             Check(Count() == before + executed, "Reconcile implicitly launched work");
             byte[] committed = File.ReadAllBytes(journal);
+            string committedRevision = Revision(directory);
             _ = RunCli(1, [.. args]);
             Check(File.ReadAllBytes(journal).SequenceEqual(committed), "Duplicate/stale decision was not rejected");
+            Check(Revision(directory) == committedRevision, "Duplicate decision modified native authority");
             File.WriteAllText(gate, "release");
             string eventPath = Path.Combine(directory, "events.jsonl");
             const string partialEvent = "{\"sequence\":";
@@ -244,7 +241,7 @@ internal static class RecoveryTests
                     resumed["sequence"]!.GetValue<long>() == previousSequence + 1,
                     "Resume did not continue the journal sequence after a truncated event");
             }
-            JsonObject completed = J(File.ReadAllText(journal));
+            JsonObject completed = J(RunCli("workflow", "report", directory, "--json"));
             AllSucceeded(completed);
             Check(completed["reconciliations"]!.AsArray().Count == 1, "Resume lost reconciliation audit");
             Check(Count() == before + executed + (decision == "retry" || faultNode == "build" ? 1 : 0),
@@ -271,9 +268,7 @@ internal static class RecoveryTests
             Pass($"recovery {point}/{faultNode} -> {decision}; launches {executed} before, {Count() - before} total");
         }
 
-        foreach (string? failure in OperatingSystem.IsWindows()
-                     ? new[] { "checkpoint-flushed" }
-                     : ["checkpoint-flushed", "checkpoint-directory-sync"])
+        foreach (string failure in new[] { "native-checkpoint-before-commit", "native-checkpoint-after-commit" })
         {
             string caseRoot = Path.Combine(temp.Path, "io-" + failure);
             JsonObject doc = J(/*lang=json,strict*/ """
@@ -292,7 +287,7 @@ internal static class RecoveryTests
                 { ["CMAKEWORKFLOW_TEST_FAILURE"] = failure, ["CMAKEWORKFLOW_TEST_NODE"] = "effect" });
             Check(result.Output.Contains("Injected checkpoint I/O failure", StringComparison.Ordinal), "Persistence failure was hidden");
             string journal = Directory.EnumerateFiles(results, "run.json", SearchOption.AllDirectories).Single();
-            JsonObject report = J(File.ReadAllText(journal));
+            JsonObject report = J(RunCli("workflow", "report", Path.GetDirectoryName(journal)!, "--json"));
             Check(S(report["status"]) == "outcome_unknown" && Status(report, "effect") == "outcome_unknown"
                                                            && Count() == before,
                 "Failed persistence allowed dispatch or silent success");
@@ -300,6 +295,13 @@ internal static class RecoveryTests
             Check(Count() == before, "Persistence failure allowed implicit retry");
             Pass($"durability failure at {failure} prevents dispatch and reports uncertainty");
         }
+    }
+
+    private static string Revision(string directory)
+    {
+        const string label = "Checkpoint SHA256: ";
+        return RunCli(0, "workflow", "report", directory).Split('\n')
+            .Single(line => line.StartsWith(label, StringComparison.Ordinal))[label.Length..].Trim();
     }
 
     private static void CrashReconcile(List<string> args, string point, string directory)
