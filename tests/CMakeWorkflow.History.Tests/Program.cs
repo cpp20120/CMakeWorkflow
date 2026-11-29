@@ -387,6 +387,60 @@ try
             "fuzz report and missing metrics");
     }
 
+    string nativeFuzz = Path.Combine(root, "native-fuzz");
+    string nativeFuzzRoot = Directory.CreateDirectory(Path.Combine(nativeFuzz, CampaignTerminalEvidence.DirectoryName)).FullName;
+    string nativeFuzzReport = Path.Combine(nativeFuzz, "report.json");
+    string nativeFuzzAuthority = Path.Combine(nativeFuzzRoot, CampaignTerminalEvidence.FileName);
+    DateTimeOffset fuzzStart = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    DateTimeOffset fuzzFinish = fuzzStart.AddMinutes(1);
+    // The actual source-generated fuzz producer uses PascalCase property names.
+    Write(nativeFuzz, "report.json", /*lang=json,strict*/ """
+        {"SchemaVersion":1,"NativeEvidenceVersion":1,"Layer":"ranges","Backend":"libfuzzer",
+         "StartedAt":"2026-01-01T00:00:00Z","FinishedAt":"2026-01-01T00:01:00Z",
+         "Status":"failed","Executable":"/build/fuzzer","ExecutableSha256":"abc",
+         "CrashArtifacts":["artifacts/crash-1"]}
+        """);
+    byte[] fuzzBytes = await File.ReadAllBytesAsync(nativeFuzzReport, CancellationToken.None);
+    CampaignTerminalEvidence fuzzTerminal = new("fuzz", "report.json",
+        Convert.ToHexStringLower(SHA256.HashData(fuzzBytes)), fuzzStart, fuzzFinish, "failed");
+    await File.WriteAllBytesAsync(nativeFuzzAuthority, fuzzTerminal.Encode(), CancellationToken.None);
+    using (HistoryStore store = new(dbPath))
+    {
+        _ = await store.ImportAsync(nativeFuzz, false);
+        HistoryRun row = store.Runs(50, null, null, null, null, null).Single(x => x.Directory == nativeFuzz);
+        Check(row.Format == "fuzz" && row.Workflow == "ranges" && row.Status == "failed"
+            && store.Show(row.Id).Artifacts.Any(x => x.Type == "campaign-completion")
+            && store.Show(row.Id).Artifacts.Any(x => x.Type == "crash"), "native fuzz History format and artifacts");
+        await File.AppendAllTextAsync(nativeFuzzReport, " ", CancellationToken.None);
+        try
+        {
+            _ = await store.ImportAsync(nativeFuzz, false);
+            throw new System.Diagnostics.UnreachableException("Changed native fuzz report accepted.");
+        }
+        catch (InvalidDataException)
+        {
+        }
+        await File.WriteAllBytesAsync(nativeFuzzReport, fuzzBytes, CancellationToken.None);
+        File.Delete(nativeFuzzAuthority);
+        try
+        {
+            _ = await store.ImportAsync(nativeFuzz, false);
+            throw new System.Diagnostics.UnreachableException("Missing native fuzz completion accepted.");
+        }
+        catch (FileNotFoundException)
+        {
+        }
+        Directory.Delete(nativeFuzzRoot);
+        try
+        {
+            _ = await store.ImportAsync(nativeFuzz, false);
+            throw new System.Diagnostics.UnreachableException("Native fuzz report accepted without its namespace.");
+        }
+        catch (InvalidDataException)
+        {
+        }
+    }
+
     string campaign = Path.Combine(root, "campaign");
     _ = Directory.CreateDirectory(campaign);
     Write(campaign, "report.json", /*lang=json,strict*/ """{"checks":{"parking":{"status":"PASS"}}}""");

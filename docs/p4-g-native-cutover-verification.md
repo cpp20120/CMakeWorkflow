@@ -1,7 +1,7 @@
 # P4.G native cutover verification
 
 Baseline revision `f092f65a2681c3712dd51271fa43c7eac12264fd`. The cutover
-changes are in the working tree. **P4.G acceptance remains open.** P5 has
+changes through the standalone/campaign increment are retained in the repository. **P4.G acceptance remains open.** P5 has
 not started.
 
 ## Host authority and compatibility
@@ -109,7 +109,7 @@ native runs and continues to serve historical directories.
 | Scope | Remaining work |
 | --- | --- |
 | B.1 standalone | The interleaved two-target sequence and historical profiling scheduler retain separate execution paths. Their full native authority and final default-path verification remain open. |
-| B.3 campaign | Pipeline child launch through the Host uses native admission in fresh workspaces and the pipeline ledger remains separately owned. Mutation and weak-memory History now verify native terminal documents. Fuzz evidence, durable campaign definitions and trial orchestration evidence remain open. |
+| B.3 campaign | Pipeline child launch through the Host uses native admission in fresh workspaces and the pipeline ledger remains separately owned. Mutation and weak-memory History now verify native terminal documents. Fuzz terminal report and final corpus inventory binding, plus History/triage/merge verification, are implemented in the follow-up below; runtime acceptance, durable campaign definitions and trial orchestration evidence remain open. |
 | B.5 historical policy | Historical JSON workspaces stay writable through their compatibility paths. Retirement and the full independently verified old-writer matrix remain open. |
 | B.6 inventory | The [persistence inventory](persistence-inventory.md) records remaining standalone and campaign authorities and identifies intentional JSON protocols and projections. |
 | External verification | This pass has no current remote CI or live Windows ETW or macOS Instruments results. |
@@ -120,3 +120,24 @@ participate in the Host deployment admission barrier. The prepared target
 path runs under the calling CMake build's ownership.
 
 P5 remains gated by the open P4.G implementation and acceptance criteria.
+
+### Fuzz terminal evidence follow-up (verification pending)
+
+New fuzz runs claim a `campaign.native` namespace before publishing a report.
+The existing canonical CampaignTerminal document binds the exact terminal
+`report.json` bytes. The report retains its public schema version and carries
+`NativeEvidenceVersion` and the exact `FinalCorpusSha256` when a final inventory
+was produced. The inventory and report are written before the completion frame.
+Triage and merge verify the frame and the report bytes before use; merge and
+failed-input triage also verify the bound corpus inventory. A missing completion
+in a fenced directory refuses rather than falling back. A retained native report
+also refuses when its namespace is removed. Historical fuzz reports without the
+native marker remain readable. History retains the fuzz format and artifacts and
+binds its source identity to both the native completion and report.
+
+This increment adds campaign and History regressions for report substitution,
+corpus/inventory substitution and missing completion. Strict Release, NativeAOT,
+real fuzz execution and all regression tests are **not yet run** for this change.
+This does not introduce a durable campaign scheduler or claim crash-resume of
+fuzz trials. The interleaved target sequence, historical profiling scheduler and
+final legacy writer policy remain open. P4.G is not closed; P5 is not started.

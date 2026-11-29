@@ -154,6 +154,67 @@ try
     {
     }
 
+    // The legacy fixture above must remain readable. A native run binds the exact report
+    // and inventory bytes, so changing both the corpus and its inventory is not sufficient.
+    string nativeRun = Path.Combine(root, "native-fuzz");
+    string nativeCorpus = Directory.CreateDirectory(Path.Combine(nativeRun, "corpus")).FullName;
+    string nativeRoot = Directory.CreateDirectory(Path.Combine(nativeRun,
+        CMakeWorkflow.Binary.Capnp.CampaignTerminalEvidence.DirectoryName)).FullName;
+    string nativeAuthority = Path.Combine(nativeRoot, CMakeWorkflow.Binary.Capnp.CampaignTerminalEvidence.FileName);
+    string nativeReport = Path.Combine(nativeRun, "report.json");
+    string nativeInventory = Path.Combine(nativeRun, "final-corpus.json");
+    string nativeInput = Path.Combine(nativeCorpus, "seed");
+    await File.WriteAllTextAsync(nativeInput, "original");
+    JsonObject nativeInventoryObject = new()
+    {
+        ["seed"] = await CommandExecution.Sha256Async(nativeInput, CancellationToken.None)
+    };
+    await File.WriteAllTextAsync(nativeInventory, nativeInventoryObject.ToJsonString());
+    DateTimeOffset now = DateTimeOffset.UtcNow;
+    FuzzRunReport nativeResult = new()
+    {
+        SchemaVersion = 1,
+        Layer = "ranges",
+        Backend = "libfuzzer",
+        BuildDirectory = root,
+        Target = "dagflow_fuzz_ranges",
+        Status = "succeeded",
+        StartedAt = now,
+        FinishedAt = now,
+        FinalInputs = 1,
+        FinalCorpusSha256 = await CommandExecution.Sha256Async(nativeInventory, CancellationToken.None)
+    };
+    await FuzzRunCampaign.PublishReportAsync(nativeRun, nativeResult);
+    string nativeMerged = Path.Combine(root, "native-merged");
+    if (await FuzzRunCampaign.MergeAsync(nativeRun, nativeMerged, CancellationToken.None) != 0 ||
+        Directory.GetFiles(nativeMerged).Length != 1)
+    {
+        throw new System.Diagnostics.UnreachableException("Native fuzz corpus merge failed.");
+    }
+
+    byte[] originalReport = await File.ReadAllBytesAsync(nativeReport);
+    byte[] originalAuthority = await File.ReadAllBytesAsync(nativeAuthority);
+    await File.AppendAllTextAsync(nativeReport, " ");
+    await RequireInvalidNativeAsync(() => FuzzRunCampaign.MergeAsync(nativeRun, nativeMerged, CancellationToken.None));
+    await RequireInvalidNativeAsync(() => FuzzRunCampaign.TriageAsync(nativeRun, CancellationToken.None));
+    await File.WriteAllBytesAsync(nativeReport, originalReport);
+    await File.WriteAllTextAsync(nativeInput, "changed");
+    nativeInventoryObject["seed"] = await CommandExecution.Sha256Async(nativeInput, CancellationToken.None);
+    await File.WriteAllTextAsync(nativeInventory, nativeInventoryObject.ToJsonString());
+    await RequireInvalidNativeAsync(() => FuzzRunCampaign.MergeAsync(nativeRun, nativeMerged, CancellationToken.None));
+    File.Delete(nativeAuthority);
+    try
+    {
+        _ = await FuzzRunCampaign.ReadReportAsync(nativeRun, null, CancellationToken.None);
+        throw new System.Diagnostics.UnreachableException("Missing native fuzz completion accepted.");
+    }
+    catch (FileNotFoundException)
+    {
+    }
+    await File.WriteAllBytesAsync(nativeAuthority, originalAuthority);
+    Directory.Delete(nativeRoot, recursive: true);
+    await RequireInvalidNativeAsync(() => FuzzRunCampaign.MergeAsync(nativeRun, nativeMerged, CancellationToken.None));
+
     Console.WriteLine("Campaign checks passed.");
     return 0;
 }
@@ -162,5 +223,17 @@ finally
     if (Directory.Exists(root))
     {
         Directory.Delete(root, recursive: true);
+    }
+}
+
+static async Task RequireInvalidNativeAsync(Func<Task<int>> action)
+{
+    try
+    {
+        _ = await action();
+        throw new System.Diagnostics.UnreachableException("Changed native fuzz evidence accepted.");
+    }
+    catch (InvalidDataException)
+    {
     }
 }

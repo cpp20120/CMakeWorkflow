@@ -3,6 +3,7 @@ namespace CMakeWorkflow.Campaigns.FuzzCorpus;
 public sealed class FuzzRunReport
 {
     public int SchemaVersion { get; set; }
+    public int? NativeEvidenceVersion { get; set; }
     public string Layer { get; set; } = "";
     public string Backend { get; set; } = "";
     public string BuildDirectory { get; set; } = "";
@@ -14,6 +15,7 @@ public sealed class FuzzRunReport
     public DateTimeOffset FinishedAt { get; set; }
     public int InitialInputs { get; set; }
     public int FinalInputs { get; set; }
+    public string? FinalCorpusSha256 { get; set; }
     public int ReplayedInputs { get; set; }
 
     public List<string> FailedInputs { get; set; } = [];

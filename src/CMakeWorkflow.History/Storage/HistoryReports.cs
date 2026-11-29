@@ -107,7 +107,7 @@ internal static partial class HistoryReports
 
     /// <summary>Selects one results format and enriches its completed evidence from files in the directory.</summary>
     /// <remarks>
-    /// Precedence is run.json, campaign-completion.json, report.json, then top-level capture results.
+    /// Native workflow and campaign namespaces take precedence over legacy JSON reports and markers.
     /// An incomplete selected format returns null where its parser permits; it does not fall through to another
     /// format. Unsupported/corrupt evidence can throw. No filesystem lease or stable multi-file snapshot is acquired.
     /// </remarks>
@@ -128,11 +128,6 @@ internal static partial class HistoryReports
             return await ParseWorkflowProjectionAsync(directory, workflow, projection, snapshot.Revision,
                 null, includeSupplemental: true, authoritativeFile: false, ct);
         }
-        if (File.Exists(workflow))
-        {
-            return await ParseWorkflowAsync(directory, workflow, null, null, ct);
-        }
-
         if (CampaignEvidenceRoot(directory) is { } campaignRoot)
         {
             string authority = Path.Combine(campaignRoot, CampaignTerminalEvidence.FileName);
@@ -140,6 +135,11 @@ internal static partial class HistoryReports
             CMakeWorkflow.Core.Persistence.ArtifactStoreFiles.RequireUnredirected(campaignRoot);
             CMakeWorkflow.Core.Persistence.ArtifactStoreFiles.RequireUnredirected(authority);
             return await ParseCampaignAsync(directory, authority, pathGuard, native: true, ct);
+        }
+
+        if (File.Exists(workflow))
+        {
+            return await ParseWorkflowAsync(directory, workflow, null, null, ct);
         }
 
         if (File.Exists(completion))
@@ -780,15 +780,58 @@ internal static partial class HistoryReports
     private static async Task<ParsedRun?> ParseFuzzAsync(string directory, string path, CancellationToken ct)
     {
         byte[] bytes = await File.ReadAllBytesAsync(path, ct);
+        return ParseFuzzProjection(directory, path, bytes, null);
+    }
+
+    private static ParsedRun? ParseFuzzProjection(string directory, string path, byte[] bytes, CampaignTerminalEvidence? evidence)
+    {
         using JsonDocument doc = JsonDocument.Parse(bytes);
         JsonElement root = doc.RootElement;
-        if (!root.TryGetProperty("layer", out _))
+        if (evidence is null && (Str(root, "NativeEvidenceVersion") is not null || Str(root, "nativeEvidenceVersion") is not null ||
+            Str(root, "FinalCorpusSha256") is not null || Str(root, "finalCorpusSha256") is not null))
+        {
+            throw new InvalidDataException("Native fuzz evidence namespace is missing.");
+        }
+
+        if (!root.TryGetProperty("layer", out _) && !root.TryGetProperty("Layer", out _))
         {
             return null;
         }
 
+        if (root.TryGetProperty("SchemaVersion", out _))
+        {
+            using MemoryStream normalized = new();
+            using (Utf8JsonWriter writer = new(normalized))
+            {
+                writer.WriteStartObject();
+                foreach (JsonProperty property in root.EnumerateObject())
+                {
+                    writer.WritePropertyName(JsonNamingPolicy.CamelCase.ConvertName(property.Name));
+                    property.Value.WriteTo(writer);
+                }
+                writer.WriteEndObject();
+            }
+            return ParseFuzzProjectionCore(directory, path, normalized.ToArray(), Hash(bytes), evidence);
+        }
+
+        return ParseFuzzProjectionCore(directory, path, bytes, Hash(bytes), evidence);
+    }
+
+    private static ParsedRun? ParseFuzzProjectionCore(string directory, string path, byte[] bytes, string reportHash,
+        CampaignTerminalEvidence? evidence)
+    {
+        using JsonDocument doc = JsonDocument.Parse(bytes);
+        JsonElement root = doc.RootElement;
         Version(root, path, 1);
         string? status = Str(root, "status");
+        if (evidence is not null && (Num(root, "nativeEvidenceVersion") != 1 || status != evidence.Status ||
+            Time(root, "startedAt") != evidence.StartedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture) ||
+            Time(root, "finishedAt") != evidence.FinishedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture) ||
+            (status == "succeeded" && Str(root, "finalCorpusSha256") is null)))
+        {
+            throw new InvalidDataException("Invalid native fuzz report.");
+        }
+
         if (status is null || status == "running" || Time(root, "finishedAt") is null)
         {
             return null;
@@ -802,9 +845,9 @@ internal static partial class HistoryReports
         ParsedRun run = new()
         {
             Run = new(Id(directory), directory, "fuzz", Str(root, "layer"),
-                null, Time(root, "startedAt"), Time(root, "finishedAt"), status, null, Hash(bytes))
+                null, Time(root, "startedAt"), Time(root, "finishedAt"), status, null, reportHash)
         };
-        AddArtifact(run, null, "fuzz-report", path, run.Run.SourceHash);
+        AddArtifact(run, null, "fuzz-report", path, reportHash);
         AddArtifact(run, null, "executable", Str(root, "executable"), Str(root, "executableSha256"));
         if (root.TryGetProperty("crashArtifacts", out JsonElement crashes) && crashes.ValueKind == JsonValueKind.Array)
         {
@@ -837,6 +880,30 @@ internal static partial class HistoryReports
         if (native)
         {
             CampaignTerminalEvidence evidence = CampaignTerminalEvidence.Decode(bytes);
+            if (evidence.Campaign == "fuzz")
+            {
+                if (evidence.Report != "report.json")
+                {
+                    throw new InvalidDataException("Invalid native fuzz report name.");
+                }
+                string fuzzPath = Path.Combine(directory, evidence.Report);
+                pathGuard?.Invoke(fuzzPath);
+                CMakeWorkflow.Core.Persistence.ArtifactStoreFiles.RequireUnredirected(fuzzPath);
+                byte[] fuzzBytes = await File.ReadAllBytesAsync(fuzzPath, ct);
+                if (Hash(fuzzBytes) != evidence.ReportSha256)
+                {
+                    throw new InvalidDataException("Fuzz report differs from native terminal evidence.");
+                }
+                ParsedRun fuzzRun = ParseFuzzProjection(directory, fuzzPath, fuzzBytes, evidence)
+                    ?? throw new InvalidDataException("Native fuzz report is not terminal.");
+                string nativeMarkerHash = Hash(bytes);
+                fuzzRun.Run = fuzzRun.Run with
+                {
+                    SourceHash = Hash(Encoding.UTF8.GetBytes(nativeMarkerHash + evidence.ReportSha256))
+                };
+                AddArtifact(fuzzRun, null, "campaign-completion", marker, nativeMarkerHash);
+                return fuzzRun;
+            }
             (campaign, name, claimedHash, started, finished, status) = (evidence.Campaign, evidence.Report,
                 evidence.ReportSha256, evidence.StartedAt.ToString("O", CultureInfo.InvariantCulture),
                 evidence.FinishedAt.ToString("O", CultureInfo.InvariantCulture), evidence.Status);
