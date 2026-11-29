@@ -229,9 +229,12 @@ reported after those commands. When stderr is redirected, the progress reporter 
 long-running operations. `workflow run` uses the same process dispatcher and emits an elapsed heartbeat for long child
 processes.
 
-The historical adapter owns its domain-specific research schedule and one
-`commands.json` journal per experiment. External process execution and cleanup are delegated to the same `WorkflowProcessDispatcher` as
-ordinary workflow nodes, and journal updates use the same durable checkpoint writer as `run.json`. Progress is an
+The historical adapter owns its domain-specific research schedule and a native
+`commands.native/journal.sqlite` journal per fresh experiment. `commands.json` is
+an export. External process execution and cleanup are delegated to the same
+`WorkflowProcessDispatcher` as ordinary workflow nodes. The typed SQLite intent
+commits before dispatch; a native resume reads the journal even if the export is
+missing. Schema-1 historical directories retain their original journal contract. Progress is an
 observer, not another source of truth. The measurement permutation does not turn this protocol into a general
 WorkflowDocument DAG or that its
 `commands.json` is interchangeable with a regular `run.json`.

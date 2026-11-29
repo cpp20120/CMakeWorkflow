@@ -202,7 +202,21 @@ internal static class WorkflowTests
         Check(
             RunCli("workflow", "sequence", "--build-dir", build, "--first", "first", "--second", "second")
                 .Contains("sequence completed", StringComparison.Ordinal), "Legacy sequence failed");
-        Pass("multi-config resolution, prepared bridge and legacy sequence");
+        string sequenceRoot = Path.Combine(build, ".cmakeworkflow", "sequences");
+        string successfulSequence = Directory.GetDirectories(sequenceRoot).Single();
+        JsonArray sequenceCommands = JsonNode.Parse(File.ReadAllText(Path.Combine(successfulSequence, "commands.json")))!.AsArray();
+        Check(File.Exists(Path.Combine(successfulSequence, "commands.native", "journal.sqlite")) &&
+              sequenceCommands.Select(x => S(x?["label"])).SequenceEqual(["build-first", "run-first", "build-second", "run-second"]) &&
+              sequenceCommands.All(x => x?["returncode"]?.GetValue<int>() == 0 && x?["capture_logs"]?.GetValue<bool>() == false) &&
+              S(sequenceCommands[0]?["external_output_sha256"]) == S(sequenceCommands[1]?["executable_sha256"]) &&
+              S(sequenceCommands[2]?["external_output_sha256"]) == S(sequenceCommands[3]?["executable_sha256"]),
+            "Sequence did not preserve native interleaved execution evidence.");
+        _ = RunCli(1, "workflow", "sequence", "--build-dir", build, "--first", "first", "--second", "second", "--first-arg", "fail");
+        string failedSequence = Directory.GetDirectories(sequenceRoot).Single(path => path != successfulSequence);
+        JsonArray failedCommands = JsonNode.Parse(File.ReadAllText(Path.Combine(failedSequence, "commands.json")))!.AsArray();
+        Check(failedCommands.Count == 2 && failedCommands[1]?["returncode"]?.GetValue<int>() == 7,
+            "Sequence dispatched the second build after failure or lost the exit code.");
+        Pass("multi-config resolution, prepared bridge and native sequence");
 
         JsonObject timeout = Copy(simple);
         timeout["nodes"]![1]!["arguments"] = new JsonArray("sleep", "30000");

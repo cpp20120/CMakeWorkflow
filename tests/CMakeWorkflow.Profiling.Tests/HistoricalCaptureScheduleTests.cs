@@ -27,7 +27,19 @@ internal static class HistoricalCaptureScheduleTests
               Array.FindLastIndex(labels, x => x.StartsWith("time-", StringComparison.Ordinal) || x.StartsWith("stat-", StringComparison.Ordinal)),
             "Diagnostic capture started before measurement prerequisites completed.");
         using HistoryStore history = new(Path.Combine(root, "scheduled-history.sqlite"));
+        string completedProjection = Path.Combine(completed, "commands.json");
+        File.Delete(completedProjection);
         _ = await history.ImportAsync(completed, false);
+        await File.WriteAllTextAsync(completedProjection, commands.ToJsonString());
+        string nativeRoot = Path.Combine(completed, "commands.native");
+        Directory.Move(nativeRoot, nativeRoot + ".saved");
+        try
+        {
+            _ = await history.ImportAsync(completed, false);
+            throw new UnreachableException("History accepted missing native command evidence.");
+        }
+        catch (InvalidDataException) { }
+        finally { Directory.Move(nativeRoot + ".saved", nativeRoot); }
         HistoryRun imported = history.Runs(50, null, null, null, null, null).Single();
         List<HistoryMeasurement> metrics = history.Metrics(imported.Id, null, null, null);
         Check(imported.Format == "dagflow-historical" && metrics.Count > 0 &&

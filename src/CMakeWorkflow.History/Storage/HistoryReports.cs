@@ -5,6 +5,7 @@ using System.Text.Json;
 using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.CMake.Recovery;
+using CMakeWorkflow.CMake.Execution;
 using CMakeWorkflow.CMake.Reporting;
 using CMakeWorkflow.CMake.Serialization;
 using CMakeWorkflow.History.Models;
@@ -154,7 +155,7 @@ internal static partial class HistoryReports
 
         if (File.Exists(Path.Combine(directory, "historical-completion.json")))
         {
-            return await HistoricalHistoryReports.ParseAsync(directory, ct);
+            return await HistoricalHistoryReports.ParseAsync(directory, ct, pathGuard);
         }
 
         string[] captures = Directory.GetFiles(directory, "*.results.json", SearchOption.TopDirectoryOnly);
@@ -1049,17 +1050,19 @@ internal static partial class HistoryReports
         bool includeCaptureJson = true)
     {
         string commandsPath = Path.Combine(directory, "commands.json");
-        if (File.Exists(commandsPath))
+        bool nativeCommands = OrderedCommandJournal.Exists(directory);
+        if (nativeCommands || File.Exists(commandsPath))
         {
-            pathGuard?.Invoke(commandsPath);
-            using JsonDocument commands = await ReadAsync(commandsPath, ct);
+            System.Text.Json.Nodes.JsonArray projection = await OrderedCommandJournal.LoadProjectionAsync(directory, nativeCommands, ct, pathGuard);
+            using JsonDocument commands = JsonDocument.Parse(projection.ToJsonString());
             if (commands.RootElement.ValueKind == JsonValueKind.Array)
             {
                 foreach (JsonElement command in commands.RootElement.EnumerateArray())
                 {
                     if (Num(command, "returncode") is not null && Str(command, "label") is { } label)
                     {
-                        ImportProcessResources(run, command, "command:" + label, "commands.json");
+                        ImportProcessResources(run, command, "command:" + label,
+                            nativeCommands ? "commands.native/journal.sqlite" : "commands.json");
                     }
                 }
             }
@@ -1101,6 +1104,10 @@ internal static partial class HistoryReports
         string[] comparisons = ["comparison.json", "counter-comparison.json", "analysis.json", "runs.jsonl", "commands.json"];
         foreach (string? name in comparisons)
         {
+            if (nativeCommands && name == "commands.json")
+            {
+                continue;
+            }
             string path = Path.Combine(directory, name);
             if (File.Exists(path))
             {

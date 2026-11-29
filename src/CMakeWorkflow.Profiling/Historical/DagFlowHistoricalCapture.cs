@@ -65,7 +65,7 @@ public static class DagFlowHistoricalCapture
             throw new ArgumentException("Source is not a DagFlow stress-harness tree.");
         }
 
-        if (!options.Resume && (File.Exists(manifestPath) || Directory.Exists(source)))
+        if (!options.Resume && (File.Exists(manifestPath) || Directory.Exists(source) || OrderedCommandJournal.Exists(output)))
         {
             throw new IOException("Output already contains a measurement; choose a fresh directory or --resume.");
         }
@@ -121,10 +121,17 @@ public static class DagFlowHistoricalCapture
         }
 
         Dictionary<string, string?> environment = new() { ["LC_ALL"] = "C", ["DEBUGINFOD_URLS"] = "" };
-        string commandsPath = Path.Combine(output, "commands.json");
-        JsonArray commands = options.Resume && File.Exists(commandsPath)
-            ? JsonNode.Parse(await File.ReadAllTextAsync(commandsPath, ct))?.AsArray()
-              ?? throw new InvalidDataException("Invalid command journal.")
+        JsonObject? resumedManifest = options.Resume
+            ? JsonNode.Parse(await File.ReadAllTextAsync(manifestPath, ct))?.AsObject()
+              ?? throw new InvalidDataException("Invalid historical manifest.")
+            : null;
+        int? journalVersion = resumedManifest?["native_command_journal_version"]?.GetValue<int>();
+        if (journalVersion is not (null or 1) || (options.Resume && journalVersion is null && OrderedCommandJournal.Exists(output)))
+        {
+            throw new InvalidDataException("Unsupported or missing historical native command journal version.");
+        }
+        JsonArray commands = options.Resume
+            ? await OrderedCommandJournal.LoadProjectionAsync(output, journalVersion == 1, ct, writable: true)
             : [];
 
         // The specialized experiment declares its steps; the generic command
@@ -191,30 +198,28 @@ public static class DagFlowHistoricalCapture
             }
         }
 
-        JsonObject manifest = options.Resume
-            ? JsonNode.Parse(await File.ReadAllTextAsync(manifestPath, ct))?.AsObject()
-              ?? throw new InvalidDataException("Invalid historical manifest.")
-            : new JsonObject
-            {
-                ["started_utc"] = DateTimeOffset.UtcNow.ToString("O"),
-                ["source"] = "bench/stress_harness.cpp only; scenario selection; original workload counts",
-                ["cpus"] = cpus,
-                ["pin_threads"] = false,
-                ["allocator"] = "mimalloc",
-                ["timing_trials"] = options.TimingTrials,
-                ["stat_trials"] = options.StatTrials,
-                ["jobs"] = options.Jobs,
-                ["events"] = new JsonArray([.. Events.Select(x => (JsonNode?)JsonValue.Create(x))]),
-                ["record_event"] = "cycles:u",
-                ["call_graph"] = "dwarf,16384",
-                ["frequency_locked"] = false,
-                ["build"] = "static DagFlow, dynamic mimalloc; O3 -g -DNDEBUG; lld for both",
-                ["source_sha256"] = sourceHashes.DeepClone(),
-                ["ordering"] = options.ShuffleAlgorithm == "python-legacy" &&
-                    HistoricalSchedule.Seeds(options).Single() == 20260930 &&
-                    options.ScheduleStrategy == "random-interleaved" && options.ShuffleScope == "block"
-                    ? "Python random.Random(20260930) shuffle schedule" : "Saved historical schedule/v1"
-            };
+        JsonObject manifest = resumedManifest ?? new JsonObject
+        {
+            ["native_command_journal_version"] = 1,
+            ["started_utc"] = DateTimeOffset.UtcNow.ToString("O"),
+            ["source"] = "bench/stress_harness.cpp only; scenario selection; original workload counts",
+            ["cpus"] = cpus,
+            ["pin_threads"] = false,
+            ["allocator"] = "mimalloc",
+            ["timing_trials"] = options.TimingTrials,
+            ["stat_trials"] = options.StatTrials,
+            ["jobs"] = options.Jobs,
+            ["events"] = new JsonArray([.. Events.Select(x => (JsonNode?)JsonValue.Create(x))]),
+            ["record_event"] = "cycles:u",
+            ["call_graph"] = "dwarf,16384",
+            ["frequency_locked"] = false,
+            ["build"] = "static DagFlow, dynamic mimalloc; O3 -g -DNDEBUG; lld for both",
+            ["source_sha256"] = sourceHashes.DeepClone(),
+            ["ordering"] = options.ShuffleAlgorithm == "python-legacy" &&
+                HistoricalSchedule.Seeds(options).Single() == 20260930 &&
+                options.ScheduleStrategy == "random-interleaved" && options.ShuffleScope == "block"
+                ? "Python random.Random(20260930) shuffle schedule" : "Saved historical schedule/v1"
+        };
         if (options.Resume)
         {
             if (manifest["source_sha256"]?.ToJsonString() != sourceHashes.ToJsonString()
@@ -250,8 +255,22 @@ public static class DagFlowHistoricalCapture
         else
         {
             schedule = HistoricalSchedule.Create(options, sourceIdentity);
+            schedule["schemaVersion"] = 2;
             await HistoricalSchedule.SaveAsync(Path.Combine(output, "schedule.json"), schedule, ct);
             manifest["schedule_sha256"] = HistoricalSchedule.Hash(schedule.ToJsonString() + "\n");
+        }
+        if (manifest["native_command_journal_version"]?.GetValue<int>() == 1)
+        {
+            OrderedCommandJournal native = new(output);
+            string digest = manifest["schedule_sha256"]!.GetValue<string>();
+            if (options.Resume)
+            {
+                native.VerifySchedule(digest);
+            }
+            else
+            {
+                native.BindSchedule(digest);
+            }
         }
         manifest["schedule_file"] = "schedule.json";
         manifest["scheduling"] = new JsonObject
@@ -433,8 +452,20 @@ public static class DagFlowHistoricalCapture
             {
                 hashes[name] = await CommandExecution.Sha256Async(Path.Combine(output, name), ct);
             }
-            await HistoricalSchedule.SaveAsync(Path.Combine(output, "historical-completion.json"),
-                new JsonObject { ["schemaVersion"] = 1, ["status"] = "succeeded", ["sha256"] = hashes }, ct);
+            JsonObject completion = new() { ["schemaVersion"] = 1, ["status"] = "succeeded", ["sha256"] = hashes };
+            if (manifest["native_command_journal_version"]?.GetValue<int>() == 1)
+            {
+                OrderedCommandJournal native = new(output);
+                JsonArray committed = native.ReadProjection();
+                if (committed.Count == 0 || committed.Any(x => x?["returncode"]?.GetValue<int>() != 0 || x?["timed_out"]?.GetValue<bool>() != false))
+                {
+                    throw new InvalidDataException("Historical capture has unresolved native command evidence.");
+                }
+                completion["schemaVersion"] = 2;
+                completion["commands_native_sha256"] = OrderedCommandJournal.Hash(committed.ToJsonString());
+                await native.WriteProjectionAsync(committed);
+            }
+            await HistoricalSchedule.SaveAsync(Path.Combine(output, "historical-completion.json"), completion, ct);
         }
         progress.Phase("Historical capture complete");
         return result;

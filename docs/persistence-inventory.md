@@ -127,3 +127,17 @@ The workspace operation ledger, execution documents, and workspace-scoped result
 | Lore, tooling, controller, History, environment | Supported co-located external roots can join an explicitly approved offline inventory under their owner leases. Read the deployment ADR for coverage and exclusions. |
 
 [Offline deployment decisions](adr/0018-offline-deployment-lifecycle.md) and [verification status](p4-f-storage-lifecycle-verification.md) describe the supported layout and verification limits.
+
+
+### Ordered external command authority
+
+Fresh historical profiling captures and two-target sequences retain typed command
+intent, ordered argv and outcome rows in `commands.native/journal.sqlite` with a
+local format version, directory binding and per-entry digest. `commands.json` is
+an export, not a native resume input. Historical schedules remain public, with
+an exact hash bound to the native journal; schema-1 captures keep their previous
+writer and recovery rules. Native schedule/completion schema 2 fences the previous
+schema-1 schedule reader. The sequence keeps inherited terminal streams and owns
+its invocation evidence under the worker build tree; it does not acquire Host
+recovery semantics. These private request-owned journals are outside Host offline
+deployment admission, except as files explicitly covered by a supported inventory.

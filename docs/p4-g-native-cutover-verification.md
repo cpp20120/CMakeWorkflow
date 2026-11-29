@@ -108,7 +108,7 @@ native runs and continues to serve historical directories.
 
 | Scope | Remaining work |
 | --- | --- |
-| B.1 standalone | The interleaved two-target sequence and historical profiling scheduler retain separate execution paths. Their full native authority and final default-path verification remain open. |
+| B.1 standalone | The ordered-command native journal and two-target sequence increment below implements the remaining write-ahead command authority; strict build, runtime and final default-path verification remain open. |
 | B.3 campaign | Pipeline child launch through the Host uses native admission in fresh workspaces and the pipeline ledger remains separately owned. Mutation and weak-memory History now verify native terminal documents. Fuzz terminal report and final corpus inventory binding, plus History/triage/merge verification, are implemented in the follow-up below; runtime acceptance, durable campaign definitions and trial orchestration evidence remain open. |
 | B.5 historical policy | Historical JSON workspaces stay writable through their compatibility paths. Retirement and the full independently verified old-writer matrix remain open. |
 | B.6 inventory | The [persistence inventory](persistence-inventory.md) records remaining standalone and campaign authorities and identifies intentional JSON protocols and projections. |
@@ -141,3 +141,31 @@ real fuzz execution and all regression tests are **not yet run** for this change
 This does not introduce a durable campaign scheduler or claim crash-resume of
 fuzz trials. The interleaved target sequence, historical profiling scheduler and
 final legacy writer policy remain open. P4.G is not closed; P5 is not started.
+
+
+### Ordered-command journal and interleaved sequence follow-up (verification pending)
+
+Fresh historical captures and `workflow sequence` use typed SQLite command and
+argument rows under `commands.native/journal.sqlite`. Dispatch follows committed
+intent; completion records observed exit status, elapsed time, output hashes and
+available process resources. Native resume verifies the journal and captured
+outputs without trusting `commands.json`, which remains an export. Unknown
+outcomes refuse automatic repetition. Historical capture binds the exact saved
+schedule digest before dispatch, and schedule/completion schema 2 distinguishes
+native runs from schema-1 archives. The immediately preceding schedule reader
+rejects schema 2; actual archived executable acceptance is still pending.
+History verifies native command evidence against the completion digest. Public
+measurement schedules, manifests and raw profiler payloads retain their formats.
+
+The two-target adapter keeps the existing build-tree ownership and inherited
+terminal streams. Each invocation writes an independent journal under the worker
+build tree `.cmakeworkflow/sequences/<id>`, preserving build/run/build/run order
+and binding each built executable hash to its run. Nonzero exits stop the sequence;
+uncertain outcomes are not successful. It is request-owned, not a durable Host
+operation, and has no resume API. A later explicit sequence call is a new run.
+
+Added regressions for projection substitution/deletion, missing or modified SQLite,
+changed timeout, History import without the projection, missing native namespace,
+sequence order and nonzero exit. No strict build, NativeAOT or runtime verification
+has been performed for this increment. Durable campaign definitions/trial evidence,
+final legacy writer policy and acceptance remain open. P5 is not started.

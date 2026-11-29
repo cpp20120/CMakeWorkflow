@@ -74,6 +74,51 @@ try
     Check(verifiedVersion == actualVersion && committedSteps.Count == 1 &&
           notifications.Any(n => n.Type == "verified"),
         "Journal-based verification launched the command again.");
+    string nativeDb = Path.Combine(dispatchRoot, "commands.native", "journal.sqlite");
+    Check(File.Exists(nativeDb), "Fresh dispatcher did not create native evidence.");
+    string projectionPath = Path.Combine(dispatchRoot, "commands.json");
+    await File.WriteAllTextAsync(projectionPath, "not JSON");
+    JsonArray ignoredProjection = [];
+    WorkflowCommandDispatcher nativeReplay = new(dispatchRoot, ignoredProjection, true, environment);
+    Check(await nativeReplay.RunAsync("version", dotnetExe, ["--version"], null, 30, default) == actualVersion,
+        "Native replay depended on a corrupted projection.");
+    File.Delete(projectionPath);
+    WorkflowCommandDispatcher projectionlessReplay = new(dispatchRoot, [], true, environment);
+    Check(await projectionlessReplay.RunAsync("version", dotnetExe, ["--version"], null, 30, default) == actualVersion,
+        "Native replay depended on the existence of its projection.");
+    try
+    {
+        _ = await projectionlessReplay.RunAsync("version", dotnetExe, ["--version"], null, 31, default);
+        throw new System.Diagnostics.UnreachableException("Native replay accepted changed timeout.");
+    }
+    catch (InvalidDataException) { }
+    File.Move(nativeDb, nativeDb + ".saved");
+    try
+    {
+        _ = new WorkflowCommandDispatcher(dispatchRoot, committedSteps, true, environment);
+        throw new System.Diagnostics.UnreachableException("Missing native journal accepted.");
+    }
+    catch (InvalidDataException) { }
+    finally { File.Move(nativeDb + ".saved", nativeDb); }
+    using (Microsoft.Data.Sqlite.SqliteConnection db = new(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+    {
+        DataSource = nativeDb,
+        Pooling = false
+    }.ToString()))
+    {
+        await db.OpenAsync();
+        using Microsoft.Data.Sqlite.SqliteCommand update = db.CreateCommand();
+        update.CommandText = "UPDATE commands SET return_code=7 WHERE seq=1;";
+        _ = await update.ExecuteNonQueryAsync();
+        try
+        {
+            _ = new WorkflowCommandDispatcher(dispatchRoot, committedSteps, true, environment);
+            throw new System.Diagnostics.UnreachableException("Modified native row accepted.");
+        }
+        catch (InvalidDataException) { }
+        update.CommandText = "UPDATE commands SET return_code=0 WHERE seq=1;";
+        _ = await update.ExecuteNonQueryAsync();
+    }
     await File.AppendAllTextAsync(Path.Combine(dispatchRoot, "logs", "version.stdout"), "tampered");
     bool rejectedChange = false;
     try

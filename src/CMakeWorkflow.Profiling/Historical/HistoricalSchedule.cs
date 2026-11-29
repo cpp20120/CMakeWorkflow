@@ -178,11 +178,12 @@ internal static class HistoricalSchedule
         JsonObject manifest, JsonArray commands, CancellationToken ct)
     {
         string path = Path.Combine(options.OutputDirectory, "schedule.json");
+        bool native = manifest["native_command_journal_version"]?.GetValue<int>() == 1;
         JsonObject saved;
         if (manifest["schedule_sha256"] is null)
         {
             // Completed archives can be migrated from actual recorded dispatch order, without PRNG draws.
-            if (options.ShuffleAlgorithm != "python-legacy" || Seeds(options).Single() != 20260930 ||
+            if (native || options.ShuffleAlgorithm != "python-legacy" || Seeds(options).Single() != 20260930 ||
                 options.ScheduleStrategy != "random-interleaved" || options.ShuffleScope != "block" ||
                 manifest["ordering"]?.GetValue<string>() != "Python random.Random(20260930) shuffle schedule")
             {
@@ -218,7 +219,7 @@ internal static class HistoricalSchedule
             }
             saved = JsonNode.Parse(text)?.AsObject() ?? throw new InvalidDataException("Invalid saved schedule.");
         }
-        Verify(saved, options, sourceIdentity);
+        Verify(saved, options, sourceIdentity, native);
         string[] expectedOrder = [.. saved["entries"]!.AsArray().Select(x => x!["label"]!.GetValue<string>())];
         string[] dispatched = [.. commands.OfType<JsonObject>().Select(x => x["label"]?.GetValue<string>())
             .OfType<string>().Where(x => x.StartsWith("time-", StringComparison.Ordinal) || x.StartsWith("stat-", StringComparison.Ordinal))];
@@ -228,9 +229,10 @@ internal static class HistoricalSchedule
     }
 
     /// <summary>Checks identity and exact permutation coverage without instantiating any PRNG.</summary>
-    internal static void Verify(JsonObject saved, DagFlowHistoricalOptions options, string sourceIdentity)
+    internal static void Verify(JsonObject saved, DagFlowHistoricalOptions options, string sourceIdentity, bool native = false)
     {
-        if (saved["schemaVersion"]?.GetValue<int>() != 1 ||
+        // Version two fences the preceding JSON-journal writer without changing the measurement permutation protocol.
+        if (saved["schemaVersion"]?.GetValue<int>() != (native ? 2 : 1) ||
             saved["protocol"]?.GetValue<string>() != "dagflow-historical-schedule/v1" ||
             !JsonNode.DeepEquals(saved["identity"], Identity(options, sourceIdentity)) ||
             string.IsNullOrWhiteSpace(saved["prngVersion"]?.GetValue<string>()) ||

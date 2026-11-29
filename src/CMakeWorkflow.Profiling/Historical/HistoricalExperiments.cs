@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using CMakeWorkflow.CMake.Execution;
 
 namespace CMakeWorkflow.Profiling.Historical;
 
@@ -79,7 +80,7 @@ internal static class HistoricalExperiments
             }
             string directory = Path.Combine(output, name);
             bool resume = options.Resume && File.Exists(Path.Combine(directory, "manifest.json"));
-            if (options.Resume && !resume && (Directory.Exists(Path.Combine(directory, "source")) || File.Exists(Path.Combine(directory, "commands.json"))))
+            if (options.Resume && !resume && (Directory.Exists(Path.Combine(directory, "source")) || File.Exists(Path.Combine(directory, "commands.json")) || OrderedCommandJournal.Exists(directory)))
             {
                 throw new InvalidDataException("Seed experiment has effects without a manifest; use a fresh output directory.");
             }

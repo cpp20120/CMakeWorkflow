@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using CMakeWorkflow.CMake.Execution;
 
 namespace CMakeWorkflow.History.Storage;
 
@@ -16,13 +18,14 @@ internal static class HistoricalHistoryReports
         "shuffle_scope", "measurement_set_sha256", "block_id", "pair_id", "workers", "scenario"];
     /// <summary>Verifies completion hashes and matches every raw row to its saved block, pair and order.</summary>
     /// <remarks>Builds detached history data; the store commits only after the full import batch parses successfully.</remarks>
-    internal static async Task<ParsedRun?> ParseAsync(string directory, CancellationToken ct)
+    internal static async Task<ParsedRun?> ParseAsync(string directory, CancellationToken ct, Action<string>? pathGuard = null)
     {
         string markerPath = Path.Combine(directory, "historical-completion.json");
         byte[] markerBytes = await File.ReadAllBytesAsync(markerPath, ct);
         using JsonDocument marker = JsonDocument.Parse(markerBytes);
         JsonElement completion = marker.RootElement;
-        if (completion.GetProperty("schemaVersion").GetInt32() != 1)
+        int completionVersion = completion.GetProperty("schemaVersion").GetInt32();
+        if (completionVersion is not (1 or 2))
         {
             throw new InvalidDataException("Unsupported historical completion schema.");
         }
@@ -38,7 +41,27 @@ internal static class HistoricalHistoryReports
         JsonElement manifest = manifestDocument.RootElement;
         JsonElement schedule = scheduleDocument.RootElement;
         JsonElement identity = schedule.GetProperty("identity");
-        if (schedule.GetProperty("schemaVersion").GetInt32() != 1 ||
+        bool hasNativeVersion = manifest.TryGetProperty("native_command_journal_version", out JsonElement nativeVersion);
+        if (completionVersion == 2 || hasNativeVersion || OrderedCommandJournal.Exists(directory) ||
+            completion.TryGetProperty("commands_native_sha256", out _))
+        {
+            if (completionVersion != 2 || !hasNativeVersion || nativeVersion.GetInt32() != 1 ||
+                !completion.TryGetProperty("commands_native_sha256", out JsonElement nativeHash))
+            {
+                throw new InvalidDataException("Incomplete native historical command evidence identity.");
+            }
+            OrderedCommandJournal journal = new(directory);
+            journal.VerifySchedule(manifest.GetProperty("schedule_sha256").GetString()!, pathGuard);
+            JsonArray commands = journal.ReadProjection(pathGuard);
+            string digest = OrderedCommandJournal.Hash(commands.ToJsonString());
+            if (digest != nativeHash.GetString() || commands.Count == 0 || commands.Any(x =>
+                    x?["returncode"]?.GetValue<int>() != 0 || x?["timed_out"]?.GetValue<bool>() != false))
+            {
+                throw new InvalidDataException("Historical native command evidence changed after completion.");
+            }
+            hashes.Add(OrderedCommandJournal.NamespaceName, digest);
+        }
+        if (schedule.GetProperty("schemaVersion").GetInt32() != completionVersion ||
             schedule.GetProperty("protocol").GetString() != "dagflow-historical-schedule/v1" ||
             !string.Equals(manifest.GetProperty("schedule_sha256").GetString(), hashes["schedule.json"], StringComparison.OrdinalIgnoreCase) ||
             manifest.GetProperty("scheduling").GetProperty("identity").GetRawText() != identity.GetRawText())
@@ -95,7 +118,7 @@ internal static class HistoricalHistoryReports
         run.Run = run.Run with
         {
             SourceHash = Hash(Encoding.UTF8.GetBytes(string.Join("|",
-                names.Order(StringComparer.Ordinal).Select(name => hashes[name]))))
+                hashes.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Value))))
         };
         return seen.Count != entries.Length ? throw new InvalidDataException("Historical completion has missing measurements.") : run;
 

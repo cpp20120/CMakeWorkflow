@@ -10,6 +10,13 @@ public static class ProcessRunner
     public static async Task RunAsync(string file, IReadOnlyList<string> args, string workingDirectory,
         CancellationToken ct)
     {
+        int exitCode = await RunExitCodeAsync(file, args, workingDirectory, ct);
+        RequireSuccess(file, exitCode);
+    }
+
+    internal static async Task<int> RunExitCodeAsync(string file, IReadOnlyList<string> args, string workingDirectory,
+        CancellationToken ct)
+    {
         ArgumentNullException.ThrowIfNull(args);
         ProcessStartInfo info = new(file)
         {
@@ -54,9 +61,14 @@ public static class ProcessRunner
             throw;
         }
 
-        if (process.ExitCode != 0)
+        return process.ExitCode;
+    }
+
+    internal static void RequireSuccess(string file, int exitCode)
+    {
+        if (exitCode != 0)
         {
-            throw new InvalidOperationException($"Process '{file}' failed with exit code {process.ExitCode}.");
+            throw new InvalidOperationException($"Process '{file}' failed with exit code {exitCode}.");
         }
     }
 }

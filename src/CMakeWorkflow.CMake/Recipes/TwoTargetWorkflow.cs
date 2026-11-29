@@ -1,5 +1,9 @@
+using System.Diagnostics;
+using System.Text.Json.Nodes;
 using CMakeWorkflow.CMake.Build;
 using CMakeWorkflow.CMake.Execution;
+using CMakeWorkflow.Core;
+using CMakeWorkflow.Core.Persistence;
 
 namespace CMakeWorkflow.CMake.Recipes;
 
@@ -54,21 +58,26 @@ public static class TwoTargetWorkflow
 
         BuildTreeOwnership.RejectController(workerDir, controllerBuildDir);
         using BuildTreeOwnership ownership = await BuildTreeOwnership.AcquireAsync([workerDir], ct);
-        ExternalCMakeBuildContext builder = new();
         CMakeTargetRef firstTarget = await CMakeConfiguration.ResolveAsync(new CMakeTargetRef(workerDir, first, config), ct);
         CMakeTargetRef secondTarget = await CMakeConfiguration.ResolveAsync(new CMakeTargetRef(workerDir, second, config), ct);
 
+        string results = CreateEvidenceDirectory(workerDir);
+        OrderedCommandJournal journal = new(results);
+        journal.Initialize();
+        JsonArray commands = [];
+        await Console.Error.WriteLineAsync($"[CMakeWorkflow] sequence evidence: {results}");
+
         await Console.Error.WriteLineAsync($"[CMakeWorkflow] sequence 1/4: build {firstTarget.Target}");
-        BuiltArtifact firstArtifact = await builder.EnsureBuiltAsync(firstTarget, ct);
+        BuiltArtifact firstArtifact = await BuildArtifactAsync(journal, commands, "build-first", firstTarget, ct);
         await Console.Error.WriteLineAsync($"[CMakeWorkflow] sequence 2/4: run {firstArtifact.ExecutablePath}");
-        await RunArtifactAsync(firstArtifact, firstArgs, ct);
+        await RunArtifactAsync(journal, commands, "run-first", firstArtifact, firstArgs, ct);
 
         // Crucially, do NOT pre-build the second target. Its compilation happens
         // AFTER the first executable finishes, even when both use one build tree.
         await Console.Error.WriteLineAsync($"[CMakeWorkflow] sequence 3/4: build {secondTarget.Target}");
-        BuiltArtifact secondArtifact = await builder.EnsureBuiltAsync(secondTarget, ct);
+        BuiltArtifact secondArtifact = await BuildArtifactAsync(journal, commands, "build-second", secondTarget, ct);
         await Console.Error.WriteLineAsync($"[CMakeWorkflow] sequence 4/4: run {secondArtifact.ExecutablePath}");
-        await RunArtifactAsync(secondArtifact, secondArgs, ct);
+        await RunArtifactAsync(journal, commands, "run-second", secondArtifact, secondArgs, ct);
         await Console.Error.WriteLineAsync("[CMakeWorkflow] sequence completed");
         return 0;
     }
@@ -161,15 +170,87 @@ public static class TwoTargetWorkflow
             StringSplitOptions.RemoveEmptyEntries);
     }
 
-    private static async Task RunArtifactAsync(BuiltArtifact artifact,
-        IReadOnlyList<string> args, CancellationToken ct)
+    private static string CreateEvidenceDirectory(string workerDirectory)
+    {
+        string parent = workerDirectory;
+        foreach (string name in new[] { ".cmakeworkflow", "sequences", Guid.NewGuid().ToString("N") })
+        {
+            string next = Path.Combine(parent, name);
+            ArtifactStoreFiles.RequireUnredirected(next);
+            _ = Directory.CreateDirectory(next);
+            DurableByteWriter.SyncDeploymentDirectory(parent);
+            parent = next;
+        }
+        return parent;
+    }
+
+    private static async Task<BuiltArtifact> BuildArtifactAsync(OrderedCommandJournal journal, JsonArray commands,
+        string label, CMakeTargetRef target, CancellationToken ct)
+    {
+        (CMakeTargetRef resolved, string executable, CMakeBuildCommand command) =
+            await ExternalCMakeBuildContext.PrepareAsync(target, ct);
+        OrderedCommandJournal.Intent intent = OrderedCommandJournal.Prepare(label, executable, command.Arguments,
+            command.WorkingDirectory, null, null, new Dictionary<string, string>(), captureLogs: false);
+        ct.ThrowIfCancellationRequested();
+        journal.Append(intent, commands.Count);
+        await journal.RefreshProjectionAsync(commands);
+        Stopwatch elapsed = Stopwatch.StartNew();
+        BuiltArtifact? artifact = null;
+        string? digest = null;
+        int? exitCode = null;
+        try
+        {
+            // Preserve the caller's terminal streams and inherited build ownership.
+            exitCode = await ProcessRunner.RunExitCodeAsync(executable, command.Arguments, command.WorkingDirectory, ct);
+            ProcessRunner.RequireSuccess(executable, exitCode.Value);
+            artifact = await CMakeFileApi.ResolveExecutableAsync(resolved, ct);
+            digest = await CommandExecution.Sha256Async(artifact.ExecutablePath, ct);
+            return artifact;
+        }
+        finally
+        {
+            // Resolving the actual output is part of successful build evidence.
+            // An exception or cancellation cannot authorize the next effect.
+            int? verifiedCode = exitCode == 0 && digest is null ? null : exitCode;
+            journal.Complete(intent, new OrderedCommandJournal.Outcome(verifiedCode,
+                verifiedCode.HasValue ? false : null, elapsed.Elapsed.TotalSeconds, OutputSha256: digest,
+                ObservedOutput: artifact?.ExecutablePath), commands.Count);
+            await journal.RefreshProjectionAsync(commands);
+        }
+    }
+
+    private static async Task RunArtifactAsync(OrderedCommandJournal journal, JsonArray commands, string label,
+        BuiltArtifact artifact, IReadOnlyList<string> args, CancellationToken ct)
     {
         if (!File.Exists(artifact.ExecutablePath))
         {
             throw new FileNotFoundException("Built executable is missing.", artifact.ExecutablePath);
         }
 
-        await ProcessRunner.RunAsync(artifact.ExecutablePath, args,
-            artifact.TargetRef.BuildDirectory, ct);
+        string digest = await CommandExecution.Sha256Async(artifact.ExecutablePath, ct);
+        if (commands[^1]?["observed_output"]?.GetValue<string>() != artifact.ExecutablePath ||
+            commands[^1]?["external_output_sha256"]?.GetValue<string>() != digest)
+        {
+            throw new InvalidDataException("Sequence executable changed after its build.");
+        }
+        OrderedCommandJournal.Intent intent = OrderedCommandJournal.Prepare(label, artifact.ExecutablePath,
+            args, artifact.TargetRef.BuildDirectory, null, null, new Dictionary<string, string>(),
+            captureLogs: false, executableSha256: digest);
+        ct.ThrowIfCancellationRequested();
+        journal.Append(intent, commands.Count);
+        await journal.RefreshProjectionAsync(commands);
+        Stopwatch elapsed = Stopwatch.StartNew();
+        int? exitCode = null;
+        try
+        {
+            exitCode = await ProcessRunner.RunExitCodeAsync(artifact.ExecutablePath, args, artifact.TargetRef.BuildDirectory, ct);
+            ProcessRunner.RequireSuccess(artifact.ExecutablePath, exitCode.Value);
+        }
+        finally
+        {
+            journal.Complete(intent, new OrderedCommandJournal.Outcome(exitCode,
+                exitCode.HasValue ? false : null, elapsed.Elapsed.TotalSeconds), commands.Count);
+            await journal.RefreshProjectionAsync(commands);
+        }
     }
 }

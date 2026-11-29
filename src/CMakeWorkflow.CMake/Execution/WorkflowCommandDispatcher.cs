@@ -20,17 +20,37 @@ public sealed class WorkflowCommandDispatcher
     private readonly IReadOnlyDictionary<string, string> environment;
     private readonly Action<WorkflowDispatchEvent>? observer;
     private readonly string commandsPath;
+    private readonly OrderedCommandJournal? journal;
 
     public WorkflowCommandDispatcher(string output, JsonArray commands, bool resume,
         IReadOnlyDictionary<string, string> environment,
         Action<WorkflowDispatchEvent>? observer = null)
     {
+        ArgumentNullException.ThrowIfNull(commands);
         this.output = Path.GetFullPath(output);
         this.commands = commands;
         this.resume = resume;
-        this.environment = environment;
+        this.environment = new Dictionary<string, string>(environment, StringComparer.Ordinal);
         this.observer = observer;
         commandsPath = Path.Combine(this.output, "commands.json");
+        if (!resume)
+        {
+            if (commands.Count != 0)
+            {
+                throw new InvalidDataException("Fresh ordered command execution requires an empty journal.");
+            }
+            journal = new OrderedCommandJournal(this.output);
+            journal.Initialize();
+        }
+        else if (OrderedCommandJournal.Exists(this.output))
+        {
+            journal = new OrderedCommandJournal(this.output);
+            OrderedCommandJournal.ReplaceView(commands, journal.ReadProjection(writable: true));
+        }
+        else
+        {
+            OrderedCommandJournal.RejectNativeProjection(commands);
+        }
     }
 
     public async Task<string> RunAsync(string label, string executable, IEnumerable<string> arguments,
@@ -48,6 +68,12 @@ public sealed class WorkflowCommandDispatcher
         }
 
         string[] argv = [.. arguments];
+        if (journal is not null && !JsonNode.DeepEquals(commands, journal.ReadProjection()))
+        {
+            throw new InvalidDataException("Native ordered command journal or its in-memory view changed.");
+        }
+        OrderedCommandJournal.Intent? intent = journal is null ? null : OrderedCommandJournal.Prepare(label,
+            executable, argv, output, timeoutSeconds, declaredOutput, environment, captureLogs: true);
         string stdoutPath = Path.Combine(output, "logs", label + ".stdout");
         string stderrPath = Path.Combine(output, "logs", label + ".stderr");
 
@@ -67,6 +93,15 @@ public sealed class WorkflowCommandDispatcher
                 {
                     throw new InvalidDataException(
                         $"Cannot resume '{label}': previous invocation failed. Use a fresh output directory.");
+                }
+
+                if (intent is not null && (previous["working_directory"]?.GetValue<string>() != intent.WorkingDirectory ||
+                    previous["timeout_seconds"]?.GetValue<int>() != intent.TimeoutSeconds ||
+                    previous["declared_output"]?.GetValue<string>() != intent.DeclaredOutput ||
+                    previous["environment_sha256"]?.GetValue<string>() != intent.EnvironmentSha256 ||
+                    previous["capture_logs"]?.GetValue<bool>() != true))
+                {
+                    throw new InvalidDataException($"Cannot resume '{label}': native command identity changed.");
                 }
 
                 if (previous["argv"]?.AsArray().Select(x => x!.GetValue<string>())
@@ -113,10 +148,18 @@ public sealed class WorkflowCommandDispatcher
             ["started_utc"] = start.ToString("O"),
             ["argv"] = new JsonArray([.. new[] { executable }.Concat(argv).Select(x => (JsonNode?)JsonValue.Create(x))])
         };
-        commands.Add((JsonNode?)entry);
+        if (journal is null)
+        {
+            commands.Add((JsonNode?)entry);
+            await PersistAsync();
+        }
+        else
+        {
+            journal.Append(intent!, commands.Count);
+            await journal.RefreshProjectionAsync(commands);
+        }
         // Dispatch must not precede durable admission. On a crash this entry is
         // intentionally outcome-unknown, never silently replayable.
-        await PersistAsync();
         Notify(new WorkflowDispatchEvent("started", label, TimeSpan.Zero));
         using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
@@ -169,7 +212,20 @@ public sealed class WorkflowCommandDispatcher
         finally
         {
             entry["elapsed_seconds"] = (DateTimeOffset.UtcNow - start).TotalSeconds;
-            await PersistAsync();
+            if (journal is null)
+            {
+                await PersistAsync();
+            }
+            else
+            {
+                journal.Complete(intent!, new OrderedCommandJournal.Outcome(
+                    entry["returncode"]?.GetValue<int>(), entry["timed_out"]?.GetValue<bool>(),
+                    entry["elapsed_seconds"]!.GetValue<double>(), entry["stdout_sha256"]?.GetValue<string>(),
+                    entry["stderr_sha256"]?.GetValue<string>(), entry["external_output_sha256"]?.GetValue<string>(),
+                    Resources: entry["processResources"]?.Deserialize(Serialization.WorkflowJson.Default.ProcessResourceUsage)),
+                    commands.Count);
+                await journal.RefreshProjectionAsync(commands);
+            }
             Notify(new WorkflowDispatchEvent(
                 entry["returncode"]?.GetValue<int>() == 0 && entry["timed_out"]?.GetValue<bool>() != true
                     ? "succeeded"
