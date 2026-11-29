@@ -20,6 +20,13 @@ switch (args)
     case ["--kit-remote", string local, string remote, string requestId]:
         await KitSmoke.RunRemoteAsync(local, remote, requestId, ct);
         return;
+    case ["--kit-report", string reportProject, string reportOperation]:
+        await using (LocalDeveloperHost host = await LocalDeveloperHost.OpenAsync(reportProject, ct))
+        {
+            OperationReportSnapshot report = await host.Client.Operations.GetHandle(reportOperation).GetReportAsync(ct);
+            await Console.Out.WriteLineAsync(report.Report.GetRawText());
+        }
+        return;
     case ["--kit-recover", string project, string operationId]:
         await KitSmoke.RecoverAsync(project, operationId, ct);
         return;

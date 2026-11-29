@@ -31,16 +31,6 @@ wait "$process" 2>/dev/null || true
 operation=$(awk '/^Operation ID / {print $3}' "$tmp/run.log")
 test -n "$operation"
 "$cli" kit use linux-system-clang --project "$project"
-checkpoint=$(find "$project/out/results" -name run.json -print -quit)
-run=$(dirname "$checkpoint")
-resume_status=0
-"$cli" workflow resume "$run" || resume_status=$?
-test "$resume_status" = 4
-checkpoint_sha=$(sha256sum "$checkpoint" | awk '{print $1}')
-node=()
-if jq -e '.nodes[] | select(.id == "release-build" and .status == "outcome_unknown")' "$checkpoint" >/dev/null; then
-  node=(--node release-build)
-fi
-"$cli" workflow reconcile "$run" --decision retry --reason "Stopped before dispatch at the recovery test barrier" \
-  --expected-checkpoint "$checkpoint_sha" --confirm-stopped "${node[@]}"
+# The operation is Host-owned. Inspect, reconcile and resume its durable revision
+# through the SDK rather than trying standalone recovery on a JSON projection.
 "$consumer" --kit-recover "$project" "$operation"

@@ -31,8 +31,9 @@ for kit in linux-gcc linux-system-clang "${@:3}"; do
     "$cli" test --project "$project" --kit "$kit" --no-history --json > "$tmp/$kit.test.json"
     "$cli" benchmark --project "$project" --kit "$kit" --repeats 2 --json > "$tmp/$kit.bench.json"
     jq -e '.status == "succeeded" and .history.state == "indexed"' "$tmp/$kit.bench.json"
-    run=$(jq -er .runDirectory "$tmp/$kit.bench.json")
-    jq -e --arg kit "$kit_sha" 'any(.nodes[]; .kitLockSha256 == $kit) and any(.nodes[]; .metrics != null)' "$run/run.json"
+    operation=$(jq -er .operationId "$tmp/$kit.bench.json")
+    "$consumer" --kit-report "$project" "$operation" |
+        jq -e --arg kit "$kit_sha" 'any(.nodes[]; .kitLockSha256 == $kit) and any(.nodes[]; .metrics != null)'
     "$consumer" --kit-exercise "$kit"
     if [[ "$kit" == linux-clang || "$kit" == linux-clang-multi ]]; then
         "$cli" pack --project "$project" --kit "$kit" --no-history
@@ -44,8 +45,9 @@ done
 "$cli" benchmark --project "$project" --kit-matrix linux-gcc,linux-system-clang --repeats 2 --jobs 2 --plan --json > "$tmp/matrix-plan.json"
 jq -e '(.kitMatrix | length == 2) and ([.manifest.nodes[] | select(.kind == "run") | .benchmarkTrial.axes[] | select(.name == "kit") | .value] | unique | length == 2)' "$tmp/matrix-plan.json"
 "$cli" benchmark --project "$project" --kit-matrix linux-gcc,linux-system-clang --repeats 2 --jobs 2 --json > "$tmp/matrix.json"
-matrix_run=$(jq -er 'select(.status == "succeeded" and .history.state == "indexed").runDirectory' "$tmp/matrix.json")
-jq -e '([.toolchains[].environmentProfileId] | unique | length == 2) and ([.nodes[] | select(.kind == "run" and .status == "succeeded")] | length == 4)' "$matrix_run/run.json"
+matrix_operation=$(jq -er 'select(.status == "succeeded" and .history.state == "indexed").operationId' "$tmp/matrix.json")
+"$consumer" --kit-report "$project" "$matrix_operation" |
+    jq -e '([.toolchains[].environmentProfileId] | unique | length == 2) and ([.nodes[] | select(.kind == "run" and .status == "succeeded")] | length == 4)'
 if "$cli" benchmark --project "$project" --kit-matrix linux-gcc,windows-msvc --plan; then exit 1; fi
 
 first=$(jq -er '.manifest.contexts.release.buildDirectory' "$tmp/linux-gcc.plan.json")

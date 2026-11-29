@@ -23,7 +23,7 @@ for ((attempt=0; attempt<45; attempt++)); do
     esac
 done
 test "$state" = succeeded
-docker exec --user cmwf "$container" cat "$project/results/run.json" |
-    jq -e --arg sha "$sha" 'any(.toolchains[]; .linux.environmentLockSha256 == $sha) and
+"$cli" remote report "${remote_options[@]}" --operation "$operation" |
+    jq -e --arg sha "$sha" '.report | any(.toolchains[]; .linux.environmentLockSha256 == $sha) and
         any(.nodes[]; .kind == "ctest" and .status == "succeeded")'
 echo 'PASS v2 environment lock admitted by persistent Host over SSH.NET'

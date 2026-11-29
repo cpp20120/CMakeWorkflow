@@ -19,4 +19,4 @@ for generator in Ninja 'Ninja Multi-Config'; do
     "$cli" tooling lock --profile linux-clang --generator "$generator" --approve-sha "$sha"
 done
 bash "$(dirname "$0")/run-tests.sh" "$cli" "$consumer" linux-clang linux-clang-multi
-bash "$(dirname "$0")/vcpkg-test.sh" "$cli"
+bash "$(dirname "$0")/vcpkg-test.sh" "$cli" "$consumer"

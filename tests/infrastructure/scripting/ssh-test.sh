@@ -60,6 +60,10 @@ grep -Fx succeeded "$scratch/script-execution.log"
 recorded="$(docker exec "$container" cat "$CMWF_SSHNET_WORKSPACE/script-lost-start")"
 found="$("$cli" remote find "${connection[@]}" --remote-executable "$CMWF_SSHNET_EXE" --request-id script-lost-start)"
 jq -e --arg operation "$recorded" '.operationId == $operation and .state == "succeeded"' <<< "$found"
-docker exec "$container" test -f "$CMWF_SSHNET_WORKSPACE/script-results/run.json"
+"$cli" remote report "${connection[@]}" --remote-executable "$CMWF_SSHNET_EXE" --operation "$recorded" |
+    jq -e --arg directory "$CMWF_SSHNET_WORKSPACE/script-results" '
+        .runDirectory == $directory and (.revision | test("^[a-fA-F0-9]{64}$")) and
+        .report.status == "succeeded" and
+        ([.report.nodes[] | select(.status == "succeeded") | .id] | sort) == ["smoke.build", "smoke.configure", "smoke.test"]'
 test "$(docker exec "$container" find "$remote_source" -name '.cmwf-workflow-*.json' | wc -l)" -eq 1
 echo 'PASS actual SSH manifest transfer, no partial publication, durable recovery and native configure/build/CTest'

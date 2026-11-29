@@ -2,6 +2,7 @@
 set -euo pipefail
 
 cli=$1
+consumer=$2
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 project="$tmp/WithVcpkg"
@@ -39,8 +40,9 @@ if ! "$cli" test --project "$project" --kit linux-clang --no-history --json > "$
     fi
     exit 1
 fi
-run=$(jq -er 'select(.status == "succeeded").runDirectory' "$tmp/test.json")
-jq -e --arg dependency "$dependency" '.toolchains[0].linux | .vcpkgProjectSha256 == $dependency and (.vcpkgPackageTreeSha256 | length == 64)' "$run/run.json"
+operation=$(jq -er 'select(.status == "succeeded").operationId' "$tmp/test.json")
+"$consumer" --kit-report "$project" "$operation" |
+    jq -e --arg dependency "$dependency" '.toolchains[0].linux | .vcpkgProjectSha256 == $dependency and (.vcpkgPackageTreeSha256 | length == 64)'
 hook=$(find "$project/out/build" -name .cmwf-native-vcpkg-v1.cmake -print -quit)
 cp "$hook" "$tmp/hook"
 printf '\n' >> "$hook"
