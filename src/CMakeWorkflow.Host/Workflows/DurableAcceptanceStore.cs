@@ -1507,7 +1507,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             _ = bind.Parameters.AddWithValue("$id", operationId);
             _ = bind.Parameters.AddWithValue("$dir", directory);
             _ = bind.Parameters.AddWithValue("$hash", hash);
-            _ = bind.Parameters.AddWithValue("$bytes", processDomain ? bytes! : DBNull.Value);
+            _ = bind.Parameters.AddWithValue("$bytes", processDomain ? bytes : DBNull.Value);
             _ = bind.ExecuteNonQuery();
         }
 
