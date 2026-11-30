@@ -285,6 +285,12 @@ internal static class SourceBindingExecutionTests
             {
                 SourceSnapshotId = new string('0', 64)
             };
+            // Model a historical operation accepted before the writer fence.
+            // Recovery must still refuse dispatch when its source is missing.
+            using (DurableAcceptanceStore db = new(workspace))
+            {
+                _ = db.SeedHistorical(workspace, missing);
+            }
             using (DurableExecutionCoordinator coordinator = new(CancellationToken.None))
             {
                 _ = coordinator.Start(workspace, missing);
