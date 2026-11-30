@@ -1414,7 +1414,6 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         OperationCheckpointEvidence evidence;
         string hash;
         byte[]? bytes = null;
-        ProcessOperationReport? processReport = null;
         if (native)
         {
             BoundNativeCheckpoint checkpoint = ReadNativeCheckpoint(operationId, transaction);
@@ -1423,12 +1422,9 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         }
         else if (processDomain && UsesNativeProcessCheckpoints)
         {
-            (byte[] processBytes, NativeProcessCheckpoint checkpoint, string digest) =
-                ReadBoundProcessCheckpoint(operationId, directory, transaction);
-            bytes = processBytes;
-            processReport = checkpoint.Report;
-            evidence = ProcessCheckpointEvidenceCodec.DispatchEvidence(processReport);
-            hash = digest;
+            bytes = ReadProcessCheckpoint(operationId, directory, transaction);
+            evidence = ProcessEvidenceCodec.ForDispatch(bytes);
+            hash = Hex(bytes);
         }
         else
         {
@@ -1513,8 +1509,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
 
         if (processDomain && UsesNativeProcessCheckpoints)
         {
-            BindProcessLaunchIntents(operationId, hash, processReport ??
-                throw new InvalidDataException("Missing verified native process dispatch evidence."), transaction);
+            BindProcessLaunchIntents(operationId, hash, ProcessEvidenceCodec.Read(bytes!), transaction);
         }
 
         transaction.Commit();
