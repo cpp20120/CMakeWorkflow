@@ -8,9 +8,12 @@ provisioning branch. No changes are made to Host, SDK, CLI, or durable admission
 
 - `ISourceSnapshotStore`: `Capture`, `Inspect`, `Materialize`.
 - `LoreSnapshotStore`: disk-backed `LoreVcs 0.10.0` adapter. It initializes only its **private**
-  offline `<store>/lore/.lore`, never the user's Git repository. The logical SHA-256
-  snapshot manifest lives under `<store>/manifests/`; Lore physical addresses are in
-  sibling `.lore.json` bindings. Manifest identity is independent of Lore addresses.
+  offline `<store>/lore/.lore`, never the user's Git repository. The logical manifest and Lore addresses are published together in
+  `<store>/manifests/<snapshotId>.capnp` after the Lore handle closes. The original
+  canonical JSON-based SHA-256 identity is reproduced in memory for SDK compatibility.
+  Historical `.json` and `.lore.json` pairs remain readable, but new captures write
+  only the native frame. A corrupt native frame is never masked by a historical pair.
+  Manifest identity is independent of Lore addresses.
 - `GitSourceSelector.Select`: shells out to `git` using `ProcessStartInfo.ArgumentList`,
   reading null-delimited index/other lists. No `git add`, `commit`, `stash` or index mutation.
   Requires the repository **toplevel** as the source path.

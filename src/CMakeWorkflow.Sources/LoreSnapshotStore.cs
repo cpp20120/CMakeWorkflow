@@ -101,16 +101,32 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
         }
 
         ct.ThrowIfCancellationRequested();
-        byte[] manifestBytes = SnapshotIdentity.Serialize(entries);
-        string snapshotId = Sha256(manifestBytes);
-        byte[] bindingBytes = JsonSerializer.SerializeToUtf8Bytes(
-            new LoreBindings(SchemaVersion, snapshotId, pointers), SourceSnapshotJson.Default.LoreBindings);
+        string snapshotId = SnapshotIdentity.GetId(entries);
+        SnapshotManifest manifest = new(SchemaVersion, entries);
+        LoreBindings bindings = new(SchemaVersion, snapshotId, pointers);
         string manifests = Path.Combine(_storeRoot, "manifests");
         _ = Directory.CreateDirectory(manifests);
-        // Publish physical locators first, then the immutable logical manifest.
-        // A crash between writes leaves an unused binding, never a visible incomplete snapshot.
-        await PublishImmutableAsync(Path.Combine(manifests, snapshotId + ".lore.json"), bindingBytes);
-        await PublishImmutableAsync(Path.Combine(manifests, snapshotId + ".json"), manifestBytes);
+        string native = NativePath(snapshotId);
+        // A historical snapshot can be republished only if its existing evidence agrees.
+        // Never overwrite or repair corrupted authoritative metadata during capture.
+        if (!MetadataExists(native))
+        {
+            bool historicalManifest = MetadataExists(Path.Combine(manifests, snapshotId + ".json"));
+            if (historicalManifest)
+            {
+                _ = await ReadHistoricalManifestAsync(snapshotId, ct);
+            }
+            if (historicalManifest || MetadataExists(Path.Combine(manifests, snapshotId + ".lore.json")))
+            {
+                LoreBindings historicalBindings = await ReadBindingsAsync(snapshotId, manifest, ct);
+                if (!historicalBindings.Files.SequenceEqual(pointers))
+                {
+                    throw new InvalidDataException("Historical Lore bindings changed.");
+                }
+            }
+        }
+        ct.ThrowIfCancellationRequested();
+        await PublishImmutableAsync(native, NativeLoreSnapshot.Encode(manifest, bindings), ct);
         return snapshotId;
     }
 
@@ -118,6 +134,16 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(snapshotId);
         ValidateHash(snapshotId, 64);
+        string native = NativePath(snapshotId);
+        if (MetadataExists(native))
+        {
+            return (await ReadNativeAsync(snapshotId, ct)).Manifest;
+        }
+        return await ReadHistoricalManifestAsync(snapshotId, ct);
+    }
+
+    private async Task<SnapshotManifest> ReadHistoricalManifestAsync(string snapshotId, CancellationToken ct)
+    {
         string path = Path.Combine(_storeRoot, "manifests", snapshotId + ".json");
         byte[] data = await File.ReadAllBytesAsync(path, ct);
         if (!Sha256(data).Equals(snapshotId, StringComparison.OrdinalIgnoreCase))
@@ -130,6 +156,17 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
         {
             throw new InvalidDataException("Unsupported snapshot manifest schema.");
         }
+        ValidateManifest(manifest);
+        if (!JsonSerializer.SerializeToUtf8Bytes(manifest, SnapshotEvidenceJson.Default.SnapshotManifest)
+                .AsSpan().SequenceEqual(data))
+        {
+            throw new InvalidDataException("Noncanonical snapshot manifest encoding.");
+        }
+        return manifest;
+    }
+
+    private static void ValidateManifest(SnapshotManifest manifest)
+    {
         HashSet<string> unique = new(StringComparer.OrdinalIgnoreCase);
         string? previous = null;
         foreach (SnapshotFile file in manifest.Files)
@@ -146,12 +183,51 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
             }
             previous = file.Path;
         }
-        if (!JsonSerializer.SerializeToUtf8Bytes(manifest, SnapshotEvidenceJson.Default.SnapshotManifest)
-                .AsSpan().SequenceEqual(data))
+    }
+
+    private string NativePath(string snapshotId) => Path.Combine(_storeRoot, "manifests", snapshotId + ".capnp");
+
+    private static bool MetadataExists(string path)
+    {
+        try
         {
-            throw new InvalidDataException("Noncanonical snapshot manifest encoding.");
+            FileAttributes attributes = File.GetAttributes(path);
+            if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+            {
+                throw new InvalidDataException("Lore snapshot metadata is not a regular file.");
+            }
+            return true;
         }
-        return manifest;
+        catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    private async Task<(SnapshotManifest Manifest, LoreBindings Bindings)> ReadNativeAsync(string snapshotId, CancellationToken ct)
+    {
+        byte[] frame = await NativeLoreSnapshot.ReadBoundedAsync(NativePath(snapshotId), ct);
+        (SnapshotManifest manifest, LoreBindings bindings) = NativeLoreSnapshot.Decode(frame);
+        ValidateManifest(manifest);
+        ValidateBindings(snapshotId, manifest, bindings);
+        if (!SnapshotIdentity.GetId(manifest.Files).Equals(snapshotId, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("Native manifest hash does not match snapshot ID.");
+        }
+        return (manifest, bindings);
+    }
+
+    private async Task<(SnapshotManifest Manifest, LoreBindings Bindings)> ReadSnapshotAsync(string snapshotId, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(snapshotId);
+        ValidateHash(snapshotId, 64);
+        if (MetadataExists(NativePath(snapshotId)))
+        {
+            return await ReadNativeAsync(snapshotId, ct);
+        }
+        SnapshotManifest manifest = await ReadHistoricalManifestAsync(snapshotId, ct);
+        LoreBindings bindings = await ReadBindingsAsync(snapshotId, manifest, ct);
+        return (manifest, bindings);
     }
 
     // Recovery must prove that physical CAS blobs remain available even when
@@ -159,8 +235,7 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
     public async Task<SnapshotManifest> VerifyAsync(string snapshotId, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        SnapshotManifest manifest = await InspectAsync(snapshotId, ct);
-        LoreBindings bindings = await ReadBindingsAsync(snapshotId, manifest, ct);
+        (SnapshotManifest manifest, LoreBindings bindings) = await ReadSnapshotAsync(snapshotId, ct);
         await using (StorageSession lore = await StorageSession.OpenAsync(Path.Combine(_storeRoot, "lore"), initialize: false))
         {
             for (int i = 0; i < manifest.Files.Count; i++)
@@ -177,8 +252,7 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(snapshotId);
         ArgumentNullException.ThrowIfNull(destination);
-        SnapshotManifest manifest = await InspectAsync(snapshotId, ct);
-        LoreBindings bindings = await ReadBindingsAsync(snapshotId, manifest, ct);
+        (SnapshotManifest manifest, LoreBindings bindings) = await ReadSnapshotAsync(snapshotId, ct);
         string final = Path.GetFullPath(destination);
         if (Directory.Exists(final) || File.Exists(final))
         {
@@ -235,6 +309,17 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
         byte[] raw = await File.ReadAllBytesAsync(Path.Combine(_storeRoot, "manifests", snapshotId + ".lore.json"), ct);
         LoreBindings binding = JsonSerializer.Deserialize(raw, SourceSnapshotJson.Default.LoreBindings)
             ?? throw new InvalidDataException("Invalid Lore bindings.");
+        ValidateBindings(snapshotId, manifest, binding);
+        if (!JsonSerializer.SerializeToUtf8Bytes(binding, SourceSnapshotJson.Default.LoreBindings)
+                .AsSpan().SequenceEqual(raw))
+        {
+            throw new InvalidDataException("Noncanonical Lore bindings.");
+        }
+        return binding;
+    }
+
+    private static void ValidateBindings(string snapshotId, SnapshotManifest manifest, LoreBindings binding)
+    {
         if (binding.SchemaVersion != SchemaVersion || binding.SnapshotId != snapshotId ||
             binding.Files is null || binding.Files.Length != manifest.Files.Count)
         {
@@ -250,19 +335,13 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
             ValidateHash(entry.LoreHash, 64);
             ValidateHash(entry.LoreContext, 32);
         }
-        if (!JsonSerializer.SerializeToUtf8Bytes(binding, SourceSnapshotJson.Default.LoreBindings)
-                .AsSpan().SequenceEqual(raw))
-        {
-            throw new InvalidDataException("Noncanonical Lore bindings.");
-        }
-        return binding;
     }
 
-    private static async Task PublishImmutableAsync(string target, byte[] bytes)
+    private static async Task PublishImmutableAsync(string target, byte[] bytes, CancellationToken ct)
     {
-        if (File.Exists(target))
+        if (MetadataExists(target))
         {
-            if (!(await File.ReadAllBytesAsync(target)).AsSpan().SequenceEqual(bytes))
+            if (!(await NativeLoreSnapshot.ReadBoundedAsync(target, ct)).AsSpan().SequenceEqual(bytes))
             {
                 throw new InvalidDataException("Immutable snapshot metadata changed.");
             }
@@ -271,14 +350,15 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
         string temp = Path.Combine(Path.GetDirectoryName(target)!, "." + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
-            await File.WriteAllBytesAsync(temp, bytes);
+            await File.WriteAllBytesAsync(temp, bytes, ct);
+            ct.ThrowIfCancellationRequested();
             try
             {
                 File.Move(temp, target);
             }
-            catch (IOException) when (File.Exists(target))
+            catch (IOException) when (MetadataExists(target))
             {
-                if (!(await File.ReadAllBytesAsync(target)).AsSpan().SequenceEqual(bytes))
+                if (!(await NativeLoreSnapshot.ReadBoundedAsync(target, ct)).AsSpan().SequenceEqual(bytes))
                 {
                     throw new InvalidDataException("Conflicting snapshot metadata.");
                 }

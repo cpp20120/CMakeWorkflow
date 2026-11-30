@@ -138,9 +138,9 @@ internal static class SourceBindingRecoveryTests
                 // Verification must fail before ClaimResumeAttempt.
             }
             await File.WriteAllTextAsync(materializedB, "file(APPEND \"${OUT}\" \"b\\n\")\n");
-            // Missing physical Lore bindings must also fail before the one-shot
+            // Missing native Lore manifest and bindings must also fail before the one-shot
             // resume claim even when materialized source bytes still match.
-            string binding = Path.Combine(storePath, "manifests", sourceId + ".lore.json");
+            string binding = Path.Combine(storePath, "manifests", sourceId + ".capnp");
             byte[] bindingBytes = await File.ReadAllBytesAsync(binding);
             File.Delete(binding);
             try

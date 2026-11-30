@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text;
 using System.Text.Json;
 using CMakeWorkflow.Sources;
 
@@ -167,15 +166,68 @@ static async Task SelfTestAsync()
             File.Delete(link);
         }
 
+        string manifests = Path.Combine(store, "manifests");
+        string native = Path.Combine(manifests, first + ".capnp");
+        Check(!Directory.EnumerateFiles(manifests, "*.json").Any(), "Fresh capture wrote JSON metadata.");
+        byte[] frame = await File.ReadAllBytesAsync(native);
+        (SnapshotManifest logical, LoreBindings physical) = NativeLoreSnapshot.Decode(frame);
+        Check(LoreSnapshotStore.GetSnapshotId(logical.Files) == first, "Native capture changed the SDK identity.");
+        Check(frame.AsSpan().SequenceEqual(NativeLoreSnapshot.Encode(logical, physical)), "Noncanonical frame.");
+
         string orphanStore = Path.Combine(tmp, "orphan");
         _ = Directory.CreateDirectory(Path.Combine(orphanStore, "manifests"));
-        File.Copy(Path.Combine(store, "manifests", first + ".json"),
-            Path.Combine(orphanStore, "manifests", first + ".json"));
+        File.Copy(native, Path.Combine(orphanStore, "manifests", first + ".capnp"));
         await ExpectFailureAsync(() => new LoreSnapshotStore(orphanStore).CaptureAsync(source, ["main.cpp"]),
             "missing Lore store must not be recreated");
-        string manifest = Path.Combine(store, "manifests", first + ".json");
-        await File.AppendAllTextAsync(manifest, "\n", Encoding.UTF8);
-        await ExpectFailureAsync(() => reopened.InspectAsync(first), "manifest corruption");
+        await ExpectFailureAsync(() => new LoreSnapshotStore(orphanStore).VerifyAsync(first, CancellationToken.None),
+            "native metadata without Lore blobs");
+
+        // Recreate the historical on-disk contract with the same logical and physical evidence.
+        string historicalManifest = Path.Combine(manifests, first + ".json");
+        string historicalBindings = Path.Combine(manifests, first + ".lore.json");
+        byte[] historicalManifestBytes = SnapshotIdentity.Serialize(logical.Files);
+        byte[] historicalBindingBytes = JsonSerializer.SerializeToUtf8Bytes(physical, SourceSnapshotJson.Default.LoreBindings);
+        await File.WriteAllBytesAsync(historicalManifest, historicalManifestBytes);
+        await File.WriteAllBytesAsync(historicalBindings, historicalBindingBytes);
+        File.Delete(native);
+        _ = await reopened.VerifyAsync(first, CancellationToken.None);
+        string historicalTree = Path.Combine(tmp, "historical");
+        await reopened.MaterializeAsync(first, historicalTree);
+        Check(File.Exists(Path.Combine(historicalTree, "main.cpp")), "Historical materialization failed.");
+        Check(await reopened.CaptureAsync(one, [.. logical.Files.Select(file => file.Path)]) == first,
+            "Recapturing historical content changed identity.");
+
+        byte[] recapturedFrame = await File.ReadAllBytesAsync(native);
+        byte[] recapturedManifest = await File.ReadAllBytesAsync(historicalManifest);
+        byte[] recapturedBindings = await File.ReadAllBytesAsync(historicalBindings);
+
+        Check(frame.SequenceEqual(recapturedFrame),
+            "Native recapture changed evidence.");
+
+        Check(historicalManifestBytes.SequenceEqual(recapturedManifest) &&
+            historicalBindingBytes.SequenceEqual(recapturedBindings),
+            "Recapture modified historical metadata.");
+
+        // Even a valid historical pair cannot hide a corrupt native frame.
+        await File.WriteAllBytesAsync(native, [.. frame, 0]);
+        await ExpectFailureAsync(() => reopened.InspectAsync(first), "native corruption with historical fallback present");
+        await ExpectFailureAsync(() => reopened.VerifyAsync(first, CancellationToken.None), "corrupt native verification");
+        await ExpectFailureAsync(() => reopened.CaptureAsync(one, [.. logical.Files.Select(file => file.Path)]),
+            "capture must not overwrite corrupt native metadata");
+        await File.WriteAllBytesAsync(native, frame);
+        SnapshotFile[] changed = [.. logical.Files];
+        changed[0] = changed[0] with { Size = changed[0].Size + 1 };
+        await File.WriteAllBytesAsync(native, NativeLoreSnapshot.Encode(logical with { Files = changed }, physical));
+        await ExpectFailureAsync(() => reopened.InspectAsync(first), "canonical native manifest with wrong logical identity");
+        // A syntactically valid locator is not sufficient: its bytes must match logical evidence.
+        LorePointer[] wrong = [.. physical.Files];
+        int asset = Array.FindIndex(wrong, pointer => pointer.Path == "asset.bin");
+        int main = Array.FindIndex(wrong, pointer => pointer.Path == "main.cpp");
+        wrong[asset] = wrong[asset] with { LoreHash = wrong[main].LoreHash, LoreContext = wrong[main].LoreContext };
+        await File.WriteAllBytesAsync(native, NativeLoreSnapshot.Encode(logical, physical with { Files = wrong }));
+        await ExpectFailureAsync(() => reopened.VerifyAsync(first, CancellationToken.None), "native locator points to different bytes");
+        await File.WriteAllBytesAsync(native, frame);
+        _ = await reopened.VerifyAsync(first, CancellationToken.None);
     }
     finally
     {
