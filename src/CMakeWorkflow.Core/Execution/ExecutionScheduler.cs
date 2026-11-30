@@ -31,46 +31,70 @@ internal static class ExecutionScheduler
         ExecutionPlan<TPayload> plan, int jobs, CancellationTokenSource stop,
         ExecutionSchedulerHooks<TPayload, TResult, TReservation> hooks, CancellationToken cancellation)
     {
-        List<ExecutionNode<TPayload>> remaining = [.. plan.Nodes.Where(n => hooks.GetStatus(n.Id) != ExecutionStatus.Succeeded)];
+        LinkedList<ExecutionNode<TPayload>> remaining = new();
+        bool needsAttention = false;
+        bool independent = true;
+        foreach (ExecutionNode<TPayload> node in plan.Nodes)
+        {
+            ExecutionStatus status = hooks.GetStatus(node.Id);
+            needsAttention |= status == ExecutionStatus.NeedsAttention;
+            if (status != ExecutionStatus.Succeeded)
+            {
+                _ = remaining.AddLast(node);
+                independent &= node.Dependencies.Count == 0 && !node.Exclusive;
+            }
+        }
         Dictionary<string, (ExecutionNode<TPayload> Node, Task<TResult> Task)> active = new(StringComparer.Ordinal);
         try
         {
             while (remaining.Count > 0 || active.Count > 0)
             {
-                if (plan.Nodes.Any(n => hooks.GetStatus(n.Id) == ExecutionStatus.NeedsAttention) && active.Count == 0)
+                if (needsAttention && active.Count == 0)
                 {
                     break;
                 }
 
-                foreach (ExecutionNode<TPayload>? node in remaining.ToArray())
+                // Independent, non-exclusive nodes need no dependency or exclusive scan.
+                // The linked list preserves plan order while allowing O(1) removal.
+                if (!independent || cancellation.IsCancellationRequested)
                 {
-                    if (cancellation.IsCancellationRequested)
+                    foreach (LinkedListNode<ExecutionNode<TPayload>> entry in Entries(remaining))
                     {
-                        hooks.MarkCanceled(node);
-                        _ = remaining.Remove(node);
-                    }
-                    else if (node.Dependencies.Any(d => hooks.GetStatus(d) is
-                                 ExecutionStatus.Failed or ExecutionStatus.Blocked or ExecutionStatus.Canceled))
-                    {
-                        hooks.MarkBlocked(node);
-                        _ = remaining.Remove(node);
+                        ExecutionNode<TPayload> node = entry.Value;
+                        if (cancellation.IsCancellationRequested)
+                        {
+                            hooks.MarkCanceled(node);
+                            remaining.Remove(entry);
+                        }
+                        else if (node.Dependencies.Any(d => hooks.GetStatus(d) is
+                                     ExecutionStatus.Failed or ExecutionStatus.Blocked or ExecutionStatus.Canceled))
+                        {
+                            hooks.MarkBlocked(node);
+                            remaining.Remove(entry);
+                        }
                     }
                 }
 
-                ExecutionNode<TPayload>[] ready = [.. remaining.Where(n => n.Dependencies.All(d =>
-                    hooks.GetStatus(d) == ExecutionStatus.Succeeded))];
-                ExecutionNode<TPayload>? exclusive = ready.FirstOrDefault(n => n.Exclusive);
-                // A ready exclusive node drains active work before it is admitted.
-                ExecutionNode<TPayload>[] candidates = exclusive is not null ? [exclusive] : ready;
+                IEnumerable<LinkedListNode<ExecutionNode<TPayload>>> candidates = Entries(remaining);
+                if (!independent)
+                {
+                    LinkedListNode<ExecutionNode<TPayload>>[] ready = [.. candidates.Where(entry =>
+                        entry.Value.Dependencies.All(d => hooks.GetStatus(d) == ExecutionStatus.Succeeded))];
+                    LinkedListNode<ExecutionNode<TPayload>>? exclusive = ready.FirstOrDefault(entry => entry.Value.Exclusive);
+                    // A ready exclusive node drains active work before it is admitted.
+                    candidates = exclusive is not null ? [exclusive] : ready;
+                }
+
                 List<(ExecutionNode<TPayload> Node, TReservation Reservation)> dispatch = [];
-                foreach (ExecutionNode<TPayload>? node in candidates)
+                foreach (LinkedListNode<ExecutionNode<TPayload>> entry in candidates)
                 {
                     if (cancellation.IsCancellationRequested || active.Count + dispatch.Count >= jobs ||
-                        plan.Nodes.Any(n => hooks.GetStatus(n.Id) == ExecutionStatus.NeedsAttention))
+                        needsAttention)
                     {
                         break;
                     }
 
+                    ExecutionNode<TPayload> node = entry.Value;
                     if (active.Values.Any(a => hooks.Conflicts(node, a.Node)) ||
                         dispatch.Any(a => hooks.Conflicts(node, a.Node)))
                     {
@@ -79,7 +103,8 @@ internal static class ExecutionScheduler
 
                     await hooks.BeforeReserve(node, cancellation);
                     TReservation? reservation = hooks.Reserve(node);
-                    _ = remaining.Remove(node);
+                    remaining.Remove(entry);
+                    needsAttention |= hooks.GetStatus(node.Id) == ExecutionStatus.NeedsAttention;
                     dispatch.Add((node, reservation));
                 }
 
@@ -99,13 +124,18 @@ internal static class ExecutionScheduler
 
                 if (active.Count == 0)
                 {
-                    if (plan.Nodes.Any(n => hooks.GetStatus(n.Id) == ExecutionStatus.NeedsAttention))
+                    if (needsAttention)
                     {
                         break;
                     }
 
                     if (remaining.Count > 0)
                     {
+                        if (cancellation.IsCancellationRequested)
+                        {
+                            continue;
+                        }
+
                         throw new InvalidOperationException("No schedulable workflow node.");
                     }
 
@@ -118,6 +148,7 @@ internal static class ExecutionScheduler
                     TResult? result = await pair.Value.Task;
                     await hooks.AfterExecute(pair.Value.Node, cancellation);
                     hooks.Complete(pair.Value.Node, result);
+                    needsAttention |= hooks.GetStatus(pair.Key) == ExecutionStatus.NeedsAttention;
                     _ = active.Remove(pair.Key);
                 }
 
@@ -134,6 +165,18 @@ internal static class ExecutionScheduler
                 TResult? result = await pair.Value.Task;
                 hooks.DrainInFlight(pair.Value.Node, result);
             }
+        }
+    }
+
+    // Capture next before yielding: the scheduler may unlink the current entry.
+    private static IEnumerable<LinkedListNode<T>> Entries<T>(LinkedList<T> list)
+    {
+        LinkedListNode<T>? entry = list.First;
+        while (entry is not null)
+        {
+            LinkedListNode<T>? next = entry.Next;
+            yield return entry;
+            entry = next;
         }
     }
 }

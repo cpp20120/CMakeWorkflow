@@ -47,6 +47,9 @@ internal sealed record ExecutionPlan<TPayload>(IReadOnlyList<ExecutionNode<TPayl
 /// and only then starts executors. Reserve must record running intent without launching external work.
 /// The adapter owns state validation, durable evidence, leases and resource cleanup; this contract does not supply them.
 /// Execute must return a task representing the entire worker lifetime, including cleanup, so leases can safely outlive execution.
+/// Status transitions during scheduling are serialized through Reserve, MarkCanceled, MarkBlocked and Complete,
+/// and affect only the supplied node. Other hooks and workers must not change scheduling status. NeedsAttention
+/// is terminal for admission within this invocation; recovery may reset it before a new invocation.
 /// </remarks>
 internal sealed class ExecutionSchedulerHooks<TPayload, TResult, TReservation>
 {

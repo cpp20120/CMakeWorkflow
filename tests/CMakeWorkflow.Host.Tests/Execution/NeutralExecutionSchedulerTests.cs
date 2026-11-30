@@ -10,6 +10,10 @@ internal static class NeutralExecutionSchedulerTests
     {
         await DependentGraphAndGateAsync();
         await ParallelBatchAsync();
+        await IndependentStatusReadsScaleLinearlyAsync();
+        await IndependentConflictOrderAsync();
+        await InitiallyNeedsAttentionAsync();
+        await InitiallyCanceledAsync();
         await ExclusiveAndConflictAsync();
         await FailureBlocksDependentAsync();
         await NeedsAttentionStopsAdmissionAsync();
@@ -50,6 +54,58 @@ internal static class NeutralExecutionSchedulerTests
               events.IndexOf("save") < events.IndexOf("execute:first") &&
               events.IndexOf("save") < events.IndexOf("execute:second"),
             "the batch must commit both running states before either executor starts");
+    }
+
+    private static async Task IndependentStatusReadsScaleLinearlyAsync()
+    {
+        const int count = 2048;
+        int[] workerCounts = [1, 4, 64];
+        foreach (int jobs in workerCounts)
+        {
+            ExecutionNode<string>[] nodes = [.. Enumerable.Range(0, count)
+                .Select(i => Node("node-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)))];
+            List<string> events = [];
+            int reads = 0;
+            Dictionary<string, ExecutionStatus> states = await ExecuteAsync(nodes, events,
+                _ => ExecutionStatus.Succeeded, jobs, observeStatusRead: () => reads++);
+            Check(states.Values.All(s => s == ExecutionStatus.Succeeded), "independent scale graph must succeed");
+            Check(reads <= count * 4, "independent scheduling must not scan all statuses per admission");
+            Equal(nodes.Select(n => "reserve:" + n.Id),
+                events.Where(e => e.StartsWith("reserve:", StringComparison.Ordinal)), "independent plan order");
+        }
+    }
+
+    private static async Task IndependentConflictOrderAsync()
+    {
+        List<string> events = [];
+        Dictionary<string, ExecutionStatus> states = await ExecuteAsync([Node("a"), Node("b"), Node("c")], events,
+            _ => ExecutionStatus.Succeeded, jobs: 2, conflict: (left, right) => left == "b" && right == "a");
+        Check(states.Values.All(s => s == ExecutionStatus.Succeeded), "independent conflict graph must succeed");
+        Equal(["reserve:a", "reserve:c", "reserve:b"],
+            events.Where(e => e.StartsWith("reserve:", StringComparison.Ordinal)), "conflicted node stays pending");
+    }
+
+    private static async Task InitiallyNeedsAttentionAsync()
+    {
+        List<string> events = [];
+        Dictionary<string, ExecutionStatus> states = await ExecuteAsync([Node("done"), Node("missing"), Node("pending")],
+            events, _ => ExecutionStatus.Succeeded, jobs: 2, initialStatus: id => id switch
+            {
+                "done" => ExecutionStatus.Succeeded,
+                "missing" => ExecutionStatus.NeedsAttention,
+                _ => ExecutionStatus.Pending
+            });
+        Check(events.Count == 0 && states["pending"] == ExecutionStatus.Pending &&
+              states["done"] == ExecutionStatus.Succeeded, "existing needs_attention must prevent admission");
+    }
+
+    private static async Task InitiallyCanceledAsync()
+    {
+        List<string> events = [];
+        Dictionary<string, ExecutionStatus> states = await ExecuteAsync([Node("a"), Node("b")], events,
+            _ => ExecutionStatus.Succeeded, jobs: 2, cancellation: new CancellationToken(canceled: true));
+        Check(states.Values.All(s => s == ExecutionStatus.Canceled) && !events.Contains("gate"),
+            "canceled independent graph must not authorize dispatch");
     }
 
     private static async Task ExclusiveAndConflictAsync()
@@ -131,9 +187,11 @@ internal static class NeutralExecutionSchedulerTests
         ExecutionNode<string>[] nodes, List<string> events,
         Func<string, ExecutionStatus> outcome, int jobs,
         Func<string, string, bool>? conflict = null, bool failOnCheckpoint = false,
-        bool failAfterExecution = false)
+        bool failAfterExecution = false, Action? observeStatusRead = null,
+        Func<string, ExecutionStatus>? initialStatus = null, CancellationToken cancellation = default)
     {
-        Dictionary<string, ExecutionStatus> states = nodes.ToDictionary(n => n.Id, _ => ExecutionStatus.Pending, StringComparer.Ordinal);
+        Dictionary<string, ExecutionStatus> states = nodes.ToDictionary(n => n.Id,
+            n => initialStatus?.Invoke(n.Id) ?? ExecutionStatus.Pending, StringComparer.Ordinal);
         bool committed = false;
         bool authorized = false;
         using CancellationTokenSource stop = new();
@@ -141,7 +199,11 @@ internal static class NeutralExecutionSchedulerTests
             stop,
             new ExecutionSchedulerHooks<string, ExecutionStatus, string>
             {
-                GetStatus = id => states[id],
+                GetStatus = id =>
+                {
+                    observeStatusRead?.Invoke();
+                    return states[id];
+                },
                 Conflicts = (a, b) => a.Exclusive || b.Exclusive ||
                                       (conflict?.Invoke(a.Id, b.Id) ?? false),
                 MarkCanceled = node => states[node.Id] = ExecutionStatus.Canceled,
@@ -190,7 +252,7 @@ internal static class NeutralExecutionSchedulerTests
                     events.Add("drain:" + node.Id);
                     states[node.Id] = result;
                 }
-            }, cancellation: CancellationToken.None);
+            }, cancellation: cancellation);
         return states;
     }
 

@@ -240,6 +240,11 @@ public static class WorkflowRunner
         }
 
         Dictionary<string, NodeResult> states = report.Nodes.ToDictionary(n => n.Id, StringComparer.Ordinal);
+        Dictionary<string, int> reportIndex = Enumerable.Range(0, report.Nodes.Count)
+            .ToDictionary(i => report.Nodes[i].Id, StringComparer.Ordinal);
+        HashSet<string> snapshotSources = plan.Nodes
+            .Where(n => n.Definition.Kind is "run" or "profile" && n.Definition.From is not null)
+            .Select(n => n.Definition.From!).ToHashSet(StringComparer.Ordinal);
         Dictionary<string, BuildContextSession> sessions = plan.Nodes.Where(n => n.Definition.Kind is not ("profile_snapshot" or "format_check"))
             .Select(n => n.Target.BuildDirectory).Distinct(WorkflowPlanner.PathComparer)
             .ToDictionary(p => p, _ => new BuildContextSession(), WorkflowPlanner.PathComparer);
@@ -326,8 +331,7 @@ public static class WorkflowRunner
                         Console.Error.WriteLine($"[CMakeWorkflow] START {item.Id}");
                         // Preserve the existing snapshot policy: only builds with
                         // a selected dependent run or profile hash the executable.
-                        return node.Definition.Kind == "build" && plan.Nodes.Any(p =>
-                            p.Definition.Kind is "run" or "profile" && p.Definition.From == item.Id);
+                        return node.Definition.Kind == "build" && snapshotSources.Contains(item.Id);
                     },
                     PersistCheckpoint = () => SaveAsync(report, output, events, checkpoint),
                     ConfirmDispatch = beforeExternalDispatch is null
@@ -357,7 +361,7 @@ public static class WorkflowRunner
                     Complete = (item, result) =>
                     {
                         states[item.Id] = result;
-                        report.Nodes[report.Nodes.FindIndex(n => n.Id == item.Id)] = result;
+                        report.Nodes[reportIndex[item.Id]] = result;
                         if (result.Status == "needs_attention")
                         {
                             report.Findings.Add(new WorkflowFinding("TOOL_EXECUTABLE_MISSING", "error", item.Id,
@@ -369,7 +373,7 @@ public static class WorkflowRunner
                                                 (result.Error is null ? "" : $": {result.Error}"));
                     },
                     DrainInFlight = (item, result) =>
-                        report.Nodes[report.Nodes.FindIndex(n => n.Id == item.Id)] = result
+                        report.Nodes[reportIndex[item.Id]] = result
                 }, cancellation: ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

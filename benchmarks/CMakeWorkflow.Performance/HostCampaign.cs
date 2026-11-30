@@ -1,0 +1,393 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text.Json;
+using CMakeWorkflow.Binary.Capnp;
+using CMakeWorkflow.Client;
+using CMakeWorkflow.Client.Workflows;
+using CMakeWorkflow.Client.History;
+using CMakeWorkflow.Contracts.History;
+using CMakeWorkflow.Host.Workflows;
+using Microsoft.Data.Sqlite;
+
+namespace CMakeWorkflow.Performance;
+
+internal sealed record HostOperationSample(
+    int Number, int Nodes, int ManifestBytes, double PreparationMs, double AdmissionRpcMs, double TerminalObservedMs,
+    double ReportRpcMs, double HistoryObservedMs, double HistoryQueryMs, double StatusRpcMs, double EventReadRpcMs, int EventCount,
+    double? RunnerMs, double? NodeWindowMs, string OperationId, string ReportRevision);
+
+internal static class HostCampaign
+{
+    internal static async Task<object> RunAsync(SyntheticDag dag, Options options, string root, CancellationTokenSource deadline)
+    {
+        CancellationToken ct = deadline.Token;
+        string executable = options.Host!;
+        string build = Path.Combine(root, "build");
+        long time = Stopwatch.GetTimestamp();
+        (int cliExit, _, string cliError) = await Measurement.CommandAsync(executable, ["tooling", "catalog"], ct, root);
+        if (cliExit != 0)
+        {
+            throw new InvalidOperationException(cliError);
+        }
+
+        double cliMs = Measurement.ElapsedMs(time);
+
+        await File.WriteAllTextAsync(Path.Combine(root, "CMakeLists.txt"),
+            "cmake_minimum_required(VERSION 3.26)\nproject(benchmark NONE)\n", ct);
+        string query = Directory.CreateDirectory(Path.Combine(build, ".cmake", "api", "v1", "query")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(query, "codemodel-v2"), "", ct);
+        (int configure, _, string configureError) =
+            await Measurement.CommandAsync("cmake", ["-S", root, "-B", build], ct, root);
+        if (configure != 0)
+        {
+            throw new InvalidOperationException(configureError);
+        }
+
+        time = Stopwatch.GetTimestamp();
+        BinaryWorkflowSubmission.InitializeWorkspace(root);
+        double initializeMs = Measurement.ElapsedMs(time);
+        string database = Path.Combine(root, ".cmakeworkflow", "operations.sqlite", "execution-v2.sqlite");
+        string suffix = Guid.NewGuid().ToString("N");
+        string endpoint = Endpoint(root, suffix);
+        time = Stopwatch.GetTimestamp();
+        using Process host = StartHost(executable, root, endpoint);
+        double startupMs = 0, initializationRpcMs = 0, cleanupMs = 0, manifestEncodeAndWriteMs = 0;
+        double? reconnectMs = null, restartLookupMs = null, duplicateAdmissionMs = null;
+        ResourceSample? idle = null, last = null;
+        List<ResourceSample> resourceSamples = [];
+        List<CMakeWorkflowClient> clients = [];
+        List<HostOperationSample> operations = [];
+        byte[] frame = [];
+        using CancellationTokenSource sampling = new();
+        Task sampler = Task.CompletedTask;
+        Task<string>? stderr = null;
+        Task<string>? stdout = null;
+        try
+        {
+            await WaitForListenerAsync(host, ct);
+            startupMs = Measurement.ElapsedMs(time);
+            stderr = host.StandardError.ReadToEndAsync();
+            stdout = host.StandardOutput.ReadToEndAsync();
+            await Task.Delay(TimeSpan.FromMilliseconds(150), ct);
+            idle = ResourceSample.Read(host, sampleTree: true);
+            time = Stopwatch.GetTimestamp();
+            for (int i = 0; i < options.Clients; i++)
+            {
+                clients.Add(await CMakeWorkflowClient.ConnectAsync(new(endpoint, root), ct));
+            }
+
+            initializationRpcMs = Measurement.ElapsedMs(time);
+            long encodeStart = Stopwatch.GetTimestamp();
+            frame = CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(dag.Document(build))));
+            await File.WriteAllBytesAsync(Path.Combine(root, "workflow.capnp"), frame, ct);
+            manifestEncodeAndWriteMs = Measurement.ElapsedMs(encodeStart);
+            sampler = SampleAsync();
+            if (options.Cache == "warm")
+            {
+                _ = await RunOperationAsync(clients[0], -1);
+            }
+
+            if (options.Clients == 1)
+            {
+                for (int i = 0; i < options.Operations; i++)
+                {
+                    operations.Add(await RunOperationAsync(clients[0], i));
+                }
+            }
+            else
+            {
+                List<HostOperationSample>[] completed = await Task.WhenAll(clients.Select(RunClientAsync));
+                operations.AddRange(completed.SelectMany(samples => samples));
+            }
+
+            if (options.Reconnect || options.Restart)
+            {
+                string request = RequestId(0);
+                HostOperationSample original = operations.First(sample => sample.Number == 0);
+                time = Stopwatch.GetTimestamp();
+                await using CMakeWorkflowClient reconnected = await CMakeWorkflowClient.ConnectAsync(new(endpoint, root), ct);
+                OperationSnapshot found = await reconnected.Operations.FindAsync(request, ct);
+                if (found.OperationId != original.OperationId || found.State != "succeeded")
+                {
+                    throw new InvalidDataException("Reconnection did not locate the original terminal operation.");
+                }
+
+                reconnectMs = Measurement.ElapsedMs(time);
+                string manifest = Path.Combine(root, "workflow.capnp");
+                byte[] bytes = await File.ReadAllBytesAsync(manifest, ct);
+                time = Stopwatch.GetTimestamp();
+                WorkflowOperation already = await reconnected.Executions.StartAsync(
+                    ExecutionOptions(0, manifest, Convert.ToHexString(SHA256.HashData(bytes))), ct);
+                if (already.OperationId != original.OperationId)
+                {
+                    throw new InvalidDataException("Identical admission committed a second operation.");
+                }
+
+                duplicateAdmissionMs = Measurement.ElapsedMs(time);
+            }
+
+            last = ResourceSample.Read(host, sampleTree: true);
+            await sampling.CancelAsync();
+            await sampler;
+            long cleanupStart = Stopwatch.GetTimestamp();
+            await CloseClientsAsync();
+            await Measurement.StopAsync(host);
+            _ = await Task.WhenAll(stderr, stdout);
+            cleanupMs = Measurement.ElapsedMs(cleanupStart);
+
+            if (options.Restart)
+            {
+                string restartedEndpoint = Endpoint(root, Guid.NewGuid().ToString("N"));
+                time = Stopwatch.GetTimestamp();
+                using Process restarted = StartHost(executable, root, restartedEndpoint);
+                try
+                {
+                    await WaitForListenerAsync(restarted, ct);
+                    await using CMakeWorkflowClient client = await CMakeWorkflowClient.ConnectAsync(new(restartedEndpoint, root), ct);
+                    OperationSnapshot prior = await client.Operations.FindAsync(RequestId(0), ct);
+                    OperationReportSnapshot report = await client.Operations.GetHandle(prior.OperationId).GetReportAsync(ct);
+                    if (prior.OperationId != operations[0].OperationId || report.Revision != operations[0].ReportRevision)
+                    {
+                        throw new InvalidDataException("Restart did not preserve terminal evidence.");
+                    }
+
+                    restartLookupMs = Measurement.ElapsedMs(time);
+                }
+                finally { await Measurement.StopAsync(restarted); }
+            }
+        }
+        finally
+        {
+            await sampling.CancelAsync();
+            try
+            {
+                try { await sampler; }
+                finally { await CloseClientsAsync(); }
+            }
+            finally
+            {
+                await Measurement.StopAsync(host);
+                if (stderr is not null)
+                {
+                    string log = await stderr;
+                    if (!string.IsNullOrWhiteSpace(log))
+                    {
+                        await File.WriteAllTextAsync(Path.Combine(options.Output, "host-" + suffix[..8] + ".stderr.log"), log);
+                    }
+                }
+
+                if (stdout is not null)
+                {
+                    _ = await stdout;
+                }
+            }
+        }
+
+        using SqliteConnection ledger = new(new SqliteConnectionStringBuilder
+        {
+            DataSource = database,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false
+        }.ToString());
+        await ledger.OpenAsync(ct);
+        using SqliteCommand pragma = ledger.CreateCommand();
+        pragma.CommandText = "PRAGMA user_version";
+        long userVersion = (long)(await pragma.ExecuteScalarAsync(ct) ?? throw new InvalidDataException("Ledger user_version is missing."));
+        return new
+        {
+            cliMs,
+            startupMs,
+            initializeMs,
+            initializationRpcMs,
+            cleanupMs,
+            reconnectMs,
+            restartLookupMs,
+            duplicateAdmissionMs,
+            userVersion,
+            idle,
+            last,
+            sampleIntervalMs = 50,
+            resourceSamples,
+            peakObservedHostRssBytes = resourceSamples.Max(sample => sample.ResidentBytes),
+            peakObservedTreeRssBytes = resourceSamples.Max(sample => sample.VisibleTreeResidentBytes),
+            peakObservedDescendants = resourceSamples.Max(sample => sample.VisibleDescendants),
+            ledgerBytes = FileSize(database),
+            walBytesAfterShutdown = FileSize(database + "-wal"),
+            executionDocumentBytesAfterShutdown = DirectorySize(Path.Combine(root, ".cmakeworkflow", "execution-documents")),
+            historyBytes = FileSize(Path.Combine(root, "history.sqlite")),
+            rootBytes = DirectorySize(root),
+            operations
+        };
+
+        async Task SampleAsync()
+        {
+            using PeriodicTimer timer = new(TimeSpan.FromMilliseconds(50));
+            do
+            {
+                ResourceSample sample = ResourceSample.Read(host, sampleTree: true);
+                resourceSamples.Add(sample);
+                if (options.RssLimitMb > 0 && (sample.VisibleTreeResidentBytes ?? sample.ResidentBytes) >
+                    options.RssLimitMb * 1_048_576L)
+                {
+                    await deadline.CancelAsync();
+                    return;
+                }
+
+                try
+                {
+                    if (!await timer.WaitForNextTickAsync(sampling.Token))
+                    {
+                        return;
+                    }
+                }
+                catch (OperationCanceledException) when (sampling.IsCancellationRequested) { return; }
+            }
+            while (true);
+        }
+
+        async Task CloseClientsAsync()
+        {
+            while (clients.Count > 0)
+            {
+                CMakeWorkflowClient client = clients[^1];
+                clients.RemoveAt(clients.Count - 1);
+                await client.DisposeAsync();
+            }
+        }
+
+        async Task<List<HostOperationSample>> RunClientAsync(CMakeWorkflowClient client, int clientIndex)
+        {
+            List<HostOperationSample> samples = [];
+            for (int i = clientIndex; i < options.Operations; i += options.Clients)
+            {
+                samples.Add(await RunOperationAsync(client, i));
+            }
+
+            return samples;
+        }
+
+        async Task<HostOperationSample> RunOperationAsync(CMakeWorkflowClient client, int index)
+        {
+            long start = Stopwatch.GetTimestamp();
+            string file = Path.Combine(root, "workflow.capnp");
+
+            string digest = Convert.ToHexString(SHA256.HashData(frame));
+            double preparation = Measurement.ElapsedMs(start);
+            start = Stopwatch.GetTimestamp();
+            WorkflowOperation operation = await client.Executions.StartAsync(ExecutionOptions(index, file, digest), ct);
+            double admission = Measurement.ElapsedMs(start);
+            int expected = dag.Selection.Length == 0 ? dag.Spec.Nodes : Engine.Plan(dag, dag.Document(build));
+            return await ObserveAsync(operation, client.History, index, expected, frame.Length, preparation, admission, start, ct);
+        }
+
+        ExecutionStartOptions ExecutionOptions(int index, string file, string digest) =>
+            new(BinaryWorkflowSubmission.Domain, RequestId(index), file, digest, dag.Spec.Jobs,
+                Path.Combine(root, FormattableString.Invariant($"run-{index}")))
+            {
+                Only = dag.Selection.Length == 0 ? null : [.. dag.Selection.Select(node => dag.Ids[node])],
+                HistoryPolicy = new(HistoryPolicyMode.ExplicitDatabase, Path.Combine(root, "history.sqlite"))
+            };
+    }
+
+    internal static async Task<HostOperationSample> ObserveAsync(WorkflowOperation operation, HistoryService historyService, int index,
+        int expected, int manifestBytes, double preparation, double admission, long start, CancellationToken ct)
+    {
+        try
+        {
+            OperationSnapshot terminal = await operation.WaitForCompletionAsync(TimeSpan.FromMilliseconds(10), ct);
+            double terminalMs = Measurement.ElapsedMs(start);
+            if (terminal.State != "succeeded")
+            {
+                OperationReportSnapshot failed = await operation.GetReportAsync(ct);
+                throw new InvalidDataException(failed.Report.GetRawText());
+            }
+
+            start = Stopwatch.GetTimestamp();
+            OperationReportSnapshot result = await operation.GetReportAsync(ct);
+            double report = Measurement.ElapsedMs(start);
+            JsonElement[] nodes = [.. result.Report.GetProperty("nodes").EnumerateArray()];
+            if (nodes.Length != expected || nodes.Any(node => node.GetProperty("status").GetString() != "succeeded"))
+            {
+                throw new InvalidDataException("Terminal evidence does not match the expected completed node count.");
+            }
+
+            start = Stopwatch.GetTimestamp();
+            HistoryIndexStatus history = await operation.WaitForHistoryAsync(TimeSpan.FromMilliseconds(10), ct);
+            double historyMs = Measurement.ElapsedMs(start);
+            if (history.State != HistoryIndexState.Indexed)
+            {
+                throw new InvalidDataException($"History did not index terminal evidence: {history.DiagnosticCode ?? history.State.ToString()}");
+            }
+
+            start = Stopwatch.GetTimestamp();
+            OperationHistoryRuns indexed = await historyService.GetOperationRunsAsync(operation.OperationId, ct);
+            double historyQueryMs = Measurement.ElapsedMs(start);
+            if (indexed.Runs.Count == 0)
+            {
+                throw new InvalidDataException("History index omitted the completed operation.");
+            }
+
+            start = Stopwatch.GetTimestamp();
+            _ = await operation.GetSnapshotAsync(ct);
+            double rpc = Measurement.ElapsedMs(start);
+            start = Stopwatch.GetTimestamp();
+            int eventCount = 0;
+            long cursor = 0;
+            EventPage page;
+            do
+            {
+                page = await operation.ReadEventsAsync(cursor, ct: ct);
+                eventCount += page.Events.Count;
+                if (page.HasMore && page.NextSequence <= cursor)
+                {
+                    throw new InvalidDataException("Event cursor did not advance.");
+                }
+
+                cursor = page.NextSequence;
+            }
+            while (page.HasMore);
+
+            double eventRpc = Measurement.ElapsedMs(start);
+            return new(index, nodes.Length, manifestBytes, preparation, admission, terminalMs, report, historyMs, historyQueryMs,
+                rpc, eventRpc, eventCount, Span(Timestamp(result.Report, "startedAt"), Timestamp(result.Report, "finishedAt")),
+                Span(nodes.Min(node => Timestamp(node, "startedAt")),
+                    nodes.Max(node => Timestamp(node, "finishedAt"))), operation.OperationId, result.Revision);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            using CancellationTokenSource cleanup = new(TimeSpan.FromSeconds(5));
+            _ = await operation.RequestCancellationAsync(0, cleanup.Token);
+            _ = await operation.WaitForCompletionAsync(ct: cleanup.Token);
+            throw;
+        }
+    }
+
+    private static string RequestId(int index) => FormattableString.Invariant($"benchmark-{index}");
+    private static string Endpoint(string root, string suffix) => OperatingSystem.IsWindows()
+        ? @"\\.\pipe\cmakeworkflow-p5-" + suffix : Path.Combine(root, suffix[..8] + ".sock");
+
+    private static Process StartHost(string executable, string root, string endpoint) =>
+        Process.Start(Measurement.StartInfo(executable, ["host", "serve", "--endpoint", endpoint], root)) ??
+            throw new IOException("Unable to launch Host.");
+
+    private static async Task WaitForListenerAsync(Process host, CancellationToken ct)
+    {
+        string? line = await host.StandardError.ReadLineAsync(ct);
+        if (line is null || !line.StartsWith("[Host] Listening: ", StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("Host readiness failed. " + line);
+        }
+    }
+
+    private static DateTimeOffset? Timestamp(JsonElement item, string key) =>
+        item.TryGetProperty(key, out JsonElement value) && value.ValueKind == JsonValueKind.String &&
+        value.TryGetDateTimeOffset(out DateTimeOffset timestamp) ? timestamp : null;
+
+    private static double? Span(DateTimeOffset? start, DateTimeOffset? end) =>
+        end >= start ? (end - start)?.TotalMilliseconds : null;
+
+    private static long FileSize(string path) => File.Exists(path) ? new FileInfo(path).Length : 0;
+
+    private static long DirectorySize(string path) => !Directory.Exists(path) ? 0 :
+        Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Sum(FileSize);
+}

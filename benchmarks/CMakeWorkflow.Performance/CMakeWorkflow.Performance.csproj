@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <OutputType>Exe</OutputType>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="BenchmarkDotNet" Version="0.15.8"/>
+        <ProjectReference Include="../../src/CMakeWorkflow.Host/CMakeWorkflow.Host.csproj"/>
+        <ProjectReference Include="../../src/CMakeWorkflow.Client/CMakeWorkflow.Client.csproj"/>
+    </ItemGroup>
+</Project>
