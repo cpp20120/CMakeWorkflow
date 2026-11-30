@@ -31,62 +31,148 @@ internal static class ExecutionScheduler
         ExecutionPlan<TPayload> plan, int jobs, CancellationTokenSource stop,
         ExecutionSchedulerHooks<TPayload, TResult, TReservation> hooks, CancellationToken cancellation)
     {
-        LinkedList<ExecutionNode<TPayload>> remaining = new();
+        IReadOnlyList<ExecutionNode<TPayload>> nodes = plan.Nodes;
+        int count = nodes.Count;
+        Dictionary<string, int> indices = new(count, StringComparer.Ordinal);
+        ExecutionStatus[] statuses = new ExecutionStatus[count];
+        bool[] pending = new bool[count];
+        int[] unsatisfied = new int[count];
+        List<int>?[] dependents = new List<int>?[count];
+        SortedSet<int> ready = [];
+        SortedSet<int> exclusiveReady = [];
+        Queue<int> blocked = new();
+        int remaining = 0;
         bool needsAttention = false;
-        bool independent = true;
-        foreach (ExecutionNode<TPayload> node in plan.Nodes)
+        for (int i = 0; i < count; i++)
         {
-            ExecutionStatus status = hooks.GetStatus(node.Id);
+            indices.Add(nodes[i].Id, i);
+            ExecutionStatus status = hooks.GetStatus(nodes[i].Id);
+            statuses[i] = status;
             needsAttention |= status == ExecutionStatus.NeedsAttention;
             if (status != ExecutionStatus.Succeeded)
             {
-                _ = remaining.AddLast(node);
-                independent &= node.Dependencies.Count == 0 && !node.Exclusive;
+                pending[i] = true;
+                remaining++;
             }
         }
+
+        for (int i = 0; i < count; i++)
+        {
+            if (!pending[i])
+            {
+                continue;
+            }
+
+            foreach (string dependency in nodes[i].Dependencies)
+            {
+                int parent = indices[dependency];
+                if (statuses[parent] == ExecutionStatus.Succeeded)
+                {
+                    continue;
+                }
+
+                unsatisfied[i]++;
+                (dependents[parent] ??= []).Add(i);
+                if (Blocks(statuses[parent]))
+                {
+                    blocked.Enqueue(i);
+                }
+            }
+
+            if (unsatisfied[i] == 0)
+            {
+                AddReady(i);
+            }
+        }
+
+        void AddReady(int index) => _ = (nodes[index].Exclusive ? exclusiveReady : ready).Add(index);
+
+        void RemovePending(int index)
+        {
+            pending[index] = false;
+            remaining--;
+            _ = (nodes[index].Exclusive ? exclusiveReady : ready).Remove(index);
+        }
+
+        void PublishOutcome(int index, ExecutionStatus status)
+        {
+            needsAttention |= status == ExecutionStatus.NeedsAttention;
+            if (dependents[index] is not { } children)
+            {
+                return;
+            }
+
+            // Terminal dependency events visit only their outgoing edges.
+            foreach (int child in children)
+            {
+                if (!pending[child])
+                {
+                    continue;
+                }
+
+                if (Blocks(status))
+                {
+                    blocked.Enqueue(child);
+                }
+                else if (status == ExecutionStatus.Succeeded && --unsatisfied[child] == 0)
+                {
+                    AddReady(child);
+                }
+            }
+        }
+
         Dictionary<string, (ExecutionNode<TPayload> Node, Task<TResult> Task)> active = new(StringComparer.Ordinal);
         try
         {
-            while (remaining.Count > 0 || active.Count > 0)
+            while (remaining > 0 || active.Count > 0)
             {
                 if (needsAttention && active.Count == 0)
                 {
                     break;
                 }
 
-                // Independent, non-exclusive nodes need no dependency or exclusive scan.
-                // The linked list preserves plan order while allowing O(1) removal.
-                if (!independent || cancellation.IsCancellationRequested)
+                if (cancellation.IsCancellationRequested)
                 {
-                    foreach (LinkedListNode<ExecutionNode<TPayload>> entry in Entries(remaining))
+                    // Cancellation performs one terminal sweep, never a scan per admission.
+                    if (remaining > 0)
                     {
-                        ExecutionNode<TPayload> node = entry.Value;
-                        if (cancellation.IsCancellationRequested)
+                        for (int i = 0; i < count; i++)
                         {
-                            hooks.MarkCanceled(node);
-                            remaining.Remove(entry);
+                            if (pending[i])
+                            {
+                                hooks.MarkCanceled(nodes[i]);
+                                pending[i] = false;
+                            }
                         }
-                        else if (node.Dependencies.Any(d => hooks.GetStatus(d) is
-                                     ExecutionStatus.Failed or ExecutionStatus.Blocked or ExecutionStatus.Canceled))
+
+                        remaining = 0;
+                        ready.Clear();
+                        exclusiveReady.Clear();
+                        blocked.Clear();
+                    }
+                }
+                else
+                {
+                    while (blocked.TryDequeue(out int index))
+                    {
+                        if (!pending[index])
                         {
-                            hooks.MarkBlocked(node);
-                            remaining.Remove(entry);
+                            continue;
                         }
+
+                        hooks.MarkBlocked(nodes[index]);
+                        RemovePending(index);
+                        PublishOutcome(index, ExecutionStatus.Blocked);
                     }
                 }
 
-                IEnumerable<LinkedListNode<ExecutionNode<TPayload>>> candidates = Entries(remaining);
-                if (!independent)
-                {
-                    LinkedListNode<ExecutionNode<TPayload>>[] ready = [.. candidates.Where(entry =>
-                        entry.Value.Dependencies.All(d => hooks.GetStatus(d) == ExecutionStatus.Succeeded))];
-                    LinkedListNode<ExecutionNode<TPayload>>? exclusive = ready.FirstOrDefault(entry => entry.Value.Exclusive);
-                    // A ready exclusive node drains active work before it is admitted.
-                    candidates = exclusive is not null ? [exclusive] : ready;
-                }
-
+                // Original plan order and exclusive priority remain authoritative.
+                // Conflicted candidates stay ready until another completion event.
+                IEnumerable<int> candidates = exclusiveReady.Count > 0
+                    ? new[] { exclusiveReady.Min }
+                    : ready;
                 List<(ExecutionNode<TPayload> Node, TReservation Reservation)> dispatch = [];
-                foreach (LinkedListNode<ExecutionNode<TPayload>> entry in candidates)
+                foreach (int index in candidates)
                 {
                     if (cancellation.IsCancellationRequested || active.Count + dispatch.Count >= jobs ||
                         needsAttention)
@@ -94,7 +180,7 @@ internal static class ExecutionScheduler
                         break;
                     }
 
-                    ExecutionNode<TPayload> node = entry.Value;
+                    ExecutionNode<TPayload> node = nodes[index];
                     if (active.Values.Any(a => hooks.Conflicts(node, a.Node)) ||
                         dispatch.Any(a => hooks.Conflicts(node, a.Node)))
                     {
@@ -103,9 +189,14 @@ internal static class ExecutionScheduler
 
                     await hooks.BeforeReserve(node, cancellation);
                     TReservation? reservation = hooks.Reserve(node);
-                    remaining.Remove(entry);
                     needsAttention |= hooks.GetStatus(node.Id) == ExecutionStatus.NeedsAttention;
                     dispatch.Add((node, reservation));
+                }
+
+                // The ordered set must not be mutated during enumeration.
+                foreach ((ExecutionNode<TPayload> Node, TReservation Reservation) in dispatch)
+                {
+                    RemovePending(indices[Node.Id]);
                 }
 
                 // The domain must commit the complete batch of 'running' intents
@@ -129,7 +220,7 @@ internal static class ExecutionScheduler
                         break;
                     }
 
-                    if (remaining.Count > 0)
+                    if (remaining > 0)
                     {
                         if (cancellation.IsCancellationRequested)
                         {
@@ -148,7 +239,7 @@ internal static class ExecutionScheduler
                     TResult? result = await pair.Value.Task;
                     await hooks.AfterExecute(pair.Value.Node, cancellation);
                     hooks.Complete(pair.Value.Node, result);
-                    needsAttention |= hooks.GetStatus(pair.Key) == ExecutionStatus.NeedsAttention;
+                    PublishOutcome(indices[pair.Key], hooks.GetStatus(pair.Key));
                     _ = active.Remove(pair.Key);
                 }
 
@@ -168,15 +259,6 @@ internal static class ExecutionScheduler
         }
     }
 
-    // Capture next before yielding: the scheduler may unlink the current entry.
-    private static IEnumerable<LinkedListNode<T>> Entries<T>(LinkedList<T> list)
-    {
-        LinkedListNode<T>? entry = list.First;
-        while (entry is not null)
-        {
-            LinkedListNode<T>? next = entry.Next;
-            yield return entry;
-            entry = next;
-        }
-    }
+    private static bool Blocks(ExecutionStatus status) =>
+        status is ExecutionStatus.Failed or ExecutionStatus.Blocked or ExecutionStatus.Canceled;
 }

@@ -11,6 +11,9 @@ internal static class NeutralExecutionSchedulerTests
         await DependentGraphAndGateAsync();
         await ParallelBatchAsync();
         await IndependentStatusReadsScaleLinearlyAsync();
+        await DependentStatusReadsScaleLinearlyAsync();
+        await DiamondAndRecoveredPrerequisiteAsync();
+        await ReverseOrderedFailureCascadeAsync();
         await IndependentConflictOrderAsync();
         await InitiallyNeedsAttentionAsync();
         await InitiallyCanceledAsync();
@@ -73,6 +76,61 @@ internal static class NeutralExecutionSchedulerTests
             Equal(nodes.Select(n => "reserve:" + n.Id),
                 events.Where(e => e.StartsWith("reserve:", StringComparison.Ordinal)), "independent plan order");
         }
+    }
+
+    private static async Task DependentStatusReadsScaleLinearlyAsync()
+    {
+        const int count = 2048;
+        string[] ids = [.. Enumerable.Range(0, count).Select(i =>
+            "chain-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture))];
+        ExecutionNode<string>[] nodes = [.. Enumerable.Range(0, count).Reverse()
+            .Select(i => Node(ids[i], i == 0 ? null : ids[i - 1]))];
+        foreach (int jobs in new[] { 1, 4, 64 })
+        {
+            List<string> events = [];
+            int reads = 0;
+            Dictionary<string, ExecutionStatus> states = await ExecuteAsync(nodes, events,
+                _ => ExecutionStatus.Succeeded, jobs, observeStatusRead: () => reads++);
+            Check(states.Values.All(s => s == ExecutionStatus.Succeeded), "chain must succeed");
+            Check(reads <= count * 4, "dependent scheduling must not rescan pending statuses");
+            Equal(ids.Select(id => "reserve:" + id),
+                events.Where(e => e.StartsWith("reserve:", StringComparison.Ordinal)), "chain dependency order");
+        }
+    }
+
+    private static async Task DiamondAndRecoveredPrerequisiteAsync()
+    {
+        List<string> events = [];
+        ExecutionNode<string>[] nodes =
+        [
+            new("join", ["left", "right"], false, "join"),
+            Node("right", "root"), Node("left", "root"), Node("root")
+        ];
+        Dictionary<string, ExecutionStatus> states = await ExecuteAsync(nodes, events,
+            _ => ExecutionStatus.Succeeded, jobs: 2,
+            initialStatus: id => id == "root" ? ExecutionStatus.Succeeded : ExecutionStatus.Pending);
+        Check(states.Values.All(s => s == ExecutionStatus.Succeeded), "recovered diamond must succeed");
+        Equal(["reserve:right", "reserve:left", "reserve:join"],
+            events.Where(e => e.StartsWith("reserve:", StringComparison.Ordinal)), "fan-in and plan order");
+        Check(events.Count(e => e == "gate") == 2, "diamond must dispatch in two batches");
+    }
+
+    private static async Task ReverseOrderedFailureCascadeAsync()
+    {
+        const int count = 2048;
+        string[] ids = [.. Enumerable.Range(0, count).Select(i =>
+            "failure-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture))];
+        ExecutionNode<string>[] nodes = [.. Enumerable.Range(0, count).Reverse()
+            .Select(i => Node(ids[i], i == 0 ? null : ids[i - 1]))];
+        List<string> events = [];
+        int reads = 0;
+        Dictionary<string, ExecutionStatus> states = await ExecuteAsync(nodes, events,
+            _ => ExecutionStatus.Failed, jobs: 4, observeStatusRead: () => reads++);
+        Check(states[ids[0]] == ExecutionStatus.Failed &&
+              ids.Skip(1).All(id => states[id] == ExecutionStatus.Blocked), "failure must transitively block the chain");
+        Check(events.Count(e => e.StartsWith("execute:", StringComparison.Ordinal)) == 1,
+            "blocked descendants must not execute");
+        Check(reads <= count * 4, "failure propagation must not rescan pending statuses");
     }
 
     private static async Task IndependentConflictOrderAsync()
