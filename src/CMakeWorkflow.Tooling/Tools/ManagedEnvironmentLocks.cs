@@ -29,7 +29,17 @@ public static class ManagedEnvironmentLocks
         string binary = ManifestPath(digest, binary: true);
         if (File.Exists(binary))
         {
-            return await ReadBinaryAsync(digest, ct);
+            byte[] frame = await ManagedToolchainWire.ReadBoundedAsync(binary, ct);
+
+            return digest == Hash(Serialize())
+                ? (!frame.AsSpan().SequenceEqual(LegacyFrame())
+                    ? throw new InvalidDataException(
+                        "The binary environment lock differs from its approved legacy identity.")
+                    : null)
+                : BinaryEnvironmentLock.Identity(frame) == digest
+                    ? BinaryEnvironmentLock.Decode(frame)
+                    : throw new InvalidDataException(
+                        "The binary environment lock differs from its approved identity.");
         }
 
         string path = ManifestPath(digest, binary: false);
@@ -54,55 +64,48 @@ public static class ManagedEnvironmentLocks
             : throw new InvalidDataException("The binary environment lock differs from its approved identity.");
     }
 
-    internal static Task WriteAsync(byte[] bytes, string digest, CancellationToken ct) =>
-        WriteAsync(bytes, digest, binary: false, ct);
+    // V1 consumers bind the original pinned SDK digest, without a generator constraint.
+    // Store its exact catalog equivalent as a canonical frame; never accept this alias
+    // as a native approval (ReadBinaryAsync retains its domain-separated identity check).
+    private static byte[] LegacyFrame()
+    {
+        (ToolchainEnvironmentLock? environment, ToolchainDiagnostic? error) = ToolchainEnvironment.Resolve(
+            ToolchainEnvironment.Native("Ninja Multi-Config",
+                [new("cmake", ManagedReleases.CMakeRelease.Version), new("ninja", ManagedReleases.NinjaRelease.Version),
+                 new("llvm", ManagedReleases.LlvmRelease.Version), new("sysroot", ManagedReleases.SysrootRelease.Version)]),
+            ManagedComponentCatalog.Components);
+        return BinaryEnvironmentLock.Encode(environment ?? throw new InvalidDataException(error?.Message));
+    }
+
+    internal static Task WriteLegacyIdentityAsync(CancellationToken ct) =>
+        PublishAsync(LegacyFrame(), Hash(Serialize()), ct);
 
     internal static Task WriteBinaryAsync(byte[] frame, string digest, CancellationToken ct)
     {
         _ = BinaryEnvironmentLock.Decode(frame);
-        return WriteAsync(frame, digest, binary: true, ct);
+        return BinaryEnvironmentLock.Identity(frame) != digest
+            ? throw new InvalidDataException("Cannot publish an environment lock under a different digest.")
+            : PublishAsync(frame, digest, ct);
     }
 
-    private static async Task WriteAsync(byte[] bytes, string digest, bool binary, CancellationToken ct)
+    private static async Task PublishAsync(byte[] frame, string digest, CancellationToken ct)
     {
         RequireDigest(digest);
-        if ((binary ? BinaryEnvironmentLock.Identity(bytes) : Hash(bytes)) != digest)
-        {
-            throw new InvalidDataException("Cannot publish an environment lock under a different digest.");
-        }
         using FileStream deployment = DeploymentStorageLease.Open(ManagedToolStore.GetRoot());
-        string path = ManifestPath(digest, binary);
+        string path = ManifestPath(digest, binary: true);
         ManagedToolStore.EnsureDirectory(Path.GetDirectoryName(path)!);
-        if (binary)
-        {
-            try
-            {
-                await ProvisioningInterruption.PauseAsync("before-environment-publication", ct);
-                await ManagedToolchainWire.PublishAsync(path, bytes, ct);
-            }
-            catch (IOException) when (File.Exists(path))
-            {
-                _ = await ReadBinaryAsync(digest, ct);
-            }
-            return;
-        }
-
-        string temporary = path + "." + Guid.NewGuid().ToString("N");
         try
         {
-            await File.WriteAllBytesAsync(temporary, bytes, ct);
-            try
-            {
-                File.Move(temporary, path);
-            }
-            catch (IOException) when (File.Exists(path))
-            {
-                await VerifyAsync(digest, ct);
-            }
+            await ProvisioningInterruption.PauseAsync("before-environment-publication", ct);
+            await ManagedToolchainWire.PublishAsync(path, frame, ct);
         }
-        finally
+        catch (IOException) when (File.Exists(path))
         {
-            File.Delete(temporary);
+            byte[] existing = await ManagedToolchainWire.ReadBoundedAsync(path, ct);
+            if (!existing.AsSpan().SequenceEqual(frame))
+            {
+                throw new InvalidDataException("The binary environment lock differs from its approved identity.");
+            }
         }
     }
 

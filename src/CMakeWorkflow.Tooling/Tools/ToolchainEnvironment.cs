@@ -169,7 +169,7 @@ internal static class ToolchainEnvironment
                 diagnostics.Add(new(state.Status, state.Component, state.Diagnostic ?? "Explicit provisioning is required."));
             }
         }
-        string digest = ManagedEnvironmentIdentity.Hash(Serialize(environment));
+        string digest = BinaryEnvironmentLock.Identity(BinaryEnvironmentLock.Encode(environment));
         bool ready = diagnostics.Count == 0;
         return new(1, environment, digest, ready, [.. inventory], [.. diagnostics],
             ready ? new("linux-managed-clang", environment.Generator, environment.Host.Architecture,

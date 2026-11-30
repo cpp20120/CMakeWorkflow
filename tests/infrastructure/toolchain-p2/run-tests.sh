@@ -31,6 +31,8 @@ sha=$(jq -er '.environmentSha256' "$root/resolution.json")
 jq -e '.ready and .environment.schemaVersion == 2 and .environment.target.triple == "x86_64-unknown-linux-gnu"
     and .binding.environmentLockSha256 == .environmentSha256' "$root/resolution.json"
 "$cli" tooling lock --profile linux-clang --approve-sha "$sha"
+test -f "$store/manifests/$sha.capnp"
+test ! -e "$store/manifests/$sha.json"
 "$cli" tooling verify --environment-lock "$sha"
 cpack=$("$cli" tooling doctor --profile packaging --tool-policy ManagedOnly --json |
     jq -er '.tools[] | select(.id == "cpack" and .origin == "managed") | .command')

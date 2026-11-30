@@ -49,8 +49,13 @@ currently admits native Linux x64 only. Cross-compilation, managed GCC,
 Apple SDK installation and Conan are future providers. Registry and package
 receipts remain separate from compiler environments. vcpkg experiments keep
 their original v1 identity and separate dependency approval. The command
-`tooling lock --write` still publishes the original v1 bytes and digest.
-Existing workflow and RPC schemas are unchanged.
+`tooling lock --write` still emits the original v1 JSON and digest for compatibility,
+but publishes only a canonical Cap’n Proto frame under `manifests/<v1-digest>.capnp`.
+The v1 alias is verified against the pinned releases and does not authorize a native
+approval or impose a generator restriction. Profile-based `resolve` and `lock`
+use the domain-separated native identity by default (`--binary` remains accepted).
+Historical v1/v2 JSON locks remain readable under their original identities;
+new publication never writes a JSON lock. Existing workflow and RPC schemas are unchanged.
 
 In a Project SDK project, `settings.toolchain` can be declared in a shared
 policy file or overridden as a unit in the project manifest. It records

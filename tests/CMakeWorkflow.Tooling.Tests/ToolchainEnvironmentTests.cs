@@ -66,17 +66,49 @@ internal static class ToolchainEnvironmentTests
             try
             {
                 string digest = ManagedEnvironmentIdentity.Hash(serialized);
+                EnvironmentResolution resolution = await ToolchainEnvironment.InspectAsync(request, ct);
+                Check(resolution.EnvironmentSha256 == nativeId, "Default resolution did not use the native identity.");
                 EnvironmentInventoryEntry missing = await ToolchainEnvironment.InspectAsync(store, ninja.Release, ct);
                 Check(missing.Status == "missing" && !Directory.Exists(store), "Discovery modified a missing store");
-                await Task.WhenAll(ManagedEnvironmentLocks.WriteAsync(serialized, digest, ct),
-                    ManagedEnvironmentLocks.WriteAsync(serialized, digest, ct));
+                string manifests = Directory.CreateDirectory(Path.Combine(store, "manifests")).FullName;
+                await File.WriteAllBytesAsync(Path.Combine(manifests, digest + ".json"), serialized, ct);
                 Check(await ManagedEnvironmentLocks.ReadAsync(digest, ct) is not null, "Published v2 lock was not accepted");
                 byte[] legacy = ManagedEnvironmentLocks.Serialize();
                 string legacyDigest = ManagedEnvironmentIdentity.Hash(legacy);
                 Check(legacyDigest == "b54bd747ee5ae8d6ac037f0e57c43024269bd284ac283af8184e3e0b400b57f5",
                     "Existing Linux Clang lock digest changed");
-                await ManagedEnvironmentLocks.WriteAsync(legacy, legacyDigest, ct);
-                Check(await ManagedEnvironmentLocks.ReadAsync(legacyDigest, ct) is null, "Legacy lock format changed");
+                string historical = Path.Combine(manifests, legacyDigest + ".json");
+                await File.WriteAllBytesAsync(historical, legacy, ct);
+                Check(await ManagedEnvironmentLocks.ReadAsync(legacyDigest, ct) is null, "Historical lock format changed");
+                File.Delete(historical);
+                await Task.WhenAll(ManagedEnvironmentLocks.WriteLegacyIdentityAsync(ct),
+                    ManagedEnvironmentLocks.WriteLegacyIdentityAsync(ct));
+                Check(await ManagedEnvironmentLocks.ReadAsync(legacyDigest, ct) is null &&
+                    File.Exists(Path.Combine(manifests, legacyDigest + ".capnp")) && !File.Exists(historical),
+                    "V1 publication did not preserve the legacy identity without JSON.");
+                try
+                {
+                    _ = await ManagedEnvironmentLocks.ReadBinaryAsync(legacyDigest, ct);
+                    throw new System.Diagnostics.UnreachableException("Legacy identity authorized a native lock.");
+                }
+                catch (InvalidDataException)
+                {
+                }
+                string alias = Path.Combine(manifests, legacyDigest + ".capnp");
+                byte[] aliasFrame = await File.ReadAllBytesAsync(alias, ct);
+                await File.WriteAllBytesAsync(historical, legacy, ct);
+                await File.WriteAllBytesAsync(alias, [.. aliasFrame, 0], ct);
+                try
+                {
+                    _ = await ManagedEnvironmentLocks.ReadAsync(legacyDigest, ct);
+                    throw new System.Diagnostics.UnreachableException("Corrupt native lock fell back to historical JSON.");
+                }
+                catch (InvalidDataException)
+                {
+                }
+                File.Delete(alias);
+                File.Delete(historical);
+                await ManagedEnvironmentLocks.WriteLegacyIdentityAsync(ct);
                 await Task.WhenAll(ManagedEnvironmentLocks.WriteBinaryAsync(frame, nativeId, ct),
                     ManagedEnvironmentLocks.WriteBinaryAsync(frame, nativeId, ct));
                 Check(await ManagedEnvironmentLocks.ReadAsync(nativeId, ct) is not null &&

@@ -91,7 +91,9 @@ selection="\"environmentProfileId\": \"$binding\""
 if [[ "$profile" == linux-clang ]]; then
     "$cli" tooling lock --write > "$root/environment.lock.json" 2> "$root/environment.approval"
     environment_lock=$(sed -n 's/^Environment lock SHA-256: //p' "$root/environment.approval")
-    cmp "$root/environment.lock.json" "$CMAKEWORKFLOW_TOOL_STORE/manifests/$environment_lock.json"
+    test -f "$CMAKEWORKFLOW_TOOL_STORE/manifests/$environment_lock.capnp"
+    test ! -e "$CMAKEWORKFLOW_TOOL_STORE/manifests/$environment_lock.json"
+    "$cli" tooling verify --environment-lock "$environment_lock"
     selection+=", \"environmentLockSha256\": \"$environment_lock\""
 fi
 

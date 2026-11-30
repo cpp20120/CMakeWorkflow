@@ -18,7 +18,7 @@ internal static class ManagedEnvironmentCommand
         string digest = ManagedEnvironmentLocks.Hash(bytes);
         if (write)
         {
-            await ManagedEnvironmentLocks.WriteAsync(bytes, digest, ct);
+            await ManagedEnvironmentLocks.WriteLegacyIdentityAsync(ct);
         }
 
         await Console.Out.WriteAsync(Encoding.UTF8.GetString(bytes));

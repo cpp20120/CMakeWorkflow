@@ -125,9 +125,10 @@ CMakeWorkflow tooling setup --profile linux-clang --tool-policy ManagedOnly --ye
 CMakeWorkflow tooling lock --write > environment.lock.json
 ```
 
-`tooling lock` emits canonical JSON and prints its SHA-256 on stderr. `--write` also publishes it at
-`manifests/<sha256>.json` in the tool store. Copy that file to the same location in another compatible store
-to reuse it. Add `environmentLockSha256` to the workflow's toolchain binding to require that exact lock.
+`tooling lock` emits the historical canonical JSON and prints its SHA-256 on stderr.
+`--write` publishes only the verified canonical binary equivalent at
+`manifests/<sha256>.capnp` in the tool store. Copy that binary file to the same location
+in another compatible store to reuse it. Historical JSON locks remain readable. Add `environmentLockSha256` to the workflow's toolchain binding to require that exact lock.
 The lock contains the release pins, target and runtime ABI and is independent of a machine's absolute paths.
 
 ### vcpkg project dependencies

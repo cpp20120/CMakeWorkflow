@@ -213,7 +213,7 @@ public static partial class DeveloperLifecycle
             throw new InvalidDataException(error?.Code + ": " + error?.Message);
         }
 
-        string hash = BuildVariantConfiguration.Hash(ToolchainEnvironment.Serialize(environment));
+        string hash = BinaryEnvironmentLock.Identity(BinaryEnvironmentLock.Encode(environment));
         string versions = string.Concat(definition.Components.Select(component => " --version " + component.Id + "=" + component.Version));
         return (hash, $"tooling lock --profile linux-clang --generator \"{definition.CMake.Generator}\"{versions} --approve-sha {hash}");
     }

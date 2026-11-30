@@ -35,7 +35,7 @@ internal static partial class WorkflowDeploymentCommand
         {
             foreach (string file in Directory.EnumerateFiles(manifests, "*.capnp"))
             {
-                _ = await Tooling.Tools.ManagedEnvironmentLocks.ReadBinaryAsync(Path.GetFileNameWithoutExtension(file), ct);
+                _ = await Tooling.Tools.ManagedEnvironmentLocks.ReadAsync(Path.GetFileNameWithoutExtension(file), ct);
             }
         }
     }

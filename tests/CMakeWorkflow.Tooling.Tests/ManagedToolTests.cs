@@ -170,9 +170,9 @@ internal static class ManagedToolTests
         byte[] environment = ManagedEnvironmentLocks.Serialize();
         string digest = ManagedEnvironmentLocks.Hash(environment);
         await RejectAsync<InvalidDataException>(() => ManagedEnvironmentLocks.VerifyAsync(digest, default));
-        await ManagedEnvironmentLocks.WriteAsync(environment, digest, default);
+        await ManagedEnvironmentLocks.WriteLegacyIdentityAsync(default);
         await ManagedEnvironmentLocks.VerifyAsync(digest, default);
-        await ManagedEnvironmentLocks.WriteAsync(environment, digest, default);
+        await ManagedEnvironmentLocks.WriteLegacyIdentityAsync(default);
 
         string project = Path.Combine(root, "vcpkg-project");
         _ = Directory.CreateDirectory(project);
@@ -223,7 +223,7 @@ internal static class ManagedToolTests
             CancellationToken.None);
         await RejectAsync<InvalidDataException>(() => VcpkgProjects.PlanSnapshotAsync(project, commit, snapshot, default));
 
-        string path = Path.Combine(ManagedToolStore.GetRoot(), "manifests", digest + ".json");
+        string path = Path.Combine(ManagedToolStore.GetRoot(), "manifests", digest + ".capnp");
         await File.WriteAllTextAsync(path, "tampered", CancellationToken.None);
         await RejectAsync<InvalidDataException>(() => ManagedEnvironmentLocks.VerifyAsync(digest, default));
     }

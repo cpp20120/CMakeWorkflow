@@ -53,13 +53,13 @@ docker exec --user cmwf "$container" sh -c 'mv "$1.backup" "$1"' sh "$stage"
 installer=(experiment deps apply "$plan" --approve --plan-sha "$sha")
 environment=$(jq -r '.contexts.experiment.toolchain.environmentLockSha256' < <(jq -r '.manifest' "$dir/plan.json"))
 docker exec --user cmwf "$container" sh -c '
-  lock="$CMAKEWORKFLOW_TOOL_STORE/manifests/$1.json"
+  lock="$CMAKEWORKFLOW_TOOL_STORE/manifests/$1.capnp"
   cp "$lock" "$lock.backup"; printf " " >> "$lock"
 ' sh "$environment"
 if "$cli" "${installer[@]}" >"$dir/environment.log" 2>&1; then exit 1; fi
 grep -F 'environment lock differs' "$dir/environment.log"
 docker exec --user cmwf "$container" sh -c '
-  lock="$CMAKEWORKFLOW_TOOL_STORE/manifests/$1.json"
+  lock="$CMAKEWORKFLOW_TOOL_STORE/manifests/$1.capnp"
   mv "$lock.backup" "$lock"
 ' sh "$environment"
 # Exercise a stopped install in the disposable container. SIGSTOP holds the tool
