@@ -136,11 +136,11 @@ internal static class EtwPmcTests
             TargetFinishedAt = epoch.AddSeconds(10)
         }, CancellationToken.None);
         string database = Path.Combine(directory, "history.sqlite");
-        using (CMakeWorkflow.History.Storage.HistoryStore store = new(database))
+        using (History.Storage.HistoryStore store = new(database))
         {
             _ = await store.ImportAsync(directory, false);
             string run = store.Runs(1, null, null, null, null, null).Single().Id;
-            List<CMakeWorkflow.History.Models.HistoryMeasurement> metrics = store.Metrics(run, null, null, null);
+            List<History.Models.HistoryMeasurement> metrics = store.Metrics(run, null, null, null);
             Check(metrics.Single(m => m.Metric == "memory_stalls:MemoryStalls") is
             { Value: 131072, Unit: "estimated events" }, "History imports PMC estimates with separate units");
             Check(metrics.Count(m => m.Metric.StartsWith("pmc_samples:", StringComparison.Ordinal)) == 3,
@@ -158,7 +158,7 @@ internal static class EtwPmcTests
             }
             catch (InvalidDataException) { }
             await File.WriteAllTextAsync(configuration, original);
-            await File.WriteAllTextAsync(Path.Combine(directory, "analysis.json"), """
+            await File.WriteAllTextAsync(Path.Combine(directory, "analysis.json"), /*lang=json,strict*/ """
                 [{"captureId":"perf_main","backend":"perf","mode":"counters","counters":{
                   "cycle_activity.stalls_mem_any:u":{"value":123,"unit":""}}}]
                 """);
@@ -171,7 +171,7 @@ internal static class EtwPmcTests
         ProfileRecipeV1 recipe = new("profile", 1, [new ProfileVariant("main", directory)], "target", "Release", 1,
             30, [], "etw", "counters", "windows", PmcEvents: "TotalCycles,MemoryStalls", PmcInterval: 65536,
             MemoryStallEvent: "MemoryStalls");
-        CMakeWorkflow.Contracts.Workflows.WorkflowDocument workflow = ProfileRecipeBuilder.Build(recipe);
+        Contracts.Workflows.WorkflowDocument workflow = ProfileRecipeBuilder.Build(recipe);
         Check(workflow.Nodes.Single(n => n.Kind == "profile").Options["pmcEvents"] == recipe.PmcEvents,
             "typed Windows recipe preserves PMC configuration");
         Console.WriteLine("PASS ETW PMC discovery, strict WPR profile, cancellation ownership and PID/thread/interval attribution");
@@ -184,7 +184,7 @@ internal static class EtwPmcTests
         Console.SetOut(output);
         try
         {
-            _ = await CMakeWorkflow.History.HistoryCommand.ExecuteAsync(["host-summary", run, "--db", database, "--json"], CancellationToken.None);
+            _ = await History.HistoryCommand.ExecuteAsync(["host-summary", run, "--db", database, "--json"], CancellationToken.None);
             return JsonNode.Parse(output.ToString())!.AsArray()[0]!.AsObject();
         }
         finally { Console.SetOut(previous); }

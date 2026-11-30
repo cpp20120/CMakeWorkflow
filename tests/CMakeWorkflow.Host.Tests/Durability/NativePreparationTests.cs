@@ -132,7 +132,7 @@ internal static partial class BinaryWorkflowWireTests
                     await RejectAsync(() => rpc.TargetPrepareAsync(target, ct));
                 });
                 await VerifyMissingAsync(rpc, ready.Manifest, ready.ManifestSha256, baseline);
-                await File.WriteAllTextAsync(ready.Manifest, """{"forged":"compatibility projection"}""", ct);
+                await File.WriteAllTextAsync(ready.Manifest, /*lang=json,strict*/ """{"forged":"compatibility projection"}""", ct);
                 string baselineOperation = await RunAsync(rpc, "target-baseline", ready.Manifest, ready.ManifestSha256, baseline);
                 baselineBlob = (await rpc.OperationArtifactListAsync(new(baselineOperation), ct)).NativeReportBlobId
                     ?? throw new InvalidDataException("Missing original native report.");
@@ -148,7 +148,7 @@ internal static partial class BinaryWorkflowWireTests
                 TargetPreparation legacy = await rpc.TargetPrepareAsync(target with { Native = false }, ct);
                 Require(File.Exists(legacy.Manifest), "Legacy target preparation stopped publishing its JSON manifest.");
                 File.Delete(legacy.Manifest);
-                await File.WriteAllTextAsync(Path.Combine(baseline, "run.json"), """{"status":"corrupt"}""", ct);
+                await File.WriteAllTextAsync(Path.Combine(baseline, "run.json"), /*lang=json,strict*/ """{"status":"corrupt"}""", ct);
                 Require(!File.Exists(Path.Combine(candidate, "run.json")), "Candidate unexpectedly requires a JSON report.");
             }
 
@@ -249,7 +249,7 @@ internal static partial class BinaryWorkflowWireTests
             {
                 string absent = Path.Combine(Path.GetDirectoryName(manifest)!, "ff000000000000000000000000000000.capnp");
                 _ = Directory.CreateDirectory(Path.GetDirectoryName(absent)!);
-                await File.WriteAllTextAsync(absent, """{"schemaVersion":2,"contexts":{},"nodes":[]}""", ct);
+                await File.WriteAllTextAsync(absent, /*lang=json,strict*/ """{"schemaVersion":2,"contexts":{},"nodes":[]}""", ct);
                 await RejectAsync(() => rpc.ExecutionStartAsync(Start("missing", absent, hash, results), ct));
                 string physicalHash = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(absent, ct)));
                 await RejectAsync(() => rpc.WorkflowStartAsync(new("legacy-bypass", absent,

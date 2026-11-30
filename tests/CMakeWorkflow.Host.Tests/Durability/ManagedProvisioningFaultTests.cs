@@ -58,7 +58,7 @@ internal static class ManagedProvisioningFaultTests
             _ = await RunCommandAsync(cli, verifiedStore, ["tooling", "verify", "--environment-lock", environment, "--json"], ct);
 
             string project = Directory.CreateDirectory(Path.Combine(scratch.FullName, "project")).FullName;
-            await File.WriteAllTextAsync(Path.Combine(project, "vcpkg.json"), """
+            await File.WriteAllTextAsync(Path.Combine(project, "vcpkg.json"), /*lang=json,strict*/ """
                 {"builtin-baseline":"84bab45d415d22042bd0b9081aea57f362da3f35","dependencies":["cxxopts"]}
                 """, ct);
             string dependencyPlan = Path.Combine(scratch.FullName, "deps.capnp");

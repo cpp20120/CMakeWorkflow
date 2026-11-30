@@ -22,7 +22,7 @@ internal static class ManagedEnvironmentIdentity
     internal const string Runtime = "glibc >= 2.31, libstdc++ (GCC 10 ABI), libgcc_s";
 
     internal static byte[] SerializeEnvironment() => JsonSerializer.SerializeToUtf8Bytes(
-        new ManagedEnvironmentLock(1, "linux-managed-clang", ManagedEnvironmentIdentity.TargetTriple, ManagedEnvironmentIdentity.Runtime,
+        new ManagedEnvironmentLock(1, "linux-managed-clang", TargetTriple, Runtime,
             [ManagedReleases.CMakeRelease, ManagedReleases.NinjaRelease, ManagedReleases.LlvmRelease, ManagedReleases.SysrootRelease]),
         ManagedPlanJson.Default.ManagedEnvironmentLock);
 

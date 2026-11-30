@@ -31,8 +31,8 @@ internal static class ProjectSdkCatalogTests
             Capabilities = next.Capabilities with { ExecutionModes = ["unrecognized-provider"] }
         }]
         }));
-        Reject(() => ProjectSdkCatalog.Load("""{"schemaVersion":1,"schemaVersion":1,"sdks":[]}"""u8.ToArray()));
-        Reject(() => ProjectSdkCatalog.Load("""{"schemaVersion":1,"sdks":[{"id":"Native.Broken"}]}"""u8.ToArray()));
+        Reject(() => ProjectSdkCatalog.Load(/*lang=json,strict*/ """{"schemaVersion":1,"schemaVersion":1,"sdks":[]}"""u8.ToArray()));
+        Reject(() => ProjectSdkCatalog.Load(/*lang=json,strict*/ """{"schemaVersion":1,"sdks":[{"id":"Native.Broken"}]}"""u8.ToArray()));
         Console.WriteLine("SDK catalog versions, inheritance and invalid descriptor checks passed.");
     }
 

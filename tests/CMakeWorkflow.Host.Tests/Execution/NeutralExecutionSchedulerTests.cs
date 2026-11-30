@@ -6,8 +6,12 @@ namespace CMakeWorkflow.Host.Tests.Execution;
 
 internal static class NeutralExecutionSchedulerTests
 {
+    private static readonly int[] SharedResourceIds = [0];
+
     public static async Task RunAsync()
     {
+        IndexedResourceQueue();
+        await IndexedResourceSchedulerAsync();
         await DependentGraphAndGateAsync();
         await ParallelBatchAsync();
         await IndependentStatusReadsScaleLinearlyAsync();
@@ -23,6 +27,53 @@ internal static class NeutralExecutionSchedulerTests
         await FailedCheckpointBlocksDispatchAsync();
         await FaultDrainsActiveTasksAsync();
         Console.WriteLine("Neutral execution scheduler checks passed.");
+    }
+
+    private static void IndexedResourceQueue()
+    {
+        const int count = 4096;
+        SortedSet<int> ready = [];
+        ResourceReadyQueue queue = new([.. Enumerable.Repeat(SharedResourceIds, count)], ready);
+        for (int i = 0; i < count; i++)
+        {
+            queue.Enqueue(i);
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            Check(ready.Count == 1 && ready.Min == i, "only the resource queue head may run");
+            queue.Acquire(i);
+            queue.Remove(i);
+            Check(ready.Count == 0, "owned resource must suppress waiters");
+            queue.Release(i);
+        }
+
+        Check(ready.Count == 0, "resource queue drained");
+        ResourceReadyQueue multi = new([[0], [0, 1], [1]], ready);
+        multi.Enqueue(2);
+        multi.Enqueue(1);
+        multi.Enqueue(0);
+        Check(ready.SetEquals([0]), "earlier multi-resource waiter retains priority");
+        multi.Acquire(0);
+        multi.Remove(0);
+        multi.Release(0);
+        Check(ready.SetEquals([1]), "both resource heads become eligible");
+        multi.Acquire(1);
+        multi.Remove(1);
+        multi.Release(1);
+        Check(ready.SetEquals([2]), "next resource waiter becomes eligible");
+    }
+
+    private static async Task IndexedResourceSchedulerAsync()
+    {
+        List<string> events = [];
+        ExecutionNode<string>[] nodes = [Node("a"), Node("b"), Node("c"), Node("exclusive", exclusive: true)];
+        Dictionary<string, ExecutionStatus> states = await ExecuteAsync(nodes, events, _ => ExecutionStatus.Succeeded,
+            jobs: 4, resourceIds: node => node.Id == "c" ? [1] : [0]);
+        Check(states.Values.All(s => s == ExecutionStatus.Succeeded), "indexed resources must complete");
+        Equal(["reserve:exclusive", "reserve:a", "reserve:c", "reserve:b"],
+            events.Where(e => e.StartsWith("reserve:", StringComparison.Ordinal)), "exclusive and indexed admission");
+        Check(events.Count(e => e == "gate") == 3, "resource conflicts must not share a batch");
     }
 
     private static async Task DependentGraphAndGateAsync()
@@ -246,7 +297,9 @@ internal static class NeutralExecutionSchedulerTests
         Func<string, ExecutionStatus> outcome, int jobs,
         Func<string, string, bool>? conflict = null, bool failOnCheckpoint = false,
         bool failAfterExecution = false, Action? observeStatusRead = null,
-        Func<string, ExecutionStatus>? initialStatus = null, CancellationToken cancellation = default)
+        Func<string, ExecutionStatus>? initialStatus = null,
+        Func<ExecutionNode<string>, IEnumerable<int>>? resourceIds = null,
+        CancellationToken cancellation = default)
     {
         Dictionary<string, ExecutionStatus> states = nodes.ToDictionary(n => n.Id,
             n => initialStatus?.Invoke(n.Id) ?? ExecutionStatus.Pending, StringComparer.Ordinal);
@@ -264,6 +317,7 @@ internal static class NeutralExecutionSchedulerTests
                 },
                 Conflicts = (a, b) => a.Exclusive || b.Exclusive ||
                                       (conflict?.Invoke(a.Id, b.Id) ?? false),
+                ResourceIds = resourceIds,
                 MarkCanceled = node => states[node.Id] = ExecutionStatus.Canceled,
                 MarkBlocked = node => states[node.Id] = ExecutionStatus.Blocked,
                 BeforeReserve = (_, _) => Task.CompletedTask,

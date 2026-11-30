@@ -73,11 +73,11 @@ try
     Check(!File.Exists(Path.Combine(root, testPlan.ManifestName)) && !Directory.Exists(Path.Combine(root, "out")),
         "read-only planning");
 
-    await File.WriteAllTextAsync(Path.Combine(root, "override.json"), """{"testing":false}""", ct);
+    await File.WriteAllTextAsync(Path.Combine(root, "override.json"), /*lang=json,strict*/ """{"testing":false}""", ct);
     ConfigurationSelection changed = new() { Overrides = "override.json" };
     await RejectAsync(() => DeveloperLifecycle.PlanOperationAsync(test with { Configuration = changed }, ct), "approval required");
     ConfigurationPlan approval = await DeveloperLifecycle.PlanConfigurationAsync(root, changed, ct);
-    await File.WriteAllTextAsync(Path.Combine(root, "override.json"), """{"testing":true}""", ct);
+    await File.WriteAllTextAsync(Path.Combine(root, "override.json"), /*lang=json,strict*/ """{"testing":true}""", ct);
     await RejectAsync(() => DeveloperLifecycle.LockConfigurationAsync(root, changed, approval.Lock.Sha256, ct), "stale configuration approval");
 
     await using (LocalDeveloperHost host = await LocalDeveloperHost.OpenAsync(root, ct))

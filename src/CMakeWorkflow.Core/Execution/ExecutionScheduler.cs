@@ -1,5 +1,7 @@
 // Preserve the established namespace; folders only group implementation.
 
+using System.Threading.Channels;
+
 namespace CMakeWorkflow.Core.Execution;
 
 // The scheduler owns ready/active admission and bounded dispatch. A domain
@@ -39,6 +41,11 @@ internal static class ExecutionScheduler
         int[] unsatisfied = new int[count];
         List<int>?[] dependents = new List<int>?[count];
         SortedSet<int> ready = [];
+        ResourceReadyQueue? resources = hooks.ResourceIds is { } resourceIds
+          ? new ResourceReadyQueue(
+         [.. nodes.Select(node => (int[])[.. resourceIds(node).Distinct()])],
+         ready)
+     : null;
         SortedSet<int> exclusiveReady = [];
         Queue<int> blocked = new();
         int remaining = 0;
@@ -85,13 +92,38 @@ internal static class ExecutionScheduler
             }
         }
 
-        void AddReady(int index) => _ = (nodes[index].Exclusive ? exclusiveReady : ready).Add(index);
+        void AddReady(int index)
+        {
+            if (nodes[index].Exclusive)
+            {
+                _ = exclusiveReady.Add(index);
+            }
+            else if (resources is not null)
+            {
+                resources.Enqueue(index);
+            }
+            else
+            {
+                _ = ready.Add(index);
+            }
+        }
 
         void RemovePending(int index)
         {
             pending[index] = false;
             remaining--;
-            _ = (nodes[index].Exclusive ? exclusiveReady : ready).Remove(index);
+            if (nodes[index].Exclusive)
+            {
+                _ = exclusiveReady.Remove(index);
+            }
+            else if (resources is not null)
+            {
+                resources.Remove(index);
+            }
+            else
+            {
+                _ = ready.Remove(index);
+            }
         }
 
         void PublishOutcome(int index, ExecutionStatus status)
@@ -122,6 +154,12 @@ internal static class ExecutionScheduler
         }
 
         Dictionary<string, (ExecutionNode<TPayload> Node, Task<TResult> Task)> active = new(StringComparer.Ordinal);
+        Channel<string> completions = Channel.CreateUnbounded<string>(new UnboundedChannelOptions
+        {
+            SingleReader = true,
+            AllowSynchronousContinuations = false
+        });
+        bool exclusiveActive = false;
         try
         {
             while (remaining > 0 || active.Count > 0)
@@ -146,6 +184,7 @@ internal static class ExecutionScheduler
                         }
 
                         remaining = 0;
+                        resources?.Clear();
                         ready.Clear();
                         exclusiveReady.Clear();
                         blocked.Clear();
@@ -166,37 +205,70 @@ internal static class ExecutionScheduler
                     }
                 }
 
-                // Original plan order and exclusive priority remain authoritative.
-                // Conflicted candidates stay ready until another completion event.
-                IEnumerable<int> candidates = exclusiveReady.Count > 0
-                    ? new[] { exclusiveReady.Min }
-                    : ready;
                 List<(ExecutionNode<TPayload> Node, TReservation Reservation)> dispatch = [];
-                foreach (int index in candidates)
+                bool CanAdmit() => !cancellation.IsCancellationRequested &&
+                    active.Count + dispatch.Count < jobs && !needsAttention;
+
+                async Task ReserveAsync(int index)
                 {
-                    if (cancellation.IsCancellationRequested || active.Count + dispatch.Count >= jobs ||
-                        needsAttention)
-                    {
-                        break;
-                    }
-
                     ExecutionNode<TPayload> node = nodes[index];
-                    if (active.Values.Any(a => hooks.Conflicts(node, a.Node)) ||
-                        dispatch.Any(a => hooks.Conflicts(node, a.Node)))
-                    {
-                        continue;
-                    }
-
                     await hooks.BeforeReserve(node, cancellation);
                     TReservation? reservation = hooks.Reserve(node);
                     needsAttention |= hooks.GetStatus(node.Id) == ExecutionStatus.NeedsAttention;
                     dispatch.Add((node, reservation));
                 }
 
-                // The ordered set must not be mutated during enumeration.
-                foreach ((ExecutionNode<TPayload> Node, TReservation Reservation) in dispatch)
+                if (resources is not null)
                 {
-                    RemovePending(indices[Node.Id]);
+                    // An exclusive-ready node retains priority and drains active work.
+                    if (exclusiveReady.Count > 0)
+                    {
+                        if (active.Count == 0 && CanAdmit())
+                        {
+                            int index = exclusiveReady.Min;
+                            await ReserveAsync(index);
+                            RemovePending(index);
+                            exclusiveActive = true;
+                        }
+                    }
+                    else if (!exclusiveActive)
+                    {
+                        while (ready.Count > 0 && CanAdmit())
+                        {
+                            int index = ready.Min;
+                            await ReserveAsync(index);
+                            resources.Acquire(index);
+                            RemovePending(index);
+                        }
+                    }
+                }
+                else
+                {
+                    // Compatibility path for callers with arbitrary conflict predicates.
+                    IEnumerable<int> candidates = exclusiveReady.Count > 0
+                        ? new[] { exclusiveReady.Min }
+                        : ready;
+                    foreach (int index in candidates)
+                    {
+                        if (!CanAdmit())
+                        {
+                            break;
+                        }
+
+                        ExecutionNode<TPayload> node = nodes[index];
+                        if (active.Values.Any(a => hooks.Conflicts(node, a.Node)) ||
+                            dispatch.Any(a => hooks.Conflicts(node, a.Node)))
+                        {
+                            continue;
+                        }
+
+                        await ReserveAsync(index);
+                    }
+
+                    foreach ((ExecutionNode<TPayload> Node, TReservation Reservation) in dispatch)
+                    {
+                        RemovePending(indices[Node.Id]);
+                    }
                 }
 
                 // The domain must commit the complete batch of 'running' intents
@@ -210,7 +282,20 @@ internal static class ExecutionScheduler
                 foreach ((ExecutionNode<TPayload>? node, TReservation? reservation) in dispatch)
                 {
                     await hooks.BeforeExecute(node, cancellation);
-                    active.Add(node.Id, (node, hooks.Execute(node, reservation, stop.Token)));
+                    Task<TResult> task = hooks.Execute(node, reservation, stop.Token);
+                    active.Add(node.Id, (node, task));
+                    if (task.IsCompleted)
+                    {
+                        _ = completions.Writer.TryWrite(node.Id);
+                    }
+                    else
+                    {
+                        // Notification only: the scheduler still observes the original task/result.
+                        task.ConfigureAwait(false).GetAwaiter().UnsafeOnCompleted(() =>
+                        {
+                            _ = completions.Writer.TryWrite(node.Id);
+                        });
+                    }
                 }
 
                 if (active.Count == 0)
@@ -233,15 +318,31 @@ internal static class ExecutionScheduler
                     break;
                 }
 
-                _ = await Task.WhenAny(active.Values.Select(a => a.Task));
-                foreach (KeyValuePair<string, (ExecutionNode<TPayload> Node, Task<TResult> Task)> pair in active.Where(p => p.Value.Task.IsCompleted).ToArray())
+                string completedId = await completions.Reader.ReadAsync(CancellationToken.None);
+                // Bound each drain by the currently admitted set. No active scan or WhenAny.
+                int completedBudget = active.Count;
+                do
                 {
-                    TResult? result = await pair.Value.Task;
-                    await hooks.AfterExecute(pair.Value.Node, cancellation);
-                    hooks.Complete(pair.Value.Node, result);
-                    PublishOutcome(indices[pair.Key], hooks.GetStatus(pair.Key));
-                    _ = active.Remove(pair.Key);
+                    (ExecutionNode<TPayload> node, Task<TResult> task) = active[completedId];
+                    TResult? result = await task;
+                    await hooks.AfterExecute(node, cancellation);
+                    hooks.Complete(node, result);
+                    int index = indices[completedId];
+                    PublishOutcome(index, hooks.GetStatus(completedId));
+                    _ = active.Remove(completedId);
+                    if (resources is not null)
+                    {
+                        if (node.Exclusive)
+                        {
+                            exclusiveActive = false;
+                        }
+                        else
+                        {
+                            resources.Release(index);
+                        }
+                    }
                 }
+                while (--completedBudget > 0 && completions.Reader.TryRead(out completedId!));
 
                 await hooks.PersistCheckpoint();
             }

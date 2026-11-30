@@ -18,7 +18,7 @@ internal static partial class BinaryWorkflowWireTests
                 project(script_replay NONE)
                 add_custom_target(effect COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_LIST_DIR}/effect.cmake")
                 """, ct);
-            await File.WriteAllTextAsync(Path.Combine(root, "CMakePresets.json"), """
+            await File.WriteAllTextAsync(Path.Combine(root, "CMakePresets.json"), /*lang=json,strict*/ """
                 {"version":6,"configurePresets":[{"name":"test","generator":"Ninja","binaryDir":"${sourceDir}/build"}]}
                 """, ct);
             await File.WriteAllTextAsync(Path.Combine(root, "effect.cmake"), """

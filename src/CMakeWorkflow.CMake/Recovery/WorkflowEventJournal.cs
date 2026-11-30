@@ -87,7 +87,7 @@ internal sealed class WorkflowEventJournal : IAsyncDisposable
     /// Does not mutate the report or retry execution. A workflow_finished event can describe a suspended
     /// needs_attention outcome and must not be used as proof of ledger terminal finalization.
     /// </remarks>
-    internal async Task PublishAsync(WorkflowReport report)
+    internal async Task PublishAsync(WorkflowReport report, IEnumerable<int>? dirty = null)
     {
         if (started && report.RecoveryPhase == "resuming" && !resumedEventEmitted)
         {
@@ -106,7 +106,8 @@ internal sealed class WorkflowEventJournal : IAsyncDisposable
             await EmitAsync("workflow_started", null, "running", null, null, paths);
         }
 
-        foreach (NodeResult node in report.Nodes)
+        IEnumerable<NodeResult> changed = dirty is null ? report.Nodes : dirty.Select(index => report.Nodes[index]);
+        foreach (NodeResult node in changed)
         {
             _ = previous.TryGetValue(node.Id, out string? old);
             if (old == node.Status)

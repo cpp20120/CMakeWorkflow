@@ -200,7 +200,7 @@ internal static class PipelineLedgerTests
     {
         const string id = "native-experiment";
         const string operation = "child-operation";
-        byte[] report = "{\"status\":\"succeeded\"}"u8.ToArray();
+        byte[] report = /*lang=json,strict*/ "{\"status\":\"succeeded\"}"u8.ToArray();
         string hash = Convert.ToHexString(SHA256.HashData(report));
         ExperimentReportDocument document = new(new string('a', 64), new string('b', 64), 128);
         ExperimentEvidence evidence = new(operation, hash, "Indexed", ReadOnlyMemory<byte>.Empty,

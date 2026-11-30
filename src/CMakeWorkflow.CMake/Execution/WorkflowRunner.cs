@@ -242,6 +242,12 @@ public static class WorkflowRunner
         Dictionary<string, NodeResult> states = report.Nodes.ToDictionary(n => n.Id, StringComparer.Ordinal);
         Dictionary<string, int> reportIndex = Enumerable.Range(0, report.Nodes.Count)
             .ToDictionary(i => report.Nodes[i].Id, StringComparer.Ordinal);
+        Dictionary<string, int> retriesByNode = report.Reconciliations
+            .Where(r => r.Decision == "retry" && r.NodeId is not null)
+            .GroupBy(r => r.NodeId!, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        SortedSet<int> dirty = [];
+        ExecutionResourceCatalog resourceCatalog = new();
         HashSet<string> snapshotSources = plan.Nodes
             .Where(n => n.Definition.Kind is "run" or "profile" && n.Definition.From is not null)
             .Select(n => n.Definition.From!).ToHashSet(StringComparer.Ordinal);
@@ -305,18 +311,23 @@ public static class WorkflowRunner
                         "running" => ExecutionStatus.Running,
                         _ => ExecutionStatus.Pending
                     },
-                    Conflicts = (left, right) => Conflicts(left.Payload, right.Payload),
+                    Conflicts = static (_, _) => false,
+                    ResourceIds = item => item.Payload.Definition.Resources.Select(resource =>
+                        resourceCatalog.Intern("named", resource, StringComparer.Ordinal)).Prepend(
+                        resourceCatalog.Intern("build-tree", item.Payload.Target.BuildDirectory, WorkflowPlanner.PathComparer)),
                     MarkCanceled = item =>
                     {
                         NodeResult state = states[item.Id];
                         state.Status = "canceled";
                         state.Error = "Workflow canceled before this node started.";
+                        _ = dirty.Add(reportIndex[item.Id]);
                     },
                     MarkBlocked = item =>
                     {
                         NodeResult state = states[item.Id];
                         state.Status = "blocked";
                         state.Error = "A prerequisite did not succeed.";
+                        _ = dirty.Add(reportIndex[item.Id]);
                     },
                     BeforeReserve = (item, token) => RecoveryFaults.HitAsync("before-dispatch", item.Id, token),
                     Reserve = item =>
@@ -324,8 +335,9 @@ public static class WorkflowRunner
                         PlannedNode node = item.Payload;
                         NodeResult state = states[item.Id];
                         state.Status = "running";
+                        _ = dirty.Add(reportIndex[item.Id]);
                         state.StartedAt = DateTimeOffset.UtcNow;
-                        string logStem = LogStem(report, item.Id);
+                        string logStem = LogStem(retriesByNode, item.Id);
                         state.Stdout = logStem + ".stdout.log";
                         state.Stderr = logStem + ".stderr.log";
                         Console.Error.WriteLine($"[CMakeWorkflow] START {item.Id}");
@@ -333,7 +345,11 @@ public static class WorkflowRunner
                         // a selected dependent run or profile hash the executable.
                         return node.Definition.Kind == "build" && snapshotSources.Contains(item.Id);
                     },
-                    PersistCheckpoint = () => SaveAsync(report, output, events, checkpoint),
+                    PersistCheckpoint = async () =>
+                    {
+                        await SaveAsync(report, output, events, checkpoint, dirty);
+                        dirty.Clear();
+                    },
                     ConfirmDispatch = beforeExternalDispatch is null
                         ? null : token => beforeExternalDispatch(output, token),
                     BeforeExecute = (item, token) => RecoveryFaults.HitAsync("after-checkpoint", item.Id, token),
@@ -347,7 +363,7 @@ public static class WorkflowRunner
                             node.Definition.From is { } source ? states[source] : null,
                             snapshot, node.Definition.Kind is "profile_snapshot" or "format_check"
                                 ? new BuildContextSession() : sessions[node.Target.BuildDirectory],
-                            output, LogStem(report, item.Id), extension,
+                            output, LogStem(retriesByNode, item.Id), extension,
                             toolchains.GetValueOrDefault(node.Target.BuildDirectory), CacheProfile(node),
                             plan.File, sources, ct: token);
                         if (checkpoint is not null && result is { Kind: "invoke", Status: "succeeded" })
@@ -362,6 +378,7 @@ public static class WorkflowRunner
                     {
                         states[item.Id] = result;
                         report.Nodes[reportIndex[item.Id]] = result;
+                        _ = dirty.Add(reportIndex[item.Id]);
                         if (result.Status == "needs_attention")
                         {
                             report.Findings.Add(new WorkflowFinding("TOOL_EXECUTABLE_MISSING", "error", item.Id,
@@ -463,24 +480,17 @@ public static class WorkflowRunner
         return (exitCode, null);
     }
 
-    private static bool Conflicts(PlannedNode left, PlannedNode right) =>
-        left.Definition.Exclusive || right.Definition.Exclusive
-                                  || WorkflowPlanner.PathComparer.Equals(left.Target.BuildDirectory,
-                                      right.Target.BuildDirectory)
-                                  || left.Definition.Resources
-                                      .Intersect(right.Definition.Resources, StringComparer.Ordinal).Any();
-
-    private static string LogStem(WorkflowReport report, string nodeId)
+    private static string LogStem(IReadOnlyDictionary<string, int> retriesByNode, string nodeId)
     {
-        int retries = report.Reconciliations.Count(r => r.NodeId == nodeId && r.Decision == "retry");
+        int retries = retriesByNode.GetValueOrDefault(nodeId);
         return retries == 0 ? nodeId : $"{nodeId}.attempt-{retries + 1}";
     }
 
     private static async Task SaveAsync(WorkflowReport report, string output, WorkflowEventJournal events,
-        WorkflowCheckpointPersistence? checkpoint)
+        WorkflowCheckpointPersistence? checkpoint, IEnumerable<int>? dirty = null)
     {
         await PersistCheckpointAsync(report, output, checkpoint, CancellationToken.None);
-        await events.PublishAsync(report);
+        await events.PublishAsync(report, dirty);
     }
 
     private static Task PersistCheckpointAsync(WorkflowReport report, string output,

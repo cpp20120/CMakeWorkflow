@@ -18,7 +18,7 @@ public sealed partial class DoctorSession(
     Func<FixProgress, Task> fixProgress,
     TimeProvider? timeProvider = null,
     DurableExecutionCoordinator? durableExecutions = null,
-    Func<CMakeWorkflow.Tooling.VisualStudio.VisualStudioSetupService>? createVisualStudio = null) : IHostRpc, IDisposable
+    Func<Tooling.VisualStudio.VisualStudioSetupService>? createVisualStudio = null) : IHostRpc, IDisposable
 {
     private string? workspace;
     private readonly SemaphoreSlim gate = new(1, 1);

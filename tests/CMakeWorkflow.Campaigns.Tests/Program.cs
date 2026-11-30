@@ -161,8 +161,8 @@ try
     string nativeRun = Path.Combine(root, "native-fuzz");
     string nativeCorpus = Directory.CreateDirectory(Path.Combine(nativeRun, "corpus")).FullName;
     string nativeRoot = Directory.CreateDirectory(Path.Combine(nativeRun,
-        CMakeWorkflow.Binary.Capnp.CampaignTerminalEvidence.DirectoryName)).FullName;
-    string nativeAuthority = Path.Combine(nativeRoot, CMakeWorkflow.Binary.Capnp.CampaignTerminalEvidence.FileName);
+        CampaignTerminalEvidence.DirectoryName)).FullName;
+    string nativeAuthority = Path.Combine(nativeRoot, CampaignTerminalEvidence.FileName);
     string nativeReport = Path.Combine(nativeRun, "report.json");
     string nativeInventory = Path.Combine(nativeRun, "final-corpus.json");
     string nativeInput = Path.Combine(nativeCorpus, "seed");

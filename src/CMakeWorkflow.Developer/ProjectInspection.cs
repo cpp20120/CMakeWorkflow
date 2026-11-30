@@ -159,7 +159,7 @@ public static partial class DeveloperLifecycle
         {
             try
             {
-                _ = await new CMakeWorkflow.Host.Toolchains.WorkflowToolchainProvider().ResolveAsync(
+                _ = await new Host.Toolchains.WorkflowToolchainProvider().ResolveAsync(
                     EngineeringKitEvidence.Toolchain(kit.Environment), ct);
             }
             catch (Exception error) when (error is InvalidOperationException or InvalidDataException or PlatformNotSupportedException)

@@ -25,7 +25,7 @@ try
     }
     string pmcConfig = Path.Combine(directory, "pmc-config.json");
     string pmcXml = Path.Combine(directory, "pmc.events.xml");
-    await File.WriteAllTextAsync(pmcConfig, """
+    await File.WriteAllTextAsync(pmcConfig, /*lang=json,strict*/ """
         {"schemaVersion":1,"method":"etw-pmc-overflow","sources":[
           {"name":"TotalCycles","sourceId":19,"interval":65536,"role":"counter"}]}
         """);

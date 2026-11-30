@@ -432,7 +432,7 @@ public sealed partial class DurableAcceptanceStore
             throw new InvalidOperationException("stale_manifest");
         }
 
-        if (ProductionWorkflowCodec.ReadPreparation(global::Capnp.Managed.FrameCodec.Read(bytes, CapnpWire.ViewLimits)) is not null)
+        if (ProductionWorkflowCodec.ReadPreparation(Capnp.Managed.FrameCodec.Read(bytes, CapnpWire.ViewLimits)) is not null)
         {
             throw new InvalidDataException("Prepared workflows require their retained preparation identifier.");
         }

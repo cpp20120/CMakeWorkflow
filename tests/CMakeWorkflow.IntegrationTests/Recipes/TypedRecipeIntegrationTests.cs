@@ -156,7 +156,7 @@ internal static class TypedRecipeIntegrationTests
             timeoutSeconds = 30,
             fixedArguments = MatrixArguments,
             axes = new[] { new { name = "case", flag = "--case", values = MatrixCaseValues } },
-            metrics = J("""
+            metrics = J(/*lang=json,strict*/ """
                 {"source":"stdout","format":"json","fields":[
                   {"path":"run_p50_us","name":"runtime_p50","unit":"us","direction":"lower-is-better"}]}
                 """),

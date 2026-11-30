@@ -105,8 +105,8 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
         _ = Directory.CreateDirectory(Namespace(directory));
         using StandaloneWorkflowEvidence evidence = new(directory, SqliteOpenMode.ReadWriteCreate, null);
         evidence.Initialize(input with { Plan = dispatch });
-        CMakeWorkflow.Core.Persistence.DurableByteWriter.SyncDeploymentDirectory(Namespace(directory));
-        CMakeWorkflow.Core.Persistence.DurableByteWriter.SyncDeploymentDirectory(directory);
+        Core.Persistence.DurableByteWriter.SyncDeploymentDirectory(Namespace(directory));
+        Core.Persistence.DurableByteWriter.SyncDeploymentDirectory(directory);
     }
 
     private void Initialize(Input input)

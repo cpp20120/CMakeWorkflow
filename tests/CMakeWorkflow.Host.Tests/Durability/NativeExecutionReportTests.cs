@@ -210,7 +210,7 @@ internal static partial class BinaryWorkflowWireTests
         // Keep a genuine legacy report in the same History index without creating
         // legacy authoritative rows in an epoch-11 execution ledger.
         string? legacyRun = null;
-        int legacyExit = await CMakeWorkflow.CMake.WorkflowCommand.ExecuteAsync("run",
+        int legacyExit = await CMake.WorkflowCommand.ExecuteAsync("run",
             [legacyPath, "--results-dir", Path.Combine(root, "legacy-history")], ct,
             onRunDirectory: directory => legacyRun = directory);
         Require(legacyExit == 0 && legacyRun is not null, "Historical History fixture failed.");

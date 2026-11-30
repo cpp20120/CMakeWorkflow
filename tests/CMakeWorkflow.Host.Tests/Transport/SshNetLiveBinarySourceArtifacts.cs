@@ -38,7 +38,7 @@ internal static partial class SshNetLiveLifecycleTests
                     enable_testing()
                     add_test(NAME smoke COMMAND worker)
                     """u8.ToArray(),
-                ["CMakePresets.json"] = """
+                ["CMakePresets.json"] = /*lang=json,strict*/ """
                     {"version":3,"configurePresets":[{"name":"fixture","generator":"Ninja"}]}
                     """u8.ToArray(),
                 ["main.cpp"] = """

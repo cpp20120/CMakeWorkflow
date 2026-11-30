@@ -176,12 +176,12 @@ internal static class ExperimentCommand
         return 0;
     }
 
-    private static byte[] EncodeDependencyPlan(CMakeWorkflow.Client.Experiments.VcpkgProjectPlan value)
+    private static byte[] EncodeDependencyPlan(VcpkgProjectPlan value)
     {
-        static CMakeWorkflow.Tooling.Tools.ManagedToolRelease Release(CMakeWorkflow.Client.Experiments.ManagedToolRelease release) =>
+        static Tooling.Tools.ManagedToolRelease Release(ManagedToolRelease release) =>
             new(release.Id, release.Version, release.Platform, release.Source, release.Sha256, release.TreeSha256, release.TarRoot);
 
-        return CMakeWorkflow.Tooling.Tools.BinaryVcpkgPlan.Encode(new(value.SchemaVersion, value.Directory,
+        return Tooling.Tools.BinaryVcpkgPlan.Encode(new(value.SchemaVersion, value.Directory,
             value.ManifestSha256, value.ConfigurationSha256, value.EnvironmentSha256, Release(value.Executable), Release(value.Checkout))
         {
             Commit = value.Commit,

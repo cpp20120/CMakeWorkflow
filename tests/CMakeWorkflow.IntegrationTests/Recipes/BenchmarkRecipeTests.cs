@@ -112,7 +112,7 @@ internal static class BenchmarkRecipeTests
 
     private static void RunMetrics(string root, string build)
     {
-        JsonObject recipe = J("""
+        JsonObject recipe = J(/*lang=json,strict*/ """
             {"kind":"benchmark","schemaVersion":1,"target":"first","configuration":"Debug",
              "repeats":2,"timeoutSeconds":30,"arguments":["metrics"],
              "metrics":{"source":"stdout","format":"json","fields":[

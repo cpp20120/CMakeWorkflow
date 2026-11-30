@@ -110,6 +110,10 @@ internal static class ProcessWorkflowRunner
         Dictionary<string, ProcessNodeReport> states = report.Nodes.ToDictionary(n => n.Id, StringComparer.Ordinal);
         Dictionary<string, int> index = manifest.Nodes.Select((node, i) => (node.Id, i))
             .ToDictionary(x => x.Id, x => x.i, StringComparer.Ordinal);
+        Dictionary<string, int> reportIndex = Enumerable.Range(0, report.Nodes.Count)
+            .ToDictionary(i => report.Nodes[i].Id, StringComparer.Ordinal);
+        SortedSet<int> dirty = [];
+        ExecutionResourceCatalog resourceCatalog = new();
         ExecutionPlan<ProcessWorkflowNode> graph = new(manifest.Nodes
             .Where(n => states[n.Id].Status is not ("failed" or "canceled")).Select(n =>
             new ExecutionNode<ProcessWorkflowNode>(n.Id, n.Dependencies ?? [], n.Exclusive, n)).ToList());
@@ -125,7 +129,7 @@ internal static class ProcessWorkflowRunner
                 events => _ = durable.Store.SaveProcessCheckpoint(durable.OperationId, report, events: events))
             : await ProcessEventJournal.OpenAsync(output, resume);
 
-        async Task Persist()
+        async Task Persist(bool incremental = false)
         {
             // A write-ahead safety commit must not be interrupted by a client
             // cancellation after dispatch intent has entered the report.
@@ -136,7 +140,8 @@ internal static class ProcessWorkflowRunner
                 _ = paths.Require(file + ".tmp");
                 await DurableByteWriter.WriteAsync(file, bytes, CancellationToken.None);
             }
-            await journal.PublishAsync(report);
+            await journal.PublishAsync(report, incremental ? dirty : null);
+            dirty.Clear();
         }
         await Persist();
         try
@@ -155,16 +160,25 @@ internal static class ProcessWorkflowRunner
                         "outcome_unknown" => ExecutionStatus.OutcomeUnknown,
                         _ => ExecutionStatus.Pending
                     },
-                    Conflicts = (a, b) => a.Exclusive || b.Exclusive ||
-                        (a.Payload.Resources ?? []).Intersect(b.Payload.Resources ?? [],
-                            StringComparer.Ordinal).Any(),
-                    MarkCanceled = node => states[node.Id].Status = "canceled",
-                    MarkBlocked = node => states[node.Id].Status = "blocked",
+                    Conflicts = static (_, _) => false,
+                    ResourceIds = node => (node.Payload.Resources ?? []).Select(resource =>
+                        resourceCatalog.Intern("named", resource, StringComparer.Ordinal)),
+                    MarkCanceled = node =>
+                    {
+                        states[node.Id].Status = "canceled";
+                        _ = dirty.Add(reportIndex[node.Id]);
+                    },
+                    MarkBlocked = node =>
+                    {
+                        states[node.Id].Status = "blocked";
+                        _ = dirty.Add(reportIndex[node.Id]);
+                    },
                     BeforeReserve = (node, token) => RecoveryFaults.HitAsync("process-before-reserve", node.Id, token),
                     Reserve = node =>
                     {
                         ProcessNodeReport state = states[node.Id];
                         state.Status = "running";
+                        _ = dirty.Add(reportIndex[node.Id]);
                         state.StartedAt = DateTimeOffset.UtcNow;
                         string stem = "process_" + index[node.Id].ToString("D4", System.Globalization.CultureInfo.CurrentCulture) +
                             (resume ? ".resume-" + report.ResumeCount : "");
@@ -172,7 +186,7 @@ internal static class ProcessWorkflowRunner
                         state.Stderr = stem + ".stderr.log";
                         return index[node.Id];
                     },
-                    PersistCheckpoint = Persist,
+                    PersistCheckpoint = () => Persist(incremental: true),
                     ConfirmDispatch = async token =>
                     {
                         await RecoveryFaults.HitAsync("process-checkpoint-before-confirm", null, token);
@@ -183,7 +197,11 @@ internal static class ProcessWorkflowRunner
                     Execute = (node, reservation, token) => ExecuteNodeAsync(node.Payload,
                         states[node.Id], paths, output, persistence, report.ResumeCount, token, cancellationToken),
                     AfterExecute = (node, token) => RecoveryFaults.HitAsync("process-child-completed", node.Id, token),
-                    Complete = (node, completed) => Apply(states[node.Id], completed),
+                    Complete = (node, completed) =>
+                    {
+                        Apply(states[node.Id], completed);
+                        _ = dirty.Add(reportIndex[node.Id]);
+                    },
                     DrainInFlight = (node, completed) => Apply(states[node.Id], completed)
                 }, cancellation: cancellationToken);
         }

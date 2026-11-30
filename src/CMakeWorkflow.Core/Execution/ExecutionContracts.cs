@@ -55,8 +55,11 @@ internal sealed class ExecutionSchedulerHooks<TPayload, TResult, TReservation>
 {
     /// <summary>Reads authoritative adapter state for a node ID.</summary>
     internal required Func<string, ExecutionStatus> GetStatus { get; init; }
-    /// <summary>Reports whether two nodes cannot overlap, including domain resources and exclusivity.</summary>
+    /// <summary>Fallback conflict predicate when ResourceIds is absent.</summary>
     internal required Func<ExecutionNode<TPayload>, ExecutionNode<TPayload>, bool> Conflicts { get; init; }
+    /// <summary>Optional complete, stable set of mutually exclusive resource IDs; replaces Conflicts when provided.</summary>
+    /// <remarks>Exclusive nodes drain all work. Resource queue heads retain plan priority; multi-resource waiters may delay later nodes.</remarks>
+    internal Func<ExecutionNode<TPayload>, IEnumerable<int>>? ResourceIds { get; init; }
     /// <summary>Marks a not-yet-admitted node canceled when caller cancellation is observed.</summary>
     internal required Action<ExecutionNode<TPayload>> MarkCanceled { get; init; }
     /// <summary>Marks a node blocked by a failed, blocked or canceled prerequisite.</summary>

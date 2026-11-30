@@ -86,7 +86,7 @@ internal static partial class SshNetLiveLifecycleTests
                     return 0;
                 }
                 """, ct);
-            await File.WriteAllTextAsync(Path.Combine(project, "vcpkg.json"), """
+            await File.WriteAllTextAsync(Path.Combine(project, "vcpkg.json"), /*lang=json,strict*/ """
                 {"builtin-baseline":"84bab45d415d22042bd0b9081aea57f362da3f35","dependencies":["cxxopts"]}
                 """, ct);
 

@@ -95,9 +95,9 @@ public sealed class DocumentSession : IDisposable
     };
 
     /// <summary>Materializes typed terminal evidence without a JSON projection.</summary>
-    public CMakeWorkflow.CMake.Reporting.NativeExecutionReport MaterializeExecutionReport() =>
+    public CMake.Reporting.NativeExecutionReport MaterializeExecutionReport() =>
         Descriptor.Codec == DocumentCodec.ExecutionReportCapnp
-            ? InspectStoredBytes(CMakeWorkflow.CMake.Reporting.NativeExecutionReportCodec.Decode)
+            ? InspectStoredBytes(CMake.Reporting.NativeExecutionReportCodec.Decode)
             : throw new InvalidOperationException("The document is not a terminal execution report.");
 
     public byte[] ExportStoredBytes() => InspectStoredBytes(static bytes => bytes.ToArray());

@@ -263,7 +263,7 @@ internal sealed class OrderedCommandJournal(string directory)
         int count;
         using (SqliteDataReader row = sql.ExecuteReader())
         {
-            if (!row.Read() || !CMakeWorkflow.CMake.Planning.WorkflowPlanner.PathComparer.Equals(row.GetString(0), output))
+            if (!row.Read() || !Planning.WorkflowPlanner.PathComparer.Equals(row.GetString(0), output))
             {
                 throw new InvalidDataException("Ordered command journal belongs to another directory.");
             }

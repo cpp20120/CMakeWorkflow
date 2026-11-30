@@ -48,6 +48,7 @@ internal sealed class Engine(SyntheticDag dag)
             {
                 GetStatus = id => state[id],
                 Conflicts = static (_, _) => false,
+                ResourceIds = static _ => [],
                 MarkCanceled = node => state[node.Id] = ExecutionStatus.Canceled,
                 MarkBlocked = node => state[node.Id] = ExecutionStatus.Blocked,
                 BeforeReserve = static (_, _) => Task.CompletedTask,

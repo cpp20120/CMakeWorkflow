@@ -74,7 +74,7 @@ internal sealed class ProcessEventJournal : IAsyncDisposable
     /// Caller invokes after durable checkpoint persistence. A journal failure cannot reverse that checkpoint;
     /// use report/ledger evidence, not event completeness, to decide finalization or safe recovery.
     /// </remarks>
-    internal async Task PublishAsync(ProcessOperationReport report)
+    internal async Task PublishAsync(ProcessOperationReport report, IEnumerable<int>? dirty = null)
     {
         List<WorkflowEvent> pending = [];
         void Stage(string type, string? id, string status, int? exitCode, string? error) =>
@@ -85,7 +85,8 @@ internal sealed class ProcessEventJournal : IAsyncDisposable
         {
             Stage(resumed ? "workflow_resumed" : "workflow_started", null, "running", null, null);
         }
-        foreach (ProcessNodeReport node in report.Nodes)
+        IEnumerable<ProcessNodeReport> changed = dirty is null ? report.Nodes : dirty.Select(index => report.Nodes[index]);
+        foreach (ProcessNodeReport node in changed)
         {
             if (node.Status != "pending" && last.GetValueOrDefault(node.Id) != node.Status)
             {

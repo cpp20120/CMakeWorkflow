@@ -20,7 +20,7 @@ internal static class ManifestPreparationWireTests
         rpc.StartListening();
         _ = await client.InitializeAsync(new(1, host.Root), ct);
 
-        byte[] bytes = """
+        byte[] bytes = /*lang=json,strict*/ """
             {
               "schemaVersion": 2,
               "contexts": { "native": { "buildDirectory": "build" } },

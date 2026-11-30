@@ -22,7 +22,8 @@ internal static class ExperimentPlannerSmoke
             await File.WriteAllTextAsync(Path.Combine(root, "CMakeLists.txt"),
                 "cmake_minimum_required(VERSION 3.26)\nproject(sdk_bundle)\n", ct);
             await File.WriteAllTextAsync(Path.Combine(root, "vcpkg.json"),
-                """{"builtin-baseline":"84bab45d415d22042bd0b9081aea57f362da3f35","dependencies":["cxxopts"]}""", ct);
+                                     /*lang=json,strict*/
+                                     """{"builtin-baseline":"84bab45d415d22042bd0b9081aea57f362da3f35","dependencies":["cxxopts"]}""", ct);
             await File.WriteAllTextAsync(Path.Combine(root, "probe.sh"), "#!/bin/sh\nexit 0\n", ct);
             await GitAsync(root, ["init", "-b", "main", "--template="], ct);
             await GitAsync(root, ["add", "."], ct);

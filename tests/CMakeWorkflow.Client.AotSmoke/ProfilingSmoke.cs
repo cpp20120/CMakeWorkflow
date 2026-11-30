@@ -97,7 +97,7 @@ internal static class ProfilingSmoke
                     rows.Add((JsonNode)row);
                     string profileDirectory = Directory.CreateDirectory(Path.Combine(directory, "profiles",
                         FormattableString.Invariant($"{profile}-{workers}-{scenario}"))).FullName;
-                    await File.WriteAllTextAsync(Path.Combine(profileDirectory, "flamegraph.json"), """
+                    await File.WriteAllTextAsync(Path.Combine(profileDirectory, "flamegraph.json"), /*lang=json,strict*/ """
                         {"format":"flat-prefix-tree-v1","nodes":[{"p":-1,"n":"root","v":1}],
                          "metadata":{"samples":1,"missing_callchain_samples":0}}
                         """, ct);

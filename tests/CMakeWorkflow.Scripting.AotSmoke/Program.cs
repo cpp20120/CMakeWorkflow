@@ -146,7 +146,7 @@ static async Task TestHostAsync(string endpoint, string workspace, CancellationT
         enable_testing()
         add_test(NAME scripting-smoke COMMAND worker)
         """, ct);
-    await File.WriteAllTextAsync(Path.Combine(workspace, "CMakePresets.json"), """
+    await File.WriteAllTextAsync(Path.Combine(workspace, "CMakePresets.json"), /*lang=json,strict*/ """
         { "version": 6, "configurePresets": [
           { "name": "smoke", "generator": "Ninja", "binaryDir": "${sourceDir}/build" }
         ] }
@@ -182,7 +182,7 @@ static async Task TestHostAsync(string endpoint, string workspace, CancellationT
     byte[] written = await File.ReadAllBytesAsync(path, ct);
     Check(path == saved[1] && Digest(written) == manifest.Sha256, "atomic publication");
     string legacy = Path.Combine(workspace, "authored.json");
-    byte[] authored = """
+    byte[] authored = /*lang=json,strict*/ """
         {
           "schemaVersion": 2,
           "contexts": { "native": { "sourceDirectory": ".", "buildDirectory": "build", "configurePreset": "smoke" } },

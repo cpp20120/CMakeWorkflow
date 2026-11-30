@@ -32,7 +32,7 @@ try
         File.WriteAllText(Path.Combine(dir, file), text);
 
     string cached = Directory.CreateDirectory(Path.Combine(root, "compiler cache run")).FullName;
-    Write(cached, "run.json", """
+    Write(cached, "run.json", /*lang=json,strict*/ """
         {"schemaVersion":1,"workflow":"bench.json","manifestHash":"abc",
          "startedAt":"2026-01-01T00:00:00Z","finishedAt":"2026-01-01T00:01:00Z",
          "status":"succeeded","nodes":[
@@ -75,7 +75,7 @@ try
         };
     }
     Write(resourcesDirectory, "run.json", resourceReport.ToJsonString());
-    Write(resourcesDirectory, "analysis.json", """
+    Write(resourcesDirectory, "analysis.json", /*lang=json,strict*/ """
         [{"captureId":"counters_main","backend":"perf","mode":"counters","counters":{
           "cycle_activity.stalls_mem_any:u":{"value":123,"unit":""},
           "cache-misses":{"value":999,"unit":""}}}]
@@ -96,7 +96,7 @@ try
 
         resourceReport["nodes"]![1]!["processResources"]!["scope"] = "direct-process";
         Write(resourcesDirectory, "run.json", resourceReport.ToJsonString());
-        Write(resourcesDirectory, "analysis.json", """
+        Write(resourcesDirectory, "analysis.json", /*lang=json,strict*/ """
             [{"captureId":"counters_main","backend":"perf","mode":"counters","counters":{
               "cycle_activity.stalls_mem_any:u":{"value":123,"unit":""},
               "ex_no_retire.load_not_complete":{"value":100,"unit":""}}}]

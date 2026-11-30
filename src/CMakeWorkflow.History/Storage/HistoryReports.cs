@@ -133,8 +133,8 @@ internal static partial class HistoryReports
         {
             string authority = Path.Combine(campaignRoot, CampaignTerminalEvidence.FileName);
             pathGuard?.Invoke(authority);
-            CMakeWorkflow.Core.Persistence.ArtifactStoreFiles.RequireUnredirected(campaignRoot);
-            CMakeWorkflow.Core.Persistence.ArtifactStoreFiles.RequireUnredirected(authority);
+            Core.Persistence.ArtifactStoreFiles.RequireUnredirected(campaignRoot);
+            Core.Persistence.ArtifactStoreFiles.RequireUnredirected(authority);
             return await ParseCampaignAsync(directory, authority, pathGuard, native: true, ct);
         }
 
@@ -890,7 +890,7 @@ internal static partial class HistoryReports
                 }
                 string fuzzPath = Path.Combine(directory, evidence.Report);
                 pathGuard?.Invoke(fuzzPath);
-                CMakeWorkflow.Core.Persistence.ArtifactStoreFiles.RequireUnredirected(fuzzPath);
+                Core.Persistence.ArtifactStoreFiles.RequireUnredirected(fuzzPath);
                 byte[] fuzzBytes = await File.ReadAllBytesAsync(fuzzPath, ct);
                 if (Hash(fuzzBytes) != evidence.ReportSha256)
                 {

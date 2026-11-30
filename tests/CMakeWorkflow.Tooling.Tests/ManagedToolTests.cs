@@ -178,11 +178,11 @@ internal static class ManagedToolTests
         _ = Directory.CreateDirectory(project);
         string manifest = Path.Combine(project, "vcpkg.json");
         string configuration = Path.Combine(project, "vcpkg-configuration.json");
-        await File.WriteAllTextAsync(manifest, """{"dependencies":["expected-lite"]}""", CancellationToken.None);
+        await File.WriteAllTextAsync(manifest, /*lang=json,strict*/ """{"dependencies":["expected-lite"]}""", CancellationToken.None);
         VcpkgProjectPlan original = await VcpkgProjects.PlanAsync(project, default);
         Check(original.EnvironmentSha256 == digest && original.Checkout.Version == ToolCatalog.VcpkgCommit &&
               original.ConfigurationSha256 is null, "Project plan lost pinned dependencies or SDK identity");
-        await File.WriteAllTextAsync(configuration, """{"registries":[]}""", CancellationToken.None);
+        await File.WriteAllTextAsync(configuration, /*lang=json,strict*/ """{"registries":[]}""", CancellationToken.None);
         VcpkgProjectPlan configured = await VcpkgProjects.PlanAsync(project, default);
         Check(configured.ConfigurationSha256 is not null &&
               ManagedEnvironmentLocks.Hash(VcpkgProjects.Serialize(configured)) !=
@@ -191,7 +191,8 @@ internal static class ManagedToolTests
             ManagedEnvironmentLocks.Hash(VcpkgProjects.Serialize(configured)), default));
 
         await File.WriteAllTextAsync(configuration,
-            """{"default-registry":{"kind":"git","repository":"https://example.invalid/registry","baseline":"main"}}""",
+                                 /*lang=json,strict*/
+                                 """{"default-registry":{"kind":"git","repository":"https://example.invalid/registry","baseline":"main"}}""",
             CancellationToken.None);
         await RejectAsync<InvalidDataException>(() => VcpkgProjects.PlanAsync(project, default));
 
@@ -211,7 +212,7 @@ internal static class ManagedToolTests
         await File.WriteAllTextAsync(relocatedManifest, pinned + "\n", CancellationToken.None);
         Check(experiment != await VcpkgProjects.PlanSnapshotAsync(relocated, commit, snapshot, default),
             "Experiment dependency digest ignored exact manifest bytes");
-        await File.WriteAllTextAsync(manifest, """{"dependencies":["expected-lite"]}""", CancellationToken.None);
+        await File.WriteAllTextAsync(manifest, /*lang=json,strict*/ """{"dependencies":["expected-lite"]}""", CancellationToken.None);
         await File.WriteAllTextAsync(configuration,
             $$$"""{"default-registry":{"kind":"git","repository":"https://example.invalid/registry","baseline":"{{{commit}}}","reference":"{{{commit}}}"}}""",
             CancellationToken.None);

@@ -55,7 +55,7 @@ public static class FuzzRunCampaign
         using BuildTreeOwnership ownership = await BuildTreeOwnership.AcquireAsync([buildDirectory], ct);
         CMakeBuildCommand build = await CMakeBuildCommand.CreateAsync(target, ct);
         string run = Path.Combine(Path.GetFullPath(options.ResultsDirectory),
-            DateTimeOffset.UtcNow.ToString("yyyyMMddTHHmmssfffZ", System.Globalization.CultureInfo.CurrentCulture) + "-" + Guid.NewGuid().ToString("N"));
+            DateTimeOffset.UtcNow.ToString("yyyyMMddTHHmmssfffZ", CultureInfo.CurrentCulture) + "-" + Guid.NewGuid().ToString("N"));
         pathGuard?.Invoke(run);
         string corpus = Path.Combine(run, "corpus");
         string artifacts = Path.Combine(run, "artifacts");
@@ -188,7 +188,7 @@ public static class FuzzRunCampaign
                     CommandResult result = await trials.RunAsync("honggfuzz",
                         [
                             "-P", "-i", corpus, "--workspace", Path.Combine(artifacts, "honggfuzz-replay"),
-                            "--run_time", "1", "--iterations", inputs.Length.ToString(System.Globalization.CultureInfo.CurrentCulture), "--", executable
+                            "--run_time", "1", "--iterations", inputs.Length.ToString(CultureInfo.CurrentCulture), "--", executable
                         ],
                         run, TimeSpan.FromSeconds(Math.Max(30, inputs.Length * options.InputTimeoutSeconds)), null, ct);
                     await File.WriteAllTextAsync(Path.Combine(run, "replay.log"), result.Output, ct);
@@ -368,7 +368,7 @@ public static class FuzzRunCampaign
             }
 
 
-            string logName = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+            string logName = Convert.ToHexStringLower(SHA256.HashData(
                             System.Text.Encoding.UTF8.GetBytes(artifact)))[..16] + ".log";
 
             string logPath = Path.Combine(logDirectory, logName);
@@ -499,13 +499,13 @@ public static class FuzzRunCampaign
                 ], null),
                 "aflpp" => ("afl-fuzz", [
                         "-i", corpus, "-o", Path.Combine(artifacts, "afl"),
-                "-V", duration.ToString(System.Globalization.CultureInfo.CurrentCulture), "-G", maxLength.ToString(System.Globalization.CultureInfo.CurrentCulture), "--", executable
+                "-V", duration.ToString(CultureInfo.CurrentCulture), "-G", maxLength.ToString(CultureInfo.CurrentCulture), "--", executable
                     ],
                     new Dictionary<string, string?> { ["AFL_NO_UI"] = "1" }),
                 "honggfuzz" => ("honggfuzz", [
                     "-P", "-i", corpus, "--workspace",
-            Path.Combine(artifacts, "honggfuzz"), "--run_time", duration.ToString(System.Globalization.CultureInfo.CurrentCulture),
-            "--max_file_size", maxLength.ToString(System.Globalization.CultureInfo.CurrentCulture), "--", executable
+            Path.Combine(artifacts, "honggfuzz"), "--run_time", duration.ToString(CultureInfo.CurrentCulture),
+            "--max_file_size", maxLength.ToString(CultureInfo.CurrentCulture), "--", executable
                 ], null),
                 _ => throw new ArgumentException($"Unknown fuzz backend: {backend}")
             };
@@ -525,7 +525,7 @@ public static class FuzzRunCampaign
             if (File.Exists(target) && !File.ReadAllBytes(target).AsSpan().SequenceEqual(bytes))
             {
 
-                string hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes))[..12];
+                string hash = Convert.ToHexStringLower(SHA256.HashData(bytes))[..12];
 
                 target = Path.Combine(destination, name + "-" + hash);
             }

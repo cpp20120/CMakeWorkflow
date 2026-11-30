@@ -119,7 +119,7 @@ internal static class RemoteCommand
                 {
                     string requestId = Require(values, "--request-id");
                     await using FileStream frame = File.OpenRead(Require(values, "--frame"));
-                    if (frame.Length is < 16 or > CMakeWorkflow.Contracts.Workflows.WorkflowManifestPreparation.MaximumBytes)
+                    if (frame.Length is < 16 or > Contracts.Workflows.WorkflowManifestPreparation.MaximumBytes)
                     {
                         throw new InvalidDataException("Expected a binary workflow frame of at most 1 MiB.");
                     }

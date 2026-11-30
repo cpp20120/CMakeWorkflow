@@ -53,7 +53,7 @@ internal static class SourceBindingExecutionTests
                 """);
             string input = Path.Combine(source, "message.txt");
             await File.WriteAllTextAsync(input, "snapshot data");
-            byte[] manifestBytes = Encoding.UTF8.GetBytes("""
+            byte[] manifestBytes = Encoding.UTF8.GetBytes(/*lang=json,strict*/ """
                 {"schemaVersion":1,
                  "contexts":{"only":{"buildDirectory":"legacy-build","sourceDirectory":"source","mode":"managed","generator":"Ninja"}},
                  "nodes":[
@@ -184,7 +184,7 @@ internal static class SourceBindingExecutionTests
 
             string isolatedRoot = Path.Combine(workspace, ".cw", operation);
             string isolatedSource = Path.Combine(isolatedRoot, "s");
-            CMakeWorkflow.CMake.Reporting.WorkflowReportSnapshot report = await OperationArtifactReader.ReportAsync(
+            CMake.Reporting.WorkflowReportSnapshot report = await OperationArtifactReader.ReportAsync(
                 new(workspace), operation, CancellationToken.None);
             if (report.Report.SourceSnapshotId != id)
             {
@@ -192,7 +192,7 @@ internal static class SourceBindingExecutionTests
             }
             if (binary)
             {
-                CMakeWorkflow.CMake.Reporting.NodeResult executed = report.Report.Nodes.Single(node => node.Id == "execute");
+                CMake.Reporting.NodeResult executed = report.Report.Nodes.Single(node => node.Id == "execute");
                 if (executed.ActionCacheHit != false || string.IsNullOrEmpty(executed.ActionDigest) ||
                     File.Exists(Path.Combine(output, "run.json")))
                 {
@@ -218,7 +218,7 @@ internal static class SourceBindingExecutionTests
                     using DurableAcceptanceStore ledger = new(workspace, readOnly: true);
                     NativeReportReference reference = ledger.ReadNativeReportReference(operation)
                         ?? throw new UnreachableException("Missing native terminal report.");
-                    CMakeWorkflow.CMake.Reporting.NativeExecutionReport terminal = await ledger.ReadNativeReportAsync(
+                    CMake.Reporting.NativeExecutionReport terminal = await ledger.ReadNativeReportAsync(
                         ledger.Get(operation)!, reference, CancellationToken.None);
                     _ = await history.ImportNativeWorkflowAsync(terminal,
                         new(operation, reference.Document.Value, reference.Blob.Value, reference.SchemaVersion),
@@ -250,7 +250,7 @@ internal static class SourceBindingExecutionTests
             await File.WriteAllTextAsync(Path.Combine(isolatedSource, "main.cpp"), "tampered");
             try
             {
-                CMakeWorkflow.Host.Sessions.WorkspaceReadPaths paths = new(workspace);
+                Sessions.WorkspaceReadPaths paths = new(workspace);
                 _ = binary
                     ? await WorkflowSourceSnapshotExecution.PlanAsync(paths, operation, manifest, output, document,
                         hash, id, [], CancellationToken.None, resume: true, allowManifestArtifacts: true)

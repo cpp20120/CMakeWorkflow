@@ -18,11 +18,11 @@ internal static class WorkflowArchiveTests
         {
             // macOS temporary directories may be reached through /var -> /private/var.
             // Keep the store's no-symlink policy; use the canonical fixture root.
-            string root = CMakeWorkflow.CMake.Build.BuildTreeOwnership.CanonicalPath(temp.FullName);
+            string root = CMake.Build.BuildTreeOwnership.CanonicalPath(temp.FullName);
             string workspace = Directory.CreateDirectory(Path.Combine(root, "workspace")).FullName;
             string casPath = Path.Combine(root, "cas");
             string manifest = Path.Combine(workspace, "external.json");
-            byte[] original = """
+            byte[] original = /*lang=json,strict*/ """
                 {
                     "schemaVersion": 2,
                     "contexts": {"native": {"buildDirectory": "build"}},

@@ -36,7 +36,7 @@ internal static class SourceBindingRecoveryTests
                 "file(APPEND \"${OUT}\" \"a\\n\")\n");
             await File.WriteAllTextAsync(Path.Combine(source, "b.cmake"),
                 "file(APPEND \"${OUT}\" \"b\\n\")\n");
-            byte[] manifestBytes = Encoding.UTF8.GetBytes("""
+            byte[] manifestBytes = Encoding.UTF8.GetBytes(/*lang=json,strict*/ """
                 {"schemaVersion":1,
                  "contexts":{"w":{"buildDirectory":"ignored","sourceDirectory":"src","mode":"managed","generator":"Ninja"}},
                  "nodes":[

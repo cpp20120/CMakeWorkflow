@@ -561,7 +561,7 @@ internal static partial class BinaryWorkflowWireTests
                 File.Delete(path);
             }
             await File.WriteAllTextAsync(Path.Combine(run, "analysis.json"), "invalid analysis", ct);
-            await File.WriteAllTextAsync(Path.Combine(run, "counter-comparison.json"), "{\"schemaVersion\":100}", ct);
+            await File.WriteAllTextAsync(Path.Combine(run, "counter-comparison.json"), /*lang=json,strict*/ "{\"schemaVersion\":100}", ct);
 
             string blob = Path.Combine(WorkflowLedgerPath.Documents(root), "blobs", artifacts.NativeReportBlobId!);
             byte[] original = await File.ReadAllBytesAsync(blob, ct);
@@ -803,7 +803,7 @@ internal static partial class BinaryWorkflowWireTests
         string workspace = Directory.CreateDirectory(Path.Combine(parent, "version-fence")).FullName;
         BinaryWorkflowSubmission.InitializeWorkspace(workspace);
         string manifest = Path.Combine(workspace, "unrelated-legacy.json");
-        byte[] bytes = """
+        byte[] bytes = /*lang=json,strict*/ """
             {"schemaVersion":1,"contexts":{"tree":{"buildDirectory":"build","mode":"observe","provenancePolicy":"allowUnverified"}},
              "nodes":[{"id":"inspect","kind":"inspect","context":"tree"}]}
             """u8.ToArray();
