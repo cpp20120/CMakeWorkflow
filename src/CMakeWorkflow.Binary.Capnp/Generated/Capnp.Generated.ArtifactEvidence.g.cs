@@ -134,7 +134,7 @@ public static partial class ArtifactManifest
 public static partial class CampaignTerminal
 {
     public const ulong SchemaId = 0xB325C5C4A7D3A350UL;
-    public static StructLayout Layout => new(3, 4);
+    public static StructLayout Layout => new(3, 6);
     public static Reader ReadRoot(MessageReader message) => new(message.Root.AsStruct());
     public static Builder InitRoot(MessageBuilder message) => new(message.InitRoot(Layout));
     public readonly ref struct Reader
@@ -156,6 +156,12 @@ public static partial class CampaignTerminal
         public bool HasStatus => !(wire.GetPointer(3)).IsNull;
         public ReadOnlySpan<byte> StatusUtf8 => (wire.GetPointer(3)).AsText();
         public string? DecodeStatus() => (wire.GetPointer(3)).DecodeText();
+        public bool HasTrialJournal => !(wire.GetPointer(4)).IsNull;
+        public ReadOnlySpan<byte> TrialJournalUtf8 => (wire.GetPointer(4)).AsText();
+        public string? DecodeTrialJournal() => (wire.GetPointer(4)).DecodeText();
+        public bool HasTrialEvidenceSha256 => !(wire.GetPointer(5)).IsNull;
+        public ReadOnlySpan<byte> TrialEvidenceSha256Utf8 => (wire.GetPointer(5)).AsText();
+        public string? DecodeTrialEvidenceSha256() => (wire.GetPointer(5)).DecodeText();
     }
     public readonly ref struct Builder
     {
@@ -172,5 +178,9 @@ public static partial class CampaignTerminal
         public void SetFinishedUtcTicks(long value) { wire.SetScalar(128, 64, unchecked((ulong)value), 0x0UL); }
         public void SetStatus(string? value) { wire.GetPointer(3).SetText(value); }
         public void ClearStatus() { wire.GetPointer(3).Clear(); }
+        public void SetTrialJournal(string? value) { wire.GetPointer(4).SetText(value); }
+        public void ClearTrialJournal() { wire.GetPointer(4).Clear(); }
+        public void SetTrialEvidenceSha256(string? value) { wire.GetPointer(5).SetText(value); }
+        public void ClearTrialEvidenceSha256() { wire.GetPointer(5).Clear(); }
     }
 }

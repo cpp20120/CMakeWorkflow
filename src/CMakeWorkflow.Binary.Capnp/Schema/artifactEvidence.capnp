@@ -32,4 +32,6 @@ struct CampaignTerminal {
   startedUtcTicks @4 :Int64;
   finishedUtcTicks @5 :Int64;
   status @6 :Text;
+  trialJournal @7 :Text;
+  trialEvidenceSha256 @8 :Text;
 }

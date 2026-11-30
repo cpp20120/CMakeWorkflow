@@ -24,7 +24,7 @@ internal static class DurableOperationNeutralTests
         string operationId;
         using (DurableAcceptanceStore store = new(workspace))
         {
-            AcceptedWorkflow accepted = store.AcceptImmutable(request);
+            AcceptedWorkflow accepted = store.SeedHistorical(workspace, request);
             operationId = accepted.OperationId;
             if (accepted.State != "accepted_not_dispatched" ||
                 !store.GetSnapshot(operationId).SequenceEqual(snapshot))

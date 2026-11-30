@@ -5,7 +5,6 @@ using CMakeWorkflow.CMake.Serialization;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Host.Workflows;
 using CMakeWorkflow.Sources;
-using CMakeWorkflow.Host.Protocol;
 using CMakeWorkflow.Tooling.Tools;
 
 namespace CMakeWorkflow.Host.Sessions;
@@ -90,64 +89,4 @@ public sealed partial class DoctorSession
                 ReceiptIdentity = installed?.BinaryReceiptIdentity
             };
     }, ct);
-    private static async Task ValidateSourceDependenciesAsync(WorkspaceReadPaths paths, WorkflowStartRequest request,
-        CancellationToken ct)
-    {
-        paths.Read(request.Manifest);
-        byte[] bytes = await File.ReadAllBytesAsync(request.Manifest, ct);
-        if (!string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), request.ManifestSha256,
-                StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException("stale_manifest");
-        }
-
-        // The package check uses the stage source only after matching it against the approved Lore snapshot.
-        using JsonDocument json = JsonDocument.Parse(bytes);
-        if (!json.RootElement.TryGetProperty("contexts", out JsonElement contexts) ||
-            contexts.ValueKind != JsonValueKind.Object)
-        {
-            return;
-        }
-        foreach (JsonProperty context in contexts.EnumerateObject())
-        {
-            if (context.Value.ValueKind != JsonValueKind.Object ||
-                !context.Value.TryGetProperty("toolchain", out JsonElement toolchain) ||
-                toolchain.ValueKind != JsonValueKind.Object ||
-                !toolchain.TryGetProperty("vcpkgProjectSha256", out JsonElement dependency) ||
-                dependency.ValueKind != JsonValueKind.String)
-            {
-                continue;
-            }
-
-            string root = (context.Value.TryGetProperty("sourceDirectory", out JsonElement directory) &&
-                directory.ValueKind == JsonValueKind.String ? directory.GetString() : null)
-                ?? throw new ApplicationRefusal("dependencies_invalid", "Source-bound vcpkg requires an explicit source directory.");
-            try
-            {
-                string source = paths.Require(Path.GetFullPath(root, Path.GetDirectoryName(request.Manifest)!));
-                string snapshotId = request.SourceSnapshotId!.ToUpperInvariant();
-                LoreSnapshotStore lore = new(SourceStorePaths.ForWorkspace(paths.WorkspaceDirectory));
-                await WorkflowSourceSnapshotExecution.VerifyExistingMaterializationAsync(
-                    await lore.InspectAsync(snapshotId, ct), source, ct);
-                string digest = dependency.GetString()!;
-                string environment = await VcpkgProjects.VerifySnapshotInstallationAsync(digest, snapshotId, source, ct);
-                if (Str(toolchain, "environmentLockSha256") != environment ||
-                    Str(toolchain, "environmentProfileId") != "linux-managed-clang" ||
-                    Str(toolchain, "hostArchitecture") is not (null or "x64") ||
-                    Str(toolchain, "targetArchitecture") is not (null or "x64") ||
-                    Str(toolchain, "generator") is not (null or "Ninja" or "Ninja Multi-Config"))
-                {
-                    throw new InvalidDataException("Workflow vcpkg binding differs from the approved managed environment.");
-                }
-            }
-            catch (Exception error) when (error is InvalidDataException or IOException or ArgumentException)
-            {
-                throw new ApplicationRefusal("dependencies_invalid", error.Message);
-            }
-        }
-    }
-    private static string? Str(JsonElement element, string property) =>
-        element.TryGetProperty(property, out JsonElement value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString() : null;
-
 }

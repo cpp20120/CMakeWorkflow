@@ -177,6 +177,18 @@ internal static partial class BinaryWorkflowWireTests
 
             if (historical is not null)
             {
+                string processFile = Path.Combine(workspace, "historical-process.json");
+                string processEffects = Path.Combine(workspace, "historical-process-effects");
+                ProcessWorkflowManifest processManifest = new(1, "process",
+                    [new("effect", "dotnet",
+                        [typeof(BinaryWorkflowWireTests).Assembly.Location, "--process-recovery-child", processEffects, "once", "fast"])]);
+                byte[] processBytes = JsonSerializer.SerializeToUtf8Bytes(processManifest,
+                    ProcessWorkflowJson.Default.ProcessWorkflowManifest);
+                await File.WriteAllBytesAsync(processFile, processBytes, ct);
+                ExecutionStartRequest processRequest = new("process", "original-process", processFile,
+                    Sha256(processBytes), 1, Path.Combine(workspace, "historical-process-results"));
+                string originalProcess = await RunDeploymentProcessAsync(historical, workspace, processRequest, ct);
+                File.Delete(processFile);
                 string plan = Path.Combine(root, "upgrade.capnp");
                 string preUpgrade = Path.Combine(root, "before-upgrade");
                 _ = await Command(cli, ["cas", externalCache, "init-indexed"]);
@@ -201,18 +213,6 @@ internal static partial class BinaryWorkflowWireTests
                     await File.ReadAllTextAsync(effects, ct) == "once\n", "Upgrade replay duplicated an external effect.");
                 _ = await Command(cli, ["workflow", "binary-export-json", workspace, operation!]);
                 _ = await Command(cli, ["cas", Path.Combine(workspace, ".cmakeworkflow", "execution-documents"), "gc", "--apply"]);
-                string processFile = Path.Combine(workspace, "historical-process.json");
-                string processEffects = Path.Combine(workspace, "historical-process-effects");
-                ProcessWorkflowManifest processManifest = new(1, "process",
-                    [new("effect", "dotnet",
-                        [typeof(BinaryWorkflowWireTests).Assembly.Location, "--process-recovery-child", processEffects, "once", "fast"])]);
-                byte[] processBytes = JsonSerializer.SerializeToUtf8Bytes(processManifest,
-                    ProcessWorkflowJson.Default.ProcessWorkflowManifest);
-                await File.WriteAllBytesAsync(processFile, processBytes, ct);
-                ExecutionStartRequest processRequest = new("process", "original-process", processFile,
-                    Sha256(processBytes), 1, Path.Combine(workspace, "historical-process-results"));
-                string originalProcess = await RunDeploymentProcessAsync(cli, workspace, processRequest, ct);
-                File.Delete(processFile);
                 string nextPlan = Path.Combine(root, "upgrade-json-admission.capnp");
                 _ = await Command(cli, ["workflow", "storage", "plan", workspace, nextPlan, "--offline"]);
                 string nextApproval = Sha256(await File.ReadAllBytesAsync(nextPlan, ct));

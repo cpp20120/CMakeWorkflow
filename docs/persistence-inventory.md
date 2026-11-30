@@ -83,12 +83,12 @@ plans. The opt-in controller plan writer and its approval domain are unchanged.
 | --- | --- | --- |
 | Public interchange | Host and Client RPC, workflow/process/pipeline manifests, IDE APIs, developer and project SDK configuration, History import/export, script results | Caller and integration formats with their own compatibility requirements. |
 | Public projection | Workflow and experiment report and HTML inputs, artifact listings and chunks, plan and tool diagnostics, profile replay reports | Rendered from verified evidence where a native result exists. Explicit standalone report and analysis commands can consume these formats. |
-| Historical compatibility | Host workflow selections and acceptance snapshots for older epochs, process and CMake checkpoints and event files, schema-1–3 controller plans, pipeline-schema-3 retained payload, legacy artifact and cache receipts | Existing readers verify the original identity and preserve exact hashes. Legacy writers remain available under the existing policy. |
+| Historical compatibility | Host workflow selections and acceptance snapshots for older epochs, process and CMake checkpoints and event files, schema-1–3 controller plans, pipeline-schema-3 retained payload, legacy artifact and cache receipts | Existing readers verify the original identity and preserve exact hashes. Current Host refuses new historical workflow/process admissions; exact retries and recovery of previously accepted operations retain their original contracts. Other legacy families retain their existing policy. |
 | Internal immutable typed evidence | Execution and process reports, checkpoints and plan bindings, workflow manifests, artifact manifests, managed environment locks and vcpkg receipts | Cap’n Proto under the owning ledger and store. Virtual JSON report artifacts retain an independent projection hash. |
 | Internal authoritative mutable state | Host operation transitions, event order and selections, pipeline launches, approvals, provider deliveries, History claims and acknowledgement, indexed CAS roots | Typed SQLite in the native paths. Native target and profile replay retain immutable typed workflow preparations through the Document Store. The legacy endpoints retain their historical private JSON bindings. |
 | External tool protocol | CMake File API and presets, compile databases, vcpkg manifest and registry payloads, VS discovery, GitHub events, trace parsers and standalone perf tools | The producer or integration specifies the format. |
 | Raw artifact payload | Benchmark stdout and machine-readable trial data, mutation and Relacy harness reports, profiler ETL and trace bundles, fuzz crash inputs and coverage | Preserve byte or directory identity and path authorization. |
-| Campaign interchange and standalone History evidence | Mutation and weak-memory `campaign-completion.json` binds externally produced report bytes. Fuzz `report.json` and indexes are explicit inputs to triage, merge and History. | Campaign RPCs are connection-scoped. Native Cap’n Proto completion binds the external report for mutation and weak-memory campaigns. History verifies that binding. Historic directories retain the original marker identity. New fuzz terminal frames bind exact report bytes and the report binds the final corpus inventory digest. History, triage and merge verify native evidence; historical reports remain readable. Durable campaign definitions and trial orchestration remain open. |
+| Campaign interchange and standalone History evidence | Mutation and weak-memory `campaign-completion.json` binds externally produced report bytes. Fuzz `report.json` and indexes are explicit inputs to triage, merge and History. | Campaign RPCs are connection-scoped. Native Cap’n Proto completion binds the external report for mutation and weak-memory campaigns. History verifies that binding. Historic directories retain the original marker identity. New fuzz terminal frames bind exact report bytes and the report binds the final corpus inventory digest. History, triage and merge verify native evidence; historical reports remain readable. The campaign trial increment admits definitions and ordered subprocess intent/outcome rows in SQLite, with completion v2 binding the trial digest and captured logs. Runtime verification remains open. |
 | Temporary implementation detail | Legacy digest preimages, projected metrics, RPC staging and temporary export files | In-memory encoding or staged transport. Native recovery uses committed evidence. |
 
 The [P4.E report](p4-e-native-persistence-verification.md) records historical verification. The [P4.G report](p4-g-native-cutover-verification.md) tracks the current cutover.
@@ -141,3 +141,13 @@ schema-1 schedule reader. The sequence keeps inherited terminal streams and owns
 its invocation evidence under the worker build tree; it does not acquire Host
 recovery semantics. These private request-owned journals are outside Host offline
 deployment admission, except as files explicitly covered by a supported inventory.
+
+### Current Host admission policy
+
+New workflow and process operations require epoch 11. Public JSON ingress is
+retained as interchange; new acceptance stores native input and typed selection
+rows, not legacy snapshot or selection payloads. Historical ledgers remain
+readable and may finalize previously accepted operations. Epochs 9 and 10 can
+be upgraded offline using the existing approval protocol. Earlier formats
+refuse new admissions without an approved migration. This policy does not
+claim retirement of unrelated public protocols or historical recovery writers.

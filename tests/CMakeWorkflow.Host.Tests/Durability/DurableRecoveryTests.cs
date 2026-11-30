@@ -25,7 +25,7 @@ internal static class DurableRecoveryTests
         string op;
         using (DurableAcceptanceStore store = new(workspace))
         {
-            op = store.Accept("recovery-1", manifest, sha, 1, workspace).OperationId;
+            op = store.SeedHistorical(workspace, "recovery-1", manifest, sha, 1, workspace).OperationId;
             DurableAcceptanceStore.RecoveryInspection before = store.InspectRecovery(op);
             Check(before.AcceptanceState == "accepted_not_dispatched" && before.Revision == 0 &&
                   before.Decision is null && before.RunDirectory is null, "inspection of accepted operation");

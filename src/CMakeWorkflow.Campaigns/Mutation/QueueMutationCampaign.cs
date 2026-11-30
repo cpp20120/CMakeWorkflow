@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CMakeWorkflow.Core;
+using CMakeWorkflow.CMake.Execution;
 
 namespace CMakeWorkflow.Campaigns.Mutation;
 
@@ -16,8 +17,12 @@ public static class QueueMutationCampaign
             "cell.sequence.store(position + N, std::memory_order_release);\n    return false;")
     ];
 
-    public static async Task<int> RunAsync(string sourceRoot, string compiler, string seed,
-        int cases, int steps, int timeoutSeconds, string reportPath, CancellationToken ct)
+    public static Task<int> RunAsync(string sourceRoot, string compiler, string seed,
+        int cases, int steps, int timeoutSeconds, string reportPath, CancellationToken ct) =>
+        CampaignService.MutationAsync(new(sourceRoot, "queue", compiler, seed, cases, steps, timeoutSeconds, reportPath), ct);
+
+    internal static async Task<int> RunCoreAsync(string sourceRoot, string compiler, string seed,
+        int cases, int steps, int timeoutSeconds, string reportPath, CampaignTrialEvidence trials, CancellationToken ct)
     {
         sourceRoot = Path.GetFullPath(sourceRoot);
         reportPath = Path.GetFullPath(reportPath);
@@ -44,7 +49,7 @@ public static class QueueMutationCampaign
                 _ = Directory.CreateDirectory(overlay);
                 await File.WriteAllTextAsync(Path.Combine(overlay, "ring_mpmc.hpp"), text, ct);
                 string binary = Path.Combine(temporary, name, "history_tests");
-                CommandResult build = await CommandExecution.RunAsync(compiler,
+                CommandResult build = await trials.RunAsync(compiler,
                     [
                         "-std=c++23", "-O0", "-pthread", "-I", Path.Combine(temporary, name, "include"),
                         "-I", Path.Combine(sourceRoot, "include"), "-I", Path.Combine(sourceRoot, "tests"),
@@ -57,7 +62,7 @@ public static class QueueMutationCampaign
                     return 2;
                 }
 
-                CommandResult result = await CommandExecution.RunAsync(binary, [], sourceRoot,
+                CommandResult result = await trials.RunAsync(binary, [], sourceRoot,
                     TimeSpan.FromSeconds(timeoutSeconds), new Dictionary<string, string?>
                     {
                         ["DAGFLOW_PROPERTY_SEED"] = seed,

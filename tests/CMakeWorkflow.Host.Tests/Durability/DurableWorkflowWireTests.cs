@@ -64,6 +64,7 @@ internal static class DurableWorkflowWireTests
         if (!native)
         {
             using DurableAcceptanceStore legacy = new(workspace);
+            _ = legacy.SeedHistorical(workspace, request);
         }
 
         string operationId;
@@ -213,7 +214,7 @@ internal static class DurableWorkflowWireTests
         AcceptedWorkflow accepted;
         using (DurableAcceptanceStore store = new(workspace))
         {
-            accepted = store.Accept(request);
+            accepted = store.SeedHistorical(workspace, request);
             Check(store.GetHistoryIndexStatus(accepted.OperationId).State == HistoryIndexState.AwaitingFinalization,
                 "History intent was active before finalization.");
             Check(store.Accept(request).OperationId == accepted.OperationId, "History retry changed identity.");
@@ -266,7 +267,7 @@ internal static class DurableWorkflowWireTests
         AcceptedWorkflow unfinished;
         using (DurableAcceptanceStore store = new(workspace))
         {
-            unfinished = store.Accept(interrupted);
+            unfinished = store.SeedHistorical(workspace, interrupted);
         }
         try
         {
@@ -324,7 +325,7 @@ internal static class DurableWorkflowWireTests
         AcceptedWorkflow waiting;
         using (DurableAcceptanceStore store = new(workspace))
         {
-            waiting = store.Accept(pending);
+            waiting = store.SeedHistorical(workspace, pending);
         }
         _ = await DurableWorkflowExecutor.ExecuteAcceptedAsync(workspace, waiting.OperationId, pending,
             waiting, null, ct);
@@ -339,7 +340,7 @@ internal static class DurableWorkflowWireTests
         AcceptedWorkflow atomicAccepted;
         using (DurableAcceptanceStore store = new(workspace))
         {
-            atomicAccepted = store.Accept(atomic);
+            atomicAccepted = store.SeedHistorical(workspace, atomic);
         }
 
         await using (SqliteConnection connection = new(ledgerConnectionString))
@@ -479,6 +480,29 @@ internal static class DurableWorkflowWireTests
 
         string badDatabase = Path.Combine(workspace, "bad-history.sqlite");
         await File.WriteAllTextAsync(badDatabase, "this is not SQLite", ct);
+        // This is a historical recovery test, not a new legacy admission path.
+        // Assert the current writer fence before manufacturing the historical input.
+        try
+        {
+            _ = await sdk.Workflows.StartAsync(new("history-failure", manifest, digest, 1,
+                Path.Combine(workspace, "failed-history-run"))
+            {
+                Only = ["effect"],
+                HistoryPolicy = new(HistoryPolicyMode.ExplicitDatabase, badDatabase)
+            }, ct);
+            throw new UnreachableException("New legacy History admission was accepted.");
+        }
+        catch (CMakeWorkflowRpcRefusalException error) when (error.Code == "native_admission_requires_epoch_11") { }
+        using (DurableAcceptanceStore store = new(workspace))
+        {
+            Check(store.Find("history-failure") is null, "Refused admission persisted an operation.");
+            _ = store.SeedHistorical(workspace, new WorkflowStartRequest("history-failure", manifest, digest, 1,
+                Path.Combine(workspace, "failed-history-run"))
+            {
+                Only = ["effect"],
+                HistoryPolicy = new(HistoryPolicyMode.ExplicitDatabase, badDatabase)
+            });
+        }
         WorkflowOperation bad = await sdk.Workflows.StartAsync(new("history-failure", manifest, digest, 1,
             Path.Combine(workspace, "failed-history-run"))
         {
@@ -536,6 +560,14 @@ internal static class DurableWorkflowWireTests
         byte[] failureBytes = Encoding.UTF8.GetBytes(failure.ToJsonString());
         string failureManifest = Path.Combine(workspace, "failing-workflow.json");
         await File.WriteAllBytesAsync(failureManifest, failureBytes, ct);
+        using (DurableAcceptanceStore store = new(workspace))
+        {
+            _ = store.SeedHistorical(workspace, new WorkflowStartRequest("history-of-failed-workflow",
+                failureManifest, Convert.ToHexString(SHA256.HashData(failureBytes)), 1, Path.Combine(workspace, "failed-run"))
+            {
+                HistoryPolicy = policy
+            });
+        }
         WorkflowOperation failedWorkflow = await sdk.Workflows.StartAsync(new("history-of-failed-workflow",
             failureManifest, Convert.ToHexString(SHA256.HashData(failureBytes)), 1, Path.Combine(workspace, "failed-run"))
         {

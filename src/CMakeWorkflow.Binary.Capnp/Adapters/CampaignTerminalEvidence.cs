@@ -13,34 +13,46 @@ public sealed record CampaignTerminalEvidence(string Campaign, string Report, st
     /// <summary>Authoritative completion document within the fenced directory.</summary>
     public const string FileName = "completion.capnp";
 
-    /// <summary>Encodes a canonical version-one completion document.</summary>
+    /// <summary>Unique trial journal directory under the native campaign namespace.</summary>
+    public string? TrialJournal { get; init; }
+
+    /// <summary>Digest of the admitted definition and ordered trial evidence.</summary>
+    public string? TrialEvidenceSha256 { get; init; }
+
+    /// <summary>Encodes a canonical completion document.</summary>
     public byte[] Encode()
     {
         if (string.IsNullOrWhiteSpace(Campaign) || string.IsNullOrWhiteSpace(Report) ||
             Path.GetFileName(Report) != Report || Report is "." or ".." ||
             ReportSha256.Length != 64 || !ReportSha256.All(Uri.IsHexDigit) ||
-            FinishedAt < StartedAt || Status is not ("succeeded" or "failed" or "canceled"))
+            FinishedAt < StartedAt || Status is not ("succeeded" or "failed" or "canceled") ||
+            (TrialJournal is null) != (TrialEvidenceSha256 is null) ||
+            (TrialJournal is not null && (!Guid.TryParseExact(TrialJournal, "N", out Guid journal) ||
+                journal.ToString("N") != TrialJournal || TrialEvidenceSha256 is not { Length: 64 } ||
+                !TrialEvidenceSha256.All(Uri.IsHexDigit))))
         {
             throw new InvalidDataException("Invalid native campaign completion.");
         }
 
         MessageBuilder message = new(CapnpWire.ViewLimits);
         CampaignTerminal.Builder root = CampaignTerminal.InitRoot(message);
-        root.SetFormatVersion(1);
+        root.SetFormatVersion(TrialJournal is null ? (ushort)1 : (ushort)2);
         root.SetCampaign(Campaign);
         root.SetReport(Report);
         root.SetReportSha256(ReportSha256);
         root.SetStartedUtcTicks(StartedAt.UtcTicks);
         root.SetFinishedUtcTicks(FinishedAt.UtcTicks);
         root.SetStatus(Status);
+        root.SetTrialJournal(TrialJournal);
+        root.SetTrialEvidenceSha256(TrialEvidenceSha256);
         return CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
     }
 
-    /// <summary>Verifies and decodes a canonical version-one completion document.</summary>
+    /// <summary>Verifies and decodes a canonical completion document, including historical version one.</summary>
     public static CampaignTerminalEvidence Decode(ReadOnlySpan<byte> frame)
     {
         CampaignTerminal.Reader root = CampaignTerminal.ReadRoot(FrameCodec.Read(frame, CapnpWire.ViewLimits));
-        if (root.FormatVersion != 1 || root.StartedUtcTicks < 0 || root.FinishedUtcTicks > DateTimeOffset.MaxValue.Ticks ||
+        if (root.FormatVersion is not (1 or 2) || root.StartedUtcTicks < 0 || root.FinishedUtcTicks > DateTimeOffset.MaxValue.Ticks ||
             root.FinishedUtcTicks < root.StartedUtcTicks)
         {
             throw new InvalidDataException("Unsupported native campaign completion.");
@@ -48,7 +60,11 @@ public sealed record CampaignTerminalEvidence(string Campaign, string Report, st
 
         CampaignTerminalEvidence evidence = new(root.DecodeCampaign() ?? "", root.DecodeReport() ?? "",
             root.DecodeReportSha256() ?? "", new(root.StartedUtcTicks, TimeSpan.Zero),
-            new(root.FinishedUtcTicks, TimeSpan.Zero), root.DecodeStatus() ?? "");
+            new(root.FinishedUtcTicks, TimeSpan.Zero), root.DecodeStatus() ?? "")
+        {
+            TrialJournal = root.DecodeTrialJournal(),
+            TrialEvidenceSha256 = root.DecodeTrialEvidenceSha256()
+        };
         return frame.SequenceEqual(evidence.Encode())
             ? evidence : throw new InvalidDataException("Noncanonical campaign completion.");
     }

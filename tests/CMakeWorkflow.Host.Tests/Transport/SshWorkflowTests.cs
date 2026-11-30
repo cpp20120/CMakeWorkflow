@@ -100,9 +100,14 @@ internal static class SshWorkflowTests
             WorkflowOperation retry = await reconnected.Workflows.StartAsync(fixture.Request, ct);
             Check(retry.OperationId == id, "Terminal retry created a new operation.");
             Check(fixture.Effects().SequenceEqual(["started", "finished"]), "Remote effect ran more than once.");
-            // A post-finalization edit must not replace the report bound to this operation.
-            await File.AppendAllTextAsync(Path.Combine(fixture.Request.ResultsDirectory, "run.json"), " ", CancellationToken.None);
-            _ = await RejectAsync<RemoteInvocationException>(() => operation.GetReportAsync(ct));
+            // Native evidence is authoritative; a forged physical projection cannot replace it.
+            string projection = Path.Combine(fixture.Request.ResultsDirectory, "run.json");
+            Check(!File.Exists(projection), "Native Host wrote a physical JSON report.");
+            await File.WriteAllTextAsync(projection, "{}", CancellationToken.None);
+            OperationReportSnapshot replayed = await operation.GetReportAsync(ct);
+            Check(replayed.Revision == report.Revision &&
+                  replayed.Report.GetRawText() == report.Report.GetRawText(),
+                "A forged JSON projection replaced native terminal evidence.");
         }
         second.AssertExited();
         Console.WriteLine("SSH execution passed: two clients, disconnect/reconnect, request identity, immutable snapshot, cursor replay and one effect.");

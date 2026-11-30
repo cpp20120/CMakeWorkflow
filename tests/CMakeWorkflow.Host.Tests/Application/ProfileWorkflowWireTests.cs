@@ -13,7 +13,6 @@ using CMakeWorkflow.Host.Transport;
 using CMakeWorkflow.Host.Workflows;
 using StreamJsonRpc;
 using CMakeWorkflowClient = CMakeWorkflow.Client.CMakeWorkflowClient;
-using CMakeWorkflow.CMake.Serialization;
 
 namespace CMakeWorkflow.Host.Tests.Application;
 
@@ -25,8 +24,6 @@ internal static class ProfileWorkflowWireTests
         string source = Path.Combine(workspace, "source");
         string build = Path.Combine(workspace, "build");
         _ = Directory.CreateDirectory(source);
-        // This fixture deliberately exercises the historical physical-report contract.
-        using (CMakeWorkflow.Host.Workflows.DurableAcceptanceStore legacy = new(workspace)) { }
         _ = Directory.CreateDirectory(build);
         await File.WriteAllTextAsync(Path.Combine(source, "CMakeLists.txt"),
             "cmake_minimum_required(VERSION 3.26)\nproject(profile_wire LANGUAGES CXX)\nadd_executable(worker worker.cpp)\n", CancellationToken.None);
@@ -99,10 +96,11 @@ internal static class ProfileWorkflowWireTests
             throw new UnreachableException("Profile capture fixture did not reach expected terminal failure.");
         }
 
-        WorkflowReport report = JsonSerializer.Deserialize(await File.ReadAllBytesAsync(
-                                        Path.Combine(runDirectory, "run.json"), cancellationToken),
-                                    WorkflowJson.Default.WorkflowReport)
-                                ?? throw new UnreachableException("Missing profile workflow report.");
+        WorkflowReport report = (await client.OperationReportAsync(new(accepted.OperationId), cancellationToken)).Report;
+        if (File.Exists(Path.Combine(runDirectory, "run.json")))
+        {
+            throw new UnreachableException("Native profile workflow wrote a physical JSON report.");
+        }
         NodeResult timing = report.Nodes.Single(node => node.Id == "timing_main_1");
         NodeResult capture = report.Nodes.Single(node => node.Id == "capture_main");
         if (timing.Status != "succeeded" || capture.Status != "failed" ||
@@ -171,8 +169,11 @@ internal static class ProfileWorkflowWireTests
             await Task.Delay(50, benchmarkDeadline.Token);
         } while (true);
 
-        WorkflowReport benchmarkReport = JsonSerializer.Deserialize(await File.ReadAllBytesAsync(
-            Path.Combine(benchmarkRun, "run.json"), cancellationToken), WorkflowJson.Default.WorkflowReport)!;
+        WorkflowReport benchmarkReport = (await client.OperationReportAsync(new(benchmarkAccepted.OperationId), cancellationToken)).Report;
+        if (File.Exists(Path.Combine(benchmarkRun, "run.json")))
+        {
+            throw new UnreachableException("Native benchmark workflow wrote a physical JSON report.");
+        }
         if (benchmarkState.State != "succeeded" || benchmarkReport.Nodes.Count != 3
                                                 || benchmarkReport.Nodes.Count(n =>
                                                     n.Kind == "run" && n.Status == "succeeded") != 2)

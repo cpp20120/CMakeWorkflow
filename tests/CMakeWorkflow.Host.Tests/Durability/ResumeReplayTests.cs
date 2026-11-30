@@ -28,8 +28,8 @@ internal static class ResumeReplayTests
         string needs, unknown;
         using (DurableAcceptanceStore store = new(root))
         {
-            needs = store.Accept("resume-needed", manifest, sha, 1, root).OperationId;
-            unknown = store.Accept("resume-unknown", manifest, sha, 1, root).OperationId;
+            needs = store.SeedHistorical(root, "resume-needed", manifest, sha, 1, root).OperationId;
+            unknown = store.SeedHistorical(root, "resume-unknown", manifest, sha, 1, root).OperationId;
             _ = store.AuthorizeDispatch(needs);
             _ = store.AuthorizeDispatch(unknown);
             _ = store.Reconcile(needs, 0, "needs_attention", "repair completed");

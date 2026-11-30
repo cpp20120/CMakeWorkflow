@@ -35,7 +35,7 @@ internal static class WorkflowArchiveTests
             AcceptedWorkflow accepted;
             using (DurableAcceptanceStore ledger = new(workspace))
             {
-                accepted = ledger.Accept("archive-legacy-request", manifest, digest, 1, workspace);
+                accepted = ledger.SeedHistorical(workspace, "archive-legacy-request", manifest, digest, 1, workspace);
             }
 
             string ledgerPath = Path.Combine(workspace, ".cmakeworkflow", "operations.sqlite");

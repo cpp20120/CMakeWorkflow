@@ -88,7 +88,7 @@ internal sealed class OrderedCommandJournal(string directory)
         declaredOutput is null ? null : Path.GetFullPath(declaredOutput),
         EnvironmentHash(environment), captureLogs, executableSha256);
 
-    internal void Initialize()
+    internal void Initialize(IReadOnlyDictionary<string, string?>? campaignDefinition = null)
     {
         string root = Path.Combine(output, NamespaceName);
         ArtifactStoreFiles.RequireUnredirected(root);
@@ -120,6 +120,25 @@ internal sealed class OrderedCommandJournal(string directory)
             """;
         _ = sql.Parameters.AddWithValue("$directory", output);
         _ = sql.ExecuteNonQuery();
+        if (campaignDefinition is not null)
+        {
+            sql.Parameters.Clear();
+            sql.CommandText = "CREATE TABLE campaign_definition(name TEXT PRIMARY KEY NOT NULL, value TEXT) STRICT;";
+            _ = sql.ExecuteNonQuery();
+            sql.CommandText = "INSERT INTO campaign_definition VALUES($name,$value);";
+            SqliteParameter name = sql.Parameters.AddWithValue("$name", "");
+            SqliteParameter value = sql.Parameters.AddWithValue("$value", DBNull.Value);
+            foreach ((string key, string? item) in campaignDefinition.OrderBy(x => x.Key, StringComparer.Ordinal))
+            {
+                name.Value = key;
+                value.Value = (object?)item ?? DBNull.Value;
+                _ = sql.ExecuteNonQuery();
+            }
+            sql.Parameters.Clear();
+            sql.CommandText = "UPDATE metadata SET schedule_sha=$sha WHERE id=1;";
+            Bind(sql, "$sha", HashFields(campaignDefinition));
+            _ = sql.ExecuteNonQuery();
+        }
         tx.Commit();
         DurableByteWriter.SyncDeploymentDirectory(root);
         DurableByteWriter.SyncDeploymentDirectory(output);
@@ -308,13 +327,89 @@ internal sealed class OrderedCommandJournal(string directory)
             ? throw new InvalidDataException("Ordered command journal has missing or orphaned evidence.") : entries;
     }
 
-    internal void Append(Intent intent, int expectedCount)
+    // Definition and journal digests use a length-delimited binary preimage; no
+    // serialized JSON definition is stored or consulted during campaign execution.
+    internal static string HashFields(IEnumerable<KeyValuePair<string, string?>> fields)
+    {
+        using MemoryStream bytes = new();
+        using (BinaryWriter writer = new(bytes, Encoding.UTF8, leaveOpen: true))
+        {
+            foreach ((string name, string? value) in fields.OrderBy(x => x.Key, StringComparer.Ordinal))
+            {
+                writer.Write(name);
+                writer.Write(value is not null);
+                if (value is not null)
+                {
+                    writer.Write(value);
+                }
+            }
+        }
+        return Convert.ToHexStringLower(SHA256.HashData(bytes.ToArray()));
+    }
+
+    private static Dictionary<string, string?> ReadCampaignDefinition(SqliteConnection db, SqliteTransaction tx,
+        string? expectedDigest = null)
+    {
+        using SqliteCommand sql = db.CreateCommand();
+        sql.Transaction = tx;
+        sql.CommandText = "SELECT name,value FROM campaign_definition ORDER BY name;";
+        Dictionary<string, string?> definition = new(StringComparer.Ordinal);
+        using (SqliteDataReader row = sql.ExecuteReader())
+        {
+            while (row.Read())
+            {
+                definition.Add(row.GetString(0), Text(row, 1));
+            }
+        }
+        string digest = HashFields(definition);
+        sql.CommandText = "SELECT schedule_sha FROM metadata WHERE id=1;";
+        return sql.ExecuteScalar() is not string stored || stored != digest ||
+            (expectedDigest is not null && digest != expectedDigest)
+            ? throw new InvalidDataException("Campaign definition digest changed.")
+            : definition;
+    }
+
+    internal (string Digest, JsonArray Commands) ReadCampaign(string campaign, string report, bool requireComplete,
+        Action<string>? guard = null)
+    {
+        using SqliteConnection db = Open(SqliteOpenMode.ReadOnly, guard);
+        using SqliteTransaction tx = db.BeginTransaction(deferred: true);
+        Dictionary<string, string?> definition = ReadCampaignDefinition(db, tx);
+        List<Entry> entries = Read(db, tx);
+        if (definition.GetValueOrDefault("campaign") != campaign || definition.GetValueOrDefault("report") != report ||
+            (requireComplete && (entries.Count == 0 || entries.Any(x => x.Outcome is null))) ||
+            entries.Take(Math.Max(0, entries.Count - 1)).Any(x => x.Outcome is null))
+        {
+            throw new InvalidDataException("Campaign journal does not match terminal evidence.");
+        }
+        using MemoryStream bytes = new();
+        using (BinaryWriter writer = new(bytes, Encoding.UTF8, leaveOpen: true))
+        {
+            writer.Write("cmwf-campaign-trials-v1");
+            writer.Write(HashFields(definition));
+            writer.Write(entries.Count);
+            foreach (Entry entry in entries)
+            {
+                writer.Write(entry.Digest());
+            }
+        }
+        return (Convert.ToHexStringLower(SHA256.HashData(bytes.ToArray())),
+            new JsonArray([.. entries.Select(x => (JsonNode?)x.Project())]));
+    }
+
+    internal void Append(Intent intent, int expectedCount, string? campaignDefinitionDigest = null)
     {
         using SqliteConnection db = Open(SqliteOpenMode.ReadWrite);
         using SqliteTransaction tx = db.BeginTransaction();
         List<Entry> entries = Read(db, tx);
+        if (campaignDefinitionDigest is not null)
+        {
+            _ = ReadCampaignDefinition(db, tx, campaignDefinitionDigest);
+        }
         if (entries.Count != expectedCount || entries.Any(x => x.Intent.Label == intent.Label ||
-                x.Outcome is not { ReturnCode: 0, TimedOut: false }))
+                (campaignDefinitionDigest is null
+                    ? x.Outcome is not { ReturnCode: 0, TimedOut: false }
+                    : x.Outcome is not { ReturnCode: not null, TimedOut: not null })))
         {
             throw new InvalidDataException("Cannot append: ordered command journal changed or has an unresolved prior outcome.");
         }
@@ -353,11 +448,15 @@ internal sealed class OrderedCommandJournal(string directory)
         tx.Commit();
     }
 
-    internal void Complete(Intent intent, Outcome outcome, int expectedCount)
+    internal void Complete(Intent intent, Outcome outcome, int expectedCount, string? campaignDefinitionDigest = null)
     {
         using SqliteConnection db = Open(SqliteOpenMode.ReadWrite);
         using SqliteTransaction tx = db.BeginTransaction();
         List<Entry> entries = Read(db, tx);
+        if (campaignDefinitionDigest is not null)
+        {
+            _ = ReadCampaignDefinition(db, tx, campaignDefinitionDigest);
+        }
         if (entries.Count == 0 || entries.Count != expectedCount || entries[^1].Outcome is not null ||
             entries[^1].Digest() != new Entry(intent, null).Digest())
         {

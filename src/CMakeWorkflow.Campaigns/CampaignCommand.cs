@@ -3,6 +3,7 @@ using System.Text.Json;
 
 using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.Core.Persistence;
+using CMakeWorkflow.CMake.Execution;
 using CMakeWorkflow.Campaigns.FuzzCorpus;
 using CMakeWorkflow.Campaigns.Mutation;
 using CMakeWorkflow.Campaigns.WeakMemory;
@@ -99,7 +100,7 @@ public static class CampaignCommand
     }
 
     internal static async Task<int> RunWithCompletionAsync(string reportPath, string campaign,
-        Func<Task<int>> execute)
+        IReadOnlyDictionary<string, string?> definition, Func<CampaignTrialEvidence, Task<int>> execute)
     {
         reportPath = Path.GetFullPath(reportPath);
         string output = Path.GetDirectoryName(reportPath)!;
@@ -107,7 +108,7 @@ public static class CampaignCommand
         string authority = Path.Combine(root, CampaignTerminalEvidence.FileName);
         string marker = Path.Combine(output, "campaign-completion.json");
         string lockPath = Path.Combine(root, ".lock");
-        foreach (string path in new[] { root, authority, authority + ".tmp", marker, marker + ".tmp", lockPath })
+        foreach (string path in new[] { root, authority, authority + ".tmp", marker, marker + ".tmp", lockPath, reportPath })
         {
             ArtifactStoreFiles.RequireUnredirected(path);
         }
@@ -116,12 +117,16 @@ public static class CampaignCommand
         await using FileStream lease = new(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         File.Delete(authority);
         DurableByteWriter.SyncDeploymentDirectory(root);
+        // A new invocation must never publish a completion for a previous report.
+        File.Delete(reportPath);
+        DurableByteWriter.SyncDeploymentDirectory(output);
         DateTimeOffset started = DateTimeOffset.UtcNow;
+        CampaignTrialEvidence trials = CampaignTrialEvidence.Begin(output, campaign, reportPath, definition);
         string status = "failed";
 
         try
         {
-            int code = await execute();
+            int code = await execute(trials);
             status = code == 0 ? "succeeded" : "failed";
             return code;
         }
@@ -132,15 +137,14 @@ public static class CampaignCommand
         }
         finally
         {
-            if (File.Exists(reportPath)
-                && File.GetLastWriteTimeUtc(reportPath) >= started.UtcDateTime)
+            if (File.Exists(reportPath))
             {
-
                 await using FileStream report = File.OpenRead(reportPath);
                 CampaignTerminalEvidence terminal = new(campaign, Path.GetFileName(reportPath),
                     Convert.ToHexStringLower(await SHA256.HashDataAsync(report)), started, DateTimeOffset.UtcNow, status);
+                terminal = await trials.SealAsync(terminal);
                 await DurableByteWriter.WriteAsync(authority, terminal.Encode(), CancellationToken.None);
-                CampaignCompletion projection = new(1, terminal.Campaign, terminal.Report, terminal.ReportSha256,
+                CampaignCompletion projection = new(2, terminal.Campaign, terminal.Report, terminal.ReportSha256,
                     terminal.StartedAt, terminal.FinishedAt, terminal.Status);
                 await DurableByteWriter.WriteAsync(marker,
                     System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(projection,

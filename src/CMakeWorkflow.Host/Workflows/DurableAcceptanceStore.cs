@@ -370,7 +370,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             : AcceptImmutableCanonical(normalized);
     }
 
-    private DurableImmutableRequest NormalizeWorkflowRequest(WorkflowStartRequest request)
+    internal DurableImmutableRequest NormalizeWorkflowRequest(WorkflowStartRequest request)
     {
         (string clientRequestId, string manifestPath, string expectedManifestSha256, int jobs, string resultsDirectory) = request;
         ArgumentNullException.ThrowIfNull(expectedManifestSha256);
@@ -446,6 +446,16 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         return accepted;
     }
 
+    internal const string NativeAdmissionRequired = "native_admission_requires_epoch_11";
+
+    internal void RequireNativeAdmission()
+    {
+        if (!UsesNativeJsonAdmission)
+        {
+            throw new InvalidOperationException(NativeAdmissionRequired);
+        }
+    }
+
     private AcceptedWorkflow AcceptImmutableCanonical(DurableImmutableRequest request, BinaryWorkflowInput? binary = null)
     {
         string source = request.SnapshotPath;
@@ -476,29 +486,30 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             }
         }
 
-        if (UsesNativeJsonAdmission && request.DomainKind == "workflow" && binary is null)
+        // Historical operations may finish under their original contracts, but a
+        // new request can never create historical authority. Keep this fence in
+        // the same transaction as the request lookup and insertion.
+        RequireNativeAdmission();
+        if (request.DomainKind == "workflow" && binary is null)
         {
             throw new InvalidOperationException("native_workflow_document_required");
         }
 
-        // Only a new acceptance needs to validate current manifest bytes.
-        bool nativeProcess = UsesNativeJsonAdmission && request.DomainKind == "process";
-        byte[] snapshot = [];
+        byte[]? processFrame = null;
         if (binary is null)
         {
-            snapshot = nativeProcess ? ReadProcessSubmission(source) : File.ReadAllBytes(source);
-        }
-        if (binary is null && !string.Equals(Hex(snapshot), expectedManifestSha256, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException("stale_manifest");
-        }
+            if (request.DomainKind != "process")
+            {
+                throw new InvalidOperationException("unsupported_native_admission_domain");
+            }
 
-        byte[]? processFrame = null;
-        if (nativeProcess)
-        {
+            byte[] snapshot = ReadProcessSubmission(source);
+            if (!string.Equals(Hex(snapshot), expectedManifestSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("stale_manifest");
+            }
             ProcessWorkflowManifest process = ProcessWorkflowDomain.ReadPlan(snapshot, new(workspace));
             processFrame = NativeProcessInput.Encode(process, Convert.ToHexString(Convert.FromHexString(expectedManifestSha256)));
-            snapshot = [];
         }
 
         string operationId = Guid.NewGuid().ToString("N");
@@ -515,7 +526,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             _ = insert.Parameters.AddWithValue("$digest", digest);
             _ = insert.Parameters.AddWithValue("$sha", expectedManifestSha256.ToUpperInvariant());
             _ = insert.Parameters.AddWithValue("$base", baseDirectory);
-            insert.Parameters.Add("$snapshot", SqliteType.Blob).Value = snapshot;
+            insert.Parameters.Add("$snapshot", SqliteType.Blob).Value = Array.Empty<byte>();
             _ = insert.ExecuteNonQuery();
         }
 
@@ -529,19 +540,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             InsertBinaryInput(transaction, operationId, binary);
         }
 
-        if (UsesNativeSelections)
-        {
-            InsertNativeSelection(transaction, operationId, request.WorkflowSelection);
-        }
-        else if (request.WorkflowSelection is { } selection)
-        {
-            using SqliteCommand insertSelection = connection.CreateCommand();
-            insertSelection.Transaction = transaction;
-            insertSelection.CommandText = "INSERT INTO workflow_selections(operation_id,node_ids) VALUES($id,$nodes);";
-            _ = insertSelection.Parameters.AddWithValue("$id", operationId);
-            _ = insertSelection.Parameters.AddWithValue("$nodes", selection);
-            _ = insertSelection.ExecuteNonQuery();
-        }
+        InsertNativeSelection(transaction, operationId, request.WorkflowSelection);
 
         if (request.SourceSnapshotId is { } sourceSnapshotId)
         {

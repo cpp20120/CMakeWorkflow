@@ -198,10 +198,13 @@ public sealed class DurableExecutionCoordinator(CancellationToken shutdown) : ID
         using FileStream lease = WorkspaceDeploymentLease.Open(paths.WorkspaceDirectory, exclusive: false);
         WorkflowLedgerPath.FenceFresh(paths.WorkspaceDirectory);
         using DurableAcceptanceStore store = new(paths.WorkspaceDirectory, false, ProcessCheckpointEvidenceCodec.Instance);
-        if (store.Find(request.ClientRequestId) is null &&
-            (!File.Exists(manifestPath) || new FileInfo(manifestPath).Length > 2 * 1024 * 1024))
+        if (store.Find(request.ClientRequestId) is null)
         {
-            throw new InvalidDataException("Process execution manifest is missing or exceeds 2 MiB.");
+            store.RequireNativeAdmission();
+            if (!File.Exists(manifestPath) || new FileInfo(manifestPath).Length > 2 * 1024 * 1024)
+            {
+                throw new InvalidDataException("Process execution manifest is missing or exceeds 2 MiB.");
+            }
         }
 
         DurableImmutableRequest immutable = ProcessWorkflowDomain.Admission(request);

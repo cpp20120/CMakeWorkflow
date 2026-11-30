@@ -83,7 +83,7 @@ internal static class DurableCrashTests
             string operationId;
             using (DurableAcceptanceStore store = new(workspace))
             {
-                operationId = store.Accept(requestId, manifest, hash, 1, output).OperationId;
+                operationId = store.SeedHistorical(workspace, requestId, manifest, hash, 1, output).OperationId;
             }
 
             string signal = stage == "effect" ? marker : Path.Combine(workspace, "fault-signal");

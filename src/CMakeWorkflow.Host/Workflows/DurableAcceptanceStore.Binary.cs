@@ -395,6 +395,7 @@ public sealed partial class DurableAcceptanceStore
             return existing;
         }
 
+        RequireNativeAdmission();
         using DocumentSession session = retained ?? await ImportSubmissionAsync(source, expected, ct);
         DocumentDescriptor descriptor = session.Descriptor;
         WorkflowDocument workflow = session.Materialize();

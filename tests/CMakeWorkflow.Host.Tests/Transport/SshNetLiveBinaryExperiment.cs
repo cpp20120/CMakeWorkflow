@@ -130,6 +130,11 @@ internal static partial class SshNetLiveLifecycleTests
                     Quote(plan) + " --offline --include-external"), "approvalSha256=").Split(' ')[0];
                 _ = probe.Run(storageCommand + "apply " + Quote(workspace) + " " + Quote(plan) +
                     " " + Quote(approval) + " " + Quote(deployment + "/before-upgrade") + " --offline");
+                string nextPlan = deployment + "/epoch10.capnp";
+                string nextApproval = LineValue(probe.Run(storageCommand + "plan " + Quote(workspace) + " " +
+                    Quote(nextPlan) + " --offline --include-external"), "approvalSha256=").Split(' ')[0];
+                _ = probe.Run(storageCommand + "apply " + Quote(workspace) + " " + Quote(nextPlan) +
+                    " " + Quote(nextApproval) + " " + Quote(deployment + "/before-epoch11") + " --offline");
             }
             if (epoch9 is not null && Environment.GetEnvironmentVariable("CMWF_SSHNET_DEPLOYMENT_TOOL_SEED") is { } seed)
             {

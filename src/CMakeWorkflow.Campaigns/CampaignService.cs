@@ -1,3 +1,4 @@
+using System.Globalization;
 using CMakeWorkflow.Campaigns.FuzzCorpus;
 using CMakeWorkflow.Campaigns.Mutation;
 using CMakeWorkflow.Campaigns.WeakMemory;
@@ -20,12 +21,22 @@ public static class CampaignService
         string source = Path.GetFullPath(request.SourceDirectory);
         string report = Path.GetFullPath(request.ReportPath ?? Path.Combine(source,
             request.Suite == "queue" ? "out/queue-mutations/report.json" : "out/protocol-mutations/report.json"));
-        return CampaignCommand.RunWithCompletionAsync(report, "mutation", () =>
+        Dictionary<string, string?> definition = new(StringComparer.Ordinal)
+        {
+            ["source"] = source,
+            ["suite"] = request.Suite,
+            ["compiler"] = request.Compiler,
+            ["seed"] = request.Seed,
+            ["cases"] = request.Cases.ToString(CultureInfo.InvariantCulture),
+            ["steps"] = request.Steps.ToString(CultureInfo.InvariantCulture),
+            ["timeoutSeconds"] = request.TimeoutSeconds.ToString(CultureInfo.InvariantCulture)
+        };
+        return CampaignCommand.RunWithCompletionAsync(report, "mutation", definition, trials =>
             request.Suite == "queue"
-                ? QueueMutationCampaign.RunAsync(source, request.Compiler, request.Seed,
-                    request.Cases, request.Steps, request.TimeoutSeconds, report, ct)
-                : MutationCampaign.RunAsync(source, request.Suite, request.Compiler,
-                    request.Seed, request.Cases, request.Steps, request.TimeoutSeconds, report, ct));
+                ? QueueMutationCampaign.RunCoreAsync(source, request.Compiler, request.Seed,
+                    request.Cases, request.Steps, request.TimeoutSeconds, report, trials, ct)
+                : MutationCampaign.RunCoreAsync(source, request.Suite, request.Compiler,
+                    request.Seed, request.Cases, request.Steps, request.TimeoutSeconds, report, trials, ct));
     }
 
     public static Task<int> WeakMemoryAsync(WeakMemoryOptions request, CancellationToken ct)
@@ -41,9 +52,19 @@ public static class CampaignService
 
         string source = Path.GetFullPath(request.SourceDirectory);
         string report = Path.GetFullPath(request.ReportPath ?? Path.Combine(source, "out/weak-memory/report.json"));
-        return CampaignCommand.RunWithCompletionAsync(report, "weak-memory", () =>
-            WeakMemoryCampaign.RunAsync(source, request.Protocol, request.RelacyDirectory,
-                request.Compiler, request.TimeoutSeconds, report, request.Mutant, ct));
+        string relacy = Path.GetFullPath(request.RelacyDirectory);
+        Dictionary<string, string?> definition = new(StringComparer.Ordinal)
+        {
+            ["source"] = source,
+            ["protocol"] = request.Protocol,
+            ["relacy"] = relacy,
+            ["compiler"] = request.Compiler,
+            ["timeoutSeconds"] = request.TimeoutSeconds.ToString(CultureInfo.InvariantCulture),
+            ["mutant"] = request.Mutant
+        };
+        return CampaignCommand.RunWithCompletionAsync(report, "weak-memory", definition, trials =>
+            WeakMemoryCampaign.RunCoreAsync(source, request.Protocol, relacy,
+                request.Compiler, request.TimeoutSeconds, report, request.Mutant, trials, ct));
     }
 
     public static Task<int> FuzzSeedAsync(FuzzSeedOptions request, CancellationToken ct)

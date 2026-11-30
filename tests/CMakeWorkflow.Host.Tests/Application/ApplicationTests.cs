@@ -18,6 +18,7 @@ using CMakeWorkflow.Host.Protocol;
 using CMakeWorkflow.Host.Recipes;
 using CMakeWorkflow.Host.Transport;
 using CMakeWorkflow.Host.Workflows;
+using CMakeWorkflow.Host.Tests.Durability;
 using Microsoft.Data.Sqlite;
 using StreamJsonRpc;
 using CMakeWorkflowClient = CMakeWorkflow.Client.CMakeWorkflowClient;
@@ -388,8 +389,8 @@ internal static class ApplicationTests
         using (DurableAcceptanceStore durable = new(root))
         {
             string hash = Convert.ToHexString(SHA256.HashData(recoveryBytes));
-            resumeId = durable.Accept("wire-resume-admit", recoveryManifest, hash, 1, root).OperationId;
-            blockedId = durable.Accept("wire-resume-block", recoveryManifest, hash, 1, root).OperationId;
+            resumeId = durable.SeedHistorical(root, "wire-resume-admit", recoveryManifest, hash, 1, root).OperationId;
+            blockedId = durable.SeedHistorical(root, "wire-resume-block", recoveryManifest, hash, 1, root).OperationId;
             _ = durable.AuthorizeDispatch(resumeId);
             _ = durable.AuthorizeDispatch(blockedId);
             _ = durable.Reconcile(resumeId, 0, "needs_attention", "manual repair");
@@ -528,7 +529,7 @@ internal static class ApplicationTests
         using (DurableAcceptanceStore admissions = new(root))
         {
             byte[] manifestBytes = await File.ReadAllBytesAsync(manifest, ct);
-            AcceptedWorkflow accepted = admissions.Accept("stable-client-id", manifest,
+            AcceptedWorkflow accepted = admissions.SeedHistorical(root, "stable-client-id", manifest,
                 Convert.ToHexString(SHA256.HashData(manifestBytes)), 1, root);
             operationId = accepted.OperationId;
             acceptedWorkspaceId = accepted.WorkspaceId;

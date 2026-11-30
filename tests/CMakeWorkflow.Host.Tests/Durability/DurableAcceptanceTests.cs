@@ -21,7 +21,7 @@ internal static class DurableAcceptanceTests
         string id, workspaceId;
         using (DurableAcceptanceStore store = new(workspace))
         {
-            AcceptedWorkflow first = store.Accept("client-1", manifest, hash, 4, workspace);
+            AcceptedWorkflow first = store.SeedHistorical(workspace, "client-1", manifest, hash, 4, workspace);
             id = first.OperationId;
             workspaceId = first.WorkspaceId;
             if (!store.GetSnapshot(id).SequenceEqual(data) || first.State != "accepted_not_dispatched")
@@ -40,7 +40,7 @@ internal static class DurableAcceptanceTests
         string sourcedOperation;
         using (DurableAcceptanceStore sourceStore = new(workspace))
         {
-            AcceptedWorkflow sourced = sourceStore.Accept(sourcedRequest);
+            AcceptedWorkflow sourced = sourceStore.SeedHistorical(workspace, sourcedRequest);
             sourcedOperation = sourced.OperationId;
             if (sourceStore.GetSourceSnapshotId(sourcedOperation) != sourceId ||
                 sourceStore.GetSourceSnapshotId(id) is not null)
@@ -108,9 +108,9 @@ internal static class DurableAcceptanceTests
             try
             {
                 _ = reopened.Accept("client-2", manifest, hash, 4, workspace);
-                throw new System.Diagnostics.UnreachableException("missing stale manifest");
+                throw new System.Diagnostics.UnreachableException("new historical admission was accepted");
             }
-            catch (InvalidOperationException e) when (e.Message == "stale_manifest")
+            catch (InvalidOperationException e) when (e.Message == DurableAcceptanceStore.NativeAdmissionRequired)
             {
             }
         }
@@ -152,7 +152,7 @@ internal static class DurableAcceptanceTests
         string raceId;
         using (DurableAcceptanceStore store = new(workspace))
         {
-            raceId = store.Accept("client-race", manifest, hash, 1, workspace).OperationId;
+            raceId = store.SeedHistorical(workspace, "client-race", manifest, hash, 1, workspace).OperationId;
         }
 
         Task<AcceptedWorkflow>[] tasks = [.. Enumerable.Range(0, 2).Select(_ => Task.Run(() =>
@@ -246,7 +246,7 @@ internal static class DurableAcceptanceTests
         {
             // Restore original bytes for an independently accepted test operation.
             File.WriteAllBytes(manifest, data);
-            AcceptedWorkflow candidate = cancelStore.Accept(cancelId, manifest, hash, 1, workspace);
+            AcceptedWorkflow candidate = cancelStore.SeedHistorical(workspace, cancelId, manifest, hash, 1, workspace);
             DurableAcceptanceStore.CancellationDecision decision = cancelStore.RequestCancellation(candidate.OperationId, 0);
             if (!decision.Requested || decision.Revision != 1 || decision.State != "cancel_requested")
             {

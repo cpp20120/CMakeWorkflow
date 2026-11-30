@@ -35,8 +35,6 @@ internal sealed record RemoteWorkflowFixture(string Workspace, string Marker, st
         string source = Path.Combine(workspace, "source");
         string build = Path.Combine(workspace, "build");
         _ = Directory.CreateDirectory(source);
-        // This fixture deliberately exercises the historical physical-report contract.
-        using (CMakeWorkflow.Host.Workflows.DurableAcceptanceStore legacy = new(workspace)) { }
         string query = Path.Combine(build, ".cmake", "api", "v1", "query");
         _ = Directory.CreateDirectory(query);
         await File.WriteAllTextAsync(Path.Combine(query, "codemodel-v2"), "", CancellationToken.None);

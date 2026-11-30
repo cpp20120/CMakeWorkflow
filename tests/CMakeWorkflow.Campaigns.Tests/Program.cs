@@ -1,3 +1,5 @@
+using CMakeWorkflow.CMake.Execution;
+using CMakeWorkflow.Binary.Capnp;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Reflection;
@@ -214,6 +216,34 @@ try
     await File.WriteAllBytesAsync(nativeAuthority, originalAuthority);
     Directory.Delete(nativeRoot, recursive: true);
     await RequireInvalidNativeAsync(() => FuzzRunCampaign.MergeAsync(nativeRun, nativeMerged, CancellationToken.None));
+
+    // A failed subprocess is a recorded observation, not an unknown outcome.
+    string trialRun = Directory.CreateDirectory(Path.Combine(root, "trial-evidence")).FullName;
+    CampaignTrialEvidence trials = CampaignTrialEvidence.Begin(trialRun, "mutation", "report.json",
+        new Dictionary<string, string?> { ["suite"] = "fixture", ["optional"] = null });
+    CommandResult negative = await trials.RunAsync("cmake", ["-E", "false"], trialRun,
+        TimeSpan.FromSeconds(30), null, CancellationToken.None);
+    CommandResult positive = await trials.RunAsync("cmake", ["-E", "echo", "observed"], trialRun,
+        TimeSpan.FromSeconds(30), null, CancellationToken.None);
+    if (negative.ExitCode == 0 || positive.ExitCode != 0)
+    {
+        throw new System.Diagnostics.UnreachableException("Unexpected trial fixture outcome.");
+    }
+    CampaignTerminalEvidence terminal = await trials.SealAsync(new("mutation", "report.json",
+        new string('a', 64), now, DateTimeOffset.UtcNow, "succeeded"));
+    terminal = CampaignTerminalEvidence.Decode(terminal.Encode());
+    await CampaignTrialEvidence.VerifyAsync(trialRun, terminal, null, CancellationToken.None);
+    string trialDirectory = Path.Combine(trialRun, CampaignTerminalEvidence.DirectoryName, terminal.TrialJournal!);
+    string trialLog = Path.Combine(trialDirectory, "logs", "trial-00000002.stdout");
+    await File.AppendAllTextAsync(trialLog, "tampered");
+    try
+    {
+        await CampaignTrialEvidence.VerifyAsync(trialRun, terminal, null, CancellationToken.None);
+        throw new System.Diagnostics.UnreachableException("Changed campaign trial output accepted.");
+    }
+    catch (InvalidDataException)
+    {
+    }
 
     Console.WriteLine("Campaign checks passed.");
     return 0;

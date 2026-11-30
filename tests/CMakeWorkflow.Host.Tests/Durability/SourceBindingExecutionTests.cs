@@ -124,7 +124,7 @@ internal static class SourceBindingExecutionTests
                 }
                 else
                 {
-                    _ = db.Accept(request);
+                    _ = db.SeedHistorical(workspace, request);
                 }
             }
             // An accepted request must use immutable Lore bytes, not the files

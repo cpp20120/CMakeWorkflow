@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CMakeWorkflow.CMake.Build;
+using CMakeWorkflow.CMake.Execution;
+using System.Globalization;
 using CMakeWorkflow.Core;
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Binary.Capnp;
@@ -52,14 +54,6 @@ public static class FuzzRunCampaign
         _ = CMakeInspection.RequireTarget(observed, target, executableOnly: true);
         using BuildTreeOwnership ownership = await BuildTreeOwnership.AcquireAsync([buildDirectory], ct);
         CMakeBuildCommand build = await CMakeBuildCommand.CreateAsync(target, ct);
-        CommandResult buildResult = await CommandExecution.RunAsync(observed.CMakeExecutable ?? "cmake",
-            build.Arguments, build.WorkingDirectory, TimeSpan.FromMinutes(20), null, ct);
-        RequireSuccess(buildResult, "CMake build");
-        BuiltArtifact artifact = await CMakeFileApi.ResolveExecutableAsync(target, ct);
-        string executable = artifact.ExecutablePath;
-        pathGuard?.Invoke(executable);
-        string executableHash = await CommandExecution.Sha256Async(executable, ct);
-
         string run = Path.Combine(Path.GetFullPath(options.ResultsDirectory),
             DateTimeOffset.UtcNow.ToString("yyyyMMddTHHmmssfffZ", System.Globalization.CultureInfo.CurrentCulture) + "-" + Guid.NewGuid().ToString("N"));
         pathGuard?.Invoke(run);
@@ -71,13 +65,37 @@ public static class FuzzRunCampaign
         _ = Directory.CreateDirectory(nativeRoot);
         DurableByteWriter.SyncDeploymentDirectory(run);
         DurableByteWriter.SyncDeploymentDirectory(Path.GetDirectoryName(run)!);
-        _ = Directory.CreateDirectory(corpus);
-        _ = Directory.CreateDirectory(artifacts);
-        await File.WriteAllTextAsync(Path.Combine(run, "build.log"), buildResult.Output, ct);
         string sourceCorpus = options.CorpusDirectory is null
             ? Path.Combine(observed.SourceDirectory, "fuzz", "corpus", options.Layer)
             : Path.GetFullPath(options.CorpusDirectory);
         pathGuard?.Invoke(sourceCorpus);
+        Dictionary<string, string?> definition = new(StringComparer.Ordinal)
+        {
+            ["buildDirectory"] = buildDirectory,
+            ["sourceDirectory"] = observed.SourceDirectory,
+            ["layer"] = options.Layer,
+            ["backend"] = backend,
+            ["requestedBackend"] = options.Backend,
+            ["sourceCorpus"] = sourceCorpus,
+            ["requestedCorpus"] = options.CorpusDirectory is null ? null : sourceCorpus,
+            ["configuration"] = options.Configuration,
+            ["target"] = targetName,
+            ["durationSeconds"] = options.DurationSeconds.ToString(CultureInfo.InvariantCulture),
+            ["inputTimeoutSeconds"] = options.InputTimeoutSeconds.ToString(CultureInfo.InvariantCulture),
+            ["maxLength"] = options.MaxLength.ToString(CultureInfo.InvariantCulture),
+            ["replayOnly"] = options.ReplayOnly ? "true" : "false"
+        };
+        CampaignTrialEvidence trials = CampaignTrialEvidence.Begin(run, "fuzz", "report.json", definition, pathGuard);
+        CommandResult buildResult = await trials.RunAsync(observed.CMakeExecutable ?? "cmake",
+            build.Arguments, build.WorkingDirectory, TimeSpan.FromMinutes(20), null, ct);
+        RequireSuccess(buildResult, "CMake build");
+        BuiltArtifact artifact = await CMakeFileApi.ResolveExecutableAsync(target, ct);
+        string executable = artifact.ExecutablePath;
+        pathGuard?.Invoke(executable);
+        string executableHash = await CommandExecution.Sha256Async(executable, ct);
+        _ = Directory.CreateDirectory(corpus);
+        _ = Directory.CreateDirectory(artifacts);
+        await File.WriteAllTextAsync(Path.Combine(run, "build.log"), buildResult.Output, ct);
         CopyInputs(sourceCorpus, corpus);
         if (options.CorpusDirectory is null)
         {
@@ -120,7 +138,7 @@ public static class FuzzRunCampaign
                 foreach (string? input in inputs)
                 {
                     ct.ThrowIfCancellationRequested();
-                    CommandResult result = await CommandExecution.RunAsync(executable,
+                    CommandResult result = await trials.RunAsync(executable,
                         [
                             input, "-runs=1", $"-timeout={options.InputTimeoutSeconds}",
                             $"-artifact_prefix={artifacts}{Path.DirectorySeparatorChar}"
@@ -150,7 +168,7 @@ public static class FuzzRunCampaign
                 foreach (string? input in inputs)
                 {
                     ct.ThrowIfCancellationRequested();
-                    CommandResult result = await CommandExecution.RunAsync("afl-showmap",
+                    CommandResult result = await trials.RunAsync("afl-showmap",
                         ["-q", "-o", map, "--", executable, input], run,
                         TimeSpan.FromSeconds(options.InputTimeoutSeconds + 30), null, ct);
                     report.ReplayedInputs++;
@@ -167,7 +185,7 @@ public static class FuzzRunCampaign
                 report.ReplayMechanism = "honggfuzz-native";
                 if (options.ReplayOnly)
                 {
-                    CommandResult result = await CommandExecution.RunAsync("honggfuzz",
+                    CommandResult result = await trials.RunAsync("honggfuzz",
                         [
                             "-P", "-i", corpus, "--workspace", Path.Combine(artifacts, "honggfuzz-replay"),
                             "--run_time", "1", "--iterations", inputs.Length.ToString(System.Globalization.CultureInfo.CurrentCulture), "--", executable
@@ -188,7 +206,7 @@ public static class FuzzRunCampaign
                     artifacts, options.DurationSeconds, options.InputTimeoutSeconds, options.MaxLength);
                 report.CampaignTool = tool;
                 report.CampaignArguments = [.. args];
-                CommandResult result = await CommandExecution.RunAsync(tool, args, run,
+                CommandResult result = await trials.RunAsync(tool, args, run,
                     TimeSpan.FromSeconds(options.DurationSeconds + 120), environment, ct);
                 await File.WriteAllTextAsync(Path.Combine(run, "campaign.log"), result.Output, ct);
                 report.CampaignExitCode = result.ExitCode;
@@ -234,7 +252,7 @@ public static class FuzzRunCampaign
         finally
         {
             report.FinishedAt = DateTimeOffset.UtcNow;
-            await PublishReportAsync(run, report, pathGuard);
+            await PublishReportAsync(run, report, pathGuard, trials);
         }
 
         Console.WriteLine(
@@ -620,7 +638,8 @@ public static class FuzzRunCampaign
         }
     }
 
-    internal static async Task PublishReportAsync(string run, FuzzRunReport report, Action<string>? pathGuard = null)
+    internal static async Task PublishReportAsync(string run, FuzzRunReport report, Action<string>? pathGuard = null,
+        CampaignTrialEvidence? trials = null)
     {
         string root = Path.Combine(run, CampaignTerminalEvidence.DirectoryName);
         string authority = Path.Combine(root, CampaignTerminalEvidence.FileName);
@@ -636,11 +655,15 @@ public static class FuzzRunCampaign
             throw new InvalidDataException("Fuzz publication requires a fresh native run namespace.");
         }
 
-        report.NativeEvidenceVersion = 1;
+        report.NativeEvidenceVersion = trials is null ? 1 : 2;
         byte[] bytes = System.Text.Encoding.UTF8.GetBytes(
             JsonSerializer.Serialize(report, FuzzJson.Default.FuzzRunReport) + "\n");
         CampaignTerminalEvidence evidence = new("fuzz", "report.json",
             Convert.ToHexStringLower(SHA256.HashData(bytes)), report.StartedAt, report.FinishedAt, report.Status);
+        if (trials is not null)
+        {
+            evidence = await trials.SealAsync(evidence);
+        }
         byte[] frame = evidence.Encode();
         await DurableByteWriter.WriteAsync(path, bytes, CancellationToken.None);
         await DurableByteWriter.WriteAsync(authority, frame, CancellationToken.None);
@@ -662,6 +685,7 @@ public static class FuzzRunCampaign
             pathGuard?.Invoke(authority);
             ArtifactStoreFiles.RequireUnredirected(authority);
             evidence = CampaignTerminalEvidence.Decode(await File.ReadAllBytesAsync(authority, ct));
+            await CampaignTrialEvidence.VerifyAsync(run, evidence, pathGuard, ct);
             if (evidence.Campaign != "fuzz" || evidence.Report != "report.json" ||
                 evidence.ReportSha256 != Convert.ToHexStringLower(SHA256.HashData(bytes)))
             {
@@ -672,7 +696,8 @@ public static class FuzzRunCampaign
         FuzzRunReport report = JsonSerializer.Deserialize(bytes, FuzzJson.Default.FuzzRunReport)
             ?? throw new IOException("Invalid fuzz report.");
         return evidence is not null && (report.Status != evidence.Status || report.StartedAt != evidence.StartedAt ||
-            report.FinishedAt != evidence.FinishedAt || report.SchemaVersion != 1 || report.NativeEvidenceVersion != 1 ||
+            report.FinishedAt != evidence.FinishedAt || report.SchemaVersion != 1 ||
+            report.NativeEvidenceVersion != (evidence.TrialJournal is null ? 1 : 2) ||
             (report.Status == "succeeded" && report.FinalCorpusSha256 is null) ||
             (report.FinalCorpusSha256 is { } digest && (digest.Length != 64 || !digest.All(Uri.IsHexDigit))))
             ? throw new InvalidDataException("Invalid native fuzz report.")

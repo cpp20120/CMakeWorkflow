@@ -36,7 +36,7 @@ internal static class OperationListTests
                 string digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"job-{i}")));
                 DurableImmutableRequest request = new($"job-{i}", manifest, sha, workspace, digest,
                     i % 2 == 1 ? "process" : "workflow");
-                ids.Add(store.AcceptImmutable(request).OperationId);
+                ids.Add(store.SeedHistorical(workspace, request).OperationId);
             }
             _ = store.AuthorizeDispatch(ids[2]);
         }
@@ -67,7 +67,7 @@ internal static class OperationListTests
         using (DurableAcceptanceStore writer = new(workspace))
         {
             string digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("newest")));
-            _ = writer.AcceptImmutable(new("newest", manifest, sha, workspace, digest, "process"));
+            _ = writer.SeedHistorical(workspace, new DurableImmutableRequest("newest", manifest, sha, workspace, digest, "process"));
         }
         string database = Path.Combine(workspace, ".cmakeworkflow", "operations.sqlite");
         byte[] before = SHA256.HashData(File.ReadAllBytes(database));

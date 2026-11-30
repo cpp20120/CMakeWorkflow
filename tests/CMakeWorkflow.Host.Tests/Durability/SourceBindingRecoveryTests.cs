@@ -56,7 +56,7 @@ internal static class SourceBindingRecoveryTests
             string operation;
             using (DurableAcceptanceStore db = new(workspace))
             {
-                operation = db.Accept(request).OperationId;
+                operation = db.SeedHistorical(workspace, request).OperationId;
             }
             WorkspaceReadPaths paths = new(workspace);
             WorkflowPlan plan = await WorkflowSourceSnapshotExecution.PlanAsync(paths, operation, manifest,

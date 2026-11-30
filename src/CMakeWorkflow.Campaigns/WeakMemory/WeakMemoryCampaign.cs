@@ -2,14 +2,20 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using CMakeWorkflow.Core;
+using CMakeWorkflow.CMake.Execution;
 
 namespace CMakeWorkflow.Campaigns.WeakMemory;
 
 public static class WeakMemoryCampaign
 {
-    public static async Task<int> RunAsync(string sourceRoot, string protocol,
+    public static Task<int> RunAsync(string sourceRoot, string protocol,
         string relacyRoot, string compiler, int timeoutSeconds, string reportPath,
-        string? mutant, CancellationToken ct)
+        string? mutant, CancellationToken ct) =>
+        CampaignService.WeakMemoryAsync(new(sourceRoot, protocol, relacyRoot, compiler, timeoutSeconds, reportPath, mutant), ct);
+
+    internal static async Task<int> RunCoreAsync(string sourceRoot, string protocol,
+        string relacyRoot, string compiler, int timeoutSeconds, string reportPath,
+        string? mutant, CampaignTrialEvidence trials, CancellationToken ct)
     {
         if (timeoutSeconds < 1)
         {
@@ -48,10 +54,10 @@ public static class WeakMemoryCampaign
         _ = Directory.CreateDirectory(temporary);
         try
         {
-            CommandResult revision = await CommandExecution.RunAsync("git", ["-C", relacyRoot, "rev-parse", "HEAD"],
+            CommandResult revision = await trials.RunAsync("git", ["-C", relacyRoot, "rev-parse", "HEAD"],
                 sourceRoot, TimeSpan.FromSeconds(timeoutSeconds), null, ct);
             report["relacy_revision"] = revision.ExitCode == 0 ? revision.Output.Trim() : "unknown";
-            CommandResult version = await CommandExecution.RunAsync(compiler, ["--version"], sourceRoot,
+            CommandResult version = await trials.RunAsync(compiler, ["--version"], sourceRoot,
                 TimeSpan.FromSeconds(timeoutSeconds), null, ct);
             report["compiler_version"] = version.Output;
             string[] chosen = [.. protocols.Keys.Where(name => protocol == "all" || name == protocol)];
@@ -101,7 +107,7 @@ public static class WeakMemoryCampaign
                     await File.WriteAllTextAsync(artifact, header, ct);
                     string binary = Path.Combine(temporary, protocolName + "-" + name);
                     string test = Path.Combine(sourceRoot, "tests/weak_memory", protocolName + "_relacy_tests.cpp");
-                    CommandResult build = await CommandExecution.RunAsync(compiler,
+                    CommandResult build = await trials.RunAsync(compiler,
                         [
                             "-std=c++23", "-O2", "-pthread", "-I", relacyRoot, "-I", temporary,
                             "-I", Path.Combine(sourceRoot, "include"), "-I",
@@ -124,7 +130,7 @@ public static class WeakMemoryCampaign
                     {
                         string suiteName = suite.Name;
                         string[] expected = suite.Expected;
-                        CommandResult result = await CommandExecution.RunAsync(binary, [suiteName], sourceRoot,
+                        CommandResult result = await trials.RunAsync(binary, [suiteName], sourceRoot,
                             TimeSpan.FromSeconds(timeoutSeconds), null, ct);
                         Match match = Regex.Match(result.Output,
                             $@"^WEAK_MEMORY_RESULT {Regex.Escape(suiteName)} (.+) executions=(\d+)$",

@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CMakeWorkflow.Core;
+using CMakeWorkflow.CMake.Execution;
 
 namespace CMakeWorkflow.Campaigns.Mutation;
 
@@ -14,9 +15,14 @@ public static class MutationCampaign
 ];
     private sealed record Mutant(string Unit, string Model, string Before, string After);
 
-    public static async Task<int> RunAsync(string sourceRoot, string suite,
+    public static Task<int> RunAsync(string sourceRoot, string suite,
         string compiler, string seed, int cases, int steps, int timeoutSeconds,
-        string reportPath, CancellationToken ct)
+        string reportPath, CancellationToken ct) =>
+        CampaignService.MutationAsync(new(sourceRoot, suite, compiler, seed, cases, steps, timeoutSeconds, reportPath), ct);
+
+    internal static async Task<int> RunCoreAsync(string sourceRoot, string suite,
+        string compiler, string seed, int cases, int steps, int timeoutSeconds,
+        string reportPath, CampaignTrialEvidence trials, CancellationToken ct)
     {
         if (cases < 1 || steps < 1 || timeoutSeconds < 1)
         {
@@ -176,7 +182,7 @@ public static class MutationCampaign
             async Task Compile(string source, string output, IEnumerable<string> options)
             {
                 _ = Directory.CreateDirectory(Path.GetDirectoryName(output)!);
-                CommandResult result = await CommandExecution.RunAsync(compiler,
+                CommandResult result = await trials.RunAsync(compiler,
                     options.Concat(["-c", source, "-o", output]), sourceRoot, TimeSpan.FromSeconds(120), null, ct);
                 if (result.TimedOut || result.ExitCode != 0)
                 {
@@ -186,7 +192,7 @@ public static class MutationCampaign
 
             async Task Link(IEnumerable<string> units, string test, string output)
             {
-                CommandResult result = await CommandExecution.RunAsync(compiler,
+                CommandResult result = await trials.RunAsync(compiler,
                     ThreadingCompilerArguments.Concat(units).Concat([test, "-o", output]), sourceRoot,
                     TimeSpan.FromSeconds(80), null, ct);
                 if (result.TimedOut || result.ExitCode != 0)
@@ -203,7 +209,7 @@ public static class MutationCampaign
                     ["DAGFLOW_PROPERTY_CASES"] = cases.ToString(System.Globalization.CultureInfo.CurrentCulture),
                     ["DAGFLOW_PROPERTY_STEPS"] = steps.ToString(System.Globalization.CultureInfo.CurrentCulture)
                 };
-                CommandResult result = await CommandExecution.RunAsync(binary, [], sourceRoot,
+                CommandResult result = await trials.RunAsync(binary, [], sourceRoot,
                     TimeSpan.FromSeconds(timeoutSeconds), env, ct);
                 string output = result.Output;
                 if (result.TimedOut || (result.ExitCode == 87 && output.Contains("schedule timeout:", StringComparison.Ordinal)))

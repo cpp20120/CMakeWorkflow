@@ -22,9 +22,7 @@ public sealed partial class DurableAcceptanceStore
         DurableImmutableRequest normalized = NormalizeWorkflowRequest(request);
         if (!UsesNativeJsonAdmission)
         {
-            return BinaryLedger && Find(normalized.ClientRequestId) is null
-                ? throw new InvalidOperationException("native_json_admission_requires_epoch_11")
-                : AcceptImmutableCanonical(normalized);
+            return AcceptImmutableCanonical(normalized);
         }
 
         WorkspaceReadPaths paths = new(workspace);

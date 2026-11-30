@@ -169,3 +169,33 @@ changed timeout, History import without the projection, missing native namespace
 sequence order and nonzero exit. No strict build, NativeAOT or runtime verification
 has been performed for this increment. Durable campaign definitions/trial evidence,
 final legacy writer policy and acceptance remain open. P5 is not started.
+
+### Campaign definition and trial increment (verification pending)
+
+Mutation, queue mutation, weak-memory and fuzz run paths admit an immutable
+option map into the existing ordered SQLite journal before subprocess dispatch.
+Each invocation owns a distinct trial namespace. A completed negative exit can
+be followed by another trial; an incomplete intent cannot. Completion v2 binds
+the definition and ordered trial evidence, including captured output digests.
+History and fuzz consumers verify the binding. Historical completion v1 remains
+readable. No automatic campaign resume or distributed scheduler is introduced.
+
+The campaign regression exercises negative and positive observed outcomes and
+refuses substituted trial output. Compilation, runtime tests and schema
+regeneration remain pending. Legacy writer retirement and final acceptance
+remain open. P5 is not started.
+
+### Historical admission retirement (verification pending)
+
+The current Host refuses new workflow and process admissions on historical
+ledgers with `native_admission_requires_epoch_11`. The transactional identity
+lookup precedes the fence, so historical exact retries and conflicting IDs
+retain their existing behavior. Previously accepted operations continue under
+their original evidence contracts. Offline upgrades 9→10→11 remain explicit;
+epoch 10 is no longer an admission destination. Historical test inputs are
+seeded by test-only code or archived executables. The SSH deployment fixture
+upgrades through both epochs before fresh admission.
+
+This is an implementation increment, not an acceptance record. Strict build,
+runtime, archived-writer matrix and external platform acceptance remain to be
+verified before closing P4.G and starting P5.

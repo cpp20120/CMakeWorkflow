@@ -47,7 +47,7 @@ internal static class DurableExecutionProcessTests
         string id;
         using (DurableAcceptanceStore store = new(workspace))
         {
-            id = store.Accept("one", manifest, digest, 1, output).OperationId;
+            id = store.SeedHistorical(workspace, "one", manifest, digest, 1, output).OperationId;
         }
         // Source JSON can change after acceptance: execution uses the snapshot.
         await File.WriteAllTextAsync(manifest, "{invalid-current-manifest}");
@@ -120,7 +120,7 @@ internal static class DurableExecutionProcessTests
         string other;
         using (DurableAcceptanceStore store = new(workspace))
         {
-            other = store.Accept("two", manifest, digest, 1, output).OperationId;
+            other = store.SeedHistorical(workspace, "two", manifest, digest, 1, output).OperationId;
             try
             {
                 store.ReserveResultsDirectory(other, output);

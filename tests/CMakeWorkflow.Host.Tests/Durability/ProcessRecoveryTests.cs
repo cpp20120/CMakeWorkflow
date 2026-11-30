@@ -70,7 +70,8 @@ internal static class ProcessRecoveryTests
         }
 
         using DurableAcceptanceStore store = new(root, false, ProcessCheckpointEvidenceCodec.Instance);
-        return new(root, path, output, store.AcceptImmutable(request).OperationId, request, Native: native);
+        AcceptedWorkflow accepted = native ? store.AcceptImmutable(request) : store.SeedHistorical(root, request);
+        return new(root, path, output, accepted.OperationId, request, Native: native);
     }
 
     // Real child process. Tests kill the executor at deterministic fault markers;
@@ -669,7 +670,7 @@ internal static class ProcessRecoveryTests
         Fixture second;
         using (DurableAcceptanceStore store = first.Store())
         {
-            second = new(first.Root, manifest, request.ResultsDirectory, store.AcceptImmutable(request).OperationId, request, effects);
+            second = new(first.Root, manifest, request.ResultsDirectory, store.SeedHistorical(first.Root, request).OperationId, request, effects);
         }
 
         await Crash(second, false, "process-before-reserve", "b");

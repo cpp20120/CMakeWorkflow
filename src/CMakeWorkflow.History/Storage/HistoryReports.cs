@@ -825,7 +825,7 @@ internal static partial class HistoryReports
         JsonElement root = doc.RootElement;
         Version(root, path, 1);
         string? status = Str(root, "status");
-        if (evidence is not null && (Num(root, "nativeEvidenceVersion") != 1 || status != evidence.Status ||
+        if (evidence is not null && (Num(root, "nativeEvidenceVersion") != (evidence.TrialJournal is null ? 1 : 2) || status != evidence.Status ||
             Time(root, "startedAt") != evidence.StartedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture) ||
             Time(root, "finishedAt") != evidence.FinishedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture) ||
             (status == "succeeded" && Str(root, "finalCorpusSha256") is null)))
@@ -881,6 +881,7 @@ internal static partial class HistoryReports
         if (native)
         {
             CampaignTerminalEvidence evidence = CampaignTerminalEvidence.Decode(bytes);
+            await CampaignTrialEvidence.VerifyAsync(directory, evidence, pathGuard, ct);
             if (evidence.Campaign == "fuzz")
             {
                 if (evidence.Report != "report.json")

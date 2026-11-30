@@ -74,18 +74,6 @@ public sealed partial class DoctorSession
         try
         {
             WorkflowStartRequest canonical = request with { Manifest = manifest, ResultsDirectory = output };
-            // Native admission validates source/dependency evidence itself. Keep the
-            // older check only for an already existing historical JSON ledger.
-            string database = WorkflowLedgerPath.Resolve(paths.WorkspaceDirectory);
-            if (request.SourceSnapshotId is not null && File.Exists(database) &&
-                !WorkflowLedgerPath.IsBinary(paths.WorkspaceDirectory, database))
-            {
-                using DurableAcceptanceStore store = new(paths.WorkspaceDirectory, readOnly: true);
-                if (store.Find(request.ClientRequestId) is null)
-                {
-                    await ValidateSourceDependenciesAsync(paths, canonical, cancellationToken);
-                }
-            }
             return await durableExecutions.StartWorkflowAsync(paths.WorkspaceDirectory, canonical, cancellationToken);
         }
         catch (ApplicationRefusal error)
@@ -93,7 +81,7 @@ public sealed partial class DoctorSession
             throw new LocalRpcException(error.Message)
             { ErrorCode = 1001, ErrorData = new ApplicationError(error.Code, error.Message) };
         }
-        catch (InvalidOperationException error) when (error.Message is "request_id_conflict" or "stale_manifest")
+        catch (InvalidOperationException error) when (error.Message is "request_id_conflict" or "stale_manifest" or DurableAcceptanceStore.NativeAdmissionRequired)
         {
             throw new LocalRpcException(error.Message)
             { ErrorCode = 1001, ErrorData = new ApplicationError(error.Message, error.Message) };

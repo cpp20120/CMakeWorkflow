@@ -120,7 +120,7 @@ internal static class DurableResumeExecutionWireTests
         string operationId;
         using (DurableAcceptanceStore store = new(root))
         {
-            operationId = store.Accept(new WorkflowStartRequest("resume-e2e", manifest, sha, 1, run)
+            operationId = store.SeedHistorical(root, new WorkflowStartRequest("resume-e2e", manifest, sha, 1, run)
             {
                 HistoryPolicy = new(HistoryPolicyMode.Default)
             }).OperationId;
