@@ -30,23 +30,74 @@ internal static class WorkflowDag
         IReadOnlyList<string> only)
     {
         // Validate the whole graph, including unselected branches, before selection.
-        List<string> orderedIds = [];
-        List<string> remaining = [.. orderedNodeIds];
-        HashSet<string> visited = new(StringComparer.Ordinal);
-        while (remaining.Count > 0)
+        int count = orderedNodeIds.Count;
+        Dictionary<string, int> indices = new(count, StringComparer.Ordinal);
+        int[] indegree = new int[count];
+        int[] layers = new int[count];
+        List<int>?[] children = new List<int>?[count];
+        Queue<int> ready = new();
+        for (int i = 0; i < count; i++)
         {
-            string[] ready = [.. remaining.Where(id => dependencies[id].All(visited.Contains))];
-            if (ready.Length == 0)
+            indices.Add(orderedNodeIds[i], i);
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            string[] parents = dependencies[orderedNodeIds[i]];
+            indegree[i] = parents.Length;
+            foreach (string parent in parents)
             {
-                throw new ArgumentException(
-                    $"Workflow contains a dependency cycle: {string.Join(", ", remaining)}");
+                (children[indices[parent]] ??= []).Add(i);
             }
 
-            foreach (string? id in ready)
+            if (indegree[i] == 0)
             {
-                orderedIds.Add(id);
-                _ = visited.Add(id);
-                _ = remaining.Remove(id);
+                ready.Enqueue(i);
+            }
+        }
+
+        int visited = 0;
+        int maxLayer = 0;
+        while (ready.TryDequeue(out int index))
+        {
+            visited++;
+            maxLayer = Math.Max(maxLayer, layers[index]);
+            if (children[index] is not { } dependents)
+            {
+                continue;
+            }
+
+            foreach (int child in dependents)
+            {
+                layers[child] = Math.Max(layers[child], layers[index] + 1);
+                if (--indegree[child] == 0)
+                {
+                    ready.Enqueue(child);
+                }
+            }
+        }
+
+        if (visited != count)
+        {
+            IEnumerable<string> remaining = orderedNodeIds.Where((_, i) => indegree[i] != 0);
+            throw new ArgumentException(
+                $"Workflow contains a dependency cycle: {string.Join(", ", remaining)}");
+        }
+
+        // The previous algorithm emitted whole ready layers in declaration order.
+        // Bucket by longest prerequisite distance to preserve exactly that order.
+        List<string>?[] buckets = new List<string>?[maxLayer + 1];
+        for (int i = 0; i < count; i++)
+        {
+            (buckets[layers[i]] ??= []).Add(orderedNodeIds[i]);
+        }
+
+        List<string> orderedIds = new(count);
+        foreach (List<string>? bucket in buckets)
+        {
+            if (bucket is not null)
+            {
+                orderedIds.AddRange(bucket);
             }
         }
 

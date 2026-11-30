@@ -71,6 +71,9 @@ public static class WorkflowPlanner
         Dictionary<string, (RequestedBuildContext Request, ObservedBuildContext Observed)> contexts =
             new(StringComparer
                 .Ordinal);
+        HashSet<string> configureContexts = ordered.Where(n => n.Kind == "configure")
+            .Select(n => n.Context!).ToHashSet(StringComparer.Ordinal);
+        WorkflowPrerequisiteIndex prerequisites = new(dependencies);
         List<PlannedNode> plan = [];
         foreach (WorkflowNode? node in ordered)
         {
@@ -179,8 +182,7 @@ public static class WorkflowPlanner
                 }
 
                 ObservedBuildContext observed = await CMakeInspection.InspectAsync(path, ct, readGuard);
-                bool hasConfigure = ordered.Any(n =>
-                    n.Kind == "configure" && n.Context == contextName);
+                bool hasConfigure = configureContexts.Contains(contextName);
                 // A configure barrier opts into Managed. An unmanaged tree is
                 // observation-only until mode: adopt is explicitly declared;
                 // AllowUnverified changes the provenance policy, not that boundary.
@@ -215,11 +217,8 @@ public static class WorkflowPlanner
                 BuildTreeOwnership.RejectController(target.BuildDirectory, controllerDirectory);
             }
 
-            HashSet<string> ancestors = Ancestors(node.Id, dependencies);
-            bool deferred = plan.Any(n => ancestors.Contains(n.Definition.Id) && n.Definition.Kind == "configure"
-                                                                             && PathComparer.Equals(
-                                                                                 n.Target.BuildDirectory,
-                                                                                 target.BuildDirectory));
+            bool deferred = node.Kind is not ("inspect" or "configure") &&
+                prerequisites.HasConfigureAncestor(node.Id, target.BuildDirectory);
             List<PlanDiagnostic> diagnostics =
             [
                 new("Observed",
@@ -377,6 +376,7 @@ public static class WorkflowPlanner
                 ReadGuard = readGuard,
                 ManifestArtifacts = manifestArtifacts
             });
+            prerequisites.Record(node.Id, node.Kind, target.BuildDirectory, target.Configuration);
         }
 
         foreach (IGrouping<string, PlannedNode> tree in plan.Where(n => n.Definition.Kind is not ("inspect" or "profile_snapshot" or "format_check"))
@@ -408,12 +408,8 @@ public static class WorkflowPlanner
         // CTest does not build its executables. Require a declared build prerequisite.
         foreach (PlannedNode? node in plan.Where(n => n.Definition.Kind == "ctest"))
         {
-            HashSet<string> ancestors = Ancestors(node.Definition.Id, dependencies);
-            if (!plan.Any(n => ancestors.Contains(n.Definition.Id) && n.Definition.Kind is "build" or "invoke"
-                                                                   && PathComparer.Equals(n.Target.BuildDirectory,
-                                                                       node.Target.BuildDirectory)
-                                                                   && n.Target.Configuration ==
-                                                                   node.Target.Configuration))
+            if (!prerequisites.HasBuildAncestor(node.Definition.Id, node.Target.BuildDirectory,
+                    node.Target.Configuration))
             {
                 throw new ArgumentException(
                     $"{node.Definition.Id}: ctest requires a build ancestor or explicit invoke prerequisite in the same build tree and configuration.");
@@ -421,24 +417,6 @@ public static class WorkflowPlanner
         }
 
         return new WorkflowPlan(file, manifestHash, plan);
-    }
-
-    private static HashSet<string> Ancestors(string node, Dictionary<string, string[]> dependencies)
-    {
-        HashSet<string> result = new(StringComparer.Ordinal);
-        Stack<string> pending = new(dependencies[node]);
-        while (pending.TryPop(out string? id))
-        {
-            if (result.Add(id))
-            {
-                foreach (string dep in dependencies[id])
-                {
-                    pending.Push(dep);
-                }
-            }
-        }
-
-        return result;
     }
 
     private static bool IsIdentifier(string? value) => !string.IsNullOrEmpty(value)

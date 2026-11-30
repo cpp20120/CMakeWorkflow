@@ -8,7 +8,70 @@ internal static class WorkflowDagDirectTests
     {
         OrderingAndClosure();
         ValidationAndFailures();
+        ScaleAndPrerequisites();
         Console.WriteLine("Workflow DAG direct checks passed.");
+    }
+
+    private static void ScaleAndPrerequisites()
+    {
+        const int count = 20000;
+        string[] ids = [.. Enumerable.Range(0, count).Select(i =>
+            "node-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture))];
+        Dictionary<string, string[]> dependencies = new(StringComparer.Ordinal);
+        for (int i = 0; i < count; i++)
+        {
+            dependencies.Add(ids[i], i == 0 ? [] : [ids[i - 1]]);
+        }
+
+        string[] reversed = [.. ids.Reverse()];
+        (List<string> OrderedIds, HashSet<string> SelectedIds) =
+            WorkflowDag.Select(reversed, dependencies, [ids[^1]]);
+        Equal(ids, OrderedIds, "deep reverse chain order");
+        Check(SelectedIds.Count == count, "deep chain closure");
+        Equal(ids, WorkflowDag.Select(ids, ids.ToDictionary(id => id, _ => Array.Empty<string>(),
+            StringComparer.Ordinal), []).OrderedIds, "wide independent declaration order");
+
+        WorkflowPrerequisiteIndex index = new(dependencies);
+        index.Record(ids[0], "configure", "tree", "Debug");
+        index.Record(ids[1], "build", "tree", "Debug");
+        Check(!index.HasConfigureAncestor(ids[0], "tree"), "strict ancestor excludes self");
+        Check(index.HasConfigureAncestor(ids[^1], "tree"), "deep configure ancestor");
+        Check(index.HasBuildAncestor(ids[^1], "tree", "Debug"), "deep build ancestor");
+        Check(!index.HasBuildAncestor(ids[^1], "tree", "debug"), "configuration is ordinal");
+        Check(!index.HasBuildAncestor(ids[^1], "tree", null), "null configuration differs");
+        Check(!index.HasConfigureAncestor(ids[^1], "other"), "tree isolation");
+        Check(index.HasConfigureAncestor(ids[^1], "TREE") == OperatingSystem.IsWindows(),
+            "platform tree comparison");
+        for (int i = 1; i < count; i++)
+        {
+            Check(index.HasConfigureAncestor(ids[i], "tree"), "cached configure ancestor");
+        }
+
+        // A later producer cannot change a cached answer about an earlier node.
+        WorkflowPrerequisiteIndex incremental = new(dependencies);
+        incremental.Record(ids[0], "configure", "other", null);
+        Check(!incremental.HasConfigureAncestor(ids[1], "tree"), "missing key");
+        incremental.Record(ids[1], "configure", "tree", null);
+        Check(!incremental.HasConfigureAncestor(ids[1], "tree"), "new producer is not its own ancestor");
+        Check(incremental.HasConfigureAncestor(ids[2], "tree"), "later producer visible to descendants");
+
+        Dictionary<string, string[]> diamond = new(StringComparer.Ordinal)
+        {
+            ["root"] = [],
+            ["left"] = ["root"],
+            ["right"] = ["root"],
+            ["join"] = ["left", "right"],
+            ["unrelated"] = []
+        };
+        WorkflowPrerequisiteIndex branchIndex = new(diamond);
+        branchIndex.Record("root", "configure", "tree", null);
+        branchIndex.Record("left", "invoke", "tree", null);
+        Check(!branchIndex.HasBuildAncestor("right", "tree", null), "cached false on sibling");
+        Check(branchIndex.HasBuildAncestor("join", "tree", null), "fan-in invoke prerequisite");
+        Check(branchIndex.HasConfigureAncestor("join", "tree"), "fan-in configure prerequisite");
+        Check(!branchIndex.HasConfigureAncestor("unrelated", "tree"), "unrelated producer is not an ancestor");
+        branchIndex.Record("unrelated", "invoke", "tree", null);
+        Check(!branchIndex.HasBuildAncestor("right", "tree", null), "later unrelated producer preserves cached false");
     }
 
     private static void OrderingAndClosure()
