@@ -203,14 +203,14 @@ internal sealed class ProcessCheckpointEvidenceCodec : IOperationCheckpointEvide
     /// <remarks>
     /// Requires a running report with at least one running node. This establishes intent, not proof of process start.
     /// </remarks>
-    public OperationCheckpointEvidence ForDispatch(byte[] checkpointBytes)
-    {
-        ProcessOperationReport report = Read(checkpointBytes);
-        return report.Domain != "process" || report.SchemaVersion != 1 || report.Status != "running" ||
+    public OperationCheckpointEvidence ForDispatch(byte[] checkpointBytes) => DispatchEvidence(Read(checkpointBytes));
+
+    // Only consume a report already structurally validated by Parse/Decode.
+    internal static OperationCheckpointEvidence DispatchEvidence(ProcessOperationReport report) =>
+        report.Domain != "process" || report.SchemaVersion != 1 || report.Status != "running" ||
             !report.Nodes.Any(n => n.Status == "running")
             ? throw new InvalidDataException("Process checkpoint has no admitted dispatch.")
             : new(report.SnapshotSha256);
-    }
 
     /// <inheritdoc/>
     /// <remarks>

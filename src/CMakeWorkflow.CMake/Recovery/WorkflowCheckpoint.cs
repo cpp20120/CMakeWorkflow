@@ -4,7 +4,9 @@ using CMakeWorkflow.Core.Persistence;
 
 namespace CMakeWorkflow.CMake.Recovery;
 
-internal sealed record WorkflowCheckpointPersistence(Func<WorkflowReport> Load, Action<WorkflowReport> Save, bool WriteProjection = false);
+internal sealed record WorkflowCheckpointPersistence(Func<WorkflowReport> Load, Action<WorkflowReport> Save,
+    bool WriteProjection = false, Action<WorkflowReport, IEnumerable<int>>? SaveDirty = null,
+    bool WriteProjectionAtBoundariesOnly = false);
 
 // run.json and its audit are a single commit. Callers must hold the run lease.
 /// <summary>Serializes authoritative run evidence through the durable byte replacement boundary.</summary>

@@ -337,6 +337,12 @@ if (args.Length > 0 && args[0] == "--durable-persistence-tests")
     }
 }
 
+if (args is ["--incremental-checkpoint-tests"])
+{
+    IncrementalCheckpointRowsTests.Run();
+    return;
+}
+
 if (args.Length > 0 && args[0] == "--execution-engine-tests")
 {
     await NeutralExecutionSchedulerTests.RunAsync();

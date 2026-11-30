@@ -73,7 +73,7 @@ public static class WorkflowPlanner
                 .Ordinal);
         HashSet<string> configureContexts = ordered.Where(n => n.Kind == "configure")
             .Select(n => n.Context!).ToHashSet(StringComparer.Ordinal);
-        WorkflowPrerequisiteIndex prerequisites = new(dependencies);
+        WorkflowPrerequisiteIndex prerequisites = new(dependencies, ordered.Select(n => n.Id));
         List<PlannedNode> plan = [];
         foreach (WorkflowNode? node in ordered)
         {
@@ -473,6 +473,7 @@ public static class WorkflowPlanner
         string[] orderedNodeIds = [.. document.Nodes.Select(node => node.Id)];
         HashSet<string> nodeIds = new(nodes.Keys, StringComparer.Ordinal);
         Dictionary<string, string[]> dependencies = new(StringComparer.Ordinal);
+        Dictionary<string, HashSet<string>> outputNames = new(StringComparer.Ordinal);
         foreach (WorkflowNode node in document.Nodes)
         {
             List<string> deps = [.. node.DependsOn];
@@ -483,8 +484,14 @@ public static class WorkflowPlanner
                     continue;
                 }
 
-                if (!nodes.TryGetValue(input.From, out WorkflowNode? producer)
-                    || !producer.Outputs.Any(output => output.Name == input.Artifact))
+                if (!outputNames.TryGetValue(input.From, out HashSet<string>? names) &&
+                    nodes.TryGetValue(input.From, out WorkflowNode? producer))
+                {
+                    names = producer.Outputs.Select(output => output.Name).ToHashSet(StringComparer.Ordinal);
+                    outputNames.Add(input.From, names);
+                }
+
+                if (names is null || !names.Contains(input.Artifact!))
                 {
                     throw new ArgumentException($"{node.Id}: artifact reference must name a declared producer output.");
                 }

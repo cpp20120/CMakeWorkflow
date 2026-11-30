@@ -1,3 +1,4 @@
+using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.Binary.Capnp;
 using System.Security.Cryptography;
 using System.Text;
@@ -37,6 +38,9 @@ public sealed partial class DurableAcceptanceStore
     private const int NativeProfileLedgerVersion = 9;
     private const int NativeSelectionLedgerVersion = 10;
     private const int NativeJsonAdmissionLedgerVersion = 11;
+    private const int IncrementalCheckpointLedgerVersion = 12;
+
+    internal bool UsesIncrementalWorkflowCheckpoints => binaryLedgerVersion >= IncrementalCheckpointLedgerVersion;
 
     internal bool UsesNativeJsonAdmission => binaryLedgerVersion >= NativeJsonAdmissionLedgerVersion;
 
@@ -63,7 +67,7 @@ public sealed partial class DurableAcceptanceStore
         sql.CommandText = "PRAGMA user_version;";
         long version = (long)(sql.ExecuteScalar() ?? -1L);
         if (application == BinaryApplicationId &&
-            version is InlineBindingLedgerVersion or DocumentPlanLedgerVersion or SourceManifestArtifactLedgerVersion or NativeEventLedgerVersion or NativeReportLedgerVersion or NativeCheckpointLedgerVersion or NativeProcessLedgerVersion or NativeProfileLedgerVersion or NativeSelectionLedgerVersion or NativeJsonAdmissionLedgerVersion)
+            version is InlineBindingLedgerVersion or DocumentPlanLedgerVersion or SourceManifestArtifactLedgerVersion or NativeEventLedgerVersion or NativeReportLedgerVersion or NativeCheckpointLedgerVersion or NativeProcessLedgerVersion or NativeProfileLedgerVersion or NativeSelectionLedgerVersion or NativeJsonAdmissionLedgerVersion or IncrementalCheckpointLedgerVersion)
         {
             binaryLedgerVersion = (int)version;
             tx?.Commit();
@@ -98,9 +102,14 @@ public sealed partial class DurableAcceptanceStore
             PRAGMA application_id=1129142082;
             PRAGMA user_version=11;
             """ + NativeWorkflowEventSchema + NativeWorkflowReportSchema + NativeWorkflowCheckpointSchema + NativeProcessCheckpointSchema + StableProcessIdentitySchema + NativeSelectionSchema + NativeJsonAdmissionSchema + NativeProcessInputSchema;
+        bool incremental = IncrementalCheckpointRows.EnabledForNewStores;
+        if (incremental)
+        {
+            sql.CommandText += IncrementalCheckpointRows.Schema + "PRAGMA user_version=12;";
+        }
         _ = sql.ExecuteNonQuery();
         tx!.Commit();
-        binaryLedgerVersion = NativeJsonAdmissionLedgerVersion;
+        binaryLedgerVersion = incremental ? IncrementalCheckpointLedgerVersion : NativeJsonAdmissionLedgerVersion;
     }
 
     internal Task<DocumentStore> OpenExecutionDocumentsAsync(CancellationToken ct)

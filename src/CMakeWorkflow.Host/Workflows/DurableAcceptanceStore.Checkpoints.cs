@@ -1,3 +1,4 @@
+using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.CMake.Reporting;
 using Microsoft.Data.Sqlite;
 
@@ -22,20 +23,27 @@ public sealed partial class DurableAcceptanceStore
         UsesNativeWorkflowCheckpoints && ReadBinaryInput(operationId) is not null;
 
     // A caller owns the execution lease. The row and its identity change together.
-    internal void SaveNativeCheckpoint(string operationId, WorkflowReport report)
+    internal void SaveNativeCheckpoint(string operationId, WorkflowReport report, IEnumerable<int>? dirty = null)
     {
         using SqliteTransaction tx = connection.BeginTransaction();
-        WriteNativeCheckpoint(operationId, report, expected: null, tx);
+        WriteNativeCheckpoint(operationId, report, expected: null, tx, dirty);
         tx.Commit();
     }
 
-    private void WriteNativeCheckpoint(string operationId, WorkflowReport report, string? expected, SqliteTransaction tx)
+    private void WriteNativeCheckpoint(string operationId, WorkflowReport report, string? expected, SqliteTransaction tx,
+        IEnumerable<int>? dirty = null)
     {
         (NativeExecutionCheckpoint identity, string manifestDigest, string? source) = ReadCheckpointIdentity(operationId, tx);
         if (!string.Equals(report.ManifestHash, manifestDigest, StringComparison.OrdinalIgnoreCase) ||
             report.SourceSnapshotId != source)
         {
             throw new InvalidDataException("Native checkpoint differs from the admitted snapshot.");
+        }
+
+        if (UsesIncrementalWorkflowCheckpoints)
+        {
+            WriteIncrementalCheckpoint(operationId, report, expected, tx, dirty, identity);
+            return;
         }
 
         long generation;
@@ -78,6 +86,38 @@ public sealed partial class DurableAcceptanceStore
         _ = sql.ExecuteNonQuery();
     }
 
+    private void WriteIncrementalCheckpoint(string operationId, WorkflowReport report, string? expected,
+        SqliteTransaction tx, IEnumerable<int>? dirty, NativeExecutionCheckpoint identity)
+    {
+        IncrementalCheckpointRows.Head? previous = IncrementalCheckpointRows.ReadHead(connection, tx, operationId);
+        if (expected is not null)
+        {
+            if (previous is null || !expected.Equals(ReadNativeCheckpoint(operationId, tx).Digest, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("native_checkpoint_conflict");
+            }
+        }
+        else if (previous is not null && dirty is null)
+        {
+            // Boundary writes may replace the whole report, but never conceal
+            // a corrupt checkpoint when resuming an existing execution.
+            _ = ReadNativeCheckpoint(operationId, tx);
+        }
+
+        using SqliteCommand sql = connection.CreateCommand();
+        sql.Transaction = tx;
+        sql.CommandText = "SELECT coalesce(max(sequence),0) FROM workflow_events WHERE operation_id=$operation;";
+        _ = sql.Parameters.AddWithValue("$operation", operationId);
+        long cursor = (long)sql.ExecuteScalar()!;
+        NativeExecutionCheckpoint state = identity with
+        {
+            Generation = checked((previous?.Header.Generation ?? 0) + 1),
+            EventCursor = cursor,
+            Report = report
+        };
+        IncrementalCheckpointRows.Write(connection, tx, operationId, state, previous, dirty);
+    }
+
     internal BoundNativeCheckpoint? FindNativeCheckpointByResults(string directory)
     {
         if (!UsesNativeWorkflowCheckpoints)
@@ -88,11 +128,17 @@ public sealed partial class DurableAcceptanceStore
         string? operation;
         using (SqliteCommand sql = connection.CreateCommand())
         {
-            sql.CommandText = """
+#pragma warning disable CA2100 // Both SQL alternatives are fixed literals; directory is parameterized.
+            sql.CommandText = UsesIncrementalWorkflowCheckpoints ? """
+                SELECT reservation.operation_id FROM operation_results_reservations reservation
+                JOIN incremental_checkpoint_heads checkpoint ON checkpoint.scope=reservation.operation_id
+                WHERE reservation.run_directory=$directory;
+                """ : """
                 SELECT reservation.operation_id FROM operation_results_reservations reservation
                 JOIN workflow_native_checkpoints checkpoint ON checkpoint.operation_id=reservation.operation_id
                 WHERE reservation.run_directory=$directory;
                 """;
+#pragma warning restore CA2100
             _ = sql.Parameters.AddWithValue("$directory", directory);
             operation = (string?)sql.ExecuteScalar();
         }
@@ -111,6 +157,21 @@ public sealed partial class DurableAcceptanceStore
     private BoundNativeCheckpoint ReadNativeCheckpoint(string operationId, SqliteTransaction tx)
     {
         (NativeExecutionCheckpoint identity, string manifestDigest, string? source) = ReadCheckpointIdentity(operationId, tx);
+        if (UsesIncrementalWorkflowCheckpoints)
+        {
+            NativeExecutionCheckpoint restored = IncrementalCheckpointRows.Read(connection, tx, operationId);
+            using SqliteCommand cursor = connection.CreateCommand();
+            cursor.Transaction = tx;
+            cursor.CommandText = "SELECT coalesce(max(sequence),0) FROM workflow_events WHERE operation_id=$operation;";
+            _ = cursor.Parameters.AddWithValue("$operation", operationId);
+            return (restored with { Generation = 0, EventCursor = 0, Report = identity.Report }) != identity ||
+                restored.EventCursor > (long)cursor.ExecuteScalar()! ||
+                !string.Equals(restored.Report.ManifestHash, manifestDigest, StringComparison.OrdinalIgnoreCase) ||
+                restored.Report.SourceSnapshotId != source
+                ? throw new InvalidDataException("Native checkpoint differs from its ledger binding.")
+                : new(restored, Hex(NativeExecutionReportCodec.EncodeCheckpoint(restored)));
+        }
+
         using SqliteCommand sql = connection.CreateCommand();
         sql.Transaction = tx;
         sql.CommandText = """

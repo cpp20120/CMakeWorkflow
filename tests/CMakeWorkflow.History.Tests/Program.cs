@@ -725,6 +725,57 @@ try
             "workers 1 and 16 must never yield percentage changes");
     }
 
+    // Historical counters can have no node ID. The first matching capture in
+    // report order (not a hardcoded counters_ priority) determines environment.
+    string indexedProfile = Directory.CreateDirectory(Path.Combine(root, "indexed-profile")).FullName;
+    JsonObject indexedReport = JsonNode.Parse(ProfileReport("1"))!.AsObject();
+    JsonArray indexedNodes = indexedReport["nodes"]!.AsArray();
+    JsonNode firstTiming = indexedNodes[0]!;
+    firstTiming["id"] = "timing_main_009";
+    firstTiming["benchmarkTrial"] = JsonNode.Parse("""
+        {"baselineVariant":"main","executionOrder":"sequential","axes":[]}
+        """);
+    JsonNode legacyTiming = firstTiming.DeepClone();
+    legacyTiming["id"] = "timing_main_010";
+    _ = legacyTiming.AsObject().Remove("benchmarkTrial");
+    indexedNodes.Add(legacyTiming);
+    JsonNode laterCapture = indexedNodes[1]!.DeepClone();
+    laterCapture["id"] = "counters_main";
+    laterCapture["environmentOverrideHash"] = "override-other";
+    indexedNodes.Add(laterCapture);
+    Write(indexedProfile, "run.json", indexedReport.ToJsonString());
+    Write(indexedProfile, "counter-comparison.json", /*lang=json,strict*/ """
+        {"schemaVersion":1,"backend":"perf stat","variants":[
+          {"name":"main","events":{"shared":{"value":7,"unit":""}}}]}
+        """);
+    Write(indexedProfile, "analysis.json", /*lang=json,strict*/ """
+        [{"captureId":"capture_main","backend":"perf","mode":"counters",
+          "counters":{"shared":{"value":99},"first":{"value":11}}},
+         {"captureId":"counters_main","backend":"perf","mode":"counters",
+          "counters":{"first":{"value":88},"second":{"value":13}}},
+         {"captureId":"generic-a","backend":"perf","mode":"counters","counters":{"unscoped":{"value":17}}},
+         {"captureId":"generic-b","backend":"perf","mode":"counters","counters":{"unscoped":{"value":77}}}]
+        """);
+    using (HistoryStore indexedStore = new(Path.Combine(root, "indexed-profile.sqlite")))
+    {
+        _ = await indexedStore.ImportAsync(indexedProfile, false);
+        string id = indexedStore.Runs(1, null, null, null, null, null).Single().Id;
+        List<HistoryMeasurement> indexedMetrics = indexedStore.Metrics(id, null, null, null);
+        HistoryMeasurement sharedMetric = indexedMetrics.Single(x => x.Metric == "shared");
+        HistoryMeasurement firstMetric = indexedMetrics.Single(x => x.Metric == "first");
+        HistoryMeasurement secondMetric = indexedMetrics.Single(x => x.Metric == "second");
+        Check(sharedMetric is { Value: 7, NodeId: null, Environment: not null } &&
+            firstMetric is { Value: 11, NodeId: "capture_main" } && secondMetric is { Value: 13, NodeId: "counters_main" },
+            "indexed perf deduplication preserves first source and capture order");
+        Check(sharedMetric.Environment == firstMetric.Environment && secondMetric.Environment is not null &&
+            sharedMetric.Environment != secondMetric.Environment, "capture fallback preserves first report node environment");
+        Check(indexedMetrics.Single(x => x.Metric == "unscoped") is { Value: 17, Variant: null },
+            "indexed perf deduplication preserves null variants");
+        Check(indexedMetrics.Single(x => x.Metric == "process_wall_time" && x.NodeId == "timing_main_009").SampleIndex == 8 &&
+            indexedMetrics.Single(x => x.Metric == "process_wall_time" && x.NodeId == "timing_main_010").SampleIndex == 1,
+            "legacy sample index counts earlier rows rather than using the maximum explicit index");
+    }
+
     string workersSame = Path.Combine(root, "workers-same");
     string changedKernel = Path.Combine(root, "changed-kernel");
     string changedHost = Path.Combine(root, "changed-host");

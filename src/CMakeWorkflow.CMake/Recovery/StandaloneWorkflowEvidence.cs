@@ -20,6 +20,7 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
     private const int Limit = 16777224;
     private readonly string directory;
     private readonly SqliteConnection database;
+    private readonly bool incremental;
 
     internal sealed record Input(string Operation, string Source, string SourceSha, byte[] Manifest,
         byte[] Plan, string? Controller, int Jobs);
@@ -56,13 +57,20 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
             if (mode != SqliteOpenMode.ReadWriteCreate)
             {
                 using SqliteCommand query = database.CreateCommand();
-                query.CommandText = "SELECT count(*) FROM pragma_application_id, pragma_user_version WHERE application_id=$application AND user_version=1;";
+                query.CommandText = "SELECT user_version FROM pragma_application_id, pragma_user_version WHERE application_id=$application;";
                 _ = query.Parameters.AddWithValue("$application", ApplicationId);
-                if (query.ExecuteScalar() is not 1L)
+                incremental = query.ExecuteScalar() switch
                 {
-                    throw new InvalidDataException("Unrecognized standalone workflow evidence.");
-                }
+                    1L => false,
+                    2L => true,
+                    _ => throw new InvalidDataException("Unrecognized standalone workflow evidence.")
+                };
             }
+            else
+            {
+                incremental = IncrementalCheckpointRows.EnabledForNewStores;
+            }
+
             if (mode != SqliteOpenMode.ReadOnly)
             {
                 using SqliteCommand sync = database.CreateCommand();
@@ -123,6 +131,10 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
             PRAGMA application_id=1129142099;
             PRAGMA user_version=1;
             """;
+        if (incremental)
+        {
+            sql.CommandText += IncrementalCheckpointRows.Schema + "PRAGMA user_version=2;";
+        }
         _ = sql.Parameters.AddWithValue("$operation", input.Operation);
         _ = sql.Parameters.AddWithValue("$source", input.Source);
         _ = sql.Parameters.AddWithValue("$sha", input.SourceSha);
@@ -157,6 +169,15 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
 
     internal WorkflowReportSnapshot ReadCheckpoint(Input input)
     {
+        if (incremental)
+        {
+            using SqliteTransaction transaction = database.BeginTransaction(deferred: true);
+            NativeExecutionCheckpoint state = IncrementalCheckpointRows.Read(database, transaction, input.Operation);
+            ValidateCheckpoint(input, state, Bind(input, state.Report, state.Generation));
+            transaction.Commit();
+            return new(1, directory, Hex(NativeExecutionReportCodec.EncodeCheckpoint(state)), state.Report);
+        }
+
         using SqliteCommand query = database.CreateCommand();
         query.CommandText = "SELECT frame,sha FROM checkpoint WHERE id=1 AND length(frame) BETWEEN 16 AND 16777224;";
         using SqliteDataReader row = query.ExecuteReader();
@@ -165,18 +186,53 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
             throw new InvalidDataException("Missing standalone workflow checkpoint.");
         }
         NativeExecutionCheckpoint decoded = NativeExecutionReportCodec.DecodeCheckpoint(ReadVerified(row, 0));
-        return decoded != Bind(input, decoded.Report, decoded.Generation) ||
-            decoded.Report.ManifestHash != input.SourceSha || !WorkflowPlanner.PathComparer.Equals(decoded.Report.Workflow, input.Source)
-            ? throw new InvalidDataException("Standalone workflow checkpoint differs from admission.")
-            : new(1, directory, row.GetString(1), decoded.Report);
+        ValidateCheckpoint(input, decoded, Bind(input, decoded.Report, decoded.Generation));
+        return new(1, directory, row.GetString(1), decoded.Report);
     }
 
-    internal WorkflowCheckpointPersistence Persistence(Input input) =>
-        new(() => ReadCheckpoint(input).Report, report => Save(input, report), WriteProjection: true);
+    private static void ValidateCheckpoint(Input input, NativeExecutionCheckpoint state, NativeExecutionCheckpoint identity)
+    {
+        if (state != (identity with { Generation = state.Generation, Report = state.Report }) || state.Report.ManifestHash != input.SourceSha ||
+            !WorkflowPlanner.PathComparer.Equals(state.Report.Workflow, input.Source))
+        {
+            throw new InvalidDataException("Standalone workflow checkpoint differs from admission.");
+        }
+    }
 
-    internal void Save(Input input, WorkflowReport report)
+    internal WorkflowCheckpointPersistence Persistence(Input input)
+    {
+        // The admitted input/plan are owned by this invocation and immutable.
+        // Do not rehash either multi-megabyte frame on each node transition.
+        NativeExecutionCheckpoint identity = Bind(input, new(), 0);
+        return new(() => ReadCheckpoint(input).Report, report => Save(input, report, identity, null), WriteProjection: true,
+            SaveDirty: incremental ? (report, dirty) => Save(input, report, identity, dirty) : null,
+            WriteProjectionAtBoundariesOnly: incremental);
+    }
+
+    internal void Save(Input input, WorkflowReport report) => Save(input, report, Bind(input, new(), 0), null);
+
+    private void Save(Input input, WorkflowReport report, NativeExecutionCheckpoint identity, IEnumerable<int>? dirty)
     {
         using SqliteTransaction transaction = database.BeginTransaction();
+        if (incremental)
+        {
+            IncrementalCheckpointRows.Head? previous = IncrementalCheckpointRows.ReadHead(database, transaction, input.Operation);
+            if (previous is not null)
+            {
+                ValidateCheckpoint(input, previous.Header, identity);
+                if (dirty is null)
+                {
+                    _ = IncrementalCheckpointRows.Read(database, transaction, input.Operation);
+                }
+            }
+
+            NativeExecutionCheckpoint state = identity with { Report = report, Generation = checked((previous?.Header.Generation ?? 0) + 1) };
+            ValidateCheckpoint(input, state, identity);
+            IncrementalCheckpointRows.Write(database, transaction, input.Operation, state, previous, dirty);
+            Commit(transaction, report, dirty);
+            return;
+        }
+
         using SqliteCommand write = database.CreateCommand();
         write.Transaction = transaction;
         write.CommandText = "SELECT frame,sha FROM checkpoint WHERE id=1 AND length(frame) BETWEEN 16 AND 16777224;";
@@ -186,7 +242,7 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
             generation = row.Read() ? checked(NativeExecutionReportCodec.DecodeCheckpoint(ReadVerified(row, 0)).Generation + 1) : 1;
         }
 
-        byte[] bytes = NativeExecutionReportCodec.EncodeCheckpoint(Bind(input, report, generation));
+        byte[] bytes = NativeExecutionReportCodec.EncodeCheckpoint(identity with { Report = report, Generation = generation });
         if (bytes.Length > Limit)
         {
             throw new InvalidDataException("Standalone workflow checkpoint exceeds the size limit.");
@@ -195,7 +251,13 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
         _ = write.Parameters.AddWithValue("$frame", bytes);
         _ = write.Parameters.AddWithValue("$sha", Hex(bytes));
         _ = write.ExecuteNonQuery();
-        string? faultNode = report.Nodes.FirstOrDefault(n => n.Status == "running")?.Id
+        Commit(transaction, report, dirty: null);
+    }
+
+    private static void Commit(SqliteTransaction transaction, WorkflowReport report, IEnumerable<int>? dirty)
+    {
+        IEnumerable<NodeResult> candidates = dirty is null ? report.Nodes : dirty.Select(i => report.Nodes[i]);
+        string? faultNode = candidates.FirstOrDefault(n => n.Status == "running")?.Id
                             ?? report.Reconciliations.LastOrDefault()?.NodeId;
         RecoveryFaults.HitAsync("native-checkpoint-before-commit", faultNode, CancellationToken.None)
             .GetAwaiter().GetResult();

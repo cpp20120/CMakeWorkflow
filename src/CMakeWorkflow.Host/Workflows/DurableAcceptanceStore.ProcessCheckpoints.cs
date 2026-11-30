@@ -168,7 +168,11 @@ public sealed partial class DurableAcceptanceStore
         return bytes;
     }
 
-    private byte[] ReadProcessCheckpoint(string operationId, string directory, SqliteTransaction tx, bool terminal = false)
+    private byte[] ReadProcessCheckpoint(string operationId, string directory, SqliteTransaction tx, bool terminal = false) =>
+        ReadBoundProcessCheckpoint(operationId, directory, tx, terminal).Bytes;
+
+    private (byte[] Bytes, NativeProcessCheckpoint Checkpoint, string Digest) ReadBoundProcessCheckpoint(
+        string operationId, string directory, SqliteTransaction tx, bool terminal = false)
     {
         (ProcessCheckpointBinding binding, string manifestSha) = ProcessBinding(operationId, tx);
         using SqliteCommand sql = connection.CreateCommand();
@@ -187,7 +191,8 @@ public sealed partial class DurableAcceptanceStore
         }
 
         byte[] bytes = (byte[])row.GetValue(1);
-        if (Hex(bytes) != row.GetString(0))
+        string digest = Hex(bytes);
+        if (digest != row.GetString(0))
         {
             throw new InvalidDataException("Native process evidence failed hash verification.");
         }
@@ -197,7 +202,7 @@ public sealed partial class DurableAcceptanceStore
         return checkpoint.EventCursor <= committed && checkpoint.Binding == binding && PathComparer.Equals(directory, binding.RunDirectory) &&
             checkpoint.Report.SnapshotSha256.Equals(manifestSha, StringComparison.OrdinalIgnoreCase) &&
             (terminal || (checkpoint.Generation == row.GetInt64(2) && checkpoint.EventCursor == row.GetInt64(3)))
-            ? bytes
+            ? (bytes, checkpoint, digest)
             : throw new InvalidDataException("Native process evidence differs from its operation binding.");
     }
 

@@ -59,6 +59,11 @@ internal static partial class BinaryWorkflowWireTests
                 await RejectAsync(() => rpc.OperationReportAsync(new(operation), ct));
                 using (DurableAcceptanceStore ledger = new(root, readOnly: true))
                 {
+                    if (Environment.GetEnvironmentVariable("CMAKEWORKFLOW_INCREMENTAL_CHECKPOINTS") == "1")
+                    {
+                        Require(ledger.NativeFormatEpoch == 12 && ledger.UsesIncrementalWorkflowCheckpoints,
+                            "Opt-in Host did not create an incremental checkpoint ledger.");
+                    }
                     BoundNativeCheckpoint checkpoint = ledger.ReadNativeCheckpoint(operation);
                     byte[] checkpointFrame = NativeExecutionReportCodec.EncodeCheckpoint(checkpoint.State);
                     Require(Convert.ToHexString(SHA256.HashData(checkpointFrame)) == checkpoint.Digest,

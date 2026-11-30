@@ -98,11 +98,11 @@ internal sealed class Catalog : IDisposable
     {
         using SqliteCommand command = Command($"SELECT {Columns} FROM documents WHERE id=$id;", tx, ("$id", id.Value));
         using SqliteDataReader row = command.ExecuteReader();
-        if (!row.Read())
-        {
-            return null;
-        }
+        return !row.Read() ? null : ReadDescriptor(row, id);
+    }
 
+    private static DocumentDescriptor ReadDescriptor(SqliteDataReader row, DocumentId id)
+    {
         try
         {
             DocumentDescriptor result = DocumentDescriptor.Create((DocumentCodec)row.GetInt32(1), row.GetInt32(2),
@@ -207,21 +207,21 @@ internal sealed class Catalog : IDisposable
             throw new InvalidDataException("Invalid document retention reference.");
         }
 
-        List<DocumentId> ids = [];
-        using (SqliteCommand query = Command("SELECT DISTINCT document FROM retention;"))
-        using (SqliteDataReader rows = query.ExecuteReader())
+        List<DocumentDescriptor> retained = [];
+        using SqliteCommand query = Command($"SELECT {Columns} FROM documents WHERE id IN (SELECT document FROM retention);");
+        using SqliteDataReader rows = query.ExecuteReader();
+        while (rows.Read())
         {
-            while (rows.Read())
+            string id = rows.GetString(0);
+            if (!ArtifactStoreFiles.IsCanonicalHex(id, 64))
             {
-                string id = rows.GetString(0);
-                ids.Add(ArtifactStoreFiles.IsCanonicalHex(id, 64)
-                    ? new(id)
-                    : throw new InvalidDataException("Invalid retained document identity."));
+                throw new InvalidDataException("Invalid retained document identity.");
             }
+
+            retained.Add(ReadDescriptor(rows, new(id)));
         }
 
-        return [.. ids.Select(id => Find(id) ??
-            throw new InvalidDataException("Retained document descriptor missing."))];
+        return retained;
     }
 
     internal int Prune(string blob, SqliteTransaction tx) =>

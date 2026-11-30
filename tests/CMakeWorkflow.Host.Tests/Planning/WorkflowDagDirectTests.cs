@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using CMakeWorkflow.CMake.Planning;
 
 namespace CMakeWorkflow.Host.Tests.Planning;
@@ -9,6 +11,7 @@ internal static class WorkflowDagDirectTests
         OrderingAndClosure();
         ValidationAndFailures();
         ScaleAndPrerequisites();
+        LateProducerPrunesPrefix();
         Console.WriteLine("Workflow DAG direct checks passed.");
     }
 
@@ -31,7 +34,7 @@ internal static class WorkflowDagDirectTests
         Equal(ids, WorkflowDag.Select(ids, ids.ToDictionary(id => id, _ => Array.Empty<string>(),
             StringComparer.Ordinal), []).OrderedIds, "wide independent declaration order");
 
-        WorkflowPrerequisiteIndex index = new(dependencies);
+        WorkflowPrerequisiteIndex index = new(dependencies, ids);
         index.Record(ids[0], "configure", "tree", "Debug");
         index.Record(ids[1], "build", "tree", "Debug");
         Check(!index.HasConfigureAncestor(ids[0], "tree"), "strict ancestor excludes self");
@@ -48,7 +51,7 @@ internal static class WorkflowDagDirectTests
         }
 
         // A later producer cannot change a cached answer about an earlier node.
-        WorkflowPrerequisiteIndex incremental = new(dependencies);
+        WorkflowPrerequisiteIndex incremental = new(dependencies, ids);
         incremental.Record(ids[0], "configure", "other", null);
         Check(!incremental.HasConfigureAncestor(ids[1], "tree"), "missing key");
         incremental.Record(ids[1], "configure", "tree", null);
@@ -63,7 +66,7 @@ internal static class WorkflowDagDirectTests
             ["join"] = ["left", "right"],
             ["unrelated"] = []
         };
-        WorkflowPrerequisiteIndex branchIndex = new(diamond);
+        WorkflowPrerequisiteIndex branchIndex = new(diamond, ["root", "left", "right", "join", "unrelated"]);
         branchIndex.Record("root", "configure", "tree", null);
         branchIndex.Record("left", "invoke", "tree", null);
         Check(!branchIndex.HasBuildAncestor("right", "tree", null), "cached false on sibling");
@@ -72,6 +75,66 @@ internal static class WorkflowDagDirectTests
         Check(!branchIndex.HasConfigureAncestor("unrelated", "tree"), "unrelated producer is not an ancestor");
         branchIndex.Record("unrelated", "invoke", "tree", null);
         Check(!branchIndex.HasBuildAncestor("right", "tree", null), "later unrelated producer preserves cached false");
+    }
+
+    private static void LateProducerPrunesPrefix()
+    {
+        const int count = 4096;
+        const int keys = 256;
+        string[] prefix = [.. Enumerable.Range(0, count).Select(i =>
+            "prefix-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture))];
+        Dictionary<string, string[]> graph = new(StringComparer.Ordinal);
+        List<string> order = [.. prefix];
+        for (int i = 0; i < count; i++)
+        {
+            graph.Add(prefix[i], i == 0 ? [] : [prefix[i - 1]]);
+        }
+
+        for (int i = 0; i < keys; i++)
+        {
+            string suffix = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            string producer = "producer-" + suffix;
+            string sibling = "sibling-" + suffix;
+            string consumer = "consumer-" + suffix;
+            graph.Add(producer, [prefix[^1]]);
+            graph.Add(sibling, [prefix[^1]]);
+            graph.Add(consumer, [sibling, producer]);
+            order.AddRange([producer, sibling, consumer]);
+        }
+
+        CountingDependencies dependencies = new(graph);
+        WorkflowPrerequisiteIndex index = new(dependencies, order);
+        for (int i = 0; i < keys; i++)
+        {
+            string suffix = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            index.Record("producer-" + suffix, "configure", "tree-" + suffix, null);
+            Check(!index.HasConfigureAncestor("sibling-" + suffix, "tree-" + suffix),
+                "a shared earlier prefix cannot contain a late producer");
+            Check(index.HasConfigureAncestor("consumer-" + suffix, "tree-" + suffix),
+                "a late producer remains visible across fan-in");
+        }
+
+        Check(dependencies.Reads == keys * 2, "distinct late keys must not rescan the long prefix");
+    }
+
+    private sealed class CountingDependencies(Dictionary<string, string[]> graph) : IReadOnlyDictionary<string, string[]>
+    {
+        internal int Reads { get; private set; }
+        public string[] this[string key]
+        {
+            get
+            {
+                Reads++;
+                return graph[key];
+            }
+        }
+        public int Count => graph.Count;
+        public IEnumerable<string> Keys => graph.Keys;
+        public IEnumerable<string[]> Values => graph.Values;
+        public bool ContainsKey(string key) => graph.ContainsKey(key);
+        public bool TryGetValue(string key, [MaybeNullWhen(false)] out string[] value) => graph.TryGetValue(key, out value);
+        public IEnumerator<KeyValuePair<string, string[]>> GetEnumerator() => graph.GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private static void OrderingAndClosure()

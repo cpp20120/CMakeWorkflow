@@ -241,7 +241,8 @@ public static class DurableWorkflowExecutor
     private static WorkflowCheckpointPersistence? CheckpointPersistence(DurableAcceptanceStore store, string operation,
         BinaryWorkflowInput? binary) =>
         binary is not null && store.UsesNativeWorkflowCheckpoints
-            ? new(() => store.ReadNativeCheckpoint(operation).State.Report, report => store.SaveNativeCheckpoint(operation, report))
+            ? new(() => store.ReadNativeCheckpoint(operation).State.Report, report => store.SaveNativeCheckpoint(operation, report),
+                SaveDirty: store.UsesIncrementalWorkflowCheckpoints ? (report, dirty) => store.SaveNativeCheckpoint(operation, report, dirty) : null)
             : null;
 
     private static async Task FinalizeAsync(DurableAcceptanceStore store, AcceptedWorkflow accepted,

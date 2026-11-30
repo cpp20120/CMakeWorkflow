@@ -6,8 +6,11 @@ namespace CMakeWorkflow.CMake.Planning;
 /// prerequisites have been recorded. Cached ancestor answers remain valid when
 /// later producers are registered. No per-node transitive ancestor set is built.
 /// </remarks>
-internal sealed class WorkflowPrerequisiteIndex(IReadOnlyDictionary<string, string[]> dependencies)
+internal sealed class WorkflowPrerequisiteIndex(IReadOnlyDictionary<string, string[]> dependencies,
+    IEnumerable<string> topologicalOrder)
 {
+    private readonly Dictionary<string, int> ranks = topologicalOrder.Select((id, rank) => (id, rank))
+        .ToDictionary(item => item.id, item => item.rank, StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<(bool Build, string? Configuration), Reachability>> trees =
         new(WorkflowPlanner.PathComparer);
 
@@ -28,7 +31,7 @@ internal sealed class WorkflowPrerequisiteIndex(IReadOnlyDictionary<string, stri
         (bool Build, string? Configuration) key = (build, build ? configuration : null);
         if (!keys.TryGetValue(key, out Reachability? reachability))
         {
-            reachability = new(dependencies);
+            reachability = new(dependencies, ranks);
             keys.Add(key, reachability);
         }
 
@@ -47,15 +50,28 @@ internal sealed class WorkflowPrerequisiteIndex(IReadOnlyDictionary<string, stri
     // Memoize a strict-ancestor predicate, independently of whether a node is
     // itself a producer. Each visited node/edge is processed at most once per key.
     // Missing keys allocate nothing. Explicit frames avoid recursion on deep DAGs.
-    private sealed class Reachability(IReadOnlyDictionary<string, string[]> dependencies)
+    private sealed class Reachability(IReadOnlyDictionary<string, string[]> dependencies,
+        Dictionary<string, int> ranks)
     {
         private readonly HashSet<string> producers = new(StringComparer.Ordinal);
         private readonly Dictionary<string, bool> ancestors = new(StringComparer.Ordinal);
+        private int firstProducerRank = int.MaxValue;
 
-        internal void Record(string id) => _ = producers.Add(id);
+        internal void Record(string id)
+        {
+            _ = producers.Add(id);
+            firstProducerRank = Math.Min(firstProducerRank, ranks[id]);
+        }
 
         internal bool HasAncestor(string id)
         {
+            // No node at or before the first producer can have a strict
+            // ancestor for this key. Avoid caching/traversing that prefix.
+            if (ranks[id] <= firstProducerRank)
+            {
+                return false;
+            }
+
             if (ancestors.TryGetValue(id, out bool cached))
             {
                 return cached;
@@ -75,6 +91,10 @@ internal sealed class WorkflowPrerequisiteIndex(IReadOnlyDictionary<string, stri
                 if (producers.Contains(parent))
                 {
                     ancestors.Add(frame.Id, true);
+                }
+                else if (ranks[parent] <= firstProducerRank)
+                {
+                    pending.Push((frame.Id, frame.Parents, frame.Next + 1));
                 }
                 else if (ancestors.TryGetValue(parent, out bool found))
                 {

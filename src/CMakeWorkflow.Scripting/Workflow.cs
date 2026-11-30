@@ -182,8 +182,10 @@ public sealed class Workflow
             throw new ArgumentException("Set node identity and dependencies through the authoring methods.", nameof(options));
         }
 
+        HashSet<string>? dependencyIds = null;
         if (node.Inputs is null || node.Inputs.Any(input => input is null ||
-            (input.From is { } producer && producer != identity.From && !ids.Contains(producer, StringComparer.Ordinal))))
+            (input.From is { } producer && producer != identity.From &&
+             !(dependencyIds ??= new(ids, StringComparer.Ordinal)).Contains(producer))))
         {
             throw new ArgumentException("An artifact producer must also be supplied as a typed prerequisite.", nameof(options));
         }

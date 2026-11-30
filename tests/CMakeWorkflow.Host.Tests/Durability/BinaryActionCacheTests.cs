@@ -5,6 +5,7 @@ using System.Text.Json;
 using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.CMake.Reporting;
 using CMakeWorkflow.Contracts.Workflows;
+using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Host.Protocol;
 using CMakeWorkflow.Host.Transport;
 using CMakeWorkflow.Host.Workflows;
@@ -24,6 +25,8 @@ internal static partial class BinaryWorkflowWireTests
         try
         {
             string root = temp.FullName;
+            await VerifySharedCollectionRootsAsync(Path.Combine(root, "collection-legacy"), indexed: false, ct);
+            await VerifySharedCollectionRootsAsync(Path.Combine(root, "collection-indexed"), indexed: true, ct);
             string cas = Path.Combine(root, "cas");
             if (importFault is not null)
             {
@@ -234,5 +237,61 @@ internal static partial class BinaryWorkflowWireTests
         }
 
         Console.WriteLine("Native action identity, legacy reuse, effective input misses, corrupt and missing blob refusal passed.");
+    }
+
+    private static async Task VerifySharedCollectionRootsAsync(string root, bool indexed, CancellationToken ct)
+    {
+        ArtifactStoreFiles files = new(root);
+        byte[] bytes = "shared"u8.ToArray();
+        string digest = Convert.ToHexStringLower(SHA256.HashData(bytes));
+        await using (ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(true, ct, requireIndexedActions: indexed))
+        {
+            await File.WriteAllBytesAsync(files.Blob(digest), bytes, ct);
+            await PublishAsync(new(1, new string('1', 64), digest, bytes.Length));
+            await PublishAsync(new(1, new string('2', 64), digest, bytes.Length));
+            HashSet<string> roots = new(StringComparer.Ordinal);
+            CasBlobVerification verification = new(files);
+            await verification.VerifyAsync(digest, bytes.Length, ct);
+            await CasActions.AddRootsAsync(files, roots, verification, ct);
+            Require(roots.SetEquals([digest]), "Identical action roots must share one physical blob.");
+
+            await PublishAsync(new(1, new string('3', 64), digest, bytes.Length + 1));
+            await ExpectInvalidAsync(() => CasActions.AddRootsAsync(files, roots, verification, ct));
+        }
+
+        // The next lease must not trust the previous verification result.
+        await using (ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(false, ct))
+        {
+            await File.WriteAllBytesAsync(files.Blob(digest), "broken"u8.ToArray(), ct);
+            await ExpectInvalidAsync(() => new CasBlobVerification(files).VerifyAsync(digest, bytes.Length, ct));
+        }
+
+        async Task PublishAsync(CasActionResult result)
+        {
+            if (indexed)
+            {
+                using CasReferenceIndex index = new(files);
+                index.Publish([result], 1, ct);
+            }
+            else
+            {
+                await File.WriteAllBytesAsync(Path.Combine(files.Actions, result.ActionDigest + ".json"),
+                    JsonSerializer.SerializeToUtf8Bytes(result, CasActionJson.Default.CasActionResult), ct);
+            }
+        }
+
+        static async Task ExpectInvalidAsync(Func<Task> action)
+        {
+            try
+            {
+                await action();
+            }
+            catch (InvalidDataException)
+            {
+                return;
+            }
+
+            throw new UnreachableException("Invalid shared CAS evidence was accepted.");
+        }
     }
 }

@@ -54,6 +54,8 @@ public static class HistoryDetector
         }
 
         List<HistoryDetection> results = [];
+        ILookup<(string Metric, string? Variant, string? Scenario), HistoryMeasurement>? baselineSamples = null;
+        ILookup<(string Metric, string? Variant, string? Scenario), HistoryMeasurement>? candidateSamples = null;
         foreach (HistoryDifference? difference in HistoryComparison.Compare(baseline, candidate)
                      .Where(x => x.Metric == metric && (variant is null || x.Variant == variant)
                                                     && (scenario is null || x.Scenario == scenario)))
@@ -80,8 +82,10 @@ public static class HistoryDetector
                 }
                 else
                 {
-                    List<HistoryMeasurement> left = Samples(baseline, difference);
-                    List<HistoryMeasurement> right = Samples(candidate, difference);
+                    baselineSamples ??= IndexSamples(baseline, metric, variant, scenario);
+                    candidateSamples ??= IndexSamples(candidate, metric, variant, scenario);
+                    List<HistoryMeasurement> left = Samples(baselineSamples, difference);
+                    List<HistoryMeasurement> right = Samples(candidateSamples, difference);
                     if (left.Count < MinimumSamples || right.Count < MinimumSamples)
                     {
                         status = "insufficient";
@@ -217,9 +221,14 @@ public static class HistoryDetector
         return (exact ? (double)extreme / iterations : (double)(extreme + 1) / (iterations + 1), iterations, exact);
     }
 
-    private static List<HistoryMeasurement> Samples(HistoryDetail run, HistoryDifference key) =>
-        [.. run.Measurements.Where(x => x.Metric == key.Metric && x.Variant == key.Variant
-                                                           && x.Scenario == key.Scenario).OrderBy(x => x.SampleIndex)];
+    private static ILookup<(string Metric, string? Variant, string? Scenario), HistoryMeasurement> IndexSamples(
+        HistoryDetail run, string metric, string? variant, string? scenario) =>
+        run.Measurements.Where(x => x.Metric == metric && (variant is null || x.Variant == variant)
+            && (scenario is null || x.Scenario == scenario)).ToLookup(x => (x.Metric, x.Variant, x.Scenario));
+
+    private static List<HistoryMeasurement> Samples(
+        ILookup<(string Metric, string? Variant, string? Scenario), HistoryMeasurement> samples, HistoryDifference key) =>
+        [.. samples[(key.Metric, key.Variant, key.Scenario)].OrderBy(x => x.SampleIndex)];
 
     private static int Seed(string baseline, string candidate, HistoryDifference key)
     {

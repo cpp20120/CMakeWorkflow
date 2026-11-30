@@ -36,4 +36,7 @@
         <ProjectReference Include="../CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Tooling/CMakeWorkflow.Tooling.csproj"/>
     </ItemGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="CMakeWorkflow.Performance" />
+    </ItemGroup>
 </Project>

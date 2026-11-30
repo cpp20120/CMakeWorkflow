@@ -38,4 +38,7 @@
     <Compile Include="WorkflowProfileEvidence.cs" />
     <Compile Include="WorkflowProfileAnalysis.cs" />
   </ItemGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="CMakeWorkflow.Performance" />
+    </ItemGroup>
 </Project>

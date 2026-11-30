@@ -113,6 +113,9 @@ internal static class WorkflowDagTests
         artifactNodes[0] = /*lang=json,strict*/ "{\"id\":\"consumer\",\"kind\":\"inspect\",\"context\":\"ctx\",\"dependsOn\":[\"producer\"],\"inputs\":[{\"from\":\"producer\",\"artifact\":\"result\"}]}";
         WorkflowPlan deduplicatedArtifactPlan = await Load(Document(artifactNodes), ["consumer"]);
         Equal(["producer"], deduplicatedArtifactPlan.Nodes[1].Dependencies, "artifact edge deduplication");
+        artifactNodes[0] = /*lang=json,strict*/ "{\"id\":\"consumer\",\"kind\":\"inspect\",\"context\":\"ctx\",\"inputs\":[{\"from\":\"producer\",\"artifact\":\"result\"},{\"from\":\"producer\",\"artifact\":\"Result\"}]}";
+        await Throws<ArgumentException>(artifactNodes, ["consumer"],
+            "consumer: artifact reference must name a declared producer output.", "artifact names are ordinal after a cached hit");
     }
 
     private static string Inspect(string id, params string[] dependencies)

@@ -143,7 +143,7 @@ public static class WorkflowRunner
                 saved.Status = "outcome_unknown";
                 saved.Error = "Interrupted execution requires manual reconciliation; automatic resume is prohibited.";
                 saved.RecoveryPhase = "interrupted";
-                await PersistCheckpointAsync(saved, output, checkpoint, ct);
+                await PersistCheckpointAsync(saved, output, checkpoint, null, ct);
                 await Console.Error.WriteLineAsync($"[CMakeWorkflow] {saved.Error}");
                 return (4, null);
             }
@@ -489,12 +489,12 @@ public static class WorkflowRunner
     private static async Task SaveAsync(WorkflowReport report, string output, WorkflowEventJournal events,
         WorkflowCheckpointPersistence? checkpoint, IEnumerable<int>? dirty = null)
     {
-        await PersistCheckpointAsync(report, output, checkpoint, CancellationToken.None);
+        await PersistCheckpointAsync(report, output, checkpoint, dirty, CancellationToken.None);
         await events.PublishAsync(report, dirty);
     }
 
     private static Task PersistCheckpointAsync(WorkflowReport report, string output,
-        WorkflowCheckpointPersistence? checkpoint, CancellationToken ct)
+        WorkflowCheckpointPersistence? checkpoint, IEnumerable<int>? dirty, CancellationToken ct)
     {
         if (checkpoint is null)
         {
@@ -502,8 +502,16 @@ public static class WorkflowRunner
         }
 
         ct.ThrowIfCancellationRequested();
-        checkpoint.Save(report);
-        return checkpoint.WriteProjection
+        if (dirty is not null && checkpoint.SaveDirty is { } saveDirty)
+        {
+            saveDirty(report, dirty);
+        }
+        else
+        {
+            checkpoint.Save(report);
+        }
+
+        return checkpoint.WriteProjection && (!checkpoint.WriteProjectionAtBoundariesOnly || dirty is null)
             ? WorkflowCheckpoint.SaveAsync(report, output, ct, standaloneProjection: true) : Task.CompletedTask;
     }
 }

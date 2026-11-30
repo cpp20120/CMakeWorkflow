@@ -301,14 +301,14 @@ public sealed class DocumentStore
         return Directory.EnumerateFileSystemEntries(files.Actions).Any()
             || Directory.EnumerateFileSystemEntries(files.Operations).Any()
             ? throw new InvalidDataException("This CAS contains artifact roots. Collect through the artifact CAS command.")
-            : (await CollectLeasedAsync(new HashSet<string>(StringComparer.Ordinal), apply: true, ct)
+            : (await CollectLeasedAsync(new HashSet<string>(StringComparer.Ordinal), apply: true, new CasBlobVerification(files), ct)
                 .ConfigureAwait(false)).Result;
     }
 
     // The artifact collector already holds the same namespace lease while it reads operation pins and actions.
     internal static Task<(CollectionResult Result, long Bytes, long Protected)> CollectArtifactNamespaceAsync(
-        string root, IReadOnlySet<string> artifactRoots, bool apply, CancellationToken ct) =>
-        new DocumentStore(root, Catalog.CollectProduction).CollectLeasedAsync(artifactRoots, apply, ct);
+        string root, IReadOnlySet<string> artifactRoots, bool apply, CasBlobVerification verification, CancellationToken ct) =>
+        new DocumentStore(root, Catalog.CollectProduction).CollectLeasedAsync(artifactRoots, apply, verification, ct);
 
     // The namespace lease prevents publication and collection while validating retained roots.
     internal static Task VerifyProductionRetentionAsync(string root, CancellationToken ct) =>
@@ -318,18 +318,17 @@ public sealed class DocumentStore
     {
         using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
         using Catalog catalog = OpenCatalog();
-        _ = await VerifyRetainedAsync(catalog, ct).ConfigureAwait(false);
+        _ = await VerifyRetainedAsync(catalog, new CasBlobVerification(files), ct).ConfigureAwait(false);
     }
 
-    private async Task<HashSet<string>> VerifyRetainedAsync(Catalog catalog, CancellationToken ct)
+    private async Task<HashSet<string>> VerifyRetainedAsync(Catalog catalog, CasBlobVerification verification, CancellationToken ct)
     {
         HashSet<string> retainedBlobs = new(StringComparer.Ordinal);
         foreach (DocumentDescriptor descriptor in catalog.ReadRetained())
         {
             string path = files.Blob(descriptor.Blob.Value);
             CheckPath(path);
-            await ArtifactStoreFiles.VerifyAsync(path, descriptor.Blob.Value, descriptor.StoredLength, ct)
-                .ConfigureAwait(false);
+            await verification.VerifyAsync(descriptor.Blob.Value, descriptor.StoredLength, ct).ConfigureAwait(false);
             _ = retainedBlobs.Add(descriptor.Blob.Value);
         }
 
@@ -337,10 +336,10 @@ public sealed class DocumentStore
     }
 
     private async Task<(CollectionResult Result, long Bytes, long Protected)> CollectLeasedAsync(
-        IReadOnlySet<string> artifactRoots, bool apply, CancellationToken ct)
+        IReadOnlySet<string> artifactRoots, bool apply, CasBlobVerification verification, CancellationToken ct)
     {
         using Catalog catalog = OpenCatalog();
-        HashSet<string> retainedBlobs = await VerifyRetainedAsync(catalog, ct).ConfigureAwait(false);
+        HashSet<string> retainedBlobs = await VerifyRetainedAsync(catalog, verification, ct).ConfigureAwait(false);
         int documents = 0, blobs = 0, active = 0, staged = 0;
         long bytes = 0, protectedBlobs = artifactRoots.Count;
         foreach (string path in Directory.EnumerateFiles(files.Blobs))

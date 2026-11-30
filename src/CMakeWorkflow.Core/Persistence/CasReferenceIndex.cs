@@ -131,7 +131,7 @@ internal sealed class CasReferenceIndex : IDisposable
         _ = sql.ExecuteNonQuery();
     }
 
-    internal async Task AddRootsAsync(ArtifactStoreFiles files, ISet<string> reachable, bool verifyPayloads, CancellationToken ct)
+    internal async Task AddRootsAsync(ISet<string> reachable, CasBlobVerification? verification, CancellationToken ct)
     {
         using SqliteCommand sql = Command(static x => x.CommandText = "SELECT action_key,key_policy,blob,size FROM action_results;");
         using System.Data.Common.DbDataReader rows = await sql.ExecuteReaderAsync(ct);
@@ -145,9 +145,9 @@ internal sealed class CasReferenceIndex : IDisposable
                 throw new InvalidDataException("Invalid Action Cache retention reference.");
             }
 
-            if (verifyPayloads)
+            if (verification is not null)
             {
-                await ArtifactStoreFiles.VerifyAsync(files.Blob(blob), blob, rows.GetInt64(3), ct);
+                await verification.VerifyAsync(blob, rows.GetInt64(3), ct);
             }
             _ = reachable.Add(blob);
         }

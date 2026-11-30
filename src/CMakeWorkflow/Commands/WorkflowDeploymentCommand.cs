@@ -203,7 +203,7 @@ internal static partial class WorkflowDeploymentCommand
     private static async Task<DeploymentManifest> CaptureAsync(string workspace, ushort upgradeTarget, bool includeExternal, CancellationToken ct)
     {
         WorkflowStorageFormats formats = await WorkflowStorageFormats.InspectAsync(workspace, ct);
-        if (formats.OperationLedgerFormat is not ("binary-9" or "binary-10" or "binary-11") ||
+        if (formats.OperationLedgerFormat is not ("binary-9" or "binary-10" or "binary-11" or "binary-12") ||
             (upgradeTarget != 0 && !((upgradeTarget == 10 && formats.OperationLedgerFormat == "binary-9") ||
                 (upgradeTarget == 11 && formats.OperationLedgerFormat == "binary-10"))))
         {

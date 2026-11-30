@@ -110,9 +110,10 @@ internal sealed class ArtifactCas(string directory)
         CasOperation current = await ReadAsync(OperationId(operation), index, ct);
         if (pinned)
         {
-            foreach (CasArtifact artifact in current.Artifacts.DistinctBy(a => a.Digest))
+            CasBlobVerification verification = new(files);
+            foreach (CasArtifact artifact in current.Artifacts)
             {
-                await ArtifactStoreFiles.VerifyAsync(files.Blob(artifact.Digest), artifact.Digest, artifact.Size, ct);
+                await verification.VerifyAsync(artifact.Digest, artifact.Size, ct);
             }
         }
 
@@ -135,6 +136,8 @@ internal sealed class ArtifactCas(string directory)
         using FileStream? deployment = OpenExecutionDeploymentLease();
         using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(false, ct);
         HashSet<string> reachable = new(StringComparer.Ordinal);
+        CasBlobVerification verification = new(files);
+        CasBlobVerification? artifactVerification = verifyPayloads ? verification : null;
         IEnumerable<string> legacy = Directory.EnumerateFiles(files.Operations, "*.json");
         if (await files.HasIndexedActionsAsync(ct))
         {
@@ -149,7 +152,7 @@ internal sealed class ArtifactCas(string directory)
                 _ = reachable.Add(reference.Blob);
                 if (operation.Pinned)
                 {
-                    await AddPinnedRootsAsync(operation, reachable, verifyPayloads, ct);
+                    await AddPinnedRootsAsync(operation, reachable, artifactVerification, ct);
                 }
             }
         }
@@ -161,18 +164,18 @@ internal sealed class ArtifactCas(string directory)
                 CasOperation operation = await ReadLegacyAsync(OperationId(Path.GetFileNameWithoutExtension(path)), ct);
                 if (operation.Pinned)
                 {
-                    await AddPinnedRootsAsync(operation, reachable, verifyPayloads, ct);
+                    await AddPinnedRootsAsync(operation, reachable, artifactVerification, ct);
                 }
             }
         }
 
-        await CasActions.AddRootsAsync(files, reachable, verifyPayloads, ct);
+        await CasActions.AddRootsAsync(files, reachable, artifactVerification, ct);
 
         long count, size, protectedBlobs;
         if (await files.HasDocumentFormatAsync(ct))
         {
             (CollectionResult result, size, protectedBlobs) =
-                await DocumentStore.CollectArtifactNamespaceAsync(files.Root, reachable, apply, ct);
+                await DocumentStore.CollectArtifactNamespaceAsync(files.Root, reachable, apply, verification, ct);
             count = result.BlobsRemoved;
         }
         else
@@ -196,13 +199,15 @@ internal sealed class ArtifactCas(string directory)
         return new(apply, protectedBlobs, count, size);
     }
 
-    private async Task AddPinnedRootsAsync(CasOperation operation, HashSet<string> reachable, bool verifyPayloads, CancellationToken ct)
+    private static async Task AddPinnedRootsAsync(CasOperation operation, HashSet<string> reachable,
+        CasBlobVerification? verification, CancellationToken ct)
     {
-        foreach (CasArtifact artifact in operation.Artifacts.DistinctBy(entry => entry.Digest))
+        foreach (CasArtifact artifact in operation.Artifacts)
         {
-            if (verifyPayloads)
+            ct.ThrowIfCancellationRequested();
+            if (verification is not null)
             {
-                await ArtifactStoreFiles.VerifyAsync(files.Blob(artifact.Digest), artifact.Digest, artifact.Size, ct);
+                await verification.VerifyAsync(artifact.Digest, artifact.Size, ct);
             }
             _ = reachable.Add(artifact.Digest);
         }

@@ -11,6 +11,7 @@ using CMakeWorkflow.Scripting;
 
 Check(!JsonSerializer.IsReflectionEnabledByDefault, "reflection disabled");
 TestComposition();
+TestArtifactPrerequisites();
 TestScopes();
 TestFormatGate();
 PerformanceSmoke.Run();
@@ -103,6 +104,27 @@ static void TestComposition()
     Reject<ArgumentException>(() => workflow.Configure("foreign", foreignContext));
     Reject<ArgumentException>(() => workflow.Configure("foreign", shared, [foreign.Inspect("left", foreignContext)]));
     Reject<ArgumentException>(() => workflow.Run("foreign", foreign.Build("build", foreignContext, "worker")));
+}
+
+static void TestArtifactPrerequisites()
+{
+    Workflow workflow = Workflow.Define("artifact-dependencies");
+    ContextRef context = workflow.Context("native", "build");
+    const int count = 1024;
+    NodeRef[] producers = [.. Enumerable.Range(0, count).Select(i => workflow.Configure(
+        "producer-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), context))];
+    NodeRef consumer = workflow.Inspect("consumer", context, producers, node =>
+    {
+        foreach (NodeRef producer in producers)
+        {
+            node.Inputs.Add(new() { From = producer.Id, Artifact = "result" });
+        }
+    });
+    WorkflowDocument document = workflow.Compose([consumer]).ToDefinition();
+    Check(document.Nodes.Count == count + 1 && document.Nodes[0].Inputs.Count == count &&
+        document.Nodes[0].DependsOn.SequenceEqual(producers.Select(node => node.Id)), "indexed artifact prerequisites preserve order");
+    Reject<ArgumentException>(() => workflow.Inspect("invalid", context, producers, node =>
+        node.Inputs.Add(new() { From = "Producer-0", Artifact = "result" })));
 }
 
 static void TestScopes()

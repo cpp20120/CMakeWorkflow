@@ -10,7 +10,7 @@ internal sealed record NativeExecutionCheckpoint(string WorkspaceId, string Oper
 
 internal static partial class NativeExecutionReportCodec
 {
-    internal static byte[] EncodeCheckpoint(NativeExecutionCheckpoint value)
+    internal static byte[] EncodeCheckpoint(NativeExecutionCheckpoint value, bool includeNodes = true)
     {
         MessageBuilder message = new(Limits);
         Wire.ExecutionCheckpoint.Builder root = Wire.ExecutionCheckpoint.InitRoot(message);
@@ -24,7 +24,7 @@ internal static partial class NativeExecutionReportCodec
         root.SetRunDirectory(value.RunDirectory);
         root.SetGeneration(value.Generation);
         root.SetEventCursor(value.EventCursor);
-        Write(root.InitReport(), value.Report);
+        Write(root.InitReport(), value.Report, includeNodes);
         return CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
     }
 
@@ -44,6 +44,16 @@ internal static partial class NativeExecutionReportCodec
                 Required(root.DecodeRequestDigest()), Required(root.DecodeWorkflowDocumentId()), Required(root.DecodePlanDocumentId()),
                 Required(root.DecodeDispatchIdentity()), Required(root.DecodeRunDirectory()), root.Generation, root.EventCursor, report);
     }
+
+    internal static byte[] EncodeCheckpointNode(NodeResult value)
+    {
+        MessageBuilder message = new(Limits);
+        Write(Wire.NodeResult.InitRoot(message), value);
+        return CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
+    }
+
+    internal static NodeResult DecodeCheckpointNode(ReadOnlySpan<byte> frame) =>
+        ReadNodeResult(Wire.NodeResult.ReadRoot(FrameCodec.Read(frame, Limits)));
 
     internal static NodeResult CloneNode(NodeResult value)
     {

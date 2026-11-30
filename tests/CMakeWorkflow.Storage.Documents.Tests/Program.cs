@@ -53,6 +53,12 @@ try
     DocumentDescriptor[] same = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => store.PublishAsync(Fixture(), ct)));
     Check(same.All(value => value == doc), "Concurrent identical publication differs.");
     Check((await store.CollectAsync(ct)).BlobsRemoved == 0, "Referenced document collected.");
+    await store.SetReferenceAsync("second-root", doc.Id, ct);
+    await store.PinAsync("pinned-root", doc.Id, ct);
+    Check((await store.CollectAsync(ct)).BlobsRemoved == 0 && await store.ResolveReferenceAsync("second-root", ct) == doc,
+        "Set-based retention lookup lost a duplicate root.");
+    Check(await store.RemoveReferenceAsync("second-root", ct) && await store.UnpinAsync("pinned-root", ct),
+        "Duplicate roots must be independently releasable.");
 
     DocumentDescriptor danglingCandidate = await store.PublishAsync(Fixture("gc-candidate"), ct);
     using (SqliteConnection tamper = new($"Data Source={Path.Combine(path, "documents.sqlite")};Pooling=false;Foreign Keys=False"))

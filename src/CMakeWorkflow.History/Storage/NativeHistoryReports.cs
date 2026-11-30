@@ -52,6 +52,7 @@ internal static partial class HistoryReports
             builds[build.Directory + "\u001f" + build.Configuration] = build.Fingerprint;
         }
 
+        string[]? buildKeys = null;
         foreach (WorkflowToolchainIdentity toolchain in report.Toolchains)
         {
             if (toolchain.Linux?.VcpkgPackageTreeSha256 is not { } tree)
@@ -59,14 +60,12 @@ internal static partial class HistoryReports
                 continue;
             }
 
-            string prefix = toolchain.BuildDirectory + "\u001f";
-            foreach (string buildKey in builds.Keys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal)).ToArray())
-            {
-                builds[buildKey] = Hash(Encoding.UTF8.GetBytes(builds[buildKey] + "\n" + tree));
-            }
+            buildKeys ??= [.. builds.Keys.Order(StringComparer.Ordinal)];
+            ApplyPackageTree(builds, buildKeys, toolchain.BuildDirectory, tree);
         }
 
         bool typedProfileAnalysis = requireNativeProfileAnalysis || report.Nodes.Any(node => node.Profile?.Analysis is not null);
+        LegacyTimingSampleIndices timingIndices = new();
         foreach (NodeResult node in report.Nodes)
         {
             ct.ThrowIfCancellationRequested();
@@ -90,7 +89,7 @@ internal static partial class HistoryReports
             run.Nodes.Add(new(run.Run.Id, node.Id, node.Kind, node.Status, node.DurationSeconds,
                 JsonSerializer.Serialize(node.Dependencies, HistoryJson.Default.ListString), node.BuildDirectory,
                 node.Configuration, node.Target));
-            AddNativeMeasurements(run, node, arguments, scenario);
+            AddNativeMeasurements(run, node, arguments, scenario, timingIndices);
             await ImportDagFlowHarnessAsync(directory, run, node.Id, node.Outputs.ContainsKey,
                 name => node.Outputs.GetValueOrDefault(name), pathGuard, ct);
             AddArtifact(run, node.Id, "stdout", node.Stdout);
@@ -155,7 +154,8 @@ internal static partial class HistoryReports
     private static bool IsDigest(string text) => text.Length == 64 && text.All(Uri.IsHexDigit);
     private static string HistoryTime(DateTimeOffset time) => time.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
 
-    private static void AddNativeMeasurements(ParsedRun run, NodeResult node, string arguments, string? scenario)
+    private static void AddNativeMeasurements(ParsedRun run, NodeResult node, string arguments, string? scenario,
+        LegacyTimingSampleIndices timingIndices)
     {
         string id = node.Id;
         string? variant = TimingVariant(id);
@@ -173,7 +173,7 @@ internal static partial class HistoryReports
             if (node.ProcessDurationSeconds is { } duration && double.IsFinite(duration))
             {
                 int index = (node.BenchmarkTrial is null ? null : TimingSampleIndex(id)) ??
-                    run.Measurements.Count(m => m.Metric == "process_wall_time" && m.Variant == variant);
+                    timingIndices.Count(run, variant);
                 run.Measurements.Add(new(run.Run.Id, id, "process_wall_time", "s", duration, variant, scenario,
                     NativeEvidenceSource, "uninstrumented process wall time", index, arguments, null)
                 {

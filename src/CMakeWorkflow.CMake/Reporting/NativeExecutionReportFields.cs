@@ -10,7 +10,7 @@ namespace CMakeWorkflow.CMake.Reporting;
 
 internal static partial class NativeExecutionReportCodec
 {
-    private static void Write(Wire.WorkflowReport.Builder wire, WorkflowReport value)
+    private static void Write(Wire.WorkflowReport.Builder wire, WorkflowReport value, bool includeNodes = true)
     {
         wire.SetSchemaVersion(value.SchemaVersion);
         wire.SetWorkflow(value.Workflow);
@@ -22,8 +22,9 @@ internal static partial class NativeExecutionReportCodec
             Write(wire.InitFinishedAt(), finishedAt);
         }
         wire.SetStatus(value.Status);
-        Wire.WorkflowReport.NodesListBuilder nodesWire = wire.InitNodes(value.Nodes.Count);
-        for (int i = 0; i < value.Nodes.Count; i++)
+        int nodeCount = includeNodes ? value.Nodes.Count : 0;
+        Wire.WorkflowReport.NodesListBuilder nodesWire = wire.InitNodes(nodeCount);
+        for (int i = 0; i < nodeCount; i++)
         {
             Write(nodesWire[i], value.Nodes[i]);
         }

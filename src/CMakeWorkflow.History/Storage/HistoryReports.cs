@@ -21,13 +21,11 @@ namespace CMakeWorkflow.History.Storage;
 /// </remarks>
 internal static partial class HistoryReports
 {
-    private static string? Str(JsonElement e, string name)
-    {
-        return !e.TryGetProperty(name, out JsonElement value) || value.ValueKind is JsonValueKind.Null
-                or JsonValueKind.Undefined
-            ? null
-            : value.ValueKind == JsonValueKind.String ? value.GetString() : value.ToString();
-    }
+    private static string? Str(JsonElement e, string name) =>
+        e.TryGetProperty(name, out JsonElement value) ? StringValue(value) : null;
+
+    private static string? StringValue(JsonElement value) => value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined
+        ? null : value.ValueKind == JsonValueKind.String ? value.GetString() : value.ToString();
 
     private static double? Num(JsonElement e, string name) =>
         e.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.Number
@@ -257,16 +255,14 @@ internal static partial class HistoryReports
 
         if (root.TryGetProperty("toolchains", out JsonElement toolchains) && toolchains.ValueKind == JsonValueKind.Array)
         {
+            string[]? buildKeys = null;
             foreach (JsonElement toolchain in toolchains.EnumerateArray())
             {
                 if (Str(toolchain, "buildDirectory") is { } directoryKey && Obj(toolchain, "linux") is { } linux &&
                     Str(linux, "vcpkgPackageTreeSha256") is { } packageTree)
                 {
-                    string prefix = directoryKey + "\u001f";
-                    foreach (string key in builds.Keys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal)).ToArray())
-                    {
-                        builds[key] = Hash(Encoding.UTF8.GetBytes(builds[key] + "\n" + packageTree));
-                    }
+                    buildKeys ??= [.. builds.Keys.Order(StringComparer.Ordinal)];
+                    ApplyPackageTree(builds, buildKeys, directoryKey, packageTree);
                 }
             }
         }
@@ -281,6 +277,7 @@ internal static partial class HistoryReports
             AddArtifact(run, null, "event-journal", eventJournal);
         }
 
+        LegacyTimingSampleIndices timingIndices = new();
         foreach (JsonElement node in nodes.EnumerateArray())
         {
             ct.ThrowIfCancellationRequested();
@@ -312,8 +309,7 @@ internal static partial class HistoryReports
                 string? variant = TimingVariant(id);
                 run.Measurements.Add(new(run.Run.Id, id, "process_wall_time", "s", seconds,
                     variant, Scenario(node), "run.json", "uninstrumented process wall time",
-                    (trial is null ? null : TimingSampleIndex(id)) ?? run.Measurements.Count(m =>
-                        m.Metric == "process_wall_time" && m.Variant == variant), Json(node, "arguments"), null)
+                    (trial is null ? null : TimingSampleIndex(id)) ?? timingIndices.Count(run, variant), Json(node, "arguments"), null)
                 {
                     BenchmarkTrial = trial
                 });
@@ -363,6 +359,59 @@ internal static partial class HistoryReports
         return run;
     }
 
+    // Build keys remain in their original string format for historical hash
+    // compatibility. Binary search restricts each toolchain update to its exact
+    // ordinal prefix range, rather than scanning every build configuration.
+    private static void ApplyPackageTree(Dictionary<string, string> builds, string[] keys, string directory, string packageTree)
+    {
+        string prefix = directory + "\u001f";
+        int start = Array.BinarySearch(keys, prefix, StringComparer.Ordinal);
+        if (start < 0)
+        {
+            start = ~start;
+        }
+
+        for (int i = start; i < keys.Length && keys[i].StartsWith(prefix, StringComparison.Ordinal); i++)
+        {
+            string key = keys[i];
+            builds[key] = Hash(Encoding.UTF8.GetBytes(builds[key] + "\n" + packageTree));
+        }
+    }
+
+    // Both import paths append measurements while reading nodes. Legacy indices
+    // count every earlier process_wall_time row in the same variant, including
+    // explicitly indexed rows and supplemental measurements. Advance a cursor
+    // instead of rescanning the entire accumulated measurement list.
+    private sealed class LegacyTimingSampleIndices
+    {
+        private readonly Dictionary<string, int> counts = new(StringComparer.Ordinal);
+        private int nullVariant;
+        private int indexed;
+
+        internal int Count(ParsedRun run, string? variant)
+        {
+            while (indexed < run.Measurements.Count)
+            {
+                HistoryMeasurement measurement = run.Measurements[indexed++];
+                if (measurement.Metric != "process_wall_time")
+                {
+                    continue;
+                }
+
+                if (measurement.Variant is { } key)
+                {
+                    counts[key] = counts.GetValueOrDefault(key) + 1;
+                }
+                else
+                {
+                    nullVariant++;
+                }
+            }
+
+            return variant is null ? nullVariant : counts.GetValueOrDefault(variant);
+        }
+    }
+
     private static void CompleteWorkflowImport(ParsedRun run, string directory, string evidenceSource,
         Dictionary<string, string> builds, Dictionary<string, string> overrides, Action<string>? pathGuard)
     {
@@ -409,14 +458,36 @@ internal static partial class HistoryReports
     private static void SetMeasurementEnvironments(ParsedRun run, Dictionary<string, string> builds,
         Dictionary<string, string> overrides)
     {
+        if (run.Run.EnvironmentFingerprint is not { } fingerprint)
+        {
+            return;
+        }
+
+        // Preserve the first matching node in report order, including the
+        // legacy counters_/capture_ fallback for measurements without a node ID.
+        Dictionary<string, HistoryNode> nodes = new(StringComparer.Ordinal);
+        Dictionary<string, HistoryNode> captures = new(StringComparer.Ordinal);
+        foreach (HistoryNode node in run.Nodes)
+        {
+            _ = nodes.TryAdd(node.Id, node);
+            if (node.Id.StartsWith("counters_", StringComparison.Ordinal))
+            {
+                _ = captures.TryAdd(node.Id["counters_".Length..], node);
+            }
+            else if (node.Id.StartsWith("capture_", StringComparison.Ordinal))
+            {
+                _ = captures.TryAdd(node.Id["capture_".Length..], node);
+            }
+        }
+
+        Dictionary<string, string> environments = new(StringComparer.Ordinal);
         for (int i = 0; i < run.Measurements.Count; i++)
         {
             HistoryMeasurement measurement = run.Measurements[i];
-            HistoryNode? node = measurement.NodeId is null
-                ? run.Nodes.FirstOrDefault(n => n.Id == "counters_" + measurement.Variant
-                                                || n.Id == "capture_" + measurement.Variant)
-                : run.Nodes.FirstOrDefault(n => n.Id == measurement.NodeId);
-            if (node is null || node.BuildDirectory is null || run.Run.EnvironmentFingerprint is null)
+            HistoryNode? node = measurement.NodeId is { } id
+                ? nodes.GetValueOrDefault(id)
+                : captures.GetValueOrDefault(measurement.Variant ?? "");
+            if (node is null || node.BuildDirectory is null)
             {
                 continue;
             }
@@ -427,12 +498,14 @@ internal static partial class HistoryReports
                 continue;
             }
 
-            run.Measurements[i] = measurement with
+            if (!environments.TryGetValue(node.Id, out string? environment))
             {
-                Environment = Hash(Encoding.UTF8.GetBytes(
-                    run.Run.EnvironmentFingerprint + "\n" + buildHash + "\n"
-                    + overrides.GetValueOrDefault(node.Id)))
-            };
+                environment = Hash(Encoding.UTF8.GetBytes(fingerprint + "\n" + buildHash + "\n"
+                    + overrides.GetValueOrDefault(node.Id)));
+                environments.Add(node.Id, environment);
+            }
+
+            run.Measurements[i] = measurement with { Environment = environment };
         }
     }
 
@@ -563,13 +636,20 @@ internal static partial class HistoryReports
     // and no reading mutable artifacts from the native build tree.
     internal static async Task ImportDagFlowHarnessAsync(string directory, ParsedRun run, JsonElement node, string id, Action<string>? pathGuard, CancellationToken ct)
     {
-        if (Obj(node, "outputs") is not { } outputs)
+        if (Obj(node, "outputs") is not { } outputs ||
+            (!outputs.TryGetProperty("dagflow-summary.json", out _) && !outputs.TryGetProperty("dagflow-0-summary.json", out _)))
         {
             return;
         }
 
-        await ImportDagFlowHarnessAsync(directory, run, id, name => outputs.TryGetProperty(name, out _),
-            name => Str(outputs, name), pathGuard, ct);
+        Dictionary<string, JsonElement> properties = new(StringComparer.Ordinal);
+        foreach (JsonProperty property in outputs.EnumerateObject())
+        {
+            properties[property.Name] = property.Value;
+        }
+
+        await ImportDagFlowHarnessAsync(directory, run, id, properties.ContainsKey,
+            name => StringValue(properties.GetValueOrDefault(name)), pathGuard, ct);
     }
 
     private static async Task ImportDagFlowHarnessAsync(string directory, ParsedRun run, string id,
@@ -1177,6 +1257,13 @@ internal static partial class HistoryReports
                 throw new InvalidDataException($"{analysisPath}: expected an array of profile captures.");
             }
 
+            HashSet<(string Metric, string? Variant)> perfCounters =
+            [
+                .. run.Measurements
+                      .Where(m => m.Method == "perf stat")
+                      .Select(m => (m.Metric, m.Variant))
+            ];
+
             foreach (JsonElement capture in doc.RootElement.EnumerateArray())
             {
                 if (capture.ValueKind != JsonValueKind.Object)
@@ -1210,8 +1297,7 @@ internal static partial class HistoryReports
                         continue;
                     }
 
-                    if (run.Measurements.Any(m => m.Metric == counter.Name && m.Variant == variant
-                                                                           && m.Method == "perf stat"))
+                    if (!perfCounters.Add((counter.Name, variant)))
                     {
                         continue;
                     }
