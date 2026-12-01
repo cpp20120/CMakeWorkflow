@@ -1,5 +1,6 @@
 using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.CMake.Reporting;
+using CMakeWorkflow.Host.Workflows;
 using Microsoft.Data.Sqlite;
 
 namespace CMakeWorkflow.Host.Tests.Durability;
@@ -32,6 +33,7 @@ internal static class IncrementalCheckpointRowsTests
             NativeExecutionCheckpoint state = new("workspace", Scope, "request", "manifest", "plan", "dispatch",
                 directory.FullName, 1, 0, report);
             VerifySmallShapes(state);
+            VerifyDispatchReceipts(state, Path.Combine(directory.FullName, "dispatch-receipts.sqlite"));
             using (SqliteConnection database = Open(path))
             {
                 Execute(database, IncrementalCheckpointRows.Schema);
@@ -146,7 +148,162 @@ internal static class IncrementalCheckpointRowsTests
         {
             directory.Delete(recursive: true);
         }
-        Console.WriteLine("Incremental checkpoint row, generation, canonical projection, partial reads, rollback, reopen and corruption checks passed.");
+        Console.WriteLine("Incremental checkpoint row, partial read, dispatch receipt, rollback, reopen and corruption checks passed.");
+    }
+
+    private static void VerifyDispatchReceipts(NativeExecutionCheckpoint fixture, string path)
+    {
+        WorkflowReport report = new()
+        {
+            Workflow = fixture.Report.Workflow,
+            ManifestHash = fixture.Report.ManifestHash,
+            Nodes = [.. fixture.Report.Nodes.Take(5).Select(NativeExecutionReportCodec.CloneNode)]
+        };
+        NativeExecutionCheckpoint state = fixture with { Report = report };
+        WorkflowDispatchReceipts.Authority authority = new(state with { Generation = 0, EventCursor = 0, Report = new() },
+            report.ManifestHash, report.SourceSnapshotId, 0, 0, [.. report.Nodes.Select(node => node.Id)]);
+        string first;
+        string second;
+        string third;
+        using (SqliteConnection database = Open(path))
+        {
+            Execute(database, """
+                PRAGMA foreign_keys=ON;
+                CREATE TABLE accepted_workflows(operation_id TEXT PRIMARY KEY);
+                INSERT INTO accepted_workflows VALUES('operation');
+                """);
+            Execute(database, IncrementalCheckpointRows.Schema);
+            Execute(database, WorkflowDispatchReceipts.Schema);
+            report.Nodes[1].Status = "running";
+            Save(database, state, null);
+            WorkflowDispatchBatch batch = Batch(database, report, [1]);
+            Reject(() => InsertReceipt(database, batch with { Nodes = [] }, authority), "Empty dispatch batch was accepted.");
+            Reject(() => InsertReceipt(database, Batch(database, report, [2]), authority), "Pending node was authorized.");
+            Reject(() => InsertReceipt(database, batch with { Nodes = [new("wrong", 1)] }, authority),
+                "Wrong node identity was authorized.");
+            Reject(() => InsertReceipt(database, batch, authority with { PlanNodeIds = ["node-0", "wrong", "node-2", "node-3", "node-4"] }),
+                "Node outside the authorized plan was admitted.");
+            Reject(() => InsertReceipt(database, batch, authority with { Identity = authority.Identity with { DispatchIdentity = "wrong" } }),
+                "Changed plan authorization was accepted.");
+            Reject(() => InsertReceipt(database, batch, authority with { ManifestDigest = new string('b', 64) }),
+                "Changed admitted manifest was accepted.");
+            Reject(() => InsertReceipt(database, batch, authority with { SourceSnapshotId = "wrong" }),
+                "Changed source snapshot was accepted.");
+            Reject(() => InsertReceipt(database, batch, authority with { Attempt = 1 }), "Wrong attempt was authorized.");
+            Check(Scalar(database, "SELECT count(*) FROM workflow_dispatch_receipts;") == 0,
+                "Rejected batch wrote a receipt.");
+
+            first = InsertReceipt(database, batch, authority);
+            Check(ReadReceipt(database, first).Batch.Revision == batch.Revision, "Receipt lost the committed revision.");
+            RejectSql(() => InsertReceipt(database, batch, authority), "Repeated batch was authorized.");
+
+            // Node 1 remains active. A later receipt must contain only the new
+            // batch and must not scan or admit all running nodes.
+            report.Nodes[4].Status = "running";
+            report.Nodes[0].Status = "running";
+            state = state with { Generation = 2, EventCursor = 3 };
+            Save(database, state, [4, 0]);
+            WorkflowDispatchBatch later = Batch(database, report, [4, 0]);
+            Reject(() => InsertReceipt(database, batch, authority), "Stale dispatch revision was accepted.");
+            Reject(() => InsertReceipt(database, later, authority), "Future event cursor was accepted.");
+            authority = authority with { CommittedEventCursor = 3 };
+            second = InsertReceipt(database, later, authority);
+            WorkflowDispatchReceipts.Receipt receipt = ReadReceipt(database, second);
+            Check(receipt.Batch.Nodes.SequenceEqual(later.Nodes) && receipt.Nodes.All(node => node.Status == "running") &&
+                receipt.Attempt == 0 && receipt.Sha256 != later.Revision.BindingDigest,
+                "Receipt changed the batch order, running evidence or digest domain.");
+            Check(Scalar(database, "SELECT count(*) FROM workflow_dispatch_receipt_nodes;") == 3,
+                "Receipt unexpectedly included an earlier active node.");
+
+            report.Nodes[1].Status = "succeeded";
+            report.Nodes[2].Status = "running";
+            state = state with { Generation = 3 };
+            Save(database, state, [1, 2]);
+            // Node 0 was previously authorized and is still running. Inserting
+            // it after a new node fails the unique per-attempt constraint. The
+            // header and the first inserted node must roll back together.
+            RejectSql(() => InsertReceipt(database, Batch(database, report, [2, 0]), authority),
+                "A new revision re-authorized an existing node attempt.");
+            Check(Scalar(database, "SELECT count(*) FROM workflow_dispatch_receipts;") == 2 &&
+                Scalar(database, "SELECT count(*) FROM workflow_dispatch_receipt_nodes;") == 3,
+                "Conflicting dispatch retained a partial receipt.");
+            third = InsertReceipt(database, Batch(database, report, [2]), authority);
+            Check(ReadReceipt(database, first).Nodes.Single().Status == "running",
+                "Historical receipt read the current node instead of its original frame.");
+
+            // A new attempt may only be supplied after the Host's existing
+            // explicit recovery/one-shot claim. Here we test storage isolation
+            // between attempts, not the policy that admits a resume.
+            report.ResumeCount = 1;
+            state = state with { Generation = 4 };
+            Save(database, state, []);
+            string resumed = InsertReceipt(database, Batch(database, report, [0]), authority with { Attempt = 1 });
+            Check(ReadReceipt(database, resumed).Attempt == 1, "Receipt lost the attempt identity.");
+
+            // An unselected corrupt frame is outside this proof. No global
+            // reconstruction should be required for either capture or read.
+            report.Nodes[3].Status = "running";
+            state = state with { Generation = 5 };
+            Save(database, state, [3]);
+            Execute(database, """
+                UPDATE incremental_checkpoint_nodes SET frame=(SELECT frame FROM incremental_checkpoint_nodes
+                    WHERE scope='operation' AND position=2) WHERE scope='operation' AND position=1;
+                """);
+            _ = InsertReceipt(database, Batch(database, report, [3]), authority with { Attempt = 1 });
+            Reject(() => Verify(database, state), "Full verification failed to notice unrelated frame corruption.");
+            Check(ReadReceipt(database, second).Batch.Nodes.SequenceEqual(later.Nodes),
+                "Historical receipt depends on mutable checkpoint rows.");
+        }
+
+        using (SqliteConnection database = Open(path))
+        {
+            Check(ReadReceipt(database, first).Nodes.Single().Id == "node-1" &&
+                ReadReceipt(database, third).Nodes.Single().Id == "node-2", "Reopened receipts changed identity.");
+            RejectSql(() => Execute(database, "UPDATE workflow_dispatch_receipts SET generation=99;"),
+                "Receipt header was mutable.");
+            RejectSql(() => Execute(database, "DELETE FROM workflow_dispatch_receipt_nodes;"),
+                "Receipt nodes were mutable.");
+            // Inject corruption outside the normal immutable writer path.
+            Execute(database, """
+                DROP TRIGGER workflow_receipt_node_no_update;
+                UPDATE workflow_dispatch_receipt_nodes SET siblings=zeroblob(length(siblings)) WHERE position=4;
+                """);
+            Reject(() => ReadReceipt(database, second), "Historical receipt accepted a corrupted authentication path.");
+            Check(ReadReceipt(database, first).Attempt == 0, "Unrelated receipt failed after localized corruption.");
+        }
+    }
+
+    private static WorkflowDispatchBatch Batch(SqliteConnection database, WorkflowReport report, IReadOnlyList<int> positions) =>
+        new(Revision(database), [.. positions.Select(position => new WorkflowDispatchNode(report.Nodes[position].Id, position))]);
+
+    private static string InsertReceipt(SqliteConnection database, WorkflowDispatchBatch batch, WorkflowDispatchReceipts.Authority authority)
+    {
+        using SqliteTransaction transaction = database.BeginTransaction();
+        string digest = WorkflowDispatchReceipts.Insert(database, transaction, Scope, batch, authority);
+        transaction.Commit();
+        return digest;
+    }
+
+    private static WorkflowDispatchReceipts.Receipt ReadReceipt(SqliteConnection database, string digest)
+    {
+        using SqliteTransaction transaction = database.BeginTransaction(deferred: true);
+        WorkflowDispatchReceipts.Receipt receipt = WorkflowDispatchReceipts.Read(database, transaction, Scope, digest);
+        transaction.Commit();
+        return receipt;
+    }
+
+    private static void RejectSql(Action action, string message)
+    {
+        try
+        {
+            action();
+        }
+        catch (SqliteException error) when (error.SqliteErrorCode == 19)
+        {
+            return;
+        }
+
+        throw new System.Diagnostics.UnreachableException(message);
     }
 
     private static void VerifySmallShapes(NativeExecutionCheckpoint fixture)
@@ -167,7 +324,25 @@ internal static class IncrementalCheckpointRowsTests
                 }
             };
             Save(database, state, null);
-            VerifySelection(database, state, Revision(database), [.. Enumerable.Range(0, count).Reverse()]);
+            IncrementalCheckpointRows.Revision revision = Revision(database);
+            int[] positions = [.. Enumerable.Range(0, count).Reverse()];
+            VerifySelection(database, state, revision, positions);
+            using SqliteTransaction transaction = database.BeginTransaction(deferred: true);
+            IncrementalCheckpointRows.CapturedSelection captured = IncrementalCheckpointRows.CaptureSelection(database,
+                transaction, Scope, revision, positions);
+            transaction.Commit();
+            IncrementalCheckpointRows.VerifiedSelection detached = IncrementalCheckpointRows.VerifyEvidence(Scope, revision, captured.Evidence);
+            Check(detached.Head.Identity == revision && detached.Nodes.Select(node => node.Id)
+                .SequenceEqual(positions.Select(position => state.Report.Nodes[position].Id)), "Detached proof changed selection order.");
+            Reject(() => IncrementalCheckpointRows.VerifyEvidence(Scope, revision, captured.Evidence with { Count = count + 1 }),
+                "Detached proof accepted a changed node count.");
+            if (count > 0)
+            {
+                IncrementalCheckpointRows.NodeProof first = captured.Evidence.Proofs[0];
+                Reject(() => IncrementalCheckpointRows.VerifyEvidence(Scope, revision,
+                    captured.Evidence with { Proofs = [first with { Siblings = [.. first.Siblings, 0] }] }),
+                    "Detached proof accepted an invalid path length.");
+            }
         }
     }
 
@@ -189,19 +364,27 @@ internal static class IncrementalCheckpointRowsTests
         return nodes;
     }
 
-    private static void VerifySelection(SqliteConnection database, NativeExecutionCheckpoint state,
-        IncrementalCheckpointRows.Revision revision, IReadOnlyList<int> positions)
+    private static void VerifySelection(
+    SqliteConnection database,
+    NativeExecutionCheckpoint state,
+    IncrementalCheckpointRows.Revision revision,
+    int[] positions)
     {
-        IReadOnlyList<NodeResult> nodes = ReadNodes(database, revision, positions);
-        Check(nodes.Count == positions.Count, "Partial checkpoint read returned the wrong number of nodes.");
-        for (int i = 0; i < positions.Count; i++)
+        IReadOnlyList<NodeResult> nodes =
+            ReadNodes(database, revision, positions);
+
+        Check(nodes.Count == positions.Length,
+            "Partial checkpoint read returned the wrong number of nodes.");
+
+        for (int i = 0; i < positions.Length; i++)
         {
-            Check(NativeExecutionReportCodec.EncodeCheckpointNode(nodes[i]).AsSpan().SequenceEqual(
-                NativeExecutionReportCodec.EncodeCheckpointNode(state.Report.Nodes[positions[i]])),
+            Check(NativeExecutionReportCodec.EncodeCheckpointNode(nodes[i])
+                .AsSpan().SequenceEqual(
+                    NativeExecutionReportCodec.EncodeCheckpointNode(
+                        state.Report.Nodes[positions[i]])),
                 "Partial checkpoint read changed node contents or selection order.");
         }
     }
-
     private static SqliteConnection Open(string path)
     {
         SqliteConnection database = new(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());

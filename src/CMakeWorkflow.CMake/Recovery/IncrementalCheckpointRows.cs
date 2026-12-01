@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
 using System.Security.Cryptography;
 using CMakeWorkflow.CMake.Reporting;
 using Microsoft.Data.Sqlite;
@@ -48,7 +49,7 @@ internal static class IncrementalCheckpointRows
     // This identity names the row-store revision, not the canonical full-frame SHA-256.
     internal readonly record struct Revision(long Generation, long EventCursor, string StateRoot, string BindingDigest);
 
-    internal sealed record Head(NativeExecutionCheckpoint Header, int Count, byte[] Root, byte[] Binding)
+    internal sealed record Head(NativeExecutionCheckpoint Header, int Count, byte[] Root, byte[] Binding, byte[] Frame)
     {
         internal Revision Identity => new(Header.Generation, Header.EventCursor,
             Convert.ToHexStringLower(Root), Convert.ToHexStringLower(Binding));
@@ -70,8 +71,13 @@ internal static class IncrementalCheckpointRows
         byte[] frame = (byte[])row.GetValue(2);
         byte[] root = (byte[])row.GetValue(3);
         byte[] binding = (byte[])row.GetValue(4);
+        return DecodeHead(scope, generation, count, frame, root, binding);
+    }
+
+    private static Head DecodeHead(string scope, long generation, int count, byte[] frame, byte[] root, byte[] binding)
+    {
         if (count is < 0 or > MaxNodes || frame.Length is < 16 or > MaxFrame || root.Length != HashSize ||
-            !Binding(frame, root, count).AsSpan().SequenceEqual(binding))
+            binding.Length != HashSize || !Binding(frame, root, count).AsSpan().SequenceEqual(binding))
         {
             throw new InvalidDataException("Incremental checkpoint header binding changed.");
         }
@@ -79,7 +85,77 @@ internal static class IncrementalCheckpointRows
         NativeExecutionCheckpoint header = NativeExecutionReportCodec.DecodeCheckpoint(frame);
         return header.OperationId != scope || header.Generation != generation || header.Report.Nodes.Count != 0
             ? throw new InvalidDataException("Invalid incremental checkpoint header.")
-            : new(header, count, root, binding);
+            : new(header, count, root, binding, frame);
+    }
+
+    // Exact bytes, not a reconstruction from the decoded mutable report. Siblings
+    // are concatenated 32-byte digests, starting at the leaf level. The position
+    // and node count determine the orientation and the exact path length.
+    internal sealed record NodeProof(int Position, string Id, byte[] Frame, byte[] Siblings);
+    internal sealed record SelectionEvidence(int Count, byte[] HeaderFrame, byte[] Root, byte[] Binding,
+        IReadOnlyList<NodeProof> Proofs);
+    internal sealed record VerifiedSelection(Head Head, IReadOnlyList<NodeResult> Nodes);
+    internal sealed record CapturedSelection(SelectionEvidence Evidence, VerifiedSelection Verified);
+
+    // Capture historical evidence in the same SQLite transaction as the decision
+    // that will persist it. The caller must not launch until that commit succeeds.
+    internal static CapturedSelection CaptureSelection(SqliteConnection database, SqliteTransaction transaction,
+        string scope, Revision expected, IReadOnlyList<int> positions)
+    {
+        if (positions.Count > MaxNodes)
+        {
+            throw new InvalidDataException("Invalid incremental checkpoint selection size.");
+        }
+
+        List<NodeProof> proofs = new(positions.Count);
+        IReadOnlyList<NodeResult> nodes = ReadSelection(
+            database, transaction, scope, expected, positions, proofs, out Head head);
+
+        return new(
+            new SelectionEvidence(head.Count, head.Frame, head.Root, head.Binding, proofs),
+            new VerifiedSelection(head, nodes));
+    }
+
+    // Verify a detached historical selection without consulting the current head
+    // or mutable node/hash rows. The expected revision is a separate identity.
+    internal static VerifiedSelection VerifyEvidence(string scope, Revision expected, SelectionEvidence evidence)
+    {
+        Head head = DecodeHead(scope, expected.Generation, evidence.Count, evidence.HeaderFrame, evidence.Root, evidence.Binding);
+        if (head.Identity != expected || evidence.Proofs.Count > head.Count)
+        {
+            throw new InvalidDataException("Incremental checkpoint evidence revision or selection changed.");
+        }
+
+        int leaves = LeafCount(head.Count);
+        int pathBytes = BitOperations.Log2((uint)leaves) * HashSize;
+        HashSet<int> seen = [];
+        List<NodeResult> nodes = new(evidence.Proofs.Count);
+        foreach (NodeProof proof in evidence.Proofs)
+        {
+            if ((uint)proof.Position >= (uint)head.Count || !seen.Add(proof.Position) ||
+                proof.Frame.Length is < 16 or > MaxFrame || proof.Siblings.Length != pathBytes)
+            {
+                throw new InvalidDataException("Invalid incremental checkpoint node proof.");
+            }
+
+            byte[] digest = SHA256.HashData(proof.Frame);
+            int offset = 0;
+            for (int slot = leaves + proof.Position; slot > 1; slot >>= 1)
+            {
+                ReadOnlySpan<byte> sibling = proof.Siblings.AsSpan(offset, HashSize);
+                digest = (slot & 1) == 0 ? Parent(digest, sibling) : Parent(sibling, digest);
+                offset += HashSize;
+            }
+
+            if (!digest.AsSpan().SequenceEqual(head.Root))
+            {
+                throw new InvalidDataException("Historical checkpoint authentication path changed.");
+            }
+
+            nodes.Add(DecodeNode(proof.Frame, proof.Id));
+        }
+
+        return new(head, nodes);
     }
 
     // Read only selected records from one SQLite snapshot. The caller must keep the
@@ -87,9 +163,13 @@ internal static class IncrementalCheckpointRows
     // full-store audit or authorization against the admitted execution plan.
     // Results follow the requested position order; duplicate positions are rejected.
     internal static IReadOnlyList<NodeResult> ReadNodes(SqliteConnection database, SqliteTransaction transaction,
-        string scope, Revision expected, IReadOnlyList<int> positions)
+        string scope, Revision expected, IReadOnlyList<int> positions) =>
+        ReadSelection(database, transaction, scope, expected, positions, null, out _);
+
+    private static List<NodeResult> ReadSelection(SqliteConnection database, SqliteTransaction transaction,
+        string scope, Revision expected, IReadOnlyList<int> positions, List<NodeProof>? proofs, out Head head)
     {
-        Head head = ReadHead(database, transaction, scope) ??
+        head = ReadHead(database, transaction, scope) ??
             throw new InvalidOperationException("native_checkpoint_missing");
         if (head.Identity != expected)
         {
@@ -147,9 +227,17 @@ internal static class IncrementalCheckpointRows
                 throw new InvalidDataException("Incremental checkpoint node failed leaf verification.");
             }
 
+            byte[]? siblings = proofs is null ? null : new byte[BitOperations.Log2((uint)leaves) * HashSize];
+            int offset = 0;
             for (int slot = leaf; slot > 1; slot >>= 1)
             {
                 byte[] sibling = ReadHash(hash, slot ^ 1);
+                if (siblings is not null)
+                {
+                    sibling.CopyTo(siblings, offset);
+                    offset += HashSize;
+                }
+
                 digest = (slot & 1) == 0 ? Parent(digest, sibling) : Parent(sibling, digest);
             }
 
@@ -158,16 +246,22 @@ internal static class IncrementalCheckpointRows
                 throw new InvalidDataException("Incremental checkpoint authentication path changed.");
             }
 
-            NodeResult result = NativeExecutionReportCodec.DecodeCheckpointNode(frame);
-            if (result.Id != id)
+            results.Add(DecodeNode(frame, id));
+            if (proofs is not null && siblings is not null)
             {
-                throw new InvalidDataException("Incremental checkpoint node identity changed.");
+                proofs.Add(new(position, id, frame, siblings));
             }
-
-            results.Add(result);
         }
 
         return results;
+    }
+
+    private static NodeResult DecodeNode(byte[] frame, string id)
+    {
+        NodeResult result = NativeExecutionReportCodec.DecodeCheckpointNode(frame);
+        return result.Id != id
+            ? throw new InvalidDataException("Incremental checkpoint node identity changed.")
+            : result;
     }
 
     internal static NativeExecutionCheckpoint Read(SqliteConnection database, SqliteTransaction transaction, string scope)
