@@ -118,8 +118,15 @@ internal static partial class BinaryWorkflowWireTests
                 }
                 Require((await File.ReadAllLinesAsync(effects, ct)).SequenceEqual(["a"]), "Fault did not precede B's effect.");
                 using DurableAcceptanceStore ledger = new(root, readOnly: true);
-                checkpoint = ledger.InspectRecovery(operation).CheckpointSha256
+                DurableAcceptanceStore.RecoveryInspection inspection = ledger.InspectRecovery(operation);
+                checkpoint = inspection.CheckpointSha256
                     ?? throw new InvalidOperationException("The interrupted checkpoint was not durably bound.");
+                if (Environment.GetEnvironmentVariable("CMAKEWORKFLOW_INCREMENTAL_DISPATCH") == "1")
+                {
+                    Require(ledger.NativeFormatEpoch == 13 && ledger.UsesIncrementalDispatch &&
+                        inspection.DispatchReceiptSha256 is { Length: 64 } receipt && receipt != checkpoint,
+                        "Epoch 13 did not separate dispatch receipt and canonical checkpoint identities.");
+                }
                 BoundNativeCheckpoint saved = ledger.ReadNativeCheckpoint(operation);
                 Require(saved.Digest == checkpoint && saved.State.Report.Nodes.Last().Status == "running" &&
                     saved.State.EventCursor < interruptedEventSequence && !File.Exists(Path.Combine(run, "run.json")),
@@ -219,6 +226,11 @@ internal static partial class BinaryWorkflowWireTests
                         ExpectedCheckpointSha256 = checkpoint
                     }, ct);
                 Require(reviewed.Revision == 1, "Binary reconciliation did not commit.");
+                if (Environment.GetEnvironmentVariable("CMAKEWORKFLOW_INCREMENTAL_DISPATCH") == "1")
+                {
+                    Require(reviewed.DispatchReceiptSha256 is { Length: 64 } && reviewed.CheckpointSha256 == checkpoint,
+                        "Reconciliation lost the historical receipt or canonical source digest.");
+                }
                 RecoveryInspectionView admitted = await rpc.WorkflowResumeAsync(new(operation, 1, true), ct);
                 Require(admitted.Revision == 2, "Binary resume was not admitted.");
                 string authorized = (await ReadAuthorizationAsync(root, operation, ct)).Identity;
@@ -273,6 +285,14 @@ internal static partial class BinaryWorkflowWireTests
             await RunCommandAsync(cli, ["cas", cas, "gc", "--apply"], ct);
             using (DurableAcceptanceStore ledger = new(root, readOnly: true))
             {
+                if (ledger.UsesIncrementalDispatch)
+                {
+                    DurableAcceptanceStore.RecoveryInspection finished = ledger.InspectRecovery(operation);
+                    Require(finished.TerminalState == "succeeded" && finished.DispatchReceiptSha256 is { Length: 64 } &&
+                        finished.CheckpointSha256 is null && ledger.GetDispatchCheckpoint(operation) is null,
+                        "Finalization substituted a receipt identity for an unavailable canonical checkpoint hash.");
+                    await VerifyEpoch13DispatchAsync(root, operation, ct);
+                }
                 BinaryWorkflowInput input = ledger.ReadBinaryInput(operation) ?? throw new InvalidDataException("Missing input after GC.");
                 using DocumentSession retained = await documents.OpenAsync(input.Document.Id, ct: ct);
                 Require(retained.Descriptor == input.Document && !retained.Descriptor.Legacy.HasValue, "GC lost the binary input.");
@@ -735,6 +755,25 @@ internal static partial class BinaryWorkflowWireTests
         query.CommandText = "SELECT length(snapshot) FROM accepted_workflows WHERE operation_id=$operation;";
         _ = query.Parameters.AddWithValue("$operation", operation);
         Require(await query.ExecuteScalarAsync(ct) is 0L, "A native operation persisted legacy snapshot bytes.");
+    }
+
+    private static async Task VerifyEpoch13DispatchAsync(string root, string operation, CancellationToken ct)
+    {
+        await using SqliteConnection sql = OpenLedger(root);
+        await sql.OpenAsync(ct);
+        using SqliteCommand query = sql.CreateCommand();
+        query.CommandText = """
+            SELECT (SELECT count(*) FROM dispatch_checkpoints WHERE operation_id=$operation),
+                (SELECT count(*) FROM workflow_dispatch_receipts WHERE operation_id=$operation),
+                (SELECT count(*) FROM workflow_dispatch_receipt_nodes WHERE operation_id=$operation AND attempt=0),
+                (SELECT count(*) FROM workflow_dispatch_receipt_nodes WHERE operation_id=$operation AND attempt=1 AND node_id='b'),
+                (SELECT count(*) FROM workflow_dispatch_recovery_sources WHERE operation_id=$operation);
+            """;
+        _ = query.Parameters.AddWithValue("$operation", operation);
+        using SqliteDataReader row = await query.ExecuteReaderAsync(ct);
+        Require(await row.ReadAsync(ct) && row.GetInt64(0) == 0 && row.GetInt64(1) == 3 &&
+            row.GetInt64(2) == 2 && row.GetInt64(3) == 1 && row.GetInt64(4) == 1,
+            "Epoch 13 did not retain the exact initial and resumed dispatch batches without legacy binding rows.");
     }
 
     private static async Task<StoredPlanAuthorization> ReadAuthorizationAsync(string root, string operation, CancellationToken ct)

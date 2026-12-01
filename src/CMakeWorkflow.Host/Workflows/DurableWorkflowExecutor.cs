@@ -49,7 +49,7 @@ public static class DurableWorkflowExecutor
         using DurableAcceptanceStore store = new(paths.WorkspaceDirectory);
         AcceptedWorkflow accepted = store.Get(operationId) ?? throw new KeyNotFoundException("Unknown operation.");
         string? sourceId = store.GetSourceSnapshotId(operationId);
-        (string runDirectory, _) = store.GetDispatchCheckpoint(operationId)
+        string runDirectory = store.GetDispatchRunDirectory(operationId)
                     ?? throw new InvalidOperationException("resume_checkpoint_missing");
         string output = paths.Require(runDirectory);
         BinaryWorkflowInput? binary = store.ReadBinaryInput(operationId);
@@ -101,7 +101,11 @@ public static class DurableWorkflowExecutor
         using DocumentSession? planLease = storedPlan;
         // Permanent claim occurs before any runner mutation or external dispatch.
         _ = store.ClaimResumeAttempt(operationId, output, checkpointHash);
-        DurableRunnerDispatchGate gate = new(paths.WorkspaceDirectory, operationId) { PlanAuthorization = planAuthorization };
+        DurableRunnerDispatchGate gate = new(paths.WorkspaceDirectory, operationId)
+        {
+            PlanAuthorization = planAuthorization,
+            PlanNodeIds = store.UsesIncrementalDispatch ? Array.AsReadOnly(plan.Nodes.Select(node => node.Definition.Id).ToArray()) : null
+        };
         bool nativeEvents = binary is not null && store.UsesNativeWorkflowEvents;
         bool batchDispatch = binary is not null && store.UsesIncrementalWorkflowCheckpoints;
         (int code, WorkflowReport? terminal) = await WorkflowRunner.RunWithEventJournalAsync(plan, 1, output, cancellationToken,
@@ -215,7 +219,11 @@ public static class DurableWorkflowExecutor
             await faultBarrier("authorized", cancellationToken);
         }
 
-        DurableRunnerDispatchGate gate = new(paths.WorkspaceDirectory, operationId) { PlanAuthorization = planAuthorization };
+        DurableRunnerDispatchGate gate = new(paths.WorkspaceDirectory, operationId)
+        {
+            PlanAuthorization = planAuthorization,
+            PlanNodeIds = store.UsesIncrementalDispatch ? Array.AsReadOnly(plan.Nodes.Select(node => node.Definition.Id).ToArray()) : null
+        };
         bool batchDispatch = binary is not null && store.UsesIncrementalWorkflowCheckpoints;
         (int exitCode, WorkflowReport? terminal) = await WorkflowRunner.RunWithEventJournalAsync(plan, jobs, output, cancellationToken,
             extension: new ProfileWorkflowExecutor(recordNativeEvidence: binary is not null && store.UsesNativeWorkflowReports,

@@ -10,6 +10,7 @@ namespace CMakeWorkflow.Host.Workflows;
 public sealed class DurableRunnerDispatchGate(string workspace, string operationId)
 {
     internal StoredPlanAuthorization? PlanAuthorization { get; init; }
+    internal IReadOnlyList<string>? PlanNodeIds { get; init; }
 
     /// <summary>Verifies and commits the operation/checkpoint binding before any worker launch.</summary>
     /// <remarks>
@@ -29,7 +30,7 @@ public sealed class DurableRunnerDispatchGate(string workspace, string operation
     {
         cancellationToken.ThrowIfCancellationRequested();
         using DurableAcceptanceStore store = new(workspace);
-        _ = store.ConfirmRunnerCheckpoint(operationId, runDirectory, PlanAuthorization, batch);
+        _ = store.ConfirmRunnerCheckpoint(operationId, runDirectory, PlanAuthorization, batch, PlanNodeIds);
         return Task.CompletedTask;
     }
 }

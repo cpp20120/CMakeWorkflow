@@ -7,8 +7,8 @@ using Microsoft.Data.Sqlite;
 
 namespace CMakeWorkflow.Host.Workflows;
 
-// Staged schema for a future ledger epoch. Never install it in an epoch 12
-// workspace: recovery must distinguish a receipt digest from a full-frame hash.
+// Installed only for fresh epoch 13 ledgers. Recovery distinguishes receipt
+// identity from the canonical full-frame checkpoint SHA-256.
 internal static class WorkflowDispatchReceipts
 {
     internal const string Schema = """

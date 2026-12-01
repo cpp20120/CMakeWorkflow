@@ -775,7 +775,10 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         string? CheckpointSha256,
         string? Decision,
         long Revision,
-        string? Note);
+        string? Note)
+    {
+        public string? DispatchReceiptSha256 { get; init; }
+    }
 
     public RecoveryInspection InspectRecovery(string operationId)
     {
@@ -783,13 +786,16 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         {
             throw new ArgumentException("Invalid operation ID.", nameof(operationId));
         }
+        using SqliteTransaction? tx = UsesIncrementalDispatch ? connection.BeginTransaction(deferred: true) : null;
         // Old stores opened read-only may not have the reconciliation table yet.
         using SqliteCommand schema = connection.CreateCommand();
+        schema.Transaction = tx;
         schema.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='operation_reconciliations';";
         bool hasDecisions = schema.ExecuteScalar() is not null;
         schema.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='operation_resume_admissions';";
         bool hasResume = schema.ExecuteScalar() is not null;
         using SqliteCommand cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
 
         // Preserve the legacy projection for read-only stores without reconciliation tables.
         // Each assignment is a literal SQL statement, never constructed from input.
@@ -832,14 +838,25 @@ public sealed partial class DurableAcceptanceStore : IDisposable
 
         _ = cmd.Parameters.AddWithValue("$id", operationId);
         using SqliteDataReader reader = cmd.ExecuteReader();
-        return !reader.Read()
-            ? throw new KeyNotFoundException("Unknown operation.")
-            : new(operationId, reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1),
+        if (!reader.Read())
+        {
+            throw new KeyNotFoundException("Unknown operation.");
+        }
+
+        RecoveryInspection result = new(operationId, reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1),
             !reader.IsDBNull(2), reader.IsDBNull(3) ? null : reader.GetString(3),
             reader.IsDBNull(4) ? null : reader.GetString(4),
             reader.IsDBNull(5) ? null : reader.GetString(5),
             reader.IsDBNull(6) ? 0 : reader.GetInt64(6),
             reader.IsDBNull(7) ? null : reader.GetString(7));
+        reader.Close();
+        if (tx is not null && GetDomainKind(operationId, tx) == "workflow")
+        {
+            result = ProjectReceiptRecovery(result, tx);
+        }
+
+        tx?.Commit();
+        return result;
     }
 
     // Deliberately does NOT authorize dispatch, alter acceptance, or release results ownership.
@@ -937,6 +954,10 @@ public sealed partial class DurableAcceptanceStore : IDisposable
 
         if (checkpoint is { } native)
         {
+            if (UsesIncrementalDispatch)
+            {
+                BindReceiptRecoverySource(operationId, native.Report, native.CheckpointDigest, tx);
+            }
             _ = WriteNativeCheckpoint(operationId, native.Report, native.CheckpointDigest, tx);
         }
 
@@ -1074,6 +1095,10 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             throw new InvalidOperationException("resume_checkpoint_changed");
         }
 
+        ReceiptDispatchBinding? receiptBinding = native && UsesIncrementalDispatch
+            ? ReadReceiptBinding(operationId, tx) ?? throw new InvalidOperationException("resume_receipt_missing") : null;
+        string? receiptSource = receiptBinding is null ? null : ReadReceiptRecoverySource(operationId, receiptBinding, tx)
+            ?? throw new InvalidOperationException("resume_receipt_reconciliation_missing");
         using (SqliteCommand verify = connection.CreateCommand())
         {
             verify.Transaction = tx;
@@ -1096,16 +1121,18 @@ public sealed partial class DurableAcceptanceStore : IDisposable
                 throw new KeyNotFoundException("Unknown operation.");
             }
 
+            string? dispatchDirectory = receiptBinding?.Directory ?? (reader.IsDBNull(2) ? null : reader.GetString(2));
+            string? dispatchSource = receiptSource ?? (reader.IsDBNull(7) ? null : reader.GetString(7));
             if (reader.GetString(0) != "dispatch_authorized" ||
                 !string.Equals(reader.GetString(1), evidence.SnapshotSha256, StringComparison.OrdinalIgnoreCase) ||
-                reader.IsDBNull(2) || !PathComparer.Equals(reader.GetString(2), directory) ||
+                dispatchDirectory is null || !PathComparer.Equals(dispatchDirectory, directory) ||
                 reader.IsDBNull(3) || reader.GetString(3) != "needs_attention" ||
                 reader.IsDBNull(4) || reader.GetInt64(4) != 2 ||
-                !reader.IsDBNull(5) || !reader.IsDBNull(6) || reader.IsDBNull(7) ||
+                !reader.IsDBNull(5) || !reader.IsDBNull(6) || dispatchSource is null ||
                 !string.Equals(evidence.SourceSnapshotId, reader.IsDBNull(8) ? null : reader.GetString(8),
                     StringComparison.Ordinal) ||
                 (evidence.ResumeSourceCheckpointSha256 is { } source &&
-                !string.Equals(source, reader.GetString(7), StringComparison.OrdinalIgnoreCase)))
+                !string.Equals(source, dispatchSource, StringComparison.OrdinalIgnoreCase)))
             {
                 throw new InvalidOperationException("resume_not_admitted_or_bound");
             }
@@ -1401,7 +1428,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         ConfirmRunnerCheckpoint(operationId, runDirectory, null);
 
     internal string ConfirmRunnerCheckpoint(string operationId, string runDirectory, StoredPlanAuthorization? planAuthorization,
-        WorkflowDispatchBatch? batch = null)
+        WorkflowDispatchBatch? batch = null, IReadOnlyList<string>? planNodeIds = null)
     {
         if (string.IsNullOrWhiteSpace(operationId) || operationId.Length > 128 ||
             !Path.IsPathFullyQualified(runDirectory))
@@ -1413,6 +1440,13 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         bool native = UsesNativeCheckpoint(operationId);
         bool processDomain = GetDomainKind(operationId) == "process";
         using SqliteTransaction transaction = connection.BeginTransaction();
+        if (UsesIncrementalDispatch && native)
+        {
+            string receipt = ConfirmIncrementalDispatch(operationId, directory, batch, planAuthorization, planNodeIds, transaction);
+            transaction.Commit();
+            return receipt;
+        }
+
         OperationCheckpointEvidence evidence;
         string hash;
         byte[]? bytes = null;
@@ -1590,6 +1624,8 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         string terminalState = evidence.TerminalState ??
                             throw new InvalidDataException("Missing terminal operation evidence.");
         using SqliteTransaction tx = connection.BeginTransaction();
+        ReceiptDispatchBinding? receipt = UsesIncrementalDispatch && GetDomainKind(operationId, tx) == "workflow"
+            ? ReadReceiptBinding(operationId, tx) ?? throw new InvalidOperationException("finalization_receipt_missing") : null;
         using (SqliteCommand check = connection.CreateCommand())
         {
             check.Transaction = tx;
@@ -1602,11 +1638,12 @@ public sealed partial class DurableAcceptanceStore : IDisposable
                                 """;
             _ = check.Parameters.AddWithValue("$id", operationId);
             using SqliteDataReader reader = check.ExecuteReader();
-            if (!reader.Read() || reader.IsDBNull(2) || reader.IsDBNull(3) ||
+            if (!reader.Read() || reader.IsDBNull(2) || (receipt is null && reader.IsDBNull(3)) ||
                 reader.GetString(0) != "dispatch_authorized" ||
                 !string.Equals(reader.GetString(1), evidence.SnapshotSha256, StringComparison.OrdinalIgnoreCase) ||
                 !PathComparer.Equals(reader.GetString(2), directory) ||
-                !PathComparer.Equals(reader.GetString(3), directory))
+                !PathComparer.Equals(receipt?.Directory ?? reader.GetString(3), directory) ||
+                (receipt is not null && receipt.Receipt.Attempt > evidence.ResumeCount))
             {
                 throw new InvalidOperationException("operation_report_binding_mismatch");
             }
@@ -1693,8 +1730,17 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         return new(directory, hash, terminalState, exitCode);
     }
 
+    /// <summary>Returns the canonical dispatch checkpoint hash when available, never a receipt hash.</summary>
+    /// <remarks>Epoch 13 may retain only a historical receipt once its checkpoint revision changes.</remarks>
     public (string RunDirectory, string CheckpointSha256)? GetDispatchCheckpoint(string operationId)
     {
+        if (UsesIncrementalDispatch && GetDomainKind(operationId) == "workflow")
+        {
+            RecoveryInspection inspected = InspectRecovery(operationId);
+            return inspected.RunDirectory is { } directory && inspected.CheckpointSha256 is { } hash
+                ? (directory, hash) : null;
+        }
+
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText =
             "SELECT run_directory,checkpoint_sha256 FROM dispatch_checkpoints WHERE operation_id=$id;";

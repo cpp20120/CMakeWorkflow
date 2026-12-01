@@ -9,4 +9,7 @@ public sealed record RecoveryInspectionView(
     string? CheckpointSha256,
     string? Decision,
     long Revision,
-    string? Note);
+    string? Note)
+{
+    public string? DispatchReceiptSha256 { get; init; }
+}

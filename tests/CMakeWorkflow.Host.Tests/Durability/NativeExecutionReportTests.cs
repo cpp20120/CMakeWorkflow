@@ -59,7 +59,14 @@ internal static partial class BinaryWorkflowWireTests
                 await RejectAsync(() => rpc.OperationReportAsync(new(operation), ct));
                 using (DurableAcceptanceStore ledger = new(root, readOnly: true))
                 {
-                    if (Environment.GetEnvironmentVariable("CMAKEWORKFLOW_INCREMENTAL_CHECKPOINTS") == "1")
+                    if (Environment.GetEnvironmentVariable("CMAKEWORKFLOW_INCREMENTAL_DISPATCH") == "1")
+                    {
+                        DurableAcceptanceStore.RecoveryInspection inspected = ledger.InspectRecovery(operation);
+                        Require(ledger.NativeFormatEpoch == 13 && ledger.UsesIncrementalDispatch &&
+                            inspected.DispatchReceiptSha256 is { Length: 64 },
+                            "Opt-in Host did not retain authenticated dispatch evidence.");
+                    }
+                    else if (Environment.GetEnvironmentVariable("CMAKEWORKFLOW_INCREMENTAL_CHECKPOINTS") == "1")
                     {
                         Require(ledger.NativeFormatEpoch == 12 && ledger.UsesIncrementalWorkflowCheckpoints,
                             "Opt-in Host did not create an incremental checkpoint ledger.");

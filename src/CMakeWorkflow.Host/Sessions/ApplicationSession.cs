@@ -116,7 +116,10 @@ public sealed partial class DoctorSession
 
     private static RecoveryInspectionView RecoveryView(DurableAcceptanceStore.RecoveryInspection i) =>
         new(i.OperationId, i.AcceptanceState, i.TerminalState, i.CancellationRequested,
-            i.RunDirectory, i.CheckpointSha256, i.Decision, i.Revision, i.Note);
+            i.RunDirectory, i.CheckpointSha256, i.Decision, i.Revision, i.Note)
+        {
+            DispatchReceiptSha256 = i.DispatchReceiptSha256
+        };
 
     public Task<RecoveryInspectionView> RecoveryInspectAsync(RecoveryInspectRequest request,
         CancellationToken cancellationToken) =>
@@ -310,8 +313,8 @@ public sealed partial class DoctorSession
             await store.VerifyStoredDispatchAsync(request.OperationId, cancellationToken);
         }
 
-        (string? RunDirectory, string? CheckpointSha256) = store.GetDispatchCheckpoint(request.OperationId)
-                      ?? throw new InvalidOperationException("resume_checkpoint_missing");
+        string RunDirectory = inspected.RunDirectory ?? throw new InvalidOperationException("resume_checkpoint_missing");
+        string? CheckpointSha256 = inspected.CheckpointSha256;
         if (binary && store.UsesNativeWorkflowCheckpoints)
         {
             _ = store.ReadNativeCheckpoint(request.OperationId);

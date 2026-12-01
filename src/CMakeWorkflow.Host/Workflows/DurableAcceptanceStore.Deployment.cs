@@ -14,9 +14,9 @@ public sealed partial class DurableAcceptanceStore
     // A terminal-only offline snapshot never copies an unresolved dispatch claim.
     internal async Task VerifyDeploymentAsync(CancellationToken ct, string? externalHistory = null, bool externalSources = false)
     {
-        if (NativeFormatEpoch is not (NativeProfileLedgerVersion or NativeSelectionLedgerVersion or NativeJsonAdmissionLedgerVersion or IncrementalCheckpointLedgerVersion))
+        if (NativeFormatEpoch is not (NativeProfileLedgerVersion or NativeSelectionLedgerVersion or NativeJsonAdmissionLedgerVersion or IncrementalCheckpointLedgerVersion or IncrementalDispatchLedgerVersion))
         {
-            throw new InvalidDataException("Deployment lifecycle supports native operation ledger epochs 9 through 12.");
+            throw new InvalidDataException("Deployment lifecycle supports native operation ledger epochs 9 through 13.");
         }
 
         CheckDatabase(connection);
@@ -113,9 +113,13 @@ public sealed partial class DurableAcceptanceStore
                     _ = await new LoreSnapshotStore(sourceRoot).VerifyAsync(snapshot, ct);
                 }
             }
-            if (GetDispatchCheckpoint(operation) is not null)
+            if (GetDispatchRunDirectory(operation) is not null)
             {
                 await VerifyStoredDispatchAsync(operation, ct);
+            }
+            if (UsesIncrementalDispatch)
+            {
+                VerifyRetainedDispatchReceipts(operation);
             }
             if (ReadNativeReportReference(operation) is not { } reference)
             {
