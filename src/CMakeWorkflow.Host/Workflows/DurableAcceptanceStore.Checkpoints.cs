@@ -26,11 +26,21 @@ public sealed partial class DurableAcceptanceStore
     internal void SaveNativeCheckpoint(string operationId, WorkflowReport report, IEnumerable<int>? dirty = null)
     {
         using SqliteTransaction tx = connection.BeginTransaction();
-        WriteNativeCheckpoint(operationId, report, expected: null, tx, dirty);
+        _ = WriteNativeCheckpoint(operationId, report, expected: null, tx, dirty);
         tx.Commit();
     }
 
-    private void WriteNativeCheckpoint(string operationId, WorkflowReport report, string? expected, SqliteTransaction tx,
+    internal IncrementalCheckpointRows.Revision SaveNativeCheckpointRevision(string operationId, WorkflowReport report,
+        IEnumerable<int> dirty)
+    {
+        using SqliteTransaction tx = connection.BeginTransaction();
+        IncrementalCheckpointRows.Revision revision = WriteNativeCheckpoint(operationId, report, expected: null, tx, dirty)
+            ?? throw new InvalidOperationException("Incremental checkpoint revision requires incremental storage.");
+        tx.Commit();
+        return revision;
+    }
+
+    private IncrementalCheckpointRows.Revision? WriteNativeCheckpoint(string operationId, WorkflowReport report, string? expected, SqliteTransaction tx,
         IEnumerable<int>? dirty = null)
     {
         (NativeExecutionCheckpoint identity, string manifestDigest, string? source) = ReadCheckpointIdentity(operationId, tx);
@@ -42,8 +52,7 @@ public sealed partial class DurableAcceptanceStore
 
         if (UsesIncrementalWorkflowCheckpoints)
         {
-            WriteIncrementalCheckpoint(operationId, report, expected, tx, dirty, identity);
-            return;
+            return WriteIncrementalCheckpoint(operationId, report, expected, tx, dirty, identity);
         }
 
         long generation;
@@ -84,9 +93,10 @@ public sealed partial class DurableAcceptanceStore
         _ = sql.Parameters.AddWithValue("$digest", Hex(bytes));
         _ = sql.Parameters.AddWithValue("$frame", bytes);
         _ = sql.ExecuteNonQuery();
+        return null;
     }
 
-    private void WriteIncrementalCheckpoint(string operationId, WorkflowReport report, string? expected,
+    private IncrementalCheckpointRows.Revision WriteIncrementalCheckpoint(string operationId, WorkflowReport report, string? expected,
         SqliteTransaction tx, IEnumerable<int>? dirty, NativeExecutionCheckpoint identity)
     {
         IncrementalCheckpointRows.Head? previous = IncrementalCheckpointRows.ReadHead(connection, tx, operationId);
@@ -115,7 +125,25 @@ public sealed partial class DurableAcceptanceStore
             EventCursor = cursor,
             Report = report
         };
-        IncrementalCheckpointRows.Write(connection, tx, operationId, state, previous, dirty);
+        return IncrementalCheckpointRows.WriteRevision(connection, tx, operationId, state, previous, dirty);
+    }
+
+    private static void VerifyDispatchSelection(WorkflowDispatchBatch batch, WorkflowReport report)
+    {
+        HashSet<int> seen = [];
+        foreach (WorkflowDispatchNode selected in batch.Nodes)
+        {
+            if ((uint)selected.Position >= (uint)report.Nodes.Count || !seen.Add(selected.Position))
+            {
+                throw new InvalidDataException("Invalid dispatch batch node position.");
+            }
+
+            NodeResult node = report.Nodes[selected.Position];
+            if (node.Id != selected.Id || node.Status != "running")
+            {
+                throw new InvalidDataException("Dispatch batch node differs from committed running intent.");
+            }
+        }
     }
 
     internal BoundNativeCheckpoint? FindNativeCheckpointByResults(string directory)

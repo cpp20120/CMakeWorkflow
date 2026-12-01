@@ -49,9 +49,26 @@ public static class WorkflowRunner
         Func<string, CancellationToken, Task>? beforeExternalDispatch = null,
         IReadOnlyDictionary<string, WorkflowToolchainRuntime>? toolchains = null, string? sourceSnapshotId = null,
         Action<WorkflowEvent>? appendEvent = null, long previousEventSequence = 0, bool separateTerminalReport = false,
-        WorkflowCheckpointPersistence? checkpoint = null)
+        WorkflowCheckpointPersistence? checkpoint = null,
+        Func<string, WorkflowDispatchBatch, CancellationToken, Task>? beforeExternalDispatchBatch = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
+        IncrementalCheckpointRows.Revision? committedRevision = null;
+        if (beforeExternalDispatchBatch is not null)
+        {
+            if (beforeExternalDispatch is not null || checkpoint is not { SaveDirtyRevision: { } saveRevision })
+            {
+                throw new ArgumentException("A batch gate requires revision-aware persistence and no legacy gate.",
+                    nameof(beforeExternalDispatchBatch));
+            }
+
+            // Capture the revision returned by the actual committed write, never by a later read.
+            checkpoint = checkpoint with
+            {
+                SaveDirty = (savedReport, positions) => committedRevision = saveRevision(savedReport, positions)
+            };
+        }
+
         toolchains ??= new Dictionary<string, WorkflowToolchainRuntime>(WorkflowPlanner.PathComparer);
         if (plan.Nodes.Any(n => n.Toolchain is not null && n.Definition.Kind != "inspect"
                                                         && !toolchains.ContainsKey(n.Target.BuildDirectory)))
@@ -347,11 +364,24 @@ public static class WorkflowRunner
                     },
                     PersistCheckpoint = async () =>
                     {
+                        committedRevision = null;
                         await SaveAsync(report, output, events, checkpoint, dirty);
                         dirty.Clear();
                     },
                     ConfirmDispatch = beforeExternalDispatch is null
                         ? null : token => beforeExternalDispatch(output, token),
+                    ConfirmDispatchBatch = beforeExternalDispatchBatch is null ? null : (ids, token) =>
+                    {
+                        IncrementalCheckpointRows.Revision revision = committedRevision ??
+                            throw new InvalidOperationException("Dispatch batch has no committed revision.");
+                        WorkflowDispatchNode[] selected = new WorkflowDispatchNode[ids.Count];
+                        for (int i = 0; i < selected.Length; i++)
+                        {
+                            selected[i] = new(ids[i], reportIndex[ids[i]]);
+                        }
+
+                        return beforeExternalDispatchBatch(output, new(revision, Array.AsReadOnly(selected)), token);
+                    },
                     BeforeExecute = (item, token) => RecoveryFaults.HitAsync("after-checkpoint", item.Id, token),
                     Execute = async (item, snapshot, token) =>
                     {

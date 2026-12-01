@@ -213,8 +213,10 @@ internal static class IncrementalCheckpointRowsTests
     {
         using SqliteTransaction transaction = database.BeginTransaction();
         IncrementalCheckpointRows.Head? previous = IncrementalCheckpointRows.ReadHead(database, transaction, Scope);
-        IncrementalCheckpointRows.Write(database, transaction, Scope, state, previous, dirty);
+        IncrementalCheckpointRows.Revision written = IncrementalCheckpointRows.WriteRevision(database, transaction, Scope, state, previous, dirty);
         transaction.Commit();
+        Check(written == Revision(database) && written.Generation == state.Generation && written.EventCursor == state.EventCursor,
+            "Committed write returned a different checkpoint revision.");
     }
 
     private static void Verify(SqliteConnection database, NativeExecutionCheckpoint expected)

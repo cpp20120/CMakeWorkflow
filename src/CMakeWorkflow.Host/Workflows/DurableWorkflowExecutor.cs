@@ -103,13 +103,15 @@ public static class DurableWorkflowExecutor
         _ = store.ClaimResumeAttempt(operationId, output, checkpointHash);
         DurableRunnerDispatchGate gate = new(paths.WorkspaceDirectory, operationId) { PlanAuthorization = planAuthorization };
         bool nativeEvents = binary is not null && store.UsesNativeWorkflowEvents;
+        bool batchDispatch = binary is not null && store.UsesIncrementalWorkflowCheckpoints;
         (int code, WorkflowReport? terminal) = await WorkflowRunner.RunWithEventJournalAsync(plan, 1, output, cancellationToken,
             extension: new ProfileWorkflowExecutor(recordNativeEvidence: binary is not null && store.UsesNativeWorkflowReports,
                 recordNativeAnalysis: binary is not null && store.UsesNativeProfileAnalysis), resume: true,
-            beforeExternalDispatch: gate.ConfirmAsync, toolchains: toolchains,
+            beforeExternalDispatch: batchDispatch ? null : gate.ConfirmAsync, toolchains: toolchains,
             sourceSnapshotId: sourceId, appendEvent: nativeEvents ? item => store.AppendWorkflowEvent(operationId, item) : null,
             previousEventSequence: nativeEvents ? store.LastWorkflowEventSequence(operationId) : 0,
-            separateTerminalReport: binary is not null && store.UsesNativeWorkflowReports, checkpoint: persistence);
+            separateTerminalReport: binary is not null && store.UsesNativeWorkflowReports, checkpoint: persistence,
+            beforeExternalDispatchBatch: batchDispatch ? gate.ConfirmBatchAsync : null);
         if (code is 0 or 1 or 130)
         {
             await FinalizeAsync(store, accepted, binary, output, code, terminal);
@@ -214,13 +216,14 @@ public static class DurableWorkflowExecutor
         }
 
         DurableRunnerDispatchGate gate = new(paths.WorkspaceDirectory, operationId) { PlanAuthorization = planAuthorization };
+        bool batchDispatch = binary is not null && store.UsesIncrementalWorkflowCheckpoints;
         (int exitCode, WorkflowReport? terminal) = await WorkflowRunner.RunWithEventJournalAsync(plan, jobs, output, cancellationToken,
             extension: new ProfileWorkflowExecutor(recordNativeEvidence: binary is not null && store.UsesNativeWorkflowReports,
                 recordNativeAnalysis: binary is not null && store.UsesNativeProfileAnalysis), toolchains: toolchains,
             sourceSnapshotId: sourceId,
             appendEvent: binary is not null && store.UsesNativeWorkflowEvents
                 ? item => store.AppendWorkflowEvent(operationId, item) : null,
-            beforeExternalDispatch: async (checkpoint, ct) =>
+            beforeExternalDispatch: batchDispatch ? null : async (checkpoint, ct) =>
             {
                 await gate.ConfirmAsync(checkpoint, ct);
                 if (faultBarrier is not null)
@@ -228,7 +231,16 @@ public static class DurableWorkflowExecutor
                     await faultBarrier("checkpoint", ct);
                 }
             }, separateTerminalReport: binary is not null && store.UsesNativeWorkflowReports,
-            checkpoint: CheckpointPersistence(store, operationId, binary));
+            checkpoint: CheckpointPersistence(store, operationId, binary),
+            beforeExternalDispatchBatch: batchDispatch ? async (checkpoint, batch, ct) =>
+            {
+                await gate.ConfirmBatchAsync(checkpoint, batch, ct);
+                if (faultBarrier is not null)
+                {
+                    await faultBarrier("checkpoint", ct);
+                }
+            }
+        : null);
         // No finalization from catch/finally: a crash leaves the outcome unresolved.
         if (exitCode is 0 or 1 or 130)
         {
@@ -242,7 +254,9 @@ public static class DurableWorkflowExecutor
         BinaryWorkflowInput? binary) =>
         binary is not null && store.UsesNativeWorkflowCheckpoints
             ? new(() => store.ReadNativeCheckpoint(operation).State.Report, report => store.SaveNativeCheckpoint(operation, report),
-                SaveDirty: store.UsesIncrementalWorkflowCheckpoints ? (report, dirty) => store.SaveNativeCheckpoint(operation, report, dirty) : null)
+                SaveDirty: store.UsesIncrementalWorkflowCheckpoints ? (report, dirty) => store.SaveNativeCheckpoint(operation, report, dirty) : null,
+                SaveDirtyRevision: store.UsesIncrementalWorkflowCheckpoints
+                    ? (report, dirty) => store.SaveNativeCheckpointRevision(operation, report, dirty) : null)
             : null;
 
     private static async Task FinalizeAsync(DurableAcceptanceStore store, AcceptedWorkflow accepted,

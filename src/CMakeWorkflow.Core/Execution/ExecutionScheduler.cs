@@ -33,6 +33,11 @@ internal static class ExecutionScheduler
         ExecutionPlan<TPayload> plan, int jobs, CancellationTokenSource stop,
         ExecutionSchedulerHooks<TPayload, TResult, TReservation> hooks, CancellationToken cancellation)
     {
+        if (hooks.ConfirmDispatch is not null && hooks.ConfirmDispatchBatch is not null)
+        {
+            throw new ArgumentException("Only one dispatch gate may be configured.", nameof(hooks));
+        }
+
         IReadOnlyList<ExecutionNode<TPayload>> nodes = plan.Nodes;
         int count = nodes.Count;
         Dictionary<string, int> indices = new(count, StringComparer.Ordinal);
@@ -274,9 +279,22 @@ internal static class ExecutionScheduler
                 // The domain must commit the complete batch of 'running' intents
                 // before authorization and before invoking *any* executor.
                 await hooks.PersistCheckpoint();
-                if (dispatch.Count != 0 && hooks.ConfirmDispatch is not null)
+                if (dispatch.Count != 0)
                 {
-                    await hooks.ConfirmDispatch(stop.Token);
+                    if (hooks.ConfirmDispatchBatch is { } confirmBatch)
+                    {
+                        string[] selected = new string[dispatch.Count];
+                        for (int i = 0; i < selected.Length; i++)
+                        {
+                            selected[i] = dispatch[i].Node.Id;
+                        }
+
+                        await confirmBatch(Array.AsReadOnly(selected), stop.Token);
+                    }
+                    else if (hooks.ConfirmDispatch is { } confirm)
+                    {
+                        await confirm(stop.Token);
+                    }
                 }
 
                 foreach ((ExecutionNode<TPayload>? node, TReservation? reservation) in dispatch)

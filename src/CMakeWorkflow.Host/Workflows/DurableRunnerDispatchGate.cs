@@ -1,3 +1,5 @@
+using CMakeWorkflow.CMake.Recovery;
+
 namespace CMakeWorkflow.Host.Workflows;
 
 /// <summary>Binds a runner checkpoint immediately before external dispatch.</summary>
@@ -20,6 +22,14 @@ public sealed class DurableRunnerDispatchGate(string workspace, string operation
         cancellationToken.ThrowIfCancellationRequested();
         using DurableAcceptanceStore store = new(workspace);
         _ = store.ConfirmRunnerCheckpoint(operationId, runDirectory, PlanAuthorization);
+        return Task.CompletedTask;
+    }
+
+    internal Task ConfirmBatchAsync(string runDirectory, WorkflowDispatchBatch batch, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using DurableAcceptanceStore store = new(workspace);
+        _ = store.ConfirmRunnerCheckpoint(operationId, runDirectory, PlanAuthorization, batch);
         return Task.CompletedTask;
     }
 }

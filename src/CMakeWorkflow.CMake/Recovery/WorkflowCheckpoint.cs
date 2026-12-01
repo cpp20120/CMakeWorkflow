@@ -6,7 +6,14 @@ namespace CMakeWorkflow.CMake.Recovery;
 
 internal sealed record WorkflowCheckpointPersistence(Func<WorkflowReport> Load, Action<WorkflowReport> Save,
     bool WriteProjection = false, Action<WorkflowReport, IEnumerable<int>>? SaveDirty = null,
-    bool WriteProjectionAtBoundariesOnly = false);
+    bool WriteProjectionAtBoundariesOnly = false,
+    Func<WorkflowReport, IEnumerable<int>, IncrementalCheckpointRows.Revision>? SaveDirtyRevision = null);
+
+internal readonly record struct WorkflowDispatchNode(string Id, int Position);
+
+// A revision and exact new scheduler selection, not an external launch receipt.
+internal sealed record WorkflowDispatchBatch(IncrementalCheckpointRows.Revision Revision,
+    IReadOnlyList<WorkflowDispatchNode> Nodes);
 
 // run.json and its audit are a single commit. Callers must hold the run lease.
 /// <summary>Serializes authoritative run evidence through the durable byte replacement boundary.</summary>

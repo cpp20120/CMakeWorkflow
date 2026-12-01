@@ -220,6 +220,12 @@ internal static class IncrementalCheckpointRows
     // reconciliation or finalization). Non-null sets are serial scheduler deltas.
     // Never infer dirtiness from the report or silently initialize from a delta.
     internal static void Write(SqliteConnection database, SqliteTransaction transaction, string scope,
+        NativeExecutionCheckpoint state, Head? previous, IEnumerable<int>? dirty) =>
+        _ = WriteRevision(database, transaction, scope, state, previous, dirty);
+
+    // The returned identity belongs to the write in the caller's transaction.
+    // It becomes durable only when that transaction successfully commits.
+    internal static Revision WriteRevision(SqliteConnection database, SqliteTransaction transaction, string scope,
         NativeExecutionCheckpoint state, Head? previous, IEnumerable<int>? dirty)
     {
         int count = state.Report.Nodes.Count;
@@ -258,8 +264,10 @@ internal static class IncrementalCheckpointRows
         _ = write.Parameters.AddWithValue("$count", count);
         _ = write.Parameters.AddWithValue("$header", header);
         _ = write.Parameters.AddWithValue("$root", root);
-        _ = write.Parameters.AddWithValue("$binding", Binding(header, root, count));
+        byte[] binding = Binding(header, root, count);
+        _ = write.Parameters.AddWithValue("$binding", binding);
         _ = write.ExecuteNonQuery();
+        return new(state.Generation, state.EventCursor, Convert.ToHexStringLower(root), Convert.ToHexStringLower(binding));
     }
 
     private static void VerifyFullShape(SqliteConnection database, SqliteTransaction transaction, string scope,

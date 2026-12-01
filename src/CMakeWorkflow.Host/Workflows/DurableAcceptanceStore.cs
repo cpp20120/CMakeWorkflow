@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using CMakeWorkflow.CMake.Planning;
+using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.CMake.Reporting;
 using CMakeWorkflow.Host.Protocol;
 using CMakeWorkflow.Host.History;
@@ -936,7 +937,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
 
         if (checkpoint is { } native)
         {
-            WriteNativeCheckpoint(operationId, native.Report, native.CheckpointDigest, tx);
+            _ = WriteNativeCheckpoint(operationId, native.Report, native.CheckpointDigest, tx);
         }
 
         tx.Commit();
@@ -1399,7 +1400,8 @@ public sealed partial class DurableAcceptanceStore : IDisposable
     public string ConfirmRunnerCheckpoint(string operationId, string runDirectory) =>
         ConfirmRunnerCheckpoint(operationId, runDirectory, null);
 
-    internal string ConfirmRunnerCheckpoint(string operationId, string runDirectory, StoredPlanAuthorization? planAuthorization)
+    internal string ConfirmRunnerCheckpoint(string operationId, string runDirectory, StoredPlanAuthorization? planAuthorization,
+        WorkflowDispatchBatch? batch = null)
     {
         if (string.IsNullOrWhiteSpace(operationId) || operationId.Length > 128 ||
             !Path.IsPathFullyQualified(runDirectory))
@@ -1414,9 +1416,31 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         OperationCheckpointEvidence evidence;
         string hash;
         byte[]? bytes = null;
+        if (batch is not null)
+        {
+            if (!native || !UsesIncrementalWorkflowCheckpoints)
+            {
+                throw new InvalidOperationException("Dispatch batch requires incremental workflow checkpoints.");
+            }
+
+            IncrementalCheckpointRows.Head head = IncrementalCheckpointRows.ReadHead(connection, transaction, operationId) ??
+                throw new InvalidOperationException("native_checkpoint_missing");
+            if (head.Identity != batch.Revision || batch.Nodes.Count == 0 || batch.Nodes.Count > head.Count)
+            {
+                throw new InvalidDataException("Dispatch batch revision or selection changed.");
+            }
+        }
+
         if (native)
         {
             BoundNativeCheckpoint checkpoint = ReadNativeCheckpoint(operationId, transaction);
+            if (batch is not null)
+            {
+                // Epoch 12 still binds the canonical full frame. Validate the new
+                // selection against that verified state before using the old gate.
+                VerifyDispatchSelection(batch, checkpoint.State.Report);
+            }
+
             evidence = CMakeWorkflowCheckpointEvidenceCodec.DispatchEvidence(checkpoint.State.Report);
             hash = checkpoint.Digest;
         }

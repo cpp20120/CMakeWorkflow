@@ -43,7 +43,7 @@ internal sealed record ExecutionPlan<TPayload>(IReadOnlyList<ExecutionNode<TPayl
 // acquires domain leases, or interprets domain evidence.
 /// <summary>Domain adapter callbacks defining state, persistence and external effects.</summary>
 /// <remarks>
-/// The scheduler invokes Reserve for a batch, then awaits PersistCheckpoint, then ConfirmDispatch (when supplied),
+/// The scheduler invokes Reserve for a batch, then awaits PersistCheckpoint, then the selected dispatch gate (when supplied),
 /// and only then starts executors. Reserve must record running intent without launching external work.
 /// The adapter owns state validation, durable evidence, leases and resource cleanup; this contract does not supply them.
 /// Execute must return a task representing the entire worker lifetime, including cleanup, so leases can safely outlive execution.
@@ -72,6 +72,10 @@ internal sealed class ExecutionSchedulerHooks<TPayload, TResult, TReservation>
     internal required Func<Task> PersistCheckpoint { get; init; }
     /// <summary>Optional authorization gate after durable persistence; failure prevents this batch from launching.</summary>
     internal Func<CancellationToken, Task>? ConfirmDispatch { get; init; }
+    /// <summary>Alternative gate receiving only the newly reserved node IDs, in admission order.</summary>
+    /// <remarks>Called once per nonempty batch after persistence. The snapshot excludes already active workers.
+    /// Mutually exclusive with ConfirmDispatch. The domain owns the committed revision and authorization.</remarks>
+    internal Func<IReadOnlyList<string>, CancellationToken, Task>? ConfirmDispatchBatch { get; init; }
     /// <summary>Runs after checkpoint/gate and before each executor; may interrupt dispatch.</summary>
     internal required Func<ExecutionNode<TPayload>, CancellationToken, Task> BeforeExecute { get; init; }
     /// <summary>Runs the worker with the stop token; its task must cover cleanup and release of worker-owned resources.</summary>

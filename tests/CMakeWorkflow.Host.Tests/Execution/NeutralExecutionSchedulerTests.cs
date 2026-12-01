@@ -14,6 +14,8 @@ internal static class NeutralExecutionSchedulerTests
         await IndexedResourceSchedulerAsync();
         await DependentGraphAndGateAsync();
         await ParallelBatchAsync();
+        await ExactDispatchBatchesAsync();
+        await FailedBatchGateBlocksDispatchAsync();
         await IndependentStatusReadsScaleLinearlyAsync();
         await DependentStatusReadsScaleLinearlyAsync();
         await DiamondAndRecoveredPrerequisiteAsync();
@@ -108,6 +110,55 @@ internal static class NeutralExecutionSchedulerTests
               events.IndexOf("save") < events.IndexOf("execute:first") &&
               events.IndexOf("save") < events.IndexOf("execute:second"),
             "the batch must commit both running states before either executor starts");
+    }
+
+    private static async Task ExactDispatchBatchesAsync()
+    {
+        List<string> events = [];
+        List<IReadOnlyList<string>> batches = [];
+        TaskCompletionSource<ExecutionStatus> held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Dictionary<string, ExecutionStatus> states = await ExecuteAsync([Node("first"), Node("held"), Node("next")], events,
+            _ => ExecutionStatus.Succeeded, jobs: 2, observeBatch: ids =>
+            {
+                batches.Add(ids);
+                if (batches.Count == 2)
+                {
+                    // The older worker remains active in the scheduler at the gate.
+                    held.SetResult(ExecutionStatus.Succeeded);
+                }
+            }, executeAsync: id => id == "held" ? held.Task.WaitAsync(TimeSpan.FromSeconds(10)) : Task.FromResult(ExecutionStatus.Succeeded));
+        Check(states.Values.All(s => s == ExecutionStatus.Succeeded), "batch-aware graph must succeed");
+        Check(batches.Count == 2, "exactly two nonempty batches expected");
+        Equal(["first", "held"], batches[0], "first batch remains an immutable selection");
+        Equal(["next"], batches[1], "already active worker must not be in the next batch");
+    }
+
+    private static async Task FailedBatchGateBlocksDispatchAsync()
+    {
+        List<string> events = [];
+        try
+        {
+            _ = await ExecuteAsync([Node("unsafe")], events, _ => ExecutionStatus.Succeeded, jobs: 1,
+                observeBatch: _ => throw new IOException("injected batch gate failure"));
+            throw new System.Diagnostics.UnreachableException("Expected batch gate failure.");
+        }
+        catch (IOException error) when (error.Message == "injected batch gate failure")
+        {
+            Check(events.Contains("save") && !events.Contains("execute:unsafe"),
+                "failed batch authorization must prevent execution");
+        }
+
+        events.Clear();
+        try
+        {
+            _ = await ExecuteAsync([Node("unsafe")], events, _ => ExecutionStatus.Succeeded, jobs: 1,
+                failOnCheckpoint: true, observeBatch: _ => throw new System.Diagnostics.UnreachableException("Gate before commit."));
+            throw new System.Diagnostics.UnreachableException("Expected checkpoint failure.");
+        }
+        catch (IOException error) when (error.Message == "injected checkpoint failure")
+        {
+            Check(!events.Contains("execute:unsafe"), "failed persistence must prevent batch dispatch");
+        }
     }
 
     private static async Task IndependentStatusReadsScaleLinearlyAsync()
@@ -299,6 +350,8 @@ internal static class NeutralExecutionSchedulerTests
         bool failAfterExecution = false, Action? observeStatusRead = null,
         Func<string, ExecutionStatus>? initialStatus = null,
         Func<ExecutionNode<string>, IEnumerable<int>>? resourceIds = null,
+        Action<IReadOnlyList<string>>? observeBatch = null,
+        Func<string, Task<ExecutionStatus>>? executeAsync = null,
         CancellationToken cancellation = default)
     {
         Dictionary<string, ExecutionStatus> states = nodes.ToDictionary(n => n.Id,
@@ -306,6 +359,14 @@ internal static class NeutralExecutionSchedulerTests
         bool committed = false;
         bool authorized = false;
         using CancellationTokenSource stop = new();
+        Task Confirm()
+        {
+            Check(committed, "dispatch authorization without a completed checkpoint");
+            events.Add("gate");
+            authorized = true;
+            return Task.CompletedTask;
+        }
+
         await ExecutionScheduler.RunAsync(new ExecutionPlan<string>(nodes), jobs,
             stop,
             new ExecutionSchedulerHooks<string, ExecutionStatus, string>
@@ -340,12 +401,12 @@ internal static class NeutralExecutionSchedulerTests
                     committed = true;
                     return Task.CompletedTask;
                 },
-                ConfirmDispatch = _ =>
+                ConfirmDispatch = observeBatch is null ? _ => Confirm() : null,
+                ConfirmDispatchBatch = observeBatch is null ? null : (ids, _) =>
                 {
-                    Check(committed, "dispatch authorization without a completed checkpoint");
-                    events.Add("gate");
-                    authorized = true;
-                    return Task.CompletedTask;
+                    Check(committed, "batch gate invoked before persistence");
+                    observeBatch(ids);
+                    return Confirm();
                 },
                 BeforeExecute = (_, _) => Task.CompletedTask,
                 Execute = (node, _, _) =>
@@ -353,7 +414,7 @@ internal static class NeutralExecutionSchedulerTests
                     Check(committed && authorized && states[node.Id] == ExecutionStatus.Running,
                         "executor ran before checkpoint and gate");
                     events.Add("execute:" + node.Id);
-                    return Task.FromResult(outcome(node.Id));
+                    return executeAsync?.Invoke(node.Id) ?? Task.FromResult(outcome(node.Id));
                 },
                 AfterExecute = (_, _) => failAfterExecution
                     ? Task.FromException(new InvalidOperationException("injected post-execution failure"))
