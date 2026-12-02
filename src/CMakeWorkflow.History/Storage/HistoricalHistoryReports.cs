@@ -80,7 +80,10 @@ internal static class HistoricalHistoryReports
                 }
                 else
                 {
-                    VerifyDigest("schedule.json", retained.PublicSha256);
+                    // Legacy History hashes exact JSON bytes using Convert.ToHexString.
+                    // Retained document identities may be lowercase. Preserve the v2
+                    // source identity without reintroducing a dependency on schedule.json.
+                    VerifyDigest("schedule.json", retained.PublicSha256.ToUpperInvariant());
                 }
             }
             journal.VerifySchedule(binding?.Blob ?? manifest.GetProperty("schedule_sha256").GetString()!, pathGuard);

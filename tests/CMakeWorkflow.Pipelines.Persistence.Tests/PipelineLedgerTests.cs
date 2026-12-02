@@ -9,6 +9,12 @@ internal static class PipelineLedgerTests
     internal static void Run()
     {
         string root = Path.Combine(Path.GetTempPath(), "cmwf-pipeline-ledger-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
+        // Match PipelineMigrationTests: macOS /var is an alias for /private/var.
+        // Resolve the trusted temporary root, not arbitrary document store paths.
+        if (OperatingSystem.IsMacOS() && root.StartsWith("/var/", StringComparison.Ordinal))
+        {
+            root = "/private" + root;
+        }
         _ = Directory.CreateDirectory(root);
         string db = Path.Combine(root, "pipeline.sqlite");
         try

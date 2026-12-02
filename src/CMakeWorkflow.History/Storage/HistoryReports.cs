@@ -1055,7 +1055,14 @@ internal static partial class HistoryReports
     private static async Task<ParsedRun> ParseRetainedMutationAsync(string directory, string marker, byte[] markerBytes,
         CampaignTerminalEvidence terminal, Action<string>? pathGuard, CancellationToken ct)
     {
-        _ = await MutationNativeDocuments.ReadAsync(directory, terminal, pathGuard, ct);
+        if (terminal.IsQueueMutation)
+        {
+            _ = await QueueMutationNativeDocuments.ReadAsync(directory, terminal, pathGuard, ct);
+        }
+        else
+        {
+            _ = await MutationNativeDocuments.ReadAsync(directory, terminal, pathGuard, ct);
+        }
         string markerHash = Hash(markerBytes);
         ParsedRun run = new()
         {
@@ -1065,10 +1072,10 @@ internal static partial class HistoryReports
                 Hash(Encoding.UTF8.GetBytes((terminal.HistoricalTerminalSha256 ?? markerHash) + terminal.ReportSha256)))
         };
         AddArtifact(run, null, "campaign-completion", marker, markerHash);
-        AddArtifact(run, null, "mutation-definition", MutationNativeDocuments.BlobPath(directory,
-            terminal.TrialJournal!, terminal.DefinitionBlobId!), terminal.DefinitionBlobId);
-        AddArtifact(run, null, "mutation-result", MutationNativeDocuments.BlobPath(directory,
-            terminal.TrialJournal!, terminal.ResultBlobId!), terminal.ResultBlobId);
+        AddArtifact(run, null, terminal.IsQueueMutation ? "queue-mutation-definition" : "mutation-definition",
+            MutationNativeDocuments.BlobPath(directory, terminal.TrialJournal!, terminal.DefinitionBlobId!), terminal.DefinitionBlobId);
+        AddArtifact(run, null, terminal.IsQueueMutation ? "queue-mutation-result" : "mutation-result",
+            MutationNativeDocuments.BlobPath(directory, terminal.TrialJournal!, terminal.ResultBlobId!), terminal.ResultBlobId);
         return run;
     }
 

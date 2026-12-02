@@ -29,6 +29,9 @@ public sealed record CampaignTerminalEvidence(string Campaign, string Report, st
     public string? DefinitionDocumentId { get; init; }
     public string? DefinitionBlobId { get; init; }
 
+    /// <summary>Version-six queue mutation subtype; the public campaign name remains mutation.</summary>
+    public bool IsQueueMutation { get; init; }
+
     private static bool Digest(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigitLower);
 
     /// <summary>Encodes a canonical completion document.</summary>
@@ -41,6 +44,7 @@ public sealed record CampaignTerminalEvidence(string Campaign, string Report, st
             (FinalCorpusInventorySha256 is { } inventory && (Campaign != "fuzz" ||
                 inventory.Length != 64 || !inventory.All(char.IsAsciiHexDigitLower))) ||
             (ResultDocumentId is null) != (ResultBlobId is null) ||
+            (IsQueueMutation && (Campaign != "mutation" || ResultDocumentId is null)) ||
             (ResultDocumentId is not null && (Campaign is not ("fuzz" or "mutation") || !Digest(ResultDocumentId) || !Digest(ResultBlobId) ||
                 (FinalCorpusInventorySha256 is null) != (FinalCorpusDocumentId is null))) ||
             (Campaign == "mutation" && ResultDocumentId is not null && (DefinitionDocumentId is null || TrialJournal is null ||
@@ -60,7 +64,7 @@ public sealed record CampaignTerminalEvidence(string Campaign, string Report, st
 
         MessageBuilder message = new(CapnpWire.ViewLimits);
         CampaignTerminal.Builder root = CampaignTerminal.InitRoot(message);
-        root.SetFormatVersion(ResultDocumentId is not null ? (Campaign == "mutation" ? (ushort)5 : (ushort)4) :
+        root.SetFormatVersion(IsQueueMutation ? (ushort)6 : ResultDocumentId is not null ? (Campaign == "mutation" ? (ushort)5 : (ushort)4) :
             FinalCorpusInventorySha256 is not null ? (ushort)3 : TrialJournal is null ? (ushort)1 : (ushort)2);
         root.SetCampaign(Campaign);
         root.SetReport(Report);
@@ -84,7 +88,7 @@ public sealed record CampaignTerminalEvidence(string Campaign, string Report, st
     public static CampaignTerminalEvidence Decode(ReadOnlySpan<byte> frame)
     {
         CampaignTerminal.Reader root = CampaignTerminal.ReadRoot(FrameCodec.Read(frame, CapnpWire.ViewLimits));
-        if (root.FormatVersion is not (1 or 2 or 3 or 4 or 5) || root.StartedUtcTicks < 0 || root.FinishedUtcTicks > DateTimeOffset.MaxValue.Ticks ||
+        if (root.FormatVersion is not (1 or 2 or 3 or 4 or 5 or 6) || root.StartedUtcTicks < 0 || root.FinishedUtcTicks > DateTimeOffset.MaxValue.Ticks ||
             root.FinishedUtcTicks < root.StartedUtcTicks)
         {
             throw new InvalidDataException("Unsupported native campaign completion.");
@@ -102,7 +106,8 @@ public sealed record CampaignTerminalEvidence(string Campaign, string Report, st
             FinalCorpusDocumentId = root.DecodeFinalCorpusDocumentId(),
             HistoricalTerminalSha256 = root.DecodeHistoricalTerminalSha256(),
             DefinitionDocumentId = root.DecodeDefinitionDocumentId(),
-            DefinitionBlobId = root.DecodeDefinitionBlobId()
+            DefinitionBlobId = root.DecodeDefinitionBlobId(),
+            IsQueueMutation = root.FormatVersion == 6
         };
         return frame.SequenceEqual(evidence.Encode())
             ? evidence : throw new InvalidDataException("Noncanonical campaign completion.");

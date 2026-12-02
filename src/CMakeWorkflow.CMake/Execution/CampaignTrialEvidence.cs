@@ -105,7 +105,8 @@ internal sealed class CampaignTrialEvidence(string directory, string id, string 
                 DefinitionBlobId = null,
                 ResultDocumentId = null,
                 ResultBlobId = null,
-                HistoricalTerminalSha256 = null
+                HistoricalTerminalSha256 = null,
+                IsQueueMutation = false
             };
             if (Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(journalTerminal.Encode())) != original)
             {

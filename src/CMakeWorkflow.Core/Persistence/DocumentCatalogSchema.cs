@@ -53,4 +53,6 @@ internal static class DocumentCatalogSchema
     internal const string CampaignEvidence = Prefix + "1,2,7,8,9,10" + Columns + Campaign + Suffix + " PRAGMA user_version=6;";
     private const string Mutation = " OR (codec IN (11,12) AND schema_version=1 AND canonical IS NOT NULL)";
     internal const string MutationEvidence = Prefix + "1,2,11,12" + Columns + Mutation + Suffix + " PRAGMA user_version=7;";
+    private const string QueueMutation = " OR (codec IN (13,14) AND schema_version=1 AND canonical IS NOT NULL)";
+    internal const string QueueMutationEvidence = Prefix + "1,2,13,14" + Columns + QueueMutation + Suffix + " PRAGMA user_version=8;";
 }

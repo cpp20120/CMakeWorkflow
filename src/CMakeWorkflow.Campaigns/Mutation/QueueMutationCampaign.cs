@@ -1,5 +1,5 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
+using System.Text;
+using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.Core;
 using CMakeWorkflow.CMake.Execution;
 
@@ -21,24 +21,42 @@ public static class QueueMutationCampaign
         int cases, int steps, int timeoutSeconds, string reportPath, CancellationToken ct) =>
         CampaignService.MutationAsync(new(sourceRoot, "queue", compiler, seed, cases, steps, timeoutSeconds, reportPath), ct);
 
-    internal static async Task<int> RunCoreAsync(string sourceRoot, string compiler, string seed,
-        int cases, int steps, int timeoutSeconds, string reportPath, CampaignTrialEvidence trials, CancellationToken ct)
+    internal static string CatalogSha256()
     {
-        sourceRoot = Path.GetFullPath(sourceRoot);
+        using MemoryStream bytes = new();
+        using (BinaryWriter writer = new(bytes, Encoding.UTF8, leaveOpen: true))
+        {
+            writer.Write("cmwf-queue-mutation-catalog-v1");
+            writer.Write(Mutants.Length);
+            foreach ((string name, string before, string after) in Mutants)
+            {
+                writer.Write(name);
+                writer.Write(before);
+                writer.Write(after);
+            }
+        }
+        return MutationNativeRun.Hash(bytes.ToArray());
+    }
+
+    internal static string SourceTextSha256(string source) => MutationNativeRun.Hash(Encoding.UTF8.GetBytes(source));
+
+    internal static async Task<int> RunCoreAsync(QueueMutationDefinitionEvidence definition, string source,
+        string reportPath, CampaignTrialEvidence trials, QueueMutationObservations observations, CancellationToken ct)
+    {
+        if (definition.CatalogSha256 != CatalogSha256() || definition.SourceTextSha256 != SourceTextSha256(source))
+        {
+            throw new InvalidDataException("Queue mutation inputs differ from their admitted definition.");
+        }
+        string sourceRoot = definition.SourceDirectory;
+        string compiler = definition.Compiler;
+        string seed = definition.Seed;
+        int cases = definition.Cases;
+        int steps = definition.Steps;
+        int timeoutSeconds = definition.TimeoutSeconds;
         reportPath = Path.GetFullPath(reportPath);
         _ = Directory.CreateDirectory(Path.GetDirectoryName(reportPath)!);
-        string header = Path.Combine(sourceRoot, "include/dagflow/detail/ring_mpmc.hpp");
-        string source = await File.ReadAllTextAsync(header, ct);
         IEnumerable<(string, string)> variants = new[] { ("baseline", source) }.Concat(Mutants.Select(x =>
             (x.Name, Mutate(source, x.Name, x.Before, x.After))));
-        JsonObject report = new()
-        {
-            ["compiler"] = compiler,
-            ["seed"] = seed,
-            ["cases"] = cases,
-            ["steps"] = steps,
-            ["results"] = new JsonObject()
-        };
         string temporary = Path.Combine(Path.GetTempPath(), "dagflow-queue-mutations-" + Guid.NewGuid().ToString("N"));
         _ = Directory.CreateDirectory(temporary);
         try
@@ -58,6 +76,7 @@ public static class QueueMutationCampaign
                     sourceRoot, TimeSpan.FromSeconds(90), null, ct);
                 if (build.TimedOut || build.ExitCode != 0)
                 {
+                    observations.CompileFailure = new(name, build.ExitCode, build.TimedOut, build.Output);
                     await Console.Error.WriteLineAsync($"{name}: COMPILE_ERROR\n{build.Output}");
                     return 2;
                 }
@@ -70,13 +89,8 @@ public static class QueueMutationCampaign
                         ["DAGFLOW_PROPERTY_STEPS"] = steps.ToString(System.Globalization.CultureInfo.CurrentCulture)
                     }, ct);
                 string status = result.TimedOut ? "TIMEOUT" : result.ExitCode == 0 ? "PASS" : "KILLED(assertion)";
-                ((JsonObject)report["results"]!)[name] = new JsonObject
-                {
-                    ["status"] = status,
-                    ["output"] = result.Output
-                };
-                await File.WriteAllTextAsync(reportPath,
-                    report.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n", ct);
+                observations.Results.Add(new(name, status, result.Output));
+                await File.WriteAllBytesAsync(reportPath, QueueMutationObservations.Project(definition, observations.Results), ct);
                 Console.WriteLine($"{name}: {status}");
                 if (name == "baseline" && status != "PASS")
                 {
@@ -84,9 +98,8 @@ public static class QueueMutationCampaign
                 }
             }
 
-            JsonObject outcomes = (JsonObject)report["results"]!;
-            int killed = Mutants.Count(x => outcomes[x.Name]?["status"]?.GetValue<string>() == "KILLED(assertion)");
-            return outcomes["baseline"]?["status"]?.GetValue<string>() == "PASS" && killed == Mutants.Length ? 0 : 1;
+            int killed = observations.Results.Count(x => x.Name != "baseline" && x.Status == "KILLED(assertion)");
+            return observations.Results[0].Status == "PASS" && killed == Mutants.Length ? 0 : 1;
         }
         finally
         {

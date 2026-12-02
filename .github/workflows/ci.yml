@@ -62,6 +62,8 @@ jobs:
         run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --schedule-tests
       - name: Protocol mutation native codec checks
         run: dotnet tests/CMakeWorkflow.Campaigns.Tests/bin/Release/net10.0/CMakeWorkflow.Campaigns.Tests.dll --mutation-codec-tests
+      - name: Queue mutation native codec checks
+        run: dotnet tests/CMakeWorkflow.Campaigns.Tests/bin/Release/net10.0/CMakeWorkflow.Campaigns.Tests.dll --queue-mutation-codec-tests
 
   test:
     name: Test and publish (${{ matrix.rid }})
@@ -90,6 +92,12 @@ jobs:
       - name: Install Linux prerequisites
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y clang clang-format clang-tidy clang-tools libclang-rt-dev ninja-build zlib1g-dev
+      - name: Resolve macOS temporary directory for native persistence tests
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          physical_tmp="$(cd -P -- "${TMPDIR:-/tmp}" && pwd -P)"
+          printf 'TMPDIR=%s/\n' "${physical_tmp%/}" >> "$GITHUB_ENV"
       - name: Install Ninja on macOS
         if: runner.os == 'macOS'
         run: brew install ninja

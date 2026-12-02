@@ -52,7 +52,7 @@ public readonly record struct DocumentId
     public override string ToString() => Value;
 }
 
-public enum DocumentCodec { None, WorkflowJson = 1, WorkflowCapnp = 2, ProductionWorkflowCapnp = 3, ExecutionPlanCapnp = 4, ExecutionReportCapnp = 5, PipelineManifestCapnp = 6, FuzzResultCapnp = 7, FuzzCorpusCapnp = 8, HistoricalScheduleCapnp = 9, FuzzDefinitionCapnp = 10, MutationDefinitionCapnp = 11, MutationResultCapnp = 12 }
+public enum DocumentCodec { None, WorkflowJson = 1, WorkflowCapnp = 2, ProductionWorkflowCapnp = 3, ExecutionPlanCapnp = 4, ExecutionReportCapnp = 5, PipelineManifestCapnp = 6, FuzzResultCapnp = 7, FuzzCorpusCapnp = 8, HistoricalScheduleCapnp = 9, FuzzDefinitionCapnp = 10, MutationDefinitionCapnp = 11, MutationResultCapnp = 12, QueueMutationDefinitionCapnp = 13, QueueMutationResultCapnp = 14 }
 public enum DocumentAccess { Buffered, Mapped }
 public enum VerificationMode { Full, StoredBytes }
 
@@ -93,6 +93,8 @@ public sealed record DocumentDescriptor(DocumentId Id, DocumentCodec Codec, int 
         DocumentCodec.FuzzDefinitionCapnp => "fuzz-definition",
         DocumentCodec.MutationDefinitionCapnp => "mutation-definition",
         DocumentCodec.MutationResultCapnp => "mutation-result",
+        DocumentCodec.QueueMutationDefinitionCapnp => "queue-mutation-definition",
+        DocumentCodec.QueueMutationResultCapnp => "queue-mutation-result",
         DocumentCodec.None or DocumentCodec.WorkflowJson or DocumentCodec.WorkflowCapnp or DocumentCodec.ProductionWorkflowCapnp => "workflow-manifest",
         _ => throw new ArgumentOutOfRangeException(nameof(codec))
     };
@@ -108,6 +110,8 @@ public sealed record DocumentDescriptor(DocumentId Id, DocumentCodec Codec, int 
         DocumentCodec.FuzzDefinitionCapnp => "cmwf.fuzz-definition",
         DocumentCodec.MutationDefinitionCapnp => "cmwf.mutation-definition",
         DocumentCodec.MutationResultCapnp => "cmwf.mutation-result",
+        DocumentCodec.QueueMutationDefinitionCapnp => "cmwf.queue-mutation-definition",
+        DocumentCodec.QueueMutationResultCapnp => "cmwf.queue-mutation-result",
         DocumentCodec.ProductionWorkflowCapnp => "cmwf.production-workflow",
         DocumentCodec.None or DocumentCodec.WorkflowJson or DocumentCodec.WorkflowCapnp => "cmwf.workflow",
         _ => throw new ArgumentOutOfRangeException(nameof(codec))
@@ -120,7 +124,8 @@ public sealed record DocumentDescriptor(DocumentId Id, DocumentCodec Codec, int 
         DocumentCodec.ProductionWorkflowCapnp => version is 1 or 2 && canonical && size >= 16,
         DocumentCodec.ExecutionPlanCapnp or DocumentCodec.ExecutionReportCapnp or DocumentCodec.PipelineManifestCapnp
             or DocumentCodec.FuzzResultCapnp or DocumentCodec.FuzzCorpusCapnp or DocumentCodec.HistoricalScheduleCapnp or DocumentCodec.FuzzDefinitionCapnp
-            or DocumentCodec.MutationDefinitionCapnp or DocumentCodec.MutationResultCapnp => version == 1 && canonical && size >= 16,
+            or DocumentCodec.MutationDefinitionCapnp or DocumentCodec.MutationResultCapnp
+            or DocumentCodec.QueueMutationDefinitionCapnp or DocumentCodec.QueueMutationResultCapnp => version == 1 && canonical && size >= 16,
         DocumentCodec.None => false,
         _ => false
     };

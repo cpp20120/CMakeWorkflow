@@ -21,7 +21,7 @@ internal static class MutationNativeDocuments
     internal static async Task<(MutationDefinitionEvidence Definition, MutationResultEvidence Result)> ReadAsync(string run,
         CampaignTerminalEvidence terminal, Action<string>? guard, CancellationToken ct)
     {
-        if (terminal.Campaign != "mutation" || terminal.TrialJournal is not { } trial ||
+        if (terminal.Campaign != "mutation" || terminal.IsQueueMutation || terminal.TrialJournal is not { } trial ||
             terminal.DefinitionDocumentId is not { } definitionId || terminal.DefinitionBlobId is not { } definitionBlob ||
             terminal.ResultDocumentId is not { } resultId || terminal.ResultBlobId is not { } resultBlob)
         {

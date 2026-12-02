@@ -22,23 +22,19 @@ public static class CampaignService
         string source = Path.GetFullPath(request.SourceDirectory);
         string report = Path.GetFullPath(request.ReportPath ?? Path.Combine(source,
             request.Suite == "queue" ? "out/queue-mutations/report.json" : "out/protocol-mutations/report.json"));
-        if (request.Suite != "queue")
-        {
-            return RunProtocolMutationAsync(request, source, report, ct);
-        }
-        Dictionary<string, string?> definition = new(StringComparer.Ordinal)
-        {
-            ["source"] = source,
-            ["suite"] = request.Suite,
-            ["compiler"] = request.Compiler,
-            ["seed"] = request.Seed,
-            ["cases"] = request.Cases.ToString(CultureInfo.InvariantCulture),
-            ["steps"] = request.Steps.ToString(CultureInfo.InvariantCulture),
-            ["timeoutSeconds"] = request.TimeoutSeconds.ToString(CultureInfo.InvariantCulture)
-        };
-        return CampaignCommand.RunWithCompletionAsync(report, "mutation", definition, trials =>
-            QueueMutationCampaign.RunCoreAsync(source, request.Compiler, request.Seed,
-                request.Cases, request.Steps, request.TimeoutSeconds, report, trials, ct));
+        return request.Suite != "queue"
+            ? RunProtocolMutationAsync(request, source, report, ct)
+            : RunQueueMutationAsync(request, source, report, ct);
+    }
+
+    private static async Task<int> RunQueueMutationAsync(MutationOptions request, string source, string report, CancellationToken ct)
+    {
+        string text = await File.ReadAllTextAsync(Path.Combine(source, "include/dagflow/detail/ring_mpmc.hpp"), ct);
+        QueueMutationDefinitionEvidence definition = new(source, request.Compiler, request.Seed, request.Cases,
+            request.Steps, request.TimeoutSeconds, QueueMutationCampaign.CatalogSha256(), QueueMutationCampaign.SourceTextSha256(text));
+        QueueMutationObservations observations = new();
+        return await MutationNativeRun.RunQueueAsync(report, definition, observations, trials =>
+            QueueMutationCampaign.RunCoreAsync(definition, text, report, trials, observations, ct), ct);
     }
 
     private static async Task<int> RunProtocolMutationAsync(MutationOptions request, string source, string report, CancellationToken ct)

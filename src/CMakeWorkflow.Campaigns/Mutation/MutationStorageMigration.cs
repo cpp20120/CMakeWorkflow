@@ -8,8 +8,8 @@ using CMakeWorkflow.Storage.Documents;
 
 namespace CMakeWorkflow.Campaigns.Mutation;
 
-// Offline, digest-approved conversion of v2 protocol-mutation evidence. The
-// historical journal is never rewritten. v1 lacks an admitted definition and
+// Offline, digest-approved conversion of v2 protocol and queue mutation evidence.
+// The historical journal is never rewritten. v1 lacks an admitted definition and
 // remains a compatibility read path, not an input for this migration.
 internal static class MutationStorageMigration
 {
@@ -21,7 +21,7 @@ internal static class MutationStorageMigration
     private sealed record FileIdentity(string Name, long Length, string Sha256);
 
     private sealed record Source(byte[] Marker, byte[] Report, CampaignTerminalEvidence Terminal,
-        MutationDefinitionEvidence Definition, MutationResultEvidence Result, IReadOnlyList<FileIdentity> Files)
+        EncodedDocument Definition, EncodedDocument Result, IReadOnlyList<FileIdentity> Files)
     {
         internal byte[] Plan(string run)
         {
@@ -32,8 +32,8 @@ internal static class MutationStorageMigration
                 writer.Write(run);
                 writer.Write(MutationNativeRun.Hash(Marker));
                 writer.Write(MutationNativeRun.Hash(Report));
-                writer.Write(MutationNativeRun.Hash(Definition.Encode()));
-                writer.Write(MutationNativeRun.Hash(Result.Encode()));
+                writer.Write(MutationNativeRun.Hash(Definition.Bytes));
+                writer.Write(MutationNativeRun.Hash(Result.Bytes));
                 writer.Write(Files.Count);
                 foreach (FileIdentity file in Files)
                 {
@@ -102,8 +102,11 @@ internal static class MutationStorageMigration
             Source archived = await ReadSourceAsync(run, backup, ct);
             RequirePlan(run, archived, plan);
             string trial = source.Terminal.TrialJournal!;
-            DocumentDescriptor definition = await MutationNativeDocuments.PublishDefinitionAsync(run, trial, source.Definition, ct);
-            DocumentDescriptor result = await MutationNativeDocuments.PublishResultAsync(run, trial, source.Result, ct);
+            string store = CampaignEvidenceDocuments.TrialStorePath(run, trial);
+            DocumentDescriptor definition = await CampaignEvidenceDocuments.PublishAsync(store, source.Definition.Bytes,
+                source.Definition.Descriptor.Codec, "definition", null, ct);
+            DocumentDescriptor result = await CampaignEvidenceDocuments.PublishAsync(store, source.Result.Bytes,
+                source.Result.Descriptor.Codec, "result", null, ct);
             CampaignTerminalEvidence migrated = ExpectedTerminal(source);
             if (definition.Id.Value != migrated.DefinitionDocumentId || definition.Blob.Value != migrated.DefinitionBlobId ||
                 result.Id.Value != migrated.ResultDocumentId || result.Blob.Value != migrated.ResultBlobId)
@@ -117,25 +120,30 @@ internal static class MutationStorageMigration
         }
         CampaignTerminalEvidence reopened = CampaignTerminalEvidence.Decode(await ReadBoundedAsync(markerPath, ct));
         await CampaignTrialEvidence.VerifyAsync(run, reopened, null, ct);
-        _ = await MutationNativeDocuments.ReadAsync(run, reopened, null, ct);
+        if (reopened.IsQueueMutation)
+        {
+            _ = await QueueMutationNativeDocuments.ReadAsync(run, reopened, null, ct);
+        }
+        else
+        {
+            _ = await MutationNativeDocuments.ReadAsync(run, reopened, null, ct);
+        }
     }
 
     private static CampaignTerminalEvidence ExpectedTerminal(Source source)
     {
-        DocumentDescriptor definition = Describe(source.Definition);
-        DocumentDescriptor result = WorkflowDocuments.ImportCampaignEvidence(source.Result.Encode(), DocumentCodec.MutationResultCapnp).Descriptor;
+        DocumentDescriptor definition = source.Definition.Descriptor;
+        DocumentDescriptor result = source.Result.Descriptor;
         return source.Terminal with
         {
             DefinitionDocumentId = definition.Id.Value,
             DefinitionBlobId = definition.Blob.Value,
             ResultDocumentId = result.Id.Value,
             ResultBlobId = result.Blob.Value,
+            IsQueueMutation = definition.Codec == DocumentCodec.QueueMutationDefinitionCapnp,
             HistoricalTerminalSha256 = MutationNativeRun.Hash(source.Marker)
         };
     }
-
-    private static DocumentDescriptor Describe(MutationDefinitionEvidence definition) =>
-        WorkflowDocuments.ImportCampaignEvidence(definition.Encode(), DocumentCodec.MutationDefinitionCapnp).Descriptor;
 
     private static void RequirePlan(string run, Source source, byte[] plan)
     {
@@ -152,7 +160,7 @@ internal static class MutationStorageMigration
         if (terminal.Campaign != "mutation" || terminal.ResultDocumentId is not null || terminal.TrialJournal is not { } trial ||
             !Guid.TryParseExact(trial, "N", out Guid id) || id == Guid.Empty)
         {
-            throw new InvalidDataException("Migration requires a v2 protocol mutation terminal and its original trial journal.");
+            throw new InvalidDataException("Migration requires a v2 mutation terminal and its original trial journal.");
         }
         string trialRoot = Guard(Path.Combine(run, CampaignTerminalEvidence.DirectoryName, trial));
         await CampaignTrialEvidence.VerifyAsync(run, terminal, null, ct);
@@ -162,24 +170,59 @@ internal static class MutationStorageMigration
         {
             throw new InvalidDataException("Unexpected historical mutation admission fields.");
         }
-        MutationDefinitionEvidence definition = new(Required(options, "source"), Required(options, "suite"),
-            Required(options, "compiler"), Required(options, "seed"), Integer(options, "cases"), Integer(options, "steps"),
-            Integer(options, "timeoutSeconds"), null);
-        DocumentDescriptor descriptor = Describe(definition);
         byte[] report = await ReadBoundedAsync(Guard(backup is null ? Path.Combine(run, terminal.Report) :
             Path.Combine(backup, ArchivedReport)), ct);
         if (MutationNativeRun.Hash(report) != terminal.ReportSha256)
         {
             throw new InvalidDataException("Historical mutation report differs from terminal digest.");
         }
-        MutationObservations observed = ParseReport(report, definition);
-        MutationResultEvidence result = new(trial, descriptor.Id.Value, terminal.Status, terminal.ReportSha256,
-            observed.Baseline, observed.Mutants);
-        _ = result.Encode();
+        (EncodedDocument definition, EncodedDocument result) = Required(options, "suite") == "queue"
+            ? ConvertQueue(options, terminal, trial, report) : ConvertProtocol(options, terminal, trial, report);
         List<FileIdentity> files = await SnapshotAsync(trialRoot, ct);
         return backup is not null && !files.SequenceEqual(await SnapshotAsync(Guard(Path.Combine(backup, "trial")), ct))
             ? throw new InvalidDataException("Mutation backup journal or logs differ from the original.")
             : new(marker, report, terminal, definition, result, files);
+    }
+
+    private static (EncodedDocument Definition, EncodedDocument Result) ConvertProtocol(Dictionary<string, string?> options,
+        CampaignTerminalEvidence terminal, string trial, byte[] report)
+    {
+        MutationDefinitionEvidence definition = new(Required(options, "source"), Required(options, "suite"),
+            Required(options, "compiler"), Required(options, "seed"), Integer(options, "cases"), Integer(options, "steps"),
+            Integer(options, "timeoutSeconds"), null);
+        EncodedDocument admitted = WorkflowDocuments.ImportCampaignEvidence(definition.Encode(), DocumentCodec.MutationDefinitionCapnp);
+        MutationObservations observed = ParseReport(report, definition);
+        MutationResultEvidence result = new(trial, admitted.Descriptor.Id.Value, terminal.Status, terminal.ReportSha256,
+            observed.Baseline, observed.Mutants);
+        return (admitted, WorkflowDocuments.ImportCampaignEvidence(result.Encode(), DocumentCodec.MutationResultCapnp));
+    }
+
+    private static (EncodedDocument Definition, EncodedDocument Result) ConvertQueue(Dictionary<string, string?> options,
+        CampaignTerminalEvidence terminal, string trial, byte[] report)
+    {
+        QueueMutationDefinitionEvidence definition = new(Required(options, "source"), Required(options, "compiler"),
+            Required(options, "seed"), Integer(options, "cases"), Integer(options, "steps"), Integer(options, "timeoutSeconds"), null, null);
+        EncodedDocument admitted = WorkflowDocuments.ImportCampaignEvidence(definition.Encode(), DocumentCodec.QueueMutationDefinitionCapnp);
+        using JsonDocument document = JsonDocument.Parse(report);
+        JsonElement root = document.RootElement;
+        RequireFields(root, ["compiler", "seed", "cases", "steps", "results"]);
+        if (Text(root, "compiler") != definition.Compiler || Text(root, "seed") != definition.Seed ||
+            !root.GetProperty("cases").TryGetInt32(out int cases) || cases != definition.Cases ||
+            !root.GetProperty("steps").TryGetInt32(out int steps) || steps != definition.Steps)
+        {
+            throw new InvalidDataException("Historical queue mutation report differs from admitted options.");
+        }
+        List<QueueMutationObservationEvidence> observed = [];
+        foreach (JsonProperty property in root.GetProperty("results").EnumerateObject())
+        {
+            JsonElement value = property.Value;
+            RequireFields(value, ["status", "output"]);
+            observed.Add(new(property.Name, Text(value, "status"), Text(value, "output")));
+        }
+        // Historical report did not attribute compiler failures to variants. Never invent them.
+        QueueMutationResultEvidence result = new(trial, admitted.Descriptor.Id.Value, terminal.Status, terminal.ReportSha256,
+            observed, null);
+        return (admitted, WorkflowDocuments.ImportCampaignEvidence(result.Encode(), DocumentCodec.QueueMutationResultCapnp));
     }
 
     private static string Required(Dictionary<string, string?> options, string key) =>

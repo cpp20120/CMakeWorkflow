@@ -10,14 +10,46 @@ namespace CMakeWorkflow.Campaigns.Mutation;
 
 internal static class MutationNativeRun
 {
-    internal static async Task<int> RunAsync(string reportPath, MutationDefinitionEvidence definition,
+    internal static Task<int> RunAsync(string reportPath, MutationDefinitionEvidence definition,
         MutationObservations observations, Func<CampaignTrialEvidence, Task<int>> execute, CancellationToken ct)
     {
-        if (definition.CatalogSha256 is null)
+        return definition.CatalogSha256 is null
+            ? throw new InvalidDataException("Fresh mutation admission requires a catalog identity.")
+            : RunCoreAsync(reportPath, DocumentCodec.MutationDefinitionCapnp, definition.Encode(), (trial, document, status) =>
         {
-            throw new InvalidDataException("Fresh mutation admission requires a catalog identity.");
-        }
-        _ = definition.Encode();
+            if (observations.Baseline.Count == 0)
+            {
+                return null;
+            }
+            byte[] report = observations.Project(definition);
+            MutationResultEvidence result = new(trial, document, status, Hash(report), observations.Baseline, observations.Mutants);
+            return (report, result.Encode());
+        }, execute, ct);
+    }
+
+    internal static Task<int> RunQueueAsync(string reportPath, QueueMutationDefinitionEvidence definition,
+        QueueMutationObservations observations, Func<CampaignTrialEvidence, Task<int>> execute, CancellationToken ct)
+    {
+        return definition.CatalogSha256 is null || definition.SourceTextSha256 is null
+            ? throw new InvalidDataException("Fresh queue mutation admission requires catalog and source identities.")
+            : RunCoreAsync(reportPath, DocumentCodec.QueueMutationDefinitionCapnp, definition.Encode(), (trial, document, status) =>
+        {
+            if (observations.Results.Count == 0 && observations.CompileFailure is null)
+            {
+                return null;
+            }
+            byte[] report = QueueMutationObservations.Project(definition, observations.Results);
+            QueueMutationResultEvidence result = new(trial, document, status, Hash(report), observations.Results, observations.CompileFailure);
+            return (report, result.Encode());
+        }, execute, ct);
+    }
+
+    private static async Task<int> RunCoreAsync(string reportPath, DocumentCodec definitionCodec, byte[] definitionFrame,
+        Func<string, string, string, (byte[] Projection, byte[] Frame)?> complete,
+        Func<CampaignTrialEvidence, Task<int>> execute, CancellationToken ct)
+    {
+        bool queue = definitionCodec == DocumentCodec.QueueMutationDefinitionCapnp;
+        DocumentCodec resultCodec = queue ? DocumentCodec.QueueMutationResultCapnp : DocumentCodec.MutationResultCapnp;
         reportPath = Path.GetFullPath(reportPath);
         string output = Path.GetDirectoryName(reportPath)!;
         string root = Path.Combine(output, CampaignTerminalEvidence.DirectoryName);
@@ -44,7 +76,9 @@ internal static class MutationNativeRun
 
         Guid id = Guid.NewGuid();
         string trial = id.ToString("N");
-        DocumentDescriptor admitted = await MutationNativeDocuments.PublishDefinitionAsync(output, trial, definition, ct);
+        string store = CampaignEvidenceDocuments.TrialStorePath(output, trial);
+        DocumentDescriptor admitted = await CampaignEvidenceDocuments.PublishAsync(store, definitionFrame, definitionCodec,
+            "definition", null, ct);
         CampaignTrialEvidence trials = CampaignTrialEvidence.Begin(output, "mutation", reportPath,
             new Dictionary<string, string?>(StringComparer.Ordinal)
             {
@@ -68,15 +102,14 @@ internal static class MutationNativeRun
         {
             // No observations: leave an incomplete, fenced invocation rather than
             // fabricating a terminal result from an earlier report or unknown effects.
-            if (observations.Baseline.Count > 0)
+            if (complete(trial, admitted.Id.Value, status) is { } result)
             {
-                byte[] publicReport = observations.Project(definition);
-                MutationResultEvidence result = new(trial, admitted.Id.Value, status, Hash(publicReport),
-                    observations.Baseline, observations.Mutants);
-                DocumentDescriptor retained = await MutationNativeDocuments.PublishResultAsync(output, trial, result, CancellationToken.None);
-                CampaignTerminalEvidence terminal = new("mutation", Path.GetFileName(reportPath), result.ReportSha256,
+                DocumentDescriptor retained = await CampaignEvidenceDocuments.PublishAsync(store, result.Frame, resultCodec,
+                    "result", null, CancellationToken.None);
+                CampaignTerminalEvidence terminal = new("mutation", Path.GetFileName(reportPath), Hash(result.Projection),
                     started, DateTimeOffset.UtcNow, status)
                 {
+                    IsQueueMutation = queue,
                     DefinitionDocumentId = admitted.Id.Value,
                     DefinitionBlobId = admitted.Blob.Value,
                     ResultDocumentId = retained.Id.Value,
@@ -84,7 +117,7 @@ internal static class MutationNativeRun
                 };
                 terminal = await trials.SealAsync(terminal);
                 await DurableByteWriter.WriteAsync(authority, terminal.Encode(), CancellationToken.None);
-                await DurableByteWriter.WriteAsync(reportPath, publicReport, CancellationToken.None);
+                await DurableByteWriter.WriteAsync(reportPath, result.Projection, CancellationToken.None);
                 CampaignCompletion completion = new(2, terminal.Campaign, terminal.Report, terminal.ReportSha256,
                     terminal.StartedAt, terminal.FinishedAt, terminal.Status);
                 await DurableByteWriter.WriteAsync(projection, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(completion,

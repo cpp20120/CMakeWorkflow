@@ -93,11 +93,13 @@ internal static class HistoricalScheduleImportTests
         _ = await history.ImportAsync(run, false);
         HistoryRun migratedRun = history.Runs(1, null, null, null, null, null).Single();
         List<HistoryMeasurement> after = history.Metrics(migratedRun.Id, null, null, null);
-        Check(originalRun.Id == migratedRun.Id && originalRun.SourceHash == migratedRun.SourceHash &&
-            before.Count == 2 && before.SequenceEqual(after) &&
+        Check(originalRun.Id == migratedRun.Id, "Native schedule import changed History run identity.");
+        Check(originalRun.SourceHash == migratedRun.SourceHash,
+            "Native schedule import changed the historical source hash.");
+        Check(before.Count == 2 && before.SequenceEqual(after) &&
             after.Any(value => value.Unit == "count" && value.Value == 0) &&
             after.Any(value => value.Unit == "us" && value.Value == 0.12345678901234567),
-            "Native schedule import changed History identity, precision, units or absence semantics.");
+            "Native schedule import changed measurement precision, units or absence semantics.");
 
         string blob = HistoricalScheduleDocuments.BlobPath(run, binding.Blob);
         await File.AppendAllTextAsync(blob, " ");
