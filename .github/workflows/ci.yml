@@ -14,35 +14,12 @@ concurrency:
 
 jobs:
   fast-gate:
-    name: Compilation and analyzer gate
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-      - name: Build solution with analyzers
-        run: dotnet build CMakeWorkflow.slnx -c Release -p:TreatWarningsAsErrors=true
-      - name: Build performance harness
-        run: dotnet build benchmarks/CMakeWorkflow.Performance -c Release -p:TreatWarningsAsErrors=true
-      - name: Incremental checkpoint transaction and write-count checks
-        run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --incremental-checkpoint-tests
-      - name: Event-driven scheduler checks
-        run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --execution-engine-tests
-      - name: Workflow DAG planning checks
-        run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --workflow-dag-tests
-
-  test:
-    name: Test and publish (${{ matrix.rid }})
-    needs: fast-gate
+    name: Compilation and analyzer gate (${{ matrix.rid }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    env:
-      SDK_VERSION: 0.0.0-smoke.${{ github.run_id }}.${{ github.run_attempt }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
-      matrix:
+      matrix: &platforms
         include:
           - os: ubuntu-24.04
             rid: linux-x64
@@ -56,6 +33,38 @@ jobs:
             rid: win-x64
             executable: CMakeWorkflow.exe
             consumer: CMakeWorkflow.Client.AotSmoke.exe
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build solution with analyzers
+        run: dotnet build CMakeWorkflow.slnx -c Release -p:TreatWarningsAsErrors=true
+      - name: Build performance harness
+        run: dotnet build benchmarks/CMakeWorkflow.Performance -c Release -p:TreatWarningsAsErrors=true
+      # Use a project-level RID to resolve native dependencies for the regression runner.
+      - name: Build Host regression runner for ${{ matrix.rid }}
+        run: dotnet build tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} -p:TreatWarningsAsErrors=true
+      - name: Build Windows ETW stack reader
+        if: runner.os == 'Windows'
+        run: dotnet build src/CMakeWorkflow.EtwStackReader -c Release -r ${{ matrix.rid }} -p:TreatWarningsAsErrors=true
+      - name: Incremental checkpoint transaction and write-count checks
+        run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --incremental-checkpoint-tests
+      - name: Event-driven scheduler checks
+        run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --execution-engine-tests
+      - name: Workflow DAG planning checks
+        run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --workflow-dag-tests
+
+  test:
+    name: Test and publish (${{ matrix.rid }})
+    needs: fast-gate
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      SDK_VERSION: 0.0.0-smoke.${{ github.run_id }}.${{ github.run_attempt }}
+    strategy:
+      fail-fast: false
+      matrix: *platforms
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -180,15 +189,15 @@ jobs:
         shell: pwsh
         run: dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r ${{ matrix.rid }} -o out/native -p:Version=$env:SDK_VERSION -p:TreatWarningsAsErrors=true
       - name: NativeAOT workflow archive and shared CAS collection
-        run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --workflow-archive-tests out/native/${{ matrix.executable }}
+        run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --workflow-archive-tests out/native/${{ matrix.executable }}
       - name: NativeAOT binary workflow admission and interrupted Host recovery
         if: runner.os == 'Linux' || runner.os == 'Windows'
-        run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --binary-workflow-wire-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
+        run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --binary-workflow-wire-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
       - name: NativeAOT standalone authority and historical report compatibility
         if: runner.os == 'Linux'
         run: dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll out/native/CMakeWorkflow --artifacts
       - name: NativeAOT offline storage backup and restore
-        run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --deployment-lifecycle-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
+        run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --deployment-lifecycle-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
       - name: NativeAOT toolchain catalog
         shell: pwsh
         run: |
