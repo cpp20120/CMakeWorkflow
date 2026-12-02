@@ -99,11 +99,12 @@ internal static partial class BinaryWorkflowWireTests
             using JsonRpc connected = HostConnection.Create(await LocalTransport.ConnectAsync(current.Endpoint, ct));
             IHostRpc client = await ConnectAsync(connected, root, ct);
             OperationReference replay = await client.ExecutionStartAsync(success, ct);
-            Require(replay.OperationId == operation && replay.State == "succeeded",
-                "Replaying the exact accepted request failed to commit the retained terminal report.");
-            Require(await File.ReadAllTextAsync(effect, ct) == "ran\n", "Retry replayed the external effect.");
+            Require(replay.OperationId == operation, $"Terminal report replay: expected operation {operation}, got {replay.OperationId}.");
+            Require(replay.State == "succeeded", $"Terminal report replay: expected succeeded, got {replay.State}.");
+            await RequireEffectRecordsAsync(effect, "After terminal report replay", ["ran"], ct);
             Require((await client.ExecutionStartAsync(success, ct)).OperationId == operation,
                 "Duplicate finalization changed operation identity.");
+            await RequireEffectRecordsAsync(effect, "After duplicate finalization", ["ran"], ct);
             WorkflowReportSnapshot report = await client.OperationReportAsync(new(operation), ct);
             OperationArtifactList artifacts = await client.OperationArtifactListAsync(new(operation), ct);
             Require(report.Report.Status == "succeeded" && artifacts.ReportSha256 == report.Revision &&
@@ -178,9 +179,11 @@ internal static partial class BinaryWorkflowWireTests
             }
 
             OperationReference pending = await client.ExecutionStartAsync(beforePublication, ct);
-            Require(pending.OperationId == unpublished && pending.State == "dispatch_authorized" &&
-                await File.ReadAllTextAsync(effect, ct) == "ran\nran\n",
-                "An interrupted report publication completed falsely or repeated the executed workload.");
+            Require(pending.OperationId == unpublished,
+                $"Unpublished report replay: expected operation {unpublished}, got {pending.OperationId}.");
+            Require(pending.State == "dispatch_authorized",
+                $"Unpublished report replay: expected dispatch_authorized, got {pending.State}.");
+            await RequireEffectRecordsAsync(effect, "After unpublished report replay", ["ran", "ran"], ct);
             await RejectAsync(() => client.OperationReportAsync(new(unpublished), ct));
 
             if (Environment.GetEnvironmentVariable("CMWF_TEST_NATIVE_HISTORY") == "1")

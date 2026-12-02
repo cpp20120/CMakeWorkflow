@@ -103,6 +103,23 @@ internal static partial class BinaryWorkflowWireTests
             sha = Sha256(bytes);
             string operation = (await Command(original, Request())).Trim();
             Require(operation.Length == 32, "Deployment executable did not produce an operation ID.");
+            await RequireEffectRecordsAsync(effects, "Before backup", ["once"], ct);
+            byte[] originalEffects = await File.ReadAllBytesAsync(effects, ct);
+
+            async Task RequirePreservedEffectsAsync(string phase, byte[] expectedBytes, string[] expectedRecords)
+            {
+                await RequireEffectRecordsAsync(effects, phase, expectedRecords, ct);
+                byte[] actualBytes = await File.ReadAllBytesAsync(effects, ct);
+                Require(actualBytes.AsSpan().SequenceEqual(expectedBytes),
+                    $"{phase}: {effects} bytes changed. Expected {Convert.ToHexString(expectedBytes)}, got {Convert.ToHexString(actualBytes)}.");
+            }
+
+            async Task RequireReplayIdentityAsync(string phase)
+            {
+                string replay = (await Command(cli, Request())).Trim();
+                Require(replay == operation, $"{phase}: expected operation {operation}, got {replay}.");
+            }
+
             if ((await WorkflowStorageFormats.InspectAsync(workspace, ct)).OperationLedgerFormat == "binary-13")
             {
                 string unsupportedPlan = Path.Combine(root, "unsupported-upgrade.capnp");
@@ -177,6 +194,7 @@ internal static partial class BinaryWorkflowWireTests
             // error on the separately built fault CLI must leave no published backup.
             _ = await Command(faultCli, backupArgs, success: false, failure: "deployment-backup-before-publish");
             Require(!Directory.Exists(backup), "An I/O failure exposed a backup.");
+            await RequirePreservedEffectsAsync("Before publishing backup", originalEffects, ["once"]);
             _ = await Command(cli, backupArgs, failure: "deployment-backup-before-publish");
             string approval = Sha256(await File.ReadAllBytesAsync(Path.Combine(backup, "deployment.capnp"), ct));
             _ = await Command(cli, ["workflow", "storage", "verify", backup, approval]);
@@ -224,8 +242,8 @@ internal static partial class BinaryWorkflowWireTests
                 }
                 _ = await Command(cli, apply, externalCache: externalCache);
                 _ = await Command(historical, Request(), success: false);
-                Require((await Command(cli, Request())).Trim() == operation &&
-                    await File.ReadAllTextAsync(effects, ct) == "once\n", "Upgrade replay duplicated an external effect.");
+                await RequireReplayIdentityAsync("Epoch 10 replay");
+                await RequirePreservedEffectsAsync("After epoch 10 replay", originalEffects, ["once"]);
                 _ = await Command(cli, ["workflow", "binary-export-json", workspace, operation]);
                 _ = await Command(cli, ["cas", Path.Combine(workspace, ".cmakeworkflow", "execution-documents"), "gc", "--apply"]);
                 string nextPlan = Path.Combine(root, "upgrade-json-admission.capnp");
@@ -238,12 +256,14 @@ internal static partial class BinaryWorkflowWireTests
                     "Uncommitted JSON admission upgrade changed the epoch.");
                 _ = await Command(faultCli, nextApply, success: false, failure: "deployment-upgrade-after-commit");
                 _ = await Command(cli, nextApply);
-                Require((await WorkflowStorageFormats.InspectAsync(workspace, ct)).OperationLedgerFormat == "binary-11" &&
-                    (await Command(cli, Request())).Trim() == operation &&
-                    await File.ReadAllTextAsync(effects, ct) == "once\n", "Epoch 11 upgrade changed replay identity.");
-                Require(await RunDeploymentProcessAsync(cli, workspace, processRequest, ct) == originalProcess &&
-                    (await File.ReadAllLinesAsync(processEffects, ct)).SequenceEqual(["once"]),
-                    "Epoch 11 lost historical process authority or repeated its effect.");
+                Require((await WorkflowStorageFormats.InspectAsync(workspace, ct)).OperationLedgerFormat == "binary-11",
+                    "The committed upgrade did not retain epoch 11.");
+                await RequireReplayIdentityAsync("Epoch 11 replay");
+                await RequirePreservedEffectsAsync("After epoch 11 replay", originalEffects, ["once"]);
+                string replayedProcess = await RunDeploymentProcessAsync(cli, workspace, processRequest, ct);
+                Require(replayedProcess == originalProcess,
+                    $"Epoch 11 process replay: expected operation {originalProcess}, got {replayedProcess}.");
+                await RequireEffectRecordsAsync(processEffects, "After epoch 11 process replay", ["once"], ct);
                 backup = Path.Combine(root, "after-upgrade");
                 _ = await Command(cli, ["workflow", "storage", "backup", workspace, backup, "--offline"]);
                 approval = Sha256(await File.ReadAllBytesAsync(Path.Combine(backup, "deployment.capnp"), ct));
@@ -302,6 +322,7 @@ internal static partial class BinaryWorkflowWireTests
                         "--confirm-no-later-effects"]);
                     Require((await WorkflowStorageFormats.InspectAsync(workspace, ct)).OperationLedgerFormat ==
                         FormattableString.Invariant($"binary-{target - 1}"), "Pre-upgrade backup did not restore the source epoch.");
+                    await RequirePreservedEffectsAsync($"After restoring the epoch {target - 1} backup", originalEffects, ["once"]);
                     _ = await Command(cli, apply);
                     using (SqliteConnection database = new(new SqliteConnectionStringBuilder
                     {
@@ -361,8 +382,8 @@ internal static partial class BinaryWorkflowWireTests
                             ledger.GetHistoryIndexStatus(indexed).State == HistoryIndexState.Indexed,
                             "Upgrade changed retained evidence or fabricated a receipt.");
                     }
-                    Require((await Command(cli, Request())).Trim() == operation &&
-                        await File.ReadAllTextAsync(effects, ct) == "once\n", "Upgraded operation repeated an external effect.");
+                    await RequireReplayIdentityAsync($"Epoch {target} replay");
+                    await RequirePreservedEffectsAsync($"After epoch {target} replay", originalEffects, ["once"]);
                     if (target == 12)
                     {
                         string newer = await RunDeploymentHistoryAsync(cli, workspace, historyRequest with
@@ -392,16 +413,18 @@ internal static partial class BinaryWorkflowWireTests
             Require(!Directory.Exists(workspace), "An incomplete restore made the workspace available.");
             _ = await Command(faultCli, restore, success: false, failure: "deployment-restore-after-publish");
             _ = await Command(cli, restore);
+            await RequirePreservedEffectsAsync("After restore, before replay", originalEffects, ["once"]);
             Require(await File.ReadAllTextAsync(fixture, ct) == "before", "Restore did not publish the verified payload.");
             string fetched = Path.Combine(root, "restored-cache-result");
             Require(await actions.TryRestoreAsync(action, fetched, ct) && await File.ReadAllTextAsync(fetched, ct) == "before",
                 "Restored Action Cache did not return its original payload.");
-            Require((await Command(cli, Request())).Trim() == operation &&
-                await File.ReadAllTextAsync(effects, ct) == "once\n", "Restore replay duplicated an external effect.");
+            await RequireReplayIdentityAsync("Restore replay");
+            await RequirePreservedEffectsAsync("After restore replay", originalEffects, ["once"]);
             _ = await Command(cli, ["workflow", "binary-export-json", workspace, operation]);
             string next = (await Command(cli, Request("deployment-next-request", Path.Combine(workspace, "next-run")))).Trim();
-            Require(next != operation && await File.ReadAllTextAsync(effects, ct) == "once\nonce\n",
-                "The restored deployment did not safely admit a distinct request.");
+            Require(next.Length == 32 && next != operation,
+                $"After restore: expected a new operation ID distinct from {operation}, got {next}.");
+            await RequireEffectRecordsAsync(effects, "After the distinct request", ["once", "once"], ct);
             if (epoch11 is not null)
             {
                 using DurableAcceptanceStore ledger = new(workspace, readOnly: true);
@@ -419,6 +442,8 @@ internal static partial class BinaryWorkflowWireTests
             await externalActions.PublishAsync(action, fixture, blob, ct);
             string multiBackup = Path.Combine(root, "multi-backup");
             string[] multiBackupArgs = ["workflow", "storage", "backup", workspace, multiBackup, "--offline", "--include-external"];
+            await RequireEffectRecordsAsync(effects, "Before multi-store backup", ["once", "once"], ct);
+            byte[] multiStoreEffects = await File.ReadAllBytesAsync(effects, ct);
             await CrashAtAsync(multiBackupArgs, "deployment-backup-after-storage-stage", async () =>
             {
                 Require(!Directory.Exists(multiBackup), "Interrupted multi-store backup became visible.");
@@ -452,11 +477,12 @@ internal static partial class BinaryWorkflowWireTests
             _ = await Command(faultCli, multiRestore, success: false, failure: "deployment-restore-after-publish",
                 externalCache: externalCache);
             _ = await Command(cli, multiRestore, externalCache: externalCache);
+            await RequirePreservedEffectsAsync("After multi-store restore, before replay", multiStoreEffects, ["once", "once"]);
             string externalResult = Path.Combine(root, "restored-independent-result");
             Require(await externalActions.TryRestoreAsync(action, externalResult, ct) &&
                 await File.ReadAllTextAsync(externalResult, ct) == "before", "External cache payload changed after restore.");
-            Require((await Command(cli, Request())).Trim() == operation &&
-                await File.ReadAllTextAsync(effects, ct) == "once\nonce\n", "Multi-store restore changed replay authority.");
+            await RequireReplayIdentityAsync("Multi-store restore replay");
+            await RequirePreservedEffectsAsync("After multi-store restore replay", multiStoreEffects, ["once", "once"]);
             string[] release = ["cas", externalCache, "drop-action", action];
             await CrashAtAsync(release, "deployment-action-after-release", () =>
             {
@@ -482,6 +508,15 @@ internal static partial class BinaryWorkflowWireTests
         process.Environment["CMAKEWORKFLOW_EXPERIMENT_STORE"] = Path.Combine(workspace, "controller");
         process.Environment["CMAKEWORKFLOW_ARTIFACT_CAS"] = Path.Combine(workspace, "actions");
         process.Environment["XDG_DATA_HOME"] = root;
+    }
+
+    private static async Task RequireEffectRecordsAsync(string path, string phase, string[] expected, CancellationToken ct)
+    {
+        Require(File.Exists(path), $"{phase}: effect log is missing at {path}.");
+        string[] actual = await File.ReadAllLinesAsync(path, ct);
+        Require(actual.SequenceEqual(expected),
+            $"{phase}: expected {expected.Length} effect records [{string.Join(", ", expected)}], " +
+            $"got {actual.Length} [{string.Join(", ", actual)}] in {path}.");
     }
 
     private static string Sha256(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
