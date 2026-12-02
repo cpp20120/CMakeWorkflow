@@ -1,0 +1,67 @@
+using CMakeWorkflow.Binary.Capnp;
+using CMakeWorkflow.CMake.Build;
+using CMakeWorkflow.Core.Persistence;
+
+namespace CMakeWorkflow.Storage.Documents;
+
+// The terminal/journal owns these identities. The catalog reference is a retention
+// root, not permission to substitute a different document of the same kind.
+internal readonly record struct CampaignDocumentBinding(DocumentId Document, BlobId Blob, DocumentCodec Codec)
+{
+    internal static CampaignDocumentBinding Parse(string document, string blob, DocumentCodec codec)
+    {
+        return !ArtifactStoreFiles.IsCanonicalHex(document, 64) || !ArtifactStoreFiles.IsCanonicalHex(blob, 64)
+            ? throw new InvalidDataException("Invalid campaign document binding.")
+            : new(new(document), new(blob), codec);
+    }
+
+    internal bool Matches(DocumentDescriptor descriptor) =>
+        descriptor.Id == Document && descriptor.Blob == Blob && descriptor.Codec == Codec;
+}
+
+// Shared mechanics only: each domain still owns its typed schema, semantic codec,
+// admission and terminal validation. Never fall back to a public JSON projection.
+internal static class CampaignEvidenceDocuments
+{
+    internal static string RunStorePath(string run) =>
+        Path.Combine(BuildTreeOwnership.CanonicalPath(run), CampaignTerminalEvidence.DirectoryName, "documents");
+
+    // Non-fuzz campaigns can reuse an output directory. Their immutable roots must
+    // be scoped to the particular journal, not to the mutable report filename.
+    internal static string TrialStorePath(string run, string trialJournal)
+    {
+        return !Guid.TryParseExact(trialJournal, "N", out Guid id) || id == Guid.Empty || id.ToString("N") != trialJournal
+            ? throw new InvalidDataException("Invalid campaign trial journal identity.")
+            : Path.Combine(BuildTreeOwnership.CanonicalPath(run), CampaignTerminalEvidence.DirectoryName,
+            trialJournal, "documents");
+    }
+
+    internal static string BlobPath(string storePath, BlobId blob) => Path.Combine(storePath, "blobs", blob.Value);
+
+    internal static async Task<DocumentDescriptor> PublishAsync(string storePath, byte[] frame, DocumentCodec codec,
+        string reference, Action<string>? guard, CancellationToken ct)
+    {
+        guard?.Invoke(storePath);
+        DocumentStore store = await DocumentStore.InitializeCampaignStoreAsync(storePath, ct);
+        return await store.PublishCampaignEvidenceAsync(frame, codec, reference, ct);
+    }
+
+    internal static async Task<TResult> ReadAsync<TResult>(string storePath, string reference,
+        CampaignDocumentBinding binding, DocumentInspection<TResult> decode, Action<string>? guard, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(decode);
+        guard?.Invoke(storePath);
+        guard?.Invoke(BlobPath(storePath, binding.Blob));
+        DocumentStore store = DocumentStore.OpenExistingCampaignStore(storePath);
+        DocumentDescriptor? retained = await store.ResolveReferenceAsync(reference, ct);
+        if (retained is null || !binding.Matches(retained))
+        {
+            throw new InvalidDataException("Campaign document does not match its retained binding.");
+        }
+
+        using DocumentSession session = await store.OpenAsync(retained.Id, ct: ct);
+        return session.Descriptor == retained
+            ? session.InspectStoredBytes(decode)
+            : throw new InvalidDataException("Campaign document descriptor changed while opening.");
+    }
+}

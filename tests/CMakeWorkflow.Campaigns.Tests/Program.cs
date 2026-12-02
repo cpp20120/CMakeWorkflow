@@ -274,8 +274,9 @@ try
 
     // A failed subprocess is a recorded observation, not an unknown outcome.
     string trialRun = Directory.CreateDirectory(Path.Combine(root, "trial-evidence")).FullName;
+    Guid trialId = Guid.NewGuid();
     CampaignTrialEvidence trials = CampaignTrialEvidence.Begin(trialRun, "mutation", "report.json",
-        new Dictionary<string, string?> { ["suite"] = "fixture", ["optional"] = null });
+        new Dictionary<string, string?> { ["suite"] = "fixture", ["optional"] = null }, trialId: trialId);
     CommandResult negative = await trials.RunAsync("cmake", ["-E", "false"], trialRun,
         TimeSpan.FromSeconds(30), null, CancellationToken.None);
     CommandResult positive = await trials.RunAsync("cmake", ["-E", "echo", "observed"], trialRun,
@@ -287,6 +288,10 @@ try
     CampaignTerminalEvidence terminal = await trials.SealAsync(new("mutation", "report.json",
         new string('a', 64), now, DateTimeOffset.UtcNow, "succeeded"));
     terminal = CampaignTerminalEvidence.Decode(terminal.Encode());
+    if (terminal.TrialJournal != trialId.ToString("N"))
+    {
+        throw new System.Diagnostics.UnreachableException("Reserved campaign identity changed during admission.");
+    }
     await CampaignTrialEvidence.VerifyAsync(trialRun, terminal, null, CancellationToken.None);
     string trialDirectory = Path.Combine(trialRun, CampaignTerminalEvidence.DirectoryName, terminal.TrialJournal!);
     string trialLog = Path.Combine(trialDirectory, "logs", "trial-00000002.stdout");

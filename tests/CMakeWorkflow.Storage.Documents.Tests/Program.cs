@@ -41,6 +41,12 @@ if (args is ["child", string childPath, string operation, string argument])
     return;
 }
 
+await CampaignEvidenceDocumentTests.RunAsync(ct);
+if (args is ["--campaign-evidence-tests"])
+{
+    return;
+}
+
 DirectoryInfo temp = Directory.CreateTempSubdirectory("cmwf-doc-test-");
 try
 {

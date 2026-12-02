@@ -15,10 +15,17 @@ internal sealed class CampaignTrialEvidence(string directory, string id, string 
     private int count;
 
     internal static CampaignTrialEvidence Begin(string output, string campaign, string report,
-        IReadOnlyDictionary<string, string?> options, Action<string>? guard = null)
+        IReadOnlyDictionary<string, string?> options, Action<string>? guard = null, Guid? trialId = null)
     {
+        // A caller may reserve the ID before publishing its typed definition.
+        // The journal still refuses to initialize an existing command namespace.
+        if (trialId == Guid.Empty)
+        {
+            throw new ArgumentException("Campaign trial identity cannot be empty.", nameof(trialId));
+        }
+
         string root = Path.Combine(output, CampaignTerminalEvidence.DirectoryName);
-        string id = Guid.NewGuid().ToString("N");
+        string id = (trialId ?? Guid.NewGuid()).ToString("N");
         string directory = Path.Combine(root, id);
         foreach (string path in new[] { root, directory, Path.Combine(directory, "logs"),
                      Path.Combine(directory, OrderedCommandJournal.NamespaceName) })
