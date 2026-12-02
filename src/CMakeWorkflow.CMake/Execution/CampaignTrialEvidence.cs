@@ -97,7 +97,7 @@ internal sealed class CampaignTrialEvidence(string directory, string id, string 
         // A migrated mutation result retains the original journal and exact terminal
         // identity. Never pretend that the old journal admitted new document IDs.
         CampaignTerminalEvidence journalTerminal = terminal;
-        if (terminal.Campaign == "mutation" && terminal.HistoricalTerminalSha256 is { } original)
+        if (terminal.Campaign is "mutation" or "weak-memory" && terminal.HistoricalTerminalSha256 is { } original)
         {
             journalTerminal = terminal with
             {

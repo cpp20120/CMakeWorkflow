@@ -113,6 +113,14 @@ internal static class WorkflowDocuments
         {
             _ = QueueMutationResultEvidence.Decode(frame);
         }
+        else if (codec == DocumentCodec.WeakMemoryDefinitionCapnp)
+        {
+            _ = WeakMemoryDefinitionEvidence.Decode(frame);
+        }
+        else if (codec == DocumentCodec.WeakMemoryResultCapnp)
+        {
+            _ = WeakMemoryResultEvidence.Decode(frame);
+        }
         else if ((codec == DocumentCodec.FuzzResultCapnp &&
                 Capnp.Generated.FuzzResult.Result.ReadRoot(FrameCodec.Read(frame, ViewPolicy)).Version == 1) ||
             (codec == DocumentCodec.FuzzDefinitionCapnp &&
@@ -223,7 +231,8 @@ internal static class WorkflowDocuments
 
         if (expected.Codec is DocumentCodec.FuzzResultCapnp or DocumentCodec.FuzzCorpusCapnp or DocumentCodec.HistoricalScheduleCapnp or DocumentCodec.FuzzDefinitionCapnp
             or DocumentCodec.MutationDefinitionCapnp or DocumentCodec.MutationResultCapnp
-            or DocumentCodec.QueueMutationDefinitionCapnp or DocumentCodec.QueueMutationResultCapnp)
+            or DocumentCodec.QueueMutationDefinitionCapnp or DocumentCodec.QueueMutationResultCapnp
+            or DocumentCodec.WeakMemoryDefinitionCapnp or DocumentCodec.WeakMemoryResultCapnp)
         {
             VerifyCampaignFrame(bytes, expected.Codec);
             return new(true, true, true, false, false);

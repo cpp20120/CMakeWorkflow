@@ -1,4 +1,3 @@
-using System.Globalization;
 using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.Campaigns.FuzzCorpus;
 using CMakeWorkflow.Campaigns.Mutation;
@@ -61,18 +60,16 @@ public static class CampaignService
         string source = Path.GetFullPath(request.SourceDirectory);
         string report = Path.GetFullPath(request.ReportPath ?? Path.Combine(source, "out/weak-memory/report.json"));
         string relacy = Path.GetFullPath(request.RelacyDirectory);
-        Dictionary<string, string?> definition = new(StringComparer.Ordinal)
+        if (!File.Exists(Path.Combine(relacy, "relacy/relacy.hpp")))
         {
-            ["source"] = source,
-            ["protocol"] = request.Protocol,
-            ["relacy"] = relacy,
-            ["compiler"] = request.Compiler,
-            ["timeoutSeconds"] = request.TimeoutSeconds.ToString(CultureInfo.InvariantCulture),
-            ["mutant"] = request.Mutant
-        };
-        return CampaignCommand.RunWithCompletionAsync(report, "weak-memory", definition, trials =>
-            WeakMemoryCampaign.RunCoreAsync(source, request.Protocol, relacy,
-                request.Compiler, request.TimeoutSeconds, report, request.Mutant, trials, ct));
+            throw new ArgumentException("--relacy must contain relacy/relacy.hpp.");
+        }
+        Dictionary<string, IReadOnlyList<RelacyVariant>> variants = WeakMemoryCampaign.Prepare(source, request.Protocol, request.Mutant);
+        WeakMemoryDefinitionEvidence definition = new(source, request.Protocol, relacy, request.Compiler,
+            request.TimeoutSeconds, request.Mutant, WeakMemoryCampaign.Plan(variants, request.Mutant));
+        WeakMemoryObservations observations = new();
+        return MutationNativeRun.RunWeakMemoryAsync(report, definition, observations, trials =>
+            WeakMemoryCampaign.RunCoreAsync(definition, report, variants, trials, observations, ct), ct);
     }
 
     public static Task<int> FuzzSeedAsync(FuzzSeedOptions request, CancellationToken ct)

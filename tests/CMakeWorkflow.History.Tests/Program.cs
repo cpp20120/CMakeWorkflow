@@ -15,6 +15,7 @@ try
     await HistoricalScheduleImportTests.RunAsync(root);
     await MutationHistoryImportTests.RunAsync(root);
     await QueueMutationHistoryImportTests.RunAsync(root);
+    await WeakMemoryHistoryImportTests.RunAsync(root);
     string resultRoot = Path.Combine(root, "results");
     string success = Path.Combine(resultRoot, "success");
     string failure = Path.Combine(resultRoot, "failure");

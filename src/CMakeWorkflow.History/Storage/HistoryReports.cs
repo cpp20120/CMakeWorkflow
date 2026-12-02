@@ -1,5 +1,6 @@
 using CMakeWorkflow.Campaigns.FuzzCorpus;
 using CMakeWorkflow.Campaigns.Mutation;
+using CMakeWorkflow.Campaigns.WeakMemory;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -964,7 +965,7 @@ internal static partial class HistoryReports
         {
             CampaignTerminalEvidence evidence = CampaignTerminalEvidence.Decode(bytes);
             await CampaignTrialEvidence.VerifyAsync(directory, evidence, pathGuard, ct);
-            if (evidence.Campaign == "mutation" && evidence.ResultDocumentId is not null)
+            if (evidence.Campaign is "mutation" or "weak-memory" && evidence.ResultDocumentId is not null)
             {
                 return await ParseRetainedMutationAsync(directory, marker, bytes, evidence, pathGuard, ct);
             }
@@ -1055,7 +1056,11 @@ internal static partial class HistoryReports
     private static async Task<ParsedRun> ParseRetainedMutationAsync(string directory, string marker, byte[] markerBytes,
         CampaignTerminalEvidence terminal, Action<string>? pathGuard, CancellationToken ct)
     {
-        if (terminal.IsQueueMutation)
+        if (terminal.Campaign == "weak-memory")
+        {
+            _ = await WeakMemoryNativeDocuments.ReadAsync(directory, terminal, pathGuard, ct);
+        }
+        else if (terminal.IsQueueMutation)
         {
             _ = await QueueMutationNativeDocuments.ReadAsync(directory, terminal, pathGuard, ct);
         }
@@ -1072,9 +1077,9 @@ internal static partial class HistoryReports
                 Hash(Encoding.UTF8.GetBytes((terminal.HistoricalTerminalSha256 ?? markerHash) + terminal.ReportSha256)))
         };
         AddArtifact(run, null, "campaign-completion", marker, markerHash);
-        AddArtifact(run, null, terminal.IsQueueMutation ? "queue-mutation-definition" : "mutation-definition",
+        AddArtifact(run, null, terminal.Campaign == "weak-memory" ? "weak-memory-definition" : terminal.IsQueueMutation ? "queue-mutation-definition" : "mutation-definition",
             MutationNativeDocuments.BlobPath(directory, terminal.TrialJournal!, terminal.DefinitionBlobId!), terminal.DefinitionBlobId);
-        AddArtifact(run, null, terminal.IsQueueMutation ? "queue-mutation-result" : "mutation-result",
+        AddArtifact(run, null, terminal.Campaign == "weak-memory" ? "weak-memory-result" : terminal.IsQueueMutation ? "queue-mutation-result" : "mutation-result",
             MutationNativeDocuments.BlobPath(directory, terminal.TrialJournal!, terminal.ResultBlobId!), terminal.ResultBlobId);
         return run;
     }

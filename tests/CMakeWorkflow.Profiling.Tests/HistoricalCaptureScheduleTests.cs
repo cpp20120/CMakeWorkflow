@@ -72,15 +72,37 @@ internal static class HistoricalCaptureScheduleTests
                 "History silently pooled different seeds.");
         }
         await Reject(() => DagFlowHistoricalCapture.RunAsync(options with { Resume = true, Seeds = new uint[] { 1337, 42 } }, default));
-        await File.AppendAllTextAsync(Path.Combine(children[0], "schedule.json"), " ");
+        string scheduleProjection = Path.Combine(children[0], "schedule.json");
+        await File.AppendAllTextAsync(scheduleProjection, " ");
+        try
+        {
+            string importedAgain = await history.ImportAsync(batch, true);
+            Check(importedAgain.Contains("unchanged 2", StringComparison.Ordinal), "Non-authoritative schedule projection changed History.");
+            File.Delete(scheduleProjection);
+            importedAgain = await history.ImportAsync(batch, true);
+            Check(importedAgain.Contains("unchanged 2", StringComparison.Ordinal), "Native History required the schedule projection.");
+        }
+        finally
+        {
+            await File.WriteAllBytesAsync(scheduleProjection, schedules[0]);
+        }
+        JsonNode completion = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(children[0], "historical-completion.json")))!;
+        Check(completion["schemaVersion"]!.GetValue<int>() == 3, "Expected native historical completion.");
+        string digest = completion["schedule_native_sha256"]!.GetValue<string>();
+        string nativeSchedule = Path.Combine(children[0], "historical.documents", "blobs", digest);
+        byte[] retainedSchedule = await File.ReadAllBytesAsync(nativeSchedule);
+        await File.AppendAllTextAsync(nativeSchedule, " ");
         try
         {
             _ = await history.ImportAsync(batch, true);
-            throw new UnreachableException("History accepted tampered saved schedule.");
+            throw new UnreachableException("History accepted tampered native schedule.");
         }
         catch (InvalidDataException) { }
+        finally
+        {
+            await File.WriteAllBytesAsync(nativeSchedule, retainedSchedule);
+        }
         Check(history.Runs(50, null, null, null, null, null).Count == 3, "Rejected import partially changed history.");
-        await File.WriteAllBytesAsync(Path.Combine(children[0], "schedule.json"), schedules[0]);
 
         string timings = Path.Combine(children[0], "timings.jsonl");
         byte[] originalTimings = await File.ReadAllBytesAsync(timings);

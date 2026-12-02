@@ -1,5 +1,4 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
+using CMakeWorkflow.Binary.Capnp;
 using System.Text.RegularExpressions;
 using CMakeWorkflow.Core;
 using CMakeWorkflow.CMake.Execution;
@@ -13,10 +12,37 @@ public static class WeakMemoryCampaign
         string? mutant, CancellationToken ct) =>
         CampaignService.WeakMemoryAsync(new(sourceRoot, protocol, relacyRoot, compiler, timeoutSeconds, reportPath, mutant), ct);
 
-    internal static async Task<int> RunCoreAsync(string sourceRoot, string protocol,
-        string relacyRoot, string compiler, int timeoutSeconds, string reportPath,
-        string? mutant, CampaignTrialEvidence trials, CancellationToken ct)
+    internal static Dictionary<string, IReadOnlyList<RelacyVariant>> Prepare(string sourceRoot, string protocol,
+        string? mutant)
     {
+        IReadOnlyDictionary<string, string[]> protocols = SourceCases.Sources;
+        if (protocol != "all" && !protocols.ContainsKey(protocol))
+        {
+            throw new ArgumentException($"Unknown protocol: {protocol}");
+        }
+        SourceCases generator = new(sourceRoot);
+        Dictionary<string, IReadOnlyList<RelacyVariant>> variants = protocols.Keys
+            .Where(name => protocol == "all" || name == protocol).ToDictionary(name => name, generator.Generate, StringComparer.Ordinal);
+        return mutant is not null && !variants.Values.SelectMany(items => items)
+                .Any(item => item.Name == mutant && mutant != "baseline")
+            ? throw new ArgumentException($"Unknown mutant for protocol '{protocol}': {mutant}")
+            : variants;
+    }
+
+    internal static IReadOnlyList<WeakMemoryPlannedCheck> Plan(Dictionary<string, IReadOnlyList<RelacyVariant>> variants, string? mutant) =>
+        [.. variants.SelectMany(pair => pair.Value.Where(item => mutant is null || item.Name == "baseline" || item.Name == mutant)
+            .SelectMany(item => item.Suites.Select(suite => new WeakMemoryPlannedCheck($"{pair.Key}/{item.Name}/{suite.Name}", suite.Expected))))];
+
+    internal static async Task<int> RunCoreAsync(WeakMemoryDefinitionEvidence definition, string reportPath,
+        Dictionary<string, IReadOnlyList<RelacyVariant>> variants, CampaignTrialEvidence trials,
+        WeakMemoryObservations observations, CancellationToken ct)
+    {
+        string sourceRoot = definition.SourceDirectory;
+        string protocol = definition.Protocol;
+        string relacyRoot = definition.RelacyDirectory;
+        string compiler = definition.Compiler;
+        int timeoutSeconds = definition.TimeoutSeconds;
+        string? mutant = definition.Mutant;
         if (timeoutSeconds < 1)
         {
             throw new ArgumentException("--timeout must be positive.");
@@ -36,19 +62,8 @@ public static class WeakMemoryCampaign
             throw new ArgumentException($"Unknown protocol: {protocol}");
         }
 
-        SourceCases generator = new(sourceRoot);
         _ = Directory.CreateDirectory(Path.GetDirectoryName(reportPath)!);
-        JsonObject report = new()
-        {
-            ["compiler"] = compiler,
-            ["search"] = "per-check",
-            ["execution_depth_limit"] = 200,
-            ["sources"] = new JsonObject(),
-            ["checks"] = new JsonObject()
-        };
-
-        async Task Save() => await File.WriteAllTextAsync(reportPath,
-            report.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n", ct);
+        Task Save() => File.WriteAllBytesAsync(reportPath, observations.Project(definition), ct);
 
         string temporary = Path.Combine(Path.GetTempPath(), "dagflow-weak-memory-" + Guid.NewGuid().ToString("N"));
         _ = Directory.CreateDirectory(temporary);
@@ -56,20 +71,11 @@ public static class WeakMemoryCampaign
         {
             CommandResult revision = await trials.RunAsync("git", ["-C", relacyRoot, "rev-parse", "HEAD"],
                 sourceRoot, TimeSpan.FromSeconds(timeoutSeconds), null, ct);
-            report["relacy_revision"] = revision.ExitCode == 0 ? revision.Output.Trim() : "unknown";
+            observations.RelacyRevision = revision.ExitCode == 0 ? revision.Output.Trim() : "unknown";
             CommandResult version = await trials.RunAsync(compiler, ["--version"], sourceRoot,
                 TimeSpan.FromSeconds(timeoutSeconds), null, ct);
-            report["compiler_version"] = version.Output;
-            string[] chosen = [.. protocols.Keys.Where(name => protocol == "all" || name == protocol)];
-            Dictionary<string, IReadOnlyList<RelacyVariant>> variants = chosen.ToDictionary(name => name, generator.Generate,
-                StringComparer.Ordinal);
-            if (mutant is not null && !variants.Values.SelectMany(items => items)
-                    .Any(item => item.Name == mutant && mutant != "baseline"))
-            {
-                throw new ArgumentException($"Unknown mutant for protocol '{protocol}': {mutant}");
-            }
-
-            foreach (string? protocolName in chosen)
+            observations.CompilerVersion = version.Output;
+            foreach (string protocolName in variants.Keys)
             {
                 IEnumerable<string> sourceFiles = protocols[protocolName].Concat([
                     $"tests/weak_memory/{protocolName}_relacy_tests.cpp",
@@ -88,7 +94,7 @@ public static class WeakMemoryCampaign
                 foreach (string? source in sourceFiles)
                 {
                     string current = await CommandExecution.Sha256Async(Path.Combine(sourceRoot, source), ct);
-                    ((JsonObject)report["sources"]!)[source] = current;
+                    observations.Sources[source] = current;
                 }
 
                 await Save();
@@ -116,12 +122,7 @@ public static class WeakMemoryCampaign
                         sourceRoot, TimeSpan.FromSeconds(timeoutSeconds), null, ct);
                     if (build.TimedOut || build.ExitCode != 0)
                     {
-                        report["build_error"] = new JsonObject
-                        {
-                            ["variant"] = $"{protocolName}/{name}",
-                            ["output"] = build.Output,
-                            ["timed_out"] = build.TimedOut
-                        };
+                        observations.BuildFailure = new($"{protocolName}/{name}", build.Output, build.TimedOut);
                         await Save();
                         return 2;
                     }
@@ -153,21 +154,12 @@ public static class WeakMemoryCampaign
                             : expected.SequenceEqual(["SUCCESS"])
                                 ? "survivor-control"
                                 : "counterexample";
-                        ((JsonObject)report["checks"]!)[$"{protocolName}/{name}/{suiteName}"] = new JsonObject
-                        {
-                            ["kind"] = kind,
-                            ["matched_expectation"] = passed,
-                            ["status"] = status,
-                            ["expected"] =
-                                new JsonArray([.. expected.Select(x => (JsonNode?)JsonValue.Create(x))]),
-                            ["exit_code"] = result.ExitCode,
-                            ["executions"] = match.Success ? int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.CurrentCulture) : null,
-                            ["search"] = config.Success ? config.Groups[1].Value : null,
-                            ["context_bound"] = config.Success ? int.Parse(config.Groups[2].Value, System.Globalization.CultureInfo.CurrentCulture) : null,
-                            ["execution_depth_limit"] = config.Success ? int.Parse(config.Groups[3].Value, System.Globalization.CultureInfo.CurrentCulture) : null,
-                            ["adapter"] = Path.GetFileName(artifact),
-                            ["output"] = result.Output
-                        };
+                        observations.Checks.Add(new($"{protocolName}/{name}/{suiteName}", kind, passed, status, expected,
+                            result.ExitCode, match.Success ? int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.CurrentCulture) : null,
+                            config.Success ? config.Groups[1].Value : null,
+                            config.Success ? int.Parse(config.Groups[2].Value, System.Globalization.CultureInfo.CurrentCulture) : null,
+                            config.Success ? int.Parse(config.Groups[3].Value, System.Globalization.CultureInfo.CurrentCulture) : null,
+                            Path.GetFileName(artifact), result.Output, result.TimedOut));
                         await Save();
                         Console.WriteLine(
                             $"{protocolName}/{name}/{suiteName}: {(passed ? "PASS" : "FAIL")} ({kind}: {status})");
@@ -184,7 +176,7 @@ public static class WeakMemoryCampaign
         }
         catch (Exception error) when (error is IOException or InvalidOperationException)
         {
-            report["infrastructure_error"] = error.Message;
+            observations.InfrastructureError = error.Message;
             await Save();
             await Console.Error.WriteLineAsync(error.Message);
             return 2;

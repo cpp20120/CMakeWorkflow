@@ -64,6 +64,8 @@ jobs:
         run: dotnet tests/CMakeWorkflow.Campaigns.Tests/bin/Release/net10.0/CMakeWorkflow.Campaigns.Tests.dll --mutation-codec-tests
       - name: Queue mutation native codec checks
         run: dotnet tests/CMakeWorkflow.Campaigns.Tests/bin/Release/net10.0/CMakeWorkflow.Campaigns.Tests.dll --queue-mutation-codec-tests
+      - name: Weak-memory native codec checks
+        run: dotnet tests/CMakeWorkflow.Campaigns.Tests/bin/Release/net10.0/CMakeWorkflow.Campaigns.Tests.dll --weak-memory-codec-tests
 
   test:
     name: Test and publish (${{ matrix.rid }})

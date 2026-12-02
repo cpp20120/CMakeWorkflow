@@ -14,6 +14,7 @@ internal sealed class Catalog : IDisposable
     internal const int CampaignVersion = 6;
     internal const int MutationVersion = 7;
     internal const int QueueMutationVersion = 8;
+    internal const int WeakMemoryVersion = 9;
     internal const int CollectProduction = 0;
     private const string Columns = "id, codec, schema_version, blob, canonical, stored_length";
     private readonly SqliteConnection connection;
@@ -54,7 +55,7 @@ internal sealed class Catalog : IDisposable
         long code = (long)(appId.ExecuteScalar() ?? -1L);
         bool newCatalog = schema == 0 && code == 0 && initialize;
         bool supported = expectedVersion == CollectProduction
-            ? schema is WorkflowVersion or ExecutionVersion or ReportVersion or PipelineVersion or CampaignVersion or MutationVersion or QueueMutationVersion : schema == expectedVersion;
+            ? schema is WorkflowVersion or ExecutionVersion or ReportVersion or PipelineVersion or CampaignVersion or MutationVersion or QueueMutationVersion or WeakMemoryVersion : schema == expectedVersion;
         if (!newCatalog && (!supported || code != 0x434d5744))
         {
             throw new InvalidDataException("Unrecognized document catalog application or schema version.");
@@ -95,6 +96,7 @@ internal sealed class Catalog : IDisposable
             CampaignVersion => DocumentCatalogSchema.CampaignEvidence,
             MutationVersion => DocumentCatalogSchema.MutationEvidence,
             QueueMutationVersion => DocumentCatalogSchema.QueueMutationEvidence,
+            WeakMemoryVersion => DocumentCatalogSchema.WeakMemoryEvidence,
             _ => throw new ArgumentOutOfRangeException(nameof(version))
         }, transaction);
         transaction.Commit();

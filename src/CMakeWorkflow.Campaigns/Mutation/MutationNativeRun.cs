@@ -44,12 +44,31 @@ internal static class MutationNativeRun
         }, execute, ct);
     }
 
+    internal static Task<int> RunWeakMemoryAsync(string reportPath, WeakMemoryDefinitionEvidence definition,
+        global::CMakeWorkflow.Campaigns.WeakMemory.WeakMemoryObservations observations, Func<CampaignTrialEvidence, Task<int>> execute, CancellationToken ct) =>
+        definition.Plan.Count == 0 ? throw new InvalidDataException("Fresh weak-memory admission requires a plan.") :
+        RunCoreAsync(reportPath, DocumentCodec.WeakMemoryDefinitionCapnp, definition.Encode(), (trial, document, status) =>
+        {
+            if (!observations.HasEvidence)
+            {
+                return null;
+            }
+            byte[] report = observations.Project(definition);
+            WeakMemoryResultEvidence result = observations.Result(trial, document, status, Hash(report));
+            result.VerifyPlan(definition, historical: false);
+            global::CMakeWorkflow.Campaigns.WeakMemory.WeakMemoryNativeDocuments.VerifySelection(definition, result);
+            return (report, result.Encode());
+        }, execute, ct);
+
     private static async Task<int> RunCoreAsync(string reportPath, DocumentCodec definitionCodec, byte[] definitionFrame,
         Func<string, string, string, (byte[] Projection, byte[] Frame)?> complete,
         Func<CampaignTrialEvidence, Task<int>> execute, CancellationToken ct)
     {
         bool queue = definitionCodec == DocumentCodec.QueueMutationDefinitionCapnp;
-        DocumentCodec resultCodec = queue ? DocumentCodec.QueueMutationResultCapnp : DocumentCodec.MutationResultCapnp;
+        bool weakMemory = definitionCodec == DocumentCodec.WeakMemoryDefinitionCapnp;
+        string campaign = weakMemory ? "weak-memory" : "mutation";
+        DocumentCodec resultCodec = weakMemory ? DocumentCodec.WeakMemoryResultCapnp
+            : queue ? DocumentCodec.QueueMutationResultCapnp : DocumentCodec.MutationResultCapnp;
         reportPath = Path.GetFullPath(reportPath);
         string output = Path.GetDirectoryName(reportPath)!;
         string root = Path.Combine(output, CampaignTerminalEvidence.DirectoryName);
@@ -79,7 +98,7 @@ internal static class MutationNativeRun
         string store = CampaignEvidenceDocuments.TrialStorePath(output, trial);
         DocumentDescriptor admitted = await CampaignEvidenceDocuments.PublishAsync(store, definitionFrame, definitionCodec,
             "definition", null, ct);
-        CampaignTrialEvidence trials = CampaignTrialEvidence.Begin(output, "mutation", reportPath,
+        CampaignTrialEvidence trials = CampaignTrialEvidence.Begin(output, campaign, reportPath,
             new Dictionary<string, string?>(StringComparer.Ordinal)
             {
                 ["definitionDocumentId"] = admitted.Id.Value,
@@ -106,7 +125,7 @@ internal static class MutationNativeRun
             {
                 DocumentDescriptor retained = await CampaignEvidenceDocuments.PublishAsync(store, result.Frame, resultCodec,
                     "result", null, CancellationToken.None);
-                CampaignTerminalEvidence terminal = new("mutation", Path.GetFileName(reportPath), Hash(result.Projection),
+                CampaignTerminalEvidence terminal = new(campaign, Path.GetFileName(reportPath), Hash(result.Projection),
                     started, DateTimeOffset.UtcNow, status)
                 {
                     IsQueueMutation = queue,

@@ -42,7 +42,9 @@ internal static class CampaignEvidenceDocuments
         string reference, Action<string>? guard, CancellationToken ct)
     {
         guard?.Invoke(storePath);
-        DocumentStore store = IsQueueMutation(codec)
+        DocumentStore store = IsWeakMemory(codec)
+            ? await DocumentStore.InitializeWeakMemoryStoreAsync(storePath, ct)
+            : IsQueueMutation(codec)
             ? await DocumentStore.InitializeQueueMutationStoreAsync(storePath, ct)
             : IsMutation(codec) ? await DocumentStore.InitializeMutationStoreAsync(storePath, ct)
             : await DocumentStore.InitializeCampaignStoreAsync(storePath, ct);
@@ -55,7 +57,9 @@ internal static class CampaignEvidenceDocuments
         ArgumentNullException.ThrowIfNull(decode);
         guard?.Invoke(storePath);
         guard?.Invoke(BlobPath(storePath, binding.Blob));
-        DocumentStore store = IsQueueMutation(binding.Codec)
+        DocumentStore store = IsWeakMemory(binding.Codec)
+            ? DocumentStore.OpenExistingWeakMemoryStore(storePath)
+            : IsQueueMutation(binding.Codec)
             ? DocumentStore.OpenExistingQueueMutationStore(storePath)
             : IsMutation(binding.Codec) ? DocumentStore.OpenExistingMutationStore(storePath) : DocumentStore.OpenExistingCampaignStore(storePath);
         DocumentDescriptor? retained = await store.ResolveReferenceAsync(reference, ct);
@@ -75,4 +79,7 @@ internal static class CampaignEvidenceDocuments
 
     private static bool IsQueueMutation(DocumentCodec codec) =>
         codec is DocumentCodec.QueueMutationDefinitionCapnp or DocumentCodec.QueueMutationResultCapnp;
+
+    private static bool IsWeakMemory(DocumentCodec codec) =>
+        codec is DocumentCodec.WeakMemoryDefinitionCapnp or DocumentCodec.WeakMemoryResultCapnp;
 }

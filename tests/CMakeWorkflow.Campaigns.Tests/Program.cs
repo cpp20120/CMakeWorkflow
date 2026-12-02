@@ -27,6 +27,12 @@ if (args is ["--queue-mutation-codec-tests"])
     return 0;
 }
 
+if (args is ["--weak-memory-codec-tests"])
+{
+    WeakMemoryEvidenceTests.Codec();
+    return 0;
+}
+
 if (args is ["--corpus-inventory-tests"])
 {
     string first = new('a', 64);
@@ -285,6 +291,7 @@ try
     await FuzzStorageTests.VerifyHistoricalMigrationAsync(root);
     await MutationEvidenceTests.RunAsync(root);
     await QueueMutationEvidenceTests.RunAsync(root);
+    await WeakMemoryEvidenceTests.RunAsync(root);
 
     // A failed subprocess is a recorded observation, not an unknown outcome.
     string trialRun = Directory.CreateDirectory(Path.Combine(root, "trial-evidence")).FullName;

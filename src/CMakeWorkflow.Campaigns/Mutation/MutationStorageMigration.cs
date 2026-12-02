@@ -3,12 +3,13 @@ using System.Text;
 using System.Text.Json;
 using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.CMake.Execution;
+using CMakeWorkflow.Campaigns.WeakMemory;
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Storage.Documents;
 
 namespace CMakeWorkflow.Campaigns.Mutation;
 
-// Offline, digest-approved conversion of v2 protocol and queue mutation evidence.
+// Offline, digest-approved conversion of v2 mutation and weak-memory evidence.
 // The historical journal is never rewritten. v1 lacks an admitted definition and
 // remains a compatibility read path, not an input for this migration.
 internal static class MutationStorageMigration
@@ -28,7 +29,7 @@ internal static class MutationStorageMigration
             using MemoryStream bytes = new();
             using (BinaryWriter writer = new(bytes, Encoding.UTF8, leaveOpen: true))
             {
-                writer.Write(Protocol);
+                writer.Write(Terminal.Campaign == "weak-memory" ? "cmwf-weak-memory-storage-v1" : Protocol);
                 writer.Write(run);
                 writer.Write(MutationNativeRun.Hash(Marker));
                 writer.Write(MutationNativeRun.Hash(Report));
@@ -46,12 +47,15 @@ internal static class MutationStorageMigration
         }
     }
 
-    internal static async Task<string> PlanAsync(string run, string path, CancellationToken ct)
+    internal static Task<string> PlanAsync(string run, string path, CancellationToken ct) =>
+        PlanAsync(run, path, "mutation", ct);
+
+    internal static async Task<string> PlanAsync(string run, string path, string campaign, CancellationToken ct)
     {
         run = Path.TrimEndingDirectorySeparator(Path.GetFullPath(run));
         path = External(run, path);
         using FileStream lease = OpenLease(run);
-        Source source = await ReadSourceAsync(run, null, ct);
+        Source source = await ReadSourceAsync(run, null, campaign, ct);
         byte[] plan = source.Plan(run);
         string stage = Guard(path + "." + Guid.NewGuid().ToString("N"));
         try
@@ -67,8 +71,11 @@ internal static class MutationStorageMigration
         return MutationNativeRun.Hash(plan);
     }
 
+    internal static Task ApplyAsync(string run, string planPath, string digest, string backup,
+        Func<string, Task> fault, CancellationToken ct) => ApplyAsync(run, planPath, digest, backup, "mutation", fault, ct);
+
     internal static async Task ApplyAsync(string run, string planPath, string digest, string backup,
-        Func<string, Task> fault, CancellationToken ct)
+        string campaign, Func<string, Task> fault, CancellationToken ct)
     {
         run = Path.TrimEndingDirectorySeparator(Path.GetFullPath(run));
         planPath = External(run, planPath);
@@ -81,9 +88,13 @@ internal static class MutationStorageMigration
         using FileStream lease = OpenLease(run);
         string markerPath = Marker(run);
         CampaignTerminalEvidence current = CampaignTerminalEvidence.Decode(await ReadBoundedAsync(markerPath, ct));
+        if (current.Campaign != campaign)
+        {
+            throw new InvalidDataException("Campaign migration command does not match the retained campaign.");
+        }
         if (current.ResultDocumentId is not null)
         {
-            Source archived = await ReadSourceAsync(run, backup, ct);
+            Source archived = await ReadSourceAsync(run, backup, campaign, ct);
             RequirePlan(run, archived, plan);
             CampaignTerminalEvidence expected = ExpectedTerminal(archived);
             if (!current.Encode().AsSpan().SequenceEqual(expected.Encode()))
@@ -93,13 +104,13 @@ internal static class MutationStorageMigration
         }
         else
         {
-            Source source = await ReadSourceAsync(run, null, ct);
+            Source source = await ReadSourceAsync(run, null, campaign, ct);
             RequirePlan(run, source, plan);
             if (!Directory.Exists(backup))
             {
                 await BackupAsync(run, backup, source, ct);
             }
-            Source archived = await ReadSourceAsync(run, backup, ct);
+            Source archived = await ReadSourceAsync(run, backup, campaign, ct);
             RequirePlan(run, archived, plan);
             string trial = source.Terminal.TrialJournal!;
             string store = CampaignEvidenceDocuments.TrialStorePath(run, trial);
@@ -113,14 +124,18 @@ internal static class MutationStorageMigration
             {
                 throw new InvalidDataException("Mutation migration publication differs from the approved documents.");
             }
-            await fault("mutation-migration-before-commit");
+            await fault(campaign + "-migration-before-commit");
             _ = Guard(markerPath + ".tmp");
             await DurableByteWriter.WriteAsync(markerPath, migrated.Encode(), ct);
-            await fault("mutation-migration-after-commit");
+            await fault(campaign + "-migration-after-commit");
         }
         CampaignTerminalEvidence reopened = CampaignTerminalEvidence.Decode(await ReadBoundedAsync(markerPath, ct));
         await CampaignTrialEvidence.VerifyAsync(run, reopened, null, ct);
-        if (reopened.IsQueueMutation)
+        if (reopened.Campaign == "weak-memory")
+        {
+            _ = await WeakMemoryNativeDocuments.ReadAsync(run, reopened, null, ct);
+        }
+        else if (reopened.IsQueueMutation)
         {
             _ = await QueueMutationNativeDocuments.ReadAsync(run, reopened, null, ct);
         }
@@ -153,19 +168,19 @@ internal static class MutationStorageMigration
         }
     }
 
-    private static async Task<Source> ReadSourceAsync(string run, string? backup, CancellationToken ct)
+    private static async Task<Source> ReadSourceAsync(string run, string? backup, string campaign, CancellationToken ct)
     {
         byte[] marker = await ReadBoundedAsync(backup is null ? Marker(run) : Guard(Path.Combine(backup, ArchivedTerminal)), ct);
         CampaignTerminalEvidence terminal = CampaignTerminalEvidence.Decode(marker);
-        if (terminal.Campaign != "mutation" || terminal.ResultDocumentId is not null || terminal.TrialJournal is not { } trial ||
+        if (terminal.Campaign != campaign || terminal.ResultDocumentId is not null || terminal.TrialJournal is not { } trial ||
             !Guid.TryParseExact(trial, "N", out Guid id) || id == Guid.Empty)
         {
-            throw new InvalidDataException("Migration requires a v2 mutation terminal and its original trial journal.");
+            throw new InvalidDataException("Migration requires a v2 campaign terminal and its original trial journal.");
         }
         string trialRoot = Guard(Path.Combine(run, CampaignTerminalEvidence.DirectoryName, trial));
         await CampaignTrialEvidence.VerifyAsync(run, terminal, null, ct);
         Dictionary<string, string?> options = new OrderedCommandJournal(trialRoot).ReadLegacyCampaignDefinition();
-        if (options.Count != 9 || options.GetValueOrDefault("campaign") != "mutation" ||
+        if (options.Count != (campaign == "weak-memory" ? 8 : 9) || options.GetValueOrDefault("campaign") != campaign ||
             options.GetValueOrDefault("report") != terminal.Report)
         {
             throw new InvalidDataException("Unexpected historical mutation admission fields.");
@@ -176,8 +191,10 @@ internal static class MutationStorageMigration
         {
             throw new InvalidDataException("Historical mutation report differs from terminal digest.");
         }
-        (EncodedDocument definition, EncodedDocument result) = Required(options, "suite") == "queue"
-            ? ConvertQueue(options, terminal, trial, report) : ConvertProtocol(options, terminal, trial, report);
+        (EncodedDocument definition, EncodedDocument result) = campaign == "weak-memory"
+            ? WeakMemoryHistoricalReport.Convert(options, terminal, trial, report)
+            : Required(options, "suite") == "queue"
+                ? ConvertQueue(options, terminal, trial, report) : ConvertProtocol(options, terminal, trial, report);
         List<FileIdentity> files = await SnapshotAsync(trialRoot, ct);
         return backup is not null && !files.SequenceEqual(await SnapshotAsync(Guard(Path.Combine(backup, "trial")), ct))
             ? throw new InvalidDataException("Mutation backup journal or logs differ from the original.")

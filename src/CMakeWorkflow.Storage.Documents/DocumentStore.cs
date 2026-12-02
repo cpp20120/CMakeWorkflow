@@ -109,10 +109,16 @@ public sealed class DocumentStore
 
     internal static DocumentStore OpenExistingQueueMutationStore(string path) => new(path, Catalog.QueueMutationVersion);
 
+    internal static Task<DocumentStore> InitializeWeakMemoryStoreAsync(string path, CancellationToken ct) =>
+        InitializeAsync(path, Catalog.WeakMemoryVersion, null, indexedActions: false, ct);
+
+    internal static DocumentStore OpenExistingWeakMemoryStore(string path) => new(path, Catalog.WeakMemoryVersion);
+
     internal Task<DocumentDescriptor> PublishCampaignEvidenceAsync(byte[] frame, DocumentCodec codec, string reference,
         CancellationToken ct)
     {
-        int requiredVersion = codec is DocumentCodec.QueueMutationDefinitionCapnp or DocumentCodec.QueueMutationResultCapnp
+        int requiredVersion = codec is DocumentCodec.WeakMemoryDefinitionCapnp or DocumentCodec.WeakMemoryResultCapnp
+            ? Catalog.WeakMemoryVersion : codec is DocumentCodec.QueueMutationDefinitionCapnp or DocumentCodec.QueueMutationResultCapnp
             ? Catalog.QueueMutationVersion : codec is DocumentCodec.MutationDefinitionCapnp or DocumentCodec.MutationResultCapnp
                 ? Catalog.MutationVersion : Catalog.CampaignVersion;
         if (catalogVersion != requiredVersion)
