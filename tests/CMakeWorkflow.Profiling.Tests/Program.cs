@@ -25,6 +25,12 @@ if (args.Length == 1 && args[0] == "--schedule-tests")
     return;
 }
 
+if (args is ["--native-schedule-migration-tests", string cli, string fault])
+{
+    await HistoricalScheduleTests.RunProductionMigrationAsync(cli, fault);
+    return;
+}
+
 if (args.Length != 0)
 {
     throw new ArgumentException("Usage: CMakeWorkflow.Profiling.Tests [--progress-e2e]");

@@ -1,3 +1,4 @@
+using CMakeWorkflow.Binary.Capnp;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -256,6 +257,57 @@ internal static class HistoricalSchedule
             }
         }
     }
+
+    internal const int MeasurementTimeoutSeconds = 300;
+
+    internal static HistoricalScheduleEvidence ToNative(JsonObject schedule, DagFlowHistoricalOptions options,
+        string sourceIdentity, string cpus, string digest)
+    {
+        Verify(schedule, options, sourceIdentity, schedule["schemaVersion"]!.GetValue<int>() == 2);
+        JsonNode identity = schedule["identity"]!;
+        HistoricalScheduleItem[] entries = [.. schedule["entries"]!.AsArray().Select(entry => new HistoricalScheduleItem(
+            entry!["kind"]!.GetValue<string>(), entry["trial"]!.GetValue<int>(), entry["profile"]!.GetValue<string>(),
+            entry["workers"]!.GetValue<int>(), entry["scenario"]!.GetValue<string>()))];
+        return new(digest, sourceIdentity, identity["algorithm"]!.GetValue<string>(), schedule["prngVersion"]!.GetValue<string>(),
+            identity["seed"]!.GetValue<uint>(), identity["strategy"]!.GetValue<string>(), identity["scope"]!.GetValue<string>(),
+            schedule["measurementSetSha256"]!.GetValue<string>(), cpus, options.Jobs, options.TimingTrials, options.StatTrials,
+            MeasurementTimeoutSeconds, Array.AsReadOnly(entries));
+    }
+
+    internal static void VerifyNative(HistoricalScheduleEvidence schedule, DagFlowHistoricalOptions options,
+        string sourceIdentity, string cpus, JsonArray commands)
+    {
+        if (schedule.SourceIdentity != sourceIdentity || schedule.CpuSet != cpus || schedule.Jobs != options.Jobs ||
+            schedule.TimingTrials != options.TimingTrials || schedule.StatTrials != options.StatTrials ||
+            schedule.TimeoutSeconds != MeasurementTimeoutSeconds || schedule.Algorithm != options.ShuffleAlgorithm ||
+            schedule.Seed != Seeds(options).Single() || schedule.Strategy != options.ScheduleStrategy ||
+            schedule.Scope != options.ShuffleScope ||
+            schedule.MeasurementSetSha256 != Hash(Identity(options, sourceIdentity)["measurementSet"]!.ToJsonString()))
+        {
+            throw new InvalidDataException("Native historical schedule conditions differ from the requested capture.");
+        }
+
+        HashSet<string> expected = Catalog(options).Select(entry => entry.Label).ToHashSet(StringComparer.Ordinal);
+        if (schedule.Entries.Count != expected.Count || schedule.Entries.Any(entry => !expected.Remove(entry.Label)))
+        {
+            throw new InvalidDataException("Native historical schedule is not an exact measurement permutation.");
+        }
+
+        string[] dispatched = [.. commands.OfType<JsonObject>().Select(x => x["label"]?.GetValue<string>())
+            .OfType<string>().Where(x => x.StartsWith("time-", StringComparison.Ordinal) || x.StartsWith("stat-", StringComparison.Ordinal))];
+        if (!dispatched.SequenceEqual(schedule.Entries.Take(dispatched.Length).Select(entry => entry.Label), StringComparer.Ordinal))
+        {
+            throw new InvalidDataException("Command journal differs from the retained measurement order.");
+        }
+    }
+
+    internal static JsonObject ProjectScheduling(HistoricalScheduleEvidence schedule, DagFlowHistoricalOptions options) => new()
+    {
+        ["identity"] = Identity(options, schedule.SourceIdentity),
+        ["prngVersion"] = schedule.PrngVersion,
+        ["measurementSetSha256"] = schedule.MeasurementSetSha256,
+        ["statisticalInterpretation"] = "Seeds/block order are experimental factors, not independent samples."
+    };
 
     /// <summary>Commits encoded schedule/index/completion bytes using the shared durable checkpoint writer.</summary>
     /// <remarks>

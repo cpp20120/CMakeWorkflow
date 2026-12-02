@@ -424,19 +424,34 @@ public sealed class HistoryStore : IDisposable
         }
     }
 
-    /// <summary>Tests the supplemental artifact-count invalidation condition for an otherwise matching import.</summary>
-    /// <remarks>
-    /// Compares persisted artifact count with distinct parsed entries. It does not compare every artifact
-    /// value and must be combined with SourceHash and indexer-version checks in Import. Uses the store-owned
-    /// SQLite connection; callers serialize access to that connection.
-    /// </remarks>
+    /// <summary>Detects supplemental artifacts and replacements of historical campaign projections.</summary>
     private bool ProfileMetadataChanged(ParsedRun run, SqliteTransaction tx)
     {
         using SqliteCommand cmd = db.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = "SELECT count(*) FROM artifacts WHERE run_id=$p0";
         _ = cmd.Parameters.AddWithValue("$p0", run.Run.Id);
-        return Convert.ToInt32(cmd.ExecuteScalar(), CultureInfo.CurrentCulture) != run.Artifacts.Distinct().Count();
+        if (Convert.ToInt32(cmd.ExecuteScalar(), CultureInfo.CurrentCulture) != run.Artifacts.Distinct().Count())
+        {
+            return true;
+        }
+
+        cmd.CommandText = "SELECT count(*) FROM artifacts WHERE run_id=$p0 AND type=$type AND path=$path AND sha256=$sha;";
+        SqliteParameter type = cmd.Parameters.AddWithValue("$type", "");
+        SqliteParameter path = cmd.Parameters.AddWithValue("$path", "");
+        SqliteParameter sha = cmd.Parameters.AddWithValue("$sha", "");
+        foreach (HistoryArtifact artifact in run.Artifacts.Where(item =>
+            item.Type is "fuzz-result" or "historical-schedule"))
+        {
+            type.Value = artifact.Type;
+            path.Value = artifact.Path;
+            sha.Value = artifact.Sha256!;
+            if (cmd.ExecuteScalar() is not 1L)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private (string? Hash, int IndexerVersion) ExistingHash(string id, SqliteTransaction tx)

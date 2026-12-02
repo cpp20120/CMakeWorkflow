@@ -94,6 +94,22 @@ public sealed class DocumentStore
         return store;
     }
 
+    internal static Task<DocumentStore> InitializeCampaignStoreAsync(string path, CancellationToken ct) =>
+        InitializeAsync(path, Catalog.CampaignVersion, null, indexedActions: false, ct);
+
+    internal static DocumentStore OpenExistingCampaignStore(string path) => new(path, Catalog.CampaignVersion);
+
+    internal Task<DocumentDescriptor> PublishCampaignEvidenceAsync(byte[] frame, DocumentCodec codec, string reference,
+        CancellationToken ct)
+    {
+        if (catalogVersion != Catalog.CampaignVersion)
+        {
+            throw new InvalidOperationException("Campaign evidence requires a campaign catalog.");
+        }
+        RequireName(reference);
+        return PublishAsync(WorkflowDocuments.ImportCampaignEvidence(frame, codec), ct, reference, immutableReference: true);
+    }
+
     internal static Task<DocumentStore> InitializePipelineStoreAsync(string path, CancellationToken ct) =>
         InitializeAsync(path, Catalog.PipelineVersion, null, indexedActions: false, ct);
 

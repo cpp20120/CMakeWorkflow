@@ -439,3 +439,25 @@ the historical authority. The second allowed a retry with the same plan and
 backup. CI runs the codec fixture in the cross-platform fast gate and this
 acceptance in the existing NativeAOT jobs. Windows and macOS results await
 those runners.
+
+
+## Fuzz results and historical schedule authority
+
+Fuzz completion v4 retains separate definition, terminal result and final
+inventory documents. Native merge, triage and History can open the run
+without report or inventory projections. The historical migration retains
+the original result digest and terminal identity for History. Trial reads
+verify the existing SQLite intent and outcome records without materializing
+a campaign JSON command projection.
+
+Historical capture binds the typed schedule to its existing command journal.
+The offline upgrade validates the actual saved order and archives the
+digest-bound schedule and original SQLite journal. The historical History
+adapter reuses the saved measurement order and keeps its existing units and
+sample identity. The capture manifest and numerical JSONL evidence remain
+dependencies of historical History import.
+
+The remaining campaign-wide cutover includes typed mutation and weak-memory
+results, indexed-CAS corpus payload retention, typed historical numerical
+evidence and domain-specific reconciliation for unresolved subprocess
+outcomes. See the [persistence inventory](persistence-inventory.md#fuzz-and-historical-schedule-storage).

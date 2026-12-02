@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
-using System.Text.Json.Nodes;
 using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.Core;
 using CMakeWorkflow.Core.Persistence;
@@ -100,26 +99,26 @@ internal sealed class CampaignTrialEvidence(string directory, string id, string 
         Require(directory, guard);
         string logs = Path.Combine(directory, "logs");
         Require(logs, guard);
-        (string digest, JsonArray commands) = new OrderedCommandJournal(directory).ReadCampaign(terminal.Campaign,
-            terminal.Report, terminal.Status == "succeeded", guard);
+        (string digest, IReadOnlyList<OrderedCommandJournal.Entry> commands) = new OrderedCommandJournal(directory).ReadCampaign(terminal.Campaign,
+            terminal.Report, terminal.Status == "succeeded", terminal.DefinitionDocumentId, terminal.DefinitionBlobId, guard);
         for (int i = 0; i < commands.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            JsonNode entry = commands[i] ?? throw new InvalidDataException("Missing campaign trial.");
+            OrderedCommandJournal.Entry entry = commands[i];
             string label = "trial-" + (i + 1).ToString("D8", CultureInfo.InvariantCulture);
-            if (entry["label"]?.GetValue<string>() != label)
+            if (entry.Intent.Label != label)
             {
                 throw new InvalidDataException("Campaign trial identity changed.");
             }
-            if (entry["returncode"] is null)
+            if (entry.Outcome is not { ReturnCode: not null } observed)
             {
                 continue; // Interrupted final intent remains unknown, never retried implicitly.
             }
-            foreach ((string suffix, string field) in new[] { (".stdout", "stdout_sha256"), (".stderr", "stderr_sha256") })
+            foreach ((string suffix, string? expected) in new[] { (".stdout", observed.StdoutSha256), (".stderr", observed.StderrSha256) })
             {
                 string path = Path.Combine(logs, label + suffix);
                 Require(path, guard);
-                if (await CommandExecution.Sha256Async(path, ct) != entry[field]?.GetValue<string>())
+                if (await CommandExecution.Sha256Async(path, ct) != expected)
                 {
                     throw new InvalidDataException("Campaign trial output digest changed.");
                 }

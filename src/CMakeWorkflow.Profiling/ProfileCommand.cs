@@ -20,6 +20,18 @@ public static class ProfileCommand
             throw new ArgumentException("Usage: profile <run|analyze> ...");
         }
 
+        if (args is ["historical-storage", "plan", string run, string plan])
+        {
+            Console.WriteLine(await HistoricalScheduleMigration.PlanAsync(run, plan, ct));
+            return 0;
+        }
+        if (args is ["historical-storage", "apply", string sourceRun, string approvedPlan, string approval, string backup, "--offline"])
+        {
+            await HistoricalScheduleMigration.ApplyAsync(sourceRun, approvedPlan, approval, backup,
+                point => CMakeWorkflow.CMake.Recovery.RecoveryFaults.HitAsync(point, null, ct), ct);
+            return 0;
+        }
+
         if (args[0] == "flamegraph")
         {
             if (args.Length != 3)

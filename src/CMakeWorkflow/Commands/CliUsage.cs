@@ -29,12 +29,16 @@ internal static class CliUsage
         "       CMakeWorkflow dagflow fuzz seed --layer NAME [--source-dir DIR]\n" +
         "       CMakeWorkflow dagflow fuzz run --build-dir DIR --layer NAME [--duration SECONDS] [--corpus DIR] [--replay-only]\n" +
         "       CMakeWorkflow dagflow fuzz <triage|merge> --run-dir DIR [--coverage (merge only)]\n" +
+        "       CMakeWorkflow dagflow fuzz storage plan RUN PLAN\n" +
+        "       CMakeWorkflow dagflow fuzz storage apply RUN PLAN SHA256 BACKUP --offline\n" +
         "       CMakeWorkflow dagflow weak-memory run --protocol NAME --relacy DIR\n" +
         "       CMakeWorkflow dagflow profile run --build-dir DIR --target NAME [--repeats N] [--backend auto|perf|etw|instruments] [--mode cpu|scheduler|counters|allocations]\n" +
         "       CMakeWorkflow dagflow profile run --variant NAME=DIR --variant NAME=DIR --target NAME [--repeats N]\n" +
         "       CMakeWorkflow dagflow profile analyze RUN_DIRECTORY\n" +
         "       CMakeWorkflow dagflow profile flamegraph PERF_DATA OUTPUT_JSON\n" +
         "       CMakeWorkflow dagflow profile render-historical DIRECTORY\n" +
+        "       CMakeWorkflow dagflow profile historical-storage plan RUN PLAN\n" +
+        "       CMakeWorkflow dagflow profile historical-storage apply RUN PLAN SHA256 BACKUP --offline\n" +
         "       CMakeWorkflow dagflow profile run-historical --source-dir DIR --output DIR [--trials N] [--stat-trials N] [--jobs N] [--resume]\n" +
         "                  [--shuffle-algorithm ID] [--seeds 42,1337,2026] [--schedule-strategy ID] [--shuffle-scope block|global]\n" +
         "       CMakeWorkflow profile replay BASELINE_DIR CANDIDATE_DIR --node ID [--case NAME] [--harness INDEX] [--backend auto|perf|etw] [--results-dir DIR] [--html]\n" +

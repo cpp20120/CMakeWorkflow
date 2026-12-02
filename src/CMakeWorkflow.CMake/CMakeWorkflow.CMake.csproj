@@ -14,6 +14,7 @@
         <InternalsVisibleTo Include="CMakeWorkflow.Storage.Documents"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Profiling"/>
         <InternalsVisibleTo Include="CMakeWorkflow.History"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.History.Tests"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Campaigns"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Campaigns.Tests"/>
     </ItemGroup>

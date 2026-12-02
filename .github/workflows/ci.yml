@@ -58,6 +58,8 @@ jobs:
         run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --workflow-dag-tests
       - name: Canonical fuzz corpus inventory checks
         run: dotnet tests/CMakeWorkflow.Campaigns.Tests/bin/Release/net10.0/CMakeWorkflow.Campaigns.Tests.dll --corpus-inventory-tests
+      - name: Historical schedule codec and migration checks
+        run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --schedule-tests
 
   test:
     name: Test and publish (${{ matrix.rid }})
@@ -85,7 +87,7 @@ jobs:
           "SDK_VERSION=$version" >> $env:GITHUB_ENV
       - name: Install Linux prerequisites
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y clang clang-format clang-tidy clang-tools ninja-build zlib1g-dev
+        run: sudo apt-get update && sudo apt-get install -y clang clang-format clang-tidy clang-tools libclang-rt-dev ninja-build zlib1g-dev
       - name: Install Ninja on macOS
         if: runner.os == 'macOS'
         run: brew install ninja
@@ -192,6 +194,11 @@ jobs:
       - name: Publish NativeAOT CLI and Host
         shell: pwsh
         run: dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r ${{ matrix.rid }} -o out/native -p:Version=$env:SDK_VERSION -p:TreatWarningsAsErrors=true
+      - name: NativeAOT fuzz campaign, corpus merge and History
+        if: runner.os == 'Linux'
+        run: dotnet tests/CMakeWorkflow.Campaigns.Tests/bin/Release/net10.0/CMakeWorkflow.Campaigns.Tests.dll --native-fuzz-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
+      - name: NativeAOT historical schedule storage migration
+        run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --native-schedule-migration-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
       - name: NativeAOT pipeline storage migration and commit interruption
         run: dotnet tests/CMakeWorkflow.Pipelines.Persistence.Tests/bin/Release/net10.0/CMakeWorkflow.Pipelines.Persistence.Tests.dll --pipeline-native-migration-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
       - name: NativeAOT workflow archive, CAS collection and interrupted receipt import

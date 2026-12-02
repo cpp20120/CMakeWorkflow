@@ -35,6 +35,12 @@ struct CampaignTerminal {
   trialJournal @7 :Text;
   trialEvidenceSha256 @8 :Text;
   finalCorpusInventorySha256 @9 :Text;
+  resultDocumentId @10 :Text;
+  resultBlobId @11 :Text;
+  finalCorpusDocumentId @12 :Text;
+  historicalTerminalSha256 @13 :Text;
+  definitionDocumentId @14 :Text;
+  definitionBlobId @15 :Text;
 }
 
 struct CorpusInventory {

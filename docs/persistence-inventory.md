@@ -161,7 +161,7 @@ original dispatch evidence and new operations use the persisted target epoch.
 | Modern History | `DurableHistoryIndexer` verifies the terminal document, then commits the SQLite index separately and acknowledges it in the ledger. Post-commit retry re-imports the verified source. Schema 8 is current and schema 7 remains readable. |
 | Standalone and scripting | Fresh standalone workflow recovery uses run-directory SQLite. `script run` stages native Host input and follows the selected Host epoch. Public snapshot export and historical standalone reports keep their JSON formats. Compatibility target/profile preparation can still retain private JSON bindings. |
 | Pipeline and controller | Fresh pipeline ledger v5 retains canonical Cap’n Proto manifests in a sibling pipeline Document Store. SQLite binds the operation and original JSON digest to the document ID, framed blob digest and canonical digest. Child intent, lifecycle, evidence references and pinned provider attempts use separate SQLite fields. JSON manifest projections are rendered only for boundary callers. The default CLI schema-4 controller retains typed plans and results. The public SDK `ExperimentPlanner.CreateAsync` still publishes an exact JSON approval plan, and CLI compatibility modes can still create JSON controller envelopes. |
-| Campaigns and ordered commands | Native SQLite intent/outcome journals and terminal binding protect exact campaign JSON reports. Fuzz completion v3 binds a separate canonical Cap’n Proto final corpus inventory by exact SHA-256. Merge, triage and History use that binding for new runs. `final-corpus.json` remains an export for these runs and an authoritative compatibility input for older runs. Historical profiling still binds the exact JSON schedule. |
+| Campaigns and ordered commands | Fuzz completion v4 binds canonical definition, result and corpus documents in a run-local Document Store. Merge, triage and History verify the retained documents. Mutation, queue mutation and weak-memory retain exact harness JSON reports bound by their terminal evidence. Typed SQLite intent/outcome journals preserve observations across all these adapters. Historical capture binds the native schedule in its ordered command journal before dispatch. |
 | CAS and Action Cache | Fresh indexed namespaces retain SQLite action/operation roots and typed artifact manifests. Physical blobs use exact SHA-256. Current receipt and action writers require indexed CAS v3. Legacy v1/v2 readers remain available. On a workflow cache miss, a legacy namespace is rejected before the cached child runs. Indexed collectors refuse mixed legacy operation receipts and validate retained reference metadata. |
 | Lore and tooling | New Lore snapshots and managed environment locks use canonical documents. Historical JSON entries retain their original compatibility identity. Lifetimes remain independently managed. |
 
@@ -201,12 +201,52 @@ documents, then commits the native references and writer fence together.
 Source JSON bytes survive in the backup. A retry of a committed migration
 checks the backup and retained documents before returning success.
 
+### Fuzz and historical schedule storage
+
+New fuzz runs publish a typed definition before the first subprocess intent.
+The ordered SQLite journal binds its DocumentId and framed BlobId. Fuzz
+completion v4 also binds the canonical typed result and final corpus
+inventory. The Document Store verifies descriptor, blob and canonical
+content on read. Merge and triage verify the retained inventory against the
+run-owned corpus files. The JSON report and final inventory remain public
+projections. Older runs can still use their original bound JSON or v3
+binary inventory.
+
+A new historical capture publishes its typed schedule before recording the
+reference and blob digest in one ordered-journal transaction. Resume verifies
+the recorded source identity, affinity, timeout, trial counts and
+measurement-order prefix. History reads the typed schedule for native
+captures. The v3 historical completion can be imported without
+`schedule.json`. Historical capture still uses the manifest, summary and
+raw timing/counter JSONL records for numerical measurement import.
+
+Use the explicit, approved migrations on stopped fixture or operator-owned
+runs. Each plan prints its approval SHA-256, which apply requires.
+
+```text
+CMakeWorkflow dagflow fuzz storage plan RUN PLAN
+CMakeWorkflow dagflow fuzz storage apply RUN PLAN SHA256 BACKUP --offline
+CMakeWorkflow dagflow profile historical-storage plan RUN PLAN
+CMakeWorkflow dagflow profile historical-storage apply RUN PLAN SHA256 BACKUP --offline
+```
+
+Fuzz migration requires an exact digest-bound terminal report and inventory.
+It accepts completion v1–v3 and archives the original terminal, report and
+inventory bytes. Historical schedule migration requires a v2 schedule,
+recorded execution conditions and an ordered SQLite journal. It archives the
+manifest, schedule, journal and available completion before recording the
+new reference. Neither path draws new scheduling randomness or synthesizes
+historical observations. Apply verifies the approved source and its backup,
+then publishes the immutable document before committing authority. Retries
+verify the retained result. Older fuzz binaries refuse v4 completion.
+Older capture writers fail the journal schedule-digest check after migration.
+
 ### Remaining domain cutovers
 
 | Domain | Production paths and remaining dependency |
 | --- | --- |
-| Campaign results and recovery | `FuzzRunCampaign.PublishReportAsync` and `ReadReportAsync` retain the JSON report binding. `CampaignCommand` retains exact external mutation/weak-memory output, and `HistoryReports` reads campaign JSON. Typed result schemas and consumer parity are prerequisites for switching authority. A journal with an intent and no observed outcome requires a recovery policy that can prove whether replay is safe. |
-| Corpus and historical capture | The current fuzz inventory is immutable and run-local. A Document Store binding and verified historical inventory upgrade remain open. `DagFlowHistoricalCapture` still publishes the exact `schedule.json`, `HistoricalSchedule.LoadAsync` validates that schedule for resume, and `HistoricalHistoryReports` consumes the JSON completion and schedule. A typed schedule must bind the archived digest and preserve every recorded measurement ordinal without drawing new random numbers. |
+| Mutation, queue mutation and weak-memory | `CampaignCommand.RunWithCompletionAsync` still binds the exact report files written by the respective adapters. `CampaignService` admits domain parameters as keyed options. Domain-specific typed definitions, results, outcome export parity and historical upgrade remain open. The journal preserves incomplete intent. These adapters still lack a safe general resume API. |
+| Corpus payloads and historical measurements | `FuzzRunCampaign.VerifyCorpusSnapshotAsync` still verifies payloads in the run corpus directory rather than an indexed CAS. `DagFlowHistoricalCapture` and `HistoricalHistoryReports.ParseAsync` retain JSON manifest and completion records and JSONL numerical payloads. Typed measurement publication and comparison parity remain open. Unbound fuzz archives and historical captures without recorded v2 schedule and journal use their historical readers. |
 | SDK and CLI | `ExperimentPlanner.CreateAsync` retains its published exact `plan.json` approval identity. CLI `ExperimentCommand` defaults to typed schema 4 and still offers schema 1–3 compatibility modes. A shared internal typed contract and exact legacy approval adapter are prerequisites for changing the SDK writer. |
 
 `cas TARGET import-receipts LEGACY_STORE` copies operation roots from a distinct

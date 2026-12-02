@@ -6,6 +6,7 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
     <ItemGroup>
+        <Compile Include="../infrastructure/CampaignFaultFixture.cs" Link="CampaignFaultFixture.cs"/>
         <ProjectReference Include="../../src/CMakeWorkflow.Campaigns/CMakeWorkflow.Campaigns.csproj"/>
         <EmbeddedResource Include="weak-memory-catalog.json.gz"/>
     </ItemGroup>

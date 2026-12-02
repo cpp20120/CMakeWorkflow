@@ -6,6 +6,7 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
     <ItemGroup>
+        <Compile Include="../infrastructure/CampaignFaultFixture.cs" Link="CampaignFaultFixture.cs"/>
         <ProjectReference Include="../../src/CMakeWorkflow.Profiling/CMakeWorkflow.Profiling.csproj"/>
         <ProjectReference Include="../../src/CMakeWorkflow.History/CMakeWorkflow.History.csproj"/>
     </ItemGroup>

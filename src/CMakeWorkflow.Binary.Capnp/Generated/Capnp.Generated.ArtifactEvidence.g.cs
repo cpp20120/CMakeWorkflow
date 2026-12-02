@@ -134,7 +134,7 @@ public static partial class ArtifactManifest
 public static partial class CampaignTerminal
 {
     public const ulong SchemaId = 0xB325C5C4A7D3A350UL;
-    public static StructLayout Layout => new(3, 7);
+    public static StructLayout Layout => new(3, 13);
     public static Reader ReadRoot(MessageReader message) => new(message.Root.AsStruct());
     public static Builder InitRoot(MessageBuilder message) => new(message.InitRoot(Layout));
     public readonly ref struct Reader
@@ -165,6 +165,24 @@ public static partial class CampaignTerminal
         public bool HasFinalCorpusInventorySha256 => !(wire.GetPointer(6)).IsNull;
         public ReadOnlySpan<byte> FinalCorpusInventorySha256Utf8 => (wire.GetPointer(6)).AsText();
         public string? DecodeFinalCorpusInventorySha256() => (wire.GetPointer(6)).DecodeText();
+        public bool HasResultDocumentId => !(wire.GetPointer(7)).IsNull;
+        public ReadOnlySpan<byte> ResultDocumentIdUtf8 => (wire.GetPointer(7)).AsText();
+        public string? DecodeResultDocumentId() => (wire.GetPointer(7)).DecodeText();
+        public bool HasResultBlobId => !(wire.GetPointer(8)).IsNull;
+        public ReadOnlySpan<byte> ResultBlobIdUtf8 => (wire.GetPointer(8)).AsText();
+        public string? DecodeResultBlobId() => (wire.GetPointer(8)).DecodeText();
+        public bool HasFinalCorpusDocumentId => !(wire.GetPointer(9)).IsNull;
+        public ReadOnlySpan<byte> FinalCorpusDocumentIdUtf8 => (wire.GetPointer(9)).AsText();
+        public string? DecodeFinalCorpusDocumentId() => (wire.GetPointer(9)).DecodeText();
+        public bool HasHistoricalTerminalSha256 => !(wire.GetPointer(10)).IsNull;
+        public ReadOnlySpan<byte> HistoricalTerminalSha256Utf8 => (wire.GetPointer(10)).AsText();
+        public string? DecodeHistoricalTerminalSha256() => (wire.GetPointer(10)).DecodeText();
+        public bool HasDefinitionDocumentId => !(wire.GetPointer(11)).IsNull;
+        public ReadOnlySpan<byte> DefinitionDocumentIdUtf8 => (wire.GetPointer(11)).AsText();
+        public string? DecodeDefinitionDocumentId() => (wire.GetPointer(11)).DecodeText();
+        public bool HasDefinitionBlobId => !(wire.GetPointer(12)).IsNull;
+        public ReadOnlySpan<byte> DefinitionBlobIdUtf8 => (wire.GetPointer(12)).AsText();
+        public string? DecodeDefinitionBlobId() => (wire.GetPointer(12)).DecodeText();
     }
     public readonly ref struct Builder
     {
@@ -187,6 +205,18 @@ public static partial class CampaignTerminal
         public void ClearTrialEvidenceSha256() { wire.GetPointer(5).Clear(); }
         public void SetFinalCorpusInventorySha256(string? value) { wire.GetPointer(6).SetText(value); }
         public void ClearFinalCorpusInventorySha256() { wire.GetPointer(6).Clear(); }
+        public void SetResultDocumentId(string? value) { wire.GetPointer(7).SetText(value); }
+        public void ClearResultDocumentId() { wire.GetPointer(7).Clear(); }
+        public void SetResultBlobId(string? value) { wire.GetPointer(8).SetText(value); }
+        public void ClearResultBlobId() { wire.GetPointer(8).Clear(); }
+        public void SetFinalCorpusDocumentId(string? value) { wire.GetPointer(9).SetText(value); }
+        public void ClearFinalCorpusDocumentId() { wire.GetPointer(9).Clear(); }
+        public void SetHistoricalTerminalSha256(string? value) { wire.GetPointer(10).SetText(value); }
+        public void ClearHistoricalTerminalSha256() { wire.GetPointer(10).Clear(); }
+        public void SetDefinitionDocumentId(string? value) { wire.GetPointer(11).SetText(value); }
+        public void ClearDefinitionDocumentId() { wire.GetPointer(11).Clear(); }
+        public void SetDefinitionBlobId(string? value) { wire.GetPointer(12).SetText(value); }
+        public void ClearDefinitionBlobId() { wire.GetPointer(12).Clear(); }
     }
 }
 

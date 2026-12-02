@@ -22,6 +22,15 @@ public sealed record CampaignTerminalEvidence(string Campaign, string Report, st
     /// <summary>Exact digest of the canonical typed corpus inventory in a newly completed fuzz run.</summary>
     public string? FinalCorpusInventorySha256 { get; init; }
 
+    public string? ResultDocumentId { get; init; }
+    public string? ResultBlobId { get; init; }
+    public string? FinalCorpusDocumentId { get; init; }
+    public string? HistoricalTerminalSha256 { get; init; }
+    public string? DefinitionDocumentId { get; init; }
+    public string? DefinitionBlobId { get; init; }
+
+    private static bool Digest(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigitLower);
+
     /// <summary>Encodes a canonical completion document.</summary>
     public byte[] Encode()
     {
@@ -31,6 +40,14 @@ public sealed record CampaignTerminalEvidence(string Campaign, string Report, st
             FinishedAt < StartedAt || Status is not ("succeeded" or "failed" or "canceled") ||
             (FinalCorpusInventorySha256 is { } inventory && (Campaign != "fuzz" ||
                 inventory.Length != 64 || !inventory.All(char.IsAsciiHexDigitLower))) ||
+            (ResultDocumentId is null) != (ResultBlobId is null) ||
+            (ResultDocumentId is not null && (Campaign != "fuzz" || !Digest(ResultDocumentId) || !Digest(ResultBlobId) ||
+                (FinalCorpusInventorySha256 is null) != (FinalCorpusDocumentId is null))) ||
+            (FinalCorpusDocumentId is not null && (ResultDocumentId is null || !Digest(FinalCorpusDocumentId))) ||
+            (HistoricalTerminalSha256 is not null && (ResultDocumentId is null || !Digest(HistoricalTerminalSha256))) ||
+            (DefinitionDocumentId is null) != (DefinitionBlobId is null) ||
+            (DefinitionDocumentId is not null && (ResultDocumentId is null || TrialJournal is null ||
+                !Digest(DefinitionDocumentId) || !Digest(DefinitionBlobId))) ||
             (TrialJournal is null) != (TrialEvidenceSha256 is null) ||
             (TrialJournal is not null && (!Guid.TryParseExact(TrialJournal, "N", out Guid journal) ||
                 journal.ToString("N") != TrialJournal || TrialEvidenceSha256 is not { Length: 64 } ||
@@ -41,7 +58,8 @@ public sealed record CampaignTerminalEvidence(string Campaign, string Report, st
 
         MessageBuilder message = new(CapnpWire.ViewLimits);
         CampaignTerminal.Builder root = CampaignTerminal.InitRoot(message);
-        root.SetFormatVersion(FinalCorpusInventorySha256 is not null ? (ushort)3 : TrialJournal is null ? (ushort)1 : (ushort)2);
+        root.SetFormatVersion(ResultDocumentId is not null ? (ushort)4 :
+            FinalCorpusInventorySha256 is not null ? (ushort)3 : TrialJournal is null ? (ushort)1 : (ushort)2);
         root.SetCampaign(Campaign);
         root.SetReport(Report);
         root.SetReportSha256(ReportSha256);
@@ -51,6 +69,12 @@ public sealed record CampaignTerminalEvidence(string Campaign, string Report, st
         root.SetTrialJournal(TrialJournal);
         root.SetTrialEvidenceSha256(TrialEvidenceSha256);
         root.SetFinalCorpusInventorySha256(FinalCorpusInventorySha256);
+        root.SetResultDocumentId(ResultDocumentId);
+        root.SetResultBlobId(ResultBlobId);
+        root.SetFinalCorpusDocumentId(FinalCorpusDocumentId);
+        root.SetHistoricalTerminalSha256(HistoricalTerminalSha256);
+        root.SetDefinitionDocumentId(DefinitionDocumentId);
+        root.SetDefinitionBlobId(DefinitionBlobId);
         return CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
     }
 
@@ -58,7 +82,7 @@ public sealed record CampaignTerminalEvidence(string Campaign, string Report, st
     public static CampaignTerminalEvidence Decode(ReadOnlySpan<byte> frame)
     {
         CampaignTerminal.Reader root = CampaignTerminal.ReadRoot(FrameCodec.Read(frame, CapnpWire.ViewLimits));
-        if (root.FormatVersion is not (1 or 2 or 3) || root.StartedUtcTicks < 0 || root.FinishedUtcTicks > DateTimeOffset.MaxValue.Ticks ||
+        if (root.FormatVersion is not (1 or 2 or 3 or 4) || root.StartedUtcTicks < 0 || root.FinishedUtcTicks > DateTimeOffset.MaxValue.Ticks ||
             root.FinishedUtcTicks < root.StartedUtcTicks)
         {
             throw new InvalidDataException("Unsupported native campaign completion.");
@@ -70,7 +94,13 @@ public sealed record CampaignTerminalEvidence(string Campaign, string Report, st
         {
             TrialJournal = root.DecodeTrialJournal(),
             TrialEvidenceSha256 = root.DecodeTrialEvidenceSha256(),
-            FinalCorpusInventorySha256 = root.DecodeFinalCorpusInventorySha256()
+            FinalCorpusInventorySha256 = root.DecodeFinalCorpusInventorySha256(),
+            ResultDocumentId = root.DecodeResultDocumentId(),
+            ResultBlobId = root.DecodeResultBlobId(),
+            FinalCorpusDocumentId = root.DecodeFinalCorpusDocumentId(),
+            HistoricalTerminalSha256 = root.DecodeHistoricalTerminalSha256(),
+            DefinitionDocumentId = root.DecodeDefinitionDocumentId(),
+            DefinitionBlobId = root.DecodeDefinitionBlobId()
         };
         return frame.SequenceEqual(evidence.Encode())
             ? evidence : throw new InvalidDataException("Noncanonical campaign completion.");

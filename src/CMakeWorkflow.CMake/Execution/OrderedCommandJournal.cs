@@ -28,7 +28,7 @@ internal sealed class OrderedCommandJournal(string directory)
         string? StdoutSha256 = null, string? StderrSha256 = null, string? OutputSha256 = null,
         string? ObservedOutput = null, ProcessResourceUsage? Resources = null);
 
-    private sealed record Entry(Intent Intent, Outcome? Outcome)
+    internal sealed record Entry(Intent Intent, Outcome? Outcome)
     {
         internal JsonObject Project()
         {
@@ -210,6 +210,67 @@ internal sealed class OrderedCommandJournal(string directory)
         tx.Commit();
     }
 
+    internal sealed record HistoricalScheduleReference(string Document, string Blob, string PublicSha256, string? Approval = null);
+
+    internal HistoricalScheduleReference? FindHistoricalSchedule(Action<string>? guard = null)
+    {
+        using SqliteConnection db = Open(SqliteOpenMode.ReadOnly, guard);
+        using SqliteTransaction tx = db.BeginTransaction(deferred: true);
+        using SqliteCommand sql = db.CreateCommand();
+        sql.Transaction = tx;
+        sql.CommandText = "SELECT count(*) FROM sqlite_schema WHERE name='historical_schedule' AND type='table';";
+        if (sql.ExecuteScalar() is not 1L)
+        {
+            return null;
+        }
+        sql.CommandText = """
+            SELECT h.document,h.blob,h.public_sha,h.approval FROM historical_schedule h
+            JOIN metadata m ON m.schedule_sha=h.blob WHERE h.id=1 AND m.directory=$directory;
+            """;
+        Bind(sql, "$directory", output);
+        using SqliteDataReader row = sql.ExecuteReader();
+        return row.Read() ? new(row.GetString(0), row.GetString(1), row.GetString(2), Text(row, 3))
+            : throw new InvalidDataException("Missing native historical schedule reference.");
+    }
+
+    internal void BindHistoricalSchedule(HistoricalScheduleReference reference, string? previous)
+    {
+        using SqliteConnection db = Open(SqliteOpenMode.ReadWrite);
+        using SqliteTransaction tx = db.BeginTransaction();
+        _ = Read(db, tx);
+        using SqliteCommand sql = db.CreateCommand();
+        sql.Transaction = tx;
+        sql.CommandText = """
+            UPDATE metadata SET schedule_sha=$blob WHERE id=1 AND
+            ((schedule_sha IS NULL AND $previous IS NULL AND command_count=0) OR schedule_sha=$previous);
+            """;
+        Bind(sql, "$blob", reference.Blob);
+        Bind(sql, "$previous", previous);
+        if (sql.ExecuteNonQuery() != 1)
+        {
+            throw new InvalidDataException("Historical schedule was already admitted or changed.");
+        }
+
+        sql.Parameters.Clear();
+        sql.CommandText = """
+            CREATE TABLE historical_schedule (
+                id INTEGER PRIMARY KEY CHECK(id=1),
+                document TEXT NOT NULL CHECK(length(document)=64),
+                blob TEXT NOT NULL CHECK(length(blob)=64),
+                public_sha TEXT NOT NULL CHECK(length(public_sha)=64),
+                approval TEXT CHECK(approval IS NULL OR length(approval)=64)
+            ) STRICT;
+            """;
+        _ = sql.ExecuteNonQuery();
+        sql.CommandText = "INSERT INTO historical_schedule VALUES(1,$document,$blob,$sha,$approval);";
+        Bind(sql, "$document", reference.Document);
+        Bind(sql, "$blob", reference.Blob);
+        Bind(sql, "$sha", reference.PublicSha256);
+        Bind(sql, "$approval", reference.Approval);
+        _ = sql.ExecuteNonQuery();
+        tx.Commit();
+    }
+
     internal void VerifySchedule(string digest, Action<string>? guard = null)
     {
         using SqliteConnection db = Open(SqliteOpenMode.ReadOnly, guard);
@@ -369,14 +430,16 @@ internal sealed class OrderedCommandJournal(string directory)
             : definition;
     }
 
-    internal (string Digest, JsonArray Commands) ReadCampaign(string campaign, string report, bool requireComplete,
-        Action<string>? guard = null)
+    internal (string Digest, IReadOnlyList<Entry> Commands) ReadCampaign(string campaign, string report, bool requireComplete,
+        string? definitionDocument, string? definitionBlob, Action<string>? guard = null)
     {
         using SqliteConnection db = Open(SqliteOpenMode.ReadOnly, guard);
         using SqliteTransaction tx = db.BeginTransaction(deferred: true);
         Dictionary<string, string?> definition = ReadCampaignDefinition(db, tx);
         List<Entry> entries = Read(db, tx);
         if (definition.GetValueOrDefault("campaign") != campaign || definition.GetValueOrDefault("report") != report ||
+            definition.GetValueOrDefault("definitionDocumentId") != definitionDocument ||
+            definition.GetValueOrDefault("definitionBlobId") != definitionBlob ||
             (requireComplete && (entries.Count == 0 || entries.Any(x => x.Outcome is null))) ||
             entries.Take(Math.Max(0, entries.Count - 1)).Any(x => x.Outcome is null))
         {
@@ -393,8 +456,7 @@ internal sealed class OrderedCommandJournal(string directory)
                 writer.Write(entry.Digest());
             }
         }
-        return (Convert.ToHexStringLower(SHA256.HashData(bytes.ToArray())),
-            new JsonArray([.. entries.Select(x => (JsonNode?)x.Project())]));
+        return (Convert.ToHexStringLower(SHA256.HashData(bytes.ToArray())), entries.AsReadOnly());
     }
 
     internal void Append(Intent intent, int expectedCount, string? campaignDefinitionDigest = null)

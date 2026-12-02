@@ -1,3 +1,4 @@
+using CMakeWorkflow.Campaigns.FuzzCorpus;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -964,6 +965,10 @@ internal static partial class HistoryReports
             await CampaignTrialEvidence.VerifyAsync(directory, evidence, pathGuard, ct);
             if (evidence.Campaign == "fuzz")
             {
+                if (evidence.ResultDocumentId is not null)
+                {
+                    return await ParseRetainedFuzzAsync(directory, marker, bytes, evidence, pathGuard, ct);
+                }
                 if (evidence.Report != "report.json")
                 {
                     throw new InvalidDataException("Invalid native fuzz report name.");
@@ -1039,6 +1044,33 @@ internal static partial class HistoryReports
         };
         AddArtifact(run, null, "campaign-completion", marker, markerHash);
         AddArtifact(run, null, "campaign-report", reportPath, reportHash);
+        return run;
+    }
+
+    private static async Task<ParsedRun> ParseRetainedFuzzAsync(string directory, string marker, byte[] markerBytes,
+        CampaignTerminalEvidence terminal, Action<string>? pathGuard, CancellationToken ct)
+    {
+        FuzzRunReport report = await FuzzRunDocuments.ReadResultAsync(directory, terminal, pathGuard, ct);
+        string markerHash = Hash(markerBytes);
+        string source = Hash(Encoding.UTF8.GetBytes((terminal.HistoricalTerminalSha256 ?? markerHash) + terminal.ReportSha256));
+        ParsedRun run = new()
+        {
+            Run = new(Id(directory), directory, "fuzz", report.Layer, null,
+                report.StartedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
+                report.FinishedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture), report.Status, null, source)
+        };
+        AddArtifact(run, null, "fuzz-result", FuzzRunDocuments.BlobPath(directory, terminal.ResultBlobId!), terminal.ResultBlobId);
+        AddArtifact(run, null, "campaign-completion", marker, markerHash);
+        AddArtifact(run, null, "executable", report.Executable, report.ExecutableSha256);
+        foreach (string crash in report.CrashArtifacts)
+        {
+            AddArtifact(run, null, "crash", crash, report.ArtifactSha256.GetValueOrDefault(crash));
+        }
+        if (terminal.FinalCorpusDocumentId is not null && terminal.FinalCorpusInventorySha256 is { } digest)
+        {
+            await FuzzRunCampaign.VerifyCorpusSnapshotAsync(directory, Path.Combine(directory, "corpus"), report, pathGuard, ct);
+            AddArtifact(run, null, "fuzz-corpus-inventory", FuzzRunDocuments.BlobPath(directory, digest), digest);
+        }
         return run;
     }
 

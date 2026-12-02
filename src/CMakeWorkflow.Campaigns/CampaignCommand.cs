@@ -21,6 +21,18 @@ public static class CampaignCommand
                 "Usage: CMakeWorkflow dagflow <mutation run|weak-memory run|fuzz seed|fuzz run|fuzz triage|fuzz merge> ...");
         }
 
+        if (args is ["fuzz", "storage", "plan", string run, string plan])
+        {
+            Console.WriteLine(await FuzzStorageMigration.PlanAsync(run, plan, ct));
+            return 0;
+        }
+        if (args is ["fuzz", "storage", "apply", string sourceRun, string approvedPlan, string approval, string backup, "--offline"])
+        {
+            await FuzzStorageMigration.ApplyAsync(sourceRun, approvedPlan, approval, backup,
+                point => CMakeWorkflow.CMake.Recovery.RecoveryFaults.HitAsync(point, null, ct), ct);
+            return 0;
+        }
+
         string[] allowed = (args[0], args[1]) switch
         {
             ("mutation", "run") =>

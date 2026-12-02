@@ -78,6 +78,38 @@ internal static class WorkflowDocuments
         return Binary(CapnpWire.Unframe(frame), frame, DocumentCodec.PipelineManifestCapnp, 1);
     }
 
+    internal static EncodedDocument ImportCampaignEvidence(byte[] frame, DocumentCodec codec)
+    {
+        CheckSize(frame.Length);
+        ReadOnlySpan<byte> segment = CapnpWire.Unframe(frame);
+        RequireCanonical(segment);
+        VerifyCampaignFrame(frame, codec);
+        return Binary(segment, frame, codec, 1);
+    }
+
+    private static void VerifyCampaignFrame(ReadOnlySpan<byte> frame, DocumentCodec codec)
+    {
+        if (codec == DocumentCodec.FuzzCorpusCapnp)
+        {
+            _ = FuzzCorpusInventory.Decode(frame, DocumentDescriptor.Hash(frame));
+        }
+        else if (codec == DocumentCodec.HistoricalScheduleCapnp)
+        {
+            _ = HistoricalScheduleEvidence.Decode(frame);
+        }
+        else if ((codec == DocumentCodec.FuzzResultCapnp &&
+                Capnp.Generated.FuzzResult.Result.ReadRoot(FrameCodec.Read(frame, ViewPolicy)).Version == 1) ||
+            (codec == DocumentCodec.FuzzDefinitionCapnp &&
+                Capnp.Generated.FuzzResult.Definition.ReadRoot(FrameCodec.Read(frame, ViewPolicy)).Version == 1))
+        {
+            // The producer and consumer also validate semantic fields with the domain codec.
+        }
+        else
+        {
+            throw new InvalidDataException("Unsupported campaign evidence frame.");
+        }
+    }
+
     private static void VerifyExecutionPlan(ReadOnlySpan<byte> frame)
     {
         Binding.DispatchBinding.Reader reader = Binding.DispatchBinding.ReadRoot(FrameCodec.Read(frame, ViewPolicy));
@@ -171,6 +203,12 @@ internal static class WorkflowDocuments
         {
             _ = PipelineNativeManifest.Decode(bytes);
             return new(true, true, true, true, true);
+        }
+
+        if (expected.Codec is DocumentCodec.FuzzResultCapnp or DocumentCodec.FuzzCorpusCapnp or DocumentCodec.HistoricalScheduleCapnp or DocumentCodec.FuzzDefinitionCapnp)
+        {
+            VerifyCampaignFrame(bytes, expected.Codec);
+            return new(true, true, true, false, false);
         }
 
         WorkflowDocument workflow = ReadSegment(segment, expected.Codec);

@@ -21,6 +21,7 @@
         <InternalsVisibleTo Include="CMakeWorkflow.Profiling.AotSmoke"/>
         <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.CMake/CMakeWorkflow.CMake.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Storage.Documents/CMakeWorkflow.Storage.Documents.csproj"/>
         <PackageReference Include="NRandom" Version="[2.0.2]"/>
         <PackageReference Include="Redzen" Version="[16.0.0]"/>
     </ItemGroup>

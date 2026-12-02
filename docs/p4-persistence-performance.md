@@ -78,12 +78,12 @@ restricted to explicit recovery and offline verification.
 1. Measure verification and cold reads of retained Pipeline manifests after the
    format-5 cutover. Compare fresh ledgers to migrated ledgers and account for
    the companion catalog and blob verification.
-2. Move campaign results and capture schedules to typed authority. Require parity
-   of measurement order, values and History results across old and new sources.
-   Define outcomes that are safe to resume before measuring restart latency.
-3. Qualify deployment-level approval and backup for CAS imports and the corpus
-   archive upgrade. Then measure receipt and action imports with many shared
-   blobs, including interruption, retry, and namespace lease occupancy.
+2. Move mutation and weak-memory results and historical measurements to typed
+   authority. Require parity of measurement order, values, units and History
+   results before measuring import and restart latency.
+3. Qualify deployment-level approval and backup for combined CAS imports and
+   indexed-CAS corpus payload retention. Measure typed fuzz and schedule
+   publication and verification separately from immutable payload transfer.
 4. Migrate the internal SDK approval representation after the public legacy
    approval adapter can verify original plan identities. Measure only after the
    production paths use the retained typed plans.

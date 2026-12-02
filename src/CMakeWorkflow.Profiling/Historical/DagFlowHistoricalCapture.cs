@@ -1,3 +1,5 @@
+using CMakeWorkflow.Binary.Capnp;
+using CMakeWorkflow.Storage.Documents;
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -247,39 +249,47 @@ public static class DagFlowHistoricalCapture
         {
             throw new InvalidDataException("Seed experiments require an identical frozen source/workload set.");
         }
-        JsonObject schedule;
-        if (options.Resume)
+        OrderedCommandJournal? journal = manifest["native_command_journal_version"]?.GetValue<int>() == 1
+            ? new(output) : null;
+        OrderedCommandJournal.HistoricalScheduleReference? binding = journal?.FindHistoricalSchedule();
+        HistoricalScheduleEvidence schedule;
+        if (binding is not null)
         {
-            schedule = await HistoricalSchedule.LoadAsync(options, sourceIdentity, manifest, commands, ct);
+            schedule = await HistoricalScheduleDocuments.ReadAsync(output, binding, null, ct);
+            if (manifest["schedule_sha256"]?.GetValue<string>() != schedule.PublicSha256)
+            {
+                throw new InvalidDataException("Historical manifest differs from the verified schedule.");
+            }
+        }
+        else if (options.Resume)
+        {
+            if (manifest["native_schedule_version"] is not null)
+            {
+                throw new InvalidDataException("Historical ordered command journal lacks its typed schedule reference.");
+            }
+            JsonObject saved = await HistoricalSchedule.LoadAsync(options, sourceIdentity, manifest, commands, ct);
+            string digest = manifest["schedule_sha256"]!.GetValue<string>();
+            journal?.VerifySchedule(digest);
+            schedule = HistoricalSchedule.ToNative(saved, options, sourceIdentity, cpus, digest);
         }
         else
         {
-            schedule = HistoricalSchedule.Create(options, sourceIdentity);
-            schedule["schemaVersion"] = 2;
-            await HistoricalSchedule.SaveAsync(Path.Combine(output, "schedule.json"), schedule, ct);
-            manifest["schedule_sha256"] = HistoricalSchedule.Hash(schedule.ToJsonString() + "\n");
+            JsonObject projection = HistoricalSchedule.Create(options, sourceIdentity);
+            projection["schemaVersion"] = 2;
+            string digest = HistoricalSchedule.Hash(projection.ToJsonString() + "\n");
+            schedule = HistoricalSchedule.ToNative(projection, options, sourceIdentity, cpus, digest);
+            binding = await HistoricalScheduleDocuments.PublishAsync(output, schedule, ct);
+            journal!.BindHistoricalSchedule(binding, previous: null);
+            await HistoricalSchedule.SaveAsync(Path.Combine(output, "schedule.json"), projection, ct);
+            manifest["schedule_sha256"] = digest;
         }
-        if (manifest["native_command_journal_version"]?.GetValue<int>() == 1)
+        HistoricalSchedule.VerifyNative(schedule, options, sourceIdentity, cpus, commands);
+        if (binding is not null)
         {
-            OrderedCommandJournal native = new(output);
-            string digest = manifest["schedule_sha256"]!.GetValue<string>();
-            if (options.Resume)
-            {
-                native.VerifySchedule(digest);
-            }
-            else
-            {
-                native.BindSchedule(digest);
-            }
+            manifest["native_schedule_version"] = 1;
         }
         manifest["schedule_file"] = "schedule.json";
-        manifest["scheduling"] = new JsonObject
-        {
-            ["identity"] = schedule["identity"]!.DeepClone(),
-            ["prngVersion"] = schedule["prngVersion"]!.DeepClone(),
-            ["measurementSetSha256"] = schedule["measurementSetSha256"]!.DeepClone(),
-            ["statisticalInterpretation"] = "Seeds/block order are experimental factors, not independent samples."
-        };
+        manifest["scheduling"] = HistoricalSchedule.ProjectScheduling(schedule, options);
         async Task SaveManifest() => await DurableByteWriter.WriteAsync(manifestPath,
             Encoding.UTF8.GetBytes(manifest.ToJsonString() + "\n"), ct);
 
@@ -344,19 +354,19 @@ public static class DagFlowHistoricalCapture
             "--scenario", scenario
         ];
 
-        foreach (JsonNode? item in schedule["entries"]!.AsArray())
+        for (int ordinal = 0; ordinal < schedule.Entries.Count; ordinal++)
         {
             ct.ThrowIfCancellationRequested();
-            JsonObject entry = item!.AsObject();
-            string kind = entry["kind"]!.GetValue<string>();
-            string profile = entry["profile"]!.GetValue<string>();
-            int workers = entry["workers"]!.GetValue<int>();
-            string scenario = entry["scenario"]!.GetValue<string>();
-            string label = entry["label"]!.GetValue<string>();
+            HistoricalScheduleItem entry = schedule.Entries[ordinal];
+            string kind = entry.Kind;
+            string profile = entry.Profile;
+            int workers = entry.Workers;
+            string scenario = entry.Scenario;
+            string label = entry.Label;
             JsonObject row;
             if (kind == "time")
             {
-                string stdout = await Run(label, "taskset", Invocation(profile, workers, scenario));
+                string stdout = await Run(label, "taskset", Invocation(profile, workers, scenario), schedule.TimeoutSeconds);
                 row = ParseTiming(stdout, scenario);
             }
             else
@@ -365,23 +375,23 @@ public static class DagFlowHistoricalCapture
                 _ = await Run(label, "perf", new[]
                 {
                     "stat", "-x", ";", "-o", csv, "-e", string.Join(",", Events), "--", "taskset"
-                }.Concat(Invocation(profile, workers, scenario)));
+                }.Concat(Invocation(profile, workers, scenario)), schedule.TimeoutSeconds);
                 (JsonObject counts, JsonObject running) = ParseStat(await File.ReadAllTextAsync(csv, ct));
                 row = new JsonObject { ["counts"] = counts, ["running_pct"] = running };
             }
             row["profile"] = profile;
             row["workers"] = workers;
             row["scenario"] = scenario;
-            row["trial"] = entry["trial"]!.DeepClone();
-            row["schedule_order"] = entry["order"]!.DeepClone();
-            row["block_id"] = entry["block"]!.DeepClone();
-            row["pair_id"] = entry["pair"]!.DeepClone();
-            row["seed"] = schedule["identity"]!["seed"]!.DeepClone();
-            row["prng"] = schedule["identity"]!["algorithm"]!.DeepClone();
-            row["prng_version"] = schedule["prngVersion"]!.DeepClone();
-            row["schedule_strategy"] = schedule["identity"]!["strategy"]!.DeepClone();
-            row["shuffle_scope"] = schedule["identity"]!["scope"]!.DeepClone();
-            row["measurement_set_sha256"] = schedule["measurementSetSha256"]!.DeepClone();
+            row["trial"] = entry.Trial;
+            row["schedule_order"] = ordinal;
+            row["block_id"] = entry.Block;
+            row["pair_id"] = entry.Pair;
+            row["seed"] = schedule.Seed;
+            row["prng"] = schedule.Algorithm;
+            row["prng_version"] = schedule.PrngVersion;
+            row["schedule_strategy"] = schedule.Strategy;
+            row["shuffle_scope"] = schedule.Scope;
+            row["measurement_set_sha256"] = schedule.MeasurementSetSha256;
             if (kind == "time")
             {
                 timings.Add(row);
@@ -448,7 +458,10 @@ public static class DagFlowHistoricalCapture
             manifest["finished_utc"] ??= DateTimeOffset.UtcNow.ToString("O");
             await SaveManifest();
             JsonObject hashes = [];
-            foreach (string name in new[] { "manifest.json", "schedule.json", "timings.jsonl", "counters.jsonl", "summary.json" })
+            string[] outputs = binding is null
+                ? ["manifest.json", "schedule.json", "timings.jsonl", "counters.jsonl", "summary.json"]
+                : ["manifest.json", "timings.jsonl", "counters.jsonl", "summary.json"];
+            foreach (string name in outputs)
             {
                 hashes[name] = await CommandExecution.Sha256Async(Path.Combine(output, name), ct);
             }
@@ -461,7 +474,11 @@ public static class DagFlowHistoricalCapture
                 {
                     throw new InvalidDataException("Historical capture has unresolved native command evidence.");
                 }
-                completion["schemaVersion"] = 2;
+                completion["schemaVersion"] = binding is null ? 2 : 3;
+                if (binding is not null)
+                {
+                    completion["schedule_native_sha256"] = binding.Blob;
+                }
                 completion["commands_native_sha256"] = OrderedCommandJournal.Hash(committed.ToJsonString());
                 await native.WriteProjectionAsync(committed);
             }
