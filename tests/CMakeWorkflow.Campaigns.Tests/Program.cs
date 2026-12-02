@@ -15,6 +15,12 @@ if (args.Length is 2 or 3 && args[0] == "--native-fuzz-tests")
     return 0;
 }
 
+if (args is ["--mutation-codec-tests"])
+{
+    MutationEvidenceTests.Codec();
+    return 0;
+}
+
 if (args is ["--corpus-inventory-tests"])
 {
     string first = new('a', 64);
@@ -271,6 +277,7 @@ try
     await RequireInvalidNativeAsync(() => FuzzRunCampaign.MergeAsync(nativeRun, nativeMerged, CancellationToken.None));
 
     await FuzzStorageTests.VerifyHistoricalMigrationAsync(root);
+    await MutationEvidenceTests.RunAsync(root);
 
     // A failed subprocess is a recorded observation, not an unknown outcome.
     string trialRun = Directory.CreateDirectory(Path.Combine(root, "trial-evidence")).FullName;

@@ -1,4 +1,5 @@
 using CMakeWorkflow.Campaigns.FuzzCorpus;
+using CMakeWorkflow.Campaigns.Mutation;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -963,6 +964,10 @@ internal static partial class HistoryReports
         {
             CampaignTerminalEvidence evidence = CampaignTerminalEvidence.Decode(bytes);
             await CampaignTrialEvidence.VerifyAsync(directory, evidence, pathGuard, ct);
+            if (evidence.Campaign == "mutation" && evidence.ResultDocumentId is not null)
+            {
+                return await ParseRetainedMutationAsync(directory, marker, bytes, evidence, pathGuard, ct);
+            }
             if (evidence.Campaign == "fuzz")
             {
                 if (evidence.ResultDocumentId is not null)
@@ -1044,6 +1049,26 @@ internal static partial class HistoryReports
         };
         AddArtifact(run, null, "campaign-completion", marker, markerHash);
         AddArtifact(run, null, "campaign-report", reportPath, reportHash);
+        return run;
+    }
+
+    private static async Task<ParsedRun> ParseRetainedMutationAsync(string directory, string marker, byte[] markerBytes,
+        CampaignTerminalEvidence terminal, Action<string>? pathGuard, CancellationToken ct)
+    {
+        _ = await MutationNativeDocuments.ReadAsync(directory, terminal, pathGuard, ct);
+        string markerHash = Hash(markerBytes);
+        ParsedRun run = new()
+        {
+            Run = new(Id(directory), directory, "campaign", terminal.Campaign, null,
+                terminal.StartedAt.ToString("O", CultureInfo.InvariantCulture),
+                terminal.FinishedAt.ToString("O", CultureInfo.InvariantCulture), terminal.Status, null,
+                Hash(Encoding.UTF8.GetBytes((terminal.HistoricalTerminalSha256 ?? markerHash) + terminal.ReportSha256)))
+        };
+        AddArtifact(run, null, "campaign-completion", marker, markerHash);
+        AddArtifact(run, null, "mutation-definition", MutationNativeDocuments.BlobPath(directory,
+            terminal.TrialJournal!, terminal.DefinitionBlobId!), terminal.DefinitionBlobId);
+        AddArtifact(run, null, "mutation-result", MutationNativeDocuments.BlobPath(directory,
+            terminal.TrialJournal!, terminal.ResultBlobId!), terminal.ResultBlobId);
         return run;
     }
 

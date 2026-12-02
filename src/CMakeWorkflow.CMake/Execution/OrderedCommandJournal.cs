@@ -430,6 +430,13 @@ internal sealed class OrderedCommandJournal(string directory)
             : definition;
     }
 
+    internal Dictionary<string, string?> ReadLegacyCampaignDefinition()
+    {
+        using SqliteConnection db = Open(SqliteOpenMode.ReadOnly);
+        using SqliteTransaction tx = db.BeginTransaction(deferred: true);
+        return ReadCampaignDefinition(db, tx);
+    }
+
     internal (string Digest, IReadOnlyList<Entry> Commands) ReadCampaign(string campaign, string report, bool requireComplete,
         string? definitionDocument, string? definitionBlob, Action<string>? guard = null)
     {

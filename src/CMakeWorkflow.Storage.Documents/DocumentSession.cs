@@ -90,7 +90,8 @@ public sealed class DocumentSession : IDisposable
             InspectBytes(Descriptor.Codec, static (bytes, codec) => WorkflowDocuments.ReadBinary(bytes, codec)),
         DocumentCodec.None => throw new InvalidDataException("Missing workflow codec."),
         DocumentCodec.ExecutionPlanCapnp or DocumentCodec.ExecutionReportCapnp or DocumentCodec.PipelineManifestCapnp
-            or DocumentCodec.FuzzResultCapnp or DocumentCodec.FuzzCorpusCapnp or DocumentCodec.HistoricalScheduleCapnp or DocumentCodec.FuzzDefinitionCapnp =>
+            or DocumentCodec.FuzzResultCapnp or DocumentCodec.FuzzCorpusCapnp or DocumentCodec.HistoricalScheduleCapnp or DocumentCodec.FuzzDefinitionCapnp
+            or DocumentCodec.MutationDefinitionCapnp or DocumentCodec.MutationResultCapnp =>
             throw new InvalidOperationException("This evidence document has no workflow manifest projection."),
         _ => throw new InvalidDataException("Unsupported workflow codec.")
     };

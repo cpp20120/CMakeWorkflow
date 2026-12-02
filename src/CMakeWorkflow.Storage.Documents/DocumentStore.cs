@@ -99,12 +99,19 @@ public sealed class DocumentStore
 
     internal static DocumentStore OpenExistingCampaignStore(string path) => new(path, Catalog.CampaignVersion);
 
+    internal static Task<DocumentStore> InitializeMutationStoreAsync(string path, CancellationToken ct) =>
+        InitializeAsync(path, Catalog.MutationVersion, null, indexedActions: false, ct);
+
+    internal static DocumentStore OpenExistingMutationStore(string path) => new(path, Catalog.MutationVersion);
+
     internal Task<DocumentDescriptor> PublishCampaignEvidenceAsync(byte[] frame, DocumentCodec codec, string reference,
         CancellationToken ct)
     {
-        if (catalogVersion != Catalog.CampaignVersion)
+        int requiredVersion = codec is DocumentCodec.MutationDefinitionCapnp or DocumentCodec.MutationResultCapnp
+            ? Catalog.MutationVersion : Catalog.CampaignVersion;
+        if (catalogVersion != requiredVersion)
         {
-            throw new InvalidOperationException("Campaign evidence requires a campaign catalog.");
+            throw new InvalidOperationException("Campaign evidence requires its matching campaign catalog.");
         }
         RequireName(reference);
         return PublishAsync(WorkflowDocuments.ImportCampaignEvidence(frame, codec), ct, reference, immutableReference: true);

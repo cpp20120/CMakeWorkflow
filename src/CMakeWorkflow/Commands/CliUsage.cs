@@ -26,6 +26,8 @@ internal static class CliUsage
         "       CMakeWorkflow tooling lock [--write] | tooling vcpkg plan PROJECT | tooling vcpkg install PROJECT --yes --plan-sha SHA\n" +
         "       CMakeWorkflow tooling catalog | installed | resolve --profile NAME | lock --profile NAME [--approve-sha SHA] | verify --environment-lock SHA\n" +
         "Usage: CMakeWorkflow dagflow mutation run --suite NAME [--source-dir DIR]\n" +
+        "       CMakeWorkflow dagflow mutation storage plan RUN PLAN\n" +
+        "       CMakeWorkflow dagflow mutation storage apply RUN PLAN SHA256 BACKUP --offline\n" +
         "       CMakeWorkflow dagflow fuzz seed --layer NAME [--source-dir DIR]\n" +
         "       CMakeWorkflow dagflow fuzz run --build-dir DIR --layer NAME [--duration SECONDS] [--corpus DIR] [--replay-only]\n" +
         "       CMakeWorkflow dagflow fuzz <triage|merge> --run-dir DIR [--coverage (merge only)]\n" +

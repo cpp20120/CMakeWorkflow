@@ -94,7 +94,25 @@ internal sealed class CampaignTrialEvidence(string directory, string id, string 
         string root = Path.Combine(output, CampaignTerminalEvidence.DirectoryName);
         Require(root, guard);
         string directory = Path.Combine(root, trial);
-        if (await ReadDigestAsync(directory, terminal, guard, ct) != terminal.TrialEvidenceSha256)
+        // A migrated mutation result retains the original journal and exact terminal
+        // identity. Never pretend that the old journal admitted new document IDs.
+        CampaignTerminalEvidence journalTerminal = terminal;
+        if (terminal.Campaign == "mutation" && terminal.HistoricalTerminalSha256 is { } original)
+        {
+            journalTerminal = terminal with
+            {
+                DefinitionDocumentId = null,
+                DefinitionBlobId = null,
+                ResultDocumentId = null,
+                ResultBlobId = null,
+                HistoricalTerminalSha256 = null
+            };
+            if (Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(journalTerminal.Encode())) != original)
+            {
+                throw new InvalidDataException("Migrated mutation terminal differs from its original identity.");
+            }
+        }
+        if (await ReadDigestAsync(directory, journalTerminal, guard, ct) != terminal.TrialEvidenceSha256)
         {
             throw new InvalidDataException("Campaign trial evidence differs from terminal completion.");
         }

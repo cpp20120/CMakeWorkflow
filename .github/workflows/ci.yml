@@ -60,6 +60,8 @@ jobs:
         run: dotnet tests/CMakeWorkflow.Campaigns.Tests/bin/Release/net10.0/CMakeWorkflow.Campaigns.Tests.dll --corpus-inventory-tests
       - name: Historical schedule codec and migration checks
         run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --schedule-tests
+      - name: Protocol mutation native codec checks
+        run: dotnet tests/CMakeWorkflow.Campaigns.Tests/bin/Release/net10.0/CMakeWorkflow.Campaigns.Tests.dll --mutation-codec-tests
 
   test:
     name: Test and publish (${{ matrix.rid }})

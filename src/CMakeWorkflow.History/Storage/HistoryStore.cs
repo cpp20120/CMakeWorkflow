@@ -441,7 +441,7 @@ public sealed class HistoryStore : IDisposable
         SqliteParameter path = cmd.Parameters.AddWithValue("$path", "");
         SqliteParameter sha = cmd.Parameters.AddWithValue("$sha", "");
         foreach (HistoryArtifact artifact in run.Artifacts.Where(item =>
-            item.Type is "fuzz-result" or "historical-schedule"))
+            item.Type is "fuzz-result" or "historical-schedule" or "mutation-result" or "mutation-definition"))
         {
             type.Value = artifact.Type;
             path.Value = artifact.Path;

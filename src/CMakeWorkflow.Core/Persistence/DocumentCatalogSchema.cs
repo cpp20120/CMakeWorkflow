@@ -51,4 +51,6 @@ internal static class DocumentCatalogSchema
     internal const string PipelineManifest = Prefix + "1,2,3,4,5,6" + Columns + Workflow + Plan + Report + Pipeline + Suffix + " PRAGMA user_version=5;";
     private const string Campaign = " OR (codec IN (7,8,9,10) AND schema_version=1 AND canonical IS NOT NULL)";
     internal const string CampaignEvidence = Prefix + "1,2,7,8,9,10" + Columns + Campaign + Suffix + " PRAGMA user_version=6;";
+    private const string Mutation = " OR (codec IN (11,12) AND schema_version=1 AND canonical IS NOT NULL)";
+    internal const string MutationEvidence = Prefix + "1,2,11,12" + Columns + Mutation + Suffix + " PRAGMA user_version=7;";
 }

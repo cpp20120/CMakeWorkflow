@@ -42,7 +42,9 @@ internal static class CampaignEvidenceDocuments
         string reference, Action<string>? guard, CancellationToken ct)
     {
         guard?.Invoke(storePath);
-        DocumentStore store = await DocumentStore.InitializeCampaignStoreAsync(storePath, ct);
+        DocumentStore store = IsMutation(codec)
+            ? await DocumentStore.InitializeMutationStoreAsync(storePath, ct)
+            : await DocumentStore.InitializeCampaignStoreAsync(storePath, ct);
         return await store.PublishCampaignEvidenceAsync(frame, codec, reference, ct);
     }
 
@@ -52,7 +54,8 @@ internal static class CampaignEvidenceDocuments
         ArgumentNullException.ThrowIfNull(decode);
         guard?.Invoke(storePath);
         guard?.Invoke(BlobPath(storePath, binding.Blob));
-        DocumentStore store = DocumentStore.OpenExistingCampaignStore(storePath);
+        DocumentStore store = IsMutation(binding.Codec)
+            ? DocumentStore.OpenExistingMutationStore(storePath) : DocumentStore.OpenExistingCampaignStore(storePath);
         DocumentDescriptor? retained = await store.ResolveReferenceAsync(reference, ct);
         if (retained is null || !binding.Matches(retained))
         {
@@ -64,4 +67,7 @@ internal static class CampaignEvidenceDocuments
             ? session.InspectStoredBytes(decode)
             : throw new InvalidDataException("Campaign document descriptor changed while opening.");
     }
+
+    private static bool IsMutation(DocumentCodec codec) =>
+        codec is DocumentCodec.MutationDefinitionCapnp or DocumentCodec.MutationResultCapnp;
 }

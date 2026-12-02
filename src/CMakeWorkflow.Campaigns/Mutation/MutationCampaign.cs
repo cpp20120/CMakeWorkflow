@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
-using System.Text.Json.Nodes;
+using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.Core;
 using CMakeWorkflow.CMake.Execution;
 
@@ -20,19 +20,31 @@ public static class MutationCampaign
         string reportPath, CancellationToken ct) =>
         CampaignService.MutationAsync(new(sourceRoot, suite, compiler, seed, cases, steps, timeoutSeconds, reportPath), ct);
 
-    internal static async Task<int> RunCoreAsync(string sourceRoot, string suite,
-        string compiler, string seed, int cases, int steps, int timeoutSeconds,
-        string reportPath, CampaignTrialEvidence trials, CancellationToken ct)
+    internal static async Task<byte[]> ReadCatalogAsync(CancellationToken ct)
     {
-        if (cases < 1 || steps < 1 || timeoutSeconds < 1)
-        {
-            throw new ArgumentException("Mutation budgets must be positive.");
-        }
-
         using Stream resource = Assembly.GetExecutingAssembly().GetManifestResourceStream(
                                  "CMakeWorkflow.Campaigns.Mutation.mutants.json")
                              ?? throw new IOException("Embedded mutation catalog is missing.");
-        using JsonDocument catalog = await JsonDocument.ParseAsync(resource, cancellationToken: ct);
+        using MemoryStream bytes = new();
+        await resource.CopyToAsync(bytes, ct);
+        return bytes.ToArray();
+    }
+
+    internal static async Task<int> RunCoreAsync(MutationDefinitionEvidence definition, byte[] catalogBytes,
+        string reportPath, CampaignTrialEvidence trials, MutationObservations observations, CancellationToken ct)
+    {
+        if (MutationNativeRun.Hash(catalogBytes) != definition.CatalogSha256)
+        {
+            throw new InvalidDataException("Mutation catalog differs from admitted identity.");
+        }
+        string sourceRoot = definition.SourceDirectory;
+        string suite = definition.Suite;
+        string compiler = definition.Compiler;
+        string seed = definition.Seed;
+        int cases = definition.Cases;
+        int steps = definition.Steps;
+        int timeoutSeconds = definition.TimeoutSeconds;
+        using JsonDocument catalog = JsonDocument.Parse(catalogBytes);
         JsonElement root = catalog.RootElement;
         string[] runtime = [.. root.GetProperty("runtime").EnumerateArray().Select(x => x.GetString()!)];
         Dictionary<string, string> models = root.GetProperty("models").EnumerateObject()
@@ -58,18 +70,7 @@ public static class MutationCampaign
 
         reportPath = Path.GetFullPath(reportPath);
         _ = Directory.CreateDirectory(Path.GetDirectoryName(reportPath)!);
-        JsonObject report = new()
-        {
-            ["compiler"] = compiler,
-            ["seed"] = seed,
-            ["cases"] = cases,
-            ["steps"] = steps,
-            ["baseline"] = new JsonObject(),
-            ["mutants"] = new JsonObject()
-        };
-
-        async Task Save() => await File.WriteAllTextAsync(reportPath,
-            report.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n", ct);
+        Task Save() => File.WriteAllBytesAsync(reportPath, observations.Project(definition), ct);
 
         string temporary = Path.Combine(Path.GetTempPath(), "dagflow-mutations-" + Guid.NewGuid().ToString("N"));
         _ = Directory.CreateDirectory(temporary);
@@ -97,13 +98,9 @@ public static class MutationCampaign
                 tests[model] = obj;
                 string binary = Path.Combine(temporary, "baseline-" + model);
                 await Link(objects.Values, obj, binary);
-                (string? status, string? output) = await Execute(binary);
+                (string status, string output) = await Execute(binary);
                 bool passed = status == "SURVIVED";
-                ((JsonObject)report["baseline"]!)[model] = new JsonObject
-                {
-                    ["status"] = passed ? "PASS" : status,
-                    ["output"] = output
-                };
+                observations.Baseline.Add(new(model, passed ? "PASS" : status, output));
                 await Save();
                 Console.WriteLine($"baseline/{model}: {(passed ? "PASS" : status)}");
                 if (!passed)
@@ -161,20 +158,13 @@ public static class MutationCampaign
                     output = error.Message;
                 }
 
-                ((JsonObject)report["mutants"]!)[name] = new JsonObject
-                {
-                    ["status"] = status,
-                    ["model"] = mutant.Model,
-                    ["source"] = mutant.Unit,
-                    ["seconds"] = Math.Round(watch.Elapsed.TotalSeconds, 3),
-                    ["output"] = output
-                };
+                observations.Mutants.Add(new(name, mutant.Model, mutant.Unit, status,
+                    Math.Round(watch.Elapsed.TotalSeconds, 3), output));
                 await Save();
                 Console.WriteLine($"{name}: {status}");
             }
 
-            int detected = ((JsonObject)report["mutants"]!).Count(x =>
-                x.Value?["status"]?.GetValue<string>().StartsWith("KILLED(", StringComparison.Ordinal) == true);
+            int detected = observations.Mutants.Count(x => x.Status.StartsWith("KILLED(", StringComparison.Ordinal));
             Console.WriteLine(
                 $"Protocol mutations: {detected}/{selected.Length} assertion-detected. Report: {reportPath}");
             return detected == selected.Length ? 0 : 1;

@@ -1,4 +1,5 @@
 using System.Globalization;
+using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.Campaigns.FuzzCorpus;
 using CMakeWorkflow.Campaigns.Mutation;
 using CMakeWorkflow.Campaigns.WeakMemory;
@@ -21,6 +22,10 @@ public static class CampaignService
         string source = Path.GetFullPath(request.SourceDirectory);
         string report = Path.GetFullPath(request.ReportPath ?? Path.Combine(source,
             request.Suite == "queue" ? "out/queue-mutations/report.json" : "out/protocol-mutations/report.json"));
+        if (request.Suite != "queue")
+        {
+            return RunProtocolMutationAsync(request, source, report, ct);
+        }
         Dictionary<string, string?> definition = new(StringComparer.Ordinal)
         {
             ["source"] = source,
@@ -32,11 +37,18 @@ public static class CampaignService
             ["timeoutSeconds"] = request.TimeoutSeconds.ToString(CultureInfo.InvariantCulture)
         };
         return CampaignCommand.RunWithCompletionAsync(report, "mutation", definition, trials =>
-            request.Suite == "queue"
-                ? QueueMutationCampaign.RunCoreAsync(source, request.Compiler, request.Seed,
-                    request.Cases, request.Steps, request.TimeoutSeconds, report, trials, ct)
-                : MutationCampaign.RunCoreAsync(source, request.Suite, request.Compiler,
-                    request.Seed, request.Cases, request.Steps, request.TimeoutSeconds, report, trials, ct));
+            QueueMutationCampaign.RunCoreAsync(source, request.Compiler, request.Seed,
+                request.Cases, request.Steps, request.TimeoutSeconds, report, trials, ct));
+    }
+
+    private static async Task<int> RunProtocolMutationAsync(MutationOptions request, string source, string report, CancellationToken ct)
+    {
+        byte[] catalog = await MutationCampaign.ReadCatalogAsync(ct);
+        MutationDefinitionEvidence definition = new(source, request.Suite, request.Compiler, request.Seed,
+            request.Cases, request.Steps, request.TimeoutSeconds, MutationNativeRun.Hash(catalog));
+        MutationObservations observations = new();
+        return await MutationNativeRun.RunAsync(report, definition, observations, trials =>
+            MutationCampaign.RunCoreAsync(definition, catalog, report, trials, observations, ct), ct);
     }
 
     public static Task<int> WeakMemoryAsync(WeakMemoryOptions request, CancellationToken ct)

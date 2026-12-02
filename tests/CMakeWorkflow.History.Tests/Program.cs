@@ -13,6 +13,7 @@ try
 {
     string dbPath = Path.Combine(root, "history.sqlite");
     await HistoricalScheduleImportTests.RunAsync(root);
+    await MutationHistoryImportTests.RunAsync(root);
     string resultRoot = Path.Combine(root, "results");
     string success = Path.Combine(resultRoot, "success");
     string failure = Path.Combine(resultRoot, "failure");
