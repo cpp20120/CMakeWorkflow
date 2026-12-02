@@ -58,21 +58,20 @@ P2a persists stage state; Host-owned dispatch and verified external watch remain
 
 `CMakeWorkflow.Pipelines.Persistence` is a separate assembly. The P1 parser and
 planner retain **no SQLite dependency**. This layer is a local SQLite ledger,
-not yet a Host service or coordinator, and is deliberately not published as part
-of the stable Client/Contracts SDK. It is not used by CLI or agent tools yet.
+used by the experiment controller and the Pipeline adapters. It is outside
+the public Client/Contracts SDK.
 
-Use `PipelineLedger(databasePath)` with a **dedicated database file**. The
-ledger enables foreign keys, WAL and `synchronous=FULL`, and uses single
-transactions for immutable admission, stage mutation, revision increments and
-event writes. The schema is versioned (`user_version = 1`) and newer versions
-are refused. Callers must not mutate a ledger instance concurrently; use
-independent instances/connections for concurrent writers.
+Use `PipelineLedger(databasePath)` with a dedicated database file and keep its
+`<databasePath>.documents` directory with it. Format 5 uses WAL,
+`synchronous=FULL` and foreign keys. SQLite commits admissions, stage changes
+and their events together. Use independent instances for concurrent writers.
 
-- `Accept(clientRequestId, document)` validates a frozen JSON snapshot and
-  atomically records a new `operationId` plus every `pending` stage. Repeating
-  the same request ID with identical serialized bytes returns that *same*
-  operation, including its current state. A different manifest under the same
-  request ID is refused. The original JSON and its SHA-256 remain retrievable.
+- `Accept(clientRequestId, document)` validates and publishes a canonical
+  Cap’n Proto manifest before the ledger commits the operation and its pending
+  stages. An exact public admission retry returns the original operation and
+  its current state. A different manifest under the same request ID is
+  refused. `ManifestSha256` preserves the public admission digest and
+  `ManifestJson` renders its public projection.
 - `Find(clientRequestId)` and `Get(operationId)` are read-only and support
   lost-reply lookup and restart recovery. `Events(operationId, afterRevision)`
   returns a cursor-based, append-only transition journal.
@@ -131,8 +130,8 @@ Host RPC endpoint, CLI command or autonomous scheduler yet. Use a persistent,
 workspace-bound Host connection; disposing a private launched Host may interrupt
 its child operations.
 
-The ledger schema is now **v2**. Opening a v1 database additively creates the
-`pipeline_child_launches` table. Each new coordinator-authorized reservation
+Formats 1–4 require the [approved offline migration](../persistence-inventory.md#pipeline-manifest-lifecycle)
+before execution. Each new coordinator-authorized reservation
 atomically binds immutable Host workspace path, absolute manifest path, exact
 SHA-256, jobs, result directory and the deterministic request ID. Legacy
 three-argument `ReserveWorkflow` remains readable but **cannot be dispatched
@@ -170,8 +169,8 @@ quiescence. The P3 GitHub adapter is described below.
 not submit, rerun, cancel, approve or download anything. The P1 manifest
 supports `github.actions` `mode: "attach"` with a pinned `repository`, workflow
 YAML filename, `runId`, `runAttempt` and `expectedHeadSha`. P3 turns that
-pre-existing manifest into verified provider observation, using the existing
-P2a `waiting_external` stage state; the SQLite schema remains **v2**.
+pre-existing manifest into verified provider observation using the
+`waiting_external` stage state and the ledger's typed provider attempt.
 
 1. `GitHubActionsStageWatcher.AttachReadyAsync(operationId, stageId)` checks
    prerequisites, queries the **specific attempt** from GitHub, checks the exact

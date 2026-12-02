@@ -771,7 +771,7 @@ internal static class ExperimentCommand
             string database = Path.Combine(directory, "pipeline.db");
             if (File.Exists(database))
             {
-                await WorkflowDeploymentCommand.VerifyStoreDatabaseAsync(database, [1, 2, 3, 4], ct);
+                await WorkflowDeploymentCommand.VerifyStoreDatabaseAsync(database, [1, 2, 3, 4, 5], ct);
                 if (plan.SchemaVersion == 4)
                 {
                     using PipelineLedger ledger = PipelineLedger.OpenReadOnly(database);

@@ -11,6 +11,7 @@ internal static class ArtifactCasCommand
         Usage: CMakeWorkflow cas STORE COMMAND
           init-indexed
           import-actions LEGACY_STORE --key-policy 1|2
+          import-receipts LEGACY_STORE
           show OPERATION
           fetch OPERATION ARTIFACT_ID OUTPUT
           pin OPERATION
@@ -37,6 +38,11 @@ internal static class ArtifactCasCommand
                 int count = await new CasActions(new(root), args[4] == "1" ? 1 : 2)
                     .ImportLegacyAsync(new(source), () => RecoveryFaults.HitAsync("action-import-before-commit", null, ct), ct);
                 Console.WriteLine(count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                break;
+            case [string root, "import-receipts", string source]:
+                int receipts = await new ArtifactCas(root).ImportLegacyReceiptsAsync(source,
+                    () => RecoveryFaults.HitAsync("receipt-import-before-commit", null, ct), ct);
+                Console.WriteLine(receipts.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 break;
             case [string root, "show", string id]:
                 Print(await new ArtifactCas(root).ShowAsync(id, ct));

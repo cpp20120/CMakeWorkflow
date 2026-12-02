@@ -45,7 +45,7 @@ public sealed class GitHubActionsArtifactCatalog(
             throw new InvalidOperationException("GitHub artifact listing requires a terminal stage.");
         }
 
-        PipelineDocument frozen = PipelineManifest.ParseJson(pipeline.ManifestJson);
+        PipelineDocument frozen = pipeline.ReadManifest();
         _ = PipelinePlanner.Plan(frozen);
         PipelineGitHubActionsStage admitted = frozen.Stages.Single(s => s.Id == stageId).GitHubActions
             ?? throw new InvalidDataException("Terminal GitHub stage lacks its admitted provider identity.");
@@ -196,6 +196,11 @@ public sealed class GitHubActionsArtifactCatalog(
     private static PipelineGitHubActionsStage PinDispatched(PipelineGitHubActionsStage admitted,
         PipelineStageSnapshot snapshot)
     {
+        if (snapshot.ProviderAttempt is { } pinned)
+        {
+            return Pin(admitted, pinned.RunId);
+        }
+
         string? binding = snapshot.ExternalReference;
         string prefix = "github:" + admitted.Repository + ":" + admitted.Workflow + ":";
         string suffix = ":1:" + admitted.ExpectedHeadSha;
@@ -209,7 +214,11 @@ public sealed class GitHubActionsArtifactCatalog(
         long runId = long.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out long parsed) &&
             parsed > 0 ? parsed : throw new InvalidDataException("Invalid durable GitHub dispatch run ID.");
 
-        return new PipelineGitHubActionsStage
+        return Pin(admitted, runId);
+    }
+
+    private static PipelineGitHubActionsStage Pin(PipelineGitHubActionsStage admitted, long runId) =>
+        new()
         {
             Mode = "attach",
             Repository = admitted.Repository,
@@ -218,7 +227,6 @@ public sealed class GitHubActionsArtifactCatalog(
             RunId = runId,
             RunAttempt = 1
         };
-    }
 
     private static JsonElement RequiredObject(JsonElement parent, string key)
     {

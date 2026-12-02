@@ -123,9 +123,11 @@ if (args.Length is >= 3 and <= 12 && args[0] == "--binary-workflow-wire-tests")
     return;
 }
 
-if (args.Length is >= 1 and <= 3 && args[0] == "--workflow-archive-tests")
+if (args.Length is >= 1 and <= 5 && args[0] == "--workflow-archive-tests")
 {
-    await WorkflowArchiveTests.RunAsync(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null);
+    await WorkflowArchiveTests.RunAsync(args.ElementAtOrDefault(1),
+        args.ElementAtOrDefault(2) == "--fault-cli" ? null : args.ElementAtOrDefault(2),
+        args.Length >= 4 && args[^2] == "--fault-cli" ? args[^1] : null);
     return;
 }
 

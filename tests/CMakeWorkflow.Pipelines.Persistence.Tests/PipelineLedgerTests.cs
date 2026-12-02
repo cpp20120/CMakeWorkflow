@@ -239,10 +239,11 @@ internal static class PipelineLedgerTests
                 DROP TABLE experiment_result_documents;
                 UPDATE experiment_results SET report=$report;
                 PRAGMA user_version=3;
+                PRAGMA application_id=0;
                 """;
             _ = cmd.Parameters.AddWithValue("$report", report);
             _ = cmd.ExecuteNonQuery();
-            using (PipelineLedger historical = new(path))
+            using (PipelineLedger historical = PipelineLedger.OpenReadOnly(path))
             {
                 ExperimentEvidence? restored = historical.ReadExperimentEvidence(id);
                 Check(restored is { Document: null } && restored.Report.Span.SequenceEqual(report) &&
@@ -252,7 +253,7 @@ internal static class PipelineLedgerTests
             cmd.CommandText = "DELETE FROM experiment_result_artifacts;";
             _ = cmd.ExecuteNonQuery();
         }
-        using PipelineLedger incomplete = new(path);
+        using PipelineLedger incomplete = PipelineLedger.OpenReadOnly(path);
         ExpectInvalidExperimentEvidence(incomplete, id, "Incomplete native result catalog was accepted");
     }
 
@@ -276,7 +277,7 @@ internal static class PipelineLedgerTests
         {
             connection.Open();
             using SqliteCommand cmd = connection.CreateCommand();
-            cmd.CommandText = "UPDATE pipeline_runs SET manifest_json='{}' WHERE operation_id=$id;";
+            cmd.CommandText = "UPDATE pipeline_manifests SET blob_id=printf('%064d',0) WHERE operation_id=$id;";
             _ = cmd.Parameters.AddWithValue("$id", id);
             _ = cmd.ExecuteNonQuery();
         }

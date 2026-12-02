@@ -42,8 +42,11 @@ internal static class DocumentCatalogSchema
     private const string Plan = " OR (codec=4 AND schema_version=1 AND canonical IS NOT NULL)";
     private const string Report = " OR (codec=5 AND schema_version=1 AND canonical IS NOT NULL)";
 
+    private const string Pipeline = " OR (codec=6 AND schema_version=1 AND canonical IS NOT NULL)";
+
     internal const string Prototype = Prefix + "1,2" + Columns + Suffix + " PRAGMA user_version=1;";
     internal const string ProductionWorkflow = Prefix + "1,2,3" + Columns + Workflow + Suffix + " PRAGMA user_version=2;";
     internal const string Execution = Prefix + "1,2,3,4" + Columns + Workflow + Plan + Suffix + " PRAGMA user_version=3;";
     internal const string Terminal = Prefix + "1,2,3,4,5" + Columns + Workflow + Plan + Report + Suffix + " PRAGMA user_version=4;";
+    internal const string PipelineManifest = Prefix + "1,2,3,4,5,6" + Columns + Workflow + Plan + Report + Pipeline + Suffix + " PRAGMA user_version=5;";
 }

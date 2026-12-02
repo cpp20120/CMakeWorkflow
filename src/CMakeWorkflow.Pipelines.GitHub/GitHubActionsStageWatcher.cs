@@ -20,7 +20,7 @@ public sealed class GitHubActionsStageWatcher(PipelineLedger ledger, IGitHubActi
     {
         PipelineRunSnapshot current = ledger.Get(operationId);
         PipelineGitHubActionsStage expected = ExpectStage(current, stageId, PipelineStageStates.Pending);
-        PipelineDocument manifest = PipelineManifest.ParseJson(current.ManifestJson);
+        PipelineDocument manifest = current.ReadManifest();
         PipelineStage definition = manifest.Stages.Single(s => s.Id == stageId);
         foreach (string prerequisite in definition.DependsOn)
         {
@@ -54,7 +54,7 @@ public sealed class GitHubActionsStageWatcher(PipelineLedger ledger, IGitHubActi
         }
 
         PipelineGitHubActionsStage expected = ExpectStage(current, stageId, PipelineStageStates.WaitingExternal);
-        if (!string.Equals(stage.ExternalReference, Binding(expected), StringComparison.Ordinal))
+        if (stage.ProviderAttempt != new PipelineProviderAttempt(expected.RunId, expected.RunAttempt))
         {
             throw new InvalidDataException("Persisted GitHub watch binding differs from the frozen manifest.");
         }
@@ -110,7 +110,7 @@ public sealed class GitHubActionsStageWatcher(PipelineLedger ledger, IGitHubActi
             throw new InvalidOperationException("invalid_github_watch_stage_state");
         }
 
-        PipelineDocument manifest = PipelineManifest.ParseJson(current.ManifestJson);
+        PipelineDocument manifest = current.ReadManifest();
         return manifest.Stages.Single(s => s.Id == stageId).GitHubActions
             ?? throw new InvalidDataException("Admitted GitHub stage has no pinned options.");
     }
@@ -147,8 +147,7 @@ public sealed class GitHubActionsStageWatcher(PipelineLedger ledger, IGitHubActi
         workflow.StartsWith(".github/workflows/", StringComparison.Ordinal)
             ? workflow : ".github/workflows/" + workflow;
 
-    private static string Binding(PipelineGitHubActionsStage options) =>
-        $"github:{options.Repository}:{options.Workflow}:{options.RunId}:{options.RunAttempt}:{options.ExpectedHeadSha}";
+
 
     private static bool Hash(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigit);
 }

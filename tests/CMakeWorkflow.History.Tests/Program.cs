@@ -401,8 +401,15 @@ try
          "CrashArtifacts":["artifacts/crash-1"]}
         """);
     byte[] fuzzBytes = await File.ReadAllBytesAsync(nativeFuzzReport, CancellationToken.None);
+    string corpusPath = Path.Combine(nativeFuzzRoot, FuzzCorpusInventory.FinalFile);
+    byte[] corpusBytes = FuzzCorpusInventory.Encode(new Dictionary<string, string> { ["seed"] = new('a', 64) });
+    string corpusDigest = Convert.ToHexStringLower(SHA256.HashData(corpusBytes));
+    await File.WriteAllBytesAsync(corpusPath, corpusBytes, CancellationToken.None);
     CampaignTerminalEvidence fuzzTerminal = new("fuzz", "report.json",
-        Convert.ToHexStringLower(SHA256.HashData(fuzzBytes)), fuzzStart, fuzzFinish, "failed");
+        Convert.ToHexStringLower(SHA256.HashData(fuzzBytes)), fuzzStart, fuzzFinish, "failed")
+    {
+        FinalCorpusInventorySha256 = corpusDigest
+    };
     await File.WriteAllBytesAsync(nativeFuzzAuthority, fuzzTerminal.Encode(), CancellationToken.None);
     using (HistoryStore store = new(dbPath))
     {
@@ -410,7 +417,18 @@ try
         HistoryRun row = store.Runs(50, null, null, null, null, null).Single(x => x.Directory == nativeFuzz);
         Check(row.Format == "fuzz" && row.Workflow == "ranges" && row.Status == "failed"
             && store.Show(row.Id).Artifacts.Any(x => x.Type == "campaign-completion")
+            && store.Show(row.Id).Artifacts.Any(x => x.Type == "fuzz-corpus-inventory" && x.Sha256 == corpusDigest)
             && store.Show(row.Id).Artifacts.Any(x => x.Type == "crash"), "native fuzz History format and artifacts");
+        await File.AppendAllTextAsync(corpusPath, " ", CancellationToken.None);
+        try
+        {
+            _ = await store.ImportAsync(nativeFuzz, false);
+            throw new System.Diagnostics.UnreachableException("Changed native fuzz corpus inventory accepted.");
+        }
+        catch (InvalidDataException)
+        {
+        }
+        await File.WriteAllBytesAsync(corpusPath, corpusBytes, CancellationToken.None);
         await File.AppendAllTextAsync(nativeFuzzReport, " ", CancellationToken.None);
         try
         {
@@ -430,7 +448,7 @@ try
         catch (FileNotFoundException)
         {
         }
-        Directory.Delete(nativeFuzzRoot);
+        Directory.Delete(nativeFuzzRoot, recursive: true);
         try
         {
             _ = await store.ImportAsync(nativeFuzz, false);

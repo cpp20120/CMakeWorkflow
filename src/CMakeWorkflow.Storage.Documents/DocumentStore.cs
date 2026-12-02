@@ -94,6 +94,22 @@ public sealed class DocumentStore
         return store;
     }
 
+    internal static Task<DocumentStore> InitializePipelineStoreAsync(string path, CancellationToken ct) =>
+        InitializeAsync(path, Catalog.PipelineVersion, null, indexedActions: false, ct);
+
+    internal static DocumentStore OpenExistingPipelineStore(string path) => new(path, Catalog.PipelineVersion);
+
+    internal Task<DocumentDescriptor> PublishPipelineManifestAsync(byte[] frame, string reference, CancellationToken ct)
+    {
+        if (catalogVersion != Catalog.PipelineVersion)
+        {
+            throw new InvalidOperationException("Pipeline manifests require the fenced pipeline catalog.");
+        }
+
+        RequireName(reference);
+        return PublishAsync(WorkflowDocuments.ImportPipelineManifest(frame), ct, reference, immutableReference: true);
+    }
+
     /// <summary>Commits an exact canonical execution plan and its retention reference.</summary>
     public Task<DocumentDescriptor> ImportExecutionPlanAsync(ReadOnlySpan<byte> officialFrame, string reference,
         CancellationToken ct = default)

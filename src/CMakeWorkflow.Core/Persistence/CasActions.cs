@@ -12,7 +12,7 @@ internal sealed partial class CasActionJson : JsonSerializerContext;
 
 internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
 {
-    internal async Task<bool> TryRestoreAsync(string key, string output, CancellationToken ct)
+    internal async Task<bool> TryRestoreAsync(string key, string output, CancellationToken ct, bool requireWritableOnMiss = false)
     {
         await using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(true, ct, preferIndexedActions: true);
         string reference = PathFor(files, key);
@@ -21,7 +21,9 @@ internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
             : File.Exists(reference) ? await ReadAsync(files, key, ct) : null;
         if (entry is null)
         {
-            return false;
+            return index is null && requireWritableOnMiss
+                ? throw new InvalidDataException("Action Cache miss in a read-only legacy CAS. Import actions into an indexed CAS before execution.")
+                : false;
         }
 
         _ = Directory.CreateDirectory(Path.GetDirectoryName(output)!);
@@ -45,11 +47,14 @@ internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
         }
 
         CasActionResult result = new(1, key, ArtifactStoreFiles.NormalizeDigest(expectedDigest), source.Length);
-        await using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(true, ct, preferIndexedActions: true);
-        string reference = PathFor(files, key);
-        using CasReferenceIndex? index = await files.HasIndexedActionsAsync(ct) ? new(files) : null;
-        CasActionResult? existing = index is not null ? index.Find(key, keyPolicy)
-            : File.Exists(reference) ? await ReadAsync(files, key, ct) : null;
+        if (!ArtifactStoreFiles.IsCanonicalHex(key, 64))
+        {
+            throw new ArgumentException("Invalid action digest.", nameof(key));
+        }
+
+        await using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(true, ct, requireIndexedActions: true);
+        using CasReferenceIndex index = new(files);
+        CasActionResult? existing = index.Find(key, keyPolicy);
         if (existing is not null && existing != result)
         {
             throw new InvalidDataException("Identical cached action inputs produced different output evidence.");
@@ -57,15 +62,10 @@ internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
 
         await PublishBlobAsync(output, result, ct);
 
-        if (existing is null && index is not null)
+        if (existing is null)
         {
             ct.ThrowIfCancellationRequested();
             index.Publish(result, keyPolicy);
-        }
-        else if (existing is null)
-        {
-            await DurableByteWriter.WriteAsync(reference,
-                JsonSerializer.SerializeToUtf8Bytes(result, CasActionJson.Default.CasActionResult), ct);
         }
     }
 

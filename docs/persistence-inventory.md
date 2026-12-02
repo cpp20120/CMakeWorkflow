@@ -160,9 +160,9 @@ original dispatch evidence and new operations use the persisted target epoch.
 | Historical Host workflow/process | Ledger-held JSON acceptance and selection where required by the original epoch, plus compatibility `run.json`, `events.jsonl`, process intent/exit and JSON report paths. Historical History import verifies original report bytes and may consume supplemental JSON analysis for pre-native profiling. These paths can still recover and finalize accepted operations. |
 | Modern History | `DurableHistoryIndexer` verifies the terminal document, then commits the SQLite index separately and acknowledges it in the ledger. Post-commit retry re-imports the verified source. Schema 8 is current and schema 7 remains readable. |
 | Standalone and scripting | Fresh standalone workflow recovery uses run-directory SQLite. `script run` stages native Host input and follows the selected Host epoch. Public snapshot export and historical standalone reports keep their JSON formats. Compatibility target/profile preparation can still retain private JSON bindings. |
-| Pipeline and controller | `PipelineLedger.Accept` stores authoritative exact `manifest_json` in SQLite and reads it for child launch validation, provider transitions and replay. Child lifecycle and delivery state use typed rows. The default CLI schema-4 controller retains typed plans and results. The public SDK `ExperimentPlanner.CreateAsync` still publishes an exact JSON approval plan, and CLI compatibility modes can still create JSON controller envelopes. Schema 1–3 execution and comparison can consume JSON plans, report bytes and result files. |
-| Campaigns and ordered commands | Native SQLite intent/outcome journals and terminal binding protect the exact campaign JSON report and applicable corpus inventory. Consumers include History, triage and merge. These digest-bound payloads remain authoritative inputs. A historical profiling capture can bind the public exact JSON schedule. Earlier journals and campaign completion markers remain compatibility inputs. |
-| CAS and Action Cache | Fresh indexed namespaces retain SQLite action/operation roots and typed artifact manifests. Physical blobs use exact SHA-256. Legacy namespaces can still read and write operation receipts and action refs as JSON. Indexed collectors refuse mixed legacy operation receipts and validate retained reference metadata. |
+| Pipeline and controller | Fresh pipeline ledger v5 retains canonical Cap’n Proto manifests in a sibling pipeline Document Store. SQLite binds the operation and original JSON digest to the document ID, framed blob digest and canonical digest. Child intent, lifecycle, evidence references and pinned provider attempts use separate SQLite fields. JSON manifest projections are rendered only for boundary callers. The default CLI schema-4 controller retains typed plans and results. The public SDK `ExperimentPlanner.CreateAsync` still publishes an exact JSON approval plan, and CLI compatibility modes can still create JSON controller envelopes. |
+| Campaigns and ordered commands | Native SQLite intent/outcome journals and terminal binding protect exact campaign JSON reports. Fuzz completion v3 binds a separate canonical Cap’n Proto final corpus inventory by exact SHA-256. Merge, triage and History use that binding for new runs. `final-corpus.json` remains an export for these runs and an authoritative compatibility input for older runs. Historical profiling still binds the exact JSON schedule. |
+| CAS and Action Cache | Fresh indexed namespaces retain SQLite action/operation roots and typed artifact manifests. Physical blobs use exact SHA-256. Current receipt and action writers require indexed CAS v3. Legacy v1/v2 readers remain available. On a workflow cache miss, a legacy namespace is rejected before the cached child runs. Indexed collectors refuse mixed legacy operation receipts and validate retained reference metadata. |
 | Lore and tooling | New Lore snapshots and managed environment locks use canonical documents. Historical JSON entries retain their original compatibility identity. Lifetimes remain independently managed. |
 
 The native stores publish verified immutable content before committing durable
@@ -170,3 +170,50 @@ references. These are separate transactions across the Document Store, ledger
 and History. A failed publication can leave retained or unreferenced bytes.
 CAS collection protects known roots under a lease. Retention and deletion
 across owners still require an explicit policy.
+
+### Pipeline manifest lifecycle
+
+Fresh pipeline ledgers use application ID `0x434d5750` and schema 5.
+`pipeline_manifests` references the canonical manifest in
+`<ledger>.documents` using Document Store catalog schema 5. The public
+admission digest retains the SHA-256 of the existing serialized JSON
+contract. The native canonical segment digest, exact framed blob SHA-256,
+and domain-separated Document ID are recorded independently. The retention
+key binds the operation and its public digest. Provider run and attempt IDs
+are typed rows. Child operation, child request and evidence references keep
+their existing identities. The GitHub adapters poll or reconcile by the
+existing correlation identity. The Pipeline ledger has no separate webhook
+delivery table.
+
+Historical ledger schemas 1–4 can be read through the compatibility reader.
+Opening one for execution requires an explicit upgrade. Stop the owners of the
+ledger before applying. Experiment ledgers also take the existing exclusive
+deployment lease. Generic callers own quiescence beyond SQLite write locking.
+
+```text
+CMakeWorkflow pipeline storage plan LEDGER PLAN
+CMakeWorkflow pipeline storage apply LEDGER PLAN SHA256 BACKUP --offline
+```
+
+The plan approves the source path, format and logical SQLite snapshot. Apply
+rechecks that snapshot, publishes a verified standalone backup and immutable
+documents, then commits the native references and writer fence together.
+Source JSON bytes survive in the backup. A retry of a committed migration
+checks the backup and retained documents before returning success.
+
+### Remaining domain cutovers
+
+| Domain | Production paths and remaining dependency |
+| --- | --- |
+| Campaign results and recovery | `FuzzRunCampaign.PublishReportAsync` and `ReadReportAsync` retain the JSON report binding. `CampaignCommand` retains exact external mutation/weak-memory output, and `HistoryReports` reads campaign JSON. Typed result schemas and consumer parity are prerequisites for switching authority. A journal with an intent and no observed outcome requires a recovery policy that can prove whether replay is safe. |
+| Corpus and historical capture | The current fuzz inventory is immutable and run-local. A Document Store binding and verified historical inventory upgrade remain open. `DagFlowHistoricalCapture` still publishes the exact `schedule.json`, `HistoricalSchedule.LoadAsync` validates that schedule for resume, and `HistoricalHistoryReports` consumes the JSON completion and schedule. A typed schedule must bind the archived digest and preserve every recorded measurement ordinal without drawing new random numbers. |
+| SDK and CLI | `ExperimentPlanner.CreateAsync` retains its published exact `plan.json` approval identity. CLI `ExperimentCommand` defaults to typed schema 4 and still offers schema 1–3 compatibility modes. A shared internal typed contract and exact legacy approval adapter are prerequisites for changing the SDK writer. |
+
+`cas TARGET import-receipts LEGACY_STORE` copies operation roots from a distinct
+v1/v2 namespace into an initialized v3 namespace. The source remains available
+with its historical JSON bytes. Both stores are leased, payload bytes are
+verified, and new SQLite roots commit together after durable blob publication.
+A retry checks immutable identity and preserves existing destination pins.
+`import-actions` is separate and requires the original action key policy. The
+commands are additive copies. They provide no shared deployment approval,
+joint cutover transaction or standalone backup receipt.

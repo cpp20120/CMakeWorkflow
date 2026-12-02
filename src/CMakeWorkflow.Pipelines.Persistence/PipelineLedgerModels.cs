@@ -1,3 +1,5 @@
+using CMakeWorkflow.Storage.Documents;
+
 namespace CMakeWorkflow.Pipelines.Persistence;
 
 /// <summary>Persisted pipeline stage statuses; a running intent is never evidence of external dispatch.</summary>
@@ -11,6 +13,9 @@ public static class PipelineStageStates
     public const string OutcomeUnknown = "outcome_unknown";
 }
 
+/// <summary>Exact provider run and attempt pinned by the pipeline ledger.</summary>
+public sealed record PipelineProviderAttempt(long RunId, int RunAttempt);
+
 /// <summary>Read-only stage projection; binding values are identities, not success evidence.</summary>
 public sealed record PipelineStageSnapshot(
     string Id,
@@ -20,9 +25,12 @@ public sealed record PipelineStageSnapshot(
     string? ChildRequestId,
     string? ChildOperationId,
     string? ExternalReference,
-    string? EvidenceReference);
+    string? EvidenceReference)
+{
+    public PipelineProviderAttempt? ProviderAttempt { get; init; }
+}
 
-/// <summary>Detached operation projection. ManifestJson is the original immutable admitted snapshot.</summary>
+/// <summary>Detached operation projection with the public manifest rendered on demand.</summary>
 public sealed record PipelineRunSnapshot(
     string OperationId,
     string ClientRequestId,
@@ -31,7 +39,20 @@ public sealed record PipelineRunSnapshot(
     string ManifestJson,
     long Revision,
     string Status,
-    IReadOnlyList<PipelineStageSnapshot> Stages);
+    IReadOnlyList<PipelineStageSnapshot> Stages)
+{
+    private readonly string? manifestJson = ManifestJson;
+    internal PipelineDocument? NativeManifest { get; init; }
+    public DocumentDescriptor? ManifestDocument { get; init; }
+    public string ManifestJson
+    {
+        get => manifestJson ?? PipelineManifest.ToJson(ReadManifest());
+        init => manifestJson = value;
+    }
+
+    /// <summary>Returns the verified typed manifest. Legacy caller-created projections are accepted at the API boundary.</summary>
+    public PipelineDocument ReadManifest() => NativeManifest ?? PipelineManifest.ParseJson(manifestJson!);
+}
 
 /// <summary>One append-only transition, identified by the operation-wide revision.</summary>
 public sealed record PipelineLedgerEvent(

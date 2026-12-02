@@ -28,11 +28,11 @@ internal static partial class BinaryWorkflowWireTests
             await VerifySharedCollectionRootsAsync(Path.Combine(root, "collection-legacy"), indexed: false, ct);
             await VerifySharedCollectionRootsAsync(Path.Combine(root, "collection-indexed"), indexed: true, ct);
             string cas = Path.Combine(root, "cas");
-            if (importFault is not null)
+            if (legacyProducer is not null)
             {
                 await RunCommandAsync(cli, ["cas", cas, "init-indexed"], ct);
             }
-            string legacyCas = importFault is null ? cas : Path.Combine(root, "legacy-cas");
+            string legacyCas = legacyProducer is null ? cas : Path.Combine(root, "legacy-cas");
             Environment.SetEnvironmentVariable("CMAKEWORKFLOW_ARTIFACT_CAS", legacyCas);
             string source = Directory.CreateDirectory(Path.Combine(root, "src")).FullName;
             string output = Path.Combine(root, "result.txt");
@@ -89,7 +89,7 @@ internal static partial class BinaryWorkflowWireTests
                     }
                 ]
             };
-            if (importFault is not null)
+            if (legacyProducer is not null)
             {
                 // The actual child environment is part of the historical key. Keep it
                 // identical while the two Hosts use different metadata store locations.
@@ -105,6 +105,13 @@ internal static partial class BinaryWorkflowWireTests
                 legacy = await RunAsync(producerRpc, binary: false, selected: [], "succeeded");
             }
             Require(legacy.ActionCacheHit == false, "Cold action unexpectedly hit the cache.");
+            if (legacyProducer is not null)
+            {
+                // Keep the original execution paths and artifacts for the cache key.
+                // This fixture upgrades the CAS independently of the producer's Host ledger.
+                Directory.Move(Path.Combine(root, ".cmakeworkflow"), Path.Combine(root, "legacy-host-state"));
+                BinaryWorkflowSubmission.InitializeWorkspace(root);
+            }
             if (legacyProducer is null)
             {
                 string index = Path.Combine(cas, "actions", "index.sqlite");
@@ -153,6 +160,11 @@ internal static partial class BinaryWorkflowWireTests
                 await Task.WhenAll(RunCommandAsync(cli, import, ct), RunCommandAsync(cli, import, ct));
                 await RunCommandRejectedAsync(cli, ["cas", cas, "import-actions", legacyCas, "--key-policy", "2"], ct);
                 Require((await File.ReadAllBytesAsync(reference, ct)).SequenceEqual(exactReference), "Import mutated the legacy reference.");
+                Environment.SetEnvironmentVariable("CMAKEWORKFLOW_ARTIFACT_CAS", cas);
+            }
+            else if (legacyProducer is not null)
+            {
+                await RunCommandAsync(cli, ["cas", cas, "import-actions", legacyCas, "--key-policy", "1"], ct);
                 Environment.SetEnvironmentVariable("CMAKEWORKFLOW_ARTIFACT_CAS", cas);
             }
 

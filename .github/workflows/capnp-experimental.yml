@@ -117,6 +117,9 @@ jobs:
           capnp compile --src-prefix=src/CMakeWorkflow.Binary.Capnp/Schema -o- \
             src/CMakeWorkflow.Binary.Capnp/Schema/deploymentLifecycle.capnp > "$ref/deployment-lifecycle.request"
           (cd src/CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/deployment-lifecycle.request")
+          capnp compile --src-prefix=src/CMakeWorkflow.Binary.Capnp/Schema -o- \
+            src/CMakeWorkflow.Binary.Capnp/Schema/pipelineEvidence.capnp > "$ref/pipeline-evidence.request"
+          (cd src/CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/pipeline-evidence.request")
           mkdir -p "$ref/protocol"
           capnp compile --src-prefix="$ref/install/include/capnp" "-o$plugin:$ref/protocol" \
             "$ref/install/include/capnp/schema.capnp"

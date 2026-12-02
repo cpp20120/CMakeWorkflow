@@ -73,7 +73,7 @@ internal static class BinaryArtifactManifest
             : throw new InvalidDataException("Stored artifact manifest bytes do not match their reference.");
     }
 
-    private static CasOperation Decode(ReadOnlySpan<byte> frame, CasReferenceIndex.ReceiptReference reference)
+    internal static CasOperation Decode(ReadOnlySpan<byte> frame, CasReferenceIndex.ReceiptReference reference)
     {
         Wire.ArtifactManifest.Reader root = Wire.ArtifactManifest.ReadRoot(FrameCodec.Read(frame, Limits));
         string? workspace = root.DecodeWorkspaceId();

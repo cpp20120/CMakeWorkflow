@@ -188,15 +188,27 @@ internal sealed class CasReferenceIndex : IDisposable
             : throw new InvalidDataException("Invalid artifact manifest reference.");
     }
 
-    internal void PublishReceipt(ReceiptReference receipt)
+    internal void PublishReceipts(IReadOnlyList<ReceiptReference> receipts, CancellationToken ct)
     {
+        using SqliteTransaction transaction = connection.BeginTransaction();
         using SqliteCommand sql = Command(static x => x.CommandText =
             "INSERT INTO artifact_operations(operation_id,receipt_blob,size,pinned) VALUES($id,$blob,$size,$pinned);");
-        _ = sql.Parameters.AddWithValue("$id", receipt.OperationId);
-        _ = sql.Parameters.AddWithValue("$blob", receipt.Blob);
-        _ = sql.Parameters.AddWithValue("$size", receipt.Size);
-        _ = sql.Parameters.AddWithValue("$pinned", receipt.Pinned ? 1 : 0);
-        _ = sql.ExecuteNonQuery();
+        sql.Transaction = transaction;
+        SqliteParameter id = sql.Parameters.Add("$id", SqliteType.Text);
+        SqliteParameter blob = sql.Parameters.Add("$blob", SqliteType.Text);
+        SqliteParameter size = sql.Parameters.Add("$size", SqliteType.Integer);
+        SqliteParameter pinned = sql.Parameters.Add("$pinned", SqliteType.Integer);
+        foreach (ReceiptReference receipt in receipts)
+        {
+            ct.ThrowIfCancellationRequested();
+            id.Value = receipt.OperationId;
+            blob.Value = receipt.Blob;
+            size.Value = receipt.Size;
+            pinned.Value = receipt.Pinned ? 1 : 0;
+            _ = sql.ExecuteNonQuery();
+        }
+        ct.ThrowIfCancellationRequested();
+        transaction.Commit();
     }
 
     internal void SetPinned(string operationId, bool pinned)

@@ -9,7 +9,7 @@ namespace CMakeWorkflow.Host.Tests.Durability;
 
 internal static class WorkflowArchiveTests
 {
-    internal static async Task RunAsync(string? cli, string? oldCli)
+    internal static async Task RunAsync(string? cli, string? oldCli, string? faultCli)
     {
         using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(2));
         CancellationToken ct = deadline.Token;
@@ -68,6 +68,7 @@ internal static class WorkflowArchiveTests
             if (cli is not null)
             {
                 await CheckCombinedCollectionAsync(cli, oldCli, casPath, archived, store, temp.FullName, ct);
+                await CheckReceiptImportAsync(cli, faultCli, root, ct);
             }
 
             byte[] originalLedger = await File.ReadAllBytesAsync(backupPath, ct);
@@ -87,6 +88,97 @@ internal static class WorkflowArchiveTests
         }
     }
 
+    private static async Task CheckReceiptImportAsync(string cli, string? faultCli, string root, CancellationToken ct)
+    {
+        ArtifactStoreFiles legacy = new(Path.Combine(root, "legacy-receipts"));
+        ArtifactStoreFiles indexed = new(Path.Combine(root, "indexed-receipts"));
+        string first = new('a', 32);
+        string second = new('b', 32);
+        byte[] report = "{}"u8.ToArray();
+        string reportId = Convert.ToHexStringLower(SHA256.HashData(report));
+        string action = new('c', 64);
+        byte[] otherReport = "{ }"u8.ToArray();
+        string otherId = Convert.ToHexStringLower(SHA256.HashData(otherReport));
+        string firstPath = Path.Combine(legacy.Operations, first + ".json");
+        string secondPath = Path.Combine(legacy.Operations, second + ".json");
+        using (await legacy.OpenLeaseAsync(true, ct))
+        {
+            await File.WriteAllBytesAsync(legacy.Blob(reportId), report, ct);
+            await File.WriteAllTextAsync(firstPath, Receipt(first, reportId, report.Length), ct);
+            await File.WriteAllTextAsync(secondPath, Receipt(second, otherId, otherReport.Length), ct);
+            await File.WriteAllBytesAsync(Path.Combine(legacy.Actions, action + ".json"),
+                System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+                    new CasActionResult(1, action, reportId, report.Length), CasActionJson.Default.CasActionResult), ct);
+        }
+        byte[] originalReceipt = await File.ReadAllBytesAsync(firstPath, ct);
+        await RequireCommandAsync(cli, ct, "cas", legacy.Root, "show", first);
+        await RequireCommandAsync(cli, ct, "cas", indexed.Root, "init-indexed");
+        string[] import = ["cas", indexed.Root, "import-receipts", legacy.Root];
+
+        (int missing, _) = await InvokeAsync(cli, ct, import);
+        Require(missing != 0);
+        await File.WriteAllBytesAsync(legacy.Blob(otherId), "bad"u8.ToArray(), ct);
+        (int corrupt, _) = await InvokeAsync(cli, ct, import);
+        Require(corrupt != 0);
+        (int partial, _) = await InvokeAsync(cli, ct, "cas", indexed.Root, "show", first);
+        Require(partial != 0);
+
+        await File.WriteAllBytesAsync(legacy.Blob(otherId), otherReport, ct);
+        if (faultCli is not null)
+        {
+            string marker = Path.Combine(root, "import-staged");
+            ProcessStartInfo start = new(Path.GetFullPath(faultCli));
+            foreach (string arg in import)
+            {
+                start.ArgumentList.Add(arg);
+            }
+            start.Environment["CMAKEWORKFLOW_TEST_FAULT"] = "receipt-import-before-commit";
+            start.Environment["CMAKEWORKFLOW_TEST_MARKER"] = marker;
+            _ = start.Environment.Remove("CMAKEWORKFLOW_TEST_NODE");
+            using Process child = Process.Start(start) ?? throw new UnreachableException("Receipt import process not started.");
+            try
+            {
+                while (!File.Exists(marker) && !child.HasExited)
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(20), ct);
+                }
+                Require(File.Exists(marker) && !child.HasExited);
+            }
+            finally
+            {
+                if (!child.HasExited)
+                {
+                    child.Kill(entireProcessTree: true);
+                }
+                await child.WaitForExitAsync(CancellationToken.None);
+            }
+            (int interrupted, _) = await InvokeAsync(cli, ct, "cas", indexed.Root, "show", first);
+            Require(interrupted != 0);
+            await RequireCommandAsync(cli, ct, "cas", indexed.Root, "gc", "--apply");
+        }
+        (int, string)[] retries = await Task.WhenAll(InvokeAsync(cli, ct, import), InvokeAsync(cli, ct, import));
+        Require(retries.All(result => result.Item1 == 0) &&
+            retries.Select(result => result.Item2.Trim()).Order(StringComparer.Ordinal).SequenceEqual(["0", "2"]));
+        string fetched = Path.Combine(root, "imported-report.json");
+        await RequireCommandAsync(cli, ct, "cas", indexed.Root, "gc", "--apply");
+        await RequireCommandAsync(cli, ct, "cas", indexed.Root, "fetch", first, "report", fetched);
+        Require((await File.ReadAllBytesAsync(fetched, ct)).AsSpan().SequenceEqual(report));
+        Require((await File.ReadAllBytesAsync(firstPath, ct)).AsSpan().SequenceEqual(originalReceipt));
+        Require(!Directory.EnumerateFiles(indexed.Operations, "*.json").Any());
+        await RequireCommandAsync(cli, ct, "cas", indexed.Root, "import-actions", legacy.Root, "--key-policy", "1");
+        string actionOutput = Path.Combine(root, "imported-action.json");
+        Require(await new CasActions(indexed).TryRestoreAsync(action, actionOutput, ct));
+        Require((await File.ReadAllBytesAsync(actionOutput, ct)).AsSpan().SequenceEqual(report));
+        Require(!Directory.EnumerateFiles(indexed.Actions, "*.json").Any());
+        Console.WriteLine("Legacy CAS receipt import rejected missing and corrupt blobs, committed atomically, and converged under concurrent retry.");
+
+        static string Receipt(string operation, string digest, int size) => $$"""
+            {"schemaVersion":1,"workspaceId":"legacy","operationId":"{{operation}}","hostId":"old-host",
+             "reportDigest":"{{digest}}","pinned":true,"artifacts":[{"artifactId":"report",
+             "role":"report","logicalPath":"report.json","digest":"{{digest}}","size":{{size}},"mediaType":"application/json"}]}
+            """;
+    }
+
     private static async Task CheckCombinedCollectionAsync(string cli, string? oldCli, string casPath, MigrationResult archived,
         DocumentStore store, string temp, CancellationToken ct)
     {
@@ -104,7 +196,11 @@ internal static class WorkflowArchiveTests
         ArtifactStoreFiles files = new(casPath);
         string actionKey = new('a', 64);
         CasActions actions = new(files);
-        await actions.PublishAsync(actionKey, files.Blob(fromAction.Blob.Value), fromAction.Blob.Value, ct);
+        // The archive namespace is a historical v2 fixture.
+        await File.WriteAllBytesAsync(Path.Combine(files.Actions, actionKey + ".json"),
+            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+                new CasActionResult(1, actionKey, fromAction.Blob.Value, fromAction.StoredLength),
+                CasActionJson.Default.CasActionResult), ct);
 
         if (oldCli is not null)
         {

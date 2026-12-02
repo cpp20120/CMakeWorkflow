@@ -1,4 +1,5 @@
 using CMakeWorkflow.Core.Persistence;
+using CMakeWorkflow.Storage.Documents;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -19,6 +20,70 @@ public sealed partial class PipelineLedger : IDisposable
     private const int MaxManifestBytes = 1024 * 1024;
     private readonly SqliteConnection db;
     private readonly FileStream? deployment;
+    private readonly DocumentStore? documents;
+
+    private const int NativeVersion = 5;
+    private const int ApplicationId = 0x434d5750;
+
+    private const string ManifestReferences = """
+        CREATE TABLE pipeline_manifests (
+            operation_id TEXT PRIMARY KEY REFERENCES pipeline_runs(operation_id),
+            document_id TEXT NOT NULL CHECK(length(document_id)=64),
+            blob_id TEXT NOT NULL CHECK(length(blob_id)=64),
+            canonical_sha256 TEXT NOT NULL CHECK(length(canonical_sha256)=64),
+            stored_length INTEGER NOT NULL CHECK(stored_length BETWEEN 16 AND 16777224)
+        ) STRICT, WITHOUT ROWID;
+        """;
+
+    private const string StateSchema = """
+        CREATE TABLE IF NOT EXISTS pipeline_runs (
+            operation_id TEXT NOT NULL PRIMARY KEY,
+            client_request_id TEXT NOT NULL UNIQUE,
+            manifest_sha256 TEXT NOT NULL,
+            name TEXT NOT NULL,
+            revision INTEGER NOT NULL CHECK (revision >= 0),
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS pipeline_stages (
+            operation_id TEXT NOT NULL,
+            stage_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            status TEXT NOT NULL CHECK (status IN (
+                'pending', 'dispatch_intent', 'waiting_external', 'succeeded',
+                'failed', 'outcome_unknown')),
+            revision INTEGER NOT NULL CHECK (revision >= 0),
+            child_request_id TEXT,
+            child_operation_id TEXT,
+            evidence_reference TEXT,
+            PRIMARY KEY (operation_id, stage_id),
+            FOREIGN KEY (operation_id) REFERENCES pipeline_runs(operation_id)
+        );
+        CREATE TABLE IF NOT EXISTS pipeline_events (
+            operation_id TEXT NOT NULL,
+            revision INTEGER NOT NULL CHECK (revision >= 0),
+            stage_id TEXT,
+            event_kind TEXT NOT NULL,
+            recorded_at TEXT NOT NULL,
+            detail TEXT,
+            PRIMARY KEY (operation_id, revision),
+            FOREIGN KEY (operation_id) REFERENCES pipeline_runs(operation_id)
+        );
+        CREATE TABLE IF NOT EXISTS pipeline_child_launches (
+            operation_id TEXT NOT NULL,
+            stage_id TEXT NOT NULL,
+            child_request_id TEXT NOT NULL,
+            workspace_directory TEXT NOT NULL,
+            manifest TEXT NOT NULL,
+            manifest_sha256 TEXT NOT NULL,
+            jobs INTEGER NOT NULL CHECK (jobs > 0),
+            results_directory TEXT NOT NULL,
+            PRIMARY KEY (operation_id, stage_id),
+            FOREIGN KEY (operation_id, stage_id)
+                REFERENCES pipeline_stages(operation_id, stage_id)
+        );
+        """;
+
+    private const string NativeMarker = "PRAGMA application_id=1129142096; PRAGMA user_version=5;";
 
     public PipelineLedger(string databasePath) : this(databasePath, readOnly: false)
     {
@@ -41,25 +106,46 @@ public sealed partial class PipelineLedger : IDisposable
         try
         {
             // The experiment layout places a single pipeline.db under a plan ID.
-            if (!readOnly && Path.GetFileName(absolutePath) == "pipeline.db" &&
-                Path.GetFileName(directory) is { Length: 64 } id && id.All(char.IsAsciiHexDigitUpper))
+            if (!readOnly && ExperimentStorageRoot(absolutePath) is { } experimentRoot)
             {
-                deployment = DeploymentStorageLease.Open(Path.GetDirectoryName(directory)!);
+                deployment = DeploymentStorageLease.Open(experimentRoot);
             }
             if (!readOnly)
             {
                 _ = Directory.CreateDirectory(directory);
             }
             db.Open();
-            if (readOnly)
+            using SqliteCommand version = Command("SELECT user_version,application_id FROM pragma_user_version,pragma_application_id;");
+            long schema;
+            long application;
+            using (SqliteDataReader format = version.ExecuteReader())
             {
-                using SqliteCommand versionCheck = Command("PRAGMA user_version;");
-                if (versionCheck.ExecuteScalar() is not (1L or 2L or 3L or 4L))
-                {
-                    throw new InvalidDataException("Unsupported read-only pipeline ledger.");
-                }
-                return;
+                _ = format.Read();
+                schema = format.GetInt64(0);
+                application = format.GetInt64(1);
             }
+
+            if (schema == NativeVersion && application == ApplicationId)
+            {
+                documents = DocumentStore.OpenExistingPipelineStore(DocumentPath(absolutePath));
+                if (readOnly)
+                {
+                    return;
+                }
+            }
+            else if (schema is >= 1 and <= 4 && application == 0)
+            {
+                if (readOnly)
+                {
+                    return;
+                }
+                throw new InvalidDataException("Historical pipeline ledger requires explicit pipeline storage migration.");
+            }
+            else if (schema != 0 || application != 0 || readOnly)
+            {
+                throw new InvalidDataException("Unsupported pipeline ledger format.");
+            }
+
             Execute("PRAGMA busy_timeout=5000;");
             Execute("PRAGMA foreign_keys=ON;");
             using (SqliteCommand journal = Command("PRAGMA journal_mode=WAL;"))
@@ -71,79 +157,38 @@ public sealed partial class PipelineLedger : IDisposable
             }
 
             Execute("PRAGMA synchronous=FULL;");
-            using SqliteCommand version = Command("PRAGMA user_version;");
-            long schema = (long)(version.ExecuteScalar() ?? -1L);
-            if (schema is not 0 and not 1 and not 2 and not 3 and not 4)
+            if (schema == NativeVersion)
             {
-                throw new InvalidDataException($"Unsupported pipeline ledger schema: {schema}.");
-            }
-
-            if (schema == 0)
-            {
-                using SqliteCommand existing = Command("""
-                    SELECT COUNT(*) FROM sqlite_master
-                    WHERE type='table' AND name NOT LIKE 'sqlite_%';
-                    """);
-                if ((long)(existing.ExecuteScalar() ?? 0L) != 0)
-                {
-                    throw new InvalidDataException("Refusing to claim an existing non-pipeline SQLite database.");
-                }
+                return;
             }
 
             using SqliteTransaction tx = db.BeginTransaction();
-            Execute("""
-                CREATE TABLE IF NOT EXISTS pipeline_runs (
-                    operation_id TEXT NOT NULL PRIMARY KEY,
-                    client_request_id TEXT NOT NULL UNIQUE,
-                    manifest_json TEXT NOT NULL,
-                    manifest_sha256 TEXT NOT NULL,
-                    name TEXT NOT NULL,
-                    revision INTEGER NOT NULL CHECK (revision >= 0),
-                    created_at TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS pipeline_stages (
-                    operation_id TEXT NOT NULL,
-                    stage_id TEXT NOT NULL,
-                    kind TEXT NOT NULL,
-                    status TEXT NOT NULL CHECK (status IN (
-                        'pending', 'dispatch_intent', 'waiting_external', 'succeeded',
-                        'failed', 'outcome_unknown')),
-                    revision INTEGER NOT NULL CHECK (revision >= 0),
-                    child_request_id TEXT,
-                    child_operation_id TEXT,
-                    external_reference TEXT,
-                    evidence_reference TEXT,
-                    PRIMARY KEY (operation_id, stage_id),
-                    FOREIGN KEY (operation_id) REFERENCES pipeline_runs(operation_id)
-                );
-                CREATE TABLE IF NOT EXISTS pipeline_events (
-                    operation_id TEXT NOT NULL,
-                    revision INTEGER NOT NULL CHECK (revision >= 0),
-                    stage_id TEXT,
-                    event_kind TEXT NOT NULL,
-                    recorded_at TEXT NOT NULL,
-                    detail TEXT,
-                    PRIMARY KEY (operation_id, revision),
-                    FOREIGN KEY (operation_id) REFERENCES pipeline_runs(operation_id)
-                );
-                CREATE TABLE IF NOT EXISTS pipeline_child_launches (
-                    operation_id TEXT NOT NULL,
-                    stage_id TEXT NOT NULL,
-                    child_request_id TEXT NOT NULL,
-                    workspace_directory TEXT NOT NULL,
-                    manifest TEXT NOT NULL,
-                    manifest_sha256 TEXT NOT NULL,
-                    jobs INTEGER NOT NULL CHECK (jobs > 0),
-                    results_directory TEXT NOT NULL,
-                    PRIMARY KEY (operation_id, stage_id),
-                    FOREIGN KEY (operation_id, stage_id)
-                        REFERENCES pipeline_stages(operation_id, stage_id)
-                );
-                """, tx);
-            if (schema < 2)
+            // The write lock also serializes first opening from concurrent callers.
+            using (SqliteCommand current = Command("SELECT user_version,application_id FROM pragma_user_version,pragma_application_id;", tx))
+            using (SqliteDataReader format = current.ExecuteReader())
             {
-                Execute("PRAGMA user_version=2;", tx);
+                _ = format.Read();
+                schema = format.GetInt64(0);
+                application = format.GetInt64(1);
             }
+            if (schema == NativeVersion && application == ApplicationId)
+            {
+                documents = DocumentStore.OpenExistingPipelineStore(DocumentPath(absolutePath));
+                tx.Commit();
+                return;
+            }
+            using (SqliteCommand existing = Command(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';", tx))
+            {
+                if (schema != 0 || application != 0 || existing.ExecuteScalar() is not 0L)
+                {
+                    throw new InvalidDataException("Refusing to claim an existing SQLite database.");
+                }
+            }
+            documents = DocumentStore.InitializePipelineStoreAsync(DocumentPath(absolutePath), CancellationToken.None)
+                .GetAwaiter().GetResult();
+            Execute(StateSchema + ProviderSchema, tx);
+            Execute(ManifestReferences + ResultSchema + ReportDocumentSchema + ResultWriterFence + NativeMarker, tx);
 
             tx.Commit();
         }
@@ -155,30 +200,37 @@ public sealed partial class PipelineLedger : IDisposable
         }
     }
 
+    private static string? ExperimentStorageRoot(string database)
+    {
+        string directory = Path.GetDirectoryName(database)!;
+        return Path.GetFileName(database) == "pipeline.db" &&
+            Path.GetFileName(directory) is { Length: 64 } id && id.All(char.IsAsciiHexDigitUpper)
+            ? Path.GetDirectoryName(directory) : null;
+    }
+
     /// <summary>Atomically accepts one immutable validated manifest; identical request retries return the original run.</summary>
     /// <remarks>A reused clientRequestId with any different serialized manifest is refused; it never creates another run.</remarks>
     public PipelineRunSnapshot Accept(string clientRequestId, PipelineDocument document)
     {
         Identifier(clientRequestId, nameof(clientRequestId));
         ArgumentNullException.ThrowIfNull(document);
-        // Serialize *before* planning so later mutation of the caller's DTO cannot change the admitted bytes.
-        string manifestJson = PipelineManifest.ToJson(document);
-        int bytes = Encoding.UTF8.GetByteCount(manifestJson);
-        if (bytes > MaxManifestBytes)
+        byte[] frame = PipelineNativeManifest.Encode(document);
+        PipelineDocument frozen = PipelineNativeManifest.Decode(frame);
+        PipelinePlan plan = PipelinePlanner.Plan(frozen);
+        // Keep the exact public admission digest contract at the boundary.
+        byte[] publicBytes = Encoding.UTF8.GetBytes(PipelineManifest.ToJson(frozen));
+        if (publicBytes.Length > MaxManifestBytes)
         {
             throw new ArgumentException("Pipeline manifest exceeds 1 MiB.", nameof(document));
         }
-
-        PipelineDocument frozen = PipelineManifest.ParseJson(manifestJson);
-        PipelinePlan plan = PipelinePlanner.Plan(frozen);
-        string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(manifestJson)));
+        string hash = Convert.ToHexString(SHA256.HashData(publicBytes));
 
         using SqliteTransaction tx = db.BeginTransaction();
         string? previousId = FindOperationId(clientRequestId, tx);
         if (previousId is not null)
         {
             PipelineRunSnapshot previous = Read(previousId, tx);
-            if (previous.ManifestSha256 != hash || previous.ManifestJson != manifestJson)
+            if (previous.ManifestSha256 != hash || previous.ManifestDocument?.Canonical?.Value != CanonicalManifestHash(frame))
             {
                 throw new InvalidOperationException("clientRequestId already bound to another immutable pipeline manifest.");
             }
@@ -188,20 +240,22 @@ public sealed partial class PipelineLedger : IDisposable
         }
 
         string operationId = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
+        DocumentDescriptor descriptor = PublishManifest(documents!, operationId, hash, frame, CancellationToken.None);
         using (SqliteCommand cmd = Command("""
             INSERT INTO pipeline_runs
-              (operation_id,client_request_id,manifest_json,manifest_sha256,name,revision,created_at)
-            VALUES ($op,$client,$json,$sha,$name,0,$created);
+              (operation_id,client_request_id,manifest_sha256,name,revision,created_at)
+            VALUES ($op,$client,$sha,$name,0,$created);
             """, tx))
         {
             Add(cmd, "$op", operationId);
             Add(cmd, "$client", clientRequestId);
-            Add(cmd, "$json", manifestJson);
             Add(cmd, "$sha", hash);
             Add(cmd, "$name", plan.Name);
             Add(cmd, "$created", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
             _ = cmd.ExecuteNonQuery();
         }
+
+        InsertManifestReference(operationId, descriptor, tx);
 
         foreach (PipelinePlanStage stage in plan.Stages)
         {
@@ -225,7 +279,7 @@ public sealed partial class PipelineLedger : IDisposable
     public PipelineRunSnapshot? Find(string clientRequestId)
     {
         Identifier(clientRequestId, nameof(clientRequestId));
-        using SqliteTransaction tx = db.BeginTransaction();
+        using SqliteTransaction tx = db.BeginTransaction(deferred: true);
         string? id = FindOperationId(clientRequestId, tx);
         PipelineRunSnapshot? snapshot = id is null ? null : Read(id, tx);
         tx.Commit();
@@ -236,7 +290,7 @@ public sealed partial class PipelineLedger : IDisposable
     public PipelineRunSnapshot Get(string operationId)
     {
         Identifier(operationId, nameof(operationId));
-        using SqliteTransaction tx = db.BeginTransaction();
+        using SqliteTransaction tx = db.BeginTransaction(deferred: true);
         PipelineRunSnapshot result = Read(operationId, tx);
         tx.Commit();
         return result;
@@ -268,7 +322,7 @@ public sealed partial class PipelineLedger : IDisposable
     {
         Identifier(operationId, nameof(operationId));
         Identifier(stageId, nameof(stageId));
-        using SqliteTransaction tx = db.BeginTransaction();
+        using SqliteTransaction tx = db.BeginTransaction(deferred: true);
         PipelineRunSnapshot snapshot = Read(operationId, tx);
         PipelineStageSnapshot stage = snapshot.Stages.SingleOrDefault(s => s.Id == stageId)
             ?? throw new ArgumentException("Unknown pipeline stage.", nameof(stageId));
@@ -295,7 +349,7 @@ public sealed partial class PipelineLedger : IDisposable
                 launch = new(reader.GetString(1), reader.GetString(2), reader.GetString(3),
                     reader.GetInt32(4), reader.GetString(5));
                 ValidateLaunch(launch);
-                ValidateLaunchAgainstManifest(snapshot.ManifestJson, stageId, launch);
+                ValidateLaunchAgainstManifest(snapshot.ReadManifest(), stageId, launch);
             }
         }
 
@@ -319,17 +373,13 @@ public sealed partial class PipelineLedger : IDisposable
         Identifier(stageId, nameof(stageId));
         // The binding is derived only from the exact admitted snapshot, never mutable caller options.
         PipelineRunSnapshot snapshot = Get(operationId);
-        PipelineDocument frozen = PipelineManifest.ParseJson(snapshot.ManifestJson);
+        PipelineDocument frozen = snapshot.ReadManifest();
         PipelineGitHubActionsStage github = frozen.Stages.Single(s => s.Id == stageId).GitHubActions
             ?? throw new InvalidOperationException("Stage is not a GitHub Actions attachment.");
-        if (github.Mode != "attach")
-        {
-            throw new InvalidOperationException("not_a_github_attach_stage");
-        }
-
-        string binding = $"github:{github.Repository}:{github.Workflow}:{github.RunId}:{github.RunAttempt}:{github.ExpectedHeadSha}";
-        return Transition(operationId, stageId, expectedRevision, "github.actions", PipelineStageStates.Pending,
-            PipelineStageStates.WaitingExternal, "github_watch_recorded", externalReference: binding);
+        return github.Mode == "attach"
+            ? Transition(operationId, stageId, expectedRevision, "github.actions", PipelineStageStates.Pending,
+                PipelineStageStates.WaitingExternal, "github_watch_recorded", providerAttempt: new(github.RunId, github.RunAttempt))
+            : throw new InvalidOperationException("not_a_github_attach_stage");
     }
 
     /// <summary>Persist GitHub dispatch intent before issuing the one permitted provider POST.</summary>
@@ -337,7 +387,7 @@ public sealed partial class PipelineLedger : IDisposable
     public PipelineRunSnapshot ReserveGitHubDispatch(string operationId, string stageId, long expectedRevision)
     {
         PipelineRunSnapshot snapshot = Get(operationId);
-        PipelineDocument frozen = PipelineManifest.ParseJson(snapshot.ManifestJson);
+        PipelineDocument frozen = snapshot.ReadManifest();
         PipelineGitHubActionsStage options = frozen.Stages.Single(s => s.Id == stageId).GitHubActions
             ?? throw new InvalidOperationException("not_a_github_dispatch_stage");
         return options.Mode == "dispatch"
@@ -358,17 +408,13 @@ public sealed partial class PipelineLedger : IDisposable
         }
 
         PipelineRunSnapshot snapshot = Get(operationId);
-        PipelineDocument frozen = PipelineManifest.ParseJson(snapshot.ManifestJson);
+        PipelineDocument frozen = snapshot.ReadManifest();
         PipelineGitHubActionsStage options = frozen.Stages.Single(s => s.Id == stageId).GitHubActions
             ?? throw new InvalidOperationException("not_a_github_dispatch_stage");
-        if (options.Mode != "dispatch")
-        {
-            throw new InvalidOperationException("not_a_github_dispatch_stage");
-        }
-
-        string binding = $"github:{options.Repository}:{options.Workflow}:{runId}:{runAttempt}:{options.ExpectedHeadSha}";
-        return Transition(operationId, stageId, expectedRevision, "github.actions", PipelineStageStates.DispatchIntent,
-            PipelineStageStates.WaitingExternal, "github_dispatch_bound", externalReference: binding);
+        return options.Mode == "dispatch"
+            ? Transition(operationId, stageId, expectedRevision, "github.actions", PipelineStageStates.DispatchIntent,
+                PipelineStageStates.WaitingExternal, "github_dispatch_bound", providerAttempt: new(runId, runAttempt))
+            : throw new InvalidOperationException("not_a_github_dispatch_stage");
     }
 
     /// <summary>Record a trusted adapter's verified terminal outcome, retaining a nonempty evidence reference.</summary>
@@ -399,7 +445,7 @@ public sealed partial class PipelineLedger : IDisposable
     public IReadOnlyList<PipelineLedgerEvent> Events(string operationId, long afterRevision = -1)
     {
         Identifier(operationId, nameof(operationId));
-        using SqliteTransaction tx = db.BeginTransaction();
+        using SqliteTransaction tx = db.BeginTransaction(deferred: true);
         _ = Read(operationId, tx); // Require an existing, internally consistent operation.
         using SqliteCommand cmd = Command("""
             SELECT revision,stage_id,event_kind,recorded_at,detail FROM pipeline_events
@@ -424,7 +470,7 @@ public sealed partial class PipelineLedger : IDisposable
     private PipelineRunSnapshot Transition(string operationId, string stageId, long expectedRevision,
         string? kind, string requiredState, string nextState, string eventKind,
         string? childRequestId = null, string? childOperationId = null,
-        string? externalReference = null, string? evidenceReference = null,
+        PipelineProviderAttempt? providerAttempt = null, string? evidenceReference = null,
         PipelineChildLaunch? launch = null)
     {
         Identifier(operationId, nameof(operationId));
@@ -453,7 +499,7 @@ public sealed partial class PipelineLedger : IDisposable
                 throw new InvalidOperationException("pipeline_needs_reconciliation");
             }
 
-            PipelineDocument doc = PipelineManifest.ParseJson(previous.ManifestJson);
+            PipelineDocument doc = previous.ReadManifest();
             PipelineStage plannedStage = doc.Stages.Single(s => s.Id == stageId);
             foreach (string parentId in plannedStage.DependsOn)
             {
@@ -473,7 +519,7 @@ public sealed partial class PipelineLedger : IDisposable
 
         if (launch is not null)
         {
-            ValidateLaunchAgainstManifest(previous.ManifestJson, stageId, launch);
+            ValidateLaunchAgainstManifest(previous.ReadManifest(), stageId, launch);
             using SqliteCommand reservation = Command("""
                 INSERT INTO pipeline_child_launches
                     (operation_id,stage_id,child_request_id,workspace_directory,manifest,
@@ -491,11 +537,17 @@ public sealed partial class PipelineLedger : IDisposable
             _ = reservation.ExecuteNonQuery();
         }
 
+        string? providerReference = null;
+        if (providerAttempt is not null)
+        {
+            providerReference = ProviderReference(previous.ReadManifest(), stageId, providerAttempt);
+            InsertProviderAttempt(db, operationId, stageId, providerAttempt, tx);
+        }
+
         using (SqliteCommand cmd = Command("""
             UPDATE pipeline_stages SET status=$status, revision=revision+1,
                 child_request_id=COALESCE($request,child_request_id),
                 child_operation_id=COALESCE($child,child_operation_id),
-                external_reference=COALESCE($external,external_reference),
                 evidence_reference=COALESCE($evidence,evidence_reference)
             WHERE operation_id=$op AND stage_id=$stage AND status=$previous AND revision=$stageRevision;
             """, tx))
@@ -503,7 +555,6 @@ public sealed partial class PipelineLedger : IDisposable
             Add(cmd, "$status", nextState);
             Add(cmd, "$request", childRequestId);
             Add(cmd, "$child", childOperationId);
-            Add(cmd, "$external", externalReference);
             Add(cmd, "$evidence", evidenceReference);
             Add(cmd, "$op", operationId);
             Add(cmd, "$stage", stageId);
@@ -529,7 +580,7 @@ public sealed partial class PipelineLedger : IDisposable
         }
 
         AppendEvent(operationId, expectedRevision + 1, stageId, eventKind,
-            evidenceReference ?? childOperationId ?? externalReference ?? childRequestId, tx);
+            evidenceReference ?? childOperationId ?? providerReference ?? childRequestId, tx);
         PipelineRunSnapshot result = Read(operationId, tx);
         tx.Commit();
         return result;
@@ -538,14 +589,13 @@ public sealed partial class PipelineLedger : IDisposable
     private PipelineRunSnapshot Read(string operationId, SqliteTransaction tx)
     {
         string requestId;
-        string manifestJson;
+        string? manifestJson;
         string digest;
         string name;
         long revision;
-        using (SqliteCommand cmd = Command("""
-            SELECT client_request_id,manifest_json,manifest_sha256,name,revision
-            FROM pipeline_runs WHERE operation_id=$op;
-            """, tx))
+        using (SqliteCommand cmd = Command(documents is null
+            ? "SELECT client_request_id,manifest_sha256,name,revision,manifest_json FROM pipeline_runs WHERE operation_id=$op;"
+            : "SELECT client_request_id,manifest_sha256,name,revision,NULL FROM pipeline_runs WHERE operation_id=$op;", tx))
         {
             Add(cmd, "$op", operationId);
             using SqliteDataReader reader = cmd.ExecuteReader();
@@ -555,20 +605,16 @@ public sealed partial class PipelineLedger : IDisposable
             }
 
             requestId = reader.GetString(0);
-            manifestJson = reader.GetString(1);
-            digest = reader.GetString(2);
-            name = reader.GetString(3);
-            revision = reader.GetInt64(4);
+            digest = reader.GetString(1);
+            name = reader.GetString(2);
+            revision = reader.GetInt64(3);
+            manifestJson = Optional(reader, 4);
         }
 
-        if (!string.Equals(digest,
-                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(manifestJson))),
-                StringComparison.Ordinal))
-        {
-            throw new InvalidDataException("Pipeline manifest snapshot SHA-256 mismatch.");
-        }
-
-        PipelineDocument frozen = PipelineManifest.ParseJson(manifestJson);
+        DocumentDescriptor? descriptor = null;
+        PipelineDocument frozen = documents is null
+            ? ReadHistoricalManifest(manifestJson!, digest)
+            : ReadNativeManifest(operationId, digest, tx, out descriptor);
         PipelinePlan plan = PipelinePlanner.Plan(frozen);
         if (plan.Name != name)
         {
@@ -576,19 +622,34 @@ public sealed partial class PipelineLedger : IDisposable
         }
 
         Dictionary<string, PipelineStageSnapshot> stages = new(StringComparer.Ordinal);
-        using (SqliteCommand cmd = Command("""
+        using (SqliteCommand cmd = Command(documents is null ? """
             SELECT stage_id,kind,status,revision,child_request_id,child_operation_id,
-                   external_reference,evidence_reference
+                   external_reference,evidence_reference,NULL,NULL
             FROM pipeline_stages WHERE operation_id=$op;
+            """ : """
+            SELECT s.stage_id,s.kind,s.status,s.revision,s.child_request_id,s.child_operation_id,
+                   NULL,s.evidence_reference,p.run_id,p.run_attempt
+            FROM pipeline_stages s LEFT JOIN pipeline_provider_attempts p USING(operation_id,stage_id)
+            WHERE s.operation_id=$op;
             """, tx))
         {
             Add(cmd, "$op", operationId);
             using SqliteDataReader reader = cmd.ExecuteReader();
             while (reader.Read())
             {
-                PipelineStageSnapshot stage = new(reader.GetString(0), reader.GetString(1), reader.GetString(2),
-                    reader.GetInt64(3), Optional(reader, 4), Optional(reader, 5), Optional(reader, 6),
-                    Optional(reader, 7));
+                string stageId = reader.GetString(0);
+                PipelineProviderAttempt? attempt = reader.IsDBNull(8) ? null : new(reader.GetInt64(8), reader.GetInt32(9));
+                PipelineStageSnapshot stage = new(stageId, reader.GetString(1), reader.GetString(2),
+                    reader.GetInt64(3), Optional(reader, 4), Optional(reader, 5),
+                    attempt is not null ? ProviderReference(frozen, stageId, attempt) : Optional(reader, 6), Optional(reader, 7))
+                {
+                    ProviderAttempt = attempt
+                };
+                if (documents is not null && stage.Kind == "github.actions" && attempt is null &&
+                    stage.Status is PipelineStageStates.WaitingExternal or PipelineStageStates.Succeeded or PipelineStageStates.Failed)
+                {
+                    throw new InvalidDataException("A bound GitHub stage lacks its native provider attempt.");
+                }
                 if (!stages.TryAdd(stage.Id, stage))
                 {
                     throw new InvalidDataException("Duplicate pipeline stage in persisted state.");
@@ -618,8 +679,12 @@ public sealed partial class PipelineLedger : IDisposable
             : ordered.Any(s => s.Status == PipelineStageStates.Failed) ? "failed"
             : ordered.All(s => s.Status == PipelineStageStates.Succeeded) ? "succeeded"
             : "pending";
-        return new(operationId, requestId, name, digest, manifestJson, revision, status,
-            ordered.AsReadOnly());
+        return new(operationId, requestId, name, digest, manifestJson!, revision, status,
+            ordered.AsReadOnly())
+        {
+            NativeManifest = frozen,
+            ManifestDocument = descriptor
+        };
     }
 
     private static string ChildRequestId(string operationId, string stageId)
@@ -654,9 +719,8 @@ public sealed partial class PipelineLedger : IDisposable
         }
     }
 
-    private static void ValidateLaunchAgainstManifest(string immutableJson, string stageId, PipelineChildLaunch launch)
+    private static void ValidateLaunchAgainstManifest(PipelineDocument document, string stageId, PipelineChildLaunch launch)
     {
-        PipelineDocument document = PipelineManifest.ParseJson(immutableJson);
         PipelineWorkflowStage workflow = document.Stages.Single(s => s.Id == stageId).Workflow
             ?? throw new InvalidDataException("Child launch stage is not a workflow.");
         string expected = Slash(launch.WorkspaceDirectory).TrimEnd('/') + "/" + Slash(workflow.Manifest);

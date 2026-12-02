@@ -984,6 +984,14 @@ internal static partial class HistoryReports
                     SourceHash = Hash(Encoding.UTF8.GetBytes(nativeMarkerHash + evidence.ReportSha256))
                 };
                 AddArtifact(fuzzRun, null, "campaign-completion", marker, nativeMarkerHash);
+                if (evidence.FinalCorpusInventorySha256 is { } corpusDigest)
+                {
+                    string corpus = Path.Combine(directory, CampaignTerminalEvidence.DirectoryName, FuzzCorpusInventory.FinalFile);
+                    pathGuard?.Invoke(corpus);
+                    Core.Persistence.ArtifactStoreFiles.RequireUnredirected(corpus);
+                    _ = await FuzzCorpusInventory.ReadAsync(corpus, corpusDigest, ct);
+                    AddArtifact(fuzzRun, null, "fuzz-corpus-inventory", corpus, corpusDigest);
+                }
                 return fuzzRun;
             }
             (campaign, name, claimedHash, started, finished, status) = (evidence.Campaign, evidence.Report,

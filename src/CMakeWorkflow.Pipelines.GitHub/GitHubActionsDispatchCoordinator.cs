@@ -70,7 +70,8 @@ public sealed class GitHubActionsDispatchCoordinator(PipelineLedger ledger,
 
         string correlation = Correlation(stage);
         // Binding can be recovered without guessing a recent GitHub run.
-        long runId = BoundRunId(stage.ExternalReference, frozen);
+        long runId = stage.ProviderAttempt is { RunAttempt: 1 } pinned ? pinned.RunId
+            : throw new InvalidDataException("No persisted GitHub dispatch binding.");
         PipelineGitHubActionsStage expected = Pin(frozen, runId, 1);
         GitHubRunAttempt observed = await reader.GetAttemptAsync(expected, cancellationToken);
         Verify(expected, observed, correlation);
@@ -116,25 +117,6 @@ public sealed class GitHubActionsDispatchCoordinator(PipelineLedger ledger,
         }
     }
 
-    private static long BoundRunId(string? binding, PipelineGitHubActionsStage frozen)
-    {
-        // The entire binding is checked; a URL or an unrelated stage cannot be substituted.
-        if (binding is null)
-        {
-            throw new InvalidDataException("No persisted GitHub dispatch binding.");
-        }
-        string prefix = $"github:{frozen.Repository}:{frozen.Workflow}:";
-        string suffix = $":1:{frozen.ExpectedHeadSha}";
-        if (!binding.StartsWith(prefix, StringComparison.Ordinal) ||
-            !binding.EndsWith(suffix, StringComparison.Ordinal))
-        {
-            throw new InvalidDataException("Persisted GitHub dispatch binding differs from frozen manifest.");
-        }
-        string middle = binding[prefix.Length..^suffix.Length];
-        return long.TryParse(middle, NumberStyles.None, CultureInfo.InvariantCulture, out long id) && id > 0
-            ? id : throw new InvalidDataException("Invalid persisted GitHub run ID.");
-    }
-
     private static PipelineGitHubActionsStage Pin(PipelineGitHubActionsStage frozen, long runId, int attempt) => new()
     {
         Mode = "attach",
@@ -152,7 +134,7 @@ public sealed class GitHubActionsDispatchCoordinator(PipelineLedger ledger,
         {
             throw new InvalidOperationException("invalid_github_dispatch_stage_state");
         }
-        PipelineDocument manifest = PipelineManifest.ParseJson(run.ManifestJson);
+        PipelineDocument manifest = run.ReadManifest();
         PipelineGitHubActionsStage options = manifest.Stages.Single(s => s.Id == stageId).GitHubActions
             ?? throw new InvalidDataException("Missing immutable GitHub dispatch options.");
         return options.Mode == "dispatch" ? options :

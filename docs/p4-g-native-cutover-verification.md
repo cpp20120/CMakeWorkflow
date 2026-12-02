@@ -9,7 +9,7 @@ record evidence for their original revisions.
 
 | Phase | Current implementation | Open acceptance |
 | --- | --- | --- |
-| P4.E | Host workflow input, typed selections, events, checkpoints and reports use the native ledger and retained documents on fresh workspaces. Process admission, launch/exit evidence and terminal commit use separate native formats. History indexes typed reports and profile analysis. Fresh Action Cache uses an indexed namespace. Native script execution and schema-4 Git controller results use retained evidence. | Terminal and History fault combinations across Host, process, controller and transport. Live platform profilers have dedicated gates. Pipeline manifests and external campaign reports retain the exact JSON authority documented in the inventory. |
+| P4.E | Host workflow input, typed selections, events, checkpoints and reports use the native ledger and retained documents on fresh workspaces. Process admission, launch/exit evidence and terminal commit use separate native formats. History indexes typed reports and profile analysis. Fresh Action Cache uses an indexed namespace. Native script execution and schema-4 Git controller results use retained evidence. | Terminal and History fault combinations across Host, process, controller and transport. Live platform profilers have dedicated gates. External campaign reports retain the exact JSON authority documented in the inventory. |
 | P4.F | Offline plan/apply, verified backup and same-path restore support stopped terminal deployments within the applicable layout. Explicit adjacent upgrades cover 9→10→11→12→13. Catalog, CAS and companion stores have independent schemas and leases. | Historical layouts before epoch 9, separate-machine controller storage, coordinated retention, platform/filesystem durability and the full mixed-version runner matrix. |
 | P4.G | Epoch 11 is the fresh Host default. Epoch 12 enables incremental CMake checkpoints. Epoch 13 adds authenticated CMake dispatch receipts and remains opt-in. The current Host refuses new workflow/process admissions on historical ledgers. Standalone workflow and ordered-command paths, campaign trial evidence, native Lore and environment locks have production writers. | Epoch 13 recovery and compatibility gates, final historical retirement policy, cross-store retention and production workload measurements. |
 
@@ -323,6 +323,31 @@ This does not introduce a durable campaign scheduler or claim crash-resume of
 fuzz trials. The interleaved target sequence, historical profiling scheduler and
 final legacy writer policy remain open. P4.G is not closed; P5 is not started.
 
+### Typed fuzz inventory and indexed CAS receipt import
+
+Fuzz completion v3 binds the exact digest of
+`campaign.native/final-corpus.capnp`. Merge, failed-input triage and History
+verify that inventory by digest and canonical encoding. Earlier runs retain
+their original inventory readers. The reports still bind exact JSON; the
+typed inventory is scoped to the run directory.
+
+Current writers publish operation receipts and action results in indexed CAS
+v3. Offline import verifies legacy blobs before publishing new references.
+Receipt import commits the SQLite reference batch under the namespace lease.
+The source is retained, and a pre-commit interruption can leave reclaimable
+blobs in the destination. The cross-platform CI gate runs the corpus codec
+fixture, and the NativeAOT archive test uses the existing fault-injection CLI
+to interrupt receipt import before commit.
+
+Local Linux x64 acceptance passed against the default Host configuration.
+The archive fixture checked missing and corrupt blobs, interruption before
+the reference transaction, concurrent retry, retained payload collection
+and an Action Cache hit after import. A separate legacy producer fixture
+generated the action reference with an archived epoch-9 CLI, then restored
+the cached output with the current NativeAOT CLI. Campaign and History
+fixtures accepted the typed corpus without its JSON export and refused
+modified evidence. Windows and macOS results remain runner acceptance.
+
 
 ### Ordered-command journal and interleaved sequence follow-up (verification pending)
 
@@ -380,3 +405,37 @@ upgrades through both epochs before fresh admission.
 This is an implementation increment, not an acceptance record. Strict build,
 runtime, archived-writer matrix and external platform acceptance remain to be
 verified before closing P4.G and starting P5.
+
+
+## Pipeline manifest cutover
+
+Pipeline ledger v5 is the production default. The native stage and provider
+paths open the retained manifest, verify its framed blob, canonical segment
+and logical document identity, then work with the typed pipeline graph.
+Public JSON keeps the existing admission digest and is rendered on demand.
+The coordinator reuses existing stage revisions, child correlation IDs and
+lost-reply recovery. Provider attempts retain their exact pinned run and
+attempt IDs with typed SQLite rows. Evidence references keep their external
+formats.
+
+Historical versions 1–4 require the approved offline migration. The old
+ledger and exact historical manifests remain in a standalone verified backup.
+The migration publishes immutable documents before committing the schema fence,
+references and backup receipt in SQLite. An interruption before commit leaves
+the old ledger authoritative. An interruption after commit can be retried
+with the same approval and backup. See the [storage commands and compatibility
+details](persistence-inventory.md#pipeline-manifest-lifecycle).
+
+Local Linux x64 verification passed with strict Release build and the
+existing Pipeline, persistence, coordinator, GitHub and federation suites.
+The persistence fixture migrated formats 1–4, exercised concurrent admission
+and verified historical result and provider attempt identities. It rejected
+absent and corrupted retained blobs. An archived pre-cutover writer created a
+format-2 ledger and refused the same ledger after the NativeAOT CLI upgraded it.
+
+The NativeAOT acceptance used the existing fault-injection build to kill
+apply before the SQLite commit and again after commit. The first kill retained
+the historical authority. The second allowed a retry with the same plan and
+backup. CI runs the codec fixture in the cross-platform fast gate and this
+acceptance in the existing NativeAOT jobs. Windows and macOS results await
+those runners.

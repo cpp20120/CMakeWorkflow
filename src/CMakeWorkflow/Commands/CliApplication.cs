@@ -17,6 +17,7 @@ internal static class CliApplication
         ["format" or "lint" or "analyze", .. string[] tail] => ClangCommand.ExecuteAsync(args[0], tail, ct),
         ["project", .. string[] tail] => ProjectSdkCommand.ExecuteAsync(tail, ct),
         ["experiment", .. string[] tail] => ExperimentCommand.ExecuteAsync(tail, ct),
+        ["pipeline", .. string[] tail] => PipelineStorageCommand.ExecuteAsync(tail, ct),
         ["script", .. string[] tail] => ScriptCommand.ExecuteAsync(tail, ct),
         ["remote", .. string[] tail] => RemoteCommand.ExecuteAsync(tail, ct),
         ["cas", .. string[] tail] => ArtifactCasCommand.ExecuteAsync(tail, ct),

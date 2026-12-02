@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Security.Cryptography;
 using CMakeWorkflow.Client.Workflows;
+using CMakeWorkflow.CMake.Reporting;
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Storage.Documents;
 
@@ -32,6 +33,7 @@ internal sealed class ArtifactCas(string directory)
         if ((nativeDocument is null) != (nativeBlob is null) ||
             (nativeBlob is not null &&
              (catalog.Artifacts.SingleOrDefault(a => a.ArtifactId == "native-report") is not { } native ||
+              native.Size is < 16 or > WorkflowDocuments.MaxStoredBytes ||
               Digest(native.Sha256) != nativeBlob)))
         {
             throw new InvalidDataException("Artifact catalog does not contain the referenced native report.");
@@ -44,13 +46,13 @@ internal sealed class ArtifactCas(string directory)
             throw new InvalidDataException("Duplicate artifact ID in finalized catalog.");
         }
 
-        using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(true, ct, preferIndexedActions: true);
-        using CasReferenceIndex? index = await files.HasIndexedActionsAsync(ct) ? new(files) : null;
+        using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(true, ct, requireIndexedActions: true);
+        using CasReferenceIndex index = new(files);
         CasOperation? existing = await TryReadAsync(id, index, ct);
         if (existing is not null && (existing.WorkspaceId != snapshot.WorkspaceId
             || existing.ReportDigest != reportDigest || !existing.Artifacts.SequenceEqual(entries)
-            || existing.NativeReportDocumentId != (index is null ? null : nativeDocument)
-            || existing.NativeReportBlobId != (index is null ? null : nativeBlob)))
+            || (existing.SchemaVersion == 2 && (existing.NativeReportDocumentId != nativeDocument ||
+                existing.NativeReportBlobId != nativeBlob))))
         {
             throw new InvalidDataException("This operation ID already names different artifact evidence.");
         }
@@ -64,6 +66,7 @@ internal sealed class ArtifactCas(string directory)
                 ct.ThrowIfCancellationRequested();
                 string digest = Digest(artifact.Sha256);
                 string blob = files.Blob(digest);
+                ArtifactStoreFiles.RequireUnredirected(blob);
                 if (File.Exists(blob))
                 {
                     await ArtifactStoreFiles.VerifyAsync(blob, digest, artifact.Size, ct);
@@ -81,14 +84,33 @@ internal sealed class ArtifactCas(string directory)
                 DurableByteWriter.PublishNewFile(downloaded, blob);
             }
 
-            string? hostId = existing?.HostId ?? await ReadHostIdAsync(files.Blob(reportDigest), ct);
-            bool indexedNative = index is not null && nativeBlob is not null;
-            CasOperation receipt = new(indexedNative ? 2 : 1, snapshot.WorkspaceId, id, hostId, reportDigest, true, entries)
+            if (existing is not null)
             {
-                NativeReportDocumentId = indexedNative ? nativeDocument : null,
-                NativeReportBlobId = indexedNative ? nativeBlob : null
+                return existing.Pinned ? existing : await WriteAsync(existing with { Pinned = true }, index, ct);
+            }
+
+            string? hostId;
+            if (nativeBlob is null)
+            {
+                hostId = await ReadHostIdAsync(files.Blob(reportDigest), ct);
+            }
+            else
+            {
+                NativeExecutionReport nativeReport =
+                    NativeExecutionReportCodec.Decode(await File.ReadAllBytesAsync(files.Blob(nativeBlob), ct));
+                if (nativeReport.WorkspaceId != snapshot.WorkspaceId || nativeReport.OperationId != id)
+                {
+                    throw new InvalidDataException("Native report belongs to another workspace or operation.");
+                }
+                hostId = nativeReport.Report.Environment?.HostId;
+            }
+
+            CasOperation receipt = new(nativeBlob is null ? 1 : 2, snapshot.WorkspaceId, id, hostId, reportDigest, true, entries)
+            {
+                NativeReportDocumentId = nativeDocument,
+                NativeReportBlobId = nativeBlob
             };
-            return existing is { Pinned: true } ? existing : await WriteAsync(receipt, index, ct);
+            return await WriteAsync(receipt, index, ct);
         }
         finally
         {
@@ -118,7 +140,8 @@ internal sealed class ArtifactCas(string directory)
         }
 
         CasOperation updated = current with { Pinned = pinned };
-        return current.Pinned != pinned ? await WriteAsync(updated, index, ct) : updated;
+        return current.Pinned == pinned ? updated
+            : await WriteAsync(updated, index ?? throw new InvalidOperationException("Import legacy receipts into an indexed CAS before changing pins."), ct);
     }
 
     internal async Task FetchAsync(string operation, string artifactId, string destination, CancellationToken ct)
@@ -266,6 +289,7 @@ internal sealed class ArtifactCas(string directory)
     private async Task<CasOperation> ReadLegacyAsync(string operation, CancellationToken ct)
     {
         string path = Reference(operation);
+        ArtifactStoreFiles.RequireUnredirected(path);
         if (new FileInfo(path).Length > 4 * 1024 * 1024)
         {
             throw new InvalidDataException("CAS operation reference exceeds 4 MiB.");
@@ -281,20 +305,91 @@ internal sealed class ArtifactCas(string directory)
             : receipt;
     }
 
-    private async Task<CasOperation> WriteAsync(CasOperation receipt, CasReferenceIndex? index, CancellationToken ct)
+    internal async Task<int> ImportLegacyReceiptsAsync(string sourceDirectory, Func<Task> beforeCommit, CancellationToken ct)
     {
-        if (index is null)
+        ArtifactCas legacy = new(sourceDirectory);
+        ArtifactStoreFiles.RequireUnredirected(legacy.files.Root);
+        ArtifactStoreFiles.RequireUnredirected(files.Root);
+        if (string.Equals(Path.TrimEndingDirectorySeparator(legacy.files.Root), Path.TrimEndingDirectorySeparator(files.Root),
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
         {
-            await DurableByteWriter.WriteAsync(Reference(receipt.OperationId),
-                JsonSerializer.SerializeToUtf8Bytes(receipt, ArtifactCasJson.Default.CasOperation), ct);
-            return receipt;
+            throw new ArgumentException("Legacy source and indexed destination must be separate stores.", nameof(sourceDirectory));
         }
 
-        byte[] frame = BinaryArtifactManifest.Encode(receipt);
-        string digest = Convert.ToHexStringLower(SHA256.HashData(frame));
+        await using ArtifactStoreFiles.StoreLease source = await legacy.files.OpenLeaseAsync(false, ct);
+        if (await legacy.files.HasIndexedActionsAsync(ct))
+        {
+            throw new InvalidDataException("Receipt import requires a legacy CAS source.");
+        }
+        await using ArtifactStoreFiles.StoreLease destination = await files.OpenLeaseAsync(false, ct, requireIndexedActions: true);
+        ArtifactStoreFiles.RequireUnredirected(legacy.files.Operations);
+        ArtifactStoreFiles.RequireUnredirected(legacy.files.Blobs);
+        using CasReferenceIndex index = new(files);
+        List<CasReferenceIndex.ReceiptReference> additions = [];
+        string stage = Path.Combine(files.Staging, Guid.NewGuid().ToString("N"));
+        _ = Directory.CreateDirectory(stage);
+        try
+        {
+            CasBlobVerification verified = new(legacy.files);
+            foreach (string path in Directory.EnumerateFiles(legacy.files.Operations, "*.json").Order(StringComparer.Ordinal))
+            {
+                string operation = OperationId(Path.GetFileNameWithoutExtension(path));
+                CasOperation receipt = await legacy.ReadLegacyAsync(operation, ct);
+                receipt = receipt with
+                {
+                    Artifacts = receipt.Artifacts.OrderBy(entry => entry.ArtifactId, StringComparer.Ordinal).ToArray()
+                };
+                CasReferenceIndex.ReceiptReference reference = await StageReceiptAsync(receipt, ct);
+                CasReferenceIndex.ReceiptReference? existing = index.FindReceipt(operation);
+                if (existing is { } prior && (prior.Blob != reference.Blob || prior.Size != reference.Size))
+                {
+                    throw new InvalidDataException("Operation already has another immutable artifact manifest.");
+                }
+
+                foreach (CasArtifact artifact in receipt.Artifacts)
+                {
+                    string input = legacy.files.Blob(artifact.Digest);
+                    ArtifactStoreFiles.RequireUnredirected(input);
+                    await verified.VerifyAsync(artifact.Digest, artifact.Size, ct);
+                    string output = files.Blob(artifact.Digest);
+                    ArtifactStoreFiles.RequireUnredirected(output);
+                    if (!File.Exists(output))
+                    {
+                        string temporary = Path.Combine(stage, artifact.Digest);
+                        await ArtifactStoreFiles.CopyAsync(input, temporary, ct);
+                        await ArtifactStoreFiles.VerifyAsync(temporary, artifact.Digest, artifact.Size, ct);
+                        DurableByteWriter.PublishNewFile(temporary, output);
+                    }
+                    else
+                    {
+                        await ArtifactStoreFiles.VerifyAsync(output, artifact.Digest, artifact.Size, ct);
+                    }
+                }
+                if (existing is null)
+                {
+                    additions.Add(reference);
+                }
+            }
+
+            if (additions.Count != 0)
+            {
+                await beforeCommit();
+                index.PublishReceipts(additions, ct);
+            }
+            return additions.Count;
+        }
+        finally
+        {
+            Directory.Delete(stage, recursive: true);
+        }
+    }
+
+    private async Task<CasOperation> WriteAsync(CasOperation receipt, CasReferenceIndex index, CancellationToken ct)
+    {
+        CasReferenceIndex.ReceiptReference reference = await StageReceiptAsync(receipt, ct);
         if (index.FindReceipt(receipt.OperationId) is { } prior)
         {
-            if (prior.Blob != digest || prior.Size != frame.Length)
+            if (prior.Blob != reference.Blob || prior.Size != reference.Size)
             {
                 throw new InvalidDataException("Operation already has another immutable artifact manifest.");
             }
@@ -303,32 +398,42 @@ internal sealed class ArtifactCas(string directory)
         }
         else
         {
-            string blob = files.Blob(digest);
-            if (File.Exists(blob))
-            {
-                await ArtifactStoreFiles.VerifyAsync(blob, digest, frame.Length, ct);
-            }
-            else
-            {
-                string ephemeral = Path.Combine(files.Staging, Guid.NewGuid().ToString("N"));
-                _ = Directory.CreateDirectory(ephemeral);
-                try
-                {
-                    string stage = Path.Combine(ephemeral, "manifest");
-                    await DurableByteWriter.WriteAsync(stage, frame, ct);
-                    ct.ThrowIfCancellationRequested();
-                    DurableByteWriter.PublishNewFile(stage, blob);
-                }
-                finally
-                {
-                    Directory.Delete(ephemeral, recursive: true);
-                }
-            }
-            ct.ThrowIfCancellationRequested();
-            index.PublishReceipt(new(receipt.OperationId, digest, frame.Length, receipt.Pinned));
+            index.PublishReceipts([reference], ct);
         }
 
-        return receipt with { ArtifactManifestBlobId = digest };
+        return receipt with { ArtifactManifestBlobId = reference.Blob };
+    }
+
+    private async Task<CasReferenceIndex.ReceiptReference> StageReceiptAsync(CasOperation receipt, CancellationToken ct)
+    {
+        byte[] frame = BinaryArtifactManifest.Encode(receipt);
+        string digest = Convert.ToHexStringLower(SHA256.HashData(frame));
+        CasReferenceIndex.ReceiptReference reference = new(receipt.OperationId, digest, frame.Length, receipt.Pinned);
+        _ = BinaryArtifactManifest.Decode(frame, reference);
+        string blob = files.Blob(digest);
+        ArtifactStoreFiles.RequireUnredirected(blob);
+        if (File.Exists(blob))
+        {
+            await ArtifactStoreFiles.VerifyAsync(blob, digest, frame.Length, ct);
+        }
+        else
+        {
+            string ephemeral = Path.Combine(files.Staging, Guid.NewGuid().ToString("N"));
+            _ = Directory.CreateDirectory(ephemeral);
+            try
+            {
+                string stage = Path.Combine(ephemeral, "manifest");
+                await DurableByteWriter.WriteAsync(stage, frame, ct);
+                ct.ThrowIfCancellationRequested();
+                DurableByteWriter.PublishNewFile(stage, blob);
+            }
+            finally
+            {
+                Directory.Delete(ephemeral, recursive: true);
+            }
+        }
+
+        return reference;
     }
 
     private static async Task<string?> ReadHostIdAsync(string path, CancellationToken ct)

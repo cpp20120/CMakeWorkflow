@@ -43,6 +43,9 @@ public sealed partial class PipelineLedger
         ) STRICT, WITHOUT ROWID;
         """;
 
+    private const string ResultWriterFence =
+        "ALTER TABLE experiment_results ADD COLUMN native_format INTEGER NOT NULL DEFAULT 1 CHECK(native_format=1);";
+
     internal ExperimentEvidence? ReadExperimentEvidence(string id)
     {
         using SqliteTransaction tx = db.BeginTransaction(deferred: true);
@@ -105,7 +108,7 @@ public sealed partial class PipelineLedger
         ExperimentReportDocument? document = null;
         using (SqliteCommand version = Command("PRAGMA user_version;", tx))
         {
-            if (version.ExecuteScalar() is 4L)
+            if (version.ExecuteScalar() is 4L or 5L)
             {
                 using SqliteCommand reference = Command("""
                     SELECT document_id,blob_id,stored_length FROM experiment_result_documents WHERE plan_id=$id;
@@ -122,6 +125,13 @@ public sealed partial class PipelineLedger
 
     private void VerifyExperimentEvidence(string id, ExperimentEvidence result, SqliteTransaction tx)
     {
+        if (documents is not null)
+        {
+            string operation = FindOperationId(id, tx)
+                ?? throw new InvalidDataException("Experiment result has no pipeline admission.");
+            _ = Read(operation, tx);
+        }
+
         using SqliteCommand stage = Command("""
             SELECT count(*) FROM pipeline_runs AS r JOIN pipeline_stages AS s USING(operation_id)
             WHERE r.client_request_id=$id AND s.child_operation_id=$operation
@@ -162,7 +172,7 @@ public sealed partial class PipelineLedger
             return;
         }
         using (SqliteCommand row = Command("""
-            INSERT INTO experiment_results VALUES($id,$operation,$hash,$history,$report,$count);
+            INSERT INTO experiment_results(plan_id,child_operation,report_sha256,history_status,report,artifact_count) VALUES($id,$operation,$hash,$history,$report,$count);
             """, tx))
         {
             Add(row, "$id", id);
@@ -203,7 +213,6 @@ public sealed partial class PipelineLedger
             Add(row, "$size", document.Size);
             _ = row.ExecuteNonQuery();
         }
-        Execute("PRAGMA user_version=4;", tx);
         tx.Commit();
     }
 }

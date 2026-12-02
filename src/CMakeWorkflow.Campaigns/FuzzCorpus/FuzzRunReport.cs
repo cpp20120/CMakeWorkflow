@@ -16,6 +16,7 @@ public sealed class FuzzRunReport
     public int InitialInputs { get; set; }
     public int FinalInputs { get; set; }
     public string? FinalCorpusSha256 { get; set; }
+    internal string? NativeCorpusInventorySha256 { get; set; }
     public int ReplayedInputs { get; set; }
 
     public List<string> FailedInputs { get; set; } = [];

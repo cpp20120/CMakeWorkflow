@@ -12,7 +12,7 @@ internal sealed class WorkflowActionCache(CasActions actions, string key, string
 {
     internal string Key => key;
 
-    internal Task<bool> TryRestoreAsync(CancellationToken ct) => actions.TryRestoreAsync(key, output, ct);
+    internal Task<bool> TryRestoreAsync(CancellationToken ct) => actions.TryRestoreAsync(key, output, ct, requireWritableOnMiss: true);
 
     internal Task PublishAsync(string digest, CancellationToken ct) => actions.PublishAsync(key, output, digest, ct);
 

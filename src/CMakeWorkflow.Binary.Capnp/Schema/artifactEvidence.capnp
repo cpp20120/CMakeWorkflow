@@ -34,4 +34,15 @@ struct CampaignTerminal {
   status @6 :Text;
   trialJournal @7 :Text;
   trialEvidenceSha256 @8 :Text;
+  finalCorpusInventorySha256 @9 :Text;
+}
+
+struct CorpusInventory {
+  formatVersion @0 :UInt16;
+  entries @1 :List(CorpusInput);
+}
+
+struct CorpusInput {
+  name @0 :Text;
+  sha256 @1 :Text;
 }

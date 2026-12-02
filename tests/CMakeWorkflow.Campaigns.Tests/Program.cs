@@ -7,6 +7,26 @@ using System.Text.Json.Nodes;
 using CMakeWorkflow.Campaigns.FuzzCorpus;
 using CMakeWorkflow.Campaigns.WeakMemory;
 using CMakeWorkflow.Core;
+using System.Security.Cryptography;
+
+if (args is ["--corpus-inventory-tests"])
+{
+    string first = new('a', 64);
+    string second = new('b', 64);
+    byte[] frame = FuzzCorpusInventory.Encode(new Dictionary<string, string> { ["z"] = second, ["a"] = first });
+    byte[] reordered = FuzzCorpusInventory.Encode(new Dictionary<string, string> { ["a"] = first, ["z"] = second });
+    string digest = Convert.ToHexStringLower(SHA256.HashData(frame));
+    if (!frame.AsSpan().SequenceEqual(reordered) || FuzzCorpusInventory.Decode(frame, digest)["a"] != first)
+    {
+        throw new InvalidDataException("Corpus inventory depends on input order or lost its entries.");
+    }
+
+    await RequireInvalidNativeAsync(() => Task.FromResult(FuzzCorpusInventory.Decode(frame, second).Count));
+    await RequireInvalidNativeAsync(() => Task.FromResult(
+        FuzzCorpusInventory.Encode(new Dictionary<string, string> { ["../seed"] = first }).Length));
+    Console.WriteLine("Fuzz corpus inventory canonicalization and validation passed.");
+    return 0;
+}
 
 string root = Path.Combine(Path.GetTempPath(), "cmake-workflow-campaign-test-" + Guid.NewGuid().ToString("N"));
 try
@@ -165,6 +185,7 @@ try
     string nativeAuthority = Path.Combine(nativeRoot, CampaignTerminalEvidence.FileName);
     string nativeReport = Path.Combine(nativeRun, "report.json");
     string nativeInventory = Path.Combine(nativeRun, "final-corpus.json");
+    string typedInventory = Path.Combine(nativeRoot, FuzzCorpusInventory.FinalFile);
     string nativeInput = Path.Combine(nativeCorpus, "seed");
     await File.WriteAllTextAsync(nativeInput, "original");
     JsonObject nativeInventoryObject = new()
@@ -184,9 +205,13 @@ try
         StartedAt = now,
         FinishedAt = now,
         FinalInputs = 1,
-        FinalCorpusSha256 = await CommandExecution.Sha256Async(nativeInventory, CancellationToken.None)
+        FinalCorpusSha256 = await CommandExecution.Sha256Async(nativeInventory, CancellationToken.None),
+        NativeCorpusInventorySha256 = await FuzzRunCampaign.WriteNativeInventoryAsync(nativeRun,
+            new Dictionary<string, string> { ["seed"] = nativeInventoryObject["seed"]!.GetValue<string>() },
+            CancellationToken.None)
     };
     await FuzzRunCampaign.PublishReportAsync(nativeRun, nativeResult);
+    File.Delete(nativeInventory);
     string nativeMerged = Path.Combine(root, "native-merged");
     if (await FuzzRunCampaign.MergeAsync(nativeRun, nativeMerged, CancellationToken.None) != 0 ||
         Directory.GetFiles(nativeMerged).Length != 1)
@@ -196,14 +221,19 @@ try
 
     byte[] originalReport = await File.ReadAllBytesAsync(nativeReport);
     byte[] originalAuthority = await File.ReadAllBytesAsync(nativeAuthority);
+    byte[] originalInventory = await File.ReadAllBytesAsync(typedInventory);
     await File.AppendAllTextAsync(nativeReport, " ");
     await RequireInvalidNativeAsync(() => FuzzRunCampaign.MergeAsync(nativeRun, nativeMerged, CancellationToken.None));
     await RequireInvalidNativeAsync(() => FuzzRunCampaign.TriageAsync(nativeRun, CancellationToken.None));
     await File.WriteAllBytesAsync(nativeReport, originalReport);
     await File.WriteAllTextAsync(nativeInput, "changed");
-    nativeInventoryObject["seed"] = await CommandExecution.Sha256Async(nativeInput, CancellationToken.None);
-    await File.WriteAllTextAsync(nativeInventory, nativeInventoryObject.ToJsonString());
+    _ = await FuzzRunCampaign.WriteNativeInventoryAsync(nativeRun,
+        new Dictionary<string, string> { ["seed"] = await CommandExecution.Sha256Async(nativeInput, CancellationToken.None) },
+        CancellationToken.None);
     await RequireInvalidNativeAsync(() => FuzzRunCampaign.MergeAsync(nativeRun, nativeMerged, CancellationToken.None));
+    File.Delete(typedInventory);
+    await RequireInvalidNativeAsync(() => FuzzRunCampaign.MergeAsync(nativeRun, nativeMerged, CancellationToken.None));
+    await File.WriteAllBytesAsync(typedInventory, originalInventory);
     File.Delete(nativeAuthority);
     try
     {

@@ -214,6 +214,7 @@ public static class FuzzRunCampaign
             }
 
             Dictionary<string, string> after = await InventoryAsync(corpus, ct);
+            report.NativeCorpusInventorySha256 = await WriteNativeInventoryAsync(run, after, ct);
             report.FinalCorpusSha256 = await WriteInventoryAsync(Path.Combine(run, "final-corpus.json"), after, ct);
             report.FinalInputs = after.Count;
             HashSet<string> known = baseline.Values.ToHashSet(StringComparer.Ordinal);
@@ -285,7 +286,7 @@ public static class FuzzRunCampaign
                 throw new InvalidDataException("Native fuzz run has no bound final corpus inventory.");
             }
 
-            await VerifyCorpusSnapshotAsync(run, Path.Combine(run, "corpus"), report.FinalCorpusSha256, pathGuard, ct);
+            await VerifyCorpusSnapshotAsync(run, Path.Combine(run, "corpus"), report, pathGuard, ct);
         }
 
         JsonArray findings = [];
@@ -408,7 +409,7 @@ public static class FuzzRunCampaign
         }
 
         string source = Path.Combine(run, "corpus");
-        await VerifyCorpusSnapshotAsync(run, source, report.FinalCorpusSha256, pathGuard, ct);
+        await VerifyCorpusSnapshotAsync(run, source, report, pathGuard, ct);
         string destination = Path.GetFullPath(outputDirectory
                                            ?? Path.Combine(report.BuildDirectory, report.Target + "-corpus"));
         pathGuard?.Invoke(destination);
@@ -581,28 +582,52 @@ public static class FuzzRunCampaign
         return Convert.ToHexStringLower(SHA256.HashData(bytes));
     }
 
-    private static async Task VerifyCorpusSnapshotAsync(string run, string corpus, string? inventoryHash,
+    internal static async Task<string> WriteNativeInventoryAsync(string run, IReadOnlyDictionary<string, string> entries,
+        CancellationToken ct)
+    {
+        string path = Path.Combine(run, CampaignTerminalEvidence.DirectoryName, FuzzCorpusInventory.FinalFile);
+        ArtifactStoreFiles.RequireUnredirected(path);
+        ArtifactStoreFiles.RequireUnredirected(path + ".tmp");
+        byte[] bytes = FuzzCorpusInventory.Encode(entries);
+        await DurableByteWriter.WriteAsync(path, bytes, ct);
+        return Convert.ToHexStringLower(SHA256.HashData(bytes));
+    }
+
+    private static async Task VerifyCorpusSnapshotAsync(string run, string corpus, FuzzRunReport report,
         Action<string>? pathGuard, CancellationToken ct)
     {
-        string manifest = Path.Combine(run, "final-corpus.json");
+        string manifest = report.NativeCorpusInventorySha256 is not null
+            ? Path.Combine(run, CampaignTerminalEvidence.DirectoryName, FuzzCorpusInventory.FinalFile)
+            : Path.Combine(run, "final-corpus.json");
         if (!File.Exists(manifest))
         {
-            throw new IOException("Fuzz run has no final corpus SHA-256 inventory.");
+            throw report.NativeCorpusInventorySha256 is null
+                ? new IOException("Fuzz run has no final corpus SHA-256 inventory.")
+                : new InvalidDataException("Fuzz run has no bound native corpus inventory.");
         }
 
         pathGuard?.Invoke(manifest);
         pathGuard?.Invoke(corpus);
         ArtifactStoreFiles.RequireUnredirected(manifest);
         ArtifactStoreFiles.RequireUnredirected(corpus);
-        byte[] bytes = await File.ReadAllBytesAsync(manifest, ct);
-        if (inventoryHash is not null && Convert.ToHexStringLower(SHA256.HashData(bytes)) != inventoryHash)
+        IReadOnlyDictionary<string, string> expected;
+        if (report.NativeCorpusInventorySha256 is { } digest)
         {
-            throw new InvalidDataException("Fuzz corpus inventory differs from terminal evidence.");
+            expected = await FuzzCorpusInventory.ReadAsync(manifest, digest, ct);
+        }
+        else
+        {
+            byte[] bytes = await File.ReadAllBytesAsync(manifest, ct);
+            if (report.FinalCorpusSha256 is { } legacyDigest &&
+                Convert.ToHexStringLower(SHA256.HashData(bytes)) != legacyDigest)
+            {
+                throw new InvalidDataException("Fuzz corpus inventory differs from terminal evidence.");
+            }
+            using JsonDocument document = JsonDocument.Parse(bytes);
+            expected = document.RootElement.EnumerateObject()
+                .ToDictionary(x => x.Name, x => x.Value.GetString()!, StringComparer.Ordinal);
         }
 
-        using JsonDocument document = JsonDocument.Parse(bytes);
-        Dictionary<string, string> expected = document.RootElement.EnumerateObject()
-            .ToDictionary(x => x.Name, x => x.Value.GetString()!, StringComparer.Ordinal);
         Dictionary<string, string> actual = await InventoryAsync(corpus, ct);
         if (expected.Count != actual.Count || expected.Any(x => !actual.TryGetValue(x.Key, out string? hash)
                                                                 || hash != x.Value))
@@ -659,7 +684,10 @@ public static class FuzzRunCampaign
         byte[] bytes = System.Text.Encoding.UTF8.GetBytes(
             JsonSerializer.Serialize(report, FuzzJson.Default.FuzzRunReport) + "\n");
         CampaignTerminalEvidence evidence = new("fuzz", "report.json",
-            Convert.ToHexStringLower(SHA256.HashData(bytes)), report.StartedAt, report.FinishedAt, report.Status);
+            Convert.ToHexStringLower(SHA256.HashData(bytes)), report.StartedAt, report.FinishedAt, report.Status)
+        {
+            FinalCorpusInventorySha256 = report.NativeCorpusInventorySha256
+        };
         if (trials is not null)
         {
             evidence = await trials.SealAsync(evidence);
@@ -695,6 +723,7 @@ public static class FuzzRunCampaign
 
         FuzzRunReport report = JsonSerializer.Deserialize(bytes, FuzzJson.Default.FuzzRunReport)
             ?? throw new IOException("Invalid fuzz report.");
+        report.NativeCorpusInventorySha256 = evidence?.FinalCorpusInventorySha256;
         return evidence is not null && (report.Status != evidence.Status || report.StartedAt != evidence.StartedAt ||
             report.FinishedAt != evidence.FinishedAt || report.SchemaVersion != 1 ||
             report.NativeEvidenceVersion != (evidence.TrialJournal is null ? 1 : 2) ||

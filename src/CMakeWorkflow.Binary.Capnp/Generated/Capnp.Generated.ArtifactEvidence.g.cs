@@ -134,7 +134,7 @@ public static partial class ArtifactManifest
 public static partial class CampaignTerminal
 {
     public const ulong SchemaId = 0xB325C5C4A7D3A350UL;
-    public static StructLayout Layout => new(3, 6);
+    public static StructLayout Layout => new(3, 7);
     public static Reader ReadRoot(MessageReader message) => new(message.Root.AsStruct());
     public static Builder InitRoot(MessageBuilder message) => new(message.InitRoot(Layout));
     public readonly ref struct Reader
@@ -162,6 +162,9 @@ public static partial class CampaignTerminal
         public bool HasTrialEvidenceSha256 => !(wire.GetPointer(5)).IsNull;
         public ReadOnlySpan<byte> TrialEvidenceSha256Utf8 => (wire.GetPointer(5)).AsText();
         public string? DecodeTrialEvidenceSha256() => (wire.GetPointer(5)).DecodeText();
+        public bool HasFinalCorpusInventorySha256 => !(wire.GetPointer(6)).IsNull;
+        public ReadOnlySpan<byte> FinalCorpusInventorySha256Utf8 => (wire.GetPointer(6)).AsText();
+        public string? DecodeFinalCorpusInventorySha256() => (wire.GetPointer(6)).DecodeText();
     }
     public readonly ref struct Builder
     {
@@ -182,5 +185,82 @@ public static partial class CampaignTerminal
         public void ClearTrialJournal() { wire.GetPointer(4).Clear(); }
         public void SetTrialEvidenceSha256(string? value) { wire.GetPointer(5).SetText(value); }
         public void ClearTrialEvidenceSha256() { wire.GetPointer(5).Clear(); }
+        public void SetFinalCorpusInventorySha256(string? value) { wire.GetPointer(6).SetText(value); }
+        public void ClearFinalCorpusInventorySha256() { wire.GetPointer(6).Clear(); }
+    }
+}
+
+public static partial class CorpusInput
+{
+    public const ulong SchemaId = 0xBC625A17BEBCB87DUL;
+    public static StructLayout Layout => new(0, 2);
+    public static Reader ReadRoot(MessageReader message) => new(message.Root.AsStruct());
+    public static Builder InitRoot(MessageBuilder message) => new(message.InitRoot(Layout));
+    public readonly ref struct Reader
+    {
+        private readonly StructReader wire;
+        public Reader(StructReader wire) => this.wire = wire;
+        public bool HasName => !(wire.GetPointer(0)).IsNull;
+        public ReadOnlySpan<byte> NameUtf8 => (wire.GetPointer(0)).AsText();
+        public string? DecodeName() => (wire.GetPointer(0)).DecodeText();
+        public bool HasSha256 => !(wire.GetPointer(1)).IsNull;
+        public ReadOnlySpan<byte> Sha256Utf8 => (wire.GetPointer(1)).AsText();
+        public string? DecodeSha256() => (wire.GetPointer(1)).DecodeText();
+    }
+    public readonly ref struct Builder
+    {
+        private readonly StructBuilder wire;
+        public Builder(StructBuilder wire) => this.wire = wire;
+        public void SetName(string? value) { wire.GetPointer(0).SetText(value); }
+        public void ClearName() { wire.GetPointer(0).Clear(); }
+        public void SetSha256(string? value) { wire.GetPointer(1).SetText(value); }
+        public void ClearSha256() { wire.GetPointer(1).Clear(); }
+    }
+}
+
+public static partial class CorpusInventory
+{
+    public const ulong SchemaId = 0xB72A16C27D9B2CB8UL;
+    public static StructLayout Layout => new(1, 1);
+    public static Reader ReadRoot(MessageReader message) => new(message.Root.AsStruct());
+    public static Builder InitRoot(MessageBuilder message) => new(message.InitRoot(Layout));
+    public readonly ref struct EntriesListReader
+    {
+        private readonly ListReader wire;
+        public EntriesListReader(ListReader wire) => this.wire = wire;
+        public int Count => wire.Count;
+        public global::Capnp.Generated.ArtifactEvidence.CorpusInput.Reader this[int index] => new global::Capnp.Generated.ArtifactEvidence.CorpusInput.Reader(wire.GetStruct(index));
+        public Enumerator GetEnumerator() => new(this);
+        public ref struct Enumerator
+        {
+            private readonly EntriesListReader list;
+            private int index;
+            internal Enumerator(EntriesListReader list) { this.list = list; index = -1; }
+            public bool MoveNext() => ++index < list.Count;
+            public global::Capnp.Generated.ArtifactEvidence.CorpusInput.Reader Current => list[index];
+        }
+    }
+    public readonly ref struct EntriesListBuilder
+    {
+        private readonly ListBuilder wire;
+        public EntriesListBuilder(ListBuilder wire) => this.wire = wire;
+        public int Count => wire.Count;
+        public global::Capnp.Generated.ArtifactEvidence.CorpusInput.Builder this[int index] => new(wire.GetStruct(index));
+    }
+    public readonly ref struct Reader
+    {
+        private readonly StructReader wire;
+        public Reader(StructReader wire) => this.wire = wire;
+        public ushort FormatVersion => unchecked((ushort)wire.ReadScalar(0, 16, 0x0UL));
+        public bool HasEntries => !(wire.GetPointer(0)).IsNull;
+        public EntriesListReader Entries => new EntriesListReader((wire.GetPointer(0)).AsList(ListElementSize.Composite));
+    }
+    public readonly ref struct Builder
+    {
+        private readonly StructBuilder wire;
+        public Builder(StructBuilder wire) => this.wire = wire;
+        public void SetFormatVersion(ushort value) { wire.SetScalar(0, 16, unchecked((ulong)value), 0x0UL); }
+        public EntriesListBuilder InitEntries(int count) { return new(wire.GetPointer(0).InitStructList(count, global::Capnp.Generated.ArtifactEvidence.CorpusInput.Layout)); }
+        public void ClearEntries() { wire.GetPointer(0).Clear(); }
     }
 }

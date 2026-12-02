@@ -4,6 +4,7 @@ using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.CMake.Reporting;
+using CMakeWorkflow.Pipelines;
 using Binding = Capnp.Generated.ExecutionBinding;
 
 namespace CMakeWorkflow.Storage.Documents;
@@ -68,6 +69,13 @@ internal static class WorkflowDocuments
         byte[] frame = NativeExecutionReportCodec.Encode(report);
         CheckSize(frame.Length);
         return Binary(CapnpWire.Unframe(frame), frame, DocumentCodec.ExecutionReportCapnp, 1);
+    }
+
+    internal static EncodedDocument ImportPipelineManifest(byte[] frame)
+    {
+        CheckSize(frame.Length);
+        _ = PipelineNativeManifest.Decode(frame);
+        return Binary(CapnpWire.Unframe(frame), frame, DocumentCodec.PipelineManifestCapnp, 1);
     }
 
     private static void VerifyExecutionPlan(ReadOnlySpan<byte> frame)
@@ -157,6 +165,12 @@ internal static class WorkflowDocuments
         {
             _ = NativeExecutionReportCodec.Decode(bytes);
             return new(true, true, true, true, false);
+        }
+
+        if (expected.Codec == DocumentCodec.PipelineManifestCapnp)
+        {
+            _ = PipelineNativeManifest.Decode(bytes);
+            return new(true, true, true, true, true);
         }
 
         WorkflowDocument workflow = ReadSegment(segment, expected.Codec);

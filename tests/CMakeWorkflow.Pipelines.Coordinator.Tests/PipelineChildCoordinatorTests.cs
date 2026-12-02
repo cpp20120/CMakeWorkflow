@@ -20,7 +20,7 @@ internal static class PipelineChildCoordinatorTests
             await IntentWithoutDispatchAsync(Path.Combine(root, "before-dispatch.sqlite"));
             await MismatchedIdentityAsync(Path.Combine(root, "identity.sqlite"));
             await UnsafeLaunchRefusedAsync(Path.Combine(root, "validation.sqlite"));
-            UpgradeSchema(Path.Combine(root, "migration.sqlite"));
+            RefuseImplicitUpgrade(Path.Combine(root, "migration.sqlite"));
         }
         finally
         {
@@ -215,26 +215,30 @@ internal static class PipelineChildCoordinatorTests
             "Invalid launch mutated ledger or dispatched.");
     }
 
-    private static void UpgradeSchema(string path)
+    private static void RefuseImplicitUpgrade(string path)
     {
-        string operationId;
-        using (PipelineLedger ledger = new(path))
-        {
-            operationId = ledger.Accept("migration", Document()).OperationId;
-        }
+        using SqliteConnection connection = new($"Data Source={path};Pooling=False");
+        connection.Open();
+        using SqliteCommand cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            CREATE TABLE pipeline_runs (operation_id TEXT PRIMARY KEY, manifest_json TEXT NOT NULL);
+            INSERT INTO pipeline_runs VALUES('historical-id','{}');
+            PRAGMA user_version=1;
+            """;
+        _ = cmd.ExecuteNonQuery();
 
-        using (SqliteConnection connection = new($"Data Source={path};Pooling=False"))
+        bool refused = false;
+        try
         {
-            connection.Open();
-            using SqliteCommand cmd = connection.CreateCommand();
-            cmd.CommandText = "DROP TABLE pipeline_child_launches; PRAGMA user_version=1;";
-            _ = cmd.ExecuteNonQuery();
+            using PipelineLedger rejected = new(path);
         }
-
-        using PipelineLedger upgraded = new(path);
-        Check(upgraded.Get(operationId).Revision == 0 &&
-              upgraded.GetChildLaunch(operationId, "build") is null,
-            "Schema v1 data was not readable after additive migration.");
+        catch (InvalidDataException error)
+        {
+            refused = error.Message.Contains("explicit pipeline storage migration", StringComparison.Ordinal);
+        }
+        cmd.CommandText = "SELECT manifest_json FROM pipeline_runs WHERE operation_id='historical-id';";
+        Check(refused && cmd.ExecuteScalar() is "{}" && !Directory.Exists(path + ".documents"),
+            "Coordinator opened or modified a historical ledger without migration approval.");
     }
 
     private sealed class FakeHost : IWorkflowChildHost
