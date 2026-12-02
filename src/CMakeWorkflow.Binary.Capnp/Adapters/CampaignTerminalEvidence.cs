@@ -32,6 +32,9 @@ public sealed record CampaignTerminalEvidence(string Campaign, string Report, st
     /// <summary>Version-six queue mutation subtype; the public campaign name remains mutation.</summary>
     public bool IsQueueMutation { get; init; }
 
+    /// <summary>Version-eight fuzz completion retains corpus payloads in the indexed CAS.</summary>
+    public bool IsIndexedFuzzCorpus { get; init; }
+
     private static bool Digest(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigitLower);
 
     /// <summary>Encodes a canonical completion document.</summary>
@@ -45,6 +48,7 @@ public sealed record CampaignTerminalEvidence(string Campaign, string Report, st
                 inventory.Length != 64 || !inventory.All(char.IsAsciiHexDigitLower))) ||
             (ResultDocumentId is null) != (ResultBlobId is null) ||
             (IsQueueMutation && (Campaign != "mutation" || ResultDocumentId is null)) ||
+            (IsIndexedFuzzCorpus && (Campaign != "fuzz" || FinalCorpusDocumentId is null || FinalCorpusInventorySha256 is null)) ||
             (ResultDocumentId is not null && (Campaign is not ("fuzz" or "mutation" or "weak-memory") || !Digest(ResultDocumentId) || !Digest(ResultBlobId) ||
                 (FinalCorpusInventorySha256 is null) != (FinalCorpusDocumentId is null))) ||
             (Campaign is "mutation" or "weak-memory" && ResultDocumentId is not null && (DefinitionDocumentId is null || TrialJournal is null ||
@@ -64,7 +68,7 @@ public sealed record CampaignTerminalEvidence(string Campaign, string Report, st
 
         MessageBuilder message = new(CapnpWire.ViewLimits);
         CampaignTerminal.Builder root = CampaignTerminal.InitRoot(message);
-        root.SetFormatVersion(IsQueueMutation ? (ushort)6 : ResultDocumentId is not null ? (Campaign == "weak-memory" ? (ushort)7 : Campaign == "mutation" ? (ushort)5 : (ushort)4) :
+        root.SetFormatVersion(IsIndexedFuzzCorpus ? (ushort)8 : IsQueueMutation ? (ushort)6 : ResultDocumentId is not null ? (Campaign == "weak-memory" ? (ushort)7 : Campaign == "mutation" ? (ushort)5 : (ushort)4) :
             FinalCorpusInventorySha256 is not null ? (ushort)3 : TrialJournal is null ? (ushort)1 : (ushort)2);
         root.SetCampaign(Campaign);
         root.SetReport(Report);
@@ -88,7 +92,7 @@ public sealed record CampaignTerminalEvidence(string Campaign, string Report, st
     public static CampaignTerminalEvidence Decode(ReadOnlySpan<byte> frame)
     {
         CampaignTerminal.Reader root = CampaignTerminal.ReadRoot(FrameCodec.Read(frame, CapnpWire.ViewLimits));
-        if (root.FormatVersion is not (1 or 2 or 3 or 4 or 5 or 6 or 7) || root.StartedUtcTicks < 0 || root.FinishedUtcTicks > DateTimeOffset.MaxValue.Ticks ||
+        if (root.FormatVersion is not (1 or 2 or 3 or 4 or 5 or 6 or 7 or 8) || root.StartedUtcTicks < 0 || root.FinishedUtcTicks > DateTimeOffset.MaxValue.Ticks ||
             root.FinishedUtcTicks < root.StartedUtcTicks)
         {
             throw new InvalidDataException("Unsupported native campaign completion.");
@@ -107,7 +111,8 @@ public sealed record CampaignTerminalEvidence(string Campaign, string Report, st
             HistoricalTerminalSha256 = root.DecodeHistoricalTerminalSha256(),
             DefinitionDocumentId = root.DecodeDefinitionDocumentId(),
             DefinitionBlobId = root.DecodeDefinitionBlobId(),
-            IsQueueMutation = root.FormatVersion == 6
+            IsQueueMutation = root.FormatVersion == 6,
+            IsIndexedFuzzCorpus = root.FormatVersion == 8
         };
         return frame.SequenceEqual(evidence.Encode())
             ? evidence : throw new InvalidDataException("Noncanonical campaign completion.");

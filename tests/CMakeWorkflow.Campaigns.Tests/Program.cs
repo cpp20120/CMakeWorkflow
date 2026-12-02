@@ -289,6 +289,7 @@ try
     await RequireInvalidNativeAsync(() => FuzzRunCampaign.MergeAsync(nativeRun, nativeMerged, CancellationToken.None));
 
     await FuzzStorageTests.VerifyHistoricalMigrationAsync(root);
+    await FuzzCorpusCasTests.RunAsync(root);
     await MutationEvidenceTests.RunAsync(root);
     await QueueMutationEvidenceTests.RunAsync(root);
     await WeakMemoryEvidenceTests.RunAsync(root);

@@ -210,7 +210,7 @@ public static class FuzzRunCampaign
 
             Dictionary<string, string> after = await InventoryAsync(corpus, ct);
             report.FinalInputs = after.Count;
-            await StageCorpusAsync(run, report, after, pathGuard, ct);
+            await StageIndexedCorpusAsync(run, report, after, pathGuard, ct);
             report.FinalCorpusSha256 = await WriteInventoryAsync(Path.Combine(run, "final-corpus.json"), after, ct);
             HashSet<string> known = baseline.Values.ToHashSet(StringComparer.Ordinal);
             report.NewInputs = [.. after.Where(x => !known.Contains(x.Value))
@@ -274,27 +274,40 @@ public static class FuzzRunCampaign
                 "Fuzzer executable changed since the campaign; rebuild or keep the original binary.");
         }
 
-        if (report.FailedInputs.Count > 0)
+        using FuzzCorpusPayloads.Snapshot? snapshot = report.IndexedCorpus && report.FailedInputs.Count > 0
+            ? await FuzzCorpusPayloads.OpenSnapshotAsync(run, report, pathGuard, ct) : null;
+        string corpus = snapshot?.DirectoryPath ?? Path.Combine(run, "corpus");
+        if (report.IndexedCorpus && snapshot is null)
+        {
+            await FuzzCorpusPayloads.VerifyAsync(run, report, pathGuard, ct);
+        }
+        if (report.FailedInputs.Count > 0 && snapshot is null)
         {
             if (report.NativeEvidenceVersion is not null && report.FinalCorpusSha256 is null)
             {
                 throw new InvalidDataException("Native fuzz run has no bound final corpus inventory.");
             }
 
-            await VerifyCorpusSnapshotAsync(run, Path.Combine(run, "corpus"), report, pathGuard, ct);
+            await VerifyCorpusSnapshotAsync(run, corpus, report, pathGuard, ct);
         }
 
+        if (snapshot is not null && report.FailedInputs.Any(name => name != "honggfuzz-native-replay" &&
+                (name != Path.GetFileName(name) || !File.Exists(Path.Combine(corpus, name)))))
+        {
+            throw new InvalidDataException("Failed fuzz input is absent from the retained corpus.");
+        }
         JsonArray findings = [];
         int unreproduced = 0;
-        string[] candidates = [.. report.CrashArtifacts.Concat(report.FailedInputs
-                .Where(x => File.Exists(Path.Combine(run, "corpus", x)))
-                .Select(x => Path.Combine("corpus", x)))
-            .Distinct(StringComparer.Ordinal)];
+        string[] failed = [.. report.FailedInputs.Where(x => x == Path.GetFileName(x) && File.Exists(Path.Combine(corpus, x)))
+            .Select(x => Path.Combine("corpus", x))];
+        string[] candidates = [.. report.CrashArtifacts.Concat(failed).Distinct(StringComparer.Ordinal)];
         string logDirectory = Path.Combine(run, "triage-logs");
         _ = Directory.CreateDirectory(logDirectory);
         foreach (string? artifact in candidates)
         {
-            string path = Path.GetFullPath(Path.Combine(run, artifact));
+            string path = snapshot is not null && failed.Contains(artifact, StringComparer.Ordinal) &&
+                !report.CrashArtifacts.Contains(artifact)
+                ? Path.Combine(snapshot.DirectoryPath, Path.GetFileName(artifact)) : Path.GetFullPath(Path.Combine(run, artifact));
             pathGuard?.Invoke(path);
             if (!path.StartsWith(run + Path.DirectorySeparatorChar,
                     OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
@@ -403,12 +416,26 @@ public static class FuzzRunCampaign
             throw new InvalidOperationException("Only a successful fuzz run can be merged; triage failed runs first.");
         }
 
-        string source = Path.Combine(run, "corpus");
-        await VerifyCorpusSnapshotAsync(run, source, report, pathGuard, ct);
+        using FuzzCorpusPayloads.Snapshot? snapshot = report.IndexedCorpus
+            ? await FuzzCorpusPayloads.OpenSnapshotAsync(run, report, pathGuard, ct) : null;
+        string source = snapshot?.DirectoryPath ?? Path.Combine(run, "corpus");
+        if (snapshot is null)
+        {
+            await VerifyCorpusSnapshotAsync(run, source, report, pathGuard, ct);
+        }
         string destination = Path.GetFullPath(outputDirectory
                                            ?? Path.Combine(report.BuildDirectory, report.Target + "-corpus"));
         pathGuard?.Invoke(destination);
         pathGuard?.Invoke(source);
+        if (report.IndexedCorpus)
+        {
+            string relative = Path.GetRelativePath(Path.Combine(BuildTreeOwnership.CanonicalPath(run), CampaignTerminalEvidence.DirectoryName),
+                BuildTreeOwnership.CanonicalPath(destination));
+            if (!Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Corpus merge destination cannot be inside native evidence.");
+            }
+        }
         using BuildTreeOwnership? ownership = outputDirectory is null
             ? await BuildTreeOwnership.AcquireAsync([report.BuildDirectory], ct)
             : null;
@@ -585,9 +612,24 @@ public static class FuzzRunCampaign
         report.NativeCorpusInventorySha256 = inventory.Blob.Value;
     }
 
+    internal static async Task StageIndexedCorpusAsync(string run, FuzzRunReport report, IReadOnlyDictionary<string, string> entries,
+        Action<string>? pathGuard, CancellationToken ct)
+    {
+        Storage.Documents.DocumentDescriptor inventory = await FuzzRunDocuments.PublishCorpusAsync(run, entries, pathGuard, ct);
+        await FuzzCorpusPayloads.PublishAsync(run, inventory.Blob.Value, entries, pathGuard, ct);
+        report.NativeCorpusDocumentId = inventory.Id.Value;
+        report.NativeCorpusInventorySha256 = inventory.Blob.Value;
+        report.IndexedCorpus = true;
+    }
+
     internal static async Task VerifyCorpusSnapshotAsync(string run, string corpus, FuzzRunReport report,
         Action<string>? pathGuard, CancellationToken ct)
     {
+        if (report.IndexedCorpus)
+        {
+            await FuzzCorpusPayloads.VerifyAsync(run, report, pathGuard, ct);
+            return;
+        }
         pathGuard?.Invoke(corpus);
         ArtifactStoreFiles.RequireUnredirected(corpus);
         IReadOnlyDictionary<string, string> expected;
@@ -688,6 +730,7 @@ public static class FuzzRunCampaign
         {
             FinalCorpusInventorySha256 = report.NativeCorpusInventorySha256,
             FinalCorpusDocumentId = report.NativeCorpusDocumentId,
+            IsIndexedFuzzCorpus = report.IndexedCorpus,
             ResultDocumentId = result.Id.Value,
             ResultBlobId = result.Blob.Value,
             DefinitionDocumentId = report.DefinitionDocumentId,

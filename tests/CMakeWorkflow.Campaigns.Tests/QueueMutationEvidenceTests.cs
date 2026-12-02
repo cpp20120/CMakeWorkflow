@@ -27,6 +27,12 @@ internal static class QueueMutationEvidenceTests
         QueueMutationObservations observed = Observations();
         QueueMutationResultEvidence result = new(Guid.NewGuid().ToString("N"), new string('c', 64), "succeeded",
             MutationNativeRun.Hash(QueueMutationObservations.Project(definition, observed.Results)), observed.Results, null);
+        Check(!QueueMutationObservations.Project(definition, observed.Results).AsSpan().Contains((byte)'\r'),
+            "Queue projection must use LF on every OS.");
+        Check(QueueMutationNativeDocuments.MatchesProjection(definition, result with
+        {
+            ReportSha256 = MutationNativeRun.Hash(QueueMutationObservations.Project(definition, observed.Results, "\r\n"))
+        }), "Previously emitted Windows queue projection identity was rejected.");
         byte[] bytes = result.Encode();
         QueueMutationResultEvidence decoded = QueueMutationResultEvidence.Decode(bytes);
         Check(bytes.AsSpan().SequenceEqual(decoded.Encode()) && decoded.Observations.SequenceEqual(observed.Results),

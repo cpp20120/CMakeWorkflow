@@ -29,6 +29,11 @@ internal static class WeakMemoryEvidenceTests
         WeakMemoryObservations observed = Observations();
         WeakMemoryResultEvidence result = observed.Result(Guid.NewGuid().ToString("N"), new string('b', 64), "succeeded",
             MutationNativeRun.Hash(observed.Project(definition)));
+        Check(!observed.Project(definition).AsSpan().Contains((byte)'\r'), "Projection must use LF on every OS.");
+        Check(WeakMemoryNativeDocuments.MatchesProjection(definition, result with
+        {
+            ReportSha256 = MutationNativeRun.Hash(WeakMemoryObservations.Project(definition, result, "\r\n"))
+        }), "Previously emitted Windows projection identity was rejected.");
         result.VerifyPlan(definition, historical: false);
         byte[] frame = result.Encode();
         WeakMemoryResultEvidence decoded = WeakMemoryResultEvidence.Decode(frame);

@@ -24,8 +24,7 @@ internal static class WeakMemoryNativeDocuments
             WeakMemoryResultEvidence.Decode, guard, ct);
         if (result.TrialJournal != trial || result.DefinitionDocumentId != definitionId || result.Status != terminal.Status ||
             result.ReportSha256 != terminal.ReportSha256 || (terminal.HistoricalTerminalSha256 is null &&
-                (result.Checks.Any(item => item.TimedOut is null) ||
-                MutationNativeRun.Hash(WeakMemoryObservations.Project(definition, result)) != terminal.ReportSha256)))
+                (result.Checks.Any(item => item.TimedOut is null) || !MatchesProjection(definition, result))))
         {
             throw new InvalidDataException("Weak-memory documents differ from terminal evidence.");
         }
@@ -33,6 +32,11 @@ internal static class WeakMemoryNativeDocuments
         VerifySelection(definition, result);
         return (definition, result);
     }
+
+    // Previously emitted Windows reports use CRLF internally and a final LF.
+    internal static bool MatchesProjection(WeakMemoryDefinitionEvidence definition, WeakMemoryResultEvidence result) =>
+        MutationNativeRun.Hash(WeakMemoryObservations.Project(definition, result)) == result.ReportSha256 ||
+        MutationNativeRun.Hash(WeakMemoryObservations.Project(definition, result, "\r\n")) == result.ReportSha256;
 
     internal static void VerifySelection(WeakMemoryDefinitionEvidence definition, WeakMemoryResultEvidence result)
     {

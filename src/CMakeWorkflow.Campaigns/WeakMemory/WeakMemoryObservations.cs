@@ -22,10 +22,11 @@ internal sealed class WeakMemoryObservations
     internal byte[] Project(WeakMemoryDefinitionEvidence definition) => Project(definition,
         Result("", "", "", ""));
 
-    internal static byte[] Project(WeakMemoryDefinitionEvidence definition, WeakMemoryResultEvidence result)
+    internal static byte[] Project(WeakMemoryDefinitionEvidence definition, WeakMemoryResultEvidence result,
+        string newLine = "\n")
     {
         using MemoryStream bytes = new();
-        using (Utf8JsonWriter writer = new(bytes, new JsonWriterOptions { Indented = true }))
+        using (Utf8JsonWriter writer = new(bytes, new JsonWriterOptions { Indented = true, NewLine = newLine }))
         {
             writer.WriteStartObject();
             writer.WriteString("compiler", definition.Compiler);

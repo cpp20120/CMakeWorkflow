@@ -31,6 +31,8 @@ internal static class CliUsage
         "       CMakeWorkflow dagflow fuzz seed --layer NAME [--source-dir DIR]\n" +
         "       CMakeWorkflow dagflow fuzz run --build-dir DIR --layer NAME [--duration SECONDS] [--corpus DIR] [--replay-only]\n" +
         "       CMakeWorkflow dagflow fuzz <triage|merge> --run-dir DIR [--coverage (merge only)]\n" +
+        "       CMakeWorkflow dagflow fuzz corpus-storage plan RUN PLAN\n" +
+        "       CMakeWorkflow dagflow fuzz corpus-storage apply RUN PLAN SHA256 BACKUP_FILE --offline\n" +
         "       CMakeWorkflow dagflow fuzz storage plan RUN PLAN\n" +
         "       CMakeWorkflow dagflow fuzz storage apply RUN PLAN SHA256 BACKUP --offline\n" +
         "       CMakeWorkflow dagflow weak-memory run --protocol NAME --relacy DIR\n" +

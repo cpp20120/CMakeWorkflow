@@ -20,6 +20,7 @@ public sealed class FuzzRunReport
     internal string? DefinitionBlobId { get; set; }
     internal string? NativeCorpusDocumentId { get; set; }
     internal string? NativeCorpusInventorySha256 { get; set; }
+    internal bool IndexedCorpus { get; set; }
     public int ReplayedInputs { get; set; }
 
     public List<string> FailedInputs { get; set; } = [];

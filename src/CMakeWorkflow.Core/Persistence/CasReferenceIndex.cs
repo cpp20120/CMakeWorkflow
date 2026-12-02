@@ -3,10 +3,11 @@ using Microsoft.Data.Sqlite;
 namespace CMakeWorkflow.Core.Persistence;
 
 // Callers hold the physical CAS lease through metadata and blob operations.
-internal sealed class CasReferenceIndex : IDisposable
+internal sealed partial class CasReferenceIndex : IDisposable
 {
     private const int ApplicationId = 0x434D5741;
     private readonly SqliteConnection connection;
+    private bool corpusEnabled;
 
     static CasReferenceIndex()
     {
@@ -41,8 +42,10 @@ internal sealed class CasReferenceIndex : IDisposable
 
             using SqliteCommand identity = Command(static x => x.CommandText = "PRAGMA application_id;");
             using SqliteCommand version = Command(static x => x.CommandText = "PRAGMA user_version;");
-            if ((long)identity.ExecuteScalar()! == ApplicationId && (long)version.ExecuteScalar()! == 1)
+            long format = (long)version.ExecuteScalar()!;
+            if ((long)identity.ExecuteScalar()! == ApplicationId && format is 1 or 2)
             {
+                corpusEnabled = format == 2;
                 return;
             }
 
@@ -103,6 +106,10 @@ internal sealed class CasReferenceIndex : IDisposable
 
     internal void Publish(IReadOnlyList<CasActionResult> results, int policy, CancellationToken ct)
     {
+        if (corpusEnabled)
+        {
+            throw new InvalidOperationException("Dedicated corpus CAS does not admit Action Cache writes.");
+        }
         using SqliteTransaction transaction = connection.BeginTransaction();
         using SqliteCommand sql = Command(static x => x.CommandText =
             "INSERT INTO action_results(action_key,key_policy,blob,size) VALUES($key,$policy,$blob,$size);");
@@ -133,6 +140,19 @@ internal sealed class CasReferenceIndex : IDisposable
 
     internal async Task AddRootsAsync(ISet<string> reachable, CasBlobVerification? verification, CancellationToken ct)
     {
+        if (corpusEnabled)
+        {
+            CorpusRoot corpus = ReadCorpusRoot() ?? throw new InvalidDataException("Missing corpus retention root; refusing collection.");
+            foreach ((string digest, long size) in corpus.Payloads)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (verification is not null)
+                {
+                    await verification.VerifyAsync(digest, size, ct);
+                }
+                _ = reachable.Add(digest);
+            }
+        }
         using SqliteCommand sql = Command(static x => x.CommandText = "SELECT action_key,key_policy,blob,size FROM action_results;");
         using System.Data.Common.DbDataReader rows = await sql.ExecuteReaderAsync(ct);
         while (await rows.ReadAsync(ct))
@@ -190,6 +210,10 @@ internal sealed class CasReferenceIndex : IDisposable
 
     internal void PublishReceipts(IReadOnlyList<ReceiptReference> receipts, CancellationToken ct)
     {
+        if (corpusEnabled)
+        {
+            throw new InvalidOperationException("Dedicated corpus CAS does not admit workflow receipts.");
+        }
         using SqliteTransaction transaction = connection.BeginTransaction();
         using SqliteCommand sql = Command(static x => x.CommandText =
             "INSERT INTO artifact_operations(operation_id,receipt_blob,size,pinned) VALUES($id,$blob,$size,$pinned);");

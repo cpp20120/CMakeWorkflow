@@ -8,10 +8,11 @@ internal sealed class QueueMutationObservations
     internal List<QueueMutationObservationEvidence> Results { get; } = [];
     internal QueueMutationCompileFailureEvidence? CompileFailure { get; set; }
 
-    internal static byte[] Project(QueueMutationDefinitionEvidence definition, IReadOnlyList<QueueMutationObservationEvidence> results)
+    internal static byte[] Project(QueueMutationDefinitionEvidence definition, IReadOnlyList<QueueMutationObservationEvidence> results,
+        string newLine = "\n")
     {
         using MemoryStream bytes = new();
-        using (Utf8JsonWriter writer = new(bytes, new JsonWriterOptions { Indented = true }))
+        using (Utf8JsonWriter writer = new(bytes, new JsonWriterOptions { Indented = true, NewLine = newLine }))
         {
             writer.WriteStartObject();
             writer.WriteString("compiler", definition.Compiler);

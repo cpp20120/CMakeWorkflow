@@ -63,6 +63,7 @@ internal static class FuzzRunDocuments
 
         report.NativeCorpusDocumentId = terminal.FinalCorpusDocumentId;
         report.NativeCorpusInventorySha256 = terminal.FinalCorpusInventorySha256;
+        report.IndexedCorpus = terminal.IsIndexedFuzzCorpus;
         return report;
     }
 

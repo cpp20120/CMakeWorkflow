@@ -147,12 +147,18 @@ internal static class FuzzStorageTests
             string run = Directory.GetDirectories(results).Single();
             string marker = Path.Combine(run, CampaignTerminalEvidence.DirectoryName, CampaignTerminalEvidence.FileName);
             CampaignTerminalEvidence terminal = CampaignTerminalEvidence.Decode(await File.ReadAllBytesAsync(marker, ct));
-            Check(terminal.Status == "succeeded" && terminal.ResultDocumentId is not null && terminal.FinalCorpusDocumentId is not null,
-                "Production fuzz failed to publish native evidence.");
+            Check(terminal.Status == "succeeded" && terminal.ResultDocumentId is not null && terminal.FinalCorpusDocumentId is not null && terminal.IsIndexedFuzzCorpus,
+                "Production fuzz failed to publish indexed corpus evidence.");
             FuzzRunReport report = await FuzzRunCampaign.ReadReportAsync(run, null, ct);
             Check(report.CampaignExitCode == 0 && !report.ReplayOnly && report.ReplayedInputs > 0, "Fuzzer did not execute a normal campaign.");
             File.Delete(Path.Combine(run, "report.json"));
             File.Delete(Path.Combine(run, "final-corpus.json"));
+            Directory.Delete(Path.Combine(run, "corpus"), recursive: true);
+            byte[] orphanBytes = Guid.NewGuid().ToByteArray();
+            string orphan = FuzzCorpusPayloads.BlobPath(run, Convert.ToHexStringLower(SHA256.HashData(orphanBytes)));
+            await File.WriteAllBytesAsync(orphan, orphanBytes, ct);
+            await RunAsync(cli, ["cas", FuzzCorpusPayloads.RootPath(run), "gc", "--apply"]);
+            Check(!File.Exists(orphan), "Indexed corpus GC did not remove an unreferenced blob.");
             await RunAsync(cli, ["dagflow", "fuzz", "merge", "--run-dir", run, "--output", Path.Combine(root, "merged")]);
             await RunAsync(cli, ["dagflow", "fuzz", "triage", "--run-dir", run]);
             string db = Path.Combine(root, "history.sqlite");

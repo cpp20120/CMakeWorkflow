@@ -47,6 +47,19 @@ public static class CampaignCommand
             return 0;
         }
 
+        if (args is ["fuzz", "corpus-storage", "plan", string corpusRun, string corpusPlan])
+        {
+            Console.WriteLine(await FuzzCorpusStorageMigration.PlanAsync(corpusRun, corpusPlan, ct));
+            return 0;
+        }
+        if (args is ["fuzz", "corpus-storage", "apply", string corpusSource, string corpusApprovalPlan,
+            string corpusApproval, string corpusBackup, "--offline"])
+        {
+            await FuzzCorpusStorageMigration.ApplyAsync(corpusSource, corpusApprovalPlan, corpusApproval, corpusBackup,
+                point => CMakeWorkflow.CMake.Recovery.RecoveryFaults.HitAsync(point, null, ct), ct);
+            return 0;
+        }
+
         if (args is ["fuzz", "storage", "plan", string run, string plan])
         {
             Console.WriteLine(await FuzzStorageMigration.PlanAsync(run, plan, ct));

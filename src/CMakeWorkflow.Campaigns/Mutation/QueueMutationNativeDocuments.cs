@@ -23,9 +23,13 @@ internal static class QueueMutationNativeDocuments
             QueueMutationResultEvidence.Decode, guard, ct);
         return result.TrialJournal != trial || result.DefinitionDocumentId != definitionId || result.Status != terminal.Status ||
             result.ReportSha256 != terminal.ReportSha256 || (definition.CatalogSha256 is null) != (terminal.HistoricalTerminalSha256 is not null) ||
-            (terminal.HistoricalTerminalSha256 is null && MutationNativeRun.Hash(QueueMutationObservations.Project(definition,
-                result.Observations)) != result.ReportSha256)
+            (terminal.HistoricalTerminalSha256 is null && !MatchesProjection(definition, result))
             ? throw new InvalidDataException("Queue mutation documents differ from terminal evidence.")
             : ((QueueMutationDefinitionEvidence Definition, QueueMutationResultEvidence Result))(definition, result);
     }
+
+    // Previously emitted Windows reports use CRLF internally and a final LF.
+    internal static bool MatchesProjection(QueueMutationDefinitionEvidence definition, QueueMutationResultEvidence result) =>
+        MutationNativeRun.Hash(QueueMutationObservations.Project(definition, result.Observations)) == result.ReportSha256 ||
+        MutationNativeRun.Hash(QueueMutationObservations.Project(definition, result.Observations, "\r\n")) == result.ReportSha256;
 }

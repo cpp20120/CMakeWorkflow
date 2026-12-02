@@ -124,6 +124,11 @@ public sealed partial class CMakeWorkflowClient : IAsyncDisposable
         string? dir = OperatingSystem.IsWindows()
             ? null
             : Path.Combine(Path.GetTempPath(), "cmw-sdk-" + Guid.NewGuid().ToString("N"));
+        // Unix domain sockets have a bounded pathname even when TMPDIR is valid for ordinary files.
+        if (dir is not null && options.Endpoint is null && Encoding.UTF8.GetByteCount(Path.Combine(dir, "host.sock")) > 100)
+        {
+            dir = Path.Combine("/tmp", Path.GetFileName(dir));
+        }
         if (dir is not null)
         {
             _ = Directory.CreateDirectory(dir);
