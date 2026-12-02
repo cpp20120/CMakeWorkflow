@@ -134,6 +134,28 @@ internal static partial class BinaryWorkflowWireTests
                 AssertBinaryOnly(root, operation);
             }
 
+            string? staleCheckpoint = null;
+            using (DurableAcceptanceStore ledger = new(root))
+            {
+                if (ledger.UsesIncrementalDispatch)
+                {
+                    BoundNativeCheckpoint prior = ledger.ReadNativeCheckpoint(operation);
+                    string? receipt = ledger.InspectRecovery(operation).DispatchReceiptSha256;
+                    NodeResult running = prior.State.Report.Nodes.Single(node => node.Status == "running");
+                    running.Error = "Changed running evidence";
+                    ledger.SaveNativeCheckpoint(operation, prior.State.Report);
+                    Require(ledger.InspectRecovery(operation).CheckpointSha256 is null,
+                        "Changed running intent retained authorization from its previous receipt.");
+                    running.Error = null;
+                    ledger.SaveNativeCheckpoint(operation, prior.State.Report);
+                    staleCheckpoint = checkpoint;
+                    checkpoint = ledger.ReadNativeCheckpoint(operation).Digest;
+                    DurableAcceptanceStore.RecoveryInspection advanced = ledger.InspectRecovery(operation);
+                    Require(checkpoint != staleCheckpoint && advanced.DispatchReceiptSha256 == receipt &&
+                        advanced.CheckpointSha256 == checkpoint, "Advancing a checkpoint lost unchanged authenticated running intent.");
+                }
+            }
+
             RehearseOfflineRestore(root);
             string cas = WorkflowLedgerPath.Documents(root);
             await RunCommandAsync(cli, ["cas", cas, "gc", "--apply"], ct);
@@ -216,16 +238,19 @@ internal static partial class BinaryWorkflowWireTests
                 await RejectAsync(() => rpc.RecoveryReconcileAsync(new(operation, 0, "needs_attention", "Verified B not started", true)
                 {
                     RetryBinaryNode = "b",
-                    ExpectedCheckpointSha256 = new string('0', 64)
+                    ExpectedCheckpointSha256 = staleCheckpoint ?? new string('0', 64)
                 }, ct));
 
-                RecoveryInspectionView reviewed = await rpc.RecoveryReconcileAsync(
-                    new(operation, 0, "needs_attention", "Verified B did not start at the injected boundary.", true)
-                    {
-                        RetryBinaryNode = "b",
-                        ExpectedCheckpointSha256 = checkpoint
-                    }, ct);
+                RecoveryReconcileRequest decision = new(operation, 0, "needs_attention",
+                    "Verified B did not start at the injected boundary.", true)
+                {
+                    RetryBinaryNode = "b",
+                    ExpectedCheckpointSha256 = checkpoint
+                };
+                RecoveryInspectionView reviewed = await rpc.RecoveryReconcileAsync(decision, ct);
                 Require(reviewed.Revision == 1, "Binary reconciliation did not commit.");
+                Require(await rpc.RecoveryReconcileAsync(decision, ct) == reviewed,
+                    "Exact retry changed the committed reconciliation.");
                 if (Environment.GetEnvironmentVariable("CMAKEWORKFLOW_INCREMENTAL_DISPATCH") == "1")
                 {
                     Require(reviewed.DispatchReceiptSha256 is { Length: 64 } && reviewed.CheckpointSha256 == checkpoint,
@@ -436,13 +461,13 @@ internal static partial class BinaryWorkflowWireTests
         DirectoryInfo temp = Directory.CreateTempSubdirectory("cmwf-kinds-");
         try
         {
-            Dictionary<string, string> legacyOutcomes = await ExecuteAllKindsAsync(cli,
-                CreateWorkspace(temp.FullName, "legacy"), binary: false, profileHistoryFaultCli: null, ct);
+            Dictionary<string, string> jsonOutcomes = await ExecuteAllKindsAsync(cli,
+                CreateWorkspace(temp.FullName, "json"), binary: false, profileHistoryFaultCli: null, ct);
             Dictionary<string, string> binaryOutcomes = await ExecuteAllKindsAsync(cli,
                 CreateWorkspace(temp.FullName, "binary"), binary: true, profileHistoryFaultCli: null, ct);
-            Require(legacyOutcomes.OrderBy(pair => pair.Key).SequenceEqual(binaryOutcomes.OrderBy(pair => pair.Key)),
+            Require(jsonOutcomes.OrderBy(pair => pair.Key).SequenceEqual(binaryOutcomes.OrderBy(pair => pair.Key)),
                 "Execution outcomes differ between workflow codecs.");
-            Console.WriteLine("All nine operation kinds passed in legacy and native execution, including perf and clang-format.");
+            Console.WriteLine("All nine operation kinds passed through JSON and binary Host admission, including perf and clang-format.");
         }
         finally
         {
@@ -524,10 +549,6 @@ internal static partial class BinaryWorkflowWireTests
         {
             BinaryWorkflowSubmission.InitializeWorkspace(root);
         }
-        else
-        {
-            using DurableAcceptanceStore legacy = new(root);
-        }
         byte[] bytes = binary ? CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(document)))
             : JsonSerializer.SerializeToUtf8Bytes(document, WorkflowDefinitionJson.Default.WorkflowDocument);
         string manifest = Path.Combine(root, binary ? "workflow.capnp" : "workflow.json");
@@ -563,13 +584,10 @@ internal static partial class BinaryWorkflowWireTests
         Require(File.Exists(Path.Combine(run, "traces", "raw", "profile", "run.perf-stat.csv")) &&
             File.Exists(Path.Combine(run, "traces", "raw", "snapshot", "run.perf-stat.csv")),
             "The production perf backend did not publish both captures.");
-        if (binary)
-        {
-            await VerifyEmptySnapshotAsync(root, operation.OperationId, ct);
-            Require(report.Report.Nodes.Where(node => node.Kind is "profile" or "profile_snapshot")
-                .All(node => node.Profile is { Backend: "perf", Mode: "counters", RawTraceSha256.Length: 64 }),
-                "Native execution lost structured profiler capture evidence.");
-        }
+        await VerifyEmptySnapshotAsync(root, operation.OperationId, ct);
+        Require(report.Report.Nodes.Where(node => node.Kind is "profile" or "profile_snapshot")
+            .All(node => node.Profile is { Backend: "perf", Mode: "counters", RawTraceSha256.Length: 64 }),
+            "Native execution lost structured profiler capture evidence.");
 
         if (marker is not null)
         {

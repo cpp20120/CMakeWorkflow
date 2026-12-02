@@ -26,11 +26,14 @@ public sealed class DurableRunnerDispatchGate(string workspace, string operation
         return Task.CompletedTask;
     }
 
-    internal Task ConfirmBatchAsync(string runDirectory, WorkflowDispatchBatch batch, CancellationToken cancellationToken)
+    internal async Task ConfirmBatchAsync(string runDirectory, WorkflowDispatchBatch batch, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        using DurableAcceptanceStore store = new(workspace);
-        _ = store.ConfirmRunnerCheckpoint(operationId, runDirectory, PlanAuthorization, batch, PlanNodeIds);
-        return Task.CompletedTask;
+        await RecoveryFaults.HitAsync("incremental-before-dispatch-commit", null, cancellationToken);
+        using (DurableAcceptanceStore store = new(workspace))
+        {
+            _ = store.ConfirmRunnerCheckpoint(operationId, runDirectory, PlanAuthorization, batch, PlanNodeIds);
+        }
+        await RecoveryFaults.HitAsync("incremental-after-dispatch-commit", null, cancellationToken);
     }
 }

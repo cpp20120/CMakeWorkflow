@@ -1,6 +1,8 @@
 # Incremental dispatch evidence
 
-Status: proposed; P3.1 introduces the authenticated partial-read primitive only.
+P3.1 introduced the authenticated partial-read primitive. The decisions below
+describe that slice and its proposed follow-ups. For the implemented opt-in
+Host workflow dispatch and remaining scope, see [ADR 0020](0020-incremental-dispatch-cutover.md).
 
 ## Context
 

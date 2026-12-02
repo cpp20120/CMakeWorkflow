@@ -165,10 +165,9 @@ public sealed partial class DurableAcceptanceStore
             : receipt;
     }
 
-    // The old API projects a genuine canonical frame hash only at an exact
-    // matching revision, or from the immutable reconciliation source binding.
-    // Once the live revision moves, the historical receipt remains available but
-    // the old full-frame digest cannot be reconstructed from current records.
+    // A changed head can authorize explicit reconciliation only if the sole
+    // running node still matches its previously authenticated dispatch intent.
+    // This projects the current canonical frame, never a reconstructed old frame.
     private RecoveryInspection ProjectReceiptRecovery(RecoveryInspection state, SqliteTransaction tx)
     {
         ReceiptDispatchBinding? binding = ReadReceiptBinding(state.OperationId, tx);
@@ -186,6 +185,15 @@ public sealed partial class DurableAcceptanceStore
             {
                 hash = ReadNativeCheckpoint(state.OperationId, tx).Digest;
             }
+            else if (head.Header.Generation > binding.Receipt.Batch.Revision.Generation &&
+                     binding.Receipt.Attempt == 0 && state.Revision == 0)
+            {
+                BoundNativeCheckpoint current = ReadNativeCheckpoint(state.OperationId, tx);
+                if (VerifyRetryIntent(state.OperationId, current, tx) is not null)
+                {
+                    hash = current.Digest;
+                }
+            }
         }
 
         return state with
@@ -194,6 +202,48 @@ public sealed partial class DurableAcceptanceStore
             CheckpointSha256 = hash,
             DispatchReceiptSha256 = binding.Receipt.Sha256
         };
+    }
+
+    private (string NodeId, string ReceiptDigest)? VerifyRetryIntent(string operationId, BoundNativeCheckpoint checkpoint,
+        SqliteTransaction tx)
+    {
+        if (checkpoint.State.Report.Status != "running")
+        {
+            return null;
+        }
+
+        NodeResult[] running = [.. checkpoint.State.Report.Nodes.Where(node => node.Status == "running").Take(2)];
+        if (running.Length != 1)
+        {
+            return null;
+        }
+
+        NodeResult node = running[0];
+        using SqliteCommand lookup = connection.CreateCommand();
+        lookup.Transaction = tx;
+        lookup.CommandText = """
+            SELECT receipt_sha256 FROM workflow_dispatch_receipt_nodes
+            WHERE operation_id=$operation AND attempt=0 AND node_id=$node;
+            """;
+        _ = lookup.Parameters.AddWithValue("$operation", operationId);
+        _ = lookup.Parameters.AddWithValue("$node", node.Id);
+        if (lookup.ExecuteScalar() is not string digest)
+        {
+            return null;
+        }
+
+        WorkflowDispatchReceipts.Receipt receipt = ReadAuthorizedReceipt(operationId, digest, tx);
+        int position = checkpoint.State.Report.Nodes.IndexOf(node);
+        if (receipt.Attempt != 0 || receipt.Header.Generation > checkpoint.State.Generation ||
+            receipt.Header.EventCursor > checkpoint.State.EventCursor ||
+            !receipt.Batch.Nodes.Contains(new WorkflowDispatchNode(node.Id, position)))
+        {
+            return null;
+        }
+
+        NodeResult retained = receipt.Nodes.Single(result => result.Id == node.Id);
+        return NativeExecutionReportCodec.EncodeCheckpointNode(node).AsSpan()
+            .SequenceEqual(NativeExecutionReportCodec.EncodeCheckpointNode(retained)) ? (node.Id, digest) : null;
     }
 
     private string? ReadReceiptRecoverySource(string operationId, ReceiptDispatchBinding binding, SqliteTransaction tx)
@@ -212,29 +262,31 @@ public sealed partial class DurableAcceptanceStore
 
         string receipt = row.GetString(0);
         string hash = row.GetString(1);
-        if (!IsSha256(hash))
+        row.Close();
+        WorkflowDispatchReceipts.Receipt source = receipt == binding.Receipt.Sha256
+            ? binding.Receipt : ReadAuthorizedReceipt(operationId, receipt, tx);
+        if (!IsSha256(hash) || source.Attempt != 0 || source.Header.Generation > binding.Receipt.Header.Generation)
         {
-            throw new InvalidDataException("Invalid canonical reconciliation source digest.");
+            throw new InvalidDataException("Invalid canonical reconciliation source.");
         }
 
         // The latest pointer advances on resume. The original source is not
         // a projection of that newer dispatch receipt.
-        return binding.Receipt.Sha256 != receipt
-            ? binding.Receipt.Attempt == 0 ? throw new InvalidDataException("Workflow reconciliation receipt binding changed.") : null
-            : hash;
+        return binding.Receipt.Attempt == 0 ? hash : null;
     }
 
     private void BindReceiptRecoverySource(string operationId, WorkflowReport report, string canonicalHash, SqliteTransaction tx)
     {
         ReceiptDispatchBinding binding = ReadReceiptBinding(operationId, tx) ??
             throw new InvalidOperationException("reconciliation_receipt_missing");
-        IncrementalCheckpointRows.Head head = IncrementalCheckpointRows.ReadHead(connection, tx, operationId) ??
-            throw new InvalidOperationException("native_checkpoint_missing");
+        BoundNativeCheckpoint current = ReadNativeCheckpoint(operationId, tx);
         WorkflowReconciliation reconciliation = report.Reconciliations.LastOrDefault() ??
             throw new InvalidDataException("Missing workflow reconciliation evidence.");
-        if (binding.Receipt.Attempt != 0 || head.Identity != binding.Receipt.Batch.Revision ||
+        if (binding.Receipt.Attempt != 0 || current.State.Generation < binding.Receipt.Batch.Revision.Generation ||
+            !string.Equals(current.Digest, canonicalHash, StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(reconciliation.CheckpointSha256, canonicalHash, StringComparison.OrdinalIgnoreCase) ||
-            reconciliation.Decision != "retry" || !binding.Receipt.Nodes.Any(node => node.Id == reconciliation.NodeId))
+            reconciliation.Decision != "retry" || VerifyRetryIntent(operationId, current, tx) is not { } intent ||
+            intent.NodeId != reconciliation.NodeId)
         {
             throw new InvalidOperationException("reconciliation_receipt_changed");
         }
@@ -248,14 +300,14 @@ public sealed partial class DurableAcceptanceStore
             VALUES($operation,$receipt,$checkpoint);
             """;
         _ = insert.Parameters.AddWithValue("$operation", operationId);
-        _ = insert.Parameters.AddWithValue("$receipt", binding.Receipt.Sha256);
+        _ = insert.Parameters.AddWithValue("$receipt", intent.ReceiptDigest);
         _ = insert.Parameters.AddWithValue("$checkpoint", canonicalHash);
         _ = insert.ExecuteNonQuery();
     }
 
     internal string? GetDispatchRunDirectory(string operationId)
     {
-        if (!UsesIncrementalDispatch || GetDomainKind(operationId) != "workflow")
+        if (!UsesWorkflowReceipts(operationId))
         {
             return GetDispatchCheckpoint(operationId)?.RunDirectory;
         }
@@ -270,7 +322,9 @@ public sealed partial class DurableAcceptanceStore
     private void VerifyRetainedDispatchReceipts(string operationId)
     {
         using SqliteTransaction tx = connection.BeginTransaction(deferred: true);
-        _ = ReadReceiptBinding(operationId, tx) ?? throw new InvalidDataException("Missing finalized dispatch receipt.");
+        ReceiptDispatchBinding binding = ReadReceiptBinding(operationId, tx) ??
+            throw new InvalidDataException("Missing finalized dispatch receipt.");
+        _ = ReadReceiptRecoverySource(operationId, binding, tx);
         List<string> digests = [];
         using (SqliteCommand query = connection.CreateCommand())
         {

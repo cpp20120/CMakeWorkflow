@@ -16,6 +16,25 @@ using CMakeWorkflow.Tooling.Tools;
 using StreamJsonRpc;
 using IHostRpc = CMakeWorkflow.Host.Protocol.IHostRpc;
 
+if (args is ["--incremental-migration-tests", string migrationCli, string migrationFaultCli,
+    string epoch9, string epoch11, string epoch12, string earlierEpoch13, ..] && args.Length <= 8)
+{
+    string? filesystem = args.ElementAtOrDefault(7);
+    await BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync(migrationCli, migrationFaultCli, epoch9, filesystem,
+        sourceEpoch: 9, epoch11, epoch12, earlierEpoch13);
+    await BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync(migrationCli, migrationFaultCli, epoch11, filesystem,
+        sourceEpoch: 11, epoch11, epoch12, earlierEpoch13);
+    await BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync(migrationCli, migrationFaultCli, epoch12, filesystem,
+        sourceEpoch: 12, epoch11, epoch12, earlierEpoch13);
+    return;
+}
+
+if (args is ["--incremental-dispatch-fault-tests", string dispatchCli, string dispatchFaultCli])
+{
+    await BinaryWorkflowWireTests.VerifyIncrementalDispatchFaultsAsync(dispatchCli, dispatchFaultCli);
+    return;
+}
+
 if (args is ["--deployment-lifecycle-tests", string deploymentCli, string deploymentFaultCli, ..])
 {
     await BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync(deploymentCli, deploymentFaultCli,

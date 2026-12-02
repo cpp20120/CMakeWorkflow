@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Host.Execution;
 using CMakeWorkflow.Host.History;
@@ -66,6 +67,7 @@ public sealed class DurableExecutionCoordinator(CancellationToken shutdown) : ID
         WorkflowLedgerPath.Fence(canonical);
         using DurableAcceptanceStore store = new(canonical);
         AcceptedWorkflow accepted = await store.AcceptBinaryAsync(request, ct);
+        await RecoveryFaults.HitAsync("after-binary-admission", null, ct);
         BinaryWorkflowInput input = store.ReadBinaryInput(accepted.OperationId)
             ?? throw new InvalidDataException("Missing admitted binary workflow input.");
         if (store.UsesNativeWorkflowReports && accepted.State is "dispatch_authorized" or "cancel_requested" &&

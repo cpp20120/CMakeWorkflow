@@ -1,6 +1,6 @@
 # P4.F storage lifecycle verification
 
-Baseline `382520215121862d65ff5466a8ddfaa220d36a03`. This increment adds an offline lifecycle for isolated native workspaces and strengthens collection preflight. P4.F acceptance remains open.
+Baseline `382520215121862d65ff5466a8ddfaa220d36a03`. The results below record earlier isolated and multi-store verification. P4.F acceptance remains open. The [current compatibility and acceptance matrix](p4-g-native-cutover-verification.md#current-status-and-remaining-work) includes backup/restore eligibility for epochs 9–13 and the adjacent upgrades through epoch 13.
 
 ## Initial isolated-workspace acceptance status
 

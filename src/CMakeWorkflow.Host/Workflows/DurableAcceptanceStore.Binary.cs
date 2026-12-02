@@ -28,6 +28,7 @@ internal sealed record StoredPlanAuthorization(DocumentId Document, string Ident
 public sealed partial class DurableAcceptanceStore
 {
     private const int BinaryApplicationId = 0x434D5742;
+    private const int MigratedBinaryApplicationId = 0x434D574D;
     private const int InlineBindingLedgerVersion = 2;
     private const int DocumentPlanLedgerVersion = 3;
     private const int SourceManifestArtifactLedgerVersion = 4;
@@ -69,10 +70,34 @@ public sealed partial class DurableAcceptanceStore
         long application = (long)(sql.ExecuteScalar() ?? -1L);
         sql.CommandText = "PRAGMA user_version;";
         long version = (long)(sql.ExecuteScalar() ?? -1L);
-        if (application == BinaryApplicationId &&
+        bool migrated = application == MigratedBinaryApplicationId;
+        if ((application == BinaryApplicationId || (migrated && version is IncrementalCheckpointLedgerVersion or IncrementalDispatchLedgerVersion)) &&
             version is InlineBindingLedgerVersion or DocumentPlanLedgerVersion or SourceManifestArtifactLedgerVersion or NativeEventLedgerVersion or NativeReportLedgerVersion or NativeCheckpointLedgerVersion or NativeProcessLedgerVersion or NativeProfileLedgerVersion or NativeSelectionLedgerVersion or NativeJsonAdmissionLedgerVersion or IncrementalCheckpointLedgerVersion or IncrementalDispatchLedgerVersion)
         {
             binaryLedgerVersion = (int)version;
+            if (UsesNativeJsonAdmission)
+            {
+                sql.CommandText = "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('deployment_workflow_evidence','deployment_incremental_upgrades');";
+                long metadata = (long)sql.ExecuteScalar()!;
+                hasWorkflowEvidenceEpochs = migrated;
+                if (metadata != (migrated ? 2 : 0))
+                {
+                    throw new InvalidDataException("Incomplete incremental deployment metadata.");
+                }
+                if (hasWorkflowEvidenceEpochs)
+                {
+                    sql.CommandText = """
+                        SELECT coalesce(max(target_epoch),0),
+                            coalesce(min(length(approval)=64 AND approval NOT GLOB '*[^0-9a-f]*'),0)
+                        FROM deployment_incremental_upgrades;
+                        """;
+                    using SqliteDataReader upgrade = sql.ExecuteReader();
+                    if (!upgrade.Read() || upgrade.GetInt64(0) != version || !upgrade.GetBoolean(1))
+                    {
+                        throw new InvalidDataException("Invalid incremental deployment receipt.");
+                    }
+                }
+            }
             tx?.Commit();
             return;
         }

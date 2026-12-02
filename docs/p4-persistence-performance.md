@@ -49,3 +49,26 @@ The system-wide before/after comparison remains incomplete. Managed allocation a
 - Measure repeat archive cost under contention. The retry reuses existing physical payloads and verifies their integrity while holding the namespace lease.
 - Profile dense planning independently of the CLI startup and JSON output. The dense 256-node fixture took more time than the 512-node sparse fixture.
 - Evaluate map versus buffered access and projection after actual workflow writer cutover. The P3 experiment isolated those modes and found both benefit from reusing a verified owner.
+
+## Deferred production execution measurements
+
+The shared scheduler now uses completion events, successor counts and an
+indexed ready queue for production CMake and process paths. The arbitrary
+conflict-predicate adapter still scans ready candidates and active reservations.
+Measure sparse chains, dense dependencies, contention, exclusive scheduling
+and cancellation at matched job counts.
+
+Epoch 12 checkpoint persistence updates dirty node frames and Merkle paths,
+but Host dispatch still decodes and hashes the full checkpoint. Epoch 13
+captures selected proofs and persists immutable receipts. For a batch of K
+nodes in an N-node plan, the proof work is O(K log N) once the tree exists.
+Measure initialization, per-batch transaction costs and WAL writes separately
+from cold full-frame reads and terminal publication. Process checkpoint
+encoding and standalone dispatch are independent workloads. Use the existing
+`CMakeWorkflow.Performance` Host workloads and incremental checkpoint
+benchmarks, keeping the three fresh writer settings separate. [Cutover acceptance](p4-g-native-cutover-verification.md#current-status-and-remaining-work)
+
+Measure migrated ledgers separately from fresh ledgers. A migrated
+workspace adds indexed evidence-contract lookups and carries forward
+historical checkpoint bytes. Full checkpoint reads following progress are
+restricted to explicit recovery and offline verification.

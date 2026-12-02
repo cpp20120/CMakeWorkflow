@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using CMakeWorkflow.CMake.Build;
 using CMakeWorkflow.CMake.Planning;
+using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.CMake.Reporting;
 using CMakeWorkflow.History;
 using CMakeWorkflow.Contracts.History;
@@ -428,8 +429,12 @@ public sealed partial class DoctorSession
 
     public Task<WorkflowReportSnapshot> OperationReportAsync(OperationGetRequest request,
         CancellationToken cancellationToken) =>
-        ReadAsync(request, (paths, ct) => OperationArtifactReader.ReportAsync(paths, request.OperationId, ct),
-            cancellationToken);
+        ReadAsync(request, async (paths, ct) =>
+        {
+            WorkflowReportSnapshot report = await OperationArtifactReader.ReportAsync(paths, request.OperationId, ct);
+            await RecoveryFaults.HitAsync("before-operation-report-reply", null, ct);
+            return report;
+        }, cancellationToken);
 
     public Task<OperationArtifactList> OperationArtifactListAsync(OperationArtifactListRequest request,
         CancellationToken cancellationToken) =>

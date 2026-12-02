@@ -1,4 +1,4 @@
-name: Incremental dispatch acceptance (epoch 13)
+name: Incremental dispatch acceptance
 
 on:
   workflow_dispatch:
@@ -12,11 +12,10 @@ concurrency:
 
 jobs:
   acceptance:
-    name: Epoch 13 / Linux x64
+    name: Default, epoch 12 and epoch 13 / Linux x64
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
-      CMAKEWORKFLOW_INCREMENTAL_DISPATCH: '1'
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
     steps:
@@ -56,16 +55,87 @@ jobs:
           -p:TreatWarningsAsErrors=true
           --artifacts-path out/recovery-artifacts -o out/recovery-cli
 
-      - name: Epoch 13 crash, reconciliation and resume
+      - name: Production default crash, reconciliation and resume
         run: >
           dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
           --binary-workflow-wire-tests
           out/native/CMakeWorkflow out/recovery-cli/CMakeWorkflow
 
-      - name: Epoch 13 terminal evidence and exact replay
+      - name: Production default terminal evidence and exact replay
         run: >
           dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
           --native-report-tests
           out/native/CMakeWorkflow out/recovery-cli/CMakeWorkflow
           "$(command -v capnp)"
           "$PWD/src/CMakeWorkflow.Binary.Capnp/Schema/executionReport.capnp"
+
+      - name: Epoch 12 crash, reconciliation and resume
+        env:
+          CMAKEWORKFLOW_INCREMENTAL_CHECKPOINTS: '1'
+        run: >
+          dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
+          --binary-workflow-wire-tests
+          out/native/CMakeWorkflow out/recovery-cli/CMakeWorkflow
+
+      - name: Epoch 12 terminal evidence and exact replay
+        env:
+          CMAKEWORKFLOW_INCREMENTAL_CHECKPOINTS: '1'
+        run: >
+          dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
+          --native-report-tests
+          out/native/CMakeWorkflow out/recovery-cli/CMakeWorkflow
+          "$(command -v capnp)"
+          "$PWD/src/CMakeWorkflow.Binary.Capnp/Schema/executionReport.capnp"
+
+      - name: Epoch 13 crash, reconciliation and resume
+        env:
+          CMAKEWORKFLOW_INCREMENTAL_DISPATCH: '1'
+        run: >
+          dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
+          --binary-workflow-wire-tests
+          out/native/CMakeWorkflow out/recovery-cli/CMakeWorkflow
+
+      - name: Epoch 13 terminal evidence and exact replay
+        env:
+          CMAKEWORKFLOW_INCREMENTAL_DISPATCH: '1'
+        run: >
+          dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
+          --native-report-tests
+          out/native/CMakeWorkflow out/recovery-cli/CMakeWorkflow
+          "$(command -v capnp)"
+          "$PWD/src/CMakeWorkflow.Binary.Capnp/Schema/executionReport.capnp"
+
+      - name: Epoch 13 offline backup and restore with retained receipts
+        env:
+          CMAKEWORKFLOW_INCREMENTAL_DISPATCH: '1'
+        run: >
+          dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
+          --deployment-lifecycle-tests
+          out/native/CMakeWorkflow out/recovery-cli/CMakeWorkflow
+
+      - name: Epoch 13 dispatch and lost reply fault boundaries
+        env:
+          CMAKEWORKFLOW_INCREMENTAL_DISPATCH: '1'
+        run: >
+          dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
+          --incremental-dispatch-fault-tests out/native/CMakeWorkflow out/recovery-cli/CMakeWorkflow
+
+      - name: Publish archived epoch 9, 11, 12 and 13 writers
+        shell: bash
+        run: |
+          git fetch --no-tags --depth=1 origin 7264d5e12f87bcece353b179ca8d98a72e4ef9fe 1d01f45a819aa5f7a7c49ac22f9a7b518b0ec6d1 77b193753923f2abefd6cb1364fecc38e2b18eea efe2d6b78749f727e96ff93d946ce626d000ab0e
+          mkdir -p "$RUNNER_TEMP"/epoch-{9,11,12,13}-src
+          git archive 7264d5e12f87bcece353b179ca8d98a72e4ef9fe | tar -x -C "$RUNNER_TEMP/epoch-9-src"
+          git archive 1d01f45a819aa5f7a7c49ac22f9a7b518b0ec6d1 | tar -x -C "$RUNNER_TEMP/epoch-11-src"
+          git archive 77b193753923f2abefd6cb1364fecc38e2b18eea | tar -x -C "$RUNNER_TEMP/epoch-12-src"
+          git archive efe2d6b78749f727e96ff93d946ce626d000ab0e | tar -x -C "$RUNNER_TEMP/epoch-13-src"
+          dotnet publish "$RUNNER_TEMP/epoch-9-src/CMakeWorkflow.csproj" -c Release -p:PublishAot=false -p:TreatWarningsAsErrors=true -o out/epoch9
+          dotnet publish "$RUNNER_TEMP/epoch-11-src/src/CMakeWorkflow/CMakeWorkflow.csproj" -c Release -p:PublishAot=false -p:TreatWarningsAsErrors=true -o out/epoch11
+          dotnet publish "$RUNNER_TEMP/epoch-12-src/src/CMakeWorkflow/CMakeWorkflow.csproj" -c Release -p:PublishAot=false -p:TreatWarningsAsErrors=true -o out/epoch12
+          dotnet publish "$RUNNER_TEMP/epoch-13-src/src/CMakeWorkflow/CMakeWorkflow.csproj" -c Release -p:PublishAot=false -p:TreatWarningsAsErrors=true -o out/epoch13
+
+      - name: Historical writer and migration acceptance
+        run: >
+          dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
+          --incremental-migration-tests out/native/CMakeWorkflow out/recovery-cli/CMakeWorkflow
+          out/epoch9/CMakeWorkflow out/epoch11/CMakeWorkflow out/epoch12/CMakeWorkflow out/epoch13/CMakeWorkflow

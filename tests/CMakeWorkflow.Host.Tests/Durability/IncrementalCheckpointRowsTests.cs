@@ -263,6 +263,16 @@ internal static class IncrementalCheckpointRowsTests
                 "Receipt header was mutable.");
             RejectSql(() => Execute(database, "DELETE FROM workflow_dispatch_receipt_nodes;"),
                 "Receipt nodes were mutable.");
+            Execute(database, """
+                INSERT INTO accepted_workflows VALUES('other-operation');
+                INSERT INTO workflow_dispatch_receipts
+                SELECT 'other-operation',receipt_sha256,generation,event_cursor,attempt,node_count,selected_count,header,state_root,binding
+                FROM workflow_dispatch_receipts WHERE operation_id='operation';
+                INSERT INTO workflow_dispatch_receipt_nodes
+                SELECT 'other-operation',receipt_sha256,attempt,ordinal,position,node_id,frame,siblings
+                FROM workflow_dispatch_receipt_nodes WHERE operation_id='operation';
+                """);
+            Reject(() => ReadReceipt(database, first, "other-operation"), "A copied receipt authorized a different operation.");
             // Inject corruption outside the normal immutable writer path.
             Execute(database, """
                 DROP TRIGGER workflow_receipt_node_no_update;
@@ -284,10 +294,10 @@ internal static class IncrementalCheckpointRowsTests
         return digest;
     }
 
-    private static WorkflowDispatchReceipts.Receipt ReadReceipt(SqliteConnection database, string digest)
+    private static WorkflowDispatchReceipts.Receipt ReadReceipt(SqliteConnection database, string digest, string operation = Scope)
     {
         using SqliteTransaction transaction = database.BeginTransaction(deferred: true);
-        WorkflowDispatchReceipts.Receipt receipt = WorkflowDispatchReceipts.Read(database, transaction, Scope, digest);
+        WorkflowDispatchReceipts.Receipt receipt = WorkflowDispatchReceipts.Read(database, transaction, operation, digest);
         transaction.Commit();
         return receipt;
     }

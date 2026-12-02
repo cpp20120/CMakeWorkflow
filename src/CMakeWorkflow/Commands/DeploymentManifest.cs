@@ -96,6 +96,15 @@ internal sealed record DeploymentManifest(string Workspace, string WorkspaceId, 
             : new(path, entry.Directory, (long)entry.Length, hash, entry.Mode, link);
     }
 
+    internal static ushort NextEpoch(string? ledger) => ledger switch
+    {
+        "binary-9" => 10,
+        "binary-10" => 11,
+        "binary-11" => 12,
+        "binary-12" => 13,
+        _ => 0
+    };
+
     internal static DeploymentManifest Decode(ReadOnlySpan<byte> bytes)
     {
         Wire.DeploymentManifest.Reader root = Wire.DeploymentManifest.ReadRoot(FrameCodec.Read(bytes, Limits));
@@ -105,9 +114,8 @@ internal sealed record DeploymentManifest(string Workspace, string WorkspaceId, 
         string? runtime = root.DecodeRuntimeId();
         if (root.Version is not (1 or 2) || root.Entries.Count > MaximumEntries || workspace is null || !Path.IsPathFullyQualified(workspace) ||
             string.IsNullOrWhiteSpace(runtime) || !ArtifactStoreFiles.IsCanonicalHex(id, 32) || ledger is not ("binary-9" or "binary-10" or "binary-11" or "binary-12" or "binary-13") ||
-            root.CatalogVersion is not (0 or 4) || root.UpgradeTargetEpoch is not (0 or 10 or 11) ||
-            (root.UpgradeTargetEpoch == 10 && ledger != "binary-9") ||
-            (root.UpgradeTargetEpoch == 11 && ledger != "binary-10"))
+            root.CatalogVersion is not (0 or 4) ||
+            (root.UpgradeTargetEpoch != 0 && root.UpgradeTargetEpoch != NextEpoch(ledger)))
         {
             throw new InvalidDataException("Unsupported deployment manifest identity or version.");
         }

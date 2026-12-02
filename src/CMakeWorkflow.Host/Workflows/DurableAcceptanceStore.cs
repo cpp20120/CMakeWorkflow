@@ -850,7 +850,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             reader.IsDBNull(6) ? 0 : reader.GetInt64(6),
             reader.IsDBNull(7) ? null : reader.GetString(7));
         reader.Close();
-        if (tx is not null && GetDomainKind(operationId, tx) == "workflow")
+        if (tx is not null && UsesWorkflowReceipts(operationId, tx))
         {
             result = ProjectReceiptRecovery(result, tx);
         }
@@ -954,7 +954,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
 
         if (checkpoint is { } native)
         {
-            if (UsesIncrementalDispatch)
+            if (UsesWorkflowReceipts(operationId, tx))
             {
                 BindReceiptRecoverySource(operationId, native.Report, native.CheckpointDigest, tx);
             }
@@ -1095,7 +1095,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             throw new InvalidOperationException("resume_checkpoint_changed");
         }
 
-        ReceiptDispatchBinding? receiptBinding = native && UsesIncrementalDispatch
+        ReceiptDispatchBinding? receiptBinding = native && UsesWorkflowReceipts(operationId, tx)
             ? ReadReceiptBinding(operationId, tx) ?? throw new InvalidOperationException("resume_receipt_missing") : null;
         string? receiptSource = receiptBinding is null ? null : ReadReceiptRecoverySource(operationId, receiptBinding, tx)
             ?? throw new InvalidOperationException("resume_receipt_reconciliation_missing");
@@ -1440,7 +1440,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         bool native = UsesNativeCheckpoint(operationId);
         bool processDomain = GetDomainKind(operationId) == "process";
         using SqliteTransaction transaction = connection.BeginTransaction();
-        if (UsesIncrementalDispatch && native)
+        if (native && UsesWorkflowReceipts(operationId, transaction))
         {
             string receipt = ConfirmIncrementalDispatch(operationId, directory, batch, planAuthorization, planNodeIds, transaction);
             transaction.Commit();
@@ -1624,7 +1624,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         string terminalState = evidence.TerminalState ??
                             throw new InvalidDataException("Missing terminal operation evidence.");
         using SqliteTransaction tx = connection.BeginTransaction();
-        ReceiptDispatchBinding? receipt = UsesIncrementalDispatch && GetDomainKind(operationId, tx) == "workflow"
+        ReceiptDispatchBinding? receipt = UsesWorkflowReceipts(operationId, tx)
             ? ReadReceiptBinding(operationId, tx) ?? throw new InvalidOperationException("finalization_receipt_missing") : null;
         using (SqliteCommand check = connection.CreateCommand())
         {
@@ -1734,7 +1734,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
     /// <remarks>Epoch 13 may retain only a historical receipt once its checkpoint revision changes.</remarks>
     public (string RunDirectory, string CheckpointSha256)? GetDispatchCheckpoint(string operationId)
     {
-        if (UsesIncrementalDispatch && GetDomainKind(operationId) == "workflow")
+        if (UsesWorkflowReceipts(operationId))
         {
             RecoveryInspection inspected = InspectRecovery(operationId);
             return inspected.RunDirectory is { } directory && inspected.CheckpointSha256 is { } hash

@@ -1,4 +1,8 @@
   # P4.E native persistence verification
+
+  This report records earlier verification by increment. See the [current
+  status and acceptance matrix](p4-g-native-cutover-verification.md#current-status-and-remaining-work)
+  for fresh writer defaults, remaining JSON authority and platform gates.
   
   Work started at `07715508124cc829a38147016ea16bd98d3a5214` with the epoch-5 event implementation, tests and documentation already present in the working tree. The prior executable archive remains in `out/p4-ef-verification.zNU9Md`. Epochs 6 and 7, their runtime libraries, test logs and checksums are preserved in `out/p4-e-native-verification.xTFAkd`. This work changes fresh opt-in binary CMake workspaces. The legacy writer remains the default.
   

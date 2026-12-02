@@ -91,6 +91,7 @@ public sealed partial class DurableAcceptanceStore
         DocumentDescriptor descriptor = await store.PublishExecutionReportAsync(terminal, ReportRetention(accepted.OperationId), ct);
         await RecoveryFaults.HitAsync("before-terminal-commit", null, ct);
         CommitNativeExecution(terminal, descriptor);
+        await RecoveryFaults.HitAsync("after-terminal-commit", null, ct);
     }
 
     // The caller holds the operation execution lease. Retrying the exact accepted request can

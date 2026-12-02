@@ -36,6 +36,7 @@ public sealed partial class DurableAcceptanceStore
         using SqliteTransaction tx = connection.BeginTransaction();
         IncrementalCheckpointRows.Revision revision = WriteNativeCheckpoint(operationId, report, expected: null, tx, dirty)
             ?? throw new InvalidOperationException("Incremental checkpoint revision requires incremental storage.");
+        RecoveryFaults.HitAsync("incremental-checkpoint-before-commit", null, CancellationToken.None).GetAwaiter().GetResult();
         tx.Commit();
         return revision;
     }
@@ -43,6 +44,10 @@ public sealed partial class DurableAcceptanceStore
     private IncrementalCheckpointRows.Revision? WriteNativeCheckpoint(string operationId, WorkflowReport report, string? expected, SqliteTransaction tx,
         IEnumerable<int>? dirty = null)
     {
+        if (WorkflowEvidenceEpoch(operationId, tx) != binaryLedgerVersion)
+        {
+            throw new InvalidOperationException("Historical checkpoint evidence is immutable.");
+        }
         (NativeExecutionCheckpoint identity, string manifestDigest, string? source) = ReadCheckpointIdentity(operationId, tx);
         if (!string.Equals(report.ManifestHash, manifestDigest, StringComparison.OrdinalIgnoreCase) ||
             report.SourceSnapshotId != source)
@@ -158,9 +163,10 @@ public sealed partial class DurableAcceptanceStore
         {
 #pragma warning disable CA2100 // Both SQL alternatives are fixed literals; directory is parameterized.
             sql.CommandText = UsesIncrementalWorkflowCheckpoints ? """
-                SELECT reservation.operation_id FROM operation_results_reservations reservation
-                JOIN incremental_checkpoint_heads checkpoint ON checkpoint.scope=reservation.operation_id
-                WHERE reservation.run_directory=$directory;
+                SELECT r.operation_id FROM operation_results_reservations r
+                WHERE r.run_directory=$directory AND
+                    (EXISTS(SELECT 1 FROM incremental_checkpoint_heads WHERE scope=r.operation_id) OR
+                     EXISTS(SELECT 1 FROM workflow_native_checkpoints WHERE operation_id=r.operation_id));
                 """ : """
                 SELECT reservation.operation_id FROM operation_results_reservations reservation
                 JOIN workflow_native_checkpoints checkpoint ON checkpoint.operation_id=reservation.operation_id
@@ -185,7 +191,7 @@ public sealed partial class DurableAcceptanceStore
     private BoundNativeCheckpoint ReadNativeCheckpoint(string operationId, SqliteTransaction tx)
     {
         (NativeExecutionCheckpoint identity, string manifestDigest, string? source) = ReadCheckpointIdentity(operationId, tx);
-        if (UsesIncrementalWorkflowCheckpoints)
+        if (WorkflowEvidenceEpoch(operationId, tx) >= IncrementalCheckpointLedgerVersion)
         {
             NativeExecutionCheckpoint restored = IncrementalCheckpointRows.Read(connection, tx, operationId);
             using SqliteCommand cursor = connection.CreateCommand();

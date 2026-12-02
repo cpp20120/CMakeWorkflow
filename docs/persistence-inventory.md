@@ -1,6 +1,6 @@
 # Production persistence inventory
 
-The baseline is commit b56f06083a36a67a8d62404e930641b7cbcb4b21. The production solution, CLI and Host were audited alongside the P0–P3 persistence projects. The table groups readers and writers by owner and on-disk contract. Public formats and mutable state have independent lifecycle and compatibility constraints.
+The first table records the baseline at b56f06083a36a67a8d62404e930641b7cbcb4b21. The current authority and exclusions are summarized at the end of this inventory. Public formats and mutable state have independent lifecycle and compatibility constraints.
 
 | Owner and implementation | Existing representation and identity | Mutation and recovery contract | P4 disposition |
 | --- | --- | --- | --- |
@@ -142,12 +142,31 @@ its invocation evidence under the worker build tree; it does not acquire Host
 recovery semantics. These private request-owned journals are outside Host offline
 deployment admission, except as files explicitly covered by a supported inventory.
 
-### Current Host admission policy
+### Current authority and JSON dependencies
 
-New workflow and process operations require epoch 11. Public JSON ingress is
-retained as interchange; new acceptance stores native input and typed selection
-rows, not legacy snapshot or selection payloads. Historical ledgers remain
-readable and may finalize previously accepted operations. Epochs 9 and 10 can
-be upgraded offline using the existing approval protocol. Earlier formats
-refuse new admissions without an approved migration. This policy does not
-claim retirement of unrelated public protocols or historical recovery writers.
+Fresh Host admission defaults to epoch 11 and requires epoch 11 or later.
+The flags only select the epoch of a new ledger. The [cutover matrix](p4-g-native-cutover-verification.md#current-status-and-remaining-work)
+records existing writer behavior and the supported offline upgrades.
+
+Offline 11→12 and 12→13 upgrades record the historical CMake evidence
+contract per finalized operation in SQLite. Retained canonical frames and
+incremental rows keep their identities. The marker controls checkpoint and
+dispatch readers on migrated ledgers. Existing operations keep their
+original dispatch evidence and new operations use the persisted target epoch.
+
+| Path | Current authority |
+| --- | --- |
+| Fresh durable Host CMake and process | Canonical workflow documents and process input frames, typed selection/event/state rows and native recovery. CMake report documents become authoritative through ledger finalization. Process terminal frame and finalization commit together. JSON RPC, report projections and exact ingress hash remain part of the public interface. |
+| Historical Host workflow/process | Ledger-held JSON acceptance and selection where required by the original epoch, plus compatibility `run.json`, `events.jsonl`, process intent/exit and JSON report paths. Historical History import verifies original report bytes and may consume supplemental JSON analysis for pre-native profiling. These paths can still recover and finalize accepted operations. |
+| Modern History | `DurableHistoryIndexer` verifies the terminal document, then commits the SQLite index separately and acknowledges it in the ledger. Post-commit retry re-imports the verified source. Schema 8 is current and schema 7 remains readable. |
+| Standalone and scripting | Fresh standalone workflow recovery uses run-directory SQLite. `script run` stages native Host input and follows the selected Host epoch. Public snapshot export and historical standalone reports keep their JSON formats. Compatibility target/profile preparation can still retain private JSON bindings. |
+| Pipeline and controller | `PipelineLedger.Accept` stores authoritative exact `manifest_json` in SQLite and reads it for child launch validation, provider transitions and replay. Child lifecycle and delivery state use typed rows. The default CLI schema-4 controller retains typed plans and results. The public SDK `ExperimentPlanner.CreateAsync` still publishes an exact JSON approval plan, and CLI compatibility modes can still create JSON controller envelopes. Schema 1–3 execution and comparison can consume JSON plans, report bytes and result files. |
+| Campaigns and ordered commands | Native SQLite intent/outcome journals and terminal binding protect the exact campaign JSON report and applicable corpus inventory. Consumers include History, triage and merge. These digest-bound payloads remain authoritative inputs. A historical profiling capture can bind the public exact JSON schedule. Earlier journals and campaign completion markers remain compatibility inputs. |
+| CAS and Action Cache | Fresh indexed namespaces retain SQLite action/operation roots and typed artifact manifests. Physical blobs use exact SHA-256. Legacy namespaces can still read and write operation receipts and action refs as JSON. Indexed collectors refuse mixed legacy operation receipts and validate retained reference metadata. |
+| Lore and tooling | New Lore snapshots and managed environment locks use canonical documents. Historical JSON entries retain their original compatibility identity. Lifetimes remain independently managed. |
+
+The native stores publish verified immutable content before committing durable
+references. These are separate transactions across the Document Store, ledger
+and History. A failed publication can leave retained or unreferenced bytes.
+CAS collection protects known roots under a lease. Retention and deletion
+across owners still require an explicit policy.

@@ -1,8 +1,196 @@
 # P4.G native cutover verification
 
-Baseline revision `f092f65a2681c3712dd51271fa43c7eac12264fd`. The cutover
-changes through the standalone/campaign increment are retained in the repository. **P4.G acceptance remains open.** P5 has
-not started.
+**P4.G production promotion remains open.** Offline migrations now reach
+epoch 13, with historical workflow evidence retained under its original
+contract. The earlier reconciliation and implementation increments below
+record evidence for their original revisions.
+
+## Current status and remaining work
+
+| Phase | Current implementation | Open acceptance |
+| --- | --- | --- |
+| P4.E | Host workflow input, typed selections, events, checkpoints and reports use the native ledger and retained documents on fresh workspaces. Process admission, launch/exit evidence and terminal commit use separate native formats. History indexes typed reports and profile analysis. Fresh Action Cache uses an indexed namespace. Native script execution and schema-4 Git controller results use retained evidence. | Terminal and History fault combinations across Host, process, controller and transport. Live platform profilers have dedicated gates. Pipeline manifests and external campaign reports retain the exact JSON authority documented in the inventory. |
+| P4.F | Offline plan/apply, verified backup and same-path restore support stopped terminal deployments within the applicable layout. Explicit adjacent upgrades cover 9→10→11→12→13. Catalog, CAS and companion stores have independent schemas and leases. | Historical layouts before epoch 9, separate-machine controller storage, coordinated retention, platform/filesystem durability and the full mixed-version runner matrix. |
+| P4.G | Epoch 11 is the fresh Host default. Epoch 12 enables incremental CMake checkpoints. Epoch 13 adds authenticated CMake dispatch receipts and remains opt-in. The current Host refuses new workflow/process admissions on historical ledgers. Standalone workflow and ordered-command paths, campaign trial evidence, native Lore and environment locks have production writers. | Epoch 13 recovery and compatibility gates, final historical retirement policy, cross-store retention and production workload measurements. |
+
+| Ledger | Current reader and existing writer | Fresh admissions | Offline operation |
+| --- | --- | --- | --- |
+| Legacy SQLite, native 2–8 | Existing contracts, including recovery and finalization of accepted operations | Refused by current Host | No supported deployment conversion or backup through this command. Export and archive preserve historical bytes. |
+| 9 | Canonical checkpoints, process evidence and native profile analysis. Historical selection remains JSON. | Refused | Backup/restore where eligible. Approved 9→10. |
+| 10 | Adds ordered selection rows. | Refused | Backup/restore where eligible. Approved 10→11. |
+| 11 | Adds native JSON-origin CMake admission and typed fresh process input. Full canonical CMake checkpoint verification at dispatch. | Default | Backup/restore where eligible. Approved 11→12. |
+| 12 | Adds incremental CMake checkpoint rows. Dispatch still verifies the full canonical frame. | `CMAKEWORKFLOW_INCREMENTAL_CHECKPOINTS=1` | Backup/restore where eligible. Approved 12→13. |
+| 13 | Adds durable CMake dispatch bindings and receipts. Process evidence keeps its own protocol. | `CMAKEWORKFLOW_INCREMENTAL_DISPATCH=1` | Backup/restore where eligible. No downgrade or implicit conversion. |
+
+The ledger directory occupies the legacy database filename in fresh workspaces.
+Binary readers reject unsupported application IDs and epochs before writable
+initialization. An existing recognized ledger keeps its persisted epoch when
+flags change. Pre-lease writers require external quiescence. CAS and document
+catalog fences have their own versions. [Persistence inventory](persistence-inventory.md)
+
+| Priority and category | Work and acceptance criteria |
+| --- | --- |
+| 1. Correctness gate for promotion | The single-node explicit retry can follow checkpoint advancement when the running node still matches its retained receipt. A checkpoint with no receipt, several uncertain nodes, or changed node evidence requires operator handling and cannot authorize retry through this API. Qualify real SSH transport recovery and cancellation at platform-specific dispatch boundaries before default cutover. |
+| 2. Migration and compatibility blockers | Run the deployment and archived-writer matrix on Windows and macOS. A distinct SQLite application ID fences earlier writers on ledgers with mixed workflow evidence contracts, including older executables that recognize the same epoch. Keep historical readers and their original evidence contracts. |
+| 3. Production readiness gaps | Establish supported release/retention policy for operation pins, History provenance, CAS/Action Cache, Lore, managed tooling, controller and backups. For deployments spanning machines, define quiescence, ownership and coordinated restore. Qualify profiler, deployment and real SSH gates separately. Promote epoch 13 only once the applicable correctness, compatibility and acceptance gates pass. |
+| 4. Performance optimizations | Benchmark production Host paths on matched fresh 11/12/13 deployments, varying graph size, density, jobs, batch size and resource contention. Measure scheduler, WAL/DB writes, checkpoint and receipt verification, cold recovery, report/History, CAS and memory. Process checkpoint row storage and authenticated dispatch need a separate design in the process domain with unchanged birth-token, launch/exit and terminal guarantees. [Measurements backlog](p4-persistence-performance.md) |
+| 5. External acceptance gates | Live elevated Windows ETW and macOS Instruments require the labelled runners in `p4e-live-profilers.yml`. Run the platform matrix, including NTFS/APFS, on appropriate runners. Real device failure and power loss require a dedicated fixture. Hosted ETW smoke, process kill and injected I/O errors cover separate boundaries. |
+
+### Incremental deployment and reconciliation protocol
+
+Use separate approved `workflow storage plan` and `apply` invocations for
+each hop. Existing backup manifests use the same schema with an adjacent
+target epoch. A verified pre-upgrade backup publishes before the exclusive
+offline writer commits the new schema, evidence discriminator, approval
+receipt, migrated application ID and `user_version` in one SQLite transaction. Existing terminal
+workflow evidence keeps its canonical-frame or incremental-row contract.
+Epoch 13 only writes receipts for newly accepted work. Process, terminal
+report, Document Store, History and CAS storage formats keep their own
+versions. Companion roots are leased and verified, and their bytes remain
+unchanged by apply.
+
+After interruption, SQLite reconciles the rollback journal before the
+approved source inventory is checked again. A committed retry verifies the
+stored approval and backup. A restore uses the original paths, a vacant or
+matching destination and operator confirmation that no later effects exist.
+These are ordered publication and ledger commit boundaries across stores.
+
+On the cold recovery path, the current verified checkpoint may supply the
+canonical digest for retry when it has one running node and its full node
+frame matches the authenticated intent in an attempt-zero receipt. The
+decision, actual authorizing receipt and canonical source digest commit
+together. Retry still requires explicit quiescence and the one-shot resume
+claim. Launch remains outside SQLite. The steady-state gate still reads
+only the selected Merkle paths and commits receipt plus latest pointer
+before starting a worker.
+
+### Incremental dispatch fault boundaries
+
+The Linux Host fixture runs a real CLI subprocess and separate controller
+connections. Each row uses a fresh epoch-13 workspace. The advanced-head
+wire fixture also changes the running node evidence to test refusal, then
+advances the head with unchanged running intent and retries using the new
+canonical digest.
+
+| Injected boundary | Observed state and retry |
+| --- | --- |
+| Admission committed, reply interrupted | Retry finds the original operation and schedules accepted work once. |
+| Before checkpoint commit | No receipt and no external effect. Exact retry returns the authorized operation. |
+| Checkpoint committed, before receipt commit | No receipt and no external effect. Exact retry returns the authorized operation. |
+| Receipt committed, before launch, including the runner's before-execute hook | Receipt retained and no effect. Exact retry and unadmitted resume cannot launch work. |
+| Child has started | The child writes one observed effect before Host termination. Exact retry retains the operation without starting the child again. |
+| Exit observed, before durable outcome | One external effect and no finalization. Exact retry preserves uncertainty. |
+| Terminal commit, before History | The terminal report is readable after restart and History can finish independently. |
+| History committed, before ledger acknowledgement | The same terminal operation is returned and History recovers its acknowledgement. |
+| Terminal report computed, before controller receives reply | The transport drops the report reply. Reconnected controllers retrieve the same terminal operation without repeating its effect. |
+
+Parallel CMake execution verified a two-node receipt, serialized contention
+on a named resource, and a dependent batch. Native report fixtures covered
+cancellation after dispatch. The tests exercise selective authentication and
+one-shot resume within the stated operation and quiescence guarantees.
+
+### Current Linux x64 verification commands
+
+```sh
+dotnet build CMakeWorkflow.slnx -c Release -p:TreatWarningsAsErrors=true -m:2 --no-restore
+dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 \
+  -o /tmp/cmwf-p4g-native --artifacts-path /tmp/cmwf-reconcile-native-build \
+  -p:TreatWarningsAsErrors=true -m:2
+dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -p:PublishAot=false \
+  -p:RecoveryFaultInjection=true -p:TreatWarningsAsErrors=true \
+  --artifacts-path /tmp/cmwf-reconcile-fault-build -o /tmp/cmwf-p4g-fault -m:2
+
+host=tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
+native=/tmp/cmwf-p4g-native/CMakeWorkflow
+fault=/tmp/cmwf-p4g-fault/CMakeWorkflow
+dotnet "$host" --incremental-checkpoint-tests
+dotnet "$host" --execution-engine-tests
+dotnet "$host" --workflow-dag-tests
+
+env -u CMAKEWORKFLOW_INCREMENTAL_CHECKPOINTS -u CMAKEWORKFLOW_INCREMENTAL_DISPATCH \
+  dotnet "$host" --binary-workflow-wire-tests "$native" "$fault"
+env -u CMAKEWORKFLOW_INCREMENTAL_CHECKPOINTS -u CMAKEWORKFLOW_INCREMENTAL_DISPATCH \
+  LD_LIBRARY_PATH=/tmp/cmwf-reconcile-capnp/usr/lib \
+  dotnet "$host" --native-report-tests "$native" "$fault" \
+  /tmp/cmwf-reconcile-capnp/usr/bin/capnp "$PWD/src/CMakeWorkflow.Binary.Capnp/Schema/executionReport.capnp"
+env -u CMAKEWORKFLOW_INCREMENTAL_CHECKPOINTS -u CMAKEWORKFLOW_INCREMENTAL_DISPATCH \
+  dotnet "$host" --deployment-lifecycle-tests "$native" "$fault"
+env -u CMAKEWORKFLOW_INCREMENTAL_CHECKPOINTS CMAKEWORKFLOW_INCREMENTAL_DISPATCH=1 \
+  dotnet "$host" --incremental-dispatch-fault-tests "$native" "$fault"
+
+env -u CMAKEWORKFLOW_INCREMENTAL_CHECKPOINTS -u CMAKEWORKFLOW_INCREMENTAL_DISPATCH \
+  dotnet "$host" --incremental-migration-tests "$native" "$fault" \
+  /tmp/cmwf-reconcile-epoch9/CMakeWorkflow /tmp/cmwf-p4g-epoch11/CMakeWorkflow \
+  /tmp/cmwf-p4g-epoch12/CMakeWorkflow /tmp/cmwf-p4g-epoch13/CMakeWorkflow
+```
+
+Binary workflow, native report and deployment lifecycle checks were repeated
+with each flag set individually. Native report tests assert epoch 11 with
+both flags unset. The archived managed writers were published from
+`7264d5e12f87bcece353b179ca8d98a72e4ef9fe`,
+`1d01f45a819aa5f7a7c49ac22f9a7b518b0ec6d1`,
+`77b193753923f2abefd6cb1364fecc38e2b18eea` and
+`efe2d6b78749f727e96ff93d946ce626d000ab0e` using the pinned commands in
+the incremental dispatch acceptance workflow. The migration fixture checks
+the original checkpoint and report identities, History provenance, CAS
+roots, restored source epochs, exact replay and new writer behavior. It also
+compares ledger bytes before and after the archived writers are refused.
+All three source cases (9, 11 and 12) passed on tmpfs and on ext4. The ext4
+command adds `"$PWD/out"` as its last argument. The new migrations cover
+termination on both sides of the SQLite commit and validate that damaged
+approval metadata, missing report evidence and an unsupported schema are
+refused. Linux validation leaves the fresh writer at epoch 11 with the two
+explicit opt-ins. The upgraded workflow matrix still needs Windows and macOS
+runner results and real SSH acceptance before a cross-platform default cutover.
+
+### Earlier reconciliation verification on Linux x64
+
+The GitHub run at the audited revision was manual and enabled epoch 13.
+It passed the checkpoint/receipt, NativeAOT, crash/reconcile/resume and
+terminal replay checks. The revised workflow isolates the two opt-ins, adds
+the default run and verifies epoch-13 offline restore. Main CI already
+packages Linux, Windows and macOS NativeAOT, runs default workflow recovery
+on Linux and Windows and runs offline deployment on all three platforms.
+The fast gate now includes the existing scheduler scaling and DAG tests.
+[GitHub run](https://github.com/cpp20120/CMakeWorkflow/actions/runs/46676464943)
+
+The local build used .NET 10.0.114 and official Cap'n Proto 1.5.0. Strict
+Release and Linux x64 NativeAOT passed. The managed fault publish was kept
+separate. The runtime matrix used fresh fixture directories in each case.
+
+```sh
+dotnet build CMakeWorkflow.slnx -c Release -p:TreatWarningsAsErrors=true -m:2
+dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 \
+  -o /tmp/cmwf-reconcile-native --artifacts-path /tmp/cmwf-reconcile-native-build \
+  -p:TreatWarningsAsErrors=true -m:2
+dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -p:PublishAot=false \
+  -p:RecoveryFaultInjection=true -p:TreatWarningsAsErrors=true \
+  --artifacts-path /tmp/cmwf-reconcile-fault-build -o /tmp/cmwf-reconcile-fault -m:2
+```
+
+In the commands below, `host` is
+`tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll`.
+`native` and `fault` are the `CMakeWorkflow` executables in the publish
+directories above. `capnp` is the official executable and `schemas` is
+`$PWD/src/CMakeWorkflow.Binary.Capnp/Schema`.
+
+| Commands | Result |
+| --- | --- |
+| `dotnet "$host" --incremental-checkpoint-tests`, `--execution-engine-tests`, `--workflow-dag-tests` | Passed. Covers dirty write counts, authenticated partial reads and receipt tampering, exact batch and scheduler scan regressions. |
+| `dotnet "$host" --binary-workflow-wire-tests "$native" "$fault"` | Passed with both flags unset, with `CMAKEWORKFLOW_INCREMENTAL_CHECKPOINTS=1`, and with `CMAKEWORKFLOW_INCREMENTAL_DISPATCH=1`. Concurrent same-request admission, SIGKILL before the next effect, explicit recovery and no replay of the completed effect passed. |
+| `dotnet "$host" --native-report-tests "$native" "$fault" "$capnp" "$schemas/executionReport.capnp"` | Passed with the same three settings. Verified default epoch 11 with flags unset, canonical frame/receipt separation, kill/retry around terminal commit, exact replay, missing and corrupt evidence, success/failure/cancellation and official frame checks. |
+| `dotnet "$host" --deployment-lifecycle-tests "$native" "$fault"` | Passed for all three settings with terminal workflow evidence, exact replay after same-path restore, external roots and Action Cache release/collection. Unsupported upgrade planning refused. |
+| `dotnet "$host" --deployment-lifecycle-tests "$native" "$fault" /tmp/cmwf-reconcile-epoch9/CMakeWorkflow`, repeated with `"$PWD/out"` as the final argument | Passed on tmpfs and ext4 with the managed writer rebuilt from `7264d5e12f87bcece353b179ca8d98a72e4ef9fe`. Exercised approved 9→10→11, stale approval, interrupted transaction, old-writer refusal, same-approval retry and historical workflow/process replay. Retry after commit now takes external leases before verifying live evidence. |
+| `dotnet "$host" --native-profile-history-tests "$native" "$fault"`, `dotnet "$host" --native-script-recovery-tests "$native" "$fault" src/CMakeWorkflow.Scripting/CMakeWorkflow.Scripting.csproj` and `dotnet "$host" --binary-operation-kinds-tests "$native"` | Passed. Verified native Linux profiling and History without legacy sidecars, script replay following terminal publication and Host termination, and all nine CMake kinds through current JSON and binary admission. Script and operation-kind cases also passed on epoch 13. |
+| `dotnet "$host" --process-domain-wire-tests` and the separately compiled fault harness with `--durable-persistence-tests`, `--process-recovery-tests`, `--native-process-tests "$capnp" "$schemas/processEvidence.capnp"` | Passed. Includes native process birth/launch/exit and hard-kill recovery, duplicate resume and process-domain lost receipt. |
+| `dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll "$native" --artifacts` and the same runner with `"$fault" --recovery` | Passed. Covers standalone artifact authority and conservative retry or success after explicit reconciliation. |
+| `dotnet run --project tests/CMakeWorkflow.Storage.Documents.Tests/CMakeWorkflow.Storage.Documents.Tests.csproj -c Release -p:TreatWarningsAsErrors=true` | Passed. Covers document identity, compatibility, retention, corruption and cross-process leases. The History, pipeline ledger, pipeline child coordinator and campaign test executables also passed. |
+
+Linux fixture results cover specific fault boundaries. The full mixed-version
+archived matrix, live Windows/macOS profiling, the real SSH deployment/controller
+scenario, and power-loss and storage-device behavior remain unverified in this
+reconciliation. The previous reports record earlier runs under their own
+revisions.
 
 ## Host authority and compatibility
 
@@ -104,22 +292,15 @@ before importing the external report. Campaign `report.json` remains an
 external tool payload. `campaign-completion.json` is a projection for these
 native runs and continues to serve historical directories.
 
-## Remaining implementation and verification
-
-| Scope | Remaining work |
-| --- | --- |
-| B.1 standalone | The ordered-command native journal and two-target sequence increment below implements the remaining write-ahead command authority; strict build, runtime and final default-path verification remain open. |
-| B.3 campaign | Pipeline child launch through the Host uses native admission in fresh workspaces and the pipeline ledger remains separately owned. Mutation and weak-memory History now verify native terminal documents. Fuzz terminal report and final corpus inventory binding, plus History/triage/merge verification, are implemented in the follow-up below; runtime acceptance, durable campaign definitions and trial orchestration evidence remain open. |
-| B.5 historical policy | Historical JSON workspaces stay writable through their compatibility paths. Retirement and the full independently verified old-writer matrix remain open. |
-| B.6 inventory | The [persistence inventory](persistence-inventory.md) records remaining standalone and campaign authorities and identifies intentional JSON protocols and projections. |
-| External verification | This pass has no current remote CI or live Windows ETW or macOS Instruments results. |
+## Standalone and campaign boundaries
 
 Standalone commands can use separate source, build and results paths. Their
 local SQLite file is private to the original run-directory path. It does not
 participate in the Host deployment admission barrier. The prepared target
 path runs under the calling CMake build's ownership.
 
-P5 remains gated by the open P4.G implementation and acceptance criteria.
+The following increments describe their original verification state. The
+current acceptance backlog is above.
 
 ### Fuzz terminal evidence follow-up (verification pending)
 
@@ -161,8 +342,8 @@ The two-target adapter keeps the existing build-tree ownership and inherited
 terminal streams. Each invocation writes an independent journal under the worker
 build tree `.cmakeworkflow/sequences/<id>`, preserving build/run/build/run order
 and binding each built executable hash to its run. Nonzero exits stop the sequence;
-uncertain outcomes are not successful. It is request-owned, not a durable Host
-operation, and has no resume API. A later explicit sequence call is a new run.
+uncertain outcomes are not successful. It is request-owned and has no Host
+resume API. A later explicit sequence call is a new run.
 
 Added regressions for projection substitution/deletion, missing or modified SQLite,
 changed timeout, History import without the projection, missing native namespace,

@@ -71,6 +71,12 @@ internal static partial class BinaryWorkflowWireTests
                         Require(ledger.NativeFormatEpoch == 12 && ledger.UsesIncrementalWorkflowCheckpoints,
                             "Opt-in Host did not create an incremental checkpoint ledger.");
                     }
+                    else
+                    {
+                        Require(ledger.NativeFormatEpoch == 11 && !ledger.UsesIncrementalWorkflowCheckpoints &&
+                            ledger.InspectRecovery(operation).DispatchReceiptSha256 is null,
+                            "Fresh Host without feature flags did not use epoch 11 canonical dispatch.");
+                    }
                     BoundNativeCheckpoint checkpoint = ledger.ReadNativeCheckpoint(operation);
                     byte[] checkpointFrame = NativeExecutionReportCodec.EncodeCheckpoint(checkpoint.State);
                     Require(Convert.ToHexString(SHA256.HashData(checkpointFrame)) == checkpoint.Digest,

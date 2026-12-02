@@ -37,12 +37,11 @@ internal static partial class WorkflowDeploymentCommand
         plan = ExternalDestination(workspace, plan);
         using FileStream lease = WorkspaceDeploymentLease.Open(workspace, exclusive: true);
         WorkflowStorageFormats formats = await WorkflowStorageFormats.InspectAsync(workspace, ct);
-        ushort targetEpoch = formats.OperationLedgerFormat switch
+        ushort targetEpoch = DeploymentManifest.NextEpoch(formats.OperationLedgerFormat);
+        if (targetEpoch == 0)
         {
-            "binary-9" => 10,
-            "binary-10" => 11,
-            _ => throw new InvalidOperationException("Upgrade requires a native epoch 9 or 10 workspace.")
-        };
+            throw new InvalidOperationException("Upgrade requires a native epoch 9 through 12 workspace.");
+        }
         DeploymentManifest manifest = await CaptureAsync(workspace, targetEpoch, includeExternal, ct);
         using ExternalLeases external = new(manifest, plan);
         await RequireExternalInventoriesAsync(manifest, ct);
@@ -72,7 +71,7 @@ internal static partial class WorkflowDeploymentCommand
         backup = ExternalDestination(workspace, backup);
         (DeploymentManifest plan, byte[] frame) = await ReadManifestAsync(planPath, approval, ct);
         RequireCompatible(plan, workspace);
-        if (plan.UpgradeTargetEpoch is not (10 or 11))
+        if (plan.UpgradeTargetEpoch == 0)
         {
             throw new InvalidDataException("The approved frame is not a supported upgrade plan.");
         }
@@ -104,6 +103,7 @@ internal static partial class WorkflowDeploymentCommand
                 {
                     throw new InvalidOperationException("The destination epoch has a different upgrade approval.");
                 }
+                using ExternalLeases committedExternal = new(plan, backup);
                 _ = await VerifyBackupAsync(backup, approval, ct);
                 await ledger.VerifyDeploymentAsync(ct, plan.ExternalRoots.Count == 0 ? null : plan.Roots.History, plan.ExternalRoots.Count != 0);
                 Console.WriteLine("Approved upgrade already committed.");
@@ -204,8 +204,7 @@ internal static partial class WorkflowDeploymentCommand
     {
         WorkflowStorageFormats formats = await WorkflowStorageFormats.InspectAsync(workspace, ct);
         if (formats.OperationLedgerFormat is not ("binary-9" or "binary-10" or "binary-11" or "binary-12" or "binary-13") ||
-            (upgradeTarget != 0 && !((upgradeTarget == 10 && formats.OperationLedgerFormat == "binary-9") ||
-                (upgradeTarget == 11 && formats.OperationLedgerFormat == "binary-10"))))
+            (upgradeTarget != 0 && upgradeTarget != DeploymentManifest.NextEpoch(formats.OperationLedgerFormat)))
         {
             throw new InvalidOperationException("Unsupported deployment layout or upgrade target.");
         }

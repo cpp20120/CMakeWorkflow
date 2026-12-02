@@ -28,6 +28,10 @@ jobs:
         run: dotnet build benchmarks/CMakeWorkflow.Performance -c Release -p:TreatWarningsAsErrors=true
       - name: Incremental checkpoint transaction and write-count checks
         run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --incremental-checkpoint-tests
+      - name: Event-driven scheduler checks
+        run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --execution-engine-tests
+      - name: Workflow DAG planning checks
+        run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --workflow-dag-tests
 
   test:
     name: Test and publish (${{ matrix.rid }})
