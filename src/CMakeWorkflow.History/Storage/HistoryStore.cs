@@ -445,7 +445,7 @@ public sealed class HistoryStore : IDisposable
         {
             type.Value = artifact.Type;
             path.Value = artifact.Path;
-            sha.Value = artifact.Sha256!;
+            sha.Value = artifact.Sha256;
             if (cmd.ExecuteScalar() is not 1L)
             {
                 return true;
