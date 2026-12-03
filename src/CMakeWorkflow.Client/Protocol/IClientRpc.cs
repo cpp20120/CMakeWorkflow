@@ -108,6 +108,12 @@ internal partial interface IClientRpc
     [JsonRpcMethod("dagflow/fuzz/run")]
     Task<CampaignResult> CampaignFuzzRunAsync(FuzzRunCampaignOptions request, CancellationToken ct);
 
+    [JsonRpcMethod("dagflow/recovery/inspect")]
+    Task<CampaignRecoveryStatus> CampaignInspectAsync(CampaignRecoveryRequest request, CancellationToken ct);
+
+    [JsonRpcMethod("dagflow/recovery/resume")]
+    Task<CampaignRecoveryStatus> CampaignResumeAsync(CampaignRecoveryRequest request, CancellationToken ct);
+
     [JsonRpcMethod("dagflow/fuzz/triage")]
     Task<CampaignResult> CampaignFuzzTriageAsync(FuzzTriageCampaignOptions request, CancellationToken ct);
 

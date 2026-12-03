@@ -7,6 +7,7 @@ using CMakeWorkflow.CMake.Execution;
 using CMakeWorkflow.Campaigns.FuzzCorpus;
 using CMakeWorkflow.Campaigns.Mutation;
 using CMakeWorkflow.Campaigns.WeakMemory;
+using CMakeWorkflow.Contracts.Workflows;
 
 namespace CMakeWorkflow.Campaigns;
 
@@ -15,10 +16,19 @@ public static class CampaignCommand
     public static async Task<int> ExecuteAsync(string[] args, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(args);
+        if (args is ["recovery", "inspect" or "resume", string runDirectory, string trialId])
+        {
+            CampaignRecoveryRequest request = new(runDirectory, trialId);
+            CampaignRecoveryStatus status = args[1] == "inspect" ? await CampaignService.InspectAsync(request, ct)
+                : await CampaignService.ResumeAsync(request, ct);
+            Console.WriteLine(JsonSerializer.Serialize(status, CampaignCompletionJson.Default.CampaignRecoveryStatus));
+            return status.State == CampaignRecoveryState.InvalidEvidence ||
+                (args[1] == "resume" && (status.State != CampaignRecoveryState.Terminal || status.Reason is not null)) ? 1 : 0;
+        }
         if (args.Length < 2)
         {
             throw new ArgumentException(
-                "Usage: CMakeWorkflow dagflow <mutation run|weak-memory run|fuzz seed|fuzz run|fuzz triage|fuzz merge> ...");
+                "Usage: CMakeWorkflow dagflow <mutation run|weak-memory run|fuzz seed|fuzz run|fuzz triage|fuzz merge|recovery inspect|recovery resume> ...");
         }
 
         if (args is ["weak-memory", "storage", "plan", string weakRun, string weakPlan])

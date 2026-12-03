@@ -1,3 +1,5 @@
+using CMakeWorkflow.Contracts.Workflows;
+
 namespace CMakeWorkflow.Client.Campaigns;
 
 /// <summary>Runs request/connection-scoped Host campaigns; borrows the client lifetime.</summary>
@@ -8,6 +10,20 @@ namespace CMakeWorkflow.Client.Campaigns;
 /// </remarks>
 public sealed class CampaignService(CMakeWorkflowClient client)
 {
+    /// <summary>Reads the recovery disposition for a selected trial on the Host.</summary>
+    public Task<CampaignRecoveryStatus> InspectAsync(CampaignRecoveryRequest request, CancellationToken ct = default)
+    {
+        client.RequireCapability("dagflow/recovery/inspect");
+        return client.Proxy.CampaignInspectAsync(request, ct);
+    }
+
+    /// <summary>Continues a selected trial only when its retained evidence permits it.</summary>
+    public Task<CampaignRecoveryStatus> ResumeAsync(CampaignRecoveryRequest request, CancellationToken ct = default)
+    {
+        client.RequireCapability("dagflow/recovery/resume");
+        return client.Proxy.CampaignResumeAsync(request, ct);
+    }
+
     /// <summary>Runs a mutation campaign.</summary>
     /// <remarks>
     /// Cancellation is cooperative request cancellation and can follow external effects.

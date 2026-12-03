@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using CMakeWorkflow.Binary.Capnp;
@@ -70,10 +69,8 @@ public static class MutationCampaign
 
         reportPath = Path.GetFullPath(reportPath);
         _ = Directory.CreateDirectory(Path.GetDirectoryName(reportPath)!);
-        Task Save() => File.WriteAllBytesAsync(reportPath, observations.Project(definition), ct);
-
-        string temporary = Path.Combine(Path.GetTempPath(), "dagflow-mutations-" + Guid.NewGuid().ToString("N"));
-        _ = Directory.CreateDirectory(temporary);
+        string temporary = CampaignRecoveryInputs.Workspace(trials);
+        string? failedBuildStep = null;
         try
         {
             string[] flags =
@@ -101,7 +98,6 @@ public static class MutationCampaign
                 (string status, string output) = await Execute(binary);
                 bool passed = status == "SURVIVED";
                 observations.Baseline.Add(new(model, passed ? "PASS" : status, output));
-                await Save();
                 Console.WriteLine($"baseline/{model}: {(passed ? "PASS" : status)}");
                 if (!passed)
                 {
@@ -111,7 +107,7 @@ public static class MutationCampaign
 
             foreach ((string? name, Mutant? mutant) in selected)
             {
-                Stopwatch watch = Stopwatch.StartNew();
+                int firstCommand = trials.Cursor;
                 string status, output;
                 try
                 {
@@ -127,7 +123,7 @@ public static class MutationCampaign
                         string overlay = Path.Combine(temporary, name);
                         string changedPath = Path.Combine(overlay, mutant.Unit);
                         _ = Directory.CreateDirectory(Path.GetDirectoryName(changedPath)!);
-                        await File.WriteAllTextAsync(changedPath, changed, ct);
+                        await CampaignRecoveryInputs.PrepareSourceAsync(changedPath, changed, ct);
                         string[] overlayFlags = ["-I", Path.Combine(overlay, "include"), .. flags];
                         foreach (string? unit in runtime)
                         {
@@ -142,7 +138,7 @@ public static class MutationCampaign
                     else
                     {
                         string changedPath = Path.Combine(temporary, name + ".cpp");
-                        await File.WriteAllTextAsync(changedPath, changed, ct);
+                        await CampaignRecoveryInputs.PrepareSourceAsync(changedPath, changed, ct);
                         string obj = Path.Combine(temporary, name + ".o");
                         await Compile(changedPath, obj, flags);
                         changedObjects[mutant.Unit] = obj;
@@ -152,15 +148,15 @@ public static class MutationCampaign
                     await Link(changedObjects.Values, test, binary);
                     (status, output) = await Execute(binary);
                 }
-                catch (Exception error) when (error is IOException or InvalidOperationException)
+                catch (InvalidOperationException error) when (!trials.HasPendingIntent)
                 {
+                    failedBuildStep = null;
                     status = "BUILD_ERROR";
                     output = error.Message;
                 }
 
                 observations.Mutants.Add(new(name, mutant.Model, mutant.Unit, status,
-                    Math.Round(watch.Elapsed.TotalSeconds, 3), output));
-                await Save();
+                    Math.Round(trials.ElapsedSince(firstCommand), 3), output));
                 Console.WriteLine($"{name}: {status}");
             }
 
@@ -172,21 +168,23 @@ public static class MutationCampaign
             async Task Compile(string source, string output, IEnumerable<string> options)
             {
                 _ = Directory.CreateDirectory(Path.GetDirectoryName(output)!);
-                CommandResult result = await trials.RunAsync(compiler,
-                    options.Concat(["-c", source, "-o", output]), sourceRoot, TimeSpan.FromSeconds(120), null, ct);
+                CommandResult result = await trials.RunProducingAsync(compiler,
+                    options.Concat(["-c", source, "-o", output]), sourceRoot, TimeSpan.FromSeconds(120), output, ct);
                 if (result.TimedOut || result.ExitCode != 0)
                 {
+                    failedBuildStep = "compile/" + Path.GetFileName(source);
                     throw new InvalidOperationException($"Compiling {source}: {Tail(result.Output, 3500)}");
                 }
             }
 
             async Task Link(IEnumerable<string> units, string test, string output)
             {
-                CommandResult result = await trials.RunAsync(compiler,
+                CommandResult result = await trials.RunProducingAsync(compiler,
                     ThreadingCompilerArguments.Concat(units).Concat([test, "-o", output]), sourceRoot,
-                    TimeSpan.FromSeconds(80), null, ct);
+                    TimeSpan.FromSeconds(80), output, ct);
                 if (result.TimedOut || result.ExitCode != 0)
                 {
+                    failedBuildStep = "link/" + Path.GetFileName(output);
                     throw new InvalidOperationException($"Linking {output}: {Tail(result.Output, 3000)}");
                 }
             }
@@ -225,9 +223,11 @@ public static class MutationCampaign
                 return ($"CRASH(exit={result.ExitCode})", output);
             }
         }
-        finally
+        catch (InvalidOperationException error) when (failedBuildStep is not null)
         {
-            Directory.Delete(temporary, recursive: true);
+            observations.Baseline.Add(new("build/" + failedBuildStep, "BUILD_ERROR", error.Message));
+            await Console.Error.WriteLineAsync(error.Message);
+            return 2;
         }
     }
 

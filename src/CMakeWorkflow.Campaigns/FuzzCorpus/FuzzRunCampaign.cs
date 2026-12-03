@@ -10,252 +10,8 @@ using System.Security.Cryptography;
 
 namespace CMakeWorkflow.Campaigns.FuzzCorpus;
 
-public static class FuzzRunCampaign
+public static partial class FuzzRunCampaign
 {
-    public static async Task<int> RunAsync(FuzzRunOptions options, CancellationToken ct,
-        Action<string>? onRunDirectory = null, Action<string>? pathGuard = null)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        if (!System.Text.RegularExpressions.Regex.IsMatch(options.Layer, "^[a-z][a-z0-9_]*$"))
-        {
-            throw new ArgumentException("--layer must be a DagFlow fuzz layer name.");
-        }
-
-        if (options.DurationSeconds is < 1 or > 86400 || options.InputTimeoutSeconds is < 1 or > 3600
-                                                      || options.MaxLength is < 1 or > 1048576)
-        {
-            throw new ArgumentException("Fuzz duration, input timeout and max length must be positive and bounded.");
-        }
-
-        string buildDirectory = Path.GetFullPath(options.BuildDirectory);
-        string targetName = "dagflow_fuzz_" + options.Layer;
-        ObservedBuildContext observed = await CMakeInspection.InspectAsync(buildDirectory, ct);
-        if (!observed.HasCodeModel || observed.SourceDirectory is null)
-        {
-            throw new InvalidOperationException("Fuzz run requires a configured CMake File API build tree.");
-        }
-
-        string backend = CacheValue(buildDirectory, "DAGFLOW_FUZZ_BACKEND")
-                      ?? throw new InvalidOperationException("Build tree has no DAGFLOW_FUZZ_BACKEND cache entry.");
-        if (backend is not ("libfuzzer" or "aflpp" or "honggfuzz"))
-        {
-            throw new InvalidOperationException($"Unsupported configured fuzz backend: {backend}");
-        }
-
-        if (options.Backend is not null && options.Backend != backend)
-        {
-            throw new InvalidOperationException(
-                $"Requested backend {options.Backend} disagrees with configured {backend}.");
-        }
-
-        pathGuard?.Invoke(observed.SourceDirectory);
-        CMakeTargetRef target = CMakeInspection.Resolve(new RequestedBuildContext(buildDirectory, options.Configuration),
-            observed, targetName);
-        _ = CMakeInspection.RequireTarget(observed, target, executableOnly: true);
-        using BuildTreeOwnership ownership = await BuildTreeOwnership.AcquireAsync([buildDirectory], ct);
-        CMakeBuildCommand build = await CMakeBuildCommand.CreateAsync(target, ct);
-        string run = Path.Combine(Path.GetFullPath(options.ResultsDirectory),
-            DateTimeOffset.UtcNow.ToString("yyyyMMddTHHmmssfffZ", CultureInfo.CurrentCulture) + "-" + Guid.NewGuid().ToString("N"));
-        pathGuard?.Invoke(run);
-        string corpus = Path.Combine(run, "corpus");
-        string artifacts = Path.Combine(run, "artifacts");
-        string nativeRoot = Path.Combine(run, CampaignTerminalEvidence.DirectoryName);
-        pathGuard?.Invoke(nativeRoot);
-        ArtifactStoreFiles.RequireUnredirected(nativeRoot);
-        _ = Directory.CreateDirectory(nativeRoot);
-        DurableByteWriter.SyncDeploymentDirectory(run);
-        DurableByteWriter.SyncDeploymentDirectory(Path.GetDirectoryName(run)!);
-        string sourceCorpus = options.CorpusDirectory is null
-            ? Path.Combine(observed.SourceDirectory, "fuzz", "corpus", options.Layer)
-            : Path.GetFullPath(options.CorpusDirectory);
-        pathGuard?.Invoke(sourceCorpus);
-        FuzzDefinition definition = new(buildDirectory, observed.SourceDirectory, options.Layer, backend, options.Backend,
-            sourceCorpus, options.CorpusDirectory is not null, options.Configuration, targetName,
-            options.DurationSeconds, options.InputTimeoutSeconds, options.MaxLength, options.ReplayOnly);
-        Storage.Documents.DocumentDescriptor admitted = await FuzzRunDocuments.PublishDefinitionAsync(run, definition, pathGuard, ct);
-        CampaignTrialEvidence trials = CampaignTrialEvidence.Begin(run, "fuzz", "report.json",
-            new Dictionary<string, string?>(StringComparer.Ordinal)
-            {
-                ["definitionDocumentId"] = admitted.Id.Value,
-                ["definitionBlobId"] = admitted.Blob.Value
-            }, pathGuard);
-        CommandResult buildResult = await trials.RunAsync(observed.CMakeExecutable ?? "cmake",
-            build.Arguments, build.WorkingDirectory, TimeSpan.FromMinutes(20), null, ct);
-        RequireSuccess(buildResult, "CMake build");
-        BuiltArtifact artifact = await CMakeFileApi.ResolveExecutableAsync(target, ct);
-        string executable = artifact.ExecutablePath;
-        pathGuard?.Invoke(executable);
-        string executableHash = await CommandExecution.Sha256Async(executable, ct);
-        _ = Directory.CreateDirectory(corpus);
-        _ = Directory.CreateDirectory(artifacts);
-        await File.WriteAllTextAsync(Path.Combine(run, "build.log"), buildResult.Output, ct);
-        CopyInputs(sourceCorpus, corpus);
-        if (options.CorpusDirectory is null)
-        {
-            pathGuard?.Invoke(Path.Combine(buildDirectory, targetName + "-corpus"));
-            CopyInputs(Path.Combine(buildDirectory, targetName + "-corpus"), corpus);
-        }
-
-        if (Directory.GetFiles(corpus).Length == 0)
-        {
-            throw new InvalidOperationException("Fuzz corpus is empty; supply --corpus or initialize seeds.");
-        }
-
-        Dictionary<string, string> baseline = await InventoryAsync(corpus, ct);
-        _ = await WriteInventoryAsync(Path.Combine(run, "initial-corpus.json"), baseline, ct);
-        FuzzRunReport report = new()
-        {
-            DefinitionDocumentId = admitted.Id.Value,
-            DefinitionBlobId = admitted.Blob.Value,
-            SchemaVersion = 1,
-            Layer = options.Layer,
-            Backend = backend,
-            BuildDirectory = buildDirectory,
-            Target = targetName,
-            Executable = executable,
-            ExecutableSha256 = executableHash,
-            SourceCorpus = sourceCorpus,
-            StartedAt = DateTimeOffset.UtcNow,
-            InitialInputs = baseline.Count,
-            ReplayOnly = options.ReplayOnly,
-            DurationSeconds = options.DurationSeconds,
-            InputTimeoutSeconds = options.InputTimeoutSeconds,
-            MaxLength = options.MaxLength,
-            BuildArguments = [.. build.Arguments]
-        };
-        onRunDirectory?.Invoke(run);
-        Console.WriteLine($"Fuzz run: {run}");
-        try
-        {
-            string[] inputs = [.. Directory.GetFiles(corpus).Order(StringComparer.Ordinal)];
-            if (backend == "libfuzzer")
-            {
-                foreach (string? input in inputs)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    CommandResult result = await trials.RunAsync(executable,
-                        [
-                            input, "-runs=1", $"-timeout={options.InputTimeoutSeconds}",
-                            $"-artifact_prefix={artifacts}{Path.DirectorySeparatorChar}"
-                        ],
-                        run, TimeSpan.FromSeconds(options.InputTimeoutSeconds + 30), null, ct);
-                    report.ReplayedInputs++;
-                    if (result.ExitCode != 0 || result.TimedOut)
-                    {
-                        await File.WriteAllTextAsync(Path.Combine(run, "replay-failure.log"), result.Output, ct);
-                        if (IsInfrastructureFailure(result.Output))
-                        {
-                            report.InfrastructureError = true;
-                            report.Error = "LeakSanitizer cannot run in this environment; see replay-failure.log.";
-                        }
-                        else
-                        {
-                            report.FailedInputs.Add(Path.GetFileName(input));
-                        }
-
-                        break;
-                    }
-                }
-            }
-            else if (backend == "aflpp")
-            {
-                string map = Path.Combine(run, "replay-map");
-                foreach (string? input in inputs)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    CommandResult result = await trials.RunAsync("afl-showmap",
-                        ["-q", "-o", map, "--", executable, input], run,
-                        TimeSpan.FromSeconds(options.InputTimeoutSeconds + 30), null, ct);
-                    report.ReplayedInputs++;
-                    if (result.ExitCode != 0 || result.TimedOut)
-                    {
-                        report.FailedInputs.Add(Path.GetFileName(input));
-                        await File.WriteAllTextAsync(Path.Combine(run, "replay-failure.log"), result.Output, ct);
-                        break;
-                    }
-                }
-            }
-            else
-            {
-                report.ReplayMechanism = "honggfuzz-native";
-                if (options.ReplayOnly)
-                {
-                    CommandResult result = await trials.RunAsync("honggfuzz",
-                        [
-                            "-P", "-i", corpus, "--workspace", Path.Combine(artifacts, "honggfuzz-replay"),
-                            "--run_time", "1", "--iterations", inputs.Length.ToString(CultureInfo.CurrentCulture), "--", executable
-                        ],
-                        run, TimeSpan.FromSeconds(Math.Max(30, inputs.Length * options.InputTimeoutSeconds)), null, ct);
-                    await File.WriteAllTextAsync(Path.Combine(run, "replay.log"), result.Output, ct);
-                    report.ReplayedInputs = inputs.Length;
-                    if (result.ExitCode != 0 || result.TimedOut)
-                    {
-                        report.FailedInputs.Add("honggfuzz-native-replay");
-                    }
-                }
-            }
-
-            if (report.FailedInputs.Count == 0 && !report.InfrastructureError && !options.ReplayOnly)
-            {
-                (string? tool, IReadOnlyList<string>? args, IReadOnlyDictionary<string, string?>? environment) = CampaignCommandLine(backend, executable, corpus,
-                    artifacts, options.DurationSeconds, options.InputTimeoutSeconds, options.MaxLength);
-                report.CampaignTool = tool;
-                report.CampaignArguments = [.. args];
-                CommandResult result = await trials.RunAsync(tool, args, run,
-                    TimeSpan.FromSeconds(options.DurationSeconds + 120), environment, ct);
-                await File.WriteAllTextAsync(Path.Combine(run, "campaign.log"), result.Output, ct);
-                report.CampaignExitCode = result.ExitCode;
-                report.CampaignTimedOut = result.TimedOut;
-            }
-
-            Dictionary<string, string> after = await InventoryAsync(corpus, ct);
-            report.FinalInputs = after.Count;
-            await StageIndexedCorpusAsync(run, report, after, pathGuard, ct);
-            report.FinalCorpusSha256 = await WriteInventoryAsync(Path.Combine(run, "final-corpus.json"), after, ct);
-            HashSet<string> known = baseline.Values.ToHashSet(StringComparer.Ordinal);
-            report.NewInputs = [.. after.Where(x => !known.Contains(x.Value))
-                .Select(x => x.Key).Order(StringComparer.Ordinal)];
-            report.CrashArtifacts = [.. Directory.GetFiles(artifacts, "*", SearchOption.AllDirectories)
-                .Where(IsCrashArtifact)
-                .Select(x => Path.GetRelativePath(run, x)).Order(StringComparer.Ordinal)];
-            foreach (string crashArtifact in report.CrashArtifacts)
-            {
-                report.ArtifactSha256[crashArtifact] = await CommandExecution.Sha256Async(
-                    Path.Combine(run, crashArtifact), ct);
-            }
-
-            report.Status = report.FailedInputs.Count == 0 && !report.InfrastructureError
-                                                           && (report.CampaignExitCode is null or 0)
-                                                           && !report.CampaignTimedOut &&
-                                                           report.CrashArtifacts.Count == 0
-                ? "succeeded"
-                : "failed";
-        }
-        catch (OperationCanceledException)
-        {
-            report.Status = "canceled";
-            throw;
-        }
-
-#pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
-        catch (Exception error)
-        {
-            report.Status = "failed";
-            report.Error = error.Message;
-        }
-#pragma warning restore CA1031
-
-        finally
-        {
-            report.FinishedAt = DateTimeOffset.UtcNow;
-            await PublishReportAsync(run, report, pathGuard, trials);
-        }
-
-        Console.WriteLine(
-            $"{report.Status}: replayed {report.ReplayedInputs}, corpus {report.InitialInputs} -> {report.FinalInputs}, new {report.NewInputs.Count}, artifacts {report.CrashArtifacts.Count}");
-        return report.Status == "succeeded" ? 0 : 1;
-    }
-
     public static async Task<int> TriageAsync(string runDirectory, CancellationToken ct,
         Action<string>? pathGuard = null)
     {
@@ -546,33 +302,6 @@ public static class FuzzRunCampaign
                 _ => throw new ArgumentException($"Unknown fuzz backend: {backend}")
             };
 
-    private static void CopyInputs(string source, string destination)
-    {
-        if (!Directory.Exists(source))
-        {
-            return;
-        }
-
-        foreach (string? file in Directory.GetFiles(source).Order(StringComparer.Ordinal))
-        {
-            byte[] bytes = File.ReadAllBytes(file);
-            string name = Path.GetFileName(file);
-            string target = Path.Combine(destination, name);
-            if (File.Exists(target) && !File.ReadAllBytes(target).AsSpan().SequenceEqual(bytes))
-            {
-
-                string hash = Convert.ToHexStringLower(SHA256.HashData(bytes))[..12];
-
-                target = Path.Combine(destination, name + "-" + hash);
-            }
-
-            if (!File.Exists(target))
-            {
-                File.WriteAllBytes(target, bytes);
-            }
-        }
-    }
-
     private static bool IsCrashArtifact(string path)
     {
         string name = Path.GetFileName(path);
@@ -588,20 +317,24 @@ public static class FuzzRunCampaign
         output.Contains("LeakSanitizer has encountered a fatal error", StringComparison.Ordinal)
         && output.Contains("LeakSanitizer does not work under ptrace", StringComparison.Ordinal);
 
-    private static async Task<Dictionary<string, string>> InventoryAsync(string directory, CancellationToken ct)
+    private static async Task<Dictionary<string, string>> InventoryAsync(string directory, CancellationToken ct,
+        Action<string>? guard = null)
     {
         Dictionary<string, string> result = new(StringComparer.Ordinal);
-        foreach (string file in Directory.GetFiles(directory))
+        foreach (string file in Directory.GetFiles(CampaignRecovery.Guard(directory, guard)))
         {
-            ArtifactStoreFiles.RequireUnredirected(file);
+            _ = CampaignRecovery.Guard(file, guard);
             result[Path.GetFileName(file)] = await CommandExecution.Sha256Async(file, ct);
         }
 
         return result;
     }
 
-    private static async Task<string> WriteInventoryAsync(string path, IReadOnlyDictionary<string, string> inventory,
-        CancellationToken ct)
+    private static Task WriteInventoryAsync(string path, IReadOnlyDictionary<string, string> inventory,
+        Action<string>? guard, CancellationToken ct) =>
+        CampaignRecovery.WriteAsync(path, InventoryProjection(inventory), guard, ct);
+
+    private static byte[] InventoryProjection(IReadOnlyDictionary<string, string> inventory)
     {
         JsonObject items = [];
         foreach ((string? name, string? hash) in inventory.OrderBy(x => x.Key, StringComparer.Ordinal))
@@ -609,12 +342,8 @@ public static class FuzzRunCampaign
             items[name] = hash;
         }
 
-        ArtifactStoreFiles.RequireUnredirected(path);
-        ArtifactStoreFiles.RequireUnredirected(path + ".tmp");
-        byte[] bytes = System.Text.Encoding.UTF8.GetBytes(items.ToJsonString(
+        return System.Text.Encoding.UTF8.GetBytes(items.ToJsonString(
             new JsonSerializerOptions { WriteIndented = true }) + "\n");
-        await DurableByteWriter.WriteAsync(path, bytes, ct);
-        return Convert.ToHexStringLower(SHA256.HashData(bytes));
     }
 
     internal static async Task StageCorpusAsync(string run, FuzzRunReport report, IReadOnlyDictionary<string, string> entries,
@@ -629,7 +358,9 @@ public static class FuzzRunCampaign
         Action<string>? pathGuard, CancellationToken ct)
     {
         Storage.Documents.DocumentDescriptor inventory = await FuzzRunDocuments.PublishCorpusAsync(run, entries, pathGuard, ct);
+        await CMakeWorkflow.CMake.Recovery.RecoveryFaults.HitAsync("fuzz-after-final-inventory", null, ct);
         await FuzzCorpusPayloads.PublishAsync(run, inventory.Blob.Value, entries, pathGuard, ct);
+        await CMakeWorkflow.CMake.Recovery.RecoveryFaults.HitAsync("fuzz-after-cas-reference", null, ct);
         report.NativeCorpusDocumentId = inventory.Id.Value;
         report.NativeCorpusInventorySha256 = inventory.Blob.Value;
         report.IndexedCorpus = true;
@@ -739,8 +470,7 @@ public static class FuzzRunCampaign
         }
 
         report.NativeEvidenceVersion = trials is null ? 1 : 2;
-        byte[] bytes = System.Text.Encoding.UTF8.GetBytes(
-            JsonSerializer.Serialize(report, FuzzJson.Default.FuzzRunReport) + "\n");
+        byte[] bytes = ProjectReport(report);
         Storage.Documents.DocumentDescriptor result = await FuzzRunDocuments.PublishResultAsync(run, report, pathGuard,
             CancellationToken.None);
         CampaignTerminalEvidence evidence = new("fuzz", "report.json",
@@ -757,11 +487,17 @@ public static class FuzzRunCampaign
         if (trials is not null)
         {
             evidence = await trials.SealAsync(evidence);
+            await CMakeWorkflow.CMake.Recovery.RecoveryFaults.HitAsync("campaign-after-result", null, CancellationToken.None);
+            await CampaignRecovery.PublishCompletionAsync(run, evidence, bytes, pathGuard, CancellationToken.None);
+            return;
         }
         byte[] frame = evidence.Encode();
         await DurableByteWriter.WriteAsync(path, bytes, CancellationToken.None);
         await DurableByteWriter.WriteAsync(authority, frame, CancellationToken.None);
     }
+
+    private static byte[] ProjectReport(FuzzRunReport report) => System.Text.Encoding.UTF8.GetBytes(
+        JsonSerializer.Serialize(report, FuzzJson.Default.FuzzRunReport) + "\n");
 
     internal static async Task<FuzzRunReport> ReadReportAsync(string run, Action<string>? pathGuard, CancellationToken ct)
     {

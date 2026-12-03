@@ -63,10 +63,7 @@ public static class WeakMemoryCampaign
         }
 
         _ = Directory.CreateDirectory(Path.GetDirectoryName(reportPath)!);
-        Task Save() => File.WriteAllBytesAsync(reportPath, observations.Project(definition), ct);
-
-        string temporary = Path.Combine(Path.GetTempPath(), "dagflow-weak-memory-" + Guid.NewGuid().ToString("N"));
-        _ = Directory.CreateDirectory(temporary);
+        string temporary = CampaignRecoveryInputs.Workspace(trials);
         try
         {
             CommandResult revision = await trials.RunAsync("git", ["-C", relacyRoot, "rev-parse", "HEAD"],
@@ -97,7 +94,6 @@ public static class WeakMemoryCampaign
                     observations.Sources[source] = current;
                 }
 
-                await Save();
                 foreach (RelacyVariant? variant in variants[protocolName])
                 {
                     string name = variant.Name;
@@ -107,23 +103,25 @@ public static class WeakMemoryCampaign
                     }
 
                     string header = variant.Header;
-                    string source = Path.Combine(temporary, protocolName + "_under_test.hpp");
-                    await File.WriteAllTextAsync(source, header, ct);
+                    string variantDirectory = Path.Combine(temporary, protocolName + "-" + name);
+                    string source = Path.Combine(variantDirectory, protocolName + "_under_test.hpp");
+                    _ = Directory.CreateDirectory(variantDirectory);
+                    await CampaignRecoveryInputs.PrepareSourceAsync(source, header, ct);
                     string artifact = Path.Combine(Path.GetDirectoryName(reportPath)!, $"{protocolName}-{name}.hpp");
+                    trials.RequirePath(artifact);
                     await File.WriteAllTextAsync(artifact, header, ct);
                     string binary = Path.Combine(temporary, protocolName + "-" + name);
                     string test = Path.Combine(sourceRoot, "tests/weak_memory", protocolName + "_relacy_tests.cpp");
-                    CommandResult build = await trials.RunAsync(compiler,
+                    CommandResult build = await trials.RunProducingAsync(compiler,
                         [
-                            "-std=c++23", "-O2", "-pthread", "-I", relacyRoot, "-I", temporary,
+                            "-std=c++23", "-O2", "-pthread", "-I", relacyRoot, "-I", variantDirectory,
                             "-I", Path.Combine(sourceRoot, "include"), "-I",
                             Path.Combine(sourceRoot, "tests/weak_memory"), test, "-o", binary
                         ],
-                        sourceRoot, TimeSpan.FromSeconds(timeoutSeconds), null, ct);
+                        sourceRoot, TimeSpan.FromSeconds(timeoutSeconds), binary, ct);
                     if (build.TimedOut || build.ExitCode != 0)
                     {
                         observations.BuildFailure = new($"{protocolName}/{name}", build.Output, build.TimedOut);
-                        await Save();
                         return 2;
                     }
 
@@ -160,7 +158,6 @@ public static class WeakMemoryCampaign
                             config.Success ? int.Parse(config.Groups[2].Value, System.Globalization.CultureInfo.CurrentCulture) : null,
                             config.Success ? int.Parse(config.Groups[3].Value, System.Globalization.CultureInfo.CurrentCulture) : null,
                             Path.GetFileName(artifact), result.Output, result.TimedOut));
-                        await Save();
                         Console.WriteLine(
                             $"{protocolName}/{name}/{suiteName}: {(passed ? "PASS" : "FAIL")} ({kind}: {status})");
                         if (!passed)
@@ -174,16 +171,11 @@ public static class WeakMemoryCampaign
             Console.WriteLine($"Report: {reportPath}");
             return 0;
         }
-        catch (Exception error) when (error is IOException or InvalidOperationException)
+        catch (InvalidOperationException error) when (!trials.HasPendingIntent)
         {
             observations.InfrastructureError = error.Message;
-            await Save();
             await Console.Error.WriteLineAsync(error.Message);
             return 2;
-        }
-        finally
-        {
-            Directory.Delete(temporary, recursive: true);
         }
     }
 }

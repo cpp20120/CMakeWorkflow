@@ -103,6 +103,22 @@ public sealed partial class DocumentStore
             : throw new InvalidDataException("Historical completion differs from its verified dependencies.");
     }
 
+    internal async Task<bool> HasVerifiedHistoricalResultAsync(string run, OrderedCommandJournal journal,
+        OrderedCommandJournal.HistoricalScheduleReference admitted, DocumentDescriptor scheduleDocument,
+        HistoricalScheduleEvidence schedule, CancellationToken ct)
+    {
+        RequireHistoricalAuthority();
+        using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
+        using Catalog catalog = OpenCatalog();
+        if (catalog.Resolve(1, HistoricalResultReference) is null)
+        {
+            return false;
+        }
+        _ = await VerifyHistoricalDependenciesAsync(catalog, run, journal, admitted, scheduleDocument, schedule,
+            DateTimeOffset.MaxValue.UtcTicks, ct).ConfigureAwait(false);
+        return true;
+    }
+
     private async Task<(HistoricalCompletionEvidence Completion, HistoricalAdmissionEvidence Admission, HistoricalResultEvidence Result)>
         VerifyHistoricalDependenciesAsync(Catalog catalog, string run, OrderedCommandJournal journal, OrderedCommandJournal.HistoricalScheduleReference admitted,
             DocumentDescriptor scheduleDocument, HistoricalScheduleEvidence schedule, long finishedUtcTicks, CancellationToken ct)
