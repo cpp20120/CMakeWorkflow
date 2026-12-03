@@ -97,6 +97,34 @@ internal static class WorkflowDocuments
         {
             _ = HistoricalScheduleEvidence.Decode(frame);
         }
+        else if (codec == DocumentCodec.HistoricalSeriesAdmissionCapnp)
+        {
+            _ = HistoricalSeriesAdmission.Decode(frame);
+        }
+        else if (codec == DocumentCodec.HistoricalSeriesCompletionCapnp)
+        {
+            _ = HistoricalSeriesCompletion.Decode(frame);
+        }
+        else if (codec == DocumentCodec.HistoricalMigrationCapnp)
+        {
+            _ = HistoricalMigrationEvidence.Decode(frame);
+        }
+        else if (codec == DocumentCodec.HistoricalAdmissionCapnp)
+        {
+            _ = HistoricalAdmissionEvidence.Decode(frame);
+        }
+        else if (codec == DocumentCodec.HistoricalResultCapnp)
+        {
+            _ = HistoricalResultEvidence.Decode(frame);
+        }
+        else if (codec == DocumentCodec.HistoricalCompletionCapnp)
+        {
+            _ = HistoricalCompletionEvidence.Decode(frame);
+        }
+        else if (codec == DocumentCodec.HistoricalSealCapnp)
+        {
+            _ = HistoricalMeasurementSeal.Decode(frame);
+        }
         else if (codec == DocumentCodec.HistoricalNumericalCapnp)
         {
             _ = HistoricalNumericalBatch.Decode(frame);
@@ -236,7 +264,10 @@ internal static class WorkflowDocuments
         if (expected.Codec is DocumentCodec.FuzzResultCapnp or DocumentCodec.FuzzCorpusCapnp or DocumentCodec.HistoricalScheduleCapnp or DocumentCodec.FuzzDefinitionCapnp
             or DocumentCodec.MutationDefinitionCapnp or DocumentCodec.MutationResultCapnp
             or DocumentCodec.QueueMutationDefinitionCapnp or DocumentCodec.QueueMutationResultCapnp
-            or DocumentCodec.WeakMemoryDefinitionCapnp or DocumentCodec.WeakMemoryResultCapnp or DocumentCodec.HistoricalNumericalCapnp)
+            or DocumentCodec.WeakMemoryDefinitionCapnp or DocumentCodec.WeakMemoryResultCapnp or DocumentCodec.HistoricalNumericalCapnp
+            or DocumentCodec.HistoricalSealCapnp or DocumentCodec.HistoricalAdmissionCapnp
+            or DocumentCodec.HistoricalResultCapnp or DocumentCodec.HistoricalCompletionCapnp
+            or DocumentCodec.HistoricalSeriesAdmissionCapnp or DocumentCodec.HistoricalSeriesCompletionCapnp or DocumentCodec.HistoricalMigrationCapnp)
         {
             VerifyCampaignFrame(bytes, expected.Codec);
             return new(true, true, true, false, false);

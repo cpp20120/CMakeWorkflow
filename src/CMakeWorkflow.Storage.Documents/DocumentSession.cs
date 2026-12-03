@@ -93,7 +93,10 @@ public sealed class DocumentSession : IDisposable
             or DocumentCodec.FuzzResultCapnp or DocumentCodec.FuzzCorpusCapnp or DocumentCodec.HistoricalScheduleCapnp or DocumentCodec.FuzzDefinitionCapnp
             or DocumentCodec.MutationDefinitionCapnp or DocumentCodec.MutationResultCapnp
             or DocumentCodec.QueueMutationDefinitionCapnp or DocumentCodec.QueueMutationResultCapnp
-            or DocumentCodec.WeakMemoryDefinitionCapnp or DocumentCodec.WeakMemoryResultCapnp or DocumentCodec.HistoricalNumericalCapnp =>
+            or DocumentCodec.WeakMemoryDefinitionCapnp or DocumentCodec.WeakMemoryResultCapnp or DocumentCodec.HistoricalNumericalCapnp
+            or DocumentCodec.HistoricalSealCapnp or DocumentCodec.HistoricalAdmissionCapnp
+            or DocumentCodec.HistoricalResultCapnp or DocumentCodec.HistoricalCompletionCapnp
+            or DocumentCodec.HistoricalSeriesAdmissionCapnp or DocumentCodec.HistoricalSeriesCompletionCapnp or DocumentCodec.HistoricalMigrationCapnp =>
             throw new InvalidOperationException("This evidence document has no workflow manifest projection."),
         _ => throw new InvalidDataException("Unsupported workflow codec.")
     };

@@ -12,7 +12,7 @@ namespace CMakeWorkflow.CMake.Execution;
 /// a second DAG planner: the caller owns its domain-specific step order; the
 /// regular WorkflowProcessDispatcher owns all child-process execution/cleanup.
 /// </summary>
-public sealed class WorkflowCommandDispatcher
+public sealed partial class WorkflowCommandDispatcher
 {
     private readonly string output;
     private readonly JsonArray commands;
@@ -165,18 +165,7 @@ public sealed class WorkflowCommandDispatcher
         deadline.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
         try
         {
-            NodeResult result = new()
-            {
-                Id = label,
-                Kind = "external",
-                Executable = executable,
-                Arguments = [.. argv],
-                WorkingDirectory = output,
-                Stdout = Path.Combine("logs", label + ".stdout"),
-                Stderr = Path.Combine("logs", label + ".stderr")
-            };
-            int exitCode = await WorkflowProcessDispatcher.RunAsync(result, environment, output,
-                deadline.Token, elapsed => Notify(new WorkflowDispatchEvent("heartbeat", label, elapsed)));
+            (int exitCode, NodeResult result) = await RunProcessAsync(label, executable, argv, deadline.Token);
             // The process executor persists the output streams. Do not read them
             // before the child has exited and the streams are closed.
             string stdout = await File.ReadAllTextAsync(stdoutPath, ct);
@@ -231,6 +220,24 @@ public sealed class WorkflowCommandDispatcher
                     ? "succeeded"
                     : "stopped", label, DateTimeOffset.UtcNow - start));
         }
+    }
+
+    private async Task<(int ExitCode, NodeResult Result)> RunProcessAsync(string label, string executable,
+        string[] argv, CancellationToken ct)
+    {
+        NodeResult result = new()
+        {
+            Id = label,
+            Kind = "external",
+            Executable = executable,
+            Arguments = [.. argv],
+            WorkingDirectory = output,
+            Stdout = Path.Combine("logs", label + ".stdout"),
+            Stderr = Path.Combine("logs", label + ".stderr")
+        };
+        int exitCode = await WorkflowProcessDispatcher.RunAsync(result, environment, output,
+            ct, elapsed => Notify(new WorkflowDispatchEvent("heartbeat", label, elapsed)));
+        return (exitCode, result);
     }
 
     private void Notify(WorkflowDispatchEvent item)

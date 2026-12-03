@@ -14,7 +14,7 @@ namespace CMakeWorkflow.CMake.Execution;
 // Request-owned ordered execution, not Host admission and not another scheduler.
 // Only the owner may dispatch. The SQLite intent must commit before an external
 // effect; an incomplete entry is never permission to launch it again.
-internal sealed class OrderedCommandJournal(string directory)
+internal sealed partial class OrderedCommandJournal(string directory, bool historicalAuthority = false, string? journalPath = null)
 {
     internal const string NamespaceName = "commands.native";
     private const int ApplicationId = 0x434D574A;
@@ -144,10 +144,10 @@ internal sealed class OrderedCommandJournal(string directory)
         DurableByteWriter.SyncDeploymentDirectory(output);
     }
 
-    private SqliteConnection Open(SqliteOpenMode mode, Action<string>? guard = null)
+    private SqliteConnection Open(SqliteOpenMode mode, Action<string>? guard = null, bool admitHistorical = false)
     {
-        string root = Path.Combine(output, NamespaceName);
-        string path = Path.Combine(root, "journal.sqlite");
+        string path = journalPath ?? Path.Combine(output, NamespaceName, "journal.sqlite");
+        string root = Path.GetDirectoryName(path)!;
         foreach (string candidate in new[] { root, path, path + "-journal", path + "-wal", path + "-shm" })
         {
             guard?.Invoke(candidate);
@@ -171,8 +171,13 @@ internal sealed class OrderedCommandJournal(string directory)
             using SqliteCommand sql = db.CreateCommand();
             if (mode != SqliteOpenMode.ReadWriteCreate)
             {
-                sql.CommandText = "SELECT count(*) FROM pragma_application_id,pragma_user_version WHERE application_id=$id AND user_version=1;";
+                sql.CommandText = """
+                    SELECT count(*) FROM pragma_application_id,pragma_user_version
+                    WHERE application_id=$id AND (user_version=$version OR ($admit=1 AND user_version=1));
+                    """;
                 _ = sql.Parameters.AddWithValue("$id", ApplicationId);
+                _ = sql.Parameters.AddWithValue("$version", historicalAuthority ? 2 : 1);
+                _ = sql.Parameters.AddWithValue("$admit", admitHistorical ? 1 : 0);
                 if (sql.ExecuteScalar() is not 1L)
                 {
                     throw new InvalidDataException("Unrecognized native ordered command journal.");
@@ -216,6 +221,11 @@ internal sealed class OrderedCommandJournal(string directory)
     {
         using SqliteConnection db = Open(SqliteOpenMode.ReadOnly, guard);
         using SqliteTransaction tx = db.BeginTransaction(deferred: true);
+        return FindHistoricalSchedule(db, tx);
+    }
+
+    private HistoricalScheduleReference? FindHistoricalSchedule(SqliteConnection db, SqliteTransaction tx)
+    {
         using SqliteCommand sql = db.CreateCommand();
         sql.Transaction = tx;
         sql.CommandText = "SELECT count(*) FROM sqlite_schema WHERE name='historical_schedule' AND type='table';";
@@ -466,21 +476,35 @@ internal sealed class OrderedCommandJournal(string directory)
         return (Convert.ToHexStringLower(SHA256.HashData(bytes.ToArray())), entries.AsReadOnly());
     }
 
-    internal void Append(Intent intent, int expectedCount, string? campaignDefinitionDigest = null)
+    internal void Append(Intent intent, int expectedCount, string? campaignDefinitionDigest = null) =>
+        AppendCore(intent, expectedCount, campaignDefinitionDigest, indexed: false, null);
+
+    internal void AppendHistorical(Intent intent, int expectedCount, string? tailDigest) =>
+        AppendCore(intent, expectedCount, null, indexed: true, tailDigest);
+
+    private void AppendCore(Intent intent, int expectedCount, string? campaignDefinitionDigest, bool indexed,
+        string? tailDigest)
     {
         using SqliteConnection db = Open(SqliteOpenMode.ReadWrite);
         using SqliteTransaction tx = db.BeginTransaction();
-        List<Entry> entries = Read(db, tx);
-        if (campaignDefinitionDigest is not null)
+        if (indexed)
         {
-            _ = ReadCampaignDefinition(db, tx, campaignDefinitionDigest);
+            RequireHistoricalTail(db, tx, expectedCount, tailDigest, completed: true);
         }
-        if (entries.Count != expectedCount || entries.Any(x => x.Intent.Label == intent.Label ||
-                (campaignDefinitionDigest is null
-                    ? x.Outcome is not { ReturnCode: 0, TimedOut: false }
-                    : x.Outcome is not { ReturnCode: not null, TimedOut: not null })))
+        else
         {
-            throw new InvalidDataException("Cannot append: ordered command journal changed or has an unresolved prior outcome.");
+            List<Entry> entries = Read(db, tx);
+            if (campaignDefinitionDigest is not null)
+            {
+                _ = ReadCampaignDefinition(db, tx, campaignDefinitionDigest);
+            }
+            if (entries.Count != expectedCount || entries.Any(x => x.Intent.Label == intent.Label ||
+                    (campaignDefinitionDigest is null
+                        ? x.Outcome is not { ReturnCode: 0, TimedOut: false }
+                        : x.Outcome is not { ReturnCode: not null, TimedOut: not null })))
+            {
+                throw new InvalidDataException("Cannot append: ordered command journal changed or has an unresolved prior outcome.");
+            }
         }
         int seq = checked(expectedCount + 1);
         using SqliteCommand sql = db.CreateCommand();
@@ -517,19 +541,33 @@ internal sealed class OrderedCommandJournal(string directory)
         tx.Commit();
     }
 
-    internal void Complete(Intent intent, Outcome outcome, int expectedCount, string? campaignDefinitionDigest = null)
+    internal void Complete(Intent intent, Outcome outcome, int expectedCount, string? campaignDefinitionDigest = null) =>
+        CompleteCore(intent, outcome, expectedCount, campaignDefinitionDigest, indexed: false);
+
+    internal void CompleteHistorical(Intent intent, Outcome outcome, int expectedCount) =>
+        CompleteCore(intent, outcome, expectedCount, null, indexed: true);
+
+    private void CompleteCore(Intent intent, Outcome outcome, int expectedCount, string? campaignDefinitionDigest, bool indexed)
     {
         using SqliteConnection db = Open(SqliteOpenMode.ReadWrite);
         using SqliteTransaction tx = db.BeginTransaction();
-        List<Entry> entries = Read(db, tx);
-        if (campaignDefinitionDigest is not null)
+        string digest = new Entry(intent, null).Digest();
+        if (indexed)
         {
-            _ = ReadCampaignDefinition(db, tx, campaignDefinitionDigest);
+            RequireHistoricalTail(db, tx, expectedCount, digest, completed: false);
         }
-        if (entries.Count == 0 || entries.Count != expectedCount || entries[^1].Outcome is not null ||
-            entries[^1].Digest() != new Entry(intent, null).Digest())
+        else
         {
-            throw new InvalidDataException("Ordered command completion does not match the committed intent.");
+            List<Entry> entries = Read(db, tx);
+            if (campaignDefinitionDigest is not null)
+            {
+                _ = ReadCampaignDefinition(db, tx, campaignDefinitionDigest);
+            }
+            if (entries.Count == 0 || entries.Count != expectedCount || entries[^1].Outcome is not null ||
+                entries[^1].Digest() != digest)
+            {
+                throw new InvalidDataException("Ordered command completion does not match the committed intent.");
+            }
         }
         using SqliteCommand sql = db.CreateCommand();
         sql.Transaction = tx;

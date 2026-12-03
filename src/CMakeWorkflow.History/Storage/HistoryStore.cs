@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using CMakeWorkflow.Storage.Documents;
 using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.Core.Persistence;
 using System.Diagnostics.CodeAnalysis;
@@ -219,7 +221,23 @@ public sealed class HistoryStore : IDisposable
     {
         ct.ThrowIfCancellationRequested();
         directory = Path.GetFullPath(directory);
-        if (File.Exists(directory))
+        bool nativeMarker = Path.GetFileName(directory) == HistoricalNumericalStore.CatalogMarkerName &&
+            Path.GetFileName(Path.GetDirectoryName(directory)) == HistoricalNumericalStore.NamespaceName;
+        if (nativeMarker)
+        {
+            pathGuard?.Invoke(directory);
+            if (!File.Exists(directory))
+            {
+                throw new InvalidDataException("Native historical completion catalog is missing.");
+            }
+            directory = Path.GetDirectoryName(Path.GetDirectoryName(directory))!;
+            if (!HistoricalNumericalStore.IsNativeRun(directory, pathGuard))
+            {
+                throw new InvalidDataException("The selected catalog is not authoritative native historical evidence.");
+            }
+            recursive = false;
+        }
+        else if (File.Exists(directory))
         {
             string file = Path.GetFileName(directory);
             if (file is not ("run.json" or "report.json" or "campaign-completion.json" or "historical-completion.json")
@@ -236,16 +254,20 @@ public sealed class HistoryStore : IDisposable
             throw new DirectoryNotFoundException($"Result directory is missing: {directory}");
         }
 
-        IEnumerable<string> dirs = recursive ? CandidateDirectories(directory) : [directory];
+        IAsyncEnumerable<string> dirs = CandidateDirectories(directory, recursive, pathGuard, ct);
         int skipped = 0;
         List<ParsedRun> parsedRuns = [];
-        foreach (string path in dirs)
+        await foreach (string path in dirs)
         {
             ct.ThrowIfCancellationRequested();
             pathGuard?.Invoke(path);
             ParsedRun? parsed = await HistoryReports.ParseAsync(path, ct, pathGuard);
             if (parsed is null)
             {
+                if (nativeMarker)
+                {
+                    throw new InvalidDataException("The native historical capture has no committed completion.");
+                }
                 skipped++;
                 continue;
             }
@@ -397,19 +419,40 @@ public sealed class HistoryStore : IDisposable
     /// children are not separate import candidates. This enumeration does not authorize paths, prevent link
     /// cycles or freeze files; the import caller supplies any path guard and handles parse failures before commit.
     /// </remarks>
-    private static IEnumerable<string> CandidateDirectories(string root)
+    private static async IAsyncEnumerable<string> CandidateDirectories(string root, bool recursive,
+        Action<string>? guard, [EnumeratorCancellation] CancellationToken ct)
     {
         Stack<string> pending = new();
         pending.Push(root);
         while (pending.Count > 0)
         {
             string path = pending.Pop();
+            ct.ThrowIfCancellationRequested();
+            if (HistoricalSeriesStore.Exists(path))
+            {
+                HistoricalSeriesStore series = await HistoricalSeriesStore.OpenAsync(path, null, guard, ct);
+                _ = await series.IsCompleteAsync(ct);
+                if (recursive || path == root)
+                {
+                    for (int i = series.Admission.Seeds.Count - 1; i >= 0; i--)
+                    {
+                        string child = series.ChildRoot(i);
+                        if (Directory.Exists(child))
+                        {
+                            _ = await series.VerifyChildAsync(i, null, ct);
+                            pending.Push(child);
+                        }
+                    }
+                }
+                continue;
+            }
+
             yield return path;
-            if (StandaloneWorkflowEvidence.Exists(path) || File.Exists(Path.Combine(path, "run.json"))
+            if (!recursive || StandaloneWorkflowEvidence.Exists(path) || File.Exists(Path.Combine(path, "run.json"))
                 || HistoryReports.CampaignEvidenceRoot(path) is not null
                 || File.Exists(Path.Combine(path, "campaign-completion.json"))
                 || File.Exists(Path.Combine(path, "report.json"))
-                || File.Exists(Path.Combine(path, "historical-completion.json"))
+                || HistoricalNumericalStore.IsHistoricalCandidate(path)
                 || Directory.GetFiles(path, "*.results.json", SearchOption.TopDirectoryOnly).Length > 0)
             {
                 continue;

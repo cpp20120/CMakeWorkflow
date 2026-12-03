@@ -1,3 +1,5 @@
+using CMakeWorkflow.Binary.Capnp;
+using CMakeWorkflow.Storage.Documents;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using CMakeWorkflow.CMake.Execution;
@@ -13,7 +15,66 @@ internal static class HistoricalExperiments
     /// snapshot and require its identity. A child exception aborts the batch; it never skips uncertain work or
     /// merges seed results. Cancellation can leave a durable index and an incomplete current child.
     /// </remarks>
-    internal static async Task<int> RunAsync(DagFlowHistoricalOptions options, CancellationToken ct)
+    internal static Task<int> RunAsync(DagFlowHistoricalOptions options, CancellationToken ct) =>
+        options.Resume && !HistoricalSeriesStore.Exists(options.OutputDirectory) &&
+        File.Exists(Path.Combine(options.OutputDirectory, "experiments.json"))
+            ? RunLegacyAsync(options, ct)
+            : RunNativeAsync(options, ct);
+
+    private static async Task<int> RunNativeAsync(DagFlowHistoricalOptions options, CancellationToken ct)
+    {
+        string output = CMakeWorkflow.CMake.Build.BuildTreeOwnership.CanonicalPath(options.OutputDirectory);
+        _ = Directory.CreateDirectory(output);
+        await using FileStream lease = new(Path.Combine(output, ".historical-capture.lock"),
+            FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        if (!options.Resume && (HistoricalSeriesStore.Exists(output) || HistoricalNumericalStore.IsHistoricalCandidate(output) ||
+            Directory.Exists(Path.Combine(output, "source"))))
+        {
+            throw new IOException("Output already contains historical evidence; use a fresh directory or --resume.");
+        }
+        HistoricalSeriesAdmission requested = new(Path.GetFullPath(options.SourceDirectory), options.ShuffleAlgorithm,
+            options.ScheduleStrategy, options.ShuffleScope, options.TimingTrials, options.StatTrials, options.Jobs,
+            HistoricalSchedule.Seeds(options));
+        HistoricalSeriesStore parent = await HistoricalSeriesStore.OpenAsync(output, options.Resume ? null : requested, null, ct);
+        if (!parent.Admission.Encode().AsSpan().SequenceEqual(requested.Encode()))
+        {
+            throw new InvalidDataException("Historical series options differ from admission.");
+        }
+        if (await parent.IsCompleteAsync(ct))
+        {
+            return 0;
+        }
+
+        string? source = null;
+        for (int i = 0; i < parent.Admission.Seeds.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            string path = parent.ChildRoot(i);
+            VerifiedHistoricalCompletion? completed = await parent.VerifyChildAsync(i, source, ct);
+            if (completed is null)
+            {
+                string frozenSource = i == 0 ? options.SourceDirectory : Path.Combine(parent.ChildRoot(0), "source");
+                int code = await DagFlowHistoricalCapture.RunCoreAsync(options with
+                {
+                    SourceDirectory = frozenSource,
+                    OutputDirectory = path,
+                    Seeds = [parent.Admission.Seeds[i]],
+                    Resume = Directory.Exists(path)
+                }, source, ct);
+                if (code != 0)
+                {
+                    return code;
+                }
+                completed = await parent.VerifyChildAsync(i, source, ct)
+                    ?? throw new InvalidDataException("Historical series child returned without native completion.");
+            }
+            source ??= completed.Admission.SourceIdentity;
+        }
+        await parent.CompleteAsync(ct);
+        return 0;
+    }
+
+    internal static async Task<int> RunLegacyAsync(DagFlowHistoricalOptions options, CancellationToken ct)
     {
         string output = Path.GetFullPath(options.OutputDirectory);
         _ = Directory.CreateDirectory(output);
@@ -93,7 +154,7 @@ internal static class HistoricalExperiments
                 OutputDirectory = directory,
                 Seeds = new[] { seeds[i] },
                 Resume = resume
-            }, index["sourceIdentity"]?.GetValue<string>(), ct);
+            }, index["sourceIdentity"]?.GetValue<string>(), ct, legacySeedChild: true);
             if (code != 0) { return code; }
             JsonObject childManifest = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "manifest.json"), ct))!.AsObject();
             string sourceIdentity = childManifest["scheduling"]!["identity"]!["sourceIdentity"]!.GetValue<string>();

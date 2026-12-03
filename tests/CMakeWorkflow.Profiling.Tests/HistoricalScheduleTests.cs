@@ -70,7 +70,7 @@ internal static class HistoricalScheduleTests
             JsonObject manifest = new() { ["schedule_sha256"] = HistoricalSchedule.Hash(saved.ToJsonString() + "\n") };
             JsonObject loaded = await HistoricalSchedule.LoadAsync(baseline, "source", manifest, [], CancellationToken.None);
             Check(JsonNode.DeepEquals(saved, loaded), "Resume regenerated schedule or required the old PRNG runtime.");
-            JsonArray wrongPrefix = [new JsonObject { ["label"] = saved["entries"]![1]!["label"]!.DeepClone(), ["returncode"] = 0 }];
+            JsonArray wrongPrefix = [(JsonNode)new JsonObject { ["label"] = saved["entries"]![1]!["label"]!.DeepClone(), ["returncode"] = 0 }];
             await Reject(() => HistoricalSchedule.LoadAsync(baseline, "source", manifest, wrongPrefix, default));
             JsonObject wrongSet = saved.DeepClone().AsObject();
             wrongSet["identity"]!["measurementSet"]!["configurations"]!.AsArray().Add((JsonNode?)JsonValue.Create("extra-configuration"));

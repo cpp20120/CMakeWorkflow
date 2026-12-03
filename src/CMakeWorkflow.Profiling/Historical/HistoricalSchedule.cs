@@ -301,6 +301,15 @@ internal static class HistoricalSchedule
         }
     }
 
+    internal static JsonObject ProjectNativeSchedule(HistoricalScheduleEvidence schedule, DagFlowHistoricalOptions options)
+    {
+        JsonObject projection = Encode(options, schedule.SourceIdentity, schedule.PrngVersion, schedule.Entries.Select(item =>
+            new HistoricalMeasurement(item.Kind, item.Trial, item.Profile, item.Workers, item.Scenario)));
+        projection["schemaVersion"] = 2;
+        return Hash(projection.ToJsonString() + "\n") == schedule.PublicSha256
+            ? projection : throw new InvalidDataException("Historical schedule projection differs from its admitted identity.");
+    }
+
     internal static JsonObject ProjectScheduling(HistoricalScheduleEvidence schedule, DagFlowHistoricalOptions options) => new()
     {
         ["identity"] = Identity(options, schedule.SourceIdentity),
