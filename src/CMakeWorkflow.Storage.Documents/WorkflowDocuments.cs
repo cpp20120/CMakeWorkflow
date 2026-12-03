@@ -97,6 +97,18 @@ internal static class WorkflowDocuments
         {
             _ = HistoricalScheduleEvidence.Decode(frame);
         }
+        else if (codec == DocumentCodec.HistoricalSeriesAdmissionCapnp)
+        {
+            _ = HistoricalSeriesAdmission.Decode(frame);
+        }
+        else if (codec == DocumentCodec.HistoricalSeriesCompletionCapnp)
+        {
+            _ = HistoricalSeriesCompletion.Decode(frame);
+        }
+        else if (codec == DocumentCodec.HistoricalMigrationCapnp)
+        {
+            _ = HistoricalMigrationEvidence.Decode(frame);
+        }
         else if (codec == DocumentCodec.HistoricalAdmissionCapnp)
         {
             _ = HistoricalAdmissionEvidence.Decode(frame);
@@ -254,7 +266,8 @@ internal static class WorkflowDocuments
             or DocumentCodec.QueueMutationDefinitionCapnp or DocumentCodec.QueueMutationResultCapnp
             or DocumentCodec.WeakMemoryDefinitionCapnp or DocumentCodec.WeakMemoryResultCapnp or DocumentCodec.HistoricalNumericalCapnp
             or DocumentCodec.HistoricalSealCapnp or DocumentCodec.HistoricalAdmissionCapnp
-            or DocumentCodec.HistoricalResultCapnp or DocumentCodec.HistoricalCompletionCapnp)
+            or DocumentCodec.HistoricalResultCapnp or DocumentCodec.HistoricalCompletionCapnp
+            or DocumentCodec.HistoricalSeriesAdmissionCapnp or DocumentCodec.HistoricalSeriesCompletionCapnp or DocumentCodec.HistoricalMigrationCapnp)
         {
             VerifyCampaignFrame(bytes, expected.Codec);
             return new(true, true, true, false, false);

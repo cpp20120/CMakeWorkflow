@@ -47,17 +47,59 @@ internal sealed partial class OrderedCommandJournal
         tx.Commit();
     }
 
-    internal bool IsHistoricalWriter()
+    internal void PrepareHistoricalMigration(HistoricalDocumentReference receipt)
     {
-        using SqliteConnection db = Open(SqliteOpenMode.ReadOnly, admitHistorical: true);
+        if (journalPath is null || !historicalAuthority)
+        {
+            throw new InvalidOperationException("Historical conversion requires an isolated staged journal.");
+        }
+        using SqliteConnection db = Open(SqliteOpenMode.ReadWrite, admitHistorical: true);
+        using SqliteTransaction tx = db.BeginTransaction();
+        using SqliteCommand sql = db.CreateCommand();
+        sql.Transaction = tx;
+        sql.CommandText = """
+            CREATE TABLE historical_migration(id INTEGER PRIMARY KEY CHECK(id=1),document TEXT NOT NULL,blob TEXT NOT NULL) STRICT;
+            INSERT INTO historical_migration VALUES(1,$document,$blob);
+            CREATE TRIGGER historical_migration_update BEFORE UPDATE ON historical_migration
+            BEGIN SELECT RAISE(ABORT,'Historical migration is immutable'); END;
+            CREATE TRIGGER historical_migration_delete BEFORE DELETE ON historical_migration
+            BEGIN SELECT RAISE(ABORT,'Historical migration is immutable'); END;
+            PRAGMA user_version=2;
+            """;
+        Bind(sql, "$document", receipt.Document);
+        Bind(sql, "$blob", receipt.Blob);
+        _ = sql.ExecuteNonQuery();
+        tx.Commit();
+    }
+
+    internal HistoricalDocumentReference? FindHistoricalMigration(Action<string>? guard)
+    {
+        using SqliteConnection db = Open(SqliteOpenMode.ReadOnly, guard);
+        using SqliteTransaction tx = BeginHistoricalRead(db);
+        using SqliteCommand sql = db.CreateCommand();
+        sql.Transaction = tx;
+        sql.CommandText = "SELECT 1 FROM sqlite_schema WHERE name='historical_migration' AND type='table';";
+        if (sql.ExecuteScalar() is not 1L)
+        {
+            return null;
+        }
+        sql.CommandText = "SELECT document,blob FROM historical_migration WHERE id=1;";
+        using SqliteDataReader row = sql.ExecuteReader();
+        return row.Read() ? new(row.GetString(0), row.GetString(1))
+            : throw new InvalidDataException("Historical migration receipt is missing.");
+    }
+
+    internal bool IsHistoricalWriter(Action<string>? guard = null)
+    {
+        using SqliteConnection db = Open(SqliteOpenMode.ReadOnly, guard, admitHistorical: true);
         using SqliteCommand sql = db.CreateCommand();
         sql.CommandText = "PRAGMA user_version;";
         return sql.ExecuteScalar() is 2L;
     }
 
-    internal IReadOnlyList<Entry> ReadHistoricalDispatch()
+    internal IReadOnlyList<Entry> ReadHistoricalDispatch(Action<string>? guard = null)
     {
-        using SqliteConnection db = Open(SqliteOpenMode.ReadOnly);
+        using SqliteConnection db = Open(SqliteOpenMode.ReadOnly, guard);
         using SqliteTransaction tx = BeginHistoricalRead(db);
         return Read(db, tx).AsReadOnly();
     }
@@ -103,9 +145,9 @@ internal sealed partial class OrderedCommandJournal
     // seal reference, so an interruption can leave a frozen journal without a
     // seal. The same verified journal can then finish publication.
     internal async Task<HistoricalEvidence> VerifyHistoricalAsync(HistoricalScheduleReference binding,
-        HistoricalScheduleEvidence schedule, IReadOnlyList<HistoricalNumericalObservation> observations, bool freeze, CancellationToken ct)
+        HistoricalScheduleEvidence schedule, IReadOnlyList<HistoricalNumericalObservation> observations, bool freeze, CancellationToken ct, Action<string>? guard = null)
     {
-        using SqliteConnection db = Open(freeze ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadOnly);
+        using SqliteConnection db = Open(freeze ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadOnly, guard);
         using SqliteTransaction tx = freeze
             ? (SqliteTransaction)await db.BeginTransactionAsync(ct).ConfigureAwait(false)
             : BeginHistoricalRead(db);
@@ -133,7 +175,7 @@ internal sealed partial class OrderedCommandJournal
         {
             ct.ThrowIfCancellationRequested();
             bool measurement = ordinals.TryGetValue(entry.Intent.Label, out int ordinal);
-            byte[]? raw = await VerifyRetainedOutcomeAsync(entry, measurement ? schedule.Entries[ordinal].Kind : null, ct)
+            byte[]? raw = await VerifyRetainedOutcomeAsync(entry, measurement ? schedule.Entries[ordinal].Kind : null, ct, guard)
                 .ConfigureAwait(false);
             if (measurement)
             {
@@ -191,7 +233,7 @@ internal sealed partial class OrderedCommandJournal
             intent.Argv.SequenceEqual(argv, StringComparer.Ordinal);
     }
 
-    private async Task<byte[]?> VerifyRetainedOutcomeAsync(Entry entry, string? measurementKind, CancellationToken ct)
+    private async Task<byte[]?> VerifyRetainedOutcomeAsync(Entry entry, string? measurementKind, CancellationToken ct, Action<string>? guard = null)
     {
         Intent intent = entry.Intent;
         if (entry.Outcome is not { ReturnCode: 0, TimedOut: false } outcome || !intent.CaptureLogs ||
@@ -201,13 +243,13 @@ internal sealed partial class OrderedCommandJournal
         }
 
         byte[]? stdout = await VerifyHistoricalFileAsync(Path.Combine(output, "logs", intent.Label + ".stdout"),
-            outcome.StdoutSha256, retain: measurementKind == "time", ct).ConfigureAwait(false);
+            outcome.StdoutSha256, retain: measurementKind == "time", guard, ct).ConfigureAwait(false);
         _ = await VerifyHistoricalFileAsync(Path.Combine(output, "logs", intent.Label + ".stderr"),
-            outcome.StderrSha256, retain: false, ct).ConfigureAwait(false);
+            outcome.StderrSha256, retain: false, guard, ct).ConfigureAwait(false);
         byte[]? declared = null;
         if (intent.DeclaredOutput is { } path)
         {
-            declared = await VerifyHistoricalFileAsync(path, outcome.OutputSha256, retain: measurementKind == "stat", ct)
+            declared = await VerifyHistoricalFileAsync(path, outcome.OutputSha256, retain: measurementKind == "stat", guard, ct)
                 .ConfigureAwait(false);
         }
         else if (outcome.OutputSha256 is not null || measurementKind == "stat")
@@ -217,20 +259,28 @@ internal sealed partial class OrderedCommandJournal
         return measurementKind == "stat" ? declared : stdout;
     }
 
-    private async Task<byte[]?> VerifyHistoricalFileAsync(string path, string? digest, bool retain, CancellationToken ct)
+    internal async Task<string> ReadVerifiedHistoricalStdoutAsync(Entry entry, Action<string>? guard, CancellationToken ct)
     {
-        string relative = Path.GetRelativePath(output, path);
-        if (!Path.IsPathFullyQualified(path) || Path.IsPathRooted(relative) || relative == ".." ||
-            relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
-            digest is not { Length: 64 } || !digest.All(char.IsAsciiHexDigitLower))
+        if (entry.Outcome is not { ReturnCode: 0, TimedOut: false, StdoutSha256: { } digest })
         {
-            throw new InvalidDataException("Historical command artifact path or digest is invalid.");
+            throw new InvalidDataException("A verified historical report requires a committed command outcome.");
         }
+        string path = Path.Combine(output, "logs", entry.Intent.Label + ".stdout");
+        CheckHistoricalFile(path, digest, guard);
+        await using FileStream file = new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        if (Convert.ToHexStringLower(await SHA256.HashDataAsync(file, ct).ConfigureAwait(false)) != digest)
+        {
+            throw new InvalidDataException("Historical report stdout differs from its outcome digest.");
+        }
+        file.Position = 0;
+        using StreamReader reader = new(file, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+        return await reader.ReadToEndAsync(ct).ConfigureAwait(false);
+    }
 
-        for (string? current = path; current is not null && current != output; current = Path.GetDirectoryName(current))
-        {
-            ArtifactStoreFiles.RequireUnredirected(current);
-        }
+    private async Task<byte[]?> VerifyHistoricalFileAsync(string path, string? digest, bool retain, Action<string>? guard, CancellationToken ct)
+    {
+        CheckHistoricalFile(path, digest, guard);
         await using FileStream file = new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
         byte[]? bytes = null;
@@ -252,6 +302,23 @@ internal sealed partial class OrderedCommandJournal
         }
         return Convert.ToHexStringLower(hash) == digest ? bytes
             : throw new InvalidDataException("Retained historical command artifact differs from its outcome digest.");
+    }
+
+    private void CheckHistoricalFile(string path, string? digest, Action<string>? guard)
+    {
+        string relative = Path.GetRelativePath(output, path);
+        if (!Path.IsPathFullyQualified(path) || Path.IsPathRooted(relative) || relative == ".." ||
+            relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
+            digest is not { Length: 64 } || !digest.All(char.IsAsciiHexDigitLower))
+        {
+            throw new InvalidDataException("Historical command artifact path or digest is invalid.");
+        }
+
+        guard?.Invoke(path);
+        for (string? current = path; current is not null && current != output; current = Path.GetDirectoryName(current))
+        {
+            ArtifactStoreFiles.RequireUnredirected(current);
+        }
     }
 
     private static void CheckHistoricalFence(SqliteConnection db, SqliteTransaction tx, string digest, bool freeze,

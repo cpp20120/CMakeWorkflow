@@ -19,6 +19,20 @@ if (args is ["--numerical-publish-child", string numericalRun])
     return;
 }
 
+if (args is ["--historical-migration-child", string migrationRun, string migrationPlan, string migrationApproval, string migrationBackup])
+{
+    await HistoricalConsumerTests.MigrateChildAsync(migrationRun, migrationPlan, migrationApproval, migrationBackup);
+    return;
+}
+
+if (args is ["--historical-consumer-tests"] && OperatingSystem.IsLinux())
+{
+    DirectoryInfo consumerRoot = Directory.CreateTempSubdirectory("cmwf-historical-consumers-");
+    try { await HistoricalFixture.RunAsync(consumerRoot.FullName, nativeOnly: true, consumers: true); }
+    finally { consumerRoot.Delete(recursive: true); }
+    return;
+}
+
 if (args is ["--historical-production-child", string captureSource, string captureOutput, string captureResume])
 {
     await HistoricalProductionTests.RunChildAsync(captureSource, captureOutput, captureResume == "resume");
@@ -1036,7 +1050,7 @@ namespace CMakeWorkflow.Profiling.Tests
     internal static class HistoricalFixture
     {
         [System.Runtime.Versioning.SupportedOSPlatform("linux")]
-        internal static async Task RunAsync(string root, bool nativeOnly = false)
+        internal static async Task RunAsync(string root, bool nativeOnly = false, bool consumers = false)
         {
             string source = Path.Combine(root, "historical-fixture-source");
             foreach (string? dir in new[] { "include", "src", "cmake", "bench" })
@@ -1133,6 +1147,10 @@ namespace CMakeWorkflow.Profiling.Tests
                 Environment.SetEnvironmentVariable("PATH", tools + Path.PathSeparator + previousPath);
                 Environment.SetEnvironmentVariable("CMW_FAKE_BENCH", Path.Combine(tools, "benchmark"));
                 string native = await HistoricalProductionTests.RunAsync(source, root);
+                if (!nativeOnly || consumers)
+                {
+                    await HistoricalConsumerTests.RunAsync(source, root, native);
+                }
                 if (nativeOnly)
                 {
                     return;

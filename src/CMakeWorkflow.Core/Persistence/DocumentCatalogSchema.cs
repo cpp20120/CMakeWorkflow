@@ -73,4 +73,6 @@ internal static class DocumentCatalogSchema
             BEGIN SELECT RAISE(ABORT,'Sealed historical measurements'); END;
          PRAGMA user_version=11;
         """;
+    internal const string HistoricalSeries = Prefix + "22,23,24" + Columns +
+        " OR (codec IN (22,23,24) AND schema_version=1 AND canonical IS NOT NULL)" + Suffix + " PRAGMA user_version=12;";
 }

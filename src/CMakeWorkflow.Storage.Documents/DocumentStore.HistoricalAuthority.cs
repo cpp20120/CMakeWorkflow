@@ -9,7 +9,7 @@ using CMakeWorkflow.Core.Persistence;
 namespace CMakeWorkflow.Storage.Documents;
 
 internal sealed record VerifiedHistoricalCompletion(DocumentDescriptor Descriptor, HistoricalCompletionEvidence Completion,
-    HistoricalAdmissionEvidence Admission, HistoricalResultEvidence Result);
+    HistoricalAdmissionEvidence Admission, HistoricalResultEvidence Result, HistoricalMigrationEvidence? Migration = null);
 
 public sealed partial class DocumentStore
 {
@@ -48,7 +48,7 @@ public sealed partial class DocumentStore
         return (descriptor, admission);
     }
 
-    internal async Task<DocumentDescriptor> PublishHistoricalResultAsync(string run,
+    internal async Task<DocumentDescriptor> PublishHistoricalResultAsync(string run, OrderedCommandJournal journal,
         OrderedCommandJournal.HistoricalScheduleReference admitted, DocumentDescriptor scheduleDocument,
         HistoricalScheduleEvidence schedule, HistoricalResultEvidence result, CancellationToken ct)
     {
@@ -63,26 +63,26 @@ public sealed partial class DocumentStore
         HistoricalAdmissionEvidence admission = HistoricalAdmissionEvidence.Decode(await ReadHistoricalFrameAsync(admissionDescriptor,
             DocumentCodec.HistoricalAdmissionCapnp, ct).ConfigureAwait(false));
         ValidateAdmission(catalog, scheduleDocument, schedule, admission);
-        OrderedCommandJournal.HistoricalEvidence journal = await VerifyHistoricalSealLeasedAsync(catalog, seal, run, admitted,
+        OrderedCommandJournal.HistoricalEvidence evidence = await VerifyHistoricalSealLeasedAsync(catalog, seal, journal, admitted,
             scheduleDocument, schedule, ct).ConfigureAwait(false);
-        await VerifyHistoricalResultAsync(run, admission, result, schedule, journal.Entries, ct).ConfigureAwait(false);
+        await VerifyHistoricalResultAsync(run, admission, result, schedule, evidence.Entries, ct).ConfigureAwait(false);
         return await PublishHistoricalReferenceAsync(catalog, document, HistoricalResultReference, ct).ConfigureAwait(false);
     }
 
-    internal async Task<DocumentDescriptor> PublishHistoricalCompletionAsync(string run,
+    internal async Task<DocumentDescriptor> PublishHistoricalCompletionAsync(string run, OrderedCommandJournal journal,
         OrderedCommandJournal.HistoricalScheduleReference admitted, DocumentDescriptor scheduleDocument,
         HistoricalScheduleEvidence schedule, long finishedUtcTicks, CancellationToken ct)
     {
         RequireHistoricalAuthority();
         using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
         using Catalog catalog = OpenCatalog();
-        (HistoricalCompletionEvidence completion, _, _) = await VerifyHistoricalDependenciesAsync(catalog, run, admitted,
+        (HistoricalCompletionEvidence completion, _, _) = await VerifyHistoricalDependenciesAsync(catalog, run, journal, admitted,
             scheduleDocument, schedule, finishedUtcTicks, ct).ConfigureAwait(false);
         EncodedDocument document = WorkflowDocuments.ImportCampaignEvidence(completion.Encode(), DocumentCodec.HistoricalCompletionCapnp);
         return await PublishHistoricalReferenceAsync(catalog, document, HistoricalCompletionReference, ct).ConfigureAwait(false);
     }
 
-    internal async Task<VerifiedHistoricalCompletion?> ReadHistoricalCompletionAsync(string run,
+    internal async Task<VerifiedHistoricalCompletion?> ReadHistoricalCompletionAsync(string run, OrderedCommandJournal journal,
         OrderedCommandJournal.HistoricalScheduleReference admitted, DocumentDescriptor scheduleDocument,
         HistoricalScheduleEvidence schedule, CancellationToken ct)
     {
@@ -97,14 +97,14 @@ public sealed partial class DocumentStore
         HistoricalCompletionEvidence completion = HistoricalCompletionEvidence.Decode(await ReadHistoricalFrameAsync(retained,
             DocumentCodec.HistoricalCompletionCapnp, ct).ConfigureAwait(false));
         (HistoricalCompletionEvidence expected, HistoricalAdmissionEvidence admission, HistoricalResultEvidence result) =
-            await VerifyHistoricalDependenciesAsync(catalog, run, admitted, scheduleDocument, schedule, completion.FinishedUtcTicks, ct)
+            await VerifyHistoricalDependenciesAsync(catalog, run, journal, admitted, scheduleDocument, schedule, completion.FinishedUtcTicks, ct)
                 .ConfigureAwait(false);
         return completion == expected ? new(retained, completion, admission, result)
             : throw new InvalidDataException("Historical completion differs from its verified dependencies.");
     }
 
     private async Task<(HistoricalCompletionEvidence Completion, HistoricalAdmissionEvidence Admission, HistoricalResultEvidence Result)>
-        VerifyHistoricalDependenciesAsync(Catalog catalog, string run, OrderedCommandJournal.HistoricalScheduleReference admitted,
+        VerifyHistoricalDependenciesAsync(Catalog catalog, string run, OrderedCommandJournal journal, OrderedCommandJournal.HistoricalScheduleReference admitted,
             DocumentDescriptor scheduleDocument, HistoricalScheduleEvidence schedule, long finishedUtcTicks, CancellationToken ct)
     {
         DocumentDescriptor admissionDescriptor = RequireHistoricalReference(catalog, HistoricalAdmissionReference);
@@ -121,12 +121,12 @@ public sealed partial class DocumentStore
         HistoricalResultEvidence result = HistoricalResultEvidence.Decode(await ReadHistoricalFrameAsync(resultDescriptor,
             DocumentCodec.HistoricalResultCapnp, ct).ConfigureAwait(false));
         CheckResultBindings(result, admissionDescriptor, seal);
-        OrderedCommandJournal.HistoricalEvidence journal = await VerifyHistoricalSealLeasedAsync(catalog, seal, run, admitted,
+        OrderedCommandJournal.HistoricalEvidence evidence = await VerifyHistoricalSealLeasedAsync(catalog, seal, journal, admitted,
             scheduleDocument, schedule, ct).ConfigureAwait(false);
         await VerifyHistoricalSourcesAsync(run, admission, ct).ConfigureAwait(false);
-        await VerifyHistoricalResultAsync(run, admission, result, schedule, journal.Entries, ct).ConfigureAwait(false);
+        await VerifyHistoricalResultAsync(run, admission, result, schedule, evidence.Entries, ct).ConfigureAwait(false);
         HistoricalCompletionEvidence completion = new(ReferenceTo(admissionDescriptor), ReferenceTo(scheduleDocument),
-            ReferenceTo(seal), ReferenceTo(resultDescriptor), journal.Digest, schedule.MeasurementSetSha256,
+            ReferenceTo(seal), ReferenceTo(resultDescriptor), evidence.Digest, schedule.MeasurementSetSha256,
             schedule.Entries.Count, finishedUtcTicks);
         return (completion, admission, result);
     }
@@ -168,7 +168,7 @@ public sealed partial class DocumentStore
         }
     }
 
-    private static async Task VerifyHistoricalSourcesAsync(string run, HistoricalAdmissionEvidence admission, CancellationToken ct)
+    private async Task VerifyHistoricalSourcesAsync(string run, HistoricalAdmissionEvidence admission, CancellationToken ct)
     {
         JsonObject legacyPreimage = [];
         foreach (HistoricalFileDigest file in admission.SourceFiles)
@@ -183,7 +183,7 @@ public sealed partial class DocumentStore
         }
     }
 
-    private static async Task VerifyHistoricalResultAsync(string run, HistoricalAdmissionEvidence admission,
+    private async Task VerifyHistoricalResultAsync(string run, HistoricalAdmissionEvidence admission,
         HistoricalResultEvidence result, HistoricalScheduleEvidence schedule, IReadOnlyList<OrderedCommandJournal.Entry> entries,
         CancellationToken ct)
     {
@@ -264,7 +264,7 @@ public sealed partial class DocumentStore
     private static string HistoricalBinaryPath(string profile, bool framePointers) =>
         "build/" + profile + (framePointers ? "-fp" : "") + "/dagflow-stress-bench";
 
-    private static async Task VerifyProvenanceAsync(string run, Dictionary<string, OrderedCommandJournal.Entry> commands,
+    private async Task VerifyProvenanceAsync(string run, Dictionary<string, OrderedCommandJournal.Entry> commands,
         string label, string[] argv, string expected, CancellationToken ct)
     {
         string path = Path.Combine(run, "logs", label + ".stdout");
@@ -273,6 +273,7 @@ public sealed partial class DocumentStore
         {
             throw new InvalidDataException("Missing historical toolchain or CPU provenance: " + label);
         }
+        historicalReadGuard?.Invoke(path);
         CheckAncestors(path);
         await using FileStream file = new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);
         if (file.Length > 256 * 1024 ||
@@ -288,7 +289,7 @@ public sealed partial class DocumentStore
         }
     }
 
-    private static async Task VerifyHistoricalPathAsync(string run, string relative, string digest, CancellationToken ct)
+    private async Task VerifyHistoricalPathAsync(string run, string relative, string digest, CancellationToken ct)
     {
         string path = Path.GetFullPath(relative, run);
         string resolved = Path.GetRelativePath(run, path);
@@ -297,6 +298,7 @@ public sealed partial class DocumentStore
         {
             throw new InvalidDataException("Historical file escapes its admitted run directory.");
         }
+        historicalReadGuard?.Invoke(path);
         CheckAncestors(path);
         await ArtifactStoreFiles.VerifyAsync(path, digest, new FileInfo(path).Length, ct).ConfigureAwait(false);
     }

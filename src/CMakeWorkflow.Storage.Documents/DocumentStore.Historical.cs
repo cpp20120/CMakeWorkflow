@@ -11,8 +11,8 @@ public sealed partial class DocumentStore
     internal static Task<DocumentStore> InitializeHistoricalAuthorityStoreAsync(string root, CancellationToken ct) =>
         InitializeAsync(root, Catalog.HistoricalAuthorityVersion, null, indexedActions: false, ct);
 
-    internal static DocumentStore OpenHistoricalAuthorityStore(string root, Action<StoreFault>? fault) =>
-        new(root, Catalog.HistoricalAuthorityVersion, fault);
+    internal static DocumentStore OpenHistoricalAuthorityStore(string root, Action<StoreFault>? fault, Action<string>? guard = null) =>
+        new(root, Catalog.HistoricalAuthorityVersion, fault, historicalReadGuard: guard);
 
     private void RequireHistoricalReferenceAccess(int role)
     {
@@ -75,7 +75,7 @@ public sealed partial class DocumentStore
         return await PublishLeasedAsync(catalog, document, ct, immutableReferences: references).ConfigureAwait(false);
     }
 
-    internal async Task<DocumentDescriptor> SealHistoricalAsync(string run,
+    internal async Task<DocumentDescriptor> SealHistoricalAsync(OrderedCommandJournal journal,
         OrderedCommandJournal.HistoricalScheduleReference admitted, DocumentDescriptor scheduleDocument,
         HistoricalScheduleEvidence schedule, CancellationToken ct)
     {
@@ -83,7 +83,7 @@ public sealed partial class DocumentStore
         using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
         using Catalog catalog = OpenCatalog();
         DocumentDescriptor? retained = catalog.Resolve(1, HistoricalSealReference);
-        (EncodedDocument seal, _) = await InspectHistoricalMeasurementsAsync(catalog, run, admitted, scheduleDocument,
+        (EncodedDocument seal, _) = await InspectHistoricalMeasurementsAsync(catalog, journal, admitted, scheduleDocument,
             schedule, freeze: retained is null, ct).ConfigureAwait(false);
         if (retained is not null)
         {
@@ -94,7 +94,7 @@ public sealed partial class DocumentStore
             .ConfigureAwait(false);
     }
 
-    internal async Task<DocumentDescriptor?> VerifyHistoricalSealAsync(string run,
+    internal async Task<DocumentDescriptor?> VerifyHistoricalSealAsync(OrderedCommandJournal journal,
         OrderedCommandJournal.HistoricalScheduleReference admitted, DocumentDescriptor scheduleDocument,
         HistoricalScheduleEvidence schedule, CancellationToken ct)
     {
@@ -104,24 +104,24 @@ public sealed partial class DocumentStore
         DocumentDescriptor? retained = catalog.Resolve(1, HistoricalSealReference);
         if (retained is not null)
         {
-            _ = await VerifyHistoricalSealLeasedAsync(catalog, retained, run, admitted, scheduleDocument, schedule, ct)
+            _ = await VerifyHistoricalSealLeasedAsync(catalog, retained, journal, admitted, scheduleDocument, schedule, ct)
                 .ConfigureAwait(false);
         }
         return retained;
     }
 
-    private async Task<OrderedCommandJournal.HistoricalEvidence> VerifyHistoricalSealLeasedAsync(Catalog catalog, DocumentDescriptor retained, string run,
+    private async Task<OrderedCommandJournal.HistoricalEvidence> VerifyHistoricalSealLeasedAsync(Catalog catalog, DocumentDescriptor retained, OrderedCommandJournal journal,
         OrderedCommandJournal.HistoricalScheduleReference admitted, DocumentDescriptor scheduleDocument,
         HistoricalScheduleEvidence schedule, CancellationToken ct)
     {
-        (EncodedDocument seal, OrderedCommandJournal.HistoricalEvidence journal) =
-            await InspectHistoricalMeasurementsAsync(catalog, run, admitted, scheduleDocument,
+        (EncodedDocument seal, OrderedCommandJournal.HistoricalEvidence evidence) =
+            await InspectHistoricalMeasurementsAsync(catalog, journal, admitted, scheduleDocument,
                 schedule, freeze: false, ct).ConfigureAwait(false);
         await VerifyHistoricalIdentityAsync(retained, seal, ct).ConfigureAwait(false);
-        return journal;
+        return evidence;
     }
 
-    private async Task<(EncodedDocument Seal, OrderedCommandJournal.HistoricalEvidence Journal)> InspectHistoricalMeasurementsAsync(Catalog catalog, string run,
+    private async Task<(EncodedDocument Seal, OrderedCommandJournal.HistoricalEvidence Journal)> InspectHistoricalMeasurementsAsync(Catalog catalog, OrderedCommandJournal journal,
         OrderedCommandJournal.HistoricalScheduleReference admitted, DocumentDescriptor scheduleDocument,
         HistoricalScheduleEvidence schedule, bool freeze, CancellationToken ct)
     {
@@ -170,11 +170,10 @@ public sealed partial class DocumentStore
             }
         }
 
-        OrderedCommandJournal.HistoricalEvidence journal = await new OrderedCommandJournal(run, historicalAuthority: true)
-            .VerifyHistoricalAsync(admitted, schedule, observations, freeze, ct).ConfigureAwait(false);
+        OrderedCommandJournal.HistoricalEvidence evidence = await journal.VerifyHistoricalAsync(admitted, schedule, observations, freeze, ct, historicalReadGuard).ConfigureAwait(false);
         HistoricalMeasurementSeal seal = new(scheduleDocument.Id.Value, scheduleDocument.Blob.Value,
-            schedule.MeasurementSetSha256, journal.Digest, batches, ordinalBatches);
-        return (WorkflowDocuments.ImportCampaignEvidence(seal.Encode(), DocumentCodec.HistoricalSealCapnp), journal);
+            schedule.MeasurementSetSha256, evidence.Digest, batches, ordinalBatches);
+        return (WorkflowDocuments.ImportCampaignEvidence(seal.Encode(), DocumentCodec.HistoricalSealCapnp), evidence);
     }
 
     private async Task<HistoricalSealedBatch> VerifyHistoricalBatchAsync(Catalog catalog, DocumentId id,
@@ -221,6 +220,7 @@ public sealed partial class DocumentStore
         }
 
         string path = BlobPath(descriptor.Blob);
+        historicalReadGuard?.Invoke(path);
         CheckPath(path);
         await using FileStream blob = new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096,
             FileOptions.Asynchronous | FileOptions.SequentialScan);

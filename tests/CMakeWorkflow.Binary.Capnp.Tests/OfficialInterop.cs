@@ -153,6 +153,24 @@ internal static class OfficialInterop
         await VerifyFixtureAsync(Path.Combine(fixtures, "historicalSeal.capnp"), "Seal", sealText, seal.Encode(),
             frame => HistoricalMeasurementSeal.Decode(frame).Encode());
 
+        string series = Path.Combine(fixtures, "historicalSeries.capnp");
+        HistoricalSeriesAdmission seriesAdmission = new("/archive", "pcg64", "balanced-blocks", "block", 3, 5, 2, [42, 1337]);
+        await VerifyFixtureAsync(series, "Admission", """
+            (version = 1, sourceDirectory = "/archive", algorithm = "pcg64",
+             strategy = "balanced-blocks", scope = "block", timingTrials = 3, statTrials = 5, jobs = 2,
+             seeds = [42, 1337])
+            """, seriesAdmission.Encode(), frame => HistoricalSeriesAdmission.Decode(frame).Encode());
+        HistoricalSeriesCompletion seriesCompletion = new(admissionId, a, [new(42, sealId), new(1337, resultId)]);
+        await VerifyFixtureAsync(series, "Completion", $$"""
+            (version = 1, admissionDocument = "{{c}}", admissionBlob = "{{d}}", sourceIdentity = "{{a}}",
+             children = [(seed = 42, document = "{{e}}", blob = "{{f}}"), (seed = 1337, document = "{{one}}", blob = "{{two}}")])
+            """, seriesCompletion.Encode(), frame => HistoricalSeriesCompletion.Decode(frame).Encode());
+        HistoricalMigrationEvidence migration = new(a, b.ToUpperInvariant(), c, admissionId, "/backup");
+        await VerifyFixtureAsync(series, "Migration", $$"""
+            (version = 1, approval = "{{a}}", sourceHash = "{{b.ToUpperInvariant()}}", legacyCompletion = "{{c}}",
+             admissionDocument = "{{c}}", admissionBlob = "{{d}}", backup = "/backup")
+            """, migration.Encode(), frame => HistoricalMigrationEvidence.Decode(frame).Encode());
+
         async Task VerifyFixtureAsync(string schema, string type, string text, byte[] managed, Func<byte[], byte[]> decode)
         {
             byte[] canonical = await RunAsync(cli, Encoding.UTF8.GetBytes(text), "convert", "text:canonical", schema, type);

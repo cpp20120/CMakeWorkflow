@@ -21,8 +21,10 @@ public sealed partial class DocumentStore
     private readonly int catalogVersion;
     private readonly bool requireIndexedActions;
     private readonly Action<StoreFault>? fault;
+    private readonly Action<string>? historicalReadGuard;
 
-    private DocumentStore(string root, int catalogVersion, Action<StoreFault>? fault = null, bool requireIndexedActions = false)
+    private DocumentStore(string root, int catalogVersion, Action<StoreFault>? fault = null, bool requireIndexedActions = false,
+        Action<string>? historicalReadGuard = null)
     {
         Root = Path.GetFullPath(root);
         production = catalogVersion != Catalog.PrototypeVersion;
@@ -31,6 +33,7 @@ public sealed partial class DocumentStore
         files = new(production ? Root : Path.Combine(Root, "payload"));
         database = Path.Combine(Root, ArtifactStoreFiles.DocumentCatalogName);
         this.fault = fault;
+        this.historicalReadGuard = historicalReadGuard;
     }
 
     public string Root { get; }
@@ -311,6 +314,7 @@ public sealed partial class DocumentStore
             }
 
             string path = BlobPath(descriptor.Blob);
+            historicalReadGuard?.Invoke(path);
             CheckPath(path);
             blob = new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous);
         }
@@ -631,6 +635,11 @@ public sealed partial class DocumentStore
 
     private Catalog OpenCatalog(bool initialize = false)
     {
+        historicalReadGuard?.Invoke(Root);
+        historicalReadGuard?.Invoke(database);
+        historicalReadGuard?.Invoke(database + "-wal");
+        historicalReadGuard?.Invoke(database + "-shm");
+        historicalReadGuard?.Invoke(database + "-journal");
         CheckPath(database);
         CheckPath(database + "-wal");
         CheckPath(database + "-shm");
@@ -640,6 +649,7 @@ public sealed partial class DocumentStore
 
     private async Task<ArtifactStoreFiles.StoreLease> AcquireAsync(bool create, CancellationToken ct)
     {
+        historicalReadGuard?.Invoke(Root);
         CheckAncestors(Root);
         CheckPath(files.Root);
         CheckPath(Path.Combine(files.Root, ".lock"));

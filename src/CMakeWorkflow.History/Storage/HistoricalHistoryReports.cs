@@ -278,6 +278,83 @@ internal static class HistoricalHistoryReports
         }
     }
 
+    internal static async Task<ParsedRun?> ParseNativeAsync(string directory, Action<string>? guard, CancellationToken ct)
+    {
+        (HistoricalNumericalStore store, VerifiedHistoricalCompletion? terminal) =
+            await HistoricalNumericalStore.ReadAuthorityAsync(directory, guard, ct);
+        if (terminal is null)
+        {
+            return null;
+        }
+        HistoricalScheduleEvidence schedule = store.Schedule;
+        string runId = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(directory)));
+        ParsedRun run = new()
+        {
+            Run = new(runId, directory, "dagflow-historical", "dagflow-stress-harness/historical/v1",
+                schedule.SourceIdentity, Instant(terminal.Admission.StartedUtcTicks),
+                Instant(terminal.Completion.FinishedUtcTicks), "succeeded", null, terminal.Migration?.SourceHash ?? terminal.Descriptor.Blob.Value)
+        };
+        run.Artifacts.Add(new(runId, null, "historical-native-completion", HistoricalNumericalStore.CatalogPath(directory),
+            terminal.Descriptor.Blob.Value, null));
+
+        int next = 0;
+        await foreach (HistoricalNumericalObservation observation in store.ReadAsync(ct))
+        {
+            if (observation.Ordinal != next++)
+            {
+                throw new InvalidDataException("Native historical ordinals differ from the sealed measurement set.");
+            }
+            HistoricalScheduleItem item = schedule.Entries[observation.Ordinal];
+            string label = item.Label;
+            string workload = NativeWorkload(schedule, item);
+            run.Nodes.Add(new(runId, label, "historical-" + item.Kind, "succeeded", null, null, null, null, item.Profile));
+            if (observation.Timing is { } timing)
+            {
+                Add("time_us", "us", timing.TimeUs, "timings.jsonl");
+                Add("min_us", "us", timing.MinUs, "timings.jsonl");
+                Add("max_us", "us", timing.MaxUs, "timings.jsonl");
+                Add("p99_us", "us", timing.P99Us, "timings.jsonl");
+                Add("mtasks_s", "Mtasks/s", timing.MtasksS, "timings.jsonl");
+            }
+            else
+            {
+                foreach (HistoricalCounter counter in observation.Counters!)
+                {
+                    Add(HistoricalCounter.EventName(counter.Kind), "count", counter.Value, "counters.jsonl");
+                }
+            }
+
+            // Metric origin labels are part of the existing History shape.
+            // Their values identify the original protocol, not a file read.
+            void Add(string metric, string unit, double? value, string origin)
+            {
+                if (value is { } number)
+                {
+                    run.Measurements.Add(new(runId, label, metric, unit, number, item.Profile, item.Scenario,
+                        origin, "historical-schedule/v1", item.Trial, workload, null));
+                }
+            }
+        }
+        return next == terminal.Completion.ObservationCount ? run
+            : throw new InvalidDataException("Native historical completion has missing measurements.");
+    }
+
+    private static string NativeWorkload(HistoricalScheduleEvidence schedule, HistoricalScheduleItem item) => new JsonObject
+    {
+        ["seed"] = schedule.Seed,
+        ["prng"] = schedule.Algorithm,
+        ["prng_version"] = schedule.PrngVersion,
+        ["schedule_strategy"] = schedule.Strategy,
+        ["shuffle_scope"] = schedule.Scope,
+        ["measurement_set_sha256"] = schedule.MeasurementSetSha256,
+        ["block_id"] = item.Block,
+        ["pair_id"] = item.Pair,
+        ["workers"] = item.Workers,
+        ["scenario"] = item.Scenario
+    }.ToJsonString();
+
+    private static string Instant(long ticks) => new DateTime(ticks, DateTimeKind.Utc).ToString("O", CultureInfo.InvariantCulture);
+
     private static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
     private static string Instant(JsonElement manifest, string name) =>

@@ -1,3 +1,4 @@
+using CMakeWorkflow.Storage.Documents;
 using CMakeWorkflow.Campaigns.FuzzCorpus;
 using CMakeWorkflow.Campaigns.Mutation;
 using CMakeWorkflow.Campaigns.WeakMemory;
@@ -120,6 +121,12 @@ internal static partial class HistoryReports
     internal static async Task<ParsedRun?> ParseAsync(string directory, CancellationToken ct, Action<string>? pathGuard = null)
     {
         directory = Canonical(directory);
+        if (HistoricalNumericalStore.IsHistoricalCandidate(directory) &&
+            HistoricalNumericalStore.IsNativeRun(directory, pathGuard))
+        {
+            return await HistoricalHistoryReports.ParseNativeAsync(directory, pathGuard, ct);
+        }
+
         string workflow = Path.Combine(directory, "run.json");
         string fuzz = Path.Combine(directory, "report.json");
         string completion = Path.Combine(directory, "campaign-completion.json");
@@ -157,6 +164,11 @@ internal static partial class HistoryReports
         if (File.Exists(Path.Combine(directory, "historical-completion.json")))
         {
             return await HistoricalHistoryReports.ParseAsync(directory, ct, pathGuard);
+        }
+
+        if (OrderedCommandJournal.Exists(directory) && HistoricalNumericalStore.IsNativeRun(directory, pathGuard))
+        {
+            return await HistoricalHistoryReports.ParseNativeAsync(directory, pathGuard, ct);
         }
 
         string[] captures = Directory.GetFiles(directory, "*.results.json", SearchOption.TopDirectoryOnly);

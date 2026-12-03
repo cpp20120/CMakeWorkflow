@@ -9,7 +9,8 @@ namespace CMakeWorkflow.Storage.Documents;
 // The ordered journal admits the schedule. This separate, version-fenced
 // Document Store takes an immutable reference to the same schedule identity.
 internal sealed class HistoricalNumericalStore(DocumentStore store, DocumentDescriptor binding,
-    HistoricalScheduleEvidence schedule, string run, OrderedCommandJournal.HistoricalScheduleReference admitted)
+    HistoricalScheduleEvidence schedule, string run, OrderedCommandJournal.HistoricalScheduleReference admitted,
+    OrderedCommandJournal journal)
 {
     internal const string NamespaceName = "historical.numerical";
     internal const string ScheduleReference = "schedule";
@@ -17,6 +18,67 @@ internal sealed class HistoricalNumericalStore(DocumentStore store, DocumentDesc
     private const int PageSize = 128;
 
     internal HistoricalScheduleEvidence Schedule { get; } = schedule;
+
+    internal const string MigrationNamespaceName = "historical.migration";
+    internal const string LegacyMarkerName = "historical-completion.json";
+    internal const string CatalogMarkerName = Core.Persistence.ArtifactStoreFiles.DocumentCatalogName;
+
+    internal static bool IsNativeRun(string run, Action<string>? guard = null)
+    {
+        return OrderedCommandJournal.Exists(run)
+            ? new OrderedCommandJournal(run, historicalAuthority: true).IsHistoricalWriter(guard)
+            : !Path.Exists(Path.Combine(run, NamespaceName)) ? false
+            : throw new InvalidDataException("Historical numerical evidence is present without its ordered command journal.");
+    }
+
+    internal static bool IsHistoricalCandidate(string run) =>
+        Path.Exists(Path.Combine(run, NamespaceName)) || Path.Exists(Path.Combine(run, "historical.documents")) ||
+        File.Exists(Path.Combine(run, LegacyMarkerName));
+
+    internal static string CatalogPath(string run) => Path.Combine(run, NamespaceName, CatalogMarkerName);
+
+    internal static async Task<(HistoricalNumericalStore Store, VerifiedHistoricalCompletion? Completion)> ReadAuthorityAsync(
+        string run, Action<string>? guard, CancellationToken ct)
+    {
+        OrderedCommandJournal journal = new(run, historicalAuthority: true);
+        HistoricalDocumentReference? receipt = journal.FindHistoricalMigration(guard);
+        string legacy = Path.Combine(run, LegacyMarkerName);
+        if (receipt is null && File.Exists(legacy))
+        {
+            throw new InvalidDataException("Legacy and native historical completion authorities coexist.");
+        }
+        HistoricalNumericalStore store = await OpenCoreAsync(run, create: false, authority: true, fault: null, ct, guard)
+            .ConfigureAwait(false);
+        VerifiedHistoricalCompletion? completed = await store.ReadCompletionAsync(ct).ConfigureAwait(false);
+        if (receipt is null)
+        {
+            return (store, completed);
+        }
+
+        DocumentStore archive = DocumentStore.OpenHistoricalSeries(Path.Combine(run, MigrationNamespaceName), guard);
+        (DocumentDescriptor descriptor, HistoricalMigrationEvidence evidence) = await archive.ReadHistoricalSeriesAsync(
+            "receipt", DocumentCodec.HistoricalMigrationCapnp, HistoricalMigrationEvidence.Decode, ct).ConfigureAwait(false)
+            ?? throw new InvalidDataException("The migrated historical run has no retained receipt.");
+        if (completed is null || new HistoricalDocumentReference(descriptor.Id.Value, descriptor.Blob.Value) != receipt ||
+            evidence.Admission != completed.Completion.Admission)
+        {
+            throw new InvalidDataException("The historical migration receipt disagrees with native completion.");
+        }
+        if (File.Exists(legacy))
+        {
+            guard?.Invoke(legacy);
+            Core.Persistence.ArtifactStoreFiles.RequireUnredirected(legacy);
+            if (!string.Equals(await Core.CommandExecution.Sha256Async(legacy, ct).ConfigureAwait(false),
+                evidence.LegacyCompletion, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException("The archived legacy completion marker has changed.");
+            }
+        }
+        return (store, completed with { Migration = evidence });
+    }
+
+    internal static Task<HistoricalNumericalStore> OpenMigrationAsync(string run, string journalPath, bool create,
+        CancellationToken ct) => OpenCoreAsync(run, create, authority: true, fault: null, ct, stagedJournal: journalPath);
 
     internal static Task<HistoricalNumericalStore> OpenAsync(string run, bool create,
         CancellationToken ct, Action<StoreFault>? fault = null) =>
@@ -27,17 +89,17 @@ internal sealed class HistoricalNumericalStore(DocumentStore store, DocumentDesc
         OpenCoreAsync(run, create, authority: true, fault, ct);
 
     private static async Task<HistoricalNumericalStore> OpenCoreAsync(string run, bool create, bool authority,
-        Action<StoreFault>? fault, CancellationToken ct)
+        Action<StoreFault>? fault, CancellationToken ct, Action<string>? guard = null, string? stagedJournal = null)
     {
         run = BuildTreeOwnership.CanonicalPath(run);
-        OrderedCommandJournal journal = new(run, historicalAuthority: authority);
-        if (authority && create && (File.Exists(Path.Combine(run, "manifest.json")) ||
+        OrderedCommandJournal journal = new(run, historicalAuthority: authority, journalPath: stagedJournal);
+        if (authority && create && stagedJournal is null && (File.Exists(Path.Combine(run, "manifest.json")) ||
             File.Exists(Path.Combine(run, "historical-completion.json"))))
         {
             throw new InvalidDataException("Historical legacy authority requires explicit offline migration.");
         }
         OrderedCommandJournal.HistoricalScheduleReference admitted = (authority && create
-            ? journal.ReadHistoricalAdmissionSchedule() : journal.FindHistoricalSchedule())
+            ? journal.ReadHistoricalAdmissionSchedule() : journal.FindHistoricalSchedule(guard))
             ?? throw new InvalidDataException("Historical numerical evidence requires a retained schedule.");
         string root = Path.Combine(run, NamespaceName);
         DocumentStore documents;
@@ -47,13 +109,13 @@ internal sealed class HistoricalNumericalStore(DocumentStore store, DocumentDesc
             documents = await (authority ? DocumentStore.InitializeHistoricalAuthorityStoreAsync(root, ct)
                 : DocumentStore.InitializeHistoricalNumericalStoreAsync(root, null, ct)).ConfigureAwait(false);
             _ = await documents.PublishHistoricalScheduleAsync(retained.Encode(), ct).ConfigureAwait(false);
-            if (authority)
+            if (authority && stagedJournal is null)
             {
                 journal.EnableHistoricalAuthority(admitted);
             }
         }
         // Install fault injection after bootstrap, so it only observes batch commits.
-        documents = authority ? DocumentStore.OpenHistoricalAuthorityStore(root, fault)
+        documents = authority ? DocumentStore.OpenHistoricalAuthorityStore(root, fault, guard)
             : DocumentStore.OpenHistoricalNumericalStore(root, fault);
         DocumentDescriptor descriptor = await documents.ResolveReferenceAsync(ScheduleReference, ct).ConfigureAwait(false)
             ?? throw new InvalidDataException("Historical numerical schedule reference is missing.");
@@ -66,15 +128,15 @@ internal sealed class HistoricalNumericalStore(DocumentStore store, DocumentDesc
             ct: ct).ConfigureAwait(false);
         HistoricalScheduleEvidence opened = session.InspectStoredBytes(HistoricalScheduleEvidence.Decode);
         return opened.PublicSha256 == admitted.PublicSha256
-            ? new(documents, descriptor, opened, run, admitted)
+            ? new(documents, descriptor, opened, run, admitted, journal)
             : throw new InvalidDataException("Historical schedule projection identity differs from admission.");
     }
 
     internal Task<DocumentDescriptor> SealAsync(CancellationToken ct) =>
-        store.SealHistoricalAsync(run, admitted, binding, Schedule, ct);
+        store.SealHistoricalAsync(journal, admitted, binding, Schedule, ct);
 
     internal Task<DocumentDescriptor?> VerifySealAsync(CancellationToken ct) =>
-        store.VerifyHistoricalSealAsync(run, admitted, binding, Schedule, ct);
+        store.VerifyHistoricalSealAsync(journal, admitted, binding, Schedule, ct);
 
     internal HistoricalDocumentReference ScheduleReferenceIdentity => new(binding.Id.Value, binding.Blob.Value);
 
@@ -85,13 +147,13 @@ internal sealed class HistoricalNumericalStore(DocumentStore store, DocumentDesc
         store.ReadHistoricalAdmissionAsync(binding, Schedule, ct);
 
     internal Task<DocumentDescriptor> PublishResultAsync(HistoricalResultEvidence result, CancellationToken ct) =>
-        store.PublishHistoricalResultAsync(run, admitted, binding, Schedule, result, ct);
+        store.PublishHistoricalResultAsync(run, journal, admitted, binding, Schedule, result, ct);
 
     internal Task<DocumentDescriptor> PublishCompletionAsync(long finishedUtcTicks, CancellationToken ct) =>
-        store.PublishHistoricalCompletionAsync(run, admitted, binding, Schedule, finishedUtcTicks, ct);
+        store.PublishHistoricalCompletionAsync(run, journal, admitted, binding, Schedule, finishedUtcTicks, ct);
 
     internal Task<VerifiedHistoricalCompletion?> ReadCompletionAsync(CancellationToken ct) =>
-        store.ReadHistoricalCompletionAsync(run, admitted, binding, Schedule, ct);
+        store.ReadHistoricalCompletionAsync(run, journal, admitted, binding, Schedule, ct);
 
     internal Task<DocumentDescriptor> AppendAsync(IReadOnlyList<HistoricalNumericalObservation> observations, CancellationToken ct)
     {

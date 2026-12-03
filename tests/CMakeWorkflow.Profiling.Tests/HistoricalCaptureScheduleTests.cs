@@ -55,11 +55,11 @@ internal static class HistoricalCaptureScheduleTests
         string batch = Path.Combine(root, "historical-seeds");
         DagFlowHistoricalOptions options = new(source, batch, 1, 1, 1, ShuffleAlgorithm: "pcg64",
             Seeds: new uint[] { 42, 1337 }, ScheduleStrategy: "balanced-blocks");
-        Check(await DagFlowHistoricalCapture.RunAsync(options, default) == 0, "Multi-seed capture failed.");
+        Check(await HistoricalExperiments.RunLegacyAsync(options, default) == 0, "Multi-seed capture failed.");
         string[] children = [Path.Combine(batch, "seed-000-42"), Path.Combine(batch, "seed-001-1337")];
         byte[][] schedules = [.. children.Select(x => File.ReadAllBytes(Path.Combine(x, "schedule.json")))];
         int[] counts = [.. children.Select(x => JsonNode.Parse(File.ReadAllText(Path.Combine(x, "commands.json")))!.AsArray().Count)];
-        Check(await DagFlowHistoricalCapture.RunAsync(options with { Resume = true }, default) == 0, "Multi-seed restart failed.");
+        Check(await HistoricalExperiments.RunLegacyAsync(options with { Resume = true }, default) == 0, "Multi-seed restart failed.");
         for (int i = 0; i < children.Length; i++)
         {
             Check((await File.ReadAllBytesAsync(Path.Combine(children[i], "schedule.json"))).SequenceEqual(schedules[i]) &&
@@ -75,7 +75,7 @@ internal static class HistoricalCaptureScheduleTests
             Check(rows.Select(x => JsonNode.Parse(x.Workload!)!["seed"]!.GetValue<uint>()).Distinct().Count() == 1,
                 "History silently pooled different seeds.");
         }
-        await Reject(() => DagFlowHistoricalCapture.RunAsync(options with { Resume = true, Seeds = new uint[] { 1337, 42 } }, default));
+        await Reject(() => HistoricalExperiments.RunLegacyAsync(options with { Resume = true, Seeds = new uint[] { 1337, 42 } }, default));
         string scheduleProjection = Path.Combine(children[0], "schedule.json");
         await File.AppendAllTextAsync(scheduleProjection, " ");
         try

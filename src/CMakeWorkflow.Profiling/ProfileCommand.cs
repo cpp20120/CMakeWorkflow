@@ -22,13 +22,22 @@ public static class ProfileCommand
 
         if (args is ["historical-storage", "plan", string run, string plan])
         {
-            Console.WriteLine(await HistoricalScheduleMigration.PlanAsync(run, plan, ct));
+            Console.WriteLine(HistoricalProductionMigration.CanPlan(run)
+                ? await HistoricalProductionMigration.PlanAsync(run, plan, ct)
+                : await HistoricalScheduleMigration.PlanAsync(run, plan, ct));
             return 0;
         }
         if (args is ["historical-storage", "apply", string sourceRun, string approvedPlan, string approval, string backup, "--offline"])
         {
-            await HistoricalScheduleMigration.ApplyAsync(sourceRun, approvedPlan, approval, backup,
-                point => CMakeWorkflow.CMake.Recovery.RecoveryFaults.HitAsync(point, null, ct), ct);
+            Task Fault(string point) => CMakeWorkflow.CMake.Recovery.RecoveryFaults.HitAsync(point, null, ct);
+            if (HistoricalProductionMigration.IsPlan(approvedPlan))
+            {
+                await HistoricalProductionMigration.ApplyAsync(sourceRun, approvedPlan, approval, backup, Fault, ct);
+            }
+            else
+            {
+                await HistoricalScheduleMigration.ApplyAsync(sourceRun, approvedPlan, approval, backup, Fault, ct);
+            }
             return 0;
         }
 

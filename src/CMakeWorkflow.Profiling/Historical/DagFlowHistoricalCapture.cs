@@ -79,10 +79,6 @@ public static partial class DagFlowHistoricalCapture
         {
             throw new IOException("Output already contains a measurement; choose a fresh directory or --resume.");
         }
-        if (nativeCapture && File.Exists(Path.Combine(output, "historical-completion.json")))
-        {
-            throw new InvalidDataException("A legacy completion cannot coexist with native historical capture authority.");
-        }
         if (options.Resume && !nativeCapture && !File.Exists(manifestPath))
         {
             throw new InvalidDataException("Cannot resume without the original supported historical admission.");
@@ -263,7 +259,9 @@ public static partial class DagFlowHistoricalCapture
         HistoricalScheduleEvidence schedule;
         if (nativeCapture && options.Resume)
         {
-            numerical = await HistoricalNumericalStore.OpenAuthorityAsync(output, false, ct);
+            (HistoricalNumericalStore reopened, VerifiedHistoricalCompletion? terminal) =
+                await HistoricalNumericalStore.ReadAuthorityAsync(output, null, ct);
+            numerical = reopened;
             schedule = numerical.Schedule;
             (DocumentDescriptor retainedAdmission, HistoricalAdmissionEvidence evidence) = await numerical.ReadAdmissionAsync(ct)
                 ?? throw new InvalidDataException("Native historical admission is missing. Preserve the run and use a fresh output directory.");
@@ -276,10 +274,9 @@ public static partial class DagFlowHistoricalCapture
                 throw new InvalidDataException("Cannot resume changed historical admission or source snapshot.");
             }
             HistoricalSchedule.VerifyNative(schedule, options, sourceIdentity, cpus, []);
-            if (await numerical.ReadCompletionAsync(ct) is { } terminal)
+            if (terminal is not null)
             {
-                return await ExportNativeAsync(output, options, numerical, terminal.Admission, terminal.Result,
-                    terminal.Completion.FinishedUtcTicks, ct);
+                return await DagFlowHistoricalReport.RenderVerifiedAsync(output, numerical, terminal, ct);
             }
         }
         else if (binding is not null)
@@ -511,7 +508,7 @@ public static partial class DagFlowHistoricalCapture
             long finish = DateTimeOffset.UtcNow.UtcTicks;
             _ = await numerical.PublishCompletionAsync(finish, ct);
             progress.Phase("Rendering historical SVG/HTML report");
-            int exported = await ExportNativeAsync(output, options, numerical, captureAdmission!, evidence, finish, ct);
+            int exported = await DagFlowHistoricalReport.RenderAsync(output, ct);
             progress.Phase("Historical capture complete");
             return exported;
         }

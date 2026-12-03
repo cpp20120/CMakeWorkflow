@@ -3,6 +3,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CMakeWorkflow.Core;
+using CMakeWorkflow.CMake.Execution;
+using CMakeWorkflow.Core.Persistence;
+using CMakeWorkflow.Storage.Documents;
 using CMakeWorkflow.Profiling.Analysis;
 
 namespace CMakeWorkflow.Profiling.Historical;
@@ -24,6 +27,15 @@ public static class DagFlowHistoricalReport
         Action<string>? checkMetadataRead, CancellationToken ct)
     {
         directory = Path.GetFullPath(directory);
+        if (HistoricalNumericalStore.IsNativeRun(directory, checkPath))
+        {
+            (HistoricalNumericalStore store, VerifiedHistoricalCompletion? terminal) =
+                await HistoricalNumericalStore.ReadAuthorityAsync(directory, checkPath, ct);
+            return await RenderNativeAsync(directory, store,
+                terminal ?? throw new InvalidDataException("The native historical capture has no committed completion."),
+                checkPath, checkMetadataRead, ct);
+        }
+
         async Task<JsonNode> ReadJsonAsync(string path, int maxDepth = 0)
         {
             checkPath?.Invoke(path);
@@ -33,13 +45,11 @@ public static class DagFlowHistoricalReport
                    ?? throw new InvalidDataException("Missing historical profile data: " + path);
         }
 
-        Task WriteAsync(string path, string content)
-        {
-            checkPath?.Invoke(path);
-            return ProfileArtifactWriter.WriteTextAsync(path, content, ct);
-        }
-
         JsonObject manifest = (await ReadJsonAsync(Path.Combine(directory, "manifest.json"))).AsObject();
+        if (manifest["native_command_journal_version"]?.GetValue<int>() == 2)
+        {
+            throw new InvalidDataException("A native historical projection cannot substitute for its authority.");
+        }
         string snapshot = Path.Combine(directory, "source");
         foreach ((string? path, JsonNode? hashNode) in manifest["source_sha256"]?.AsObject()
                                          ?? throw new InvalidDataException("Source snapshot identity is missing."))
@@ -88,6 +98,80 @@ public static class DagFlowHistoricalReport
         }
 
         JsonArray rows = (await ReadJsonAsync(Path.Combine(directory, "summary.json"))).AsArray();
+        return await RenderCoreAsync(directory, rows, manifest["diagnostic_frame_pointers"] is not null,
+            async (label, fp) =>
+            {
+                string path = Path.Combine(directory, fp ? "profiles-fp" : "profiles", label, "flamegraph.json");
+                checkPath?.Invoke(path);
+                return fp && !File.Exists(path) ? null : (await ReadJsonAsync(path, 4096)).AsObject();
+            }, checkPath, ct);
+    }
+
+    internal static async Task<int> RenderVerifiedAsync(string directory, HistoricalNumericalStore store,
+        VerifiedHistoricalCompletion terminal, CancellationToken ct)
+    {
+        int count = await RenderNativeAsync(directory, store, terminal, null, null, ct);
+        Console.WriteLine("Rendered " + count + " flamegraphs: " + Path.Combine(directory, "index.html"));
+        return 0;
+    }
+
+    private static async Task<int> RenderNativeAsync(string directory, HistoricalNumericalStore store,
+        VerifiedHistoricalCompletion terminal, Action<string>? checkPath, Action<string>? checkMetadataRead, CancellationToken ct)
+    {
+        OrderedCommandJournal journal = new(directory, historicalAuthority: true);
+        IReadOnlyList<OrderedCommandJournal.Entry> entries = journal.ReadHistoricalDispatch(checkPath);
+        Dictionary<string, OrderedCommandJournal.Entry> commands = entries.ToDictionary(entry => entry.Intent.Label, StringComparer.Ordinal);
+        JsonArray rows = await DagFlowHistoricalCapture.ExportNativeAsync(directory, store, terminal, entries, checkPath, ct);
+
+        return await RenderCoreAsync(directory, rows, terminal.Result.FramePointers is not null, ReadTreeAsync, checkPath, ct);
+
+        async Task<JsonObject?> ReadTreeAsync(string label, bool fp)
+        {
+            if (fp && terminal.Result.FramePointers is null)
+            {
+                return null;
+            }
+
+            string path = Path.Combine(directory, fp ? "profiles-fp" : "profiles", label);
+            string script = await ReadOutputAsync(fp ? "fp-flame-" : "periodic-flame-");
+            using StringReader input = new(script);
+            JsonObject tree = DagFlowHistoricalFlamegraph.Parse(input, ct);
+            await WriteOutputAsync("flamegraph.json", tree.ToJsonString() + "\n");
+            await WriteOutputAsync("hotspots.txt", await ReadOutputAsync(fp ? "fp-hotspots-" : "periodic-flat-"));
+            await WriteOutputAsync("callgraph.txt", await ReadOutputAsync(fp ? "fp-callgraph-" : "periodic-callgraph-"));
+            return tree;
+
+            Task<string> ReadOutputAsync(string prefix) =>
+                commands.TryGetValue(prefix + label, out OrderedCommandJournal.Entry? entry)
+                    ? journal.ReadVerifiedHistoricalStdoutAsync(entry, CheckMetadata, ct)
+                    : throw new InvalidDataException("Missing committed historical report command: " + prefix + label);
+
+            void CheckMetadata(string file)
+            {
+                checkPath?.Invoke(file);
+                checkMetadataRead?.Invoke(file);
+            }
+
+            Task WriteOutputAsync(string name, string content)
+            {
+                string destination = Path.Combine(path, name);
+                checkPath?.Invoke(destination);
+                ArtifactStoreFiles.RequireUnredirected(path);
+                ArtifactStoreFiles.RequireUnredirected(destination);
+                return ProfileArtifactWriter.WriteTextAsync(destination, content, ct);
+            }
+        }
+    }
+
+    private static async Task<int> RenderCoreAsync(string directory, JsonArray rows, bool diagnostic,
+        Func<string, bool, Task<JsonObject?>> readTree, Action<string>? checkPath, CancellationToken ct)
+    {
+        Task WriteAsync(string path, string content)
+        {
+            checkPath?.Invoke(path);
+            return ProfileArtifactWriter.WriteTextAsync(path, content, ct);
+        }
+
         // Two variants x two worker counts x six scenarios; never produce a
         // seemingly complete HTML report from a truncated campaign.
         if (rows.Count != 24)
@@ -128,21 +212,19 @@ public static class DagFlowHistoricalReport
             }
 
             string path = Path.Combine(directory, "profiles", label);
-            JsonObject tree = (await ReadJsonAsync(Path.Combine(path, "flamegraph.json"), 4096)).AsObject();
+            JsonObject tree = await readTree(label, false)
+                ?? throw new InvalidDataException("Missing historical flamegraph: " + label);
             await WriteAsync(Path.Combine(path, "flamegraph.svg"), DagFlowHistoricalFlamegraph.Svg(tree, label));
             release[label] = Stats(tree);
             string fpPath = Path.Combine(directory, "profiles-fp", label);
-            string fpTreePath = Path.Combine(fpPath, "flamegraph.json");
-            checkPath?.Invoke(fpTreePath);
-            bool hasFpTree = File.Exists(fpTreePath);
-            if (manifest["diagnostic_frame_pointers"] is not null && !hasFpTree)
+            JsonObject? fpTree = await readTree(label, true);
+            if (diagnostic && fpTree is null)
             {
                 throw new InvalidDataException("Missing declared FP flamegraph: " + label);
             }
 
-            if (hasFpTree)
+            if (fpTree is not null)
             {
-                JsonObject fpTree = (await ReadJsonAsync(fpTreePath, 4096)).AsObject();
                 await WriteAsync(Path.Combine(fpPath, "flamegraph.svg"),
                     DagFlowHistoricalFlamegraph.Svg(fpTree, label + " (diagnostic frame pointers)"));
                 framePointers[label] = Stats(fpTree);

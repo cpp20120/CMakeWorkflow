@@ -14,7 +14,7 @@ namespace CMakeWorkflow.CMake.Execution;
 // Request-owned ordered execution, not Host admission and not another scheduler.
 // Only the owner may dispatch. The SQLite intent must commit before an external
 // effect; an incomplete entry is never permission to launch it again.
-internal sealed partial class OrderedCommandJournal(string directory, bool historicalAuthority = false)
+internal sealed partial class OrderedCommandJournal(string directory, bool historicalAuthority = false, string? journalPath = null)
 {
     internal const string NamespaceName = "commands.native";
     private const int ApplicationId = 0x434D574A;
@@ -146,8 +146,8 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
 
     private SqliteConnection Open(SqliteOpenMode mode, Action<string>? guard = null, bool admitHistorical = false)
     {
-        string root = Path.Combine(output, NamespaceName);
-        string path = Path.Combine(root, "journal.sqlite");
+        string path = journalPath ?? Path.Combine(output, NamespaceName, "journal.sqlite");
+        string root = Path.GetDirectoryName(path)!;
         foreach (string candidate in new[] { root, path, path + "-journal", path + "-wal", path + "-shm" })
         {
             guard?.Invoke(candidate);

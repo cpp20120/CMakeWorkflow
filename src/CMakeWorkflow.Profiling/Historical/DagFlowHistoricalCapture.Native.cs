@@ -12,7 +12,7 @@ internal enum HistoricalCaptureBoundary { MeasurementIntentCommitted, OutcomeCom
 
 public static partial class DagFlowHistoricalCapture
 {
-    private static HistoricalAdmissionEvidence Admission(HistoricalNumericalStore store, JsonObject manifest,
+    internal static HistoricalAdmissionEvidence Admission(HistoricalNumericalStore store, JsonObject manifest,
         JsonObject sourceHashes, string sourceIdentity) =>
         new(store.ScheduleReferenceIdentity, store.Schedule.PublicSha256, store.Schedule.MeasurementSetSha256, sourceIdentity,
             [.. sourceHashes.Select(file => new HistoricalFileDigest(file.Key, file.Value!.GetValue<string>()))],
@@ -105,7 +105,7 @@ public static partial class DagFlowHistoricalCapture
             : throw new InvalidDataException("Historical measurement coverage is incomplete.");
     }
 
-    private static HistoricalResultEvidence CaptureResult(string output, JsonObject manifest,
+    internal static HistoricalResultEvidence CaptureResult(string output, JsonObject manifest,
         IReadOnlyList<HistoricalSamplingPeriod> periods, DocumentDescriptor admission, DocumentDescriptor seal)
     {
         JsonObject fp = manifest["diagnostic_frame_pointers"]!.AsObject();
@@ -129,11 +129,25 @@ public static partial class DagFlowHistoricalCapture
 
     // Compatibility projections for the existing renderer. They are emitted
     // only after verified native completion, which never reads them.
-    private static async Task<int> ExportNativeAsync(string output, DagFlowHistoricalOptions options,
-        HistoricalNumericalStore store, HistoricalAdmissionEvidence admission, HistoricalResultEvidence result,
-        long finishedUtcTicks, CancellationToken ct)
+    internal static async Task<JsonArray> ExportNativeAsync(string output, HistoricalNumericalStore store,
+        VerifiedHistoricalCompletion terminal, IReadOnlyList<OrderedCommandJournal.Entry> commands,
+        Action<string>? guard, CancellationToken ct)
     {
+        HistoricalAdmissionEvidence admission = terminal.Admission;
+        HistoricalResultEvidence result = terminal.Result;
+        long finishedUtcTicks = terminal.Completion.FinishedUtcTicks;
         HistoricalScheduleEvidence schedule = store.Schedule;
+
+        DagFlowHistoricalOptions options = new(output, output, schedule.TimingTrials, schedule.StatTrials, schedule.Jobs,
+            ShuffleAlgorithm: schedule.Algorithm, Seeds: [schedule.Seed], ScheduleStrategy: schedule.Strategy,
+            ShuffleScope: schedule.Scope);
+        string Projection(string name)
+        {
+            string path = Path.Combine(output, name);
+            guard?.Invoke(path);
+            ArtifactStoreFiles.RequireUnredirected(path);
+            return path;
+        }
 
         JsonObject binaries = [];
         JsonObject fpBinaries = [];
@@ -199,15 +213,16 @@ public static partial class DagFlowHistoricalCapture
 
         (List<JsonObject> timings, List<JsonObject> counters) = await ReadMeasurementsAsync(store, ct);
         JsonArray summary = Summarize(timings, counters);
-        await WriteLines(Path.Combine(output, "timings.jsonl"), timings, ct);
-        await WriteLines(Path.Combine(output, "counters.jsonl"), counters, ct);
-        await WriteCsv(Path.Combine(output, "summary.csv"), summary, ct);
-        await DurableByteWriter.WriteAsync(Path.Combine(output, "summary.json"), Encoding.UTF8.GetBytes(summary.ToJsonString() + "\n"), ct);
-        await HistoricalSchedule.SaveAsync(Path.Combine(output, "schedule.json"), HistoricalSchedule.ProjectNativeSchedule(schedule, options), ct);
-        await DurableByteWriter.WriteAsync(Path.Combine(output, "manifest.json"), Encoding.UTF8.GetBytes(manifest.ToJsonString() + "\n"), ct);
+        await WriteLines(Projection("timings.jsonl"), timings, ct);
+        await WriteLines(Projection("counters.jsonl"), counters, ct);
+        await WriteCsv(Projection("summary.csv"), summary, ct);
+        await DurableByteWriter.WriteAsync(Projection("summary.json"), Encoding.UTF8.GetBytes(summary.ToJsonString() + "\n"), ct);
+        await HistoricalSchedule.SaveAsync(Projection("schedule.json"), HistoricalSchedule.ProjectNativeSchedule(schedule, options), ct);
+        await DurableByteWriter.WriteAsync(Projection("manifest.json"), Encoding.UTF8.GetBytes(manifest.ToJsonString() + "\n"), ct);
         OrderedCommandJournal journal = new(output, historicalAuthority: true);
-        await journal.WriteProjectionAsync(journal.ReadProjection());
-        return await DagFlowHistoricalReport.RenderAsync(output, ct);
+        _ = Projection("commands.json");
+        await journal.WriteProjectionAsync(new JsonArray([.. commands.Select(entry => (JsonNode?)entry.Project())]));
+        return summary;
     }
 
     private static string Field(JsonObject value, string name) =>
