@@ -15,10 +15,12 @@
         <InternalsVisibleTo Include="CMakeWorkflow.Host"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Campaigns"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Profiling"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Profiling.Tests"/>
         <InternalsVisibleTo Include="CMakeWorkflow.History"/>
         <InternalsVisibleTo Include="CMakeWorkflow.History.Tests"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Pipelines.Persistence"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Storage.Documents.Tests"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Storage.Documents.AotSmoke"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Storage.Documents.Benchmarks"/>
     </ItemGroup>
 </Project>

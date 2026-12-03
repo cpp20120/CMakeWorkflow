@@ -1,5 +1,6 @@
 #include "workflow.capnp.h"
 #include "productionWorkflow.capnp.h"
+#include "historicalNumerical.capnp.h"
 
 #include <capnp/serialize.h>
 #include <fstream>
@@ -9,7 +10,7 @@
 
 int main(int argc, char** argv) {
   if (argc != 4) {
-    std::cerr << "usage: cmwf-capnp-oracle canonicalize|verify|verify-production|resegment frame output\n";
+    std::cerr << "usage: cmwf-capnp-oracle canonicalize|verify|verify-production|canonicalize-numerical|resegment frame output\n";
     return 2;
   }
 
@@ -53,7 +54,9 @@ int main(int argc, char** argv) {
     if ((mode == "verify" || mode == "verify-production") && !message.isCanonical()) {
       throw std::runtime_error("message rejected by official isCanonical()");
     }
-    auto canonical = capnp::canonicalize(root);
+    auto canonical = mode == "canonicalize-numerical"
+        ? capnp::canonicalize(message.getRoot<Batch>())
+        : capnp::canonicalize(root);
     std::ofstream output(argv[3], std::ios::binary);
     output.write(reinterpret_cast<const char*>(canonical.begin()), canonical.size() * 8);
     output.close();

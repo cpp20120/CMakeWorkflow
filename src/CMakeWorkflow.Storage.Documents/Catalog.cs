@@ -15,6 +15,7 @@ internal sealed class Catalog : IDisposable
     internal const int MutationVersion = 7;
     internal const int QueueMutationVersion = 8;
     internal const int WeakMemoryVersion = 9;
+    internal const int HistoricalNumericalVersion = 10;
     internal const int CollectProduction = 0;
     private const string Columns = "id, codec, schema_version, blob, canonical, stored_length";
     private readonly SqliteConnection connection;
@@ -55,7 +56,7 @@ internal sealed class Catalog : IDisposable
         long code = (long)(appId.ExecuteScalar() ?? -1L);
         bool newCatalog = schema == 0 && code == 0 && initialize;
         bool supported = expectedVersion == CollectProduction
-            ? schema is WorkflowVersion or ExecutionVersion or ReportVersion or PipelineVersion or CampaignVersion or MutationVersion or QueueMutationVersion or WeakMemoryVersion : schema == expectedVersion;
+            ? schema is WorkflowVersion or ExecutionVersion or ReportVersion or PipelineVersion or CampaignVersion or MutationVersion or QueueMutationVersion or WeakMemoryVersion or HistoricalNumericalVersion : schema == expectedVersion;
         if (!newCatalog && (!supported || code != 0x434d5744))
         {
             throw new InvalidDataException("Unrecognized document catalog application or schema version.");
@@ -97,6 +98,7 @@ internal sealed class Catalog : IDisposable
             MutationVersion => DocumentCatalogSchema.MutationEvidence,
             QueueMutationVersion => DocumentCatalogSchema.QueueMutationEvidence,
             WeakMemoryVersion => DocumentCatalogSchema.WeakMemoryEvidence,
+            HistoricalNumericalVersion => DocumentCatalogSchema.HistoricalNumericalEvidence,
             _ => throw new ArgumentOutOfRangeException(nameof(version))
         }, transaction);
         transaction.Commit();
@@ -180,6 +182,36 @@ internal sealed class Catalog : IDisposable
         using SqliteCommand command = Command("SELECT document FROM retention WHERE role=$role AND name=$name;", null,
             ("$role", role), ("$name", name));
         return command.ExecuteScalar() is string id ? Find(new(id)) : null;
+    }
+
+    internal List<(string Name, DocumentId Id)> HistoricalOrdinalPage(string after, int limit)
+    {
+        using SqliteCommand command = Command("""
+            SELECT name,document FROM retention
+            WHERE role=1 AND name>$after AND name<'numerical0' ORDER BY name LIMIT $limit;
+            """, null, ("$after", after), ("$limit", limit));
+        using SqliteDataReader rows = command.ExecuteReader();
+        List<(string Name, DocumentId Id)> result = [];
+        while (rows.Read())
+        {
+            result.Add((rows.GetString(0), new(rows.GetString(1))));
+        }
+        return result;
+    }
+
+    internal List<string> HistoricalBatchReferences(DocumentId id, int limit)
+    {
+        using SqliteCommand command = Command("""
+            SELECT name FROM retention WHERE document=$id AND role=1
+            AND name>'numerical/' AND name<'numerical0' ORDER BY name LIMIT $limit;
+            """, null, ("$id", id.Value), ("$limit", limit));
+        using SqliteDataReader rows = command.ExecuteReader();
+        List<string> result = [];
+        while (rows.Read())
+        {
+            result.Add(rows.GetString(0));
+        }
+        return result;
     }
 
     internal void Record(MigrationResult result, SqliteTransaction tx)

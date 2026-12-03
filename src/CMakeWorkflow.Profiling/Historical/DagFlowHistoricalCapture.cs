@@ -3,7 +3,6 @@ using CMakeWorkflow.Storage.Documents;
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using CMakeWorkflow.CMake.Execution;
 using CMakeWorkflow.Core;
 using CMakeWorkflow.Core.Persistence;
@@ -379,19 +378,7 @@ public static class DagFlowHistoricalCapture
                 (JsonObject counts, JsonObject running) = ParseStat(await File.ReadAllTextAsync(csv, ct));
                 row = new JsonObject { ["counts"] = counts, ["running_pct"] = running };
             }
-            row["profile"] = profile;
-            row["workers"] = workers;
-            row["scenario"] = scenario;
-            row["trial"] = entry.Trial;
-            row["schedule_order"] = ordinal;
-            row["block_id"] = entry.Block;
-            row["pair_id"] = entry.Pair;
-            row["seed"] = schedule.Seed;
-            row["prng"] = schedule.Algorithm;
-            row["prng_version"] = schedule.PrngVersion;
-            row["schedule_strategy"] = schedule.Strategy;
-            row["shuffle_scope"] = schedule.Scope;
-            row["measurement_set_sha256"] = schedule.MeasurementSetSha256;
+            HistoricalNumericalProjection.AddPlacement(row, schedule, ordinal);
             if (kind == "time")
             {
                 timings.Add(row);
@@ -526,69 +513,12 @@ public static class DagFlowHistoricalCapture
     /// milliseconds to microseconds and preserve throughput as million tasks per second. Missing scenario
     /// lines, required fields or malformed numbers fail rather than substituting timing samples.
     /// </remarks>
-    internal static JsonObject ParseTiming(string stdout, string scenario)
-    {
-        string line = stdout.Split('\n').FirstOrDefault(x => x.StartsWith(scenario + " ", StringComparison.Ordinal))
-                   ?? throw new InvalidDataException("Missing scenario timing: " + scenario);
-        Dictionary<string, double> values = Regex.Matches(line, @"([a-z0-9]+)=\s*([0-9.]+)")
-            .ToDictionary(x => x.Groups[1].Value, x => double.Parse(x.Groups[2].Value,
-                CultureInfo.InvariantCulture), StringComparer.Ordinal);
-        return scenario == "idle-burst"
-            ? new JsonObject
-            {
-                ["time_us"] = values["p50"],
-                ["p99_us"] = values["p99"],
-                ["max_us"] = values["max"]
-            }
-            : new JsonObject
-            {
-                ["time_us"] = 1000 * values["median"],
-                ["min_us"] = 1000 * values["min"],
-                ["max_us"] = 1000 * values["max"],
-                ["mtasks_s"] = values["throughput"]
-            };
-    }
+    internal static JsonObject ParseTiming(string stdout, string scenario) =>
+        HistoricalNumericalProjection.TimingRow(HistoricalNumericalProjection.ParseTiming(stdout, scenario));
 
-    /// <summary>Parses the required perf-stat event counts and optional running percentages.</summary>
-    /// <remarks>
-    /// Normalizes page-faults:u to page-faults. Unavailable/nonnumeric required counters and incomplete event
-    /// sets fail. Running values remain percentages as reported; they are not fractions, elapsed time or
-    /// proof that counters were continuously scheduled. No process is launched by this parser.
-    /// </remarks>
-    internal static (JsonObject Counts, JsonObject Running) ParseStat(string text)
-    {
-        JsonObject counts = [];
-        JsonObject running = [];
-        foreach (string line in text.Split('\n'))
-        {
-            string[] fields = line.TrimEnd('\r').Split(';');
-            if (fields.Length < 3)
-            {
-                continue;
-            }
-
-            string eventName = fields[2] == "page-faults:u" ? "page-faults" : fields[2];
-            if (!Events.Contains(eventName))
-            {
-                continue;
-            }
-
-            if (fields[0].StartsWith('<') || !double.TryParse(fields[0], NumberStyles.Float,
-                    CultureInfo.InvariantCulture, out double value))
-            {
-                throw new InvalidDataException("Unavailable perf counter: " + eventName);
-            }
-
-            counts[eventName] = value;
-            if (fields.Length > 4 && double.TryParse(fields[4].TrimEnd('%'), NumberStyles.Float,
-                    CultureInfo.InvariantCulture, out double fraction))
-            {
-                running[eventName] = fraction;
-            }
-        }
-
-        return counts.Count != Events.Length ? throw new InvalidDataException("Incomplete perf counters.") : ((JsonObject Counts, JsonObject Running))(counts, running);
-    }
+    /// <summary>Parses perf-stat event counts and optional running percentages.</summary>
+    internal static (JsonObject Counts, JsonObject Running) ParseStat(string text) =>
+        HistoricalNumericalProjection.CounterFields(HistoricalNumericalProjection.ParseCounters(text));
 
     internal static JsonArray Summarize(IReadOnlyList<JsonObject> timings, IReadOnlyList<JsonObject> counters)
     {

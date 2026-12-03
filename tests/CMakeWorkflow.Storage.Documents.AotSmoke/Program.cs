@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using CMakeWorkflow.Binary.Capnp;
+using CMakeWorkflow.CMake.Execution;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Storage.Documents;
 
@@ -45,6 +47,22 @@ try
     }
 
     Console.WriteLine($"Document store NativeAOT passed. logical={descriptor.Id} blob={descriptor.Blob} canonical={descriptor.Canonical}");
+    HistoricalScheduleEvidence schedule = new(new string('a', 64), new string('b', 64), "fixture", "v1", 1,
+        "sequential", "block", new string('c', 64), "0", 1, 1, 1, 30,
+        [new("time", 0, "o3", 1, "idle-burst")]);
+    OrderedCommandJournal journal = new(temp.FullName);
+    journal.Initialize();
+    journal.BindHistoricalSchedule(await HistoricalScheduleDocuments.PublishAsync(temp.FullName, schedule, default), previous: null);
+    HistoricalNumericalStore writer = await HistoricalNumericalStore.OpenAsync(temp.FullName, true, default);
+    _ = await writer.AppendAsync([new(0, new string('d', 64), new(-0.0, double.MaxValue, null, double.Epsilon, null), null)], default);
+    HistoricalNumericalStore reader = await HistoricalNumericalStore.OpenAsync(temp.FullName, false, default);
+    HistoricalTiming? timing = (await reader.FindAsync(0, "time", default))?.Timing;
+    if (timing is not { TimeUs: 0, P99Us: double.Epsilon, MaxUs: double.MaxValue, MinUs: null } ||
+        !double.IsNegative(timing.TimeUs) || !await reader.IsCompleteAsync(default))
+    {
+        throw new InvalidDataException("NativeAOT historical numerical publication or lookup failed.");
+    }
+    Console.WriteLine("Historical numerical NativeAOT batch publication, reopen and indexed lookup passed.");
 }
 finally
 {

@@ -52,7 +52,7 @@ public readonly record struct DocumentId
     public override string ToString() => Value;
 }
 
-public enum DocumentCodec { None, WorkflowJson = 1, WorkflowCapnp = 2, ProductionWorkflowCapnp = 3, ExecutionPlanCapnp = 4, ExecutionReportCapnp = 5, PipelineManifestCapnp = 6, FuzzResultCapnp = 7, FuzzCorpusCapnp = 8, HistoricalScheduleCapnp = 9, FuzzDefinitionCapnp = 10, MutationDefinitionCapnp = 11, MutationResultCapnp = 12, QueueMutationDefinitionCapnp = 13, QueueMutationResultCapnp = 14, WeakMemoryDefinitionCapnp = 15, WeakMemoryResultCapnp = 16 }
+public enum DocumentCodec { None, WorkflowJson = 1, WorkflowCapnp = 2, ProductionWorkflowCapnp = 3, ExecutionPlanCapnp = 4, ExecutionReportCapnp = 5, PipelineManifestCapnp = 6, FuzzResultCapnp = 7, FuzzCorpusCapnp = 8, HistoricalScheduleCapnp = 9, FuzzDefinitionCapnp = 10, MutationDefinitionCapnp = 11, MutationResultCapnp = 12, QueueMutationDefinitionCapnp = 13, QueueMutationResultCapnp = 14, WeakMemoryDefinitionCapnp = 15, WeakMemoryResultCapnp = 16, HistoricalNumericalCapnp = 17 }
 public enum DocumentAccess { Buffered, Mapped }
 public enum VerificationMode { Full, StoredBytes }
 
@@ -97,6 +97,7 @@ public sealed record DocumentDescriptor(DocumentId Id, DocumentCodec Codec, int 
         DocumentCodec.QueueMutationResultCapnp => "queue-mutation-result",
         DocumentCodec.WeakMemoryDefinitionCapnp => "weak-memory-definition",
         DocumentCodec.WeakMemoryResultCapnp => "weak-memory-result",
+        DocumentCodec.HistoricalNumericalCapnp => "historical-numerical",
         DocumentCodec.None or DocumentCodec.WorkflowJson or DocumentCodec.WorkflowCapnp or DocumentCodec.ProductionWorkflowCapnp => "workflow-manifest",
         _ => throw new ArgumentOutOfRangeException(nameof(codec))
     };
@@ -116,6 +117,7 @@ public sealed record DocumentDescriptor(DocumentId Id, DocumentCodec Codec, int 
         DocumentCodec.QueueMutationResultCapnp => "cmwf.queue-mutation-result",
         DocumentCodec.WeakMemoryDefinitionCapnp => "cmwf.weak-memory-definition",
         DocumentCodec.WeakMemoryResultCapnp => "cmwf.weak-memory-result",
+        DocumentCodec.HistoricalNumericalCapnp => "cmwf.historical-numerical",
         DocumentCodec.ProductionWorkflowCapnp => "cmwf.production-workflow",
         DocumentCodec.None or DocumentCodec.WorkflowJson or DocumentCodec.WorkflowCapnp => "cmwf.workflow",
         _ => throw new ArgumentOutOfRangeException(nameof(codec))
@@ -130,7 +132,7 @@ public sealed record DocumentDescriptor(DocumentId Id, DocumentCodec Codec, int 
             or DocumentCodec.FuzzResultCapnp or DocumentCodec.FuzzCorpusCapnp or DocumentCodec.HistoricalScheduleCapnp or DocumentCodec.FuzzDefinitionCapnp
             or DocumentCodec.MutationDefinitionCapnp or DocumentCodec.MutationResultCapnp
             or DocumentCodec.QueueMutationDefinitionCapnp or DocumentCodec.QueueMutationResultCapnp
-            or DocumentCodec.WeakMemoryDefinitionCapnp or DocumentCodec.WeakMemoryResultCapnp => version == 1 && canonical && size >= 16,
+            or DocumentCodec.WeakMemoryDefinitionCapnp or DocumentCodec.WeakMemoryResultCapnp or DocumentCodec.HistoricalNumericalCapnp => version == 1 && canonical && size >= 16,
         DocumentCodec.None => false,
         _ => false
     };
