@@ -352,19 +352,32 @@ public static class FuzzRunCampaign
             }
             else if (report.Backend == "honggfuzz")
             {
-                string single = Path.Combine(run, "triage-input");
+                string single = Path.Combine(run, report.IndexedCorpus ? "triage-input-" + Guid.NewGuid().ToString("N") : "triage-input");
+                string input = Path.Combine(single, Path.GetFileName(path));
                 _ = Directory.CreateDirectory(single);
-                File.Copy(path, Path.Combine(single, Path.GetFileName(path)), overwrite: true);
-                string workspace = Path.Combine(run, "triage-honggfuzz", Guid.NewGuid().ToString("N"));
-                result = await CommandExecution.RunAsync("honggfuzz",
-                    [
-                        "-P", "-i", single, "--workspace", workspace, "--run_time", "1",
-                        "--iterations", "1", "--", report.Executable
-                    ], run,
-                    TimeSpan.FromSeconds(report.InputTimeoutSeconds + 30), null, ct);
-                reproduced = Directory.Exists(workspace)
-                             && Directory.GetFiles(workspace, "*", SearchOption.AllDirectories).Any(IsCrashArtifact);
-                Directory.Delete(single, recursive: true);
+                try
+                {
+                    if (report.IndexedCorpus)
+                    {
+                        pathGuard?.Invoke(input);
+                        ArtifactStoreFiles.RequireUnredirected(single);
+                        ArtifactStoreFiles.RequireUnredirected(input);
+                    }
+                    File.Copy(path, input, overwrite: !report.IndexedCorpus);
+                    string workspace = Path.Combine(run, "triage-honggfuzz", Guid.NewGuid().ToString("N"));
+                    result = await CommandExecution.RunAsync("honggfuzz",
+                        [
+                            "-P", "-i", single, "--workspace", workspace, "--run_time", "1",
+                            "--iterations", "1", "--", report.Executable
+                        ], run,
+                        TimeSpan.FromSeconds(report.InputTimeoutSeconds + 30), null, ct);
+                    reproduced = Directory.Exists(workspace)
+                                 && Directory.GetFiles(workspace, "*", SearchOption.AllDirectories).Any(IsCrashArtifact);
+                }
+                finally
+                {
+                    Directory.Delete(single, recursive: true);
+                }
             }
             else
             {
@@ -718,6 +731,11 @@ public static class FuzzRunCampaign
         if (!Directory.Exists(root) || File.Exists(authority))
         {
             throw new InvalidDataException("Fuzz publication requires a fresh native run namespace.");
+        }
+
+        if (report.IndexedCorpus)
+        {
+            await FuzzCorpusPayloads.VerifyAsync(run, report, pathGuard, CancellationToken.None);
         }
 
         report.NativeEvidenceVersion = trials is null ? 1 : 2;

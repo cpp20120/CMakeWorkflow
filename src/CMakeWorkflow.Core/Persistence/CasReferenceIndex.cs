@@ -46,6 +46,14 @@ internal sealed partial class CasReferenceIndex : IDisposable
             if ((long)identity.ExecuteScalar()! == ApplicationId && format is 1 or 2)
             {
                 corpusEnabled = format == 2;
+                using SqliteCommand corpusTables = Command(static x => x.CommandText = """
+                    SELECT COUNT(*) FROM sqlite_schema
+                    WHERE type='table' AND name COLLATE NOCASE IN ('corpus_root','corpus_payloads');
+                    """);
+                if ((long)corpusTables.ExecuteScalar()! != (corpusEnabled ? 2L : 0L))
+                {
+                    throw new InvalidDataException("Corpus retention tables disagree with the reference-index version.");
+                }
                 return;
             }
 
@@ -138,18 +146,15 @@ internal sealed partial class CasReferenceIndex : IDisposable
         _ = sql.ExecuteNonQuery();
     }
 
-    internal async Task AddRootsAsync(ISet<string> reachable, CasBlobVerification? verification, CancellationToken ct)
+    internal async Task AddRootsAsync(ISet<string> reachable, CasBlobVerification verification, bool verifyActions,
+        CancellationToken ct)
     {
         if (corpusEnabled)
         {
             CorpusRoot corpus = ReadCorpusRoot() ?? throw new InvalidDataException("Missing corpus retention root; refusing collection.");
             foreach ((string digest, long size) in corpus.Payloads)
             {
-                ct.ThrowIfCancellationRequested();
-                if (verification is not null)
-                {
-                    await verification.VerifyAsync(digest, size, ct);
-                }
+                await verification.VerifyAsync(digest, size, ct);
                 _ = reachable.Add(digest);
             }
         }
@@ -165,7 +170,7 @@ internal sealed partial class CasReferenceIndex : IDisposable
                 throw new InvalidDataException("Invalid Action Cache retention reference.");
             }
 
-            if (verification is not null)
+            if (verifyActions)
             {
                 await verification.VerifyAsync(blob, rows.GetInt64(3), ct);
             }

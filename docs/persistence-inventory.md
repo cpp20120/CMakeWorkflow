@@ -205,12 +205,14 @@ checks the backup and retained documents before returning success.
 
 New fuzz runs publish a typed definition before the first subprocess intent.
 The ordered SQLite journal binds its DocumentId and framed BlobId. Fuzz
-completion v4 also binds the canonical typed result and final corpus
-inventory. The Document Store verifies descriptor, blob and canonical
-content on read. Merge and triage verify the retained inventory against the
-run-owned corpus files. The JSON report and final inventory remain public
-projections. Older runs can still use their original bound JSON or v3
-binary inventory.
+completion v4 binds the canonical typed result and final corpus inventory.
+Completion v8 adds a run-local indexed CAS for the exact payloads named by
+that inventory. The Document Store verifies descriptor, blob and canonical
+content on read. V8 consumers verify CAS retention, and merge and failed-input
+triage use detached copies. History verifies the payloads without creating a
+corpus view. V4 still checks the run-owned corpus files, and earlier readers
+retain their original bound JSON or v3 binary inventory. The v8 JSON report
+and final inventory are public projections.
 
 A new historical capture publishes its typed schedule before recording the
 reference and blob digest in one ordered-journal transaction. Resume verifies
@@ -226,6 +228,8 @@ runs. Each plan prints its approval SHA-256, which apply requires.
 ```text
 CMakeWorkflow dagflow fuzz storage plan RUN PLAN
 CMakeWorkflow dagflow fuzz storage apply RUN PLAN SHA256 BACKUP --offline
+CMakeWorkflow dagflow fuzz corpus-storage plan RUN PLAN
+CMakeWorkflow dagflow fuzz corpus-storage apply RUN PLAN SHA256 BACKUP --offline
 CMakeWorkflow dagflow profile historical-storage plan RUN PLAN
 CMakeWorkflow dagflow profile historical-storage apply RUN PLAN SHA256 BACKUP --offline
 ```
@@ -248,7 +252,7 @@ Older capture writers fail the journal schedule-digest check after migration.
 | Protocol mutation | Fresh completion v5 retains typed definition and result documents in a per-trial catalog v7. History verifies them and the trial journal without the public report. Approved offline migration supports v2 with original journal and report; v1 remains a compatibility reader. See [P2 protocol mutation persistence](campaign-mutation-native-persistence.md). Acceptance remains pending. |
 | Queue mutation | Fresh completion v6 retains typed definition and ordered outcomes in a per-trial catalog v8. The public campaign name and `results` report remain unchanged; observed compile failures are additionally native evidence. The existing mutation storage plan/apply commands recognize historical v2 queue reports and preserve their identities. See [P3 queue mutation persistence](campaign-queue-mutation-native-persistence.md). Acceptance remains pending. |
 | Weak-memory | Fresh completion v7 retains typed definition, selected check plan and result in per-trial catalog v9. History imports without JSON. Offline migration supports digest-bound v2 and preserves historical unknown plan/timeout fields. See [P4 weak-memory persistence](campaign-weak-memory-native-persistence.md). Acceptance remains pending; safe incomplete trial recovery remains open. |
-| Corpus payloads | Fresh final corpus inventories use terminal v8 and an immutable indexed CAS root in the run-local namespace. Merge, failed-input triage and History verify the retained payloads without the working corpus directory. Offline v4 cutover retains earlier identities; v1–v3 can first use the existing fuzz migration. See [P5 indexed corpus](campaign-fuzz-corpus-indexed-cas.md). Acceptance remains pending. |
+| Corpus payloads | Fresh final corpus inventories use terminal v8 and an immutable indexed CAS root in the run-local namespace. Publication and collection verify retained payloads. Ordinary CAS namespaces retain reference-index v1. Offline v4 cutover retains earlier identities and leaves legacy payloads in place. V1–v3 can first use the existing fuzz migration. Linux x64 CLI and process-termination acceptance passed. See [P5 indexed corpus and acceptance](campaign-fuzz-corpus-indexed-cas.md). |
 | Historical measurements | `DagFlowHistoricalCapture` and `HistoricalHistoryReports.ParseAsync` retain JSON manifest and completion records and JSONL numerical payloads. Typed measurement publication and comparison parity remain open. Unbound fuzz archives and historical captures without recorded v2 schedule and journal use their historical readers. |
 | SDK and CLI | `ExperimentPlanner.CreateAsync` retains its published exact `plan.json` approval identity. CLI `ExperimentCommand` defaults to typed schema 4 and still offers schema 1–3 compatibility modes. A shared internal typed contract and exact legacy approval adapter are prerequisites for changing the SDK writer. |
 

@@ -19,7 +19,9 @@ internal sealed class CasBlobVerification(ArtifactStoreFiles files)
             return;
         }
 
-        await ArtifactStoreFiles.VerifyAsync(files.Blob(digest), digest, size, ct);
+        string path = files.Blob(digest);
+        ArtifactStoreFiles.RequireUnredirected(path);
+        await ArtifactStoreFiles.VerifyAsync(path, digest, size, ct);
         verified.Add(digest, size);
     }
 }
