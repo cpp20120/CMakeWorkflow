@@ -2,6 +2,7 @@ using System.Diagnostics;
 using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.CMake.Reporting;
 using CMakeWorkflow.Core;
+using CMakeWorkflow.Contracts.Workflows;
 
 namespace CMakeWorkflow.CMake.Execution;
 
@@ -23,7 +24,10 @@ public sealed partial class WorkflowCommandDispatcher
             saved = journal.ReadHistoricalDispatch();
             if (saved.FirstOrDefault(entry => entry.Outcome is not { ReturnCode: 0, TimedOut: false }) is { } stopped)
             {
-                throw new InvalidDataException($"Cannot resume '{stopped.Intent.Label}': the prior command failed or its outcome is uncertain. Preserve the run for reconciliation or use a fresh output directory.");
+                string reason = stopped.RecoveryState == CampaignRecoveryState.UnknownExternalOutcome
+                    ? "the external outcome is unknown"
+                    : "the command already completed unsuccessfully";
+                throw new InvalidDataException($"Cannot resume '{stopped.Intent.Label}': {reason}. Preserve the run for reconciliation.");
             }
             tailDigest = saved.Count == 0 ? null : saved[^1].Digest();
         }

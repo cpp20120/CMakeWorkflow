@@ -96,7 +96,8 @@ public sealed partial class DoctorSession
             _ = paths.Require(Path.Combine(native, CampaignTerminalEvidence.FileName + ".tmp"));
             _ = paths.Require(Path.Combine(native, ".lock"));
             int code = await CampaignService.MutationAsync(new MutationOptions(source, request.Suite,
-                request.Compiler, request.Seed, request.Cases, request.Steps, request.TimeoutSeconds, report), ct);
+                request.Compiler, request.Seed, request.Cases, request.Steps, request.TimeoutSeconds, report), ct,
+                path => { _ = paths.Require(path); });
             return Result("mutation", code, Path.GetDirectoryName(report));
         }, cancellationToken);
 
@@ -114,7 +115,8 @@ public sealed partial class DoctorSession
             _ = paths.Require(Path.Combine(native, CampaignTerminalEvidence.FileName + ".tmp"));
             _ = paths.Require(Path.Combine(native, ".lock"));
             int code = await CampaignService.WeakMemoryAsync(new WeakMemoryOptions(source,
-                request.Protocol, relacy, request.Compiler, request.TimeoutSeconds, report), ct);
+                request.Protocol, relacy, request.Compiler, request.TimeoutSeconds, report), ct,
+                path => { _ = paths.Require(path); });
             return Result("weak-memory", code, Path.GetDirectoryName(report));
         }, cancellationToken);
 
@@ -168,4 +170,14 @@ public sealed partial class DoctorSession
                 path => { _ = paths.Require(path); });
             return Result("fuzz-merge", code, directory);
         }, cancellationToken);
+
+    public Task<CampaignRecoveryStatus> CampaignInspectAsync(CampaignRecoveryRequest request, CancellationToken cancellationToken) =>
+        ApplicationCallAsync(request, (paths, ct) => CampaignService.InspectAsync(
+            request with { RunDirectory = paths.Require(request.RunDirectory) }, ct, path => { _ = paths.Require(path); }),
+            cancellationToken);
+
+    public Task<CampaignRecoveryStatus> CampaignResumeAsync(CampaignRecoveryRequest request, CancellationToken cancellationToken) =>
+        ApplicationCallAsync(request, (paths, ct) => CampaignService.ResumeAsync(
+            request with { RunDirectory = paths.Require(request.RunDirectory) }, ct, path => { _ = paths.Require(path); }),
+            cancellationToken);
 }

@@ -27,6 +27,12 @@ public static class ProfileCommand
                 : await HistoricalScheduleMigration.PlanAsync(run, plan, ct));
             return 0;
         }
+        if (args is ["inspect-historical", string historicalDirectory])
+        {
+            CampaignRecoveryStatus recovery = await HistoricalRecoveryInspection.InspectAsync(historicalDirectory, ct);
+            Console.WriteLine(JsonSerializer.Serialize(recovery, ProfileJson.Default.CampaignRecoveryStatus));
+            return recovery.State == CampaignRecoveryState.InvalidEvidence ? 1 : 0;
+        }
         if (args is ["historical-storage", "apply", string sourceRun, string approvedPlan, string approval, string backup, "--offline"])
         {
             Task Fault(string point) => CMakeWorkflow.CMake.Recovery.RecoveryFaults.HitAsync(point, null, ct);

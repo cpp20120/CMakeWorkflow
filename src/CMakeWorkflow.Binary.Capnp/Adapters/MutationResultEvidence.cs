@@ -31,8 +31,11 @@ public sealed record MutationResultEvidence(string TrialJournal, string Definiti
         bool failedBaseline = false;
         foreach (MutationBaselineEvidence entry in Baseline)
         {
+            bool buildFailure = entry.Status == "BUILD_ERROR" && entry.Name is { Length: > 6 } name &&
+                name.StartsWith("build/", StringComparison.Ordinal) && Status == "failed";
             if (string.IsNullOrWhiteSpace(entry.Name) || !models.Add(entry.Name) || failedBaseline ||
-                entry.Output is null || (entry.Status != "PASS" && !IsOutcome(entry.Status)) || entry.Status == "SURVIVED")
+                entry.Output is null || (entry.Status != "PASS" && !buildFailure && !IsOutcome(entry.Status)) ||
+                entry.Status == "SURVIVED")
             {
                 throw new InvalidDataException("Invalid protocol mutation baseline.");
             }
@@ -60,7 +63,7 @@ public sealed record MutationResultEvidence(string TrialJournal, string Definiti
         Validate();
         MessageBuilder message = new(CapnpWire.Limits);
         Wire.Result.Builder root = Wire.Result.InitRoot(message);
-        root.SetVersion(1);
+        root.SetVersion(Baseline.Any(item => item.Status == "BUILD_ERROR") ? (ushort)2 : (ushort)1);
         root.SetTrialJournal(TrialJournal);
         root.SetDefinitionDocumentId(DefinitionDocumentId);
         root.SetStatus(Status);
@@ -90,7 +93,7 @@ public sealed record MutationResultEvidence(string TrialJournal, string Definiti
     public static MutationResultEvidence Decode(ReadOnlySpan<byte> frame)
     {
         Wire.Result.Reader root = Wire.Result.ReadRoot(FrameCodec.Read(frame, CapnpWire.Limits));
-        if (root.Version != 1 || root.Baseline.Count > CapnpWire.MaxCollection || root.Mutants.Count > CapnpWire.MaxCollection)
+        if (root.Version is not (1 or 2) || root.Baseline.Count > CapnpWire.MaxCollection || root.Mutants.Count > CapnpWire.MaxCollection)
         {
             throw new InvalidDataException("Unsupported protocol mutation result.");
         }

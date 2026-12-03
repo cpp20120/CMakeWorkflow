@@ -134,6 +134,11 @@ internal static class FuzzStorageTests
                 #include <cstddef>
                 #include <cstdint>
                 #include <cstdlib>
+                #include <fstream>
+                extern "C" int LLVMFuzzerInitialize(int*, char***) {
+                    std::ofstream("launches", std::ios::app) << "launch\n";
+                    return 0;
+                }
                 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t count) {
                     if (count > 0 && std::getenv("CMWF_FIXTURE_FAIL_REPLAY") != nullptr) {
                         std::_Exit(71);
@@ -169,6 +174,11 @@ internal static class FuzzStorageTests
             string db = Path.Combine(root, "history.sqlite");
             await RunAsync(cli, ["history", "import", run, "--db", db]);
             await RunAsync(cli, ["history", "import", run, "--db", db]);
+            if (fault is not null)
+            {
+                await FaultRecoveryAsync(fault, cli, root, build, corpus, ct);
+                await ExternalBackendRecoveryAsync(fault, cli, root, corpus, ct);
+            }
 
             Dictionary<string, string?> failReplay = new(StringComparer.Ordinal) { ["CMWF_FIXTURE_FAIL_REPLAY"] = "1" };
             string failedResults = Path.Combine(root, "failed-results");
@@ -207,11 +217,144 @@ internal static class FuzzStorageTests
         }
     }
 
+    private static async Task FaultRecoveryAsync(string fault, string cli, string root, string build, string corpus,
+        CancellationToken ct)
+    {
+        (string Point, string? Operation, string Expected, int Launches)[] boundaries =
+        [
+            ("campaign-after-admission", null, "Admitted", 0),
+            ("campaign-after-outcome", "trial-00000001", "PartialDomainEvidence", 0),
+            ("fuzz-during-initialization", "seed", "PartialDomainEvidence", 0),
+            ("fuzz-after-initialization", null, "PartialDomainEvidence", 0),
+            ("campaign-after-intent", "trial-00000002", "UnknownExternalOutcome", 0),
+            ("campaign-after-outcome", "trial-00000002", "PartialDomainEvidence", 1),
+            ("campaign-after-intent", "trial-00000003", "UnknownExternalOutcome", 1),
+            ("campaign-before-outcome", "trial-00000003", "UnknownExternalOutcome", 2),
+            ("campaign-after-outcome", "trial-00000003", "PartialDomainEvidence", 2),
+            ("fuzz-after-final-inventory", null, "PartialDomainEvidence", 2),
+            ("fuzz-after-cas-reference", null, "PartialDomainEvidence", 2),
+            ("campaign-after-result", null, "PublishedResult", 2),
+            ("campaign-after-terminal", null, "Terminal", 2)
+        ];
+        foreach ((string point, string? operation, string expected, int launches) in boundaries)
+        {
+            string results = Path.Combine(root, Guid.NewGuid().ToString("N"));
+            await CampaignFaultFixture.InterruptAsync(fault, root,
+                ["dagflow", "fuzz", "run", "--build-dir", build, "--layer", "ranges",
+                 "--corpus", corpus, "--duration", "1", "--timeout", "3", "--results-dir", results], point, ct, operation);
+            string run = Directory.GetDirectories(results).Single();
+            string native = Path.Combine(run, CampaignTerminalEvidence.DirectoryName);
+            string id = await File.ReadAllTextAsync(Path.Combine(native, "active-trial"), ct);
+            string trace = Path.Combine(run, "launches");
+            Check(await LaunchesAsync() == launches, "Unexpected child launch before interruption.");
+            string json = await CampaignFaultFixture.RunAsync(cli, root, ["dagflow", "recovery", "inspect", run, id], ct);
+            using JsonDocument inspection = JsonDocument.Parse(json);
+            Check(inspection.RootElement.GetProperty("state").GetString() == expected, point + ": " + json);
+            if (expected == "UnknownExternalOutcome")
+            {
+                CMakeWorkflow.Contracts.Workflows.CampaignRecoveryStatus preserved = await CMakeWorkflow.Campaigns.CampaignService
+                    .ResumeAsync(new(run, id), ct);
+                Check(preserved.State == CMakeWorkflow.Contracts.Workflows.CampaignRecoveryState.UnknownExternalOutcome &&
+                    await LaunchesAsync() == launches, "An uncertain fuzzing process was rerun.");
+            }
+            else
+            {
+                _ = await CampaignFaultFixture.RunAsync(cli, root, ["dagflow", "recovery", "resume", run, id], ct);
+                Check(await LaunchesAsync() == 2, "A committed fuzzer process was rerun.");
+                FuzzRunReport report = await FuzzRunCampaign.ReadReportAsync(run, null, ct);
+                Check(report.Status == "succeeded" && report.IndexedCorpus && report.ReplayedInputs == 1 &&
+                    File.Exists(Path.Combine(run, "final-corpus.json")), "Recovered fuzz result lost observations.");
+            }
+            async Task<int> LaunchesAsync() => File.Exists(trace) ? (await File.ReadAllLinesAsync(trace, ct)).Length : 0;
+        }
+        Console.WriteLine("libFuzzer process termination passed at admission, build, initialization, replay, campaign, CAS, result and terminal boundaries.");
+    }
+
     private static void Check(bool success, string message)
     {
         if (!success)
         {
             throw new UnreachableException(message);
         }
+    }
+
+    private static async Task ExternalBackendRecoveryAsync(string fault, string cli, string root, string seeds,
+        CancellationToken ct)
+    {
+        string source = Directory.CreateDirectory(Path.Combine(root, "external-fuzzer-source")).FullName;
+        string tools = Directory.CreateDirectory(Path.Combine(root, "engine-tools")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(source, "CMakeLists.txt"), """
+            cmake_minimum_required(VERSION 3.26)
+            project(ExternalFuzzFixture CXX)
+            add_executable(dagflow_fuzz_ranges target.cpp)
+            """, ct);
+        await File.WriteAllTextAsync(Path.Combine(source, "target.cpp"), "int main() { return 0; }", ct);
+        string fixture = Path.Combine(root, "engine.cpp");
+        await File.WriteAllTextAsync(fixture, """
+            #include <filesystem>
+            #include <fstream>
+            #include <string_view>
+            int main(int argc, char** argv) {
+                std::string_view tool(argv[0]);
+                std::ofstream("launches", std::ios::app) << tool << '\n';
+                for (int i = 1; i + 1 < argc; ++i) {
+                    if (std::string_view(argv[i]) == "-i") {
+                        std::ofstream(std::filesystem::path(argv[i + 1]) / "generated") << "observed corpus change";
+                    }
+                }
+                return 0;
+            }
+            """, ct);
+        string engine = Path.Combine(tools, "afl-showmap");
+        _ = await CampaignFaultFixture.RunAsync("c++", root, [fixture, "-std=c++23", "-o", engine], ct);
+        File.Copy(engine, Path.Combine(tools, "afl-fuzz"));
+        File.Copy(engine, Path.Combine(tools, "honggfuzz"));
+        string? path = Environment.GetEnvironmentVariable("PATH");
+        Environment.SetEnvironmentVariable("PATH", tools + Path.PathSeparator + path);
+        try
+        {
+            foreach ((string backend, string command, int launches) in new[] { ("aflpp", "trial-00000003", 2),
+                         ("honggfuzz", "trial-00000002", 1) })
+            {
+                string build = Path.Combine(root, backend + "-build");
+                string query = Directory.CreateDirectory(Path.Combine(build, ".cmake", "api", "v1", "query")).FullName;
+                await File.WriteAllTextAsync(Path.Combine(query, "codemodel-v2"), "", ct);
+                await File.WriteAllTextAsync(Path.Combine(query, "cache-v2"), "", ct);
+                _ = await CampaignFaultFixture.RunAsync("cmake", root,
+                    ["-S", source, "-B", build, "-G", "Ninja", $"-DDAGFLOW_FUZZ_BACKEND={backend}"], ct);
+                foreach (string point in new[] { "campaign-before-outcome", "campaign-after-outcome" })
+                {
+                    string results = Path.Combine(root, backend + "-" + point);
+                    await CampaignFaultFixture.InterruptAsync(fault, root,
+                        ["dagflow", "fuzz", "run", "--build-dir", build, "--layer", "ranges",
+                         "--corpus", seeds, "--results-dir", results], point, ct, command);
+                    string run = Directory.GetDirectories(results).Single();
+                    string id = await File.ReadAllTextAsync(Path.Combine(run, CampaignTerminalEvidence.DirectoryName, "active-trial"), ct);
+                    string generated = Path.Combine(run, "corpus", "generated");
+                    Check(File.Exists(generated), "External engine fixture did not mutate the corpus.");
+                    if (point == "campaign-before-outcome")
+                    {
+                        CMakeWorkflow.Contracts.Workflows.CampaignRecoveryStatus status =
+                            await CMakeWorkflow.Campaigns.CampaignService.ResumeAsync(new(run, id), ct);
+                        Check(status.State == CMakeWorkflow.Contracts.Workflows.CampaignRecoveryState.UnknownExternalOutcome &&
+                            !File.Exists(Path.Combine(run, "report.json")), "Uncertain external fuzz execution acquired a result.");
+                    }
+                    else
+                    {
+                        _ = await CampaignFaultFixture.RunAsync(cli, root, ["dagflow", "recovery", "resume", run, id], ct);
+                        FuzzRunReport report = await FuzzRunCampaign.ReadReportAsync(run, null, ct);
+                        Check(report.Status == "succeeded" && report.NewInputs.SequenceEqual(["generated"]),
+                            "Committed external fuzz execution lost its corpus change.");
+                    }
+                    Check((await File.ReadAllLinesAsync(Path.Combine(run, "launches"), ct)).Length == launches,
+                        "AFL++ or honggfuzz campaign command was executed twice.");
+                }
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PATH", path);
+        }
+        Console.WriteLine("AFL++ and honggfuzz command fixtures preserved unknown and committed outcomes after corpus mutation.");
     }
 }

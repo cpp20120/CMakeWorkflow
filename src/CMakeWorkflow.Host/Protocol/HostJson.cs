@@ -109,6 +109,8 @@ namespace CMakeWorkflow.Host.Protocol;
 [JsonSerializable(typeof(CampaignFuzzTriageRequest))]
 [JsonSerializable(typeof(CampaignFuzzMergeRequest))]
 [JsonSerializable(typeof(CampaignExecutionResult))]
+[JsonSerializable(typeof(CampaignRecoveryRequest))]
+[JsonSerializable(typeof(CampaignRecoveryStatus))]
 [JsonSerializable(typeof(ProfileVariantRequest))]
 [JsonSerializable(typeof(List<ProfileVariantRequest>))]
 [JsonSerializable(typeof(RunGetRequest))]

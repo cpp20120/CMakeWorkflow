@@ -254,7 +254,36 @@ Older capture writers fail the journal schedule-digest check after migration.
 | Queue mutation | Fresh completion v6 retains typed definition and ordered outcomes in a per-trial catalog v8. The public campaign name and `results` report remain unchanged; observed compile failures are additionally native evidence. The existing mutation storage plan/apply commands recognize historical v2 queue reports and preserve their identities. See [P3 queue mutation persistence](campaign-queue-mutation-native-persistence.md). Acceptance remains pending. |
 | Weak-memory | Fresh completion v7 retains typed definition, selected check plan and result in per-trial catalog v9. History imports without JSON. Offline migration supports digest-bound v2 and preserves historical unknown plan/timeout fields. See [P4 weak-memory persistence](campaign-weak-memory-native-persistence.md). Acceptance remains pending; safe incomplete trial recovery remains open. |
 | Corpus payloads | Fresh final corpus inventories use terminal v8 and an immutable indexed CAS root in the run-local namespace. Publication and collection verify retained payloads. Ordinary CAS namespaces retain reference-index v1. Offline v4 cutover retains earlier identities and leaves legacy payloads in place. V1–v3 can first use the existing fuzz migration. Linux x64 CLI and process-termination acceptance passed. See [P5 indexed corpus and acceptance](campaign-fuzz-corpus-indexed-cas.md). |
-| Historical measurements | Fresh single-seed capture uses catalog v11 admission, P6 batches, a verified measurement seal, result evidence and terminal completion. Journal v2 binds committed raw stdout and declared perf output. JSON and JSONL files are compatibility projections. History, standalone rendering, the multi-seed parent and its legacy children, and approved offline migration remain P7.3 work. [P7 authority contracts and integration](p7-historical-production-cutover.md) |
+| Historical measurements | Fresh single-seed capture uses catalog v11 admission, P6 batches, a verified measurement seal, result evidence and terminal completion. Journal v2 binds committed raw stdout and declared perf output. JSON and JSONL files are compatibility projections. History, standalone rendering, native multi-seed series and approved offline migration use the P7 authority. [P7 authority contracts and integration](p7-historical-production-cutover.md) |
+
+### Incomplete campaign recovery
+
+The campaign journal binds the typed definition, the selected trial ID, the start
+timestamp and execution-input identities at admission. Its ordered intent and
+outcome rows bind command arguments, captured output, the executable digest and
+declared compiler outputs. An intent without a committed outcome blocks further
+dispatch. A committed failure remains an observed failure.
+
+Protocol mutation, queue mutation and weak-memory resume share the existing
+per-output writer lease and rebuild observations from verified command outcomes.
+They retain generated sources and build products within the trial directory.
+Protocol mutation result format v2 can record a build failure before or during
+baseline verification in its ordered baseline list. The frame layout and
+existing v1 values and identities are preserved.
+
+Fuzz runs retain the initial corpus payloads and an immutable typed inventory
+bound to the build outcome. Replay uses that inventory's ordinal name order.
+The fuzzer's committed outcomes bind typed corpus and crash inventories. The
+final corpus continues to use the existing indexed CAS root and collection
+rules. An uncertain fuzz process leaves its working corpus and crash artifacts
+available for investigation. The terminal format, output directory and trial
+identity stay fixed when resuming publication.
+
+The active trial pointer and per-trial completion frame fence projection repair
+in a shared output directory. Public reports and inventories are projections.
+Historical inspection reads the P7 schedule, measurement prefix, seal and
+completion and uses the existing historical capture and series resume paths.
+See [P8 recovery and verification](p8-incomplete-trial-recovery.md).
 | SDK and CLI | `ExperimentPlanner.CreateAsync` retains its published exact `plan.json` approval identity. CLI `ExperimentCommand` defaults to typed schema 4 and still offers schema 1–3 compatibility modes. A shared internal typed contract and exact legacy approval adapter are prerequisites for changing the SDK writer. |
 
 `cas TARGET import-receipts LEGACY_STORE` copies operation roots from a distinct

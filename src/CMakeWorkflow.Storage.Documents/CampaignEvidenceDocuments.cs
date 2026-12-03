@@ -57,11 +57,7 @@ internal static class CampaignEvidenceDocuments
         ArgumentNullException.ThrowIfNull(decode);
         guard?.Invoke(storePath);
         guard?.Invoke(BlobPath(storePath, binding.Blob));
-        DocumentStore store = IsWeakMemory(binding.Codec)
-            ? DocumentStore.OpenExistingWeakMemoryStore(storePath)
-            : IsQueueMutation(binding.Codec)
-            ? DocumentStore.OpenExistingQueueMutationStore(storePath)
-            : IsMutation(binding.Codec) ? DocumentStore.OpenExistingMutationStore(storePath) : DocumentStore.OpenExistingCampaignStore(storePath);
+        DocumentStore store = Open(storePath, binding.Codec);
         DocumentDescriptor? retained = await store.ResolveReferenceAsync(reference, ct);
         if (retained is null || !binding.Matches(retained))
         {
@@ -73,6 +69,22 @@ internal static class CampaignEvidenceDocuments
             ? session.InspectStoredBytes(decode)
             : throw new InvalidDataException("Campaign document descriptor changed while opening.");
     }
+
+    internal static async Task<DocumentDescriptor?> ResolveAsync(string storePath, string reference, DocumentCodec codec,
+        Action<string>? guard, CancellationToken ct)
+    {
+        guard?.Invoke(storePath);
+        DocumentDescriptor? descriptor = await Open(storePath, codec).ResolveReferenceAsync(reference, ct);
+        return descriptor is not null && descriptor.Codec != codec
+            ? throw new InvalidDataException("Campaign reference has an unexpected document codec.")
+            : descriptor;
+    }
+
+    private static DocumentStore Open(string path, DocumentCodec codec) =>
+        IsWeakMemory(codec) ? DocumentStore.OpenExistingWeakMemoryStore(path)
+        : IsQueueMutation(codec) ? DocumentStore.OpenExistingQueueMutationStore(path)
+        : IsMutation(codec) ? DocumentStore.OpenExistingMutationStore(path)
+        : DocumentStore.OpenExistingCampaignStore(path);
 
     private static bool IsMutation(DocumentCodec codec) =>
         codec is DocumentCodec.MutationDefinitionCapnp or DocumentCodec.MutationResultCapnp;

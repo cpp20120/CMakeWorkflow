@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
+using System.Text.Json;
 using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.CMake.Execution;
 using CMakeWorkflow.Profiling.Historical;
@@ -13,7 +14,7 @@ internal static class HistoricalProductionTests
     private static DagFlowHistoricalOptions Options(string source, string output, bool resume = false) =>
         new(source, output, 3, 3, 1, Resume: resume);
 
-    internal static async Task<string> RunAsync(string source, string root)
+    internal static async Task<string> RunAsync(string source, string root, string? inspectionCli = null)
     {
         using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(3));
         CancellationToken ct = deadline.Token;
@@ -22,6 +23,7 @@ internal static class HistoricalProductionTests
         HistoricalNumericalStore writer = await HistoricalNumericalStore.OpenAuthorityAsync(run, false, ct);
         HistoricalScheduleEvidence schedule = writer.Schedule;
         OrderedCommandJournal journal = new(run, historicalAuthority: true);
+        await InspectAsync(run, "CommittedOutcome");
         OrderedCommandJournal.Entry first = journal.ReadHistoricalDispatch()[^1];
         Check(first.Intent.Label == schedule.Entries[0].Label && first.Outcome is { ReturnCode: 0, TimedOut: false } &&
             (await writer.ReadAdmissionAsync(ct))?.Evidence.Schedule == writer.ScheduleReferenceIdentity &&
@@ -35,6 +37,7 @@ internal static class HistoricalProductionTests
         });
 
         await InterruptAsync(source, run, true, HistoricalCaptureBoundary.MeasurementsPublished, ct);
+        await InspectAsync(run, "PartialDomainEvidence");
         List<HistoricalNumericalObservation> prefix = await ReadAsync(writer, ct);
         Check(prefix.Count == HistoricalNumericalBatch.MaxObservations && await writer.VerifySealAsync(ct) is null &&
             journal.ReadHistoricalDispatch().Single(entry => entry.Intent.Label == first.Intent.Label).Digest() == first.Digest(),
@@ -53,14 +56,24 @@ internal static class HistoricalProductionTests
         File.Delete(legacy);
 
         await InterruptAsync(source, run, true, HistoricalCaptureBoundary.MeasurementsSealed, ct);
+        await InspectAsync(run, "PartialDomainEvidence");
         DocumentDescriptor seal = await writer.VerifySealAsync(ct)
             ?? throw new UnreachableException("The capture lost its committed seal.");
         Check(await writer.ReadCompletionAsync(ct) is null && await writer.IsCompleteAsync(ct),
             "Seal publication implied terminal success.");
         CheckNoProjections(run);
 
-        Check(await DagFlowHistoricalCapture.RunAsync(Options(source, run, true), ct) == 0,
-            "Native production could not publish terminal authority after restarting a sealed run.");
+        if (inspectionCli is not null)
+        {
+            _ = await CampaignFaultFixture.RunAsync(inspectionCli, root, ["profile", "run-historical", "--source-dir", source,
+                "--output", run, "--trials", "3", "--stat-trials", "3", "--jobs", "1", "--resume"], ct);
+        }
+        else
+        {
+            Check(await DagFlowHistoricalCapture.RunAsync(Options(source, run, true), ct) == 0,
+                "Native production could not publish terminal authority after restarting a sealed run.");
+        }
+        await InspectAsync(run, "Terminal");
         VerifiedHistoricalCompletion terminal = await writer.ReadCompletionAsync(ct)
             ?? throw new UnreachableException("The production capture did not retain native completion.");
         List<HistoricalNumericalObservation> rows = await ReadAsync(writer, ct);
@@ -118,6 +131,7 @@ internal static class HistoricalProductionTests
 
         string uncertain = Directory.CreateDirectory(Path.Combine(root, "native-uncertain")).FullName;
         await InterruptAsync(source, uncertain, false, HistoricalCaptureBoundary.MeasurementIntentCommitted, ct);
+        await InspectAsync(uncertain, "UnknownExternalOutcome");
         OrderedCommandJournal uncertainJournal = new(uncertain, historicalAuthority: true);
         IReadOnlyList<OrderedCommandJournal.Entry> before = uncertainJournal.ReadHistoricalDispatch();
         await RejectAsync(() => DagFlowHistoricalCapture.RunAsync(Options(source, uncertain, true), ct));
@@ -147,6 +161,16 @@ internal static class HistoricalProductionTests
             "A failed command produced committed numerical evidence or completion.");
         Console.WriteLine("Historical production passed native admission, bounded batches, analytical parity, four process interruptions, and verified terminal reopening.");
         return run;
+
+        async Task InspectAsync(string selected, string expected)
+        {
+            if (inspectionCli is not null)
+            {
+                string json = await CampaignFaultFixture.RunAsync(inspectionCli, root, ["profile", "inspect-historical", selected], ct);
+                using JsonDocument inspection = JsonDocument.Parse(json);
+                Check(inspection.RootElement.GetProperty("state").GetString() == expected, json);
+            }
+        }
     }
 
     private static readonly string[] Projections =

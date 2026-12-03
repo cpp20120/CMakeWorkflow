@@ -9,6 +9,12 @@ using CMakeWorkflow.Campaigns.WeakMemory;
 using CMakeWorkflow.Core;
 using System.Security.Cryptography;
 
+if (args is ["--campaign-recovery-tests", string recoveryCli, string recoveryFault])
+{
+    await CampaignRecoveryTests.RunAsync(recoveryCli, recoveryFault);
+    return 0;
+}
+
 if (args.Length is 2 or 3 && args[0] == "--native-fuzz-tests")
 {
     await FuzzStorageTests.RunProductionAsync(args[1], args.ElementAtOrDefault(2));

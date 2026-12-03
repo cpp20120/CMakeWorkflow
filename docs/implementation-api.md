@@ -1219,6 +1219,8 @@ public interface IHostRpc
     System.Threading.Tasks.Task<CMakeWorkflow.Host.Campaigns.CampaignExecutionResult> CampaignWeakMemoryAsync(CMakeWorkflow.Host.Campaigns.CampaignWeakMemoryRequest request, System.Threading.CancellationToken cancellationToken);
     System.Threading.Tasks.Task<CMakeWorkflow.Host.Campaigns.CampaignExecutionResult> CampaignFuzzSeedAsync(CMakeWorkflow.Host.Campaigns.CampaignFuzzSeedRequest request, System.Threading.CancellationToken cancellationToken);
     System.Threading.Tasks.Task<CMakeWorkflow.Host.Campaigns.CampaignExecutionResult> CampaignFuzzRunAsync(CMakeWorkflow.Host.Campaigns.CampaignFuzzRunRequest request, System.Threading.CancellationToken cancellationToken);
+    System.Threading.Tasks.Task<CMakeWorkflow.Contracts.Workflows.CampaignRecoveryStatus> CampaignInspectAsync(CMakeWorkflow.Contracts.Workflows.CampaignRecoveryRequest request, System.Threading.CancellationToken cancellationToken);
+    System.Threading.Tasks.Task<CMakeWorkflow.Contracts.Workflows.CampaignRecoveryStatus> CampaignResumeAsync(CMakeWorkflow.Contracts.Workflows.CampaignRecoveryRequest request, System.Threading.CancellationToken cancellationToken);
     System.Threading.Tasks.Task<CMakeWorkflow.Host.Campaigns.CampaignExecutionResult> CampaignFuzzTriageAsync(CMakeWorkflow.Host.Campaigns.CampaignFuzzTriageRequest request, System.Threading.CancellationToken cancellationToken);
     System.Threading.Tasks.Task<CMakeWorkflow.Host.Campaigns.CampaignExecutionResult> CampaignFuzzMergeAsync(CMakeWorkflow.Host.Campaigns.CampaignFuzzMergeRequest request, System.Threading.CancellationToken cancellationToken);
     System.Threading.Tasks.Task<CMakeWorkflow.CMake.Reporting.WorkflowReportSnapshot> RunGetAsync(CMakeWorkflow.Host.Workflows.RunGetRequest request, System.Threading.CancellationToken cancellationToken);
@@ -1491,6 +1493,8 @@ public sealed class DoctorSession(System.Func<string, CMakeWorkflow.Tooling.Tool
     public System.Threading.Tasks.Task<CMakeWorkflow.Host.Campaigns.CampaignExecutionResult> CampaignWeakMemoryAsync(CMakeWorkflow.Host.Campaigns.CampaignWeakMemoryRequest request, System.Threading.CancellationToken cancellationToken);
     public System.Threading.Tasks.Task<CMakeWorkflow.Host.Campaigns.CampaignExecutionResult> CampaignFuzzSeedAsync(CMakeWorkflow.Host.Campaigns.CampaignFuzzSeedRequest request, System.Threading.CancellationToken cancellationToken);
     public System.Threading.Tasks.Task<CMakeWorkflow.Host.Campaigns.CampaignExecutionResult> CampaignFuzzRunAsync(CMakeWorkflow.Host.Campaigns.CampaignFuzzRunRequest request, System.Threading.CancellationToken cancellationToken);
+    public System.Threading.Tasks.Task<CMakeWorkflow.Contracts.Workflows.CampaignRecoveryStatus> CampaignInspectAsync(CMakeWorkflow.Contracts.Workflows.CampaignRecoveryRequest request, System.Threading.CancellationToken cancellationToken);
+    public System.Threading.Tasks.Task<CMakeWorkflow.Contracts.Workflows.CampaignRecoveryStatus> CampaignResumeAsync(CMakeWorkflow.Contracts.Workflows.CampaignRecoveryRequest request, System.Threading.CancellationToken cancellationToken);
     public System.Threading.Tasks.Task<CMakeWorkflow.Host.Campaigns.CampaignExecutionResult> CampaignFuzzTriageAsync(CMakeWorkflow.Host.Campaigns.CampaignFuzzTriageRequest request, System.Threading.CancellationToken cancellationToken);
     public System.Threading.Tasks.Task<CMakeWorkflow.Host.Campaigns.CampaignExecutionResult> CampaignFuzzMergeAsync(CMakeWorkflow.Host.Campaigns.CampaignFuzzMergeRequest request, System.Threading.CancellationToken cancellationToken);
     public System.Threading.Tasks.Task<CMakeWorkflow.Tooling.Toolchains.ToolchainInventory> ToolchainsDiscoverAsync(CMakeWorkflow.Host.Toolchains.ToolchainDiscoverRequest request, System.Threading.CancellationToken cancellationToken);
@@ -3161,13 +3165,15 @@ public static class CampaignCommand
 
 #### `CampaignService`
 
-Source: [src/CMakeWorkflow.Campaigns/CampaignService.cs](../src/CMakeWorkflow.Campaigns/CampaignService.cs#L7)
+Source: [src/CMakeWorkflow.Campaigns/CampaignService.cs](../src/CMakeWorkflow.Campaigns/CampaignService.cs#L9)
 
 ```csharp
 public static class CampaignService
 {
-    public static System.Threading.Tasks.Task<int> MutationAsync(CMakeWorkflow.Campaigns.Mutation.MutationOptions request, System.Threading.CancellationToken ct);
-    public static System.Threading.Tasks.Task<int> WeakMemoryAsync(CMakeWorkflow.Campaigns.WeakMemory.WeakMemoryOptions request, System.Threading.CancellationToken ct);
+    public static System.Threading.Tasks.Task<CMakeWorkflow.Contracts.Workflows.CampaignRecoveryStatus> InspectAsync(CMakeWorkflow.Contracts.Workflows.CampaignRecoveryRequest request, System.Threading.CancellationToken ct, System.Action<string>? pathGuard = null);
+    public static System.Threading.Tasks.Task<CMakeWorkflow.Contracts.Workflows.CampaignRecoveryStatus> ResumeAsync(CMakeWorkflow.Contracts.Workflows.CampaignRecoveryRequest request, System.Threading.CancellationToken ct, System.Action<string>? pathGuard = null);
+    public static System.Threading.Tasks.Task<int> MutationAsync(CMakeWorkflow.Campaigns.Mutation.MutationOptions request, System.Threading.CancellationToken ct, System.Action<string>? pathGuard = null);
+    public static System.Threading.Tasks.Task<int> WeakMemoryAsync(CMakeWorkflow.Campaigns.WeakMemory.WeakMemoryOptions request, System.Threading.CancellationToken ct, System.Action<string>? pathGuard = null);
     public static System.Threading.Tasks.Task<int> FuzzSeedAsync(CMakeWorkflow.Campaigns.FuzzCorpus.FuzzSeedOptions request, System.Threading.CancellationToken ct);
     public static System.Threading.Tasks.Task<int> FuzzRunAsync(CMakeWorkflow.Campaigns.FuzzCorpus.FuzzRunOptions request, System.Threading.CancellationToken ct, System.Action<string>? onRunDirectory = null, System.Action<string>? pathGuard = null);
     public static System.Threading.Tasks.Task<int> FuzzTriageAsync(CMakeWorkflow.Campaigns.FuzzCorpus.FuzzTriageOptions request, System.Threading.CancellationToken ct, System.Action<string>? pathGuard = null);

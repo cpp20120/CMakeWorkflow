@@ -15,8 +15,8 @@ internal static class FuzzRunDocuments
         PublishAsync(run, definition.Encode(), DocumentCodec.FuzzDefinitionCapnp, "definition", pathGuard, ct);
 
     internal static Task<DocumentDescriptor> PublishCorpusAsync(string run, IReadOnlyDictionary<string, string> entries,
-        Action<string>? pathGuard, CancellationToken ct) =>
-        PublishAsync(run, FuzzCorpusInventory.Encode(entries), DocumentCodec.FuzzCorpusCapnp, "corpus", pathGuard, ct);
+        Action<string>? pathGuard, CancellationToken ct, string reference = "corpus") =>
+        PublishAsync(run, FuzzCorpusInventory.Encode(entries), DocumentCodec.FuzzCorpusCapnp, reference, pathGuard, ct);
 
     internal static Task<DocumentDescriptor> PublishResultAsync(string run, FuzzRunReport report, Action<string>? pathGuard,
         CancellationToken ct) => PublishAsync(run, FuzzNativeResult.Encode(report), DocumentCodec.FuzzResultCapnp, "result", pathGuard, ct);
@@ -68,7 +68,7 @@ internal static class FuzzRunDocuments
     }
 
     internal static Task<IReadOnlyDictionary<string, string>> ReadCorpusAsync(string run, string id, string blob,
-        Action<string>? pathGuard, CancellationToken ct) =>
-        ReadAsync(run, "corpus", DocumentCodec.FuzzCorpusCapnp, id, blob,
+        Action<string>? pathGuard, CancellationToken ct, string reference = "corpus") =>
+        ReadAsync(run, reference, DocumentCodec.FuzzCorpusCapnp, id, blob,
             bytes => FuzzCorpusInventory.Decode(bytes, blob), pathGuard, ct);
 }

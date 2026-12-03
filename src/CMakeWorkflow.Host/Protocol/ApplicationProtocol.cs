@@ -157,6 +157,12 @@ public partial interface IHostRpc
     Task<CampaignExecutionResult> CampaignFuzzMergeAsync(CampaignFuzzMergeRequest request,
         CancellationToken cancellationToken);
 
+    [JsonRpcMethod("dagflow/recovery/inspect")]
+    Task<CampaignRecoveryStatus> CampaignInspectAsync(CampaignRecoveryRequest request, CancellationToken cancellationToken);
+
+    [JsonRpcMethod("dagflow/recovery/resume")]
+    Task<CampaignRecoveryStatus> CampaignResumeAsync(CampaignRecoveryRequest request, CancellationToken cancellationToken);
+
     [JsonRpcMethod("runs/get")]
     Task<WorkflowReportSnapshot> RunGetAsync(RunGetRequest request, CancellationToken cancellationToken);
 

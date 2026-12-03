@@ -155,6 +155,9 @@ internal sealed class HistoricalNumericalStore(DocumentStore store, DocumentDesc
     internal Task<VerifiedHistoricalCompletion?> ReadCompletionAsync(CancellationToken ct) =>
         store.ReadHistoricalCompletionAsync(run, journal, admitted, binding, Schedule, ct);
 
+    internal Task<bool> HasVerifiedResultAsync(CancellationToken ct) =>
+        store.HasVerifiedHistoricalResultAsync(run, journal, admitted, binding, Schedule, ct);
+
     internal Task<DocumentDescriptor> AppendAsync(IReadOnlyList<HistoricalNumericalObservation> observations, CancellationToken ct)
     {
         HistoricalNumericalObservation[] rows = [.. observations];

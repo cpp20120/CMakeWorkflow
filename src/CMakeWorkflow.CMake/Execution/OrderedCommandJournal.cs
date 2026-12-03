@@ -30,6 +30,9 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
 
     internal sealed record Entry(Intent Intent, Outcome? Outcome)
     {
+        internal CampaignRecoveryState RecoveryState => Outcome is { ReturnCode: not null } or { TimedOut: true }
+            ? CampaignRecoveryState.CommittedOutcome : CampaignRecoveryState.UnknownExternalOutcome;
+
         internal JsonObject Project()
         {
             JsonObject result = new()
@@ -450,15 +453,11 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
     internal (string Digest, IReadOnlyList<Entry> Commands) ReadCampaign(string campaign, string report, bool requireComplete,
         string? definitionDocument, string? definitionBlob, Action<string>? guard = null)
     {
-        using SqliteConnection db = Open(SqliteOpenMode.ReadOnly, guard);
-        using SqliteTransaction tx = db.BeginTransaction(deferred: true);
-        Dictionary<string, string?> definition = ReadCampaignDefinition(db, tx);
-        List<Entry> entries = Read(db, tx);
+        (Dictionary<string, string?> definition, IReadOnlyList<Entry> entries) = ReadCampaignSnapshot(guard);
         if (definition.GetValueOrDefault("campaign") != campaign || definition.GetValueOrDefault("report") != report ||
             definition.GetValueOrDefault("definitionDocumentId") != definitionDocument ||
             definition.GetValueOrDefault("definitionBlobId") != definitionBlob ||
-            (requireComplete && (entries.Count == 0 || entries.Any(x => x.Outcome is null))) ||
-            entries.Take(Math.Max(0, entries.Count - 1)).Any(x => x.Outcome is null))
+            (requireComplete && (entries.Count == 0 || entries.Any(x => x.Outcome is null))))
         {
             throw new InvalidDataException("Campaign journal does not match terminal evidence.");
         }
@@ -473,7 +472,19 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
                 writer.Write(entry.Digest());
             }
         }
-        return (Convert.ToHexStringLower(SHA256.HashData(bytes.ToArray())), entries.AsReadOnly());
+        return (Convert.ToHexStringLower(SHA256.HashData(bytes.ToArray())), entries);
+    }
+
+    internal (Dictionary<string, string?> Definition, IReadOnlyList<Entry> Commands) ReadCampaignSnapshot(
+        Action<string>? guard = null)
+    {
+        using SqliteConnection db = Open(SqliteOpenMode.ReadOnly, guard);
+        using SqliteTransaction tx = db.BeginTransaction(deferred: true);
+        Dictionary<string, string?> definition = ReadCampaignDefinition(db, tx);
+        List<Entry> entries = Read(db, tx);
+        return entries.Take(Math.Max(0, entries.Count - 1)).Any(x => x.Outcome is null)
+            ? throw new InvalidDataException("Campaign journal continued after an unresolved command.")
+            : (definition, entries.AsReadOnly());
     }
 
     internal void Append(Intent intent, int expectedCount, string? campaignDefinitionDigest = null) =>

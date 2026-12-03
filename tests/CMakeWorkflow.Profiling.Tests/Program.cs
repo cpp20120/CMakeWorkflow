@@ -39,6 +39,14 @@ if (args is ["--historical-production-child", string captureSource, string captu
     return;
 }
 
+if (args is ["--historical-p8-aot-tests", string historicalCli] && OperatingSystem.IsLinux())
+{
+    DirectoryInfo historicalRoot = Directory.CreateTempSubdirectory("cmwf-historical-p8-aot-");
+    try { await HistoricalFixture.RunAsync(historicalRoot.FullName, nativeOnly: true, inspectionCli: historicalCli); }
+    finally { historicalRoot.Delete(recursive: true); }
+    return;
+}
+
 if (args is ["--historical-production-tests"] && OperatingSystem.IsLinux())
 {
     DirectoryInfo productionRoot = Directory.CreateTempSubdirectory("cmwf-historical-production-");
@@ -1050,7 +1058,8 @@ namespace CMakeWorkflow.Profiling.Tests
     internal static class HistoricalFixture
     {
         [System.Runtime.Versioning.SupportedOSPlatform("linux")]
-        internal static async Task RunAsync(string root, bool nativeOnly = false, bool consumers = false)
+        internal static async Task RunAsync(string root, bool nativeOnly = false, bool consumers = false,
+            string? inspectionCli = null)
         {
             string source = Path.Combine(root, "historical-fixture-source");
             foreach (string? dir in new[] { "include", "src", "cmake", "bench" })
@@ -1146,7 +1155,7 @@ namespace CMakeWorkflow.Profiling.Tests
             {
                 Environment.SetEnvironmentVariable("PATH", tools + Path.PathSeparator + previousPath);
                 Environment.SetEnvironmentVariable("CMW_FAKE_BENCH", Path.Combine(tools, "benchmark"));
-                string native = await HistoricalProductionTests.RunAsync(source, root);
+                string native = await HistoricalProductionTests.RunAsync(source, root, inspectionCli);
                 if (!nativeOnly || consumers)
                 {
                     await HistoricalConsumerTests.RunAsync(source, root, native);

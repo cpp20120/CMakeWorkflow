@@ -74,6 +74,8 @@ namespace CMakeWorkflow.Client.Protocol;
 [JsonSerializable(typeof(FuzzRunCampaignOptions))]
 [JsonSerializable(typeof(FuzzTriageCampaignOptions))]
 [JsonSerializable(typeof(FuzzMergeCampaignOptions))]
+[JsonSerializable(typeof(CampaignRecoveryRequest))]
+[JsonSerializable(typeof(CampaignRecoveryStatus))]
 [JsonSerializable(typeof(CampaignResult))]
 [JsonSerializable(typeof(HistoryPolicy))]
 [JsonSerializable(typeof(HistoryIndexStatus))]
