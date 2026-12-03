@@ -19,6 +19,20 @@ if (args is ["--numerical-publish-child", string numericalRun])
     return;
 }
 
+if (args is ["--historical-authority-child", string authorityRun, string authorityOperation])
+{
+    await HistoricalAuthorityTests.RunChildAsync(authorityRun, authorityOperation);
+    return;
+}
+
+if (args is ["--historical-authority-tests"])
+{
+    DirectoryInfo authorityRoot = Directory.CreateTempSubdirectory("cmwf-historical-authority-");
+    try { await HistoricalAuthorityTests.RunAsync(authorityRoot.FullName); }
+    finally { authorityRoot.Delete(recursive: true); }
+    return;
+}
+
 if (args is ["--numerical-benchmark"])
 {
     await HistoricalNumericalBenchmark.RunAsync();
@@ -62,6 +76,7 @@ try
 {
     await HistoricalScheduleTests.RunAsync();
     await HistoricalNumericalTests.RunAsync(root);
+    await HistoricalAuthorityTests.RunAsync(root);
     await EtwPmcTests.RunAsync(root);
     await DurableReplayTests.RunAsync(root);
     Check(ProfileAnalyzer.ReadPerfReportSampleCount("# Samples: 75710 of event 'cycles:u'") == (75710, true),

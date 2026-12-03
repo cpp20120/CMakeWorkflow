@@ -59,4 +59,18 @@ internal static class DocumentCatalogSchema
     internal const string WeakMemoryEvidence = Prefix + "1,2,15,16" + Columns + WeakMemory + Suffix + " PRAGMA user_version=9;";
     internal const string HistoricalNumericalEvidence = Prefix + "1,2,9,17" + Columns +
         " OR (codec IN (9,17) AND schema_version=1 AND canonical IS NOT NULL)" + Suffix + " PRAGMA user_version=10;";
+
+    internal const string HistoricalAuthority = Prefix + "9,17,18,19,20,21" + Columns +
+        " OR (codec IN (9,17,18,19,20,21) AND schema_version=1 AND canonical IS NOT NULL)" + Suffix + """
+         CREATE TRIGGER historical_reference_update BEFORE UPDATE ON retention
+            WHEN OLD.role=1 OR NEW.role=1 BEGIN SELECT RAISE(ABORT,'Immutable historical reference'); END;
+         CREATE TRIGGER historical_reference_delete BEFORE DELETE ON retention
+            WHEN OLD.role=1 BEGIN SELECT RAISE(ABORT,'Immutable historical reference'); END;
+         CREATE TRIGGER historical_sealed_append BEFORE INSERT ON retention
+            WHEN NEW.role=1 AND NEW.name>='numerical/' AND NEW.name<'numerical0'
+              AND EXISTS(SELECT 1 FROM retention WHERE role=1 AND name='measurement-seal')
+              AND NOT EXISTS(SELECT 1 FROM retention WHERE role=1 AND name=NEW.name AND document=NEW.document)
+            BEGIN SELECT RAISE(ABORT,'Sealed historical measurements'); END;
+         PRAGMA user_version=11;
+        """;
 }

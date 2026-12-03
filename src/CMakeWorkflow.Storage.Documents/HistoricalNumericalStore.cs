@@ -9,31 +9,51 @@ namespace CMakeWorkflow.Storage.Documents;
 // The ordered journal admits the schedule. This separate, version-fenced
 // Document Store takes an immutable reference to the same schedule identity.
 internal sealed class HistoricalNumericalStore(DocumentStore store, DocumentDescriptor binding,
-    HistoricalScheduleEvidence schedule)
+    HistoricalScheduleEvidence schedule, string run, OrderedCommandJournal.HistoricalScheduleReference admitted)
 {
-    private const string ScheduleReference = "schedule";
+    internal const string ScheduleReference = "schedule";
     private const string OrdinalPrefix = "numerical/";
     private const int PageSize = 128;
 
     internal HistoricalScheduleEvidence Schedule { get; } = schedule;
 
-    internal static async Task<HistoricalNumericalStore> OpenAsync(string run, bool create,
-        CancellationToken ct, Action<StoreFault>? fault = null)
+    internal static Task<HistoricalNumericalStore> OpenAsync(string run, bool create,
+        CancellationToken ct, Action<StoreFault>? fault = null) =>
+        OpenCoreAsync(run, create, authority: false, fault, ct);
+
+    internal static Task<HistoricalNumericalStore> OpenAuthorityAsync(string run, bool create,
+        CancellationToken ct, Action<StoreFault>? fault = null) =>
+        OpenCoreAsync(run, create, authority: true, fault, ct);
+
+    private static async Task<HistoricalNumericalStore> OpenCoreAsync(string run, bool create, bool authority,
+        Action<StoreFault>? fault, CancellationToken ct)
     {
         run = BuildTreeOwnership.CanonicalPath(run);
-        OrderedCommandJournal.HistoricalScheduleReference admitted = new OrderedCommandJournal(run).FindHistoricalSchedule()
+        OrderedCommandJournal journal = new(run, historicalAuthority: authority);
+        if (authority && create && (File.Exists(Path.Combine(run, "manifest.json")) ||
+            File.Exists(Path.Combine(run, "historical-completion.json"))))
+        {
+            throw new InvalidDataException("Historical legacy authority requires explicit offline migration.");
+        }
+        OrderedCommandJournal.HistoricalScheduleReference admitted = (authority && create
+            ? journal.ReadHistoricalAdmissionSchedule() : journal.FindHistoricalSchedule())
             ?? throw new InvalidDataException("Historical numerical evidence requires a retained schedule.");
         string root = Path.Combine(run, "historical.numerical");
         DocumentStore documents;
         if (create)
         {
             HistoricalScheduleEvidence retained = await HistoricalScheduleDocuments.ReadAsync(run, admitted, null, ct).ConfigureAwait(false);
-            documents = await DocumentStore.InitializeHistoricalNumericalStoreAsync(root, null, ct).ConfigureAwait(false);
-            _ = await documents.PublishHistoricalNumericalAsync(retained.Encode(), DocumentCodec.HistoricalScheduleCapnp,
-                [ScheduleReference], ct).ConfigureAwait(false);
+            documents = await (authority ? DocumentStore.InitializeHistoricalAuthorityStoreAsync(root, ct)
+                : DocumentStore.InitializeHistoricalNumericalStoreAsync(root, null, ct)).ConfigureAwait(false);
+            _ = await documents.PublishHistoricalScheduleAsync(retained.Encode(), ct).ConfigureAwait(false);
+            if (authority)
+            {
+                journal.EnableHistoricalAuthority(admitted);
+            }
         }
         // Install fault injection after bootstrap, so it only observes batch commits.
-        documents = DocumentStore.OpenHistoricalNumericalStore(root, fault);
+        documents = authority ? DocumentStore.OpenHistoricalAuthorityStore(root, fault)
+            : DocumentStore.OpenHistoricalNumericalStore(root, fault);
         DocumentDescriptor descriptor = await documents.ResolveReferenceAsync(ScheduleReference, ct).ConfigureAwait(false)
             ?? throw new InvalidDataException("Historical numerical schedule reference is missing.");
         if (descriptor.Codec != DocumentCodec.HistoricalScheduleCapnp ||
@@ -45,17 +65,39 @@ internal sealed class HistoricalNumericalStore(DocumentStore store, DocumentDesc
             ct: ct).ConfigureAwait(false);
         HistoricalScheduleEvidence opened = session.InspectStoredBytes(HistoricalScheduleEvidence.Decode);
         return opened.PublicSha256 == admitted.PublicSha256
-            ? new(documents, descriptor, opened)
+            ? new(documents, descriptor, opened, run, admitted)
             : throw new InvalidDataException("Historical schedule projection identity differs from admission.");
     }
+
+    internal Task<DocumentDescriptor> SealAsync(CancellationToken ct) =>
+        store.SealHistoricalAsync(run, admitted, binding, Schedule, ct);
+
+    internal Task<DocumentDescriptor?> VerifySealAsync(CancellationToken ct) =>
+        store.VerifyHistoricalSealAsync(run, admitted, binding, Schedule, ct);
+
+    internal HistoricalDocumentReference ScheduleReferenceIdentity => new(binding.Id.Value, binding.Blob.Value);
+
+    internal Task<DocumentDescriptor> PublishAdmissionAsync(HistoricalAdmissionEvidence admission, CancellationToken ct) =>
+        store.PublishHistoricalAdmissionAsync(run, binding, Schedule, admission, ct);
+
+    internal Task<(DocumentDescriptor Descriptor, HistoricalAdmissionEvidence Evidence)?> ReadAdmissionAsync(CancellationToken ct) =>
+        store.ReadHistoricalAdmissionAsync(binding, Schedule, ct);
+
+    internal Task<DocumentDescriptor> PublishResultAsync(HistoricalResultEvidence result, CancellationToken ct) =>
+        store.PublishHistoricalResultAsync(run, admitted, binding, Schedule, result, ct);
+
+    internal Task<DocumentDescriptor> PublishCompletionAsync(long finishedUtcTicks, CancellationToken ct) =>
+        store.PublishHistoricalCompletionAsync(run, admitted, binding, Schedule, finishedUtcTicks, ct);
+
+    internal Task<VerifiedHistoricalCompletion?> ReadCompletionAsync(CancellationToken ct) =>
+        store.ReadHistoricalCompletionAsync(run, admitted, binding, Schedule, ct);
 
     internal Task<DocumentDescriptor> AppendAsync(IReadOnlyList<HistoricalNumericalObservation> observations, CancellationToken ct)
     {
         HistoricalNumericalObservation[] rows = [.. observations];
         HistoricalNumericalBatch batch = new(binding.Id.Value, binding.Blob.Value, rows);
         Validate(batch);
-        return store.PublishHistoricalNumericalAsync(batch.Encode(), DocumentCodec.HistoricalNumericalCapnp,
-            [.. rows.Select(row => Key(row.Ordinal))], ct);
+        return store.PublishHistoricalBatchAsync(batch, ct);
     }
 
     internal async Task<HistoricalNumericalObservation?> FindAsync(int ordinal, string kind, CancellationToken ct)
@@ -157,5 +199,5 @@ internal sealed class HistoricalNumericalStore(DocumentStore store, DocumentDesc
         batch.Observations.FirstOrDefault(row => row.Ordinal == ordinal)
         ?? throw new InvalidDataException("Historical numerical index does not match the retained batch.");
 
-    private static string Key(int ordinal) => string.Create(CultureInfo.InvariantCulture, $"{OrdinalPrefix}{ordinal:D5}");
+    internal static string Key(int ordinal) => string.Create(CultureInfo.InvariantCulture, $"{OrdinalPrefix}{ordinal:D5}");
 }

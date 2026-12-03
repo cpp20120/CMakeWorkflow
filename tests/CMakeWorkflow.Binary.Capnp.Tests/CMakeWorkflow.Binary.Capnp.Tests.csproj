@@ -9,5 +9,7 @@
         <None Update="Fixtures/*" CopyToOutputDirectory="PreserveNewest"/>
         <None Include="../../src/CMakeWorkflow.Binary.Capnp/Schema/workflow.capnp" Link="Fixtures/workflow.capnp" CopyToOutputDirectory="PreserveNewest"/>
         <None Include="../../src/CMakeWorkflow.Binary.Capnp/Schema/historicalNumerical.capnp" Link="Fixtures/historicalNumerical.capnp" CopyToOutputDirectory="PreserveNewest"/>
+        <None Include="../../src/CMakeWorkflow.Binary.Capnp/Schema/historicalSeal.capnp" Link="Fixtures/historicalSeal.capnp" CopyToOutputDirectory="PreserveNewest"/>
+        <None Include="../../src/CMakeWorkflow.Binary.Capnp/Schema/historicalAuthority.capnp" Link="Fixtures/historicalAuthority.capnp" CopyToOutputDirectory="PreserveNewest"/>
     </ItemGroup>
 </Project>

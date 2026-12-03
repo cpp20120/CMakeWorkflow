@@ -13,7 +13,7 @@ internal enum StoreFault
 }
 
 /// <summary>Local workflow catalog and immutable CAS-backed document store.</summary>
-public sealed class DocumentStore
+public sealed partial class DocumentStore
 {
     private readonly ArtifactStoreFiles files;
     private readonly string database;
@@ -119,10 +119,6 @@ public sealed class DocumentStore
 
     internal static DocumentStore OpenHistoricalNumericalStore(string path, Action<StoreFault>? fault) =>
         new(path, Catalog.HistoricalNumericalVersion, fault);
-
-    internal Task<DocumentDescriptor> PublishHistoricalNumericalAsync(byte[] frame, DocumentCodec codec,
-        IReadOnlyList<string> references, CancellationToken ct) =>
-        PublishAsync(WorkflowDocuments.ImportCampaignEvidence(frame, codec), ct, immutableReferences: references);
 
     internal async Task<List<(string Name, DocumentId Id)>> HistoricalOrdinalPageAsync(string after, int limit,
         CancellationToken ct)
@@ -247,6 +243,14 @@ public sealed class DocumentStore
     {
         using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
         using Catalog catalog = OpenCatalog();
+        return await PublishLeasedAsync(catalog, document, ct, reference, immutableReference, immutableReferences)
+            .ConfigureAwait(false);
+    }
+
+    private async Task<DocumentDescriptor> PublishLeasedAsync(Catalog catalog, EncodedDocument document,
+        CancellationToken ct, string? reference = null, bool immutableReference = false,
+        IReadOnlyList<string>? immutableReferences = null)
+    {
         DocumentDescriptor? prior = catalog.Find(document.Descriptor.Id);
         if (prior is not null && prior != document.Descriptor)
         {
@@ -600,6 +604,7 @@ public sealed class DocumentStore
 
     private async Task RetainAsync(int role, string name, DocumentId id, CancellationToken ct)
     {
+        RequireHistoricalReferenceAccess(role);
         RequireId(id);
         RequireName(name);
         using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
@@ -610,6 +615,7 @@ public sealed class DocumentStore
 
     private async Task<bool> ReleaseAsync(int role, string name, CancellationToken ct)
     {
+        RequireHistoricalReferenceAccess(role);
         RequireName(name);
         using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
         using Catalog catalog = OpenCatalog();

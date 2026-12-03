@@ -53,6 +53,7 @@ internal static class OfficialInterop
         string oldOutput = Encoding.UTF8.GetString(await RunAsync(cli, managedFrame, "decode", future, "FutureWorkflow"));
         Check(oldOutput.Contains("revision = 0", StringComparison.Ordinal), "Future reader did not default old data.");
         await CheckNumericalAsync(cli, oracle, directory, fixtures);
+        await CheckHistoricalAuthorityAsync(cli, fixtures);
     }
 
     private static async Task CheckNumericalAsync(string cli, string oracle, string directory, string fixtures)
@@ -84,6 +85,88 @@ internal static class OfficialInterop
             throw new InvalidOperationException("Unsupported historical numerical schema version was accepted.");
         }
         catch (InvalidDataException) { }
+    }
+
+    private static async Task CheckHistoricalAuthorityAsync(string cli, string fixtures)
+    {
+        string a = new('a', 64);
+        string b = new('b', 64);
+        string c = new('c', 64);
+        string d = new('d', 64);
+        string e = new('e', 64);
+        string f = new('f', 64);
+        string one = new('1', 64);
+        string two = new('2', 64);
+        HistoricalDocumentReference schedule = new(a, b);
+        HistoricalDocumentReference admissionId = new(c, d);
+        HistoricalDocumentReference sealId = new(e, f);
+        HistoricalDocumentReference resultId = new(one, two);
+        string authority = Path.Combine(fixtures, "historicalAuthority.capnp");
+        string scheduleText = $"(document = \"{a}\", blob = \"{b}\")";
+        string admissionRef = $"(document = \"{c}\", blob = \"{d}\")";
+        string sealRef = $"(document = \"{e}\", blob = \"{f}\")";
+
+        HistoricalAdmissionEvidence admission = new(schedule, c, d, e, [new("fixture.cpp", f)], 123456, "fixture",
+            "build", "mimalloc", false, true, ["cycles:u", "instructions:u", "branches:u", "branch-misses:u",
+                "cache-references:u", "cache-misses:u", "page-faults"], "cycles:u", "dwarf,16384", "saved order");
+        string admissionText = $$"""
+            (version = 1, schedule = {{scheduleText}}, schedulePublicSha256 = "{{c}}",
+             measurementSetSha256 = "{{d}}", sourceIdentity = "{{e}}", sourceFiles = [(path = "fixture.cpp", sha256 = "{{f}}")],
+             startedUtcTicks = 123456, journalVersion = 2, sourceDescription = "fixture", buildDescription = "build",
+             allocator = "mimalloc", frequencyLocked = true,
+             counterEvents = ["cycles:u", "instructions:u", "branches:u", "branch-misses:u",
+                              "cache-references:u", "cache-misses:u", "page-faults"],
+             recordEvent = "cycles:u", callGraph = "dwarf,16384", ordering = "saved order")
+            """;
+        await VerifyFixtureAsync(authority, "Admission", admissionText, admission.Encode(),
+            frame => HistoricalAdmissionEvidence.Decode(frame).Encode());
+
+        HistoricalResultEvidence result = new(admissionId, sealId, "CPU", "compiler", "perf",
+            [new("o3", true, new("build/o3-fp/bench", a)), new("o3", false, new("build/o3/bench", b))],
+            "weighted", [new("fixture", true, 20000), new("fixture", false, 10000)], new("flags", "fp", "supplemental"));
+        string resultText = $$"""
+            (version = 1, admission = {{admissionRef}}, seal = {{sealRef}}, cpu = "CPU", compiler = "compiler", perf = "perf",
+             executables = [(profile = "o3", file = (path = "build/o3/bench", sha256 = "{{b}}")),
+                            (profile = "o3", framePointers = true, file = (path = "build/o3-fp/bench", sha256 = "{{a}}"))],
+             samplingDescription = "weighted", periods = [(label = "fixture", period = 10000),
+                                                          (label = "fixture", framePointers = true, period = 20000)],
+             framePointers = (flags = "flags", callGraph = "fp", purpose = "supplemental"))
+            """;
+        await VerifyFixtureAsync(authority, "Result", resultText, result.Encode(),
+            frame => HistoricalResultEvidence.Decode(frame).Encode());
+
+        HistoricalCompletionEvidence completion = new(admissionId, schedule, sealId, resultId, a, b, 48000, 234567);
+        string completionText = $$"""
+            (version = 1, admission = {{admissionRef}}, schedule = {{scheduleText}}, seal = {{sealRef}},
+             result = (document = "{{one}}", blob = "{{two}}"), journalSha256 = "{{a}}", measurementSetSha256 = "{{b}}",
+             observationCount = 48000, finishedUtcTicks = 234567, status = succeeded)
+            """;
+        await VerifyFixtureAsync(authority, "Completion", completionText, completion.Encode(),
+            frame => HistoricalCompletionEvidence.Decode(frame).Encode());
+
+        HistoricalMeasurementSeal seal = new(a, b, c, d, [new(e, f, one, 128)], [0, 0]);
+        string sealText = $$"""
+            (version = 1, scheduleDocument = "{{a}}", scheduleBlob = "{{b}}", measurementSetSha256 = "{{c}}",
+             journalSha256 = "{{d}}", expectedObservations = 2, batches = [(document = "{{e}}", blob = "{{f}}",
+             canonical = "{{one}}", storedLength = 128)], ordinalBatchIndices = [0, 0])
+            """;
+        await VerifyFixtureAsync(Path.Combine(fixtures, "historicalSeal.capnp"), "Seal", sealText, seal.Encode(),
+            frame => HistoricalMeasurementSeal.Decode(frame).Encode());
+
+        async Task VerifyFixtureAsync(string schema, string type, string text, byte[] managed, Func<byte[], byte[]> decode)
+        {
+            byte[] canonical = await RunAsync(cli, Encoding.UTF8.GetBytes(text), "convert", "text:canonical", schema, type);
+            Check(CapnpWire.Unframe(managed).SequenceEqual(canonical), "Historical " + type + " differs from the official canonical frame.");
+            Check(decode(CapnpWire.Frame(canonical)).AsSpan().SequenceEqual(managed), "Historical " + type + " decode changed canonical bytes.");
+            byte[] future = await RunAsync(cli, Encoding.UTF8.GetBytes(text.Replace("version = 1", "version = 2",
+                StringComparison.Ordinal)), "convert", "text:canonical", schema, type);
+            try
+            {
+                _ = decode(CapnpWire.Frame(future));
+                throw new InvalidOperationException("Accepted an unsupported historical " + type + " version.");
+            }
+            catch (InvalidDataException) { }
+        }
     }
 
     private static void VerifyResegmented(byte[] frame, WorkflowDocument expected, byte[] managedCanonical)

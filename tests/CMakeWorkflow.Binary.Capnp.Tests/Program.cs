@@ -19,15 +19,20 @@ Inspect(canonical);
 HistoricalMeasurementSeal seal = new(new string('a', 64), new string('b', 64),
     new string('c', 64), new string('d', 64),
     [new(new string('e', 64), new string('f', 64), new string('1', 64), 128)],
-    Enumerable.Repeat(0, 48_000).ToArray());
-byte[] officialSeal = (seal with { OrdinalBatchIndices = [0, 0] }).Encode();
+    [0, 0]);
+byte[] officialSeal = seal.Encode();
 Check(CapnpWire.HashCanonical(CapnpWire.Unframe(officialSeal)) ==
     "eb5c0a082e7398fe6349879e6e08701141dbb412b3b5702a43923cc5966c6dd7",
     "Measurement seal differs from the official compiler's independent canonical fixture.");
 byte[] futureSeal = (byte[])officialSeal.Clone();
 futureSeal[16] = 2;
 Reject(() => HistoricalMeasurementSeal.Decode(futureSeal), "Unsupported seal version accepted.");
-byte[] sealFrame = seal.Encode();
+HistoricalMeasurementSeal largeSeal = seal with
+{
+    Batches = [.. Enumerable.Range(0, 375).Select(i => seal.Batches[0] with { Document = Convert.ToHexStringLower(Sample(i)) })],
+    OrdinalBatchIndices = [.. Enumerable.Range(0, 48_000).Select(i => i / 128)]
+};
+byte[] sealFrame = largeSeal.Encode();
 Equal(sealFrame, HistoricalMeasurementSeal.Decode(sealFrame).Encode(), "Measurement seal canonical round trip.");
 Reject(() => (seal with { OrdinalBatchIndices = [1] }).Encode(), "Invalid seal ordinal accepted.");
 Reject(() => (seal with { JournalSha256 = "missing" }).Encode(), "Invalid journal digest accepted.");

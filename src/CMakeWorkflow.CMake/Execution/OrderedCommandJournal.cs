@@ -14,7 +14,7 @@ namespace CMakeWorkflow.CMake.Execution;
 // Request-owned ordered execution, not Host admission and not another scheduler.
 // Only the owner may dispatch. The SQLite intent must commit before an external
 // effect; an incomplete entry is never permission to launch it again.
-internal sealed class OrderedCommandJournal(string directory)
+internal sealed partial class OrderedCommandJournal(string directory, bool historicalAuthority = false)
 {
     internal const string NamespaceName = "commands.native";
     private const int ApplicationId = 0x434D574A;
@@ -144,7 +144,7 @@ internal sealed class OrderedCommandJournal(string directory)
         DurableByteWriter.SyncDeploymentDirectory(output);
     }
 
-    private SqliteConnection Open(SqliteOpenMode mode, Action<string>? guard = null)
+    private SqliteConnection Open(SqliteOpenMode mode, Action<string>? guard = null, bool admitHistorical = false)
     {
         string root = Path.Combine(output, NamespaceName);
         string path = Path.Combine(root, "journal.sqlite");
@@ -171,8 +171,13 @@ internal sealed class OrderedCommandJournal(string directory)
             using SqliteCommand sql = db.CreateCommand();
             if (mode != SqliteOpenMode.ReadWriteCreate)
             {
-                sql.CommandText = "SELECT count(*) FROM pragma_application_id,pragma_user_version WHERE application_id=$id AND user_version=1;";
+                sql.CommandText = """
+                    SELECT count(*) FROM pragma_application_id,pragma_user_version
+                    WHERE application_id=$id AND (user_version=$version OR ($admit=1 AND user_version=1));
+                    """;
                 _ = sql.Parameters.AddWithValue("$id", ApplicationId);
+                _ = sql.Parameters.AddWithValue("$version", historicalAuthority ? 2 : 1);
+                _ = sql.Parameters.AddWithValue("$admit", admitHistorical ? 1 : 0);
                 if (sql.ExecuteScalar() is not 1L)
                 {
                     throw new InvalidDataException("Unrecognized native ordered command journal.");
@@ -216,6 +221,11 @@ internal sealed class OrderedCommandJournal(string directory)
     {
         using SqliteConnection db = Open(SqliteOpenMode.ReadOnly, guard);
         using SqliteTransaction tx = db.BeginTransaction(deferred: true);
+        return FindHistoricalSchedule(db, tx);
+    }
+
+    private HistoricalScheduleReference? FindHistoricalSchedule(SqliteConnection db, SqliteTransaction tx)
+    {
         using SqliteCommand sql = db.CreateCommand();
         sql.Transaction = tx;
         sql.CommandText = "SELECT count(*) FROM sqlite_schema WHERE name='historical_schedule' AND type='table';";

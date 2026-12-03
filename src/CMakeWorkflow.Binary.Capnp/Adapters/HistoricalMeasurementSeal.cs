@@ -15,7 +15,7 @@ public sealed record HistoricalMeasurementSeal(string ScheduleDocument, string S
 
     public byte[] Encode()
     {
-        if (!Digest(ScheduleDocument) || !Digest(ScheduleBlob) || !Digest(MeasurementSetSha256) ||
+        if (!Digest(ScheduleDocument) || !Digest(ScheduleBlob) || !HistoricalAuthorityCodec.ScheduleDigest(MeasurementSetSha256) ||
             !Digest(JournalSha256) || OrdinalBatchIndices.Count is < 1 or > 48_000 ||
             Batches.Count is < 1 || Batches.Count > OrdinalBatchIndices.Count)
         {
@@ -33,16 +33,16 @@ public sealed record HistoricalMeasurementSeal(string ScheduleDocument, string S
         // Batches are ordered by the first ordinal that references them. This
         // permits sparse batches while giving the set a unique representation.
         int next = 0;
-        bool[] seen = new bool[Batches.Count];
+        int[] counts = new int[Batches.Count];
         foreach (int index in OrdinalBatchIndices)
         {
-            if (index < 0 || index >= Batches.Count || (!seen[index] && index != next))
+            if (index < 0 || index >= Batches.Count || (counts[index] == 0 && index != next) ||
+                counts[index] == HistoricalNumericalBatch.MaxObservations)
             {
                 throw new InvalidDataException("Invalid historical seal ordinal references.");
             }
-            if (!seen[index])
+            if (counts[index]++ == 0)
             {
-                seen[index] = true;
                 next++;
             }
         }
