@@ -16,15 +16,11 @@ internal sealed class ProvisioningResources : IDisposable
         get
         {
             string? configured = System.Environment.GetEnvironmentVariable("CMAKEWORKFLOW_PROVISIONING_RESOURCES");
-            if (string.IsNullOrEmpty(configured))
-            {
-                return Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
-                    "CMakeWorkflow", "provisioning");
-            }
-
-            return Path.IsPathFullyQualified(configured)
-                ? configured
-                : throw new InvalidDataException("CMAKEWORKFLOW_PROVISIONING_RESOURCES must be an absolute path.");
+            return string.IsNullOrEmpty(configured)
+                ? Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
+                    "CMakeWorkflow", "provisioning")
+                : Path.IsPathFullyQualified(configured) ? configured
+                    : throw new InvalidDataException("CMAKEWORKFLOW_PROVISIONING_RESOURCES must be an absolute path.");
         }
     }
 

@@ -1,3 +1,4 @@
+using CMakeWorkflow.Tooling.Provisioning;
 using CMakeWorkflow.Tooling.Toolchains;
 using CMakeWorkflow.Tooling.VisualStudio;
 
@@ -64,6 +65,28 @@ internal static class VisualStudioSetupTests
             VisualStudioProfileCatalog.WorkloadBuildTools), "IDE vs Build Tools workload isolation");
         Check(VisualStudioProfileCatalog.Resolve(["windows-cpp"], true).Contains(
             VisualStudioProfileCatalog.WorkloadBuildTools), "build tools workload selection");
+
+        DirectoryInfo resources = Directory.CreateTempSubdirectory("cmwf-vs-provider-");
+        try
+        {
+            FakeBackend typedBackend = new() { ExitCode = 3010 };
+            VisualStudioSetupService typedService = new(typedBackend);
+            (IProvisioningProvider provider, ProvisioningCandidate candidate) = typedService.CreateProvisioningRegistration(request);
+            ProvisioningEngine engine = new(candidate.Host!, [provider], [candidate], resources.FullName);
+            ProvisioningPlan typed = await engine.PlanAsync(new(Guid.NewGuid(), new("vs-fixture", "1"),
+                [new(candidate.Component)]), default);
+            string approval = ProvisioningEngine.ApprovalSha256(typed);
+            ProvisioningResult result = await engine.ApplyAsync(typed, approval, default);
+            Check(result.Outcomes.Single().Observation.State == ProvisioningState.RequiresRestart && typedBackend.Installs == 1,
+                "PAL preserves installer restart outcome");
+            Check((await engine.ReconcileAsync(typed, approval, default)).Single().Observation.State == ProvisioningState.AlreadySatisfied,
+                "PAL verifies originally selected Visual Studio instance and components");
+        }
+        finally
+        {
+            resources.Delete(recursive: true);
+        }
+
         Console.WriteLine("Visual Studio setup plan/apply checks passed.");
     }
 
@@ -81,6 +104,7 @@ internal static class VisualStudioSetupTests
             [new("vs-1", "Visual Studio Community", "18.0", Path.Combine(Path.GetTempPath(), "vs-1"), null)];
         public HashSet<string> Installed { get; } = new(StringComparer.Ordinal);
         public int Installs { get; private set; }
+        internal int ExitCode { get; init; }
 
         public Task<IReadOnlyList<VisualStudioInstance>> DiscoverAsync(CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<VisualStudioInstance>>(Instances);
@@ -116,7 +140,7 @@ internal static class VisualStudioSetupTests
                 Instances.Add(new("vs-2", "Visual Studio Community", "18.0", installPath, null));
             }
 
-            return Task.FromResult(0);
+            return Task.FromResult(ExitCode);
         }
     }
 }

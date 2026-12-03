@@ -14,6 +14,7 @@ public static class ToolCatalog
     internal const string VcpkgCommit = ManagedReleases.VcpkgCommit;
 
     internal static ManagedToolRelease? ManagedRelease(string tool) => ManagedComponentCatalog.DefaultForTool(tool);
+    internal static IEnumerable<ToolDefinition> Definitions => Tools.Values;
 
     public static IReadOnlyList<ToolProfile> AllProfiles => Profiles.Values.OrderBy(x => x.Id,
         StringComparer.Ordinal).ToArray();

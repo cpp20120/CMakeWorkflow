@@ -1,6 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Runtime.InteropServices;
+using CMakeWorkflow.Tooling.Provisioning;
 using CMakeWorkflow.Tooling.Toolchains;
+using CMakeWorkflow.Tooling.Tools;
 
 namespace CMakeWorkflow.Tooling.VisualStudio;
 
@@ -102,6 +105,17 @@ public static class VisualStudioProfileCatalog
 /// </summary>
 public sealed class VisualStudioSetupService(IVisualStudioSetupBackend backend)
 {
+    /// <summary>Registers a reviewed instance or bootstrapper request as a Visual Studio catalog component.</summary>
+    public (IProvisioningProvider Provider, ProvisioningCandidate Candidate) CreateProvisioningRegistration(
+        VisualStudioSetupRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(request.Profiles);
+        VisualStudioSetupRequest snapshot = request with { Profiles = Array.AsReadOnly(request.Profiles.ToArray()) };
+        VisualStudioProvisioningProvider provider = new(backend, cancellationToken => PlanAsync(snapshot, cancellationToken));
+        return (provider, provider.Candidate(snapshot, new(ToolPlatform.Windows, RuntimeInformation.ProcessArchitecture.ToString())));
+    }
+
     public async Task<VisualStudioSetupPlan> PlanAsync(VisualStudioSetupRequest request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -208,6 +222,8 @@ public sealed class VisualStudioSetupService(IVisualStudioSetupBackend backend)
     public async Task<VisualStudioSetupResult> ApplyAsync(VisualStudioSetupRequest request,
         string approvedSha256, CancellationToken ct)
     {
+        using ProvisioningResources lease = await ProvisioningResources.AcquireAsync(ProvisioningResources.DefaultDirectory,
+            [ProvisioningResources.VisualStudioInstaller], ct);
         VisualStudioSetupPlan before = await PlanAsync(request, ct);
         if (!before.ApprovalSha256.Equals(approvedSha256, StringComparison.OrdinalIgnoreCase))
         {
@@ -224,7 +240,12 @@ public sealed class VisualStudioSetupService(IVisualStudioSetupBackend backend)
             throw new InvalidOperationException(before.Diagnostic);
         }
 
-        int exit = await backend.RunInstallerAsync(before.InstallerPath, before.Arguments, ct);
+        VisualStudioProvisioningProvider provider = new(backend, cancellationToken => PlanAsync(request, cancellationToken));
+        ProvisioningCandidate candidate = provider.Candidate(request,
+            new(ToolPlatform.Windows, RuntimeInformation.ProcessArchitecture.ToString()));
+        ProvisioningObservation applied = await provider.ApplyAsync(candidate,
+            VisualStudioProvisioningProvider.CreateAction(before), ct);
+        int exit = applied.NativeExitCode!.Value;
         // 3010 is Windows ERROR_SUCCESS_REBOOT_REQUIRED.
         bool reboot = exit == 3010;
         VisualStudioSetupPlan verified = await PlanAsync(request, ct);

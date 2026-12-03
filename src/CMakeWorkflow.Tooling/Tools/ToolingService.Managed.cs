@@ -1,5 +1,5 @@
-using System.ComponentModel;
 using System.Runtime.InteropServices;
+using CMakeWorkflow.Tooling.Provisioning;
 
 namespace CMakeWorkflow.Tooling.Tools;
 
@@ -52,7 +52,9 @@ public sealed partial class ToolingService
             {
                 if (!verified.TryGetValue(release, out bool installed))
                 {
-                    installed = await ManagedToolStore.IsInstalledAsync(directory, release, ct);
+                    ManagedArchiveProvider provider = new(runtime, null, directory, [release]);
+                    ProvisioningObservation observation = await provider.InspectAsync(provider.Candidate(release), ct);
+                    installed = observation.State == ProvisioningState.AlreadySatisfied;
                     verified.Add(release, installed);
                 }
 
@@ -113,24 +115,24 @@ public sealed partial class ToolingService
             throw new InvalidOperationException("Managed tools require the verified release installer.");
         }
 
-        ManagedToolStore store = new(verified);
+        ManagedArchiveProvider provider = new(runtime, verified, current.InstallDirectory,
+            current.Steps.Select(step => step.Release!));
         List<string> diagnostics = [];
         foreach (ToolingStep step in current.Steps)
         {
             ManagedToolRelease release = step.Release!;
-            try
+            if (onProgress is not null)
             {
-                if (onProgress is not null)
-                {
-                    await onProgress(new(step.Tool, "managed_install", release.Version + " " + release.Sha256));
-                }
-
-                await store.InstallAsync(current.InstallDirectory, release, runtime, ct);
+                await onProgress(new(step.Tool, "managed_install", release.Version + " " + release.Sha256));
             }
-            catch (Exception error) when (error is IOException or InvalidDataException or HttpRequestException
-                                          or UnauthorizedAccessException or TimeoutException or Win32Exception)
+
+            ProvisioningCandidate candidate = provider.Candidate(release);
+            ProvisioningAction action = (await provider.PlanAsync(candidate, ct))!;
+            ProvisioningObservation outcome = await ProvisioningExecution.ApplyAsync(provider, candidate, action, ct);
+            ct.ThrowIfCancellationRequested();
+            if (outcome.State is not (ProvisioningState.Installed or ProvisioningState.AlreadySatisfied))
             {
-                diagnostics.Add($"{step.Tool}: {error.Message}");
+                diagnostics.Add($"{step.Tool}: {outcome.Diagnostic ?? outcome.State.ToString()}");
                 break;
             }
         }
