@@ -27,11 +27,11 @@ internal sealed class HistoricalProgress : IDisposable
     private bool activeLine;
 
     public HistoricalProgress(int timingTrials, int statTrials, bool resume,
-        TextWriter? output = null, bool? interactive = null)
+        TextWriter? output = null, bool? interactive = null, bool includeProbe = false)
     {
         this.output = output ?? Console.Error;
         this.interactive = interactive ?? !Console.IsErrorRedirected;
-        total = TotalOperations(timingTrials, statTrials);
+        total = TotalOperations(timingTrials, statTrials) + (includeProbe ? 1 : 0);
         this.output.WriteLine($"[CMakeWorkflow] Historical profile: {total} command operations" +
                               (resume ? "; verifying saved operations on resume" : "") +
                               ". Progress counts operations, not estimated runtime.");

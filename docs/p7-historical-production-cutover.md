@@ -2,9 +2,9 @@
 
 ## P7.1 authority contracts
 
-P7.1 adds an explicit native authority API to the P6 numerical store. The
-existing capture and History entry points still use their historical completion
-formats. A native run admits the existing typed schedule, opens
+P7.1 adds an explicit native authority API to the P6 numerical store.
+P7.2 uses this API for single-seed production capture. A native run admits
+the existing typed schedule, opens
 `HistoricalNumericalStore.OpenAuthorityAsync`, and publishes its native
 admission before appending batches.
 
@@ -92,19 +92,79 @@ Run the fixture independently after a Release build:
 dotnet run -c Release --no-build --project tests/CMakeWorkflow.Profiling.Tests -- --historical-authority-tests
 ```
 
-## P7.2 integration
+## P7.2 production capture
 
-Wire production capture to native admission and the journal v2 writer before
-dispatch. Read committed raw output through the execution owner and derive
-bounded batches before each observation publication. Resume must distinguish
-committed outcomes from uncertain operations and preserve original batch
-grouping. Publish result and completion after the final required profiling and
-report commands.
+Fresh single-seed capture commits catalog v11 admission and opens the v2
+journal before the perf permission probe or any capture command. The source
+snapshot and schedule fix the profiling configuration, seed, PRNG, affinity
+and command order. Build outcomes bind the executable files by digest.
+Measurement intents retain that digest before launching the benchmark. The
+result retains the verified CPU, compiler and perf observations, both sets of
+built executables, sampled periods and report metadata.
 
-Use the typed completion reader in rendering and History discovery, including
-an explicit import marker. Produce JSON, JSONL, CSV and reports as projections.
-The existing completion versions 1–3 and multi-seed `experiments.json` remain
-authoritative for their current callers. Native child recognition, approved
-offline migration with original History identity, production NativeAOT
-acceptance, hardware profiling and integrated performance measurements
-belong to the later cutover. P8 owns general incomplete-trial recovery.
+The dispatcher verifies the saved journal once on reopen. Each new intent and
+outcome uses the existing SQLite transaction and an indexed tail check under
+the run lease. Replayed commands must match the next saved intent and pass
+the retained output hash checks. Timing uses the exact stdout bytes and perf
+stat uses the exact declared CSV bytes. The capture appends at most 128
+pending observations per transaction. An interruption can leave committed
+commands with unpublished observations. Resume reconstructs those rows from
+verified outputs and compares existing ordinals without reassigning them to
+different batches.
+
+Production derives the existing summary and sampling periods from the typed
+measurement stream. After the final required capture and report commands, it
+seals the measurement set, publishes typed result evidence, and commits
+native completion. A killed process may leave a seal without completion, and
+the restarted capture can verify the frozen journal and finish publication.
+Missing or uncertain outcomes stop resume before launch. A run interrupted
+before admission publication has no executable authority and requires a fresh
+directory. General reconciliation of uncertain effects remains P8.
+
+The single-seed runner writes manifest, schedule, command, summary and
+numerical JSON projections only after native completion. The existing
+renderer consumes the manifest and summary projections and the derived
+flamegraph inputs. A native capture resume can verify completion and
+regenerate the metadata and measurement projections. It retains the original
+perf data and raw counter CSV alongside the journal-bound logs. It produces no
+legacy completion file and rejects one alongside native authority.
+
+## P7.2 verification
+
+The strict Release solution build passed with zero warnings and errors.
+Storage.Documents passed with the official C++ oracle. Profiling passed its
+schedule, numerical evidence, historical authority and production capture
+tests. The existing History regression suite passed.
+
+The focused production fixture completed with 144 observations across three
+timing and three counter trials, two profiles, two worker counts and six
+scenarios. It checked the 128-row publication boundary, raw SHA-256, signed
+zero, fractional counters, missing running percentages and expected
+analytical values. The managed suite also compares native and legacy
+summaries for the same deterministic measurements.
+
+The fixture terminated real child processes after a measurement intent
+commit, after a successful measurement outcome commit, after batch
+publication, and after sealing. It verified that the unresolved intent was
+not dispatched on reopen, the committed outcome was reconstructed from raw
+bytes, and the sealed run could finish terminal publication. Native capture
+reopened and regenerated projections after deleting the JSON and JSONL
+files. The fixture passed as a strict Linux x64 NativeAOT publish.
+
+Real perf stat returned all seven requested hardware counters. The kernel
+denied the DWARF perf recording probe with `perf_event_paranoid=2`, so
+end-to-end production acceptance used deterministic profiler outputs.
+The interruptions exercise process termination.
+
+## P7.3 integration
+
+History still imports completion versions 1–3. It needs native catalog
+discovery, an explicit import marker, verification of all native dependencies,
+and typed numerical import with preserved History identities. The standalone
+renderer needs verified native admission and result inputs and derivation of
+report artifacts from retained command evidence. The existing multi-seed
+parent still uses `experiments.json` and legacy children for its source and
+resume protocol. P7.3 must switch the children to native admission and teach
+the parent to resolve and validate them directly. Approved offline migration
+must preserve the original History identity. P7.4 owns integrated performance,
+hardware profiling and cross-platform runtime acceptance.

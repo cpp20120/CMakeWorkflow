@@ -218,9 +218,10 @@ A new historical capture publishes its typed schedule before recording the
 reference and blob digest in one ordered-journal transaction. Resume verifies
 the recorded source identity, affinity, timeout, trial counts and
 measurement-order prefix. History reads the typed schedule for native
-captures. The v3 historical completion can be imported without
-`schedule.json`. Historical capture still uses the manifest, summary and
-raw timing/counter JSONL records for numerical measurement import.
+captures with legacy completion v3, which can be imported without
+`schedule.json`. Fresh single-seed capture now commits native authority in
+catalog v11 and uses v2 of the ordered journal. The legacy History reader still
+imports versions 1–3. It does not discover v11 completion until P7.3.
 
 Use the explicit, approved migrations on stopped fixture or operator-owned
 runs. Each plan prints its approval SHA-256, which apply requires.
@@ -253,7 +254,7 @@ Older capture writers fail the journal schedule-digest check after migration.
 | Queue mutation | Fresh completion v6 retains typed definition and ordered outcomes in a per-trial catalog v8. The public campaign name and `results` report remain unchanged; observed compile failures are additionally native evidence. The existing mutation storage plan/apply commands recognize historical v2 queue reports and preserve their identities. See [P3 queue mutation persistence](campaign-queue-mutation-native-persistence.md). Acceptance remains pending. |
 | Weak-memory | Fresh completion v7 retains typed definition, selected check plan and result in per-trial catalog v9. History imports without JSON. Offline migration supports digest-bound v2 and preserves historical unknown plan/timeout fields. See [P4 weak-memory persistence](campaign-weak-memory-native-persistence.md). Acceptance remains pending; safe incomplete trial recovery remains open. |
 | Corpus payloads | Fresh final corpus inventories use terminal v8 and an immutable indexed CAS root in the run-local namespace. Publication and collection verify retained payloads. Ordinary CAS namespaces retain reference-index v1. Offline v4 cutover retains earlier identities and leaves legacy payloads in place. V1–v3 can first use the existing fuzz migration. Linux x64 CLI and process-termination acceptance passed. See [P5 indexed corpus and acceptance](campaign-fuzz-corpus-indexed-cas.md). |
-| Historical measurements | P6 retains canonical Float64 batches in run-local catalog v10. P7.1 adds explicit catalog v11 authority APIs with journal schema 2, immutable admission, a complete measurement seal, result provenance and terminal completion. Production capture and History still use the existing manifest, completion and JSONL authority until integration. [P7 authority contracts and integration](p7-historical-production-cutover.md) · [P6 architecture and verification](p6-historical-numerical-evidence.md) |
+| Historical measurements | Fresh single-seed capture uses catalog v11 admission, P6 batches, a verified measurement seal, result evidence and terminal completion. Journal v2 binds committed raw stdout and declared perf output. JSON and JSONL files are compatibility projections. History, standalone rendering, the multi-seed parent and its legacy children, and approved offline migration remain P7.3 work. [P7 authority contracts and integration](p7-historical-production-cutover.md) |
 | SDK and CLI | `ExperimentPlanner.CreateAsync` retains its published exact `plan.json` approval identity. CLI `ExperimentCommand` defaults to typed schema 4 and still offers schema 1–3 compatibility modes. A shared internal typed contract and exact legacy approval adapter are prerequisites for changing the SDK writer. |
 
 `cas TARGET import-receipts LEGACY_STORE` copies operation roots from a distinct

@@ -93,7 +93,7 @@ internal static class HistoricalExperiments
                 OutputDirectory = directory,
                 Seeds = new[] { seeds[i] },
                 Resume = resume
-            }, index["sourceIdentity"]?.GetValue<string>(), ct);
+            }, index["sourceIdentity"]?.GetValue<string>(), ct, legacySeedChild: true);
             if (code != 0) { return code; }
             JsonObject childManifest = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "manifest.json"), ct))!.AsObject();
             string sourceIdentity = childManifest["scheduling"]!["identity"]!["sourceIdentity"]!.GetValue<string>();

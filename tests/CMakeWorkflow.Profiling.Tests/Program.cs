@@ -19,6 +19,20 @@ if (args is ["--numerical-publish-child", string numericalRun])
     return;
 }
 
+if (args is ["--historical-production-child", string captureSource, string captureOutput, string captureResume])
+{
+    await HistoricalProductionTests.RunChildAsync(captureSource, captureOutput, captureResume == "resume");
+    return;
+}
+
+if (args is ["--historical-production-tests"] && OperatingSystem.IsLinux())
+{
+    DirectoryInfo productionRoot = Directory.CreateTempSubdirectory("cmwf-historical-production-");
+    try { await HistoricalFixture.RunAsync(productionRoot.FullName, nativeOnly: true); }
+    finally { productionRoot.Delete(recursive: true); }
+    return;
+}
+
 if (args is ["--historical-authority-child", string authorityRun, string authorityOperation])
 {
     await HistoricalAuthorityTests.RunChildAsync(authorityRun, authorityOperation);
@@ -1022,7 +1036,7 @@ namespace CMakeWorkflow.Profiling.Tests
     internal static class HistoricalFixture
     {
         [System.Runtime.Versioning.SupportedOSPlatform("linux")]
-        internal static async Task RunAsync(string root)
+        internal static async Task RunAsync(string root, bool nativeOnly = false)
         {
             string source = Path.Combine(root, "historical-fixture-source");
             foreach (string? dir in new[] { "include", "src", "cmake", "bench" })
@@ -1050,6 +1064,7 @@ namespace CMakeWorkflow.Profiling.Tests
                                   printf x >> "$CMW_FAKE_BLOCK"
                                   sleep 30
                                 fi
+                                if [ -n "$CMW_FAKE_FAIL" ]; then exit 23; fi
                                 scenario=""
                                 while [ "$#" -gt 0 ]; do
                                   if [ "$1" = "--scenario" ]; then scenario="$2"; shift 2; else shift; fi
@@ -1092,8 +1107,8 @@ namespace CMakeWorkflow.Profiling.Tests
                            300;;branches:u;;100.00
                            4;;branch-misses:u;;100.00
                            500;;cache-references:u;;100.00
-                           6;;cache-misses:u;;100.00
-                           7;;page-faults:u;;100.00
+                           6.25;;cache-misses:u;;100.00
+                           -0;;page-faults;;
                            EOF
                                ;;
                              report) echo "fake report";;
@@ -1117,14 +1132,23 @@ namespace CMakeWorkflow.Profiling.Tests
             {
                 Environment.SetEnvironmentVariable("PATH", tools + Path.PathSeparator + previousPath);
                 Environment.SetEnvironmentVariable("CMW_FAKE_BENCH", Path.Combine(tools, "benchmark"));
+                string native = await HistoricalProductionTests.RunAsync(source, root);
+                if (nativeOnly)
+                {
+                    return;
+                }
                 DagFlowHistoricalOptions options = new(source, output, 1, 1, 1);
-                if (await DagFlowHistoricalCapture.RunAsync(options, CancellationToken.None) != 0)
+                if (await DagFlowHistoricalCapture.RunCoreAsync(options, null, CancellationToken.None, legacySeedChild: true) != 0)
                 {
                     throw new System.Diagnostics.UnreachableException("Historical capture fixture failed.");
                 }
 
                 JsonArray summary = JsonNode.Parse(
                     await File.ReadAllTextAsync(Path.Combine(output, "summary.json"), CancellationToken.None))!.AsArray();
+                if (!JsonNode.DeepEquals(summary, JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(native, "summary.json")))))
+                {
+                    throw new System.Diagnostics.UnreachableException("Native summary differs from the legacy capture using the same measurements.");
+                }
                 if (summary.Count != 24
                     || !File.Exists(Path.Combine(output, "profiles", "o3-1-idle-burst", "flamegraph.svg"))
                     || !File.Exists(Path.Combine(output, "profiles-fp", "o3-1-idle-burst", "flamegraph.svg")))

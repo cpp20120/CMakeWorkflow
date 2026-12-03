@@ -11,6 +11,7 @@ namespace CMakeWorkflow.Storage.Documents;
 internal sealed class HistoricalNumericalStore(DocumentStore store, DocumentDescriptor binding,
     HistoricalScheduleEvidence schedule, string run, OrderedCommandJournal.HistoricalScheduleReference admitted)
 {
+    internal const string NamespaceName = "historical.numerical";
     internal const string ScheduleReference = "schedule";
     private const string OrdinalPrefix = "numerical/";
     private const int PageSize = 128;
@@ -38,7 +39,7 @@ internal sealed class HistoricalNumericalStore(DocumentStore store, DocumentDesc
         OrderedCommandJournal.HistoricalScheduleReference admitted = (authority && create
             ? journal.ReadHistoricalAdmissionSchedule() : journal.FindHistoricalSchedule())
             ?? throw new InvalidDataException("Historical numerical evidence requires a retained schedule.");
-        string root = Path.Combine(run, "historical.numerical");
+        string root = Path.Combine(run, NamespaceName);
         DocumentStore documents;
         if (create)
         {
