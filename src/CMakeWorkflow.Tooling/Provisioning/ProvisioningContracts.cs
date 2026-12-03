@@ -16,7 +16,9 @@ public sealed record ProvisioningRequirement(
     string? Version = null,
     ProvisioningProviderId? Provider = null,
     ProvisioningTarget? Target = null,
-    ProvisioningCapabilities RequiredCapabilities = ProvisioningCapabilities.None);
+    ProvisioningCapabilities RequiredCapabilities = ProvisioningCapabilities.None,
+    string? CandidateId = null,
+    ImmutableArray<string>? RequiredVerification = null);
 
 public sealed record ProvisioningCandidate(
     ProvisioningComponentId Component,

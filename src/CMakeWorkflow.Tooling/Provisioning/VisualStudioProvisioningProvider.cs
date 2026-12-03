@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using CMakeWorkflow.Tooling.VisualStudio;
 
 namespace CMakeWorkflow.Tooling.Provisioning;
@@ -29,7 +30,19 @@ internal sealed class VisualStudioProvisioningProvider(IVisualStudioSetupBackend
     public async Task<ProvisioningAction?> PlanAsync(ProvisioningCandidate candidate, CancellationToken cancellationToken)
     {
         VisualStudioSetupPlan current = await plan(cancellationToken);
-        return current.Ready || current.InstallerPath.Length == 0 ? null : CreateAction(current);
+        if (current.Ready || current.InstallerPath.Length == 0)
+        {
+            return null;
+        }
+
+        ProvisioningAction action = CreateAction(current);
+        if (backend is SystemVisualStudioSetupBackend)
+        {
+            string digest = await InstallerHashAsync(current.InstallerPath, cancellationToken);
+            action = action with { Inputs = action.Inputs.Add(new("installer-sha256", digest)) };
+        }
+
+        return action;
     }
 
     internal static ProvisioningAction CreateAction(VisualStudioSetupPlan plan) =>
@@ -48,6 +61,13 @@ internal sealed class VisualStudioProvisioningProvider(IVisualStudioSetupBackend
     public async Task<ProvisioningObservation> ApplyAsync(ProvisioningCandidate candidate, ProvisioningAction action,
         CancellationToken cancellationToken)
     {
+        ProvisioningValue? fingerprint = action.Inputs.SingleOrDefault(value => value.Name == "installer-sha256");
+        if (fingerprint is not null &&
+            !string.Equals(await InstallerHashAsync(action.Executable!, cancellationToken), fingerprint.Value, StringComparison.Ordinal))
+        {
+            return new(ProvisioningState.RequiresUserAction, Diagnostic: "The Visual Studio Installer changed after review.");
+        }
+
         int exitCode = await RunInstallerAsync(action, cancellationToken);
         // 3010 / 1641 are Windows restart status codes. Inspect again after restart.
         ProvisioningState state = exitCode switch
@@ -91,4 +111,10 @@ internal sealed class VisualStudioProvisioningProvider(IVisualStudioSetupBackend
     }
 
     private static string Identify(string path) => Path.GetFullPath(path).ToUpperInvariant();
+
+    private static async Task<string> InstallerHashAsync(string path, CancellationToken cancellationToken)
+    {
+        await using FileStream file = File.OpenRead(path);
+        return Convert.ToHexStringLower(await SHA256.HashDataAsync(file, cancellationToken));
+    }
 }

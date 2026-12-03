@@ -275,10 +275,13 @@ public sealed class ProvisioningEngine
         (requirement.Provider is null || candidate.Provider == requirement.Provider) &&
         (requirement.Version is null || string.Equals(candidate.Version, requirement.Version, StringComparison.Ordinal)) &&
         (requirement.Target is null || requirement.Target == candidate.Target) &&
-        providers[candidate.Provider].Capabilities.HasFlag(requirement.RequiredCapabilities);
+        providers[candidate.Provider].Capabilities.HasFlag(requirement.RequiredCapabilities) &&
+        (requirement.CandidateId is null || string.Equals(candidate.CandidateId, requirement.CandidateId, StringComparison.Ordinal)) &&
+        (requirement.RequiredVerification is not { } checks ||
+            checks.All(check => candidate.Verification.Contains(check, StringComparer.Ordinal)));
 
     private static string Describe(ProvisioningRequirement requirement) =>
-        $"'{requirement.Component.Value}' (version {requirement.Version ?? "any"}, provider {requirement.Provider?.Value ?? "any"}, target {requirement.Target?.ToString() ?? "any"}, capabilities {requirement.RequiredCapabilities})";
+        $"'{requirement.Component.Value}' (version {requirement.Version ?? "any"}, provider {requirement.Provider?.Value ?? "any"}, candidate {requirement.CandidateId ?? "any"}, target {requirement.Target?.ToString() ?? "any"}, capabilities {requirement.RequiredCapabilities}, verification [{string.Join(", ", requirement.RequiredVerification ?? [])}])";
 
     private void RequireApproval(ProvisioningPlan plan, string approvedSha256)
     {

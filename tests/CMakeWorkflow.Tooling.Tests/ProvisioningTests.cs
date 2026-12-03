@@ -44,7 +44,8 @@ internal static class ProvisioningTests
         ToolingService tooling = new(new FakeRuntime(), new VerifiedCMakeInstaller());
         ProvisioningEngine engine = tooling.CreateProvisioningEngine([alternate, primary], catalog,
             PackageManagerKind.None, Path.Combine(root, "locks"));
-        ProvisioningRequirement requirement = new(sdk.Component, sdk.Version, Target: target);
+        ProvisioningRequirement requirement = new(sdk.Component, sdk.Version, Target: target,
+            RequiredVerification: ["SDK marker content"]);
         ProvisioningRequest request = Request(requirement);
         ProvisioningPlan plan = await engine.PlanAsync(request, cancellationToken);
         Check(plan.Entries.Select(entry => entry.Candidate.Component).SequenceEqual([runtime.Component, sdk.Component]),
@@ -77,6 +78,10 @@ internal static class ProvisioningTests
         await RejectAsync(() => new ProvisioningEngine(host, [alternate, primary], [other, runtime])
             .ApplyAsync(replay, approval, cancellationToken));
         await RejectAsync(() => engine.PlanAsync(Request(requirement, requirement with { Version = "2.0" }), cancellationToken));
+        await RejectAsync(() => engine.PlanAsync(Request(requirement with
+        {
+            RequiredVerification = ["unavailable verification check"]
+        }), cancellationToken));
         Check(primary.Applies == 0 && alternate.Applies == 0, "plan rejection preceded all effects");
 
         ProvisioningResult applied = await engine.ApplyAsync(replay, approval, cancellationToken);
