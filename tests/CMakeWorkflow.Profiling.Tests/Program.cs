@@ -13,6 +13,26 @@ using CMakeWorkflow.Profiling.Replay;
 using CMakeWorkflow.Profiling.Tests;
 using CMakeWorkflow.Profiling.Workflows;
 
+if (args is ["--numerical-publish-child", string numericalRun])
+{
+    await HistoricalNumericalTests.PublishChildAsync(numericalRun);
+    return;
+}
+
+if (args is ["--numerical-benchmark"])
+{
+    await HistoricalNumericalBenchmark.RunAsync();
+    return;
+}
+
+if (args is ["--numerical-tests"])
+{
+    DirectoryInfo numericalRoot = Directory.CreateTempSubdirectory("cmwf-numerical-");
+    try { await HistoricalNumericalTests.RunAsync(numericalRoot.FullName); }
+    finally { numericalRoot.Delete(recursive: true); }
+    return;
+}
+
 if (args.Length == 1 && args[0] == "--progress-e2e")
 {
     await ProgressE2E.RunAsync();
@@ -41,6 +61,7 @@ Directory.CreateDirectory(root);
 try
 {
     await HistoricalScheduleTests.RunAsync();
+    await HistoricalNumericalTests.RunAsync(root);
     await EtwPmcTests.RunAsync(root);
     await DurableReplayTests.RunAsync(root);
     Check(ProfileAnalyzer.ReadPerfReportSampleCount("# Samples: 75710 of event 'cycles:u'") == (75710, true),

@@ -114,6 +114,31 @@ public sealed class DocumentStore
 
     internal static DocumentStore OpenExistingWeakMemoryStore(string path) => new(path, Catalog.WeakMemoryVersion);
 
+    internal static Task<DocumentStore> InitializeHistoricalNumericalStoreAsync(string path, Action<StoreFault>? fault,
+        CancellationToken ct) => InitializeAsync(path, Catalog.HistoricalNumericalVersion, fault, indexedActions: false, ct);
+
+    internal static DocumentStore OpenHistoricalNumericalStore(string path, Action<StoreFault>? fault) =>
+        new(path, Catalog.HistoricalNumericalVersion, fault);
+
+    internal Task<DocumentDescriptor> PublishHistoricalNumericalAsync(byte[] frame, DocumentCodec codec,
+        IReadOnlyList<string> references, CancellationToken ct) =>
+        PublishAsync(WorkflowDocuments.ImportCampaignEvidence(frame, codec), ct, immutableReferences: references);
+
+    internal async Task<List<(string Name, DocumentId Id)>> HistoricalOrdinalPageAsync(string after, int limit,
+        CancellationToken ct)
+    {
+        using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
+        using Catalog catalog = OpenCatalog();
+        return catalog.HistoricalOrdinalPage(after, limit);
+    }
+
+    internal async Task<List<string>> HistoricalBatchReferencesAsync(DocumentId id, int limit, CancellationToken ct)
+    {
+        using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
+        using Catalog catalog = OpenCatalog();
+        return catalog.HistoricalBatchReferences(id, limit);
+    }
+
     internal Task<DocumentDescriptor> PublishCampaignEvidenceAsync(byte[] frame, DocumentCodec codec, string reference,
         CancellationToken ct)
     {
@@ -218,7 +243,7 @@ public sealed class DocumentStore
     }
 
     private async Task<DocumentDescriptor> PublishAsync(EncodedDocument document, CancellationToken ct, string? reference = null,
-        bool immutableReference = false)
+        bool immutableReference = false, IReadOnlyList<string>? immutableReferences = null)
     {
         using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
         using Catalog catalog = OpenCatalog();
@@ -240,6 +265,14 @@ public sealed class DocumentStore
             else
             {
                 catalog.Retain(1, reference, document.Descriptor.Id, transaction);
+            }
+        }
+        if (immutableReferences is not null)
+        {
+            foreach (string name in immutableReferences)
+            {
+                ct.ThrowIfCancellationRequested();
+                catalog.Archive(name, document.Descriptor.Id, transaction);
             }
         }
 

@@ -1,8 +1,11 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json.Nodes;
+using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.History.Models;
 using CMakeWorkflow.History.Storage;
 using CMakeWorkflow.Profiling.Historical;
+using CMakeWorkflow.Storage.Documents;
 
 namespace CMakeWorkflow.Profiling.Tests;
 
@@ -47,6 +50,7 @@ internal static class HistoricalCaptureScheduleTests
             "History lost schedule provenance.");
         Check(metrics.GroupBy(x => (x.Metric, x.Workload)).All(pair => pair.Count() == 2 && pair.Select(x => x.Variant).Distinct(StringComparer.Ordinal).Count() == 2),
             "History lost paired configuration identity.");
+        await CompareNumericalProjectionAsync(completed, history, imported, metrics);
 
         string batch = Path.Combine(root, "historical-seeds");
         DagFlowHistoricalOptions options = new(source, batch, 1, 1, 1, ShuffleAlgorithm: "pcg64",
@@ -141,6 +145,39 @@ internal static class HistoricalCaptureScheduleTests
         }
         finally { Environment.SetEnvironmentVariable("CMW_FAKE_BLOCK", priorBlock); }
         Console.WriteLine("Historical execution checks passed: prerequisites, separate seeds/history pairs, saved-order restart, tamper rejection and active cancellation.");
+    }
+
+    private static async Task CompareNumericalProjectionAsync(string completed, HistoryStore history, HistoryRun original,
+        IReadOnlyList<HistoryMeasurement> metrics)
+    {
+        HistoricalNumericalStore writer = await HistoricalNumericalStore.OpenAsync(completed, true, default);
+        List<HistoricalNumericalObservation> rows = [];
+        for (int ordinal = 0; ordinal < writer.Schedule.Entries.Count; ordinal++)
+        {
+            HistoricalScheduleItem entry = writer.Schedule.Entries[ordinal];
+            string path = entry.Kind == "time" ? Path.Combine(completed, "logs", entry.Label + ".stdout")
+                : Path.Combine(completed, entry.Label + ".csv");
+            rows.Add(HistoricalNumericalProjection.ParseObservation(ordinal, writer.Schedule, await File.ReadAllBytesAsync(path)));
+        }
+        foreach (HistoricalNumericalObservation[] batch in rows.Chunk(HistoricalNumericalBatch.MaxObservations))
+        {
+            _ = await writer.AppendAsync(batch, default);
+        }
+
+        HistoricalNumericalStore reader = await HistoricalNumericalStore.OpenAsync(completed, false, default);
+        using StringWriter timings = new(CultureInfo.InvariantCulture);
+        using StringWriter counters = new(CultureInfo.InvariantCulture);
+        await HistoricalNumericalProjection.WriteJsonLinesAsync(reader.Schedule, reader.ReadAsync(default), timings, counters, default);
+        foreach ((string name, string projection) in new[] { ("timings.jsonl", timings.ToString()), ("counters.jsonl", counters.ToString()) })
+        {
+            string path = Path.Combine(completed, name);
+            Check(projection == await File.ReadAllTextAsync(path), "Numerical evidence changed the capture JSONL projection.");
+            await File.WriteAllTextAsync(path, projection);
+        }
+        string result = await history.ImportAsync(completed, false);
+        Check(result.Contains("unchanged 1", StringComparison.Ordinal) &&
+            history.Metrics(original.Id, null, null, null).SequenceEqual(metrics),
+            "The existing History reader changed workload identity, metric units or sample placement.");
     }
 
     private static async Task Reject(Func<Task<int>> action)

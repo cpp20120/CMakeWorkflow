@@ -97,6 +97,10 @@ internal static class WorkflowDocuments
         {
             _ = HistoricalScheduleEvidence.Decode(frame);
         }
+        else if (codec == DocumentCodec.HistoricalNumericalCapnp)
+        {
+            _ = HistoricalNumericalBatch.Decode(frame);
+        }
         else if (codec == DocumentCodec.MutationDefinitionCapnp)
         {
             _ = MutationDefinitionEvidence.Decode(frame);
@@ -232,7 +236,7 @@ internal static class WorkflowDocuments
         if (expected.Codec is DocumentCodec.FuzzResultCapnp or DocumentCodec.FuzzCorpusCapnp or DocumentCodec.HistoricalScheduleCapnp or DocumentCodec.FuzzDefinitionCapnp
             or DocumentCodec.MutationDefinitionCapnp or DocumentCodec.MutationResultCapnp
             or DocumentCodec.QueueMutationDefinitionCapnp or DocumentCodec.QueueMutationResultCapnp
-            or DocumentCodec.WeakMemoryDefinitionCapnp or DocumentCodec.WeakMemoryResultCapnp)
+            or DocumentCodec.WeakMemoryDefinitionCapnp or DocumentCodec.WeakMemoryResultCapnp or DocumentCodec.HistoricalNumericalCapnp)
         {
             VerifyCampaignFrame(bytes, expected.Codec);
             return new(true, true, true, false, false);

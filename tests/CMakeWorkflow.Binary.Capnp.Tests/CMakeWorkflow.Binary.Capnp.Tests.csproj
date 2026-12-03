@@ -8,5 +8,6 @@
         <ProjectReference Include="../../src/CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
         <None Update="Fixtures/*" CopyToOutputDirectory="PreserveNewest"/>
         <None Include="../../src/CMakeWorkflow.Binary.Capnp/Schema/workflow.capnp" Link="Fixtures/workflow.capnp" CopyToOutputDirectory="PreserveNewest"/>
+        <None Include="../../src/CMakeWorkflow.Binary.Capnp/Schema/historicalNumerical.capnp" Link="Fixtures/historicalNumerical.capnp" CopyToOutputDirectory="PreserveNewest"/>
     </ItemGroup>
 </Project>

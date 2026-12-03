@@ -52,6 +52,38 @@ internal static class OfficialInterop
               && extendedOutput.Contains("note = \"future\"", StringComparison.Ordinal), "Future fields did not survive.");
         string oldOutput = Encoding.UTF8.GetString(await RunAsync(cli, managedFrame, "decode", future, "FutureWorkflow"));
         Check(oldOutput.Contains("revision = 0", StringComparison.Ordinal), "Future reader did not default old data.");
+        await CheckNumericalAsync(cli, oracle, directory, fixtures);
+    }
+
+    private static async Task CheckNumericalAsync(string cli, string oracle, string directory, string fixtures)
+    {
+        string document = new('a', 64);
+        string blob = new('b', 64);
+        string raw = new('c', 64);
+        string input = $$"""
+            (version = 1, scheduleDocument = "{{document}}", scheduleBlob = "{{blob}}", observations = [
+              (ordinal = 7, rawSha256 = "{{raw}}",
+               timing = (timeUs = -0.0, maxUs = 1.7976931348623157e308, p99Us = 4.9406564584124654e-324, present = 2))
+            ])
+            """;
+        string schema = Path.Combine(fixtures, "historicalNumerical.capnp");
+        byte[] official = await RunAsync(cli, Encoding.UTF8.GetBytes(input), "encode", schema, "Batch");
+        byte[] canonical = await CanonicalizeAsync(oracle, directory, official, "canonicalize-numerical");
+        HistoricalNumericalBatch expected = new(document, blob, [new(7, raw, new(-0.0, double.MaxValue, null, double.Epsilon, null), null)]);
+        byte[] encoded = expected.Encode();
+        Check(CapnpWire.Unframe(encoded).SequenceEqual(canonical), "Historical numerical Float64 wire identity differs from official Cap’n Proto.");
+        HistoricalTiming timing = HistoricalNumericalBatch.Decode(CapnpWire.Frame(canonical)).Observations.Single().Timing!;
+        Check(double.IsNegative(timing.TimeUs) && timing.TimeUs == 0 && timing.P99Us == double.Epsilon &&
+            timing.MaxUs == double.MaxValue && timing.MinUs is null, "Official numerical fixture lost signed zero, range or presence.");
+        byte[] future = await RunAsync(cli, Encoding.UTF8.GetBytes(input.Replace("version = 1", "version = 2",
+            StringComparison.Ordinal)), "encode", schema, "Batch");
+        byte[] futureCanonical = await CanonicalizeAsync(oracle, directory, future, "canonicalize-numerical");
+        try
+        {
+            _ = HistoricalNumericalBatch.Decode(CapnpWire.Frame(futureCanonical));
+            throw new InvalidOperationException("Unsupported historical numerical schema version was accepted.");
+        }
+        catch (InvalidDataException) { }
     }
 
     private static void VerifyResegmented(byte[] frame, WorkflowDocument expected, byte[] managedCanonical)
