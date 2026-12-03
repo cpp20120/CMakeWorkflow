@@ -112,6 +112,7 @@ internal static class FuzzStorageTests
             if (fault is not null)
             {
                 await VerifyHistoricalMigrationAsync(root, cli, fault);
+                await FuzzCorpusCasTests.RunProcessAcceptanceAsync(root, cli, fault, ct);
             }
             string source = Directory.CreateDirectory(Path.Combine(root, "source")).FullName;
             string build = Directory.CreateDirectory(Path.Combine(root, "build")).FullName;
@@ -132,7 +133,11 @@ internal static class FuzzStorageTests
             await File.WriteAllTextAsync(Path.Combine(source, "fixture.cpp"), """
                 #include <cstddef>
                 #include <cstdint>
+                #include <cstdlib>
                 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t count) {
+                    if (count > 0 && std::getenv("CMWF_FIXTURE_FAIL_REPLAY") != nullptr) {
+                        std::_Exit(71);
+                    }
                     if (count > 1 && data[0] == 42 && data[1] == 43) {
                         asm volatile("" : : "r"(data) : "memory");
                     }
@@ -164,13 +169,35 @@ internal static class FuzzStorageTests
             string db = Path.Combine(root, "history.sqlite");
             await RunAsync(cli, ["history", "import", run, "--db", db]);
             await RunAsync(cli, ["history", "import", run, "--db", db]);
-            Console.WriteLine("Real NativeAOT libFuzzer run, merge, triage and repeated History import passed without projections.");
 
-            async Task RunAsync(string executable, string[] arguments)
+            Dictionary<string, string?> failReplay = new(StringComparer.Ordinal) { ["CMWF_FIXTURE_FAIL_REPLAY"] = "1" };
+            string failedResults = Path.Combine(root, "failed-results");
+            await RunAsync(cli, ["dagflow", "fuzz", "run", "--build-dir", build, "--layer", "ranges",
+                "--corpus", corpus, "--replay-only", "--timeout", "3", "--results-dir", failedResults], 1, failReplay);
+            string failedRun = Directory.GetDirectories(failedResults).Single();
+            FuzzRunReport failed = await FuzzRunCampaign.ReadReportAsync(failedRun, null, ct);
+            Check(failed.IndexedCorpus && failed.FailedInputs.Count == 1, "The fixture did not retain a failed replay input.");
+            Directory.Delete(Path.Combine(failedRun, "corpus"), recursive: true);
+            File.Delete(Path.Combine(failedRun, "report.json"));
+            File.Delete(Path.Combine(failedRun, "final-corpus.json"));
+            await RunAsync(cli, ["dagflow", "fuzz", "triage", "--run-dir", failedRun], environment: failReplay);
+            using (JsonDocument triage = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(failedRun, "triage.json"), ct)))
+            {
+                JsonElement finding = triage.RootElement.EnumerateArray().Single();
+                Check(finding.GetProperty("artifact").GetString() == Path.Combine("corpus", failed.FailedInputs.Single()) &&
+                    finding.GetProperty("exitCode").GetInt32() == 71 && finding.GetProperty("reproduced").GetBoolean(),
+                    "Triage did not replay the failed input from the retained corpus.");
+            }
+            Check(!Directory.EnumerateDirectories(Path.Combine(failedRun, CampaignTerminalEvidence.DirectoryName), "corpus-view-*").Any(),
+                "Triage left a materialized corpus view.");
+            Console.WriteLine("Real libFuzzer, merge, failed-input triage and repeated History import passed without projections.");
+
+            async Task RunAsync(string executable, string[] arguments, int exitCode = 0,
+                IReadOnlyDictionary<string, string?>? environment = null)
             {
                 CommandResult outcome = await CommandExecution.RunAsync(executable, arguments, root,
-                    TimeSpan.FromMinutes(1), null, ct);
-                Check(outcome.ExitCode == 0 && !outcome.TimedOut,
+                    TimeSpan.FromMinutes(1), environment, ct);
+                Check(outcome.ExitCode == exitCode && !outcome.TimedOut,
                     executable + " " + string.Join(" ", arguments) + ": " + outcome.Output + outcome.Stderr);
             }
         }

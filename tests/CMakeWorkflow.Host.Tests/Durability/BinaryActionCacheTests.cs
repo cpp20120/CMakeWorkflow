@@ -264,11 +264,11 @@ internal static partial class BinaryWorkflowWireTests
             HashSet<string> roots = new(StringComparer.Ordinal);
             CasBlobVerification verification = new(files);
             await verification.VerifyAsync(digest, bytes.Length, ct);
-            await CasActions.AddRootsAsync(files, roots, verification, ct);
+            await CasActions.AddRootsAsync(files, roots, verification, verifyActions: true, ct);
             Require(roots.SetEquals([digest]), "Identical action roots must share one physical blob.");
 
             await PublishAsync(new(1, new string('3', 64), digest, bytes.Length + 1));
-            await ExpectInvalidAsync(() => CasActions.AddRootsAsync(files, roots, verification, ct));
+            await ExpectInvalidAsync(() => CasActions.AddRootsAsync(files, roots, verification, verifyActions: true, ct));
         }
 
         // The next lease must not trust the previous verification result.

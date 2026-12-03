@@ -192,7 +192,7 @@ internal sealed class ArtifactCas(string directory)
             }
         }
 
-        await CasActions.AddRootsAsync(files, reachable, artifactVerification, ct);
+        await CasActions.AddRootsAsync(files, reachable, verification, verifyPayloads, ct);
 
         long count, size, protectedBlobs;
         if (await files.HasDocumentFormatAsync(ct))

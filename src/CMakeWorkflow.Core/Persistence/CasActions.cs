@@ -165,7 +165,7 @@ internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
 
     // Callers own the store lease while reading references for collection.
     internal static async Task AddRootsAsync(ArtifactStoreFiles files, ISet<string> reachable,
-        CasBlobVerification? verification, CancellationToken ct)
+        CasBlobVerification verification, bool verifyActions, CancellationToken ct)
     {
         IEnumerable<string> legacy = Directory.EnumerateFiles(files.Actions, "*.json");
         if (await files.HasIndexedActionsAsync(ct))
@@ -176,14 +176,14 @@ internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
             }
 
             using CasReferenceIndex index = new(files);
-            await index.AddRootsAsync(reachable, verification, ct);
+            await index.AddRootsAsync(reachable, verification, verifyActions, ct);
             return;
         }
 
         foreach (string path in legacy)
         {
             CasActionResult entry = await ReadAsync(files, Path.GetFileNameWithoutExtension(path), ct);
-            if (verification is not null)
+            if (verifyActions)
             {
                 await verification.VerifyAsync(entry.Digest, entry.Size, ct);
             }
