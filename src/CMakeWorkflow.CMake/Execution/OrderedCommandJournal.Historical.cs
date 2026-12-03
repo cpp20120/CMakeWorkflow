@@ -9,6 +9,8 @@ namespace CMakeWorkflow.CMake.Execution;
 
 internal sealed partial class OrderedCommandJournal
 {
+    internal bool IsStagedHistoricalMigration => historicalAuthority && journalPath is not null;
+
     private static readonly string HistoricalEvents = string.Join(',', Enum.GetValues<HistoricalCounterKind>()
         .Select(HistoricalCounter.EventName));
 

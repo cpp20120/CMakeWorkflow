@@ -83,8 +83,11 @@ public sealed partial class DocumentStore
         using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
         using Catalog catalog = OpenCatalog();
         DocumentDescriptor? retained = catalog.Resolve(1, HistoricalSealReference);
+        // An offline migration retry can rebuild its isolated staged journal
+        // from the approved legacy backup after the seal has already committed.
+        // Freeze that copy again, then verify the exact retained seal below.
         (EncodedDocument seal, _) = await InspectHistoricalMeasurementsAsync(catalog, journal, admitted, scheduleDocument,
-            schedule, freeze: retained is null, ct).ConfigureAwait(false);
+            schedule, freeze: retained is null || journal.IsStagedHistoricalMigration, ct).ConfigureAwait(false);
         if (retained is not null)
         {
             await VerifyHistoricalIdentityAsync(retained, seal, ct).ConfigureAwait(false);
