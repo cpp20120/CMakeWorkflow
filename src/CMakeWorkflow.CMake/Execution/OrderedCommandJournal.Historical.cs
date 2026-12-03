@@ -47,6 +47,56 @@ internal sealed partial class OrderedCommandJournal
         tx.Commit();
     }
 
+    internal bool IsHistoricalWriter()
+    {
+        using SqliteConnection db = Open(SqliteOpenMode.ReadOnly, admitHistorical: true);
+        using SqliteCommand sql = db.CreateCommand();
+        sql.CommandText = "PRAGMA user_version;";
+        return sql.ExecuteScalar() is 2L;
+    }
+
+    internal IReadOnlyList<Entry> ReadHistoricalDispatch()
+    {
+        using SqliteConnection db = Open(SqliteOpenMode.ReadOnly);
+        using SqliteTransaction tx = BeginHistoricalRead(db);
+        return Read(db, tx).AsReadOnly();
+    }
+
+    private void RequireHistoricalTail(SqliteConnection db, SqliteTransaction tx, int count, string? digest, bool completed)
+    {
+        if (!historicalAuthority)
+        {
+            throw new InvalidOperationException("Indexed historical commands require journal version 2.");
+        }
+        using SqliteCommand sql = db.CreateCommand();
+        sql.Transaction = tx;
+        sql.CommandText = """
+            SELECT 1 FROM metadata
+            WHERE id=1 AND directory=$directory AND command_count=$count
+              AND $count=COALESCE((SELECT max(seq) FROM commands),0)
+              AND (($count=0 AND $digest IS NULL) OR EXISTS (
+                SELECT 1 FROM commands WHERE seq=$count AND digest=$digest AND completed=$completed
+                  AND ($completed=0 OR (return_code=0 AND timed_out=0))
+              ));
+            """;
+        Bind(sql, "$directory", output);
+        Bind(sql, "$count", count);
+        Bind(sql, "$digest", digest);
+        Bind(sql, "$completed", completed ? 1 : 0);
+        if (sql.ExecuteScalar() is not 1L)
+        {
+            throw new InvalidDataException("Historical command journal changed or has an unresolved outcome. Preserve the run for reconciliation.");
+        }
+    }
+
+    internal Task<byte[]?> VerifyHistoricalDispatchAsync(Entry entry, HistoricalScheduleEvidence? schedule, int ordinal,
+        CancellationToken ct)
+    {
+        return schedule is null || (ordinal >= 0 && ordinal < schedule.Entries.Count && MatchesMeasurement(entry.Intent, schedule, ordinal))
+            ? VerifyRetainedOutcomeAsync(entry, schedule?.Entries[ordinal].Kind, ct)
+            : throw new InvalidDataException("Committed historical command differs from its scheduled measurement.");
+    }
+
     internal sealed record HistoricalEvidence(string Digest, IReadOnlyList<Entry> Entries);
 
     // Called with the numerical store lease held. This fence commits before the
@@ -72,6 +122,7 @@ internal sealed partial class OrderedCommandJournal
 
         List<Entry> entries = Read(db, tx);
         int next = 0;
+        Dictionary<string, string> executables = new(StringComparer.Ordinal);
         using MemoryStream preimage = new();
         using BinaryWriter writer = new(preimage, Encoding.UTF8, leaveOpen: true);
         writer.Write("cmwf-historical-journal-v1");
@@ -86,7 +137,9 @@ internal sealed partial class OrderedCommandJournal
                 .ConfigureAwait(false);
             if (measurement)
             {
+                string profile = schedule.Entries[ordinal].Profile;
                 if (ordinal != next++ || !MatchesMeasurement(entry.Intent, schedule, ordinal) ||
+                    executables.GetValueOrDefault(profile) != entry.Intent.ExecutableSha256 ||
                     !HistoricalRawNumericalEvidence.Matches(observations[ordinal],
                         HistoricalRawNumericalEvidence.ParseObservation(ordinal, schedule, raw)))
                 {
@@ -97,6 +150,16 @@ internal sealed partial class OrderedCommandJournal
                      entry.Intent.Label.StartsWith("stat-", StringComparison.Ordinal))
             {
                 throw new InvalidDataException("The historical journal contains an unscheduled measurement.");
+            }
+
+            if (entry.Intent.Label.EndsWith("-build", StringComparison.Ordinal) && entry.Intent.DeclaredOutput is not null)
+            {
+                string profile = entry.Intent.Label[..^"-build".Length];
+                string binary = Path.Combine(output, "build", profile, "dagflow-stress-bench");
+                if (entry.Intent.DeclaredOutput == binary)
+                {
+                    executables.Add(profile, entry.Outcome!.OutputSha256!);
+                }
             }
 
             writer.Write(entry.Digest());
@@ -123,7 +186,7 @@ internal sealed partial class OrderedCommandJournal
             item.Workers.ToString(CultureInfo.InvariantCulture), "--scenario", item.Scenario];
         string? csv = item.Kind == "stat" ? Path.Combine(output, item.Label + ".csv") : null;
         string[] argv = csv is null ? invocation : ["perf", "stat", "-x", ";", "-o", csv, "-e", HistoricalEvents, "--", .. invocation];
-        return intent.WorkingDirectory == output && intent.TimeoutSeconds == schedule.TimeoutSeconds &&
+        return intent.Label == item.Label && intent.WorkingDirectory == output && intent.TimeoutSeconds == schedule.TimeoutSeconds &&
             intent.EnvironmentSha256 == HistoricalEnvironment && intent.DeclaredOutput == csv &&
             intent.Argv.SequenceEqual(argv, StringComparer.Ordinal);
     }
