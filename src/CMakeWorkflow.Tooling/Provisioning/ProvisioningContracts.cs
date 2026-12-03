@@ -95,7 +95,8 @@ public sealed record ProvisioningPlanEntry(
     ProvisioningCandidate Candidate, ProvisioningObservation Before, ProvisioningAction? Action);
 
 public sealed record ProvisioningPlan(
-    int SchemaVersion, ProvisioningHost Host, ProvisioningRequest Request, ImmutableArray<ProvisioningPlanEntry> Entries);
+    int SchemaVersion, ProvisioningHost Host, ProvisioningRequest Request, ImmutableArray<ProvisioningPlanEntry> Entries,
+    string ResourceDirectory);
 
 public sealed record ProvisioningOutcome(
     ProvisioningComponentId Component, ProvisioningObservation Observation);

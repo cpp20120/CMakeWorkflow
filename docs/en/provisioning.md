@@ -62,7 +62,9 @@ child-process environment variable for a standalone runtime.
 
 `ProvisioningRequest` carries a unique operation ID, recipe ID and revision, and
 component requirements. `ProvisioningPlan` schema 1 carries the resolved host,
-candidates, observations and actions. Each action identifies its mechanism,
+resource directory, candidates, observations and actions. The resource directory
+ties approval to the same lease and recovery claim files during apply and
+reconciliation. Each action identifies its mechanism,
 operation, executable and arguments where applicable, inputs, intended effects,
 privilege, exclusive resources, expected instance and recovery guarantee. An
 APT action includes its approved index refresh. Typed Visual Studio plans

@@ -42,8 +42,9 @@ internal static class ProvisioningTests
         ProvisioningCandidate[] catalog = [windows, other, sdk, runtime];
 
         ToolingService tooling = new(new FakeRuntime(), new VerifiedCMakeInstaller());
+        string resources = Path.Combine(root, "locks");
         ProvisioningEngine engine = tooling.CreateProvisioningEngine([alternate, primary], catalog,
-            PackageManagerKind.None, Path.Combine(root, "locks"));
+            PackageManagerKind.None, resources);
         ProvisioningRequirement requirement = new(sdk.Component, sdk.Version, Target: target,
             RequiredVerification: ["SDK marker content"]);
         ProvisioningRequest request = Request(requirement);
@@ -55,7 +56,7 @@ internal static class ProvisioningTests
         ProvisioningPlan explicitPlan = await engine.PlanAsync(Request(requirement with { Provider = alternate.Id }), cancellationToken);
         Check(explicitPlan.Entries[1].Candidate.Provider == alternate.Id, "explicit provider selection");
 
-        ProvisioningPlan reordered = await new ProvisioningEngine(host, [primary, alternate], catalog.Reverse())
+        ProvisioningPlan reordered = await new ProvisioningEngine(host, [primary, alternate], catalog.Reverse(), resources)
             .PlanAsync(request, cancellationToken);
         string approval = ProvisioningEngine.ApprovalSha256(plan);
         Check(approval == ProvisioningEngine.ApprovalSha256(reordered), "stable across catalog ordering");
@@ -75,7 +76,7 @@ internal static class ProvisioningTests
         {
             Request = request with { Recipe = request.Recipe with { Revision = "v2" } }
         }, approval, cancellationToken));
-        await RejectAsync(() => new ProvisioningEngine(host, [alternate, primary], [other, runtime])
+        await RejectAsync(() => new ProvisioningEngine(host, [alternate, primary], [other, runtime], resources)
             .ApplyAsync(replay, approval, cancellationToken));
         await RejectAsync(() => engine.PlanAsync(Request(requirement, requirement with { Version = "2.0" }), cancellationToken));
         await RejectAsync(() => engine.PlanAsync(Request(requirement with
@@ -152,6 +153,8 @@ internal static class ProvisioningTests
         result = await reopened.ApplyAsync(plan, approval, cancellationToken);
         Check(result.Outcomes.Single().Observation.State == ProvisioningState.RequiresUserAction && uncertain.Applies == 1,
             "reopening the engine cannot replay an uncertain effect");
+        ProvisioningEngine differentResources = new(host, [uncertain], [sdk], Path.Combine(root, "another resource directory"));
+        await RejectAsync(() => differentResources.ApplyAsync(plan, approval, cancellationToken));
 
         SyntheticSdk managed = new("atomic", root) { Interrupt = true };
         ProvisioningCandidate atomic = Candidate("atomic-sdk", managed.Id, host);

@@ -91,7 +91,7 @@ public sealed class ProvisioningEngine
             entries.Add(new(candidate, before, action));
         }
 
-        return new(1, host, request, entries.ToImmutable());
+        return new(1, host, request, entries.ToImmutable(), resourceDirectory);
     }
 
     public static string ApprovalSha256(ProvisioningPlan plan)
@@ -286,9 +286,11 @@ public sealed class ProvisioningEngine
     private void RequireApproval(ProvisioningPlan plan, string approvedSha256)
     {
         if (!string.Equals(ApprovalSha256(plan), approvedSha256, StringComparison.OrdinalIgnoreCase) ||
-            plan.SchemaVersion != 1 || plan.Host != host)
+            plan.SchemaVersion != 1 || plan.Host != host ||
+            !string.Equals(plan.ResourceDirectory, resourceDirectory,
+                host.Platform == ToolPlatform.Windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
         {
-            throw new InvalidDataException("Provisioning plan approval, host, or schema does not match.");
+            throw new InvalidDataException("Provisioning plan approval, host, resource directory, or schema does not match.");
         }
     }
 
