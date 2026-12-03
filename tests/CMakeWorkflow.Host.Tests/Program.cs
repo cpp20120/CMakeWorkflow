@@ -131,6 +131,12 @@ if (args.Length is >= 1 and <= 5 && args[0] == "--workflow-archive-tests")
     return;
 }
 
+if (args is ["--campaign-recovery-wire-tests"])
+{
+    await CampaignRecoveryWireTests.RunAsync();
+    return;
+}
+
 if (args is ["--sdk-catalog-tests"])
 {
     ProjectSdkCatalogTests.Run();

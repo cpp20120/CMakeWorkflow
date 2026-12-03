@@ -229,6 +229,11 @@ public static partial class FuzzRunCampaign
             case "aflpp":
                 foreach (string input in inputs)
                 {
+                    if (trial.Cursor >= retained.Count &&
+                        await CommandExecution.Sha256Async(CampaignRecovery.Guard(input, guard), ct) != baseline[Path.GetFileName(input)])
+                    {
+                        throw new InvalidDataException($"Fuzz replay input differs from admission: {input}");
+                    }
                     CommandResult result = definition.Backend == "libfuzzer"
                         ? await RunAsync(executable, [input, "-runs=1", $"-timeout={timeout}",
                             $"-artifact_prefix={artifacts}{Path.DirectorySeparatorChar}"], timeout + 30)

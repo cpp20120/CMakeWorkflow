@@ -217,11 +217,13 @@ Campaigns can execute tools and write corpus/report artifacts. Cancellation/disc
 methods do not return durable operation handles, promise idempotency or automatically retry/reconnect. All paths are
 interpreted on the initialized Host.
 
-Source: [src/CMakeWorkflow.Client/Campaigns/CampaignService.cs](../src/CMakeWorkflow.Client/Campaigns/CampaignService.cs#L9)
+Source: [src/CMakeWorkflow.Client/Campaigns/CampaignService.cs](../src/CMakeWorkflow.Client/Campaigns/CampaignService.cs#L11)
 
 ```csharp
 public sealed class CampaignService(CMakeWorkflow.Client.CMakeWorkflowClient client)
 {
+    public System.Threading.Tasks.Task<CMakeWorkflow.Contracts.Workflows.CampaignRecoveryStatus> InspectAsync(CMakeWorkflow.Contracts.Workflows.CampaignRecoveryRequest request, System.Threading.CancellationToken ct = default);
+    public System.Threading.Tasks.Task<CMakeWorkflow.Contracts.Workflows.CampaignRecoveryStatus> ResumeAsync(CMakeWorkflow.Contracts.Workflows.CampaignRecoveryRequest request, System.Threading.CancellationToken ct = default);
     public System.Threading.Tasks.Task<CMakeWorkflow.Client.Campaigns.CampaignResult> MutationAsync(CMakeWorkflow.Client.Campaigns.MutationCampaignOptions options, System.Threading.CancellationToken ct = default);
     public System.Threading.Tasks.Task<CMakeWorkflow.Client.Campaigns.CampaignResult> WeakMemoryAsync(CMakeWorkflow.Client.Campaigns.WeakMemoryCampaignOptions options, System.Threading.CancellationToken ct = default);
     public System.Threading.Tasks.Task<CMakeWorkflow.Client.Campaigns.CampaignResult> FuzzSeedAsync(CMakeWorkflow.Client.Campaigns.FuzzSeedCampaignOptions options, System.Threading.CancellationToken ct = default);
@@ -1777,6 +1779,28 @@ public sealed record TestMatrixRecipeV1(string Kind, int SchemaVersion, string B
 ```
 
 ### Namespace `CMakeWorkflow.Contracts.Workflows`
+
+#### Campaign recovery
+
+`CampaignService.InspectAsync` reads the retained state of the selected trial. `ResumeAsync` acquires the campaign writer lease and uses the same trial identity to continue execution or publication. Both operations return a disposition, the affected operation when known, evidence paths and any blocking reason. A committed intent with an unknown external outcome keeps its original evidence and requires reconciliation.
+
+Source [CampaignRecovery.cs](../src/CMakeWorkflow.Contracts/Workflows/CampaignRecovery.cs).
+
+```csharp
+public enum CampaignRecoveryState
+{
+    Admitted, UnknownExternalOutcome, CommittedOutcome, PartialDomainEvidence,
+    PublishedResult, Terminal, InvalidEvidence
+}
+public enum CampaignRecoveryAction
+{
+    VerifyAndContinue, PreserveForReconciliation, PublishCompletion, RestoreProjection, RepairEvidence
+}
+public sealed record CampaignRecoveryRequest(string RunDirectory, string TrialId);
+public sealed record CampaignRecoveryStatus(string TrialId, string? Campaign,
+    CampaignRecoveryState State, CampaignRecoveryAction Action, string? Operation,
+    System.Collections.Generic.IReadOnlyList<string> Evidence, string? Reason, string? TerminalStatus = null);
+```
 
 #### `BenchmarkMetricField` and `BenchmarkMetrics`
 

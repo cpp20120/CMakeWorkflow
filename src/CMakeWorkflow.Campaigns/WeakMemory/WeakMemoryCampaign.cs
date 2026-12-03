@@ -110,7 +110,7 @@ public static class WeakMemoryCampaign
                     string artifact = Path.Combine(Path.GetDirectoryName(reportPath)!, $"{protocolName}-{name}.hpp");
                     trials.RequirePath(artifact);
                     await File.WriteAllTextAsync(artifact, header, ct);
-                    string binary = Path.Combine(temporary, protocolName + "-" + name);
+                    string binary = Path.Combine(variantDirectory, protocolName + "-" + name);
                     string test = Path.Combine(sourceRoot, "tests/weak_memory", protocolName + "_relacy_tests.cpp");
                     CommandResult build = await trials.RunProducingAsync(compiler,
                         [
