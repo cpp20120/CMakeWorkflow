@@ -2563,6 +2563,27 @@ public sealed class HistoryStore : System.IDisposable
 
 ## CMakeWorkflow.Tooling
 
+### Namespace `CMakeWorkflow.Tooling.Provisioning`
+
+| API | Responsibility |
+| --- | --- |
+| `ProvisioningEngine` | Explicit constructor registration, `DiscoverAsync`, `PlanAsync`, `ApprovalSha256`, `ApplyAsync`, `ReconcileAsync`. |
+| `IProvisioningProvider`, `ProvisioningCapabilities` | Host adapter for inspection, planning, application, verification, reconciliation and binding. |
+| `ProvisioningComponentId`, `ProvisioningProviderId`, `ProvisioningHost`, `ProvisioningTarget`, `ProvisioningValue` | Typed identities, platforms, ABI and named inputs or evidence. |
+| `ProvisioningRequirement`, `ProvisioningCandidate`, `ProvisioningInventoryItem` | Selection constraints, registered metadata and observed inventory. |
+| `ProvisioningRecipe`, `ProvisioningRequest`, `ProvisioningPlan`, `ProvisioningPlanEntry`, `ProvisioningJson` | Controller composition and source-generated plan serialization. |
+| `ProvisioningAction`, `ProvisioningInvocation`, `ProvisioningMechanism`, `ProvisioningPrivilege`, `ProvisioningRecovery` | Approved effects, execution inputs, privilege and recovery guarantees. |
+| `ProvisioningInstance`, `ProvisioningObservation`, `ProvisioningState`, `ProvisioningOutcome`, `ProvisioningResult` | Verified identity, evidence and typed outcomes. |
+| `ProvisioningBinding`, `ProvisioningContribution`, `ProvisioningContributionKind` | Verified contributions and `ApplyTo(ProcessStartInfo)` for child execution. |
+
+See the [provisioning architecture and extension guide](en/provisioning.md).
+
+### Namespace `CMakeWorkflow.Tooling.VisualStudio`
+
+`VisualStudioSetupService.CreateProvisioningRegistration(VisualStudioSetupRequest)`
+projects an instance-scoped request into an `IProvisioningProvider` and a
+`ProvisioningCandidate` for trusted host registration.
+
 ### Namespace `CMakeWorkflow.Tooling.Environment`
 
 #### `EtwProbeResult`
@@ -3095,6 +3116,7 @@ Source: [src/CMakeWorkflow.Tooling/Tools/ToolingService.cs](../src/CMakeWorkflow
 ```csharp
 public sealed class ToolingService(CMakeWorkflow.Tooling.Tools.IToolingRuntime runtime, CMakeWorkflow.Tooling.Tools.ICMakeInstaller installer)
 {
+    public CMakeWorkflow.Tooling.Provisioning.ProvisioningEngine CreateProvisioningEngine(System.Collections.Generic.IEnumerable<CMakeWorkflow.Tooling.Provisioning.IProvisioningProvider>? providers = null, System.Collections.Generic.IEnumerable<CMakeWorkflow.Tooling.Provisioning.ProvisioningCandidate>? catalog = null, CMakeWorkflow.Tooling.Tools.PackageManagerKind manager = CMakeWorkflow.Tooling.Tools.PackageManagerKind.Auto, string? resourceDirectory = null);
     public System.Threading.Tasks.Task<CMakeWorkflow.Tooling.Tools.ToolingPlan> PlanAsync(System.Collections.Generic.IReadOnlyList<string> requestedProfiles, CMakeWorkflow.Tooling.Tools.PackageManagerKind requestedManager, bool allowFallback, string? installDirectory, System.Threading.CancellationToken ct, System.Func<CMakeWorkflow.Tooling.Tools.ToolStatus, System.Threading.Tasks.Task>? onTool = null, CMakeWorkflow.Tooling.Tools.ToolResolutionPolicy? resolutionPolicy = null);
     public System.Threading.Tasks.Task<CMakeWorkflow.Tooling.Tools.ToolingResult> ExecuteAsync(CMakeWorkflow.Tooling.Tools.ToolingPlan plan, System.Threading.CancellationToken ct, System.Func<CMakeWorkflow.Tooling.Tools.ToolingExecutionProgress, System.Threading.Tasks.Task>? onProgress = null);
     public static System.Version? ExtractVersion(string text);

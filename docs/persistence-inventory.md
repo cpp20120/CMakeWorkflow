@@ -294,3 +294,19 @@ A retry checks immutable identity and preserves existing destination pins.
 `import-actions` is separate and requires the original action key policy. The
 commands are additive copies. They provide no shared deployment approval,
 joint cutover transaction or standalone backup receipt.
+
+## Provisioning approval claims
+
+The typed provisioning plan is a caller-owned schema 1 JSON document with an
+approval SHA-256. For plans with inspect-only actions, Tooling creates a single
+`attempts/<operation-id>.sha256` file in the provisioning resource directory
+before applying any action. Creation is exclusive and the reviewed digest is
+flushed before provider execution. The claim blocks replay. It records no
+installer success, rollback state or workflow admission. Keep it with the
+approved plan for read-only reconciliation. Resource lease files in the same
+directory coordinate process ownership and retain stable paths.
+
+Existing tooling plans, managed store content, v1/v2 environment locks,
+dependency receipts and Host Fix session approvals retain their existing formats
+and identities. The [provisioning architecture](en/provisioning.md) describes the
+new plan, claims and provider recovery guarantees.
