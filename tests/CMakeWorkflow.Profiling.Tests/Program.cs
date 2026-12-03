@@ -174,7 +174,7 @@ try
     }
 
     Check(rejectedChange, "Resume accepted a modified stdout artifact.");
-    committedSteps.Add(new JsonObject { ["label"] = "unknown" });
+    committedSteps.Add((JsonNode)new JsonObject { ["label"] = "unknown" });
     bool rejectedUnknown = false;
     try
     {
@@ -332,7 +332,7 @@ try
                     _ = Directory.CreateDirectory(fixtureProfile);
                     await File.WriteAllTextAsync(Path.Combine(fixtureProfile, "flamegraph.json"),
                         tree.ToJsonString());
-                    historicalRows.Add(new JsonObject
+                    historicalRows.Add((JsonNode)new JsonObject
                     {
                         ["profile"] = profileName,
                         ["workers"] = workers,

@@ -62,7 +62,7 @@ internal static class HistoricalNumericalTests
 
         string launcher = Environment.ProcessPath ?? throw new UnreachableException("Missing process launcher.");
         string[] child = string.Equals(Path.GetFileNameWithoutExtension(launcher), "dotnet", StringComparison.OrdinalIgnoreCase)
-            ? [typeof(HistoricalNumericalTests).Assembly.Location, "--numerical-publish-child", run]
+            ? [Path.Combine(AppContext.BaseDirectory, "CMakeWorkflow.Profiling.Tests.dll"), "--numerical-publish-child", run]
             : ["--numerical-publish-child", run];
         await CampaignFaultFixture.InterruptAsync(launcher, run, child, nameof(StoreFault.BeforeCommit), ct);
         HistoricalNumericalStore reopened = await HistoricalNumericalStore.OpenAsync(run, false, ct);

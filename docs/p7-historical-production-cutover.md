@@ -65,6 +65,33 @@ and sampling command evidence. Completion verification checks the admission,
 source snapshot, result, schedule, frozen journal and sealed batches before
 committing the terminal reference. Reopening verifies the same dependencies.
 
+## P7.1 verification
+
+Linux x64 passed the strict Release solution build and the Binary.Capnp,
+Storage.Documents, Profiling, History, managed wire and code generation
+suites. Cap’n Proto 1.2.0 generated both bindings. The official CLI matched
+independently specified canonical seal, admission, result and completion
+frames, and the managed codecs rejected the official fixtures with unsupported
+versions.
+
+The Profiling authority fixture exercises an append racing a seal, identical
+and conflicting retries, reopen, collection, unsupported catalogs, and
+substituted or missing references. It checks a wrong scheduled command,
+tampered retained output, and a typed signed zero changed to positive zero.
+It terminates actual child processes immediately before and after the
+authoritative seal commit and again before and after the completion commit.
+Reopening verifies the previously committed state and the journal freeze.
+The same fixture passed as a Linux x64 NativeAOT executable with warnings
+treated as errors. These are process-termination tests using retained fixture
+evidence. Production perf hardware and device power-loss behavior are outside
+this verification.
+
+Run the fixture independently after a Release build:
+
+```sh
+dotnet run -c Release --no-build --project tests/CMakeWorkflow.Profiling.Tests -- --historical-authority-tests
+```
+
 ## P7.2 integration
 
 Wire production capture to native admission and the journal v2 writer before

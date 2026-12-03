@@ -300,7 +300,7 @@ internal static class HistoricalAuthorityTests
     {
         string launcher = Environment.ProcessPath ?? throw new UnreachableException("Missing process launcher.");
         string[] child = string.Equals(Path.GetFileNameWithoutExtension(launcher), "dotnet", StringComparison.OrdinalIgnoreCase)
-            ? [typeof(HistoricalAuthorityTests).Assembly.Location, "--historical-authority-child", run, operation]
+            ? [Path.Combine(AppContext.BaseDirectory, "CMakeWorkflow.Profiling.Tests.dll"), "--historical-authority-child", run, operation]
             : ["--historical-authority-child", run, operation];
         return CampaignFaultFixture.InterruptAsync(launcher, run, child, point.ToString(), ct);
     }
