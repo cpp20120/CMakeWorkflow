@@ -5,7 +5,7 @@ namespace CMakeWorkflow.Tooling.Tools;
 
 public sealed partial class ToolingService
 {
-    internal Func<string, ManagedToolRelease?> FindManagedRelease { get; init; } = ToolCatalog.ManagedRelease;
+    internal Func<string, ManagedToolRelease?>? FindManagedRelease { get; init; }
     internal Architecture ManagedArchitecture { get; init; } = RuntimeInformation.ProcessArchitecture;
 
     private async Task<ToolingPlan> PlanManagedAsync(IReadOnlyList<string> requestedProfiles,
@@ -48,7 +48,9 @@ public sealed partial class ToolingService
             }
             else if ((tool.Id == ManagedCMakeFormatter.Id
                 ? ManagedCMakeFormatter.ForHost(runtime.Platform, ManagedArchitecture)
-                : FindManagedRelease(tool.Id)) is { } release)
+                : FindManagedRelease is { } findRelease ? findRelease(tool.Id) :
+                    ManagedComponentCatalog.DefaultForTool(tool.Id,
+                        ManagedComponentCatalog.Host(runtime.Platform, ManagedComponentCatalog.ArchitectureName(ManagedArchitecture)))) is { } release)
             {
                 if (!verified.TryGetValue(release, out bool installed))
                 {

@@ -197,6 +197,11 @@ Package managers: `auto`, `none`, `apt`, `pacman`, `dnf`, `brew`, `winget`. Opti
 `--install-dir`. Install actions are explicit, never implicit within workflow execution.
 See [integrations](integrations.md#tool-provisioning).
 
+Managed build tools are also available on Windows x64, macOS ARM64 and macOS x64.
+Use `tooling provision native plan` to review a native SDK selection, `tooling provision native verify`
+to run compiler and linker probes, and `tooling provision native lock` to publish a verified execution
+binding. See [native provisioning](native-toolchain-provisioning.md).
+
 ## Exit status and machine-readable output
 
 A `workflow run` returns **0** for success, **1** for failure and **130** for user cancellation. Some command-dispatch

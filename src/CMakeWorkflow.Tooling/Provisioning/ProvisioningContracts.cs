@@ -8,7 +8,15 @@ public readonly record struct ProvisioningComponentId(string Value);
 public readonly record struct ProvisioningProviderId(string Value);
 
 public sealed record ProvisioningHost(ToolPlatform Platform, string Architecture);
-public sealed record ProvisioningTarget(string OperatingSystem, string Architecture, string Abi);
+public sealed record ProvisioningTarget(string OperatingSystem, string Architecture, string Abi)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Triple { get; init; }
+}
+
+public enum ProvisioningOrigin { System, Managed }
+
+public sealed record ProvisioningVersionRange(string? MinimumInclusive, string? MaximumExclusive);
 public sealed record ProvisioningValue(string Name, string Value);
 
 public sealed record ProvisioningRequirement(
@@ -18,7 +26,20 @@ public sealed record ProvisioningRequirement(
     ProvisioningTarget? Target = null,
     ProvisioningCapabilities RequiredCapabilities = ProvisioningCapabilities.None,
     string? CandidateId = null,
-    ImmutableArray<string>? RequiredVerification = null);
+    ImmutableArray<string>? RequiredVerification = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProvisioningVersionRange? VersionRange { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProvisioningOrigin? Origin { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProvisioningProviderId? PreferredProvider { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AllowProviderFallback { get; init; }
+}
 
 public sealed record ProvisioningCandidate(
     ProvisioningComponentId Component,
@@ -31,7 +52,14 @@ public sealed record ProvisioningCandidate(
     ImmutableArray<ProvisioningValue> Inputs,
     ImmutableArray<string> Verification,
     int Priority = 0,
-    bool VersionIsExact = true);
+    bool VersionIsExact = true)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProvisioningOrigin? Origin { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ImmutableArray<ProvisioningTarget> CompatibleTargets { get; init; }
+}
 
 [Flags]
 public enum ProvisioningCapabilities
@@ -89,7 +117,11 @@ public sealed record ProvisioningObservation(
 public sealed record ProvisioningRecipe(string Id, string Revision);
 
 public sealed record ProvisioningRequest(
-    Guid OperationId, ProvisioningRecipe Recipe, ImmutableArray<ProvisioningRequirement> Requirements);
+    Guid OperationId, ProvisioningRecipe Recipe, ImmutableArray<ProvisioningRequirement> Requirements)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PreferInstalled { get; init; }
+}
 
 public sealed record ProvisioningPlanEntry(
     ProvisioningCandidate Candidate, ProvisioningObservation Before, ProvisioningAction? Action);
@@ -135,6 +167,7 @@ public interface IProvisioningProvider
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, GenerationMode = JsonSourceGenerationMode.Metadata,
     RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true)]
+[JsonSerializable(typeof(Dictionary<string, ArtifactSource>))]
 [JsonSerializable(typeof(ProvisioningPlan))]
 [JsonSerializable(typeof(ProvisioningRequest))]
 [JsonSerializable(typeof(ProvisioningResult))]

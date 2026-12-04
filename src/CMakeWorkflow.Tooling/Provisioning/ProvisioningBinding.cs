@@ -35,6 +35,12 @@ public sealed class ProvisioningBinding
             startInfo.Environment[variable.Name] = variable.Value;
         }
 
+        if (platform == ToolPlatform.Windows)
+        {
+            ApplySearchPaths(startInfo, ProvisioningContributionKind.IncludePath, "INCLUDE");
+            ApplySearchPaths(startInfo, ProvisioningContributionKind.LibraryPath, "LIB");
+        }
+
         string[] paths = [.. Contributions.Where(x => x.Kind == ProvisioningContributionKind.ExecutablePath).Select(x => x.Value)];
         if (paths.Length > 0)
         {
@@ -45,6 +51,16 @@ public sealed class ProvisioningBinding
             }
 
             startInfo.Environment["PATH"] = string.Join(platform == ToolPlatform.Windows ? ';' : ':', paths);
+        }
+    }
+
+    private void ApplySearchPaths(ProcessStartInfo startInfo, ProvisioningContributionKind kind, string variable)
+    {
+        string[] paths = [.. Contributions.Where(item => item.Kind == kind)
+            .OrderBy(item => item.Name == "msvc" ? 0 : 1).Select(item => item.Value)];
+        if (paths.Length > 0)
+        {
+            startInfo.Environment[variable] = string.Join(';', paths);
         }
     }
 

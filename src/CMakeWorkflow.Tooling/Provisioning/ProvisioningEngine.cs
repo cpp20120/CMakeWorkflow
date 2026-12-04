@@ -72,12 +72,14 @@ public sealed class ProvisioningEngine
             throw new ArgumentException("An operation ID and at least one component requirement are required.", nameof(request));
         }
 
+        Dictionary<ProvisioningCandidate, ProvisioningObservation> observed = [];
         ImmutableArray<ProvisioningPlanEntry>.Builder entries = ImmutableArray.CreateBuilder<ProvisioningPlanEntry>();
-        foreach (ProvisioningCandidate candidate in Resolve(request.Requirements))
+        foreach (ProvisioningCandidate candidate in await ResolveAsync(request, observed, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
             IProvisioningProvider provider = providers[candidate.Provider];
-            ProvisioningObservation before = await ProvisioningExecution.InspectAsync(provider, candidate, cancellationToken);
+            ProvisioningObservation before = observed.TryGetValue(candidate, out ProvisioningObservation? prior) ? prior :
+                await ProvisioningExecution.InspectAsync(provider, candidate, cancellationToken);
             ProvisioningAction? action = null;
             if (before.State == ProvisioningState.Incomplete && provider.Capabilities.HasFlag(ProvisioningCapabilities.Install))
             {
@@ -164,10 +166,25 @@ public sealed class ProvisioningEngine
             instances.Add(instance);
         }
 
+        return new(outcomes.ToImmutable(), await BindAsync(current, instances.ToImmutable(), cancellationToken));
+    }
+
+    /// <summary>Creates a child-process binding from a fresh read-only plan whose requirements are already installed.</summary>
+    public async Task<ProvisioningBinding?> BindInstalledAsync(ProvisioningRequest request, CancellationToken cancellationToken)
+    {
+        ProvisioningPlan plan = await PlanAsync(request, cancellationToken);
+        return plan.Entries.Any(entry => entry.Before.Instance is null ||
+            entry.Before.State is not (ProvisioningState.Installed or ProvisioningState.AlreadySatisfied))
+            ? null : await BindAsync(plan, [.. plan.Entries.Select(entry => entry.Before.Instance!)], cancellationToken);
+    }
+
+    private async Task<ProvisioningBinding> BindAsync(ProvisioningPlan plan, ImmutableArray<ProvisioningInstance> instances,
+        CancellationToken cancellationToken)
+    {
         List<ProvisioningContribution> contributions = [];
-        for (int i = 0; i < instances.Count; i++)
+        for (int i = 0; i < instances.Length; i++)
         {
-            ProvisioningCandidate candidate = current.Entries[i].Candidate;
+            ProvisioningCandidate candidate = plan.Entries[i].Candidate;
             IProvisioningProvider provider = providers[candidate.Provider];
             cancellationToken.ThrowIfCancellationRequested();
             if (provider.Capabilities.HasFlag(ProvisioningCapabilities.Bind))
@@ -176,7 +193,7 @@ public sealed class ProvisioningEngine
             }
         }
 
-        return new(outcomes.ToImmutable(), ProvisioningBinding.Compose(host.Platform, contributions, instances.ToImmutable()));
+        return ProvisioningBinding.Compose(host.Platform, contributions, instances);
     }
 
     public async Task<ImmutableArray<ProvisioningOutcome>> ReconcileAsync(ProvisioningPlan plan, string approvedSha256,
@@ -218,70 +235,181 @@ public sealed class ProvisioningEngine
     }
 
     private static bool SameCandidate(ProvisioningCandidate left, ProvisioningCandidate right) =>
-        left with { Dependencies = right.Dependencies, Inputs = right.Inputs, Verification = right.Verification } == right &&
+        left with
+        {
+            Dependencies = right.Dependencies,
+            Inputs = right.Inputs,
+            Verification = right.Verification,
+            CompatibleTargets = right.CompatibleTargets
+        } == right &&
+        TargetsEqual(left.CompatibleTargets, right.CompatibleTargets) &&
         left.Dependencies.SequenceEqual(right.Dependencies) && left.Inputs.SequenceEqual(right.Inputs) &&
         left.Verification.SequenceEqual(right.Verification, StringComparer.Ordinal);
 
-    private bool SupportsHost(ProvisioningCandidate candidate) => candidate.Host is null || candidate.Host == host;
+    private static bool TargetsEqual(ImmutableArray<ProvisioningTarget> left, ImmutableArray<ProvisioningTarget> right) =>
+        (left.IsDefaultOrEmpty && right.IsDefaultOrEmpty) ||
+        (!left.IsDefault && !right.IsDefault && left.SequenceEqual(right));
 
-    private ImmutableArray<ProvisioningCandidate> Resolve(ImmutableArray<ProvisioningRequirement> requirements)
+    private bool SupportsHost(ProvisioningCandidate candidate) => candidate.Host is null ||
+        (candidate.Host.Platform == host.Platform &&
+         string.Equals(candidate.Host.Architecture, host.Architecture, StringComparison.OrdinalIgnoreCase));
+
+    private async Task<ImmutableArray<ProvisioningCandidate>> ResolveAsync(ProvisioningRequest request,
+        Dictionary<ProvisioningCandidate, ProvisioningObservation> observed, CancellationToken cancellationToken)
     {
         Dictionary<ProvisioningComponentId, ProvisioningCandidate> chosen = [];
-        HashSet<ProvisioningComponentId> active = [];
-        ImmutableArray<ProvisioningCandidate>.Builder ordered = ImmutableArray.CreateBuilder<ProvisioningCandidate>();
-        foreach (ProvisioningRequirement requirement in requirements.OrderBy(r => r.Component.Value, StringComparer.Ordinal))
+        string? failure = null;
+        ImmutableArray<ProvisioningCandidate> ordered = [];
+        return await SelectAsync(request.Requirements) ? ordered :
+            throw new InvalidDataException(failure ?? "No compatible provisioning selection.");
+
+        async Task<bool> SelectAsync(ImmutableArray<ProvisioningRequirement> constraints)
         {
-            Visit(requirement);
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (ProvisioningRequirement requirement in constraints)
+            {
+                if (chosen.TryGetValue(requirement.Component, out ProvisioningCandidate? existing) && !Matches(existing, requirement))
+                {
+                    failure = $"Conflicting requirements for '{requirement.Component.Value}': {Describe(requirement)} conflicts with {existing.CandidateId}.";
+                    return false;
+                }
+            }
+
+            ProvisioningRequirement? next = constraints.Where(item => !chosen.ContainsKey(item.Component))
+                .OrderBy(item => item.Component.Value, StringComparer.Ordinal).FirstOrDefault();
+            if (next is null)
+            {
+                return TopologicalOrder(chosen, request.Requirements, out ordered, ref failure);
+            }
+
+            ProvisioningRequirement[] requirements = [.. constraints.Where(item => item.Component == next.Component)];
+            ProvisioningCandidate[] options = [.. catalog.Where(candidate => SupportsHost(candidate) &&
+                requirements.All(requirement => Matches(candidate, requirement)))];
+            if (options.Length == 0)
+            {
+                failure = $"No compatible candidate on {host.Platform}/{host.Architecture} for {string.Join("; ", requirements.Select(Describe))}. Check for conflicting requirements.";
+                return false;
+            }
+
+            bool fallback = requirements.Any(requirement => requirement.AllowProviderFallback && requirement.PreferredProvider is not null);
+            if ((request.PreferInstalled || fallback) && options.Length > 1)
+            {
+                foreach (ProvisioningCandidate option in options)
+                {
+                    if (!observed.ContainsKey(option))
+                    {
+                        observed.Add(option, await ProvisioningExecution.InspectAsync(providers[option.Provider], option, cancellationToken));
+                    }
+                }
+            }
+
+            foreach (ProvisioningCandidate option in options
+                .OrderByDescending(item => !fallback || CanUse(item))
+                .ThenByDescending(item => requirements.Count(requirement => requirement.PreferredProvider == item.Provider))
+                .ThenByDescending(item => request.PreferInstalled && observed.TryGetValue(item, out ProvisioningObservation? state) &&
+                    state.State is ProvisioningState.AlreadySatisfied or ProvisioningState.Installed))
+            {
+                chosen.Add(option.Component, option);
+                if (await SelectAsync(constraints.AddRange(option.Dependencies)))
+                {
+                    return true;
+                }
+                _ = chosen.Remove(option.Component);
+            }
+
+            return false;
         }
 
-        return ordered.ToImmutable();
+        bool CanUse(ProvisioningCandidate candidate) =>
+            !observed.TryGetValue(candidate, out ProvisioningObservation? state) ||
+            state.State is ProvisioningState.AlreadySatisfied or ProvisioningState.Installed ||
+            (state.State == ProvisioningState.Incomplete && providers[candidate.Provider].Capabilities.HasFlag(ProvisioningCapabilities.Install));
+    }
 
-        void Visit(ProvisioningRequirement requirement)
+    private static bool TopologicalOrder(Dictionary<ProvisioningComponentId, ProvisioningCandidate> chosen,
+        ImmutableArray<ProvisioningRequirement> roots, out ImmutableArray<ProvisioningCandidate> ordered, ref string? failure)
+    {
+        HashSet<ProvisioningComponentId> active = [];
+        HashSet<ProvisioningComponentId> complete = [];
+        ImmutableArray<ProvisioningCandidate>.Builder result = ImmutableArray.CreateBuilder<ProvisioningCandidate>();
+        foreach (ProvisioningRequirement root in roots.OrderBy(item => item.Component.Value, StringComparer.Ordinal))
         {
-            if (active.Contains(requirement.Component))
+            if (!Visit(chosen[root.Component]))
             {
-                throw new InvalidDataException($"Dependency cycle at '{requirement.Component.Value}'.");
+                failure = $"Dependency cycle at '{root.Component.Value}'.";
+                ordered = [];
+                return false;
             }
+        }
 
-            // Root constraints are known ahead of selection. A conflicting
-            // constraint from a transitive branch requires explicit selection.
-            if (chosen.TryGetValue(requirement.Component, out ProvisioningCandidate? existing))
+        ordered = result.ToImmutable();
+        return true;
+
+        bool Visit(ProvisioningCandidate candidate)
+        {
+            if (complete.Contains(candidate.Component))
             {
-                if (!Matches(existing, requirement))
-                {
-                    throw new InvalidDataException($"Conflicting requirements for '{requirement.Component.Value}': selected '{existing.Provider.Value}/{existing.CandidateId}' conflicts with {Describe(requirement)}.");
-                }
-
-                return;
+                return true;
             }
-
-            ProvisioningCandidate candidate = catalog.FirstOrDefault(c => SupportsHost(c) && Matches(c, requirement) &&
-                requirements.Where(r => r.Component == c.Component).All(r => Matches(c, r)))
-                ?? throw new InvalidDataException($"No compatible candidate for {Describe(requirement)} on {host.Platform}/{host.Architecture}. Check for conflicting requirements.");
-            chosen.Add(requirement.Component, candidate);
-            _ = active.Add(requirement.Component);
-            foreach (ProvisioningRequirement dependency in candidate.Dependencies.OrderBy(r => r.Component.Value, StringComparer.Ordinal))
+            if (!active.Add(candidate.Component) ||
+                !candidate.Dependencies.OrderBy(item => item.Component.Value, StringComparer.Ordinal)
+                    .All(dependency => Visit(chosen[dependency.Component])))
             {
-                Visit(dependency);
+                return false;
             }
-
-            _ = active.Remove(requirement.Component);
-            ordered.Add(candidate);
+            _ = active.Remove(candidate.Component);
+            _ = complete.Add(candidate.Component);
+            result.Add(candidate);
+            return true;
         }
     }
 
     private bool Matches(ProvisioningCandidate candidate, ProvisioningRequirement requirement) =>
         candidate.Component == requirement.Component &&
         (requirement.Provider is null || candidate.Provider == requirement.Provider) &&
+        (requirement.PreferredProvider is null || requirement.AllowProviderFallback || candidate.Provider == requirement.PreferredProvider) &&
+        (requirement.Origin is null || requirement.Origin == Origin(candidate)) &&
         (requirement.Version is null || string.Equals(candidate.Version, requirement.Version, StringComparison.Ordinal)) &&
-        (requirement.Target is null || requirement.Target == candidate.Target) &&
+        (requirement.VersionRange is null || (candidate.VersionIsExact && InRange(candidate.Version, requirement.VersionRange))) &&
+        TargetMatches(requirement.Target, candidate) &&
         providers[candidate.Provider].Capabilities.HasFlag(requirement.RequiredCapabilities) &&
         (requirement.CandidateId is null || string.Equals(candidate.CandidateId, requirement.CandidateId, StringComparison.Ordinal)) &&
         (requirement.RequiredVerification is not { } checks ||
             checks.All(check => candidate.Verification.Contains(check, StringComparer.Ordinal)));
 
+    private static bool TargetMatches(ProvisioningTarget? requirement, ProvisioningCandidate candidate) =>
+        requirement is null || SupportsTarget(requirement, candidate);
+
+    private static bool SupportsTarget(ProvisioningTarget requirement, ProvisioningCandidate candidate) =>
+        (candidate.Target is { } target && EqualTarget(requirement, target, candidate)) ||
+        (!candidate.CompatibleTargets.IsDefaultOrEmpty &&
+         candidate.CompatibleTargets.Any(item => EqualTarget(requirement, item, candidate)));
+
+    private static bool EqualTarget(ProvisioningTarget requirement, ProvisioningTarget target, ProvisioningCandidate candidate) =>
+        requirement.OperatingSystem == target.OperatingSystem && requirement.Architecture == target.Architecture &&
+        requirement.Abi == target.Abi && (requirement.Triple is null || requirement.Triple == target.Triple ||
+         (target.Triple is null && candidate.Provider == ManagedArchiveProvider.ProviderId &&
+          requirement.Triple == ManagedLinuxSdk.TargetTriple && target.OperatingSystem == "linux"));
+
+    private ProvisioningOrigin? Origin(ProvisioningCandidate candidate) => candidate.Origin ??
+        (candidate.Provider == ManagedArchiveProvider.ProviderId ? ProvisioningOrigin.Managed :
+            providers[candidate.Provider] is SystemPackageProvider or VisualStudioProvisioningProvider ? ProvisioningOrigin.System : null);
+
+    internal static bool InRange(string version, ProvisioningVersionRange range)
+    {
+        Version? minimum = ParseBound(range.MinimumInclusive);
+        Version? maximum = ParseBound(range.MaximumExclusive);
+        return minimum is not null && maximum is not null && minimum >= maximum
+            ? throw new InvalidDataException("A version range minimum must be lower than its maximum.")
+            : Version.TryParse(version, out Version? parsed) && (minimum is null || parsed >= minimum) &&
+                (maximum is null || parsed < maximum);
+    }
+
+    private static Version? ParseBound(string? bound) => bound is null ? null :
+        Version.TryParse(bound, out Version? version) ? version : throw new InvalidDataException($"Invalid numerical version bound '{bound}'.");
+
     private static string Describe(ProvisioningRequirement requirement) =>
-        $"'{requirement.Component.Value}' (version {requirement.Version ?? "any"}, provider {requirement.Provider?.Value ?? "any"}, candidate {requirement.CandidateId ?? "any"}, target {requirement.Target?.ToString() ?? "any"}, capabilities {requirement.RequiredCapabilities}, verification [{string.Join(", ", requirement.RequiredVerification ?? [])}])";
+        $"'{requirement.Component.Value}' (version {requirement.Version ?? "any"}, range {requirement.VersionRange}, provider {requirement.Provider?.Value ?? "any"}, origin {requirement.Origin}, candidate {requirement.CandidateId ?? "any"}, target {requirement.Target}, capabilities {requirement.RequiredCapabilities}, verification [{string.Join(", ", requirement.RequiredVerification ?? [])}])";
 
     private void RequireApproval(ProvisioningPlan plan, string approvedSha256)
     {

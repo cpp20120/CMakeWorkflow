@@ -33,7 +33,7 @@ internal static class ToolchainEnvironmentTests
                 : component)]
         })));
 
-        ManagedComponent ninja = catalog.Single(item => item.Release.Id == "ninja");
+        ManagedComponent ninja = catalog.Single(item => item.Release == ManagedReleases.NinjaRelease);
         ManagedComponent alternate = ninja with
         {
             Release = ninja.Release with { Version = "0.0.1-fixture", Sha256 = new string('1', 64) },

@@ -144,15 +144,12 @@ internal static class ToolchainEnvironmentCommand
     {
         ToolchainHost host = ToolchainEnvironment.ExecutionHost();
         List<EnvironmentInventoryEntry> components = [];
-        if (host == ManagedComponentCatalog.LinuxHost)
+        string store = ManagedToolStore.GetRoot();
+        foreach (ManagedComponent component in ManagedComponentCatalog.Components.Where(component => component.Host == host))
         {
-            string store = ManagedToolStore.GetRoot();
-            foreach (ManagedComponent component in ManagedComponentCatalog.Components)
-            {
-                components.Add(await ToolchainEnvironment.InspectAsync(store, component.Release, ct));
-            }
+            components.Add(await ToolchainEnvironment.InspectAsync(store, component.Release, ct));
         }
-        else if (OperatingSystem.IsWindows())
+        if (OperatingSystem.IsWindows())
         {
             ToolchainInventory inventory = await WindowsToolchains.DiscoverAsync(ct);
             foreach (ToolchainCandidate candidate in inventory.Candidates.OrderBy(item => item.Id, StringComparer.Ordinal))

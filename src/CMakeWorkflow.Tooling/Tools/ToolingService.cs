@@ -12,13 +12,27 @@ public sealed partial class ToolingService(IToolingRuntime runtime, ICMakeInstal
     /// <summary>Registers built-in archives and the selected package manager alongside trusted extensions.</summary>
     public ProvisioningEngine CreateProvisioningEngine(IEnumerable<IProvisioningProvider>? providers = null,
         IEnumerable<ProvisioningCandidate>? catalog = null, PackageManagerKind manager = PackageManagerKind.Auto,
-        string? resourceDirectory = null)
+        string? resourceDirectory = null) =>
+        CreateProvisioningEngine(null, providers, catalog, manager, resourceDirectory);
+
+    /// <summary>Registers reviewed alternate acquisition sources keyed by the original archive SHA-256.</summary>
+    public ProvisioningEngine CreateProvisioningEngine(IReadOnlyDictionary<string, ArtifactSource>? sources,
+        IEnumerable<IProvisioningProvider>? providers, IEnumerable<ProvisioningCandidate>? catalog,
+        PackageManagerKind manager, string? resourceDirectory)
     {
         ProvisioningHost host = new(runtime.Platform, RuntimeInformation.ProcessArchitecture.ToString());
         ManagedArchiveProvider managed = ManagedArchiveProvider.ForHost(runtime, installer as VerifiedCMakeInstaller,
-            ManagedToolStore.GetRoot(), ManagedArchitecture);
+            ManagedToolStore.GetRoot(), ManagedArchitecture, sources);
         List<IProvisioningProvider> registered = [managed, .. providers ?? []];
         List<ProvisioningCandidate> components = [.. managed.Catalog, .. catalog ?? []];
+        if (runtime.Platform == ToolPlatform.Windows && ManagedArchitecture == Architecture.X64)
+        {
+            ManagedArchiveProvider sdk = WindowsSdkProvider.Create(runtime, installer as VerifiedCMakeInstaller,
+                ManagedToolStore.GetRoot(), sources);
+            registered.Add(sdk);
+            components.AddRange(sdk.Catalog);
+        }
+
         PackageManagerKind detected = DetectManager(manager, "");
         if (detected != PackageManagerKind.None)
         {

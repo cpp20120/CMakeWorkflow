@@ -8,6 +8,8 @@ using CMakeWorkflow.CMake.Toolchains;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Core;
 using CMakeWorkflow.Tooling.Tools;
+using CMakeWorkflow.Tooling.Provisioning;
+using System.Diagnostics;
 
 namespace CMakeWorkflow.Host.Toolchains;
 
@@ -29,6 +31,7 @@ public sealed class WorkflowToolchainProvider : IWorkflowToolchainProvider
         ArgumentNullException.ThrowIfNull(binding);
         return binding.EnvironmentProfileId switch
         {
+            "native-provisioned" => ResolveNativeLockAsync(binding, ct),
             "linux-managed-clang" => ResolveLinuxAsync(binding, ToolResolutionPolicy.ManagedOnly, ct),
             _ when binding.EnvironmentLockSha256 is not null || binding.VcpkgProjectSha256 is not null =>
                 throw new InvalidOperationException("Linux environment and vcpkg digests require linux-managed-clang."),
@@ -38,6 +41,55 @@ public sealed class WorkflowToolchainProvider : IWorkflowToolchainProvider
             "linux-allow-system-tools" => ResolveLinuxAsync(binding, ToolResolutionPolicy.AllowSystem, ct),
             _ => new WindowsWorkflowToolchainProvider().ResolveAsync(binding, ct)
         };
+    }
+
+    private static async Task<WorkflowToolchainRuntime> ResolveNativeLockAsync(WorkflowToolchainBinding request, CancellationToken ct)
+    {
+        if (request.EnvironmentLockSha256 is not { } digest || request.VcpkgProjectSha256 is not null ||
+            request.CMakeCandidateId is not null || request.NinjaCandidateId is not null || request.CompilerCandidateId is not null ||
+            request.SdkCandidateId is not null || request.Generator is not ("Ninja" or "Ninja Multi-Config"))
+        {
+            throw new InvalidDataException("A native-provisioned workflow requires a verified native lock and a Ninja generator.");
+        }
+
+        (ProvisioningBinding binding, NativeToolchainOptions options, string fingerprint) =
+            await NativeToolchainProvisioning.BindLockAsync(digest, ct);
+        if (!options.IncludeManagedBuildTools || request.TargetArchitecture != options.Target.Architecture ||
+            request.HostArchitecture != ManagedComponentCatalog.ExecutionHost().Architecture)
+        {
+            throw new InvalidDataException("The locked host, target and build tools do not match the workflow.");
+        }
+
+        bool apple = options.Target.OperatingSystem == "macos";
+        string suffix = apple ? "" : ".exe";
+        string cmakeBin = Required(ProvisioningContributionKind.ExecutablePath, "cmake");
+        string cmake = Path.Combine(cmakeBin, "cmake" + suffix);
+        string ctest = Path.Combine(cmakeBin, "ctest" + suffix);
+        string ninja = Path.Combine(Required(ProvisioningContributionKind.ExecutablePath, "ninja"), "ninja" + suffix);
+        string cc = Required(ProvisioningContributionKind.Compiler, "c");
+        string cxx = Required(ProvisioningContributionKind.Compiler, "c++");
+        string sdk = Required(ProvisioningContributionKind.SdkRoot,
+            options.SdkPolicy == NativeSdkPolicy.ManagedOnly ? "windows-sdk" : "platform");
+        ProcessStartInfo start = new();
+        start.Environment.Clear();
+        if (Environment.GetEnvironmentVariable("PATH") is { } path)
+        {
+            start.Environment["PATH"] = path;
+        }
+        binding.ApplyTo(start);
+        Dictionary<string, string> variables = start.Environment.Where(item => item.Value is not null)
+            .ToDictionary(item => item.Key, item => item.Value!, OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        return new(cmake, ninja, cxx, sdk, request.EnvironmentProfileId, request.Generator, fingerprint, variables)
+        {
+            CCompiler = cc,
+            CTest = ctest,
+            RequireConfiguredFingerprint = true,
+            AppleArchitecture = apple ? options.Target.Architecture == "arm64" ? "arm64" : "x86_64" : null,
+            AppleDeploymentTarget = options.DeploymentTarget
+        };
+
+        string Required(ProvisioningContributionKind kind, string name) =>
+            binding.Contributions.Single(item => item.Kind == kind && item.Name == name).Value;
     }
 
     private static async Task<WorkflowToolchainRuntime> ResolveAppleClangAsync(WorkflowToolchainBinding binding, CancellationToken ct)
