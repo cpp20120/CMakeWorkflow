@@ -709,12 +709,16 @@ internal static class CMakeWorkflowNodeExecutor
                 ]);
             }
 
-            if (toolchain.EnvironmentProfileId == "macos-appleclang")
+            if (toolchain.AppleArchitecture is not null || toolchain.EnvironmentProfileId == "macos-appleclang")
             {
                 result.Arguments.AddRange([
                     "-DCMAKE_OSX_SYSROOT:PATH=" + toolchain.Sdk,
-                    "-DCMAKE_OSX_ARCHITECTURES:STRING=arm64"
+                    "-DCMAKE_OSX_ARCHITECTURES:STRING=" + (toolchain.AppleArchitecture ?? "arm64")
                 ]);
+                if (toolchain.AppleDeploymentTarget is not null)
+                {
+                    result.Arguments.Add("-DCMAKE_OSX_DEPLOYMENT_TARGET:STRING=" + toolchain.AppleDeploymentTarget);
+                }
             }
 
             if (toolchain.Vcpkg is { } vcpkg)

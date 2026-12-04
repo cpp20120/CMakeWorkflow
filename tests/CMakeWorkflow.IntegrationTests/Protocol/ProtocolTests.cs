@@ -80,6 +80,11 @@ internal static class ProtocolTests
             ], 1, isolatedEnvironment);
             Check(Stderr.Contains("--yes", StringComparison.Ordinal)
                   && string.IsNullOrEmpty(Stdout), "mutating setup lacked explicit authorization");
+
+            if (RuntimeInformation.ProcessArchitecture == Architecture.X64)
+            {
+                VerifyProvisioningPlan(temp.Path, isolatedEnvironment);
+            }
         }
 
         (string Directory, List<JsonNode> Events) success = Execute(manifest, Path.Combine(temp.Path, "success"), 0);
@@ -195,6 +200,26 @@ internal static class ProtocolTests
         }
 
         Pass("JSON discovery, plan, report and versioned workflow events");
+    }
+
+    private static void VerifyProvisioningPlan(string root, Dictionary<string, string> isolatedEnvironment)
+    {
+        string store = Path.Combine(root, "typed-provisioning-store");
+        isolatedEnvironment["CMAKEWORKFLOW_TOOL_STORE"] = store;
+        string request = Write(Path.Combine(root, "provision-request.json"), /*lang=json,strict*/ """
+            {"operationId":"689189c2-48c8-4828-aa31-f4b58a78b41c","recipe":{"id":"provision-test","revision":"1"},
+            "requirements":[{"component":{"value":"ninja"},"provider":{"value":"managed-release"}}]}
+            """);
+        (string planJson, string diagnostics) = Split(["tooling", "provision", "plan", request], environment: isolatedEnvironment);
+        JsonNode plan = JsonNode.Parse(planJson)!;
+        Check(S(plan["entries"]![0]!["action"]!["operation"]) == "publish"
+            && diagnostics.Contains("Provisioning plan SHA-256:", StringComparison.Ordinal), "typed provisioning plan JSON");
+        string planPath = Write(Path.Combine(root, "provision-plan.json"), planJson);
+        (_, string rejection) = Split(["tooling", "provision", "apply", planPath, "--plan-sha", new string('0', 64)],
+            1, isolatedEnvironment);
+        Check(rejection.Contains("approval", StringComparison.Ordinal) && !Directory.Exists(store),
+            "invalid provisioning approval caused a mutation");
+        Pass("typed provisioning plan round trip and approval rejection");
     }
 
     private static (string Directory, List<JsonNode> Events) Execute(string manifest,

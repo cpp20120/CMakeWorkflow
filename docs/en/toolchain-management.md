@@ -65,3 +65,6 @@ The SDK evaluates and locks these settings independently of tooling.
 An ordinary CMake preset continues to build with the tools selected by CMake.
 Configuration composition across compiler, architecture, build type,
 sanitizers, linkage and optimization belongs to P3.
+
+For component-based requests, trusted provider catalogs and child-process
+environment binding, see [Provisioning providers and plans](provisioning.md).

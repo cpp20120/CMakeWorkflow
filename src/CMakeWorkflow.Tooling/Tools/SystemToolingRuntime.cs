@@ -78,7 +78,12 @@ public sealed class SystemToolingRuntime(string? workingDirectory = null) : IToo
             start.ArgumentList.Add(argument);
         }
 
-        using Process process = Process.Start(start) ?? throw new IOException($"Could not start {executable}.");
+        return await RunAsync(start, timeout, ct);
+    }
+
+    internal static async Task<ToolCommandResult> RunAsync(ProcessStartInfo start, TimeSpan timeout, CancellationToken ct)
+    {
+        using Process process = Process.Start(start) ?? throw new IOException($"Could not start {start.FileName}.");
         Task<string> output = process.StandardOutput.ReadToEndAsync(ct);
         Task<string> error = process.StandardError.ReadToEndAsync(ct);
         using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -100,7 +105,7 @@ public sealed class SystemToolingRuntime(string? workingDirectory = null) : IToo
                 throw;
             }
 
-            throw new TimeoutException($"Tool command timed out after {timeout}: {executable}.");
+            throw new TimeoutException($"Tool command timed out after {timeout}: {start.FileName}.");
         }
 
         return new(process.ExitCode, await output, await error);

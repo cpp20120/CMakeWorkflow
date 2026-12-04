@@ -1,11 +1,11 @@
-using System.ComponentModel;
 using System.Runtime.InteropServices;
+using CMakeWorkflow.Tooling.Provisioning;
 
 namespace CMakeWorkflow.Tooling.Tools;
 
 public sealed partial class ToolingService
 {
-    internal Func<string, ManagedToolRelease?> FindManagedRelease { get; init; } = ToolCatalog.ManagedRelease;
+    internal Func<string, ManagedToolRelease?>? FindManagedRelease { get; init; }
     internal Architecture ManagedArchitecture { get; init; } = RuntimeInformation.ProcessArchitecture;
 
     private async Task<ToolingPlan> PlanManagedAsync(IReadOnlyList<string> requestedProfiles,
@@ -48,11 +48,15 @@ public sealed partial class ToolingService
             }
             else if ((tool.Id == ManagedCMakeFormatter.Id
                 ? ManagedCMakeFormatter.ForHost(runtime.Platform, ManagedArchitecture)
-                : FindManagedRelease(tool.Id)) is { } release)
+                : FindManagedRelease is { } findRelease ? findRelease(tool.Id) :
+                    ManagedComponentCatalog.DefaultForTool(tool.Id,
+                        ManagedComponentCatalog.Host(runtime.Platform, ManagedComponentCatalog.ArchitectureName(ManagedArchitecture)))) is { } release)
             {
                 if (!verified.TryGetValue(release, out bool installed))
                 {
-                    installed = await ManagedToolStore.IsInstalledAsync(directory, release, ct);
+                    ManagedArchiveProvider provider = new(runtime, null, directory, [release]);
+                    ProvisioningObservation observation = await provider.InspectAsync(provider.Candidate(release), ct);
+                    installed = observation.State == ProvisioningState.AlreadySatisfied;
                     verified.Add(release, installed);
                 }
 
@@ -113,24 +117,24 @@ public sealed partial class ToolingService
             throw new InvalidOperationException("Managed tools require the verified release installer.");
         }
 
-        ManagedToolStore store = new(verified);
+        ManagedArchiveProvider provider = new(runtime, verified, current.InstallDirectory,
+            current.Steps.Select(step => step.Release!));
         List<string> diagnostics = [];
         foreach (ToolingStep step in current.Steps)
         {
             ManagedToolRelease release = step.Release!;
-            try
+            if (onProgress is not null)
             {
-                if (onProgress is not null)
-                {
-                    await onProgress(new(step.Tool, "managed_install", release.Version + " " + release.Sha256));
-                }
-
-                await store.InstallAsync(current.InstallDirectory, release, runtime, ct);
+                await onProgress(new(step.Tool, "managed_install", release.Version + " " + release.Sha256));
             }
-            catch (Exception error) when (error is IOException or InvalidDataException or HttpRequestException
-                                          or UnauthorizedAccessException or TimeoutException or Win32Exception)
+
+            ProvisioningCandidate candidate = provider.Candidate(release);
+            ProvisioningAction action = (await provider.PlanAsync(candidate, ct))!;
+            ProvisioningObservation outcome = await ProvisioningExecution.ApplyAsync(provider, candidate, action, ct);
+            ct.ThrowIfCancellationRequested();
+            if (outcome.State is not (ProvisioningState.Installed or ProvisioningState.AlreadySatisfied))
             {
-                diagnostics.Add($"{step.Tool}: {error.Message}");
+                diagnostics.Add($"{step.Tool}: {outcome.Diagnostic ?? outcome.State.ToString()}");
                 break;
             }
         }

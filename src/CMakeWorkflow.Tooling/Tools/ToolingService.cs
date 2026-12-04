@@ -1,4 +1,6 @@
+using CMakeWorkflow.Tooling.Provisioning;
 using CMakeWorkflow.Tooling.Toolchains;
+using System.Runtime.InteropServices;
 
 namespace CMakeWorkflow.Tooling.Tools;
 
@@ -6,6 +8,41 @@ public sealed partial class ToolingService(IToolingRuntime runtime, ICMakeInstal
 {
     private readonly IToolingRuntime runtime = runtime;
     private readonly ICMakeInstaller installer = installer;
+
+    /// <summary>Registers built-in archives and the selected package manager alongside trusted extensions.</summary>
+    public ProvisioningEngine CreateProvisioningEngine(IEnumerable<IProvisioningProvider>? providers = null,
+        IEnumerable<ProvisioningCandidate>? catalog = null, PackageManagerKind manager = PackageManagerKind.Auto,
+        string? resourceDirectory = null) =>
+        CreateProvisioningEngine(null, providers, catalog, manager, resourceDirectory);
+
+    /// <summary>Registers reviewed alternate acquisition sources keyed by the original archive SHA-256.</summary>
+    public ProvisioningEngine CreateProvisioningEngine(IReadOnlyDictionary<string, ArtifactSource>? sources,
+        IEnumerable<IProvisioningProvider>? providers, IEnumerable<ProvisioningCandidate>? catalog,
+        PackageManagerKind manager, string? resourceDirectory)
+    {
+        ProvisioningHost host = new(runtime.Platform, RuntimeInformation.ProcessArchitecture.ToString());
+        ManagedArchiveProvider managed = ManagedArchiveProvider.ForHost(runtime, installer as VerifiedCMakeInstaller,
+            ManagedToolStore.GetRoot(), ManagedArchitecture, sources);
+        List<IProvisioningProvider> registered = [managed, .. providers ?? []];
+        List<ProvisioningCandidate> components = [.. managed.Catalog, .. catalog ?? []];
+        if (runtime.Platform == ToolPlatform.Windows && ManagedArchitecture == Architecture.X64)
+        {
+            ManagedArchiveProvider sdk = WindowsSdkProvider.Create(runtime, installer as VerifiedCMakeInstaller,
+                ManagedToolStore.GetRoot(), sources);
+            registered.Add(sdk);
+            components.AddRange(sdk.Catalog);
+        }
+
+        PackageManagerKind detected = DetectManager(manager, "");
+        if (detected != PackageManagerKind.None)
+        {
+            SystemPackageProvider packages = new(runtime, detected, "", ProbeAsync);
+            registered.Add(packages);
+            components.AddRange(packages.Catalog);
+        }
+
+        return new(host, registered, components, resourceDirectory);
+    }
 
     public async Task<ToolingPlan> PlanAsync(IReadOnlyList<string> requestedProfiles,
         PackageManagerKind requestedManager, bool allowFallback,
@@ -27,6 +64,7 @@ public sealed partial class ToolingService(IToolingRuntime runtime, ICMakeInstal
         string directory = Path.GetFullPath(installDirectory ?? Path.Combine(
             System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), ".local", "bin"));
         PackageManagerKind manager = DetectManager(requestedManager, directory);
+        SystemPackageProvider packages = new(runtime, manager, directory, ProbeAsync);
         IReadOnlyList<ToolDefinition> definitions = ToolCatalog.ResolveProfiles(profiles, runtime.Platform);
         List<ToolStatus> statuses = new(definitions.Count);
         List<ToolingStep> steps = [];
@@ -45,22 +83,24 @@ public sealed partial class ToolingService(IToolingRuntime runtime, ICMakeInstal
                 continue;
             }
 
-            if (tool.Packages.TryGetValue(manager, out string[]? packages))
+            if (tool.Packages.ContainsKey(manager))
             {
                 if (manager == PackageManagerKind.Apt && !aptUpdate)
                 {
                     aptUpdate = true;
-                    steps.Add(new("*", "package-index", "apt-get", ["update"], null, null));
+                    steps.Add(SystemPackageProvider.AptIndexStep with
+                    {
+                        Arguments = [.. SystemPackageProvider.AptIndexStep.Arguments]
+                    });
                 }
 
-                (string? command, string[]? args) = InstallCommand(manager, packages);
-                steps.Add(new(tool.Id, "package", command, args, null, null));
+                steps.Add(packages.PackageStep(tool));
             }
 
             if (allowFallback && tool.StandaloneCMake && runtime.Platform == ToolPlatform.Linux)
             {
                 steps.Add(new(tool.Id, "verified-release", null, [],
-                    "https://github.com/Kitware/CMake/releases", "Requires a published SHA-256 asset digest."));
+                    VerifiedReleaseProvider.Source, "Requires a published SHA-256 asset digest."));
             }
 
             if (!steps.Any(x => x.Tool == tool.Id))
@@ -83,10 +123,16 @@ public sealed partial class ToolingService(IToolingRuntime runtime, ICMakeInstal
             return await ExecuteManagedAsync(plan, policy, onProgress, ct);
         }
 
-        if (plan.Steps.Any(step => step.Release is not null || step.Method == "managed-release"))
+        plan = plan with
         {
-            throw new InvalidDataException("Managed steps require a managed resolution policy.");
-        }
+            Profiles = [.. plan.Profiles],
+            Tools = [.. plan.Tools],
+            Steps = [.. plan.Steps.Select(step => step with { Arguments = [.. step.Arguments] })]
+        };
+        SystemPackageProvider packages = new(runtime, plan.PackageManager, plan.InstallDirectory, ProbeAsync);
+        ValidateSystemPlan(plan, packages);
+        using ProvisioningResources lease = await ProvisioningResources.AcquireAsync(ProvisioningResources.DefaultDirectory,
+            plan.Steps.Any(step => step.Method == "package") ? [ProvisioningResources.SystemPackages] : [], ct);
 
         Task Progress(string tool, string stage, string? message = null) =>
             onProgress?.Invoke(new(tool, stage, message)) ?? Task.CompletedTask;
@@ -94,7 +140,7 @@ public sealed partial class ToolingService(IToolingRuntime runtime, ICMakeInstal
         List<string> ready = [];
         List<string> failed = [];
         List<string> diagnostics = [];
-        bool aptUpdated = false;
+        bool? aptUpdated = null;
         foreach (ToolStatus status in plan.Tools)
         {
             ct.ThrowIfCancellationRequested();
@@ -107,66 +153,78 @@ public sealed partial class ToolingService(IToolingRuntime runtime, ICMakeInstal
             }
 
             ToolingStep? packageStep = plan.Steps.FirstOrDefault(x => x.Tool == status.Id && x.Method == "package");
-            if (packageStep is not null)
+            if (packageStep is not null && aptUpdated != false)
             {
-                try
+                ProvisioningCandidate candidate = packages.Candidate(definition);
+                if (plan.PackageManager == PackageManagerKind.Apt && aptUpdated is null)
                 {
-                    if (plan.PackageManager == PackageManagerKind.Apt && !aptUpdated)
+                    await Progress(status.Id, "package_index", "Updating package index");
+                    ProvisioningAction update = packages.CreateAction(candidate, SystemPackageProvider.AptIndexStep, updateIndex: false);
+                    ProvisioningObservation updated;
+                    try
                     {
-                        aptUpdated = true;
-                        await Progress(status.Id, "package_index", "Updating package index");
-                        ToolCommandResult update = await RunPackageAsync("apt-get", ["update"], plan.InstallDirectory, ct);
-                        if (update.ExitCode != 0)
-                        {
-                            throw new InvalidOperationException(
-                                $"apt-get update failed: {update.Error.Trim()}");
-                        }
+                        updated = await packages.ApplyAsync(candidate, update, ct);
+                    }
+                    catch (Exception error) when (error is not (OperationCanceledException or OutOfMemoryException))
+                    {
+                        updated = new(ProvisioningState.UnknownExternalOutcome, Diagnostic: error.Message);
                     }
 
-                    await Progress(status.Id, "package_install", "Installing through " + packageStep.Executable);
-                    ToolCommandResult install = await RunPackageAsync(packageStep.Executable!, packageStep.Arguments,
-                        plan.InstallDirectory, ct);
-                    if (install.ExitCode != 0)
+                    aptUpdated = updated.State == ProvisioningState.Installed;
+                    if (aptUpdated == false)
                     {
-                        diagnostics.Add(
-                            $"{status.Id}: package installation exited {install.ExitCode}: {install.Error.Trim()}");
+                        diagnostics.Add($"{status.Id}: package index update failed: {updated.Diagnostic}");
                     }
-                    else if ((await ProbeAsync(definition, plan.InstallDirectory, ct)).Installed)
+
+                    if (updated.State == ProvisioningState.UnknownExternalOutcome)
+                    {
+                        failed.AddRange(plan.Tools.Select(tool => tool.Id).Except(ready, StringComparer.Ordinal));
+                        break;
+                    }
+                }
+
+                if (aptUpdated != false)
+                {
+                    await Progress(status.Id, "package_install", "Installing through " + packageStep.Executable);
+                    ProvisioningAction action = packages.CreateAction(candidate, packageStep, updateIndex: false);
+                    ProvisioningObservation installed = await ProvisioningExecution.ApplyAsync(packages, candidate, action, ct);
+                    ct.ThrowIfCancellationRequested();
+                    if (installed.State is ProvisioningState.Installed or ProvisioningState.AlreadySatisfied)
                     {
                         ready.Add(status.Id);
                         await Progress(status.Id, "tool_ready");
                         continue;
                     }
-                    else
+
+                    diagnostics.Add($"{status.Id}: {installed.Diagnostic ?? installed.State.ToString()}");
+                    if (installed.State == ProvisioningState.UnknownExternalOutcome)
                     {
-                        diagnostics.Add(
-                            $"{status.Id}: package command succeeded but the required tool/version is still unavailable.");
+                        failed.AddRange(plan.Tools.Select(tool => tool.Id).Except(ready, StringComparer.Ordinal));
+                        break;
                     }
-                }
-                catch (Exception error) when (error is not OperationCanceledException)
-                {
-                    diagnostics.Add($"{status.Id}: package installation failed: {error.Message}");
                 }
             }
 
             if (plan.Steps.Any(x => x.Tool == status.Id && x.Method == "verified-release"))
             {
-                try
+                await Progress(status.Id, "verified_release", "Installing verified CMake release");
+                VerifiedReleaseProvider provider = new(installer, plan.InstallDirectory, ProbeAsync);
+                ProvisioningCandidate candidate = provider.Candidate(definition);
+                ProvisioningAction action = (await provider.PlanAsync(candidate, ct))!;
+                ProvisioningObservation installed = await ProvisioningExecution.ApplyAsync(provider, candidate, action, ct);
+                ct.ThrowIfCancellationRequested();
+                if (installed.State is ProvisioningState.Installed or ProvisioningState.AlreadySatisfied)
                 {
-                    await Progress(status.Id, "verified_release", "Installing verified CMake release");
-                    await installer.InstallAsync(plan.InstallDirectory, ct);
-                    if ((await ProbeAsync(definition, plan.InstallDirectory, ct)).Installed)
-                    {
-                        ready.Add(status.Id);
-                        await Progress(status.Id, "tool_ready");
-                        continue;
-                    }
-
-                    diagnostics.Add($"{status.Id}: verified CMake release installed, but probing still failed.");
+                    ready.Add(status.Id);
+                    await Progress(status.Id, "tool_ready");
+                    continue;
                 }
-                catch (Exception error) when (error is not OperationCanceledException)
+
+                diagnostics.Add($"{status.Id}: verified CMake release failed: {installed.Diagnostic ?? installed.State.ToString()}");
+                if (installed.State == ProvisioningState.UnknownExternalOutcome)
                 {
-                    diagnostics.Add($"{status.Id}: verified CMake release failed: {error.Message}");
+                    failed.AddRange(plan.Tools.Select(tool => tool.Id).Except(ready, StringComparer.Ordinal));
+                    break;
                 }
             }
 
@@ -371,24 +429,57 @@ public sealed partial class ToolingService(IToolingRuntime runtime, ICMakeInstal
             _ => throw new ArgumentException("No package manager selected.")
         };
     }
-    private async Task<ToolCommandResult> RunPackageAsync(string executable, string[] args,
-        string directory, CancellationToken ct)
+    private void ValidateSystemPlan(ToolingPlan plan, SystemPackageProvider packages)
     {
-        if (runtime.Platform == ToolPlatform.Linux && !runtime.IsAdministrator)
+        if (plan.SchemaVersion != 1 || plan.Platform != runtime.Platform || !Path.IsPathFullyQualified(plan.InstallDirectory) ||
+            plan.PackageManager == PackageManagerKind.Auto ||
+            DetectManager(plan.PackageManager, plan.InstallDirectory) != plan.PackageManager)
         {
-            string sudo = runtime.Resolve("sudo", directory)
-                       ?? throw new InvalidOperationException("sudo is required for package installation.");
-            ToolCommandResult result = await runtime.RunAsync(sudo, ["-n", executable, .. args], TimeSpan.FromMinutes(15), ct);
-            return result.ExitCode != 0
-                ? (result with
-                {
-                    Error = result.Error +
-                            "\nInstallation uses sudo -n and cannot prompt for a password. If authorization is required, install the reviewed packages in a terminal, then run Doctor again."
-                })
-                : result;
+            throw new InvalidDataException("Tooling plan platform, schema, directory, or package manager is incompatible.");
         }
 
-        return await runtime.RunAsync(executable, args, TimeSpan.FromMinutes(15), ct);
+        Dictionary<string, ToolDefinition> tools = ToolCatalog.ResolveProfiles(plan.Profiles, runtime.Platform)
+            .ToDictionary(tool => tool.Id, StringComparer.Ordinal);
+        if (!plan.Tools.Select(tool => tool.Id).SequenceEqual(tools.Keys, StringComparer.Ordinal))
+        {
+            throw new InvalidDataException("Tooling plan contains inconsistent profile members.");
+        }
+
+        HashSet<(string Tool, string Method)> actions = [];
+        foreach (ToolingStep step in plan.Steps)
+        {
+            if (step.Release is not null || !actions.Add((step.Tool, step.Method)))
+            {
+                throw new InvalidDataException("Tooling plan contains an unexpected or duplicate installation action.");
+            }
+
+            bool approved = step.Method == "package-index"
+                ? plan.PackageManager == PackageManagerKind.Apt && Matches(step, SystemPackageProvider.AptIndexStep)
+                : tools.TryGetValue(step.Tool, out ToolDefinition? tool) && step.Method switch
+                {
+                    "package" => tool.Packages.ContainsKey(plan.PackageManager) && Matches(step, packages.PackageStep(tool)),
+                    "verified-release" => tool.StandaloneCMake && runtime.Platform == ToolPlatform.Linux &&
+                        step.Executable is null && step.Arguments.Length == 0 &&
+                        string.Equals(step.Source, VerifiedReleaseProvider.Source, StringComparison.Ordinal),
+                    "manual" => step.Executable is null && step.Arguments.Length == 0,
+                    _ => false
+                };
+            if (!approved)
+            {
+                throw new InvalidDataException($"Unsupported installation action '{step.Method}' for '{step.Tool}'.");
+            }
+        }
+
+        if (plan.PackageManager == PackageManagerKind.Apt && plan.Steps.Any(step => step.Method == "package") &&
+            !actions.Contains(("*", "package-index")))
+        {
+            throw new InvalidDataException("The required package index refresh was not included in the approved plan.");
+        }
+
+        static bool Matches(ToolingStep approved, ToolingStep expected) =>
+            string.Equals(approved.Tool, expected.Tool, StringComparison.Ordinal) &&
+            string.Equals(approved.Executable, expected.Executable, StringComparison.Ordinal) &&
+            approved.Arguments.SequenceEqual(expected.Arguments, StringComparer.Ordinal);
     }
 
     private static string? ManagerCommand(PackageManagerKind manager) => manager switch

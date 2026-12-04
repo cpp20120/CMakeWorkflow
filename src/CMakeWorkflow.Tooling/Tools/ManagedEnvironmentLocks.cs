@@ -88,11 +88,11 @@ public static class ManagedEnvironmentLocks
             : PublishAsync(frame, digest, ct);
     }
 
-    private static async Task PublishAsync(byte[] frame, string digest, CancellationToken ct)
+    private static async Task PublishAsync(byte[] frame, string digest, CancellationToken ct, bool native = false)
     {
         RequireDigest(digest);
         using FileStream deployment = DeploymentStorageLease.Open(ManagedToolStore.GetRoot());
-        string path = ManifestPath(digest, binary: true);
+        string path = ManifestPath(digest, binary: true, native);
         ManagedToolStore.EnsureDirectory(Path.GetDirectoryName(path)!);
         try
         {
@@ -109,11 +109,29 @@ public static class ManagedEnvironmentLocks
         }
     }
 
-    private static string ManifestPath(string digest, bool binary)
+    internal static async Task<string> PublishNativeAsync(NativeEnvironmentLock document, CancellationToken ct)
+    {
+        byte[] frame = BinaryNativeEnvironmentLock.Encode(document);
+        _ = BinaryNativeEnvironmentLock.Decode(frame);
+        string digest = BinaryNativeEnvironmentLock.Identity(frame);
+        await PublishAsync(frame, digest, ct, native: true);
+        return digest;
+    }
+
+    internal static async Task<NativeEnvironmentLock> ReadNativeAsync(string digest, CancellationToken ct)
+    {
+        RequireDigest(digest);
+        byte[] frame = await ManagedToolchainWire.ReadBoundedAsync(ManifestPath(digest, binary: true, native: true), ct);
+        return BinaryNativeEnvironmentLock.Identity(frame) == digest
+            ? BinaryNativeEnvironmentLock.Decode(frame)
+            : throw new InvalidDataException("Native environment lock differs from the requested identity.");
+    }
+
+    private static string ManifestPath(string digest, bool binary, bool native = false)
     {
         string directory = Path.Combine(ManagedToolStore.GetRoot(), "manifests");
         ManagedToolStore.CheckDirectoryPath(directory);
-        string path = Path.Combine(directory, digest + (binary ? ".capnp" : ".json"));
+        string path = Path.Combine(directory, digest + (native ? ".native.capnp" : binary ? ".capnp" : ".json"));
         ManagedToolStore.RejectLink(new FileInfo(path));
         return path;
     }

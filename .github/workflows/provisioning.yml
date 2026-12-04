@@ -1,0 +1,75 @@
+name: Toolchain provisioning
+
+on:
+  push:
+    paths: &provisioning_paths
+      - .github/workflows/provisioning.yml
+      - Directory.Build.*
+      - Directory.Packages.props
+      - src/CMakeWorkflow/**
+      - src/CMakeWorkflow.Binary.Capnp/**
+      - src/CMakeWorkflow.Core/**
+      - src/CMakeWorkflow.Tooling/**
+      - src/CMakeWorkflow.Host/Toolchains/**
+      - src/CMakeWorkflow.CMake/Toolchains/**
+      - tests/CMakeWorkflow.Host.Tests/**
+      - tests/CMakeWorkflow.Tooling.Tests/**
+  pull_request:
+    paths: *provisioning_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: provisioning-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-recovery:
+    name: Linux x64 NativeAOT and provisioning recovery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      VCPKG_BINARY_SOURCES: clear
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run deterministic provisioning fixtures
+        run: dotnet run --project tests/CMakeWorkflow.Tooling.Tests -c Release -p:TreatWarningsAsErrors=true
+      - name: Publish Linux NativeAOT CLI
+        run: dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -o out/provisioning/native
+      - name: Publish isolated fault-injection CLI
+        run: dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r linux-x64 -warnaserror -p:PublishAot=false -p:RecoveryFaultInjection=true --artifacts-path out/provisioning/fault-build -o out/provisioning/fault
+      - name: Verify managed publication and recovery
+        run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r linux-x64 -p:TreatWarningsAsErrors=true -- --managed-provisioning-fault-tests out/provisioning/native/CMakeWorkflow out/provisioning/fault/CMakeWorkflow
+
+  live-native:
+    name: Native provisioning acceptance (${{ matrix.rid }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            rid: win-x64
+          - os: windows-2025
+            rid: win-x64-managed-sdk
+          - os: macos-15
+            rid: osx-arm64
+          - os: macos-15-intel
+            rid: osx-x64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Provision CMake and Ninja and verify the runner toolchain
+        run: dotnet run --project tests/CMakeWorkflow.Tooling.Tests -c Release -p:TreatWarningsAsErrors=true -- --live-native ${{ matrix.rid }} --install-managed

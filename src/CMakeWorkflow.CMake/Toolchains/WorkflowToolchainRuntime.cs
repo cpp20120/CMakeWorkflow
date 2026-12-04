@@ -17,5 +17,7 @@ public sealed record WorkflowToolchainRuntime(
     internal string? VcpkgReceiptIdentity { get; init; }
     public string? CCompiler { get; init; }
     public string? CTest { get; init; }
+    public string? AppleArchitecture { get; init; }
+    public string? AppleDeploymentTarget { get; init; }
     public bool RequireConfiguredFingerprint { get; init; }
 }

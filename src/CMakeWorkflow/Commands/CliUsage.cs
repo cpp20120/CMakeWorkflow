@@ -25,6 +25,7 @@ internal static class CliUsage
         "Usage: CMakeWorkflow tooling <list|doctor|plan|setup> [profile...] [--profile NAME] [--json] [--pm auto|none|apt|pacman|dnf|brew|winget] [--install-dir PATH] [--no-fallback] [--tool-policy AllowSystem|ManagedOnly] [--plan-sha SHA] [--dry-run] [--yes]\n" +
         "       CMakeWorkflow tooling lock [--write] | tooling vcpkg plan PROJECT | tooling vcpkg install PROJECT --yes --plan-sha SHA\n" +
         "       CMakeWorkflow tooling catalog | installed | resolve --profile NAME | lock --profile NAME [--approve-sha SHA] | verify --environment-lock SHA\n" +
+        "       CMakeWorkflow tooling provision discover | plan REQUEST.json | apply PLAN.json --plan-sha SHA | reconcile PLAN.json --plan-sha SHA\n" +
         "Usage: CMakeWorkflow dagflow mutation run --suite NAME [--source-dir DIR]\n" +
         "       CMakeWorkflow dagflow mutation storage plan RUN PLAN\n" +
         "       CMakeWorkflow dagflow mutation storage apply RUN PLAN SHA256 BACKUP --offline\n" +

@@ -135,9 +135,11 @@ public static class WorkflowToolchainAdmission
             throw new InvalidOperationException("Configured Linux SDK, linker or target differs from the managed selection.");
         }
 
-        if (selected.EnvironmentProfileId == "macos-appleclang" &&
+        if ((selected.AppleArchitecture is not null || selected.EnvironmentProfileId == "macos-appleclang") &&
             (properties.GetValueOrDefault("CMAKE_OSX_SYSROOT") != selected.Sdk ||
-             properties.GetValueOrDefault("CMAKE_OSX_ARCHITECTURES") != "arm64"))
+             properties.GetValueOrDefault("CMAKE_OSX_ARCHITECTURES") != (selected.AppleArchitecture ?? "arm64") ||
+             (selected.AppleDeploymentTarget is not null &&
+              properties.GetValueOrDefault("CMAKE_OSX_DEPLOYMENT_TARGET") != selected.AppleDeploymentTarget)))
         {
             throw new InvalidOperationException("Configured macOS SDK or architecture differs from the AppleClang Kit.");
         }

@@ -19,12 +19,24 @@ static void Check(bool condition, string name)
     }
 }
 
+if (args is ["--live-native", string ciRid, "--install-managed"])
+{
+    return await NativeLiveAcceptance.RunWithManagedToolsAsync(ciRid, CancellationToken.None);
+}
+
+if (args is ["--live-native", _] or ["--live-native", _, "--plan-sha", _])
+{
+    return await NativeLiveAcceptance.RunAsync(args[1], args.Length == 4 ? args[3] : null, CancellationToken.None);
+}
+
 string root = Path.Combine(Path.GetTempPath(), "cmake-workflow-tooling-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
 try
 {
     await VisualStudioSetupTests.RunAsync();
+    await ProvisioningTests.RunAsync(root, CancellationToken.None);
     await ToolchainEnvironmentTests.RunAsync(root, CancellationToken.None);
+    await NativeProvisioningTests.RunAsync(root, CancellationToken.None);
 
     // The native probe is explicitly opt-in; CI exercises only the ordinary user logger.
     if (OperatingSystem.IsWindows())
@@ -466,6 +478,8 @@ finally
 {
     Directory.Delete(root, recursive: true);
 }
+
+return 0;
 
 static byte[] Archive(string architecture)
 {

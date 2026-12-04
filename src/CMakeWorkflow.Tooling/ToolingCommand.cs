@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CMakeWorkflow.Tooling.Provisioning;
 using CMakeWorkflow.Tooling.Tools;
 using CMakeWorkflow.Tooling.VisualStudio;
 
@@ -19,6 +20,11 @@ public static class ToolingCommand
             if (args[0] == "vs")
             {
                 return await VisualStudioSetupCommand.ExecuteAsync(args[1..], ct);
+            }
+
+            if (args[0] == "provision")
+            {
+                return await ProvisioningCommand.ExecuteAsync(args[1..], ct);
             }
 
             if (args[0] is "catalog" or "installed" or "resolve" or "verify" ||
@@ -319,5 +325,5 @@ public static class ToolingCommand
     };
 
     private const string Usage =
-        "tooling <list|doctor|plan|setup|catalog|installed|resolve|lock|verify|vcpkg|vs> [--profile NAME] [--json] [--tool-policy AllowSystem|ManagedOnly] [--version COMPONENT=VERSION]";
+        "tooling <list|doctor|plan|setup|catalog|installed|resolve|lock|verify|vcpkg|vs|provision> [--profile NAME] [--json] [--tool-policy AllowSystem|ManagedOnly] [--version COMPONENT=VERSION]";
 }

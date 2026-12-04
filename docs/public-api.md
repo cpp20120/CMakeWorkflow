@@ -2104,3 +2104,12 @@ public sealed record WorkflowToolchainBinding(string? CMakeCandidateId = null, s
 - `CMakeWorkflow.Developer.ClangTools.FormatAsync(FormatRequest, FormatTarget, …)` uses the existing CMake File API target metadata for C/C++ formatting.
 - `CMakeWorkflow.Scripting.Workflow.FormatCheck(id, context, language, after, managedOnly)` declares a schema-v2 workflow gate. Its structured report is a standard workflow stdout artifact.
 - `CMakeWorkflow.Contracts.Workflows.FormatResult`, `FormatFile`, `FormatInvocation`, `FormatToolIdentity` and `FormatReportJson` expose results, selected tool provenance and AOT-safe report deserialization.
+
+## Standalone native provisioning
+
+The `CMakeWorkflow.Tooling.Provisioning` namespace exposes `NativeToolchainOptions`, `NativeCompiler`, `NativeSdkPolicy`, `NativeToolchainProbe`, `NativeToolchainVerification` and `NativeToolchainLockReceipt`. `NativeToolchainProvisioning` exposes discovery, planning, approved apply, reconciliation, installed verification and typed lock publication. `ArtifactSource` and `ArtifactSourceKind` describe alternate acquisition locations, accepted by native discovery and an overload of `ToolingService.CreateProvisioningEngine`. The provisioning engine also exposes `BindInstalledAsync`.
+
+`ProvisioningTarget.Triple`, `ProvisioningCandidate.Origin` and `CompatibleTargets`, `ProvisioningRequirement.VersionRange`, `Origin`, `PreferredProvider` and `AllowProviderFallback`, and `ProvisioningRequest.PreferInstalled` extend the existing standalone plan contract. Existing plan JSON omits these properties at their default values. See [native provisioning](en/native-toolchain-provisioning.md).
+
+
+`VerifiedLocalNativeBundle` identifies an operator-reviewed local archive. `PortableMsvcProvider.Register` and `ManagedAppleSdkProvider.Register` return trusted engine registrations for that archive. `ProvisioningContributionKind.VerificationFile` identifies system files included in a verified native execution fingerprint.

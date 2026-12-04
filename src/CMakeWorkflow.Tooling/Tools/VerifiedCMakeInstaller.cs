@@ -158,30 +158,21 @@ public sealed class VerifiedCMakeInstaller(HttpClient? client = null) : ICMakeIn
         CancellationToken ct = deadline.Token;
         try
         {
-            using (HttpResponseMessage response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct))
+            if (uri.IsFile)
             {
+                await using FileStream local = File.OpenRead(uri.LocalPath);
+                await CopyDownloadAsync(local, archive, ct);
+            }
+            else
+            {
+                using HttpResponseMessage response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct);
                 _ = response.EnsureSuccessStatusCode();
-                await using Stream input = await response.Content.ReadAsStreamAsync(ct);
-                await using FileStream output = new(archive, FileMode.CreateNew,
-                    FileAccess.Write, FileShare.None);
-                byte[] buffer = new byte[131072];
-                long total = 0;
-                while (true)
+                if (response.RequestMessage?.RequestUri is { Scheme: not "https" })
                 {
-                    int count = await input.ReadAsync(buffer, ct);
-                    if (count == 0)
-                    {
-                        break;
-                    }
-
-                    total += count;
-                    if (total > 512L * 1024 * 1024)
-                    {
-                        throw new InvalidDataException("Managed release archive exceeds the 512 MiB limit.");
-                    }
-
-                    await output.WriteAsync(buffer.AsMemory(0, count), ct);
+                    throw new InvalidDataException("A verified download requires HTTPS.");
                 }
+                await using Stream input = await response.Content.ReadAsStreamAsync(ct);
+                await CopyDownloadAsync(input, archive, ct);
             }
 
             await using FileStream source = File.OpenRead(archive);
@@ -194,6 +185,24 @@ public sealed class VerifiedCMakeInstaller(HttpClient? client = null) : ICMakeIn
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             throw new TimeoutException($"Timed out downloading release {uri}.");
+        }
+    }
+
+    private static async Task CopyDownloadAsync(Stream input, string archive, CancellationToken ct)
+    {
+        await using FileStream output = new(archive, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        byte[] buffer = new byte[128 * 1024];
+        long total = 0;
+        int count;
+        while ((count = await input.ReadAsync(buffer, ct)) != 0)
+        {
+            total += count;
+            if (total > 512L * 1024 * 1024)
+            {
+                throw new InvalidDataException("Managed release archive exceeds the 512 MiB limit.");
+            }
+
+            await output.WriteAsync(buffer.AsMemory(0, count), ct);
         }
     }
 

@@ -1,17 +1,22 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
+using CMakeWorkflow.Contracts.Workflows;
+using CMakeWorkflow.Host.Toolchains;
 
 namespace CMakeWorkflow.Host.Tests.Durability;
 
 internal static class ManagedProvisioningFaultTests
 {
-    internal static async Task RunAsync(string cli, string faultCli, string verifiedStore)
+    internal static async Task RunAsync(string cli, string faultCli, string? verifiedStore)
     {
-        using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(12));
+        using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(verifiedStore is null ? 25 : 12));
         CancellationToken ct = deadline.Token;
         DirectoryInfo scratch = Directory.CreateTempSubdirectory("cmwf-provision-fault-");
         try
         {
+            verifiedStore ??= await PrepareStoreAsync(cli, scratch.FullName, ct);
+            await VerifyTypedPlanAsync(cli, verifiedStore, scratch.FullName, ct);
             string fresh = Path.Combine(scratch.FullName, "fresh");
             string plan = Path.Combine(scratch.FullName, "tools.capnp");
             string replay = Path.Combine(scratch.FullName, "review-again.capnp");
@@ -23,8 +28,7 @@ internal static class ManagedProvisioningFaultTests
                 Check(!reviewed.RootElement.GetProperty("ready").GetBoolean(), "Provisioning fault fixture is already installed.");
             }
 
-            const string prefix = "Binary plan approval: ";
-            string approval = approvalOutput.Split('\n').Single(line => line.StartsWith(prefix, StringComparison.Ordinal))[prefix.Length..].Trim();
+            string approval = ReadApproval(approvalOutput, "Binary plan approval: ");
             string[] apply = ["tooling", "setup", .. flags, "--binary-plan", plan, "--yes", "--plan-sha", approval, "--json"];
             await InterruptAsync(faultCli, fresh, apply, "before-tool-publication", scratch.FullName, ct);
             (string afterStop, _) = await RunCommandAsync(cli, fresh,
@@ -56,6 +60,7 @@ internal static class ManagedProvisioningFaultTests
             Check(!File.Exists(lockFile), "Interrupted environment publication left a visible lock.");
             _ = await RunCommandAsync(cli, verifiedStore, publish, ct);
             _ = await RunCommandAsync(cli, verifiedStore, ["tooling", "verify", "--environment-lock", environment, "--json"], ct);
+            await MeasureAdmissionAsync(verifiedStore, environment, ct);
 
             string project = Directory.CreateDirectory(Path.Combine(scratch.FullName, "project")).FullName;
             await File.WriteAllTextAsync(Path.Combine(project, "vcpkg.json"), /*lang=json,strict*/ """
@@ -80,6 +85,67 @@ internal static class ManagedProvisioningFaultTests
             scratch.Delete(recursive: true);
         }
     }
+
+    private static async Task MeasureAdmissionAsync(string store, string environment, CancellationToken ct)
+    {
+        const string storeVariable = "CMAKEWORKFLOW_TOOL_STORE";
+        string? previous = Environment.GetEnvironmentVariable(storeVariable);
+        Environment.SetEnvironmentVariable(storeVariable, store);
+        try
+        {
+            WorkflowToolchainProvider provider = new();
+            WorkflowToolchainBinding binding = new(EnvironmentProfileId: "linux-managed-clang", Generator: "Ninja Multi-Config")
+            {
+                EnvironmentLockSha256 = environment
+            };
+            for (int sample = 1; sample <= 3; sample++)
+            {
+                long start = Stopwatch.GetTimestamp();
+                _ = await provider.ResolveAsync(binding, ct);
+                TimeSpan elapsed = Stopwatch.GetElapsedTime(start);
+                await Console.Out.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
+                    $"lock-reverification linux-x64 sample={sample} elapsed_ms={elapsed.TotalMilliseconds:F2}"));
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(storeVariable, previous);
+        }
+    }
+
+    private static async Task<string> PrepareStoreAsync(string cli, string scratch, CancellationToken ct)
+    {
+        string store = Path.Combine(scratch, "verified");
+        string plan = Path.Combine(scratch, "bootstrap.capnp");
+        string[] flags = ["--profile", "linux-clang", "--profile", "vcpkg", "--tool-policy", "ManagedOnly", "--binary-plan", plan];
+        (_, string approvalOutput) = await RunCommandAsync(cli, store, ["tooling", "plan", .. flags, "--json"], ct);
+        string approval = ReadApproval(approvalOutput, "Binary plan approval: ");
+        _ = await RunCommandAsync(cli, store, ["tooling", "setup", .. flags, "--yes", "--plan-sha", approval, "--json"], ct);
+        return store;
+    }
+
+    private static async Task VerifyTypedPlanAsync(string cli, string store, string scratch, CancellationToken ct)
+    {
+        string request = Path.Combine(scratch, "verified-request.json");
+        string plan = Path.Combine(scratch, "verified-plan.json");
+        await File.WriteAllTextAsync(request, /*lang=json,strict*/ """
+            {"operationId":"92181c6a-8d76-40fa-a558-eac3088c3519","recipe":{"id":"managed-fault-fixture","revision":"1"},
+            "requirements":[{"component":{"value":"ninja"},"version":"1.13.1","provider":{"value":"managed-release"}}]}
+            """, ct);
+        (string document, string error) = await RunCommandAsync(cli, store, ["tooling", "provision", "plan", request], ct);
+        await File.WriteAllTextAsync(plan, document, ct);
+        string approval = ReadApproval(error, "Provisioning plan SHA-256: ");
+        (string applied, _) = await RunCommandAsync(cli, store, ["tooling", "provision", "apply", plan, "--plan-sha", approval], ct);
+        using JsonDocument result = JsonDocument.Parse(applied);
+        Check(result.RootElement.GetProperty("outcomes")[0].GetProperty("observation").GetProperty("state").GetString() == "AlreadySatisfied" &&
+              result.RootElement.GetProperty("binding").GetProperty("instances").GetArrayLength() == 1,
+            "Typed provisioning did not verify and bind the existing pinned Ninja installation.");
+        _ = await RunCommandAsync(cli, store, ["tooling", "provision", "reconcile", plan, "--plan-sha", approval], ct);
+        Console.WriteLine("Native typed plan verified and bound existing managed Ninja.");
+    }
+
+    private static string ReadApproval(string output, string prefix) =>
+        output.Split('\n').Single(line => line.StartsWith(prefix, StringComparison.Ordinal))[prefix.Length..].Trim();
 
     private static async Task InterruptAsync(string cli, string store, string[] args, string boundary, string scratch,
         CancellationToken ct)
