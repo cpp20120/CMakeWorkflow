@@ -144,7 +144,7 @@ public sealed class NativeToolchainProvisioning
         NativeToolchainProvisioning selected = await DiscoverAsync(approved.Options, cancellationToken);
         (ProvisioningBinding? binding, NativeToolchainVerification verification) = await selected.VerifyInstalledAsync(cancellationToken);
         return binding is not null && approved.ExecutionFingerprint == verification.ExecutionFingerprint &&
-            BinaryNativeEnvironmentLock.Encode(selected.Describe(binding, verification.ExecutionFingerprint!))
+            BinaryNativeEnvironmentLock.Encode(selected.Describe(binding, approved.ExecutionFingerprint))
                 .AsSpan().SequenceEqual(BinaryNativeEnvironmentLock.Encode(approved))
             ? (binding, approved.Options, approved.ExecutionFingerprint)
             : throw new InvalidDataException("The selected environment differs from its verified execution lock. " +
