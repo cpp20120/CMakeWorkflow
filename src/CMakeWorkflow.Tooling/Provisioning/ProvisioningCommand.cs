@@ -7,7 +7,7 @@ namespace CMakeWorkflow.Tooling.Provisioning;
 
 internal static class ProvisioningCommand
 {
-    internal const string Usage = "tooling provision discover | plan REQUEST.json | apply PLAN.json --plan-sha SHA | reconcile PLAN.json --plan-sha SHA | native plan/verify/lock REQUEST.json | native apply/reconcile REQUEST.json PLAN.json --plan-sha SHA";
+    internal const string Usage = "tooling provision discover | plan REQUEST.json | apply PLAN.json --plan-sha SHA | reconcile PLAN.json --plan-sha SHA | native plan/verify/lock REQUEST.json | native verify-lock SHA | native apply/reconcile REQUEST.json PLAN.json --plan-sha SHA";
 
     internal static async Task<int> ExecuteAsync(string[] args, CancellationToken cancellationToken)
     {
@@ -51,6 +51,13 @@ internal static class ProvisioningCommand
 
     private static async Task<int> ExecuteNativeAsync(string[] args, CancellationToken cancellationToken)
     {
+        if (args is ["verify-lock", string digest])
+        {
+            (_, _, string fingerprint) = await NativeToolchainProvisioning.BindLockAsync(digest, cancellationToken);
+            await Console.Out.WriteLineAsync(fingerprint);
+            return 0;
+        }
+
         if (args.Length < 2)
         {
             throw new ArgumentException(Usage);

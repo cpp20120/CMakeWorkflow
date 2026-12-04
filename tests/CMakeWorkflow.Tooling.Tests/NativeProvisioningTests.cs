@@ -15,6 +15,9 @@ internal static class NativeProvisioningTests
         await ResolveAsync(root, ct);
         await ArchiveAsync(root, ct);
         await LockAsync(root, ct);
+        await VerifyDriftAsync(root, ct);
+        await LocalBundleRegistrationsAsync(root, ct);
+        await AppleCltAsync(root, ct);
         Console.WriteLine("Cross-platform native provisioning fixtures passed.");
     }
 
@@ -184,6 +187,143 @@ internal static class NativeProvisioningTests
         finally
         {
             System.Environment.SetEnvironmentVariable("CMAKEWORKFLOW_TOOL_STORE", previous);
+        }
+    }
+
+    private static async Task VerifyDriftAsync(string root, CancellationToken ct)
+    {
+        foreach ((ToolPlatform platform, string name) in new[]
+        {
+            (ToolPlatform.MacOS, "Xcode-SDKSettings.json"), (ToolPlatform.Windows, "Windows-SDK-kernel32.lib")
+        })
+        {
+            string file = Path.Combine(root, name);
+            await File.WriteAllTextAsync(file, "original SDK bytes", ct);
+            ProvisioningBinding binding = ProvisioningBinding.Compose(platform,
+                [new(ProvisioningContributionKind.VerificationFile, "sdk-file", file)], []);
+            string original = await NativeToolchainVerifier.FingerprintAsync(binding, "same compiler", ct);
+            Check(original == await NativeToolchainVerifier.FingerprintAsync(binding, "same compiler", ct),
+                "Rechecking unchanged SDK input changed the fingerprint.");
+            await File.WriteAllTextAsync(file, "updated SDK bytes", ct);
+            Check(original != await NativeToolchainVerifier.FingerprintAsync(binding, "same compiler", ct),
+                "An in-place SDK update passed the original execution fingerprint.");
+            File.Delete(file);
+            await RejectAsync<FileNotFoundException>(() => NativeToolchainVerifier.FingerprintAsync(binding, "same compiler", ct));
+        }
+    }
+
+    private static async Task LocalBundleRegistrationsAsync(string root, CancellationToken ct)
+    {
+        VerifiedLocalNativeBundle bundle = new(Path.Combine(root, "licensed-archive"), "26.0",
+            new('a', 64), new('b', 64), "fixture-license-review");
+        ProvisioningRequirement sdk = new(new("windows-sdk"), "10.0.26100.1742", new("windows-sdk-nuget"));
+        (_, ProvisioningCandidate msvc) = PortableMsvcProvider.Register(bundle, sdk);
+        (_, ProvisioningCandidate apple) = ManagedAppleSdkProvider.Register(bundle, "arm64", "x64");
+        Check(msvc.Host == new ProvisioningHost(ToolPlatform.Windows, "x64") && msvc.Dependencies.SequenceEqual([sdk]) &&
+            apple.Host == new ProvisioningHost(ToolPlatform.MacOS, "arm64") && apple.Target?.Architecture == "x64" &&
+            apple.Inputs.Any(item => item == new ProvisioningValue("license-review", bundle.LicenseReviewReference)),
+            "Local proprietary bundles lost host, target, SDK dependency or license review evidence.");
+
+        string portable = Path.Combine(root, "manual-msvc");
+        foreach (string relative in new[] { "bin/Hostx64/x64/cl.exe", "bin/Hostx64/x64/link.exe", "bin/Hostx64/x64/lib.exe",
+            "include/vector", "lib/x64/libcmt.lib", "lib/x64/libcpmt.lib" })
+        {
+            string file = Path.Combine(portable, relative);
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            await File.WriteAllTextAsync(file, "fixture", ct);
+        }
+        PortableMsvcProvider.VerifyLayout(portable);
+
+        string sdkRoot = Path.Combine(root, "manual-sdk");
+        await WriteLayoutAsync(sdkRoot, ct);
+        ManagedAppleSdkProvider.VerifyLayout(sdkRoot, bundle.Version);
+        try
+        {
+            ManagedAppleSdkProvider.VerifyLayout(sdkRoot, "25.0");
+            throw new UnreachableException("An Apple SDK with a mismatched version was accepted.");
+        }
+        catch (InvalidDataException)
+        {
+        }
+    }
+
+    private static async Task AppleCltAsync(string root, CancellationToken ct)
+    {
+        string installRoot = Path.Combine(root, "clt-fixture");
+        string resourceRoot = Path.Combine(root, "clt-fixture-resources");
+        ProvisioningHost host = new(ToolPlatform.MacOS, "arm64");
+        ProvisioningTarget target = new("macos", "arm64", "darwin") { Triple = "arm64-apple-darwin" };
+        AppleCltRuntime runtime = new();
+        AppleCommandLineToolsProvider provider = new(runtime, host, target, null, installRoot);
+        ProvisioningCandidate candidate = provider.Candidate;
+        ProvisioningEngine engine = new(host, [provider], [candidate], resourceRoot);
+        ProvisioningRequest request = new(Guid.NewGuid(), new("apple-clt-fixture", "1"), [new(candidate.Component)]);
+        ProvisioningPlan interactive = await engine.PlanAsync(request, ct);
+        string interactiveApproval = ProvisioningEngine.ApprovalSha256(interactive);
+        ProvisioningResult prompt = await engine.ApplyAsync(interactive, interactiveApproval, ct);
+        Check(prompt.Outcomes[0].Observation.State == ProvisioningState.RequiresUserAction &&
+            interactive.Entries[0].Action?.Arguments.SequenceEqual(["--install"]) == true,
+            "The interactive Apple installer was treated as a finished installation.");
+
+        using CancellationTokenSource canceled = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        runtime.CancelOnLaunch = canceled;
+        ProvisioningPlan canceledPlan = await engine.PlanAsync(request with { OperationId = Guid.NewGuid() }, ct);
+        string canceledApproval = ProvisioningEngine.ApprovalSha256(canceledPlan);
+        ProvisioningResult interrupted = await engine.ApplyAsync(canceledPlan, canceledApproval, canceled.Token);
+        Check(interrupted.Outcomes[0].Observation.State == ProvisioningState.UnknownExternalOutcome,
+            "Cancellation after starting Apple's installer lost the unknown external outcome.");
+        Check((await engine.ReconcileAsync(canceledPlan, canceledApproval, ct))[0].Observation.State ==
+            ProvisioningState.UnknownExternalOutcome, "Reconciliation invented a completed Apple installation.");
+
+        ProvisioningResult replay = await engine.ApplyAsync(canceledPlan, canceledApproval, ct);
+        Check(replay.Outcomes[0].Observation.State == ProvisioningState.RequiresUserAction && runtime.InstallerCalls == 2,
+            "An operation with an unknown Apple installer outcome was dispatched again.");
+
+        runtime.Receipt = "version: 26.0";
+        Check((await engine.ReconcileAsync(canceledPlan, canceledApproval, ct))[0].Observation.State ==
+            ProvisioningState.UnknownExternalOutcome, "A receipt alone satisfied Apple CLT layout verification.");
+        string bin = Directory.CreateDirectory(Path.Combine(installRoot, "usr", "bin")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(bin, "clang"), "fixture", ct);
+        await WriteLayoutAsync(Path.Combine(installRoot, "SDKs", "MacOSX26.0.sdk"), ct);
+        Check((await engine.ReconcileAsync(canceledPlan, canceledApproval, ct))[0].Observation.State ==
+            ProvisioningState.AlreadySatisfied && runtime.InstallerCalls == 2,
+            "Reconciliation failed to observe completed Apple CLT or relaunched its installer.");
+    }
+
+    private static async Task WriteLayoutAsync(string root, CancellationToken ct)
+    {
+        _ = Directory.CreateDirectory(Path.Combine(root, "usr", "lib"));
+        _ = Directory.CreateDirectory(Path.Combine(root, "usr", "include"));
+        await File.WriteAllTextAsync(Path.Combine(root, "SDKSettings.json"), """{"Version":"26.0"}""", ct);
+        await File.WriteAllTextAsync(Path.Combine(root, "usr", "lib", "libSystem.tbd"), "fixture", ct);
+        await File.WriteAllTextAsync(Path.Combine(root, "usr", "include", "stdio.h"), "fixture", ct);
+    }
+
+    private sealed class AppleCltRuntime : IToolingRuntime
+    {
+        internal CancellationTokenSource? CancelOnLaunch { get; set; }
+        internal string? Receipt { get; set; }
+        internal int InstallerCalls { get; private set; }
+        public ToolPlatform Platform => ToolPlatform.MacOS;
+        public bool IsAdministrator => false;
+        public string? Resolve(string command, string installDirectory) => null;
+
+        public async Task<ToolCommandResult> RunAsync(string executable, IReadOnlyList<string> arguments,
+            TimeSpan timeout, CancellationToken ct)
+        {
+            if (executable == "/usr/sbin/pkgutil")
+            {
+                return new(Receipt is null ? 1 : 0, Receipt ?? "", "");
+            }
+            Check(executable == "/usr/bin/xcode-select" && arguments.SequenceEqual(["--install"]),
+                "Apple provisioning invoked an unexpected command.");
+            InstallerCalls++;
+            if (CancelOnLaunch is { } cancellation)
+            {
+                await cancellation.CancelAsync();
+            }
+            ct.ThrowIfCancellationRequested();
+            return new(0, "", "");
         }
     }
 

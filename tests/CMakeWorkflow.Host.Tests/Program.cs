@@ -42,9 +42,9 @@ if (args is ["--deployment-lifecycle-tests", string deploymentCli, string deploy
     return;
 }
 
-if (args is ["--managed-provisioning-fault-tests", string cli, string fault, string verifiedStore])
+if (args is ["--managed-provisioning-fault-tests", _, _] or ["--managed-provisioning-fault-tests", _, _, _])
 {
-    await ManagedProvisioningFaultTests.RunAsync(cli, fault, verifiedStore);
+    await ManagedProvisioningFaultTests.RunAsync(args[1], args[2], args.ElementAtOrDefault(3));
     return;
 }
 

@@ -50,7 +50,7 @@ internal static class PortableReleases
                 ComponentKind.Compiler, host, windows ? [WindowsTarget] :
                     [new("macos", "arm64", "darwin", "arm64-apple-darwin"), new("macos", "x64", "darwin", "x86_64-apple-darwin")],
                 ComponentArchive.TarXz, llvmTools, [.. llvmTools.Select(tool => $"bin/{tool}{suffix}")],
-                [], ["xz executable for installation"]);
+                [], []);
             yield return new(ManagedReleases.VcpkgRegistry with
             {
                 Platform = platform,

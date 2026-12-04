@@ -187,14 +187,16 @@ internal static class NativeToolchainVerifier
             BinaryPrimitives.ReadUInt32LittleEndian(header[12..]) == 2;
     }
 
-    private static async Task<string> FingerprintAsync(ProvisioningBinding binding, string identity, CancellationToken cancellationToken)
+    internal static async Task<string> FingerprintAsync(ProvisioningBinding binding, string identity, CancellationToken cancellationToken)
     {
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         hash.AppendData(Encoding.UTF8.GetBytes(identity));
+        HashSet<string> files = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (ProvisioningContribution contribution in binding.Contributions.OrderBy(item => item.Kind).ThenBy(item => item.Name, StringComparer.Ordinal))
         {
             hash.AppendData(Encoding.UTF8.GetBytes($"\0{contribution.Kind}\0{contribution.Name}\0{contribution.Value}"));
-            if (contribution.Kind is ProvisioningContributionKind.Compiler or ProvisioningContributionKind.Linker)
+            if (contribution.Kind is ProvisioningContributionKind.Compiler or ProvisioningContributionKind.Linker or
+                ProvisioningContributionKind.VerificationFile && files.Add(contribution.Value))
             {
                 await using FileStream executable = File.OpenRead(contribution.Value);
                 hash.AppendData(await SHA256.HashDataAsync(executable, cancellationToken));

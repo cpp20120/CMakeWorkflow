@@ -1,6 +1,7 @@
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Tooling.Provisioning;
-using System.Diagnostics;
+using SharpCompress.Common;
+using SharpCompress.Compressors.Xz;
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
@@ -65,7 +66,7 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
     {
         string group = release.Id switch
         {
-            "sysroot" => "sdks",
+            "sysroot" or ManagedAppleSdkProvider.Component => "sdks",
             "vcpkg-registry" => "vcpkg",
             _ => "toolchains"
         };
@@ -85,12 +86,15 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
         ManagedComponentCatalog.Find(release)?.Format ?? release.Id switch
         {
             "llvm" or "sysroot" => ComponentArchive.TarXz,
+            PortableMsvcProvider.Component => ComponentArchive.ZipTree,
+            ManagedAppleSdkProvider.Component => ComponentArchive.TarGzip,
             "vcpkg" => ComponentArchive.RawExecutable,
             _ => release.TarRoot is null ? ComponentArchive.ZipExecutable : ComponentArchive.TarGzip
         };
 
     internal static bool AllowsLinks(ManagedToolRelease release) =>
-        Format(release) == ComponentArchive.TarXz || ManagedComponentCatalog.Find(release)?.AllowLinks == true;
+        Format(release) == ComponentArchive.TarXz || release.Id == ManagedAppleSdkProvider.Component ||
+        ManagedComponentCatalog.Find(release)?.AllowLinks == true;
 
     internal static async Task<bool> IsInstalledAsync(string store, ManagedToolRelease release, CancellationToken ct)
     {
@@ -299,7 +303,7 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
         if (format == ComponentArchive.TarXz)
         {
             string expanded = archive + ".tar";
-            await ExpandXzAsync(archive, expanded, ct);
+            await ExpandXzAsync(input, expanded, ct);
             await using FileStream tar = File.OpenRead(expanded);
             await ExtractTarAsync(tar, release, root, ct);
             return;
@@ -408,59 +412,36 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
         }
     }
 
-    private static async Task ExpandXzAsync(string archive, string expanded, CancellationToken ct)
+    private static async Task ExpandXzAsync(FileStream input, string expanded, CancellationToken ct)
     {
-        SystemToolingRuntime runtime = new();
-        string? configured = System.Environment.GetEnvironmentVariable("CMAKEWORKFLOW_XZ");
-        string? xz = configured ?? (OperatingSystem.IsLinux() ? "/usr/bin/xz" :
-            runtime.Resolve(OperatingSystem.IsWindows() ? "xz.exe" : "xz", ""));
-        if (xz is null || !Path.IsPathFullyQualified(xz) || !File.Exists(xz))
-        {
-            throw new InvalidDataException("TAR.XZ installation requires a local xz executable. Set CMAKEWORKFLOW_XZ to its absolute path.");
-        }
-
-        ProcessStartInfo start = new(xz)
-        {
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        start.Environment.Clear();
-        if (OperatingSystem.IsWindows() && System.Environment.GetEnvironmentVariable("SystemRoot") is { } systemRoot)
-        {
-            start.Environment["SystemRoot"] = systemRoot;
-        }
-        start.ArgumentList.Add("--decompress");
-        start.ArgumentList.Add("--stdout");
-        start.ArgumentList.Add("--memlimit-decompress=384MiB");
-        start.ArgumentList.Add("--");
-        start.ArgumentList.Add(archive);
-        using Process process = Process.Start(start) ?? throw new IOException("Unable to start xz.");
         using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromMinutes(5));
         try
         {
-            Task<string> error = process.StandardError.ReadToEndAsync(deadline.Token);
+            await using XZStream decoder = PinnedXzDecoder.Open(input);
             await using FileStream output = new(expanded, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            _ = await CopyBoundedAsync(process.StandardOutput.BaseStream, output, MaxExpandedBytes, deadline.Token);
-            await process.WaitForExitAsync(deadline.Token);
-            if (process.ExitCode != 0)
+            _ = await CopyBoundedAsync(decoder, output, MaxExpandedBytes, deadline.Token);
+            if (input.Position != input.Length)
             {
-                throw new InvalidDataException("xz decompression failed: " + await error);
+                throw new InvalidDataException("The managed XZ archive contains unexpected trailing data.");
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new TimeoutException("Timed out expanding the managed xz archive.");
+            throw new TimeoutException("Timed out expanding the managed XZ archive.");
         }
-        finally
+    }
+
+    private static class PinnedXzDecoder
+    {
+        static PinnedXzDecoder()
         {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-                await process.WaitForExitAsync(CancellationToken.None);
-            }
+            // The pinned Linux sysroot declares a 256 MiB LZMA2 dictionary.
+            // SharpCompress configures this limit once per process.
+            DictionarySizeLimits.Lzma2 = Math.Max(DictionarySizeLimits.Lzma2, 256L * 1024 * 1024);
         }
+
+        internal static XZStream Open(Stream input) => new(input);
     }
 
     private static async Task ExtractTarAsync(Stream input, ManagedToolRelease release, string root, CancellationToken ct,
@@ -762,6 +743,18 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
 
     private static async Task ProbeAsync(ManagedToolRelease release, string root, IToolingRuntime runtime, CancellationToken ct)
     {
+        if (release.Id == PortableMsvcProvider.Component)
+        {
+            PortableMsvcProvider.VerifyLayout(root);
+            return;
+        }
+
+        if (release.Id == ManagedAppleSdkProvider.Component)
+        {
+            ManagedAppleSdkProvider.VerifyLayout(root, release.Version);
+            return;
+        }
+
         if (release.Id is "windows-sdk-headers" or "windows-sdk")
         {
             WindowsSdkLayout.VerifyPackage(release, root);

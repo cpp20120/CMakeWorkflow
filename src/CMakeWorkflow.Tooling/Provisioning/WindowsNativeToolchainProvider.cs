@@ -22,12 +22,21 @@ internal static class WindowsNativeToolchainProvider
             {
                 string version = sdk.Version!;
                 string root = Path.GetDirectoryName(Path.GetDirectoryName(sdk.Path))!;
+                string bin = Path.Combine(root, "bin", version, "x64");
+                string um = Path.Combine(root, "Lib", version, "um", "x64");
+                string ucrt = Path.Combine(root, "Lib", version, "ucrt", "x64");
                 installed.Add(NativeInstalledProvider.Create("native-sdk", ProviderId, sdk.Id, version, host, options.Target, [],
                     [new(ProvisioningContributionKind.SdkRoot, "platform", root),
-                     new(ProvisioningContributionKind.ExecutablePath, "windows-sdk", Path.Combine(root, "bin", version, "x64")),
+                     new(ProvisioningContributionKind.ExecutablePath, "windows-sdk", bin),
                      .. IncludePaths(sdk.Path),
-                     new(ProvisioningContributionKind.LibraryPath, "windows-um", Path.Combine(root, "Lib", version, "um", "x64")),
-                     new(ProvisioningContributionKind.LibraryPath, "windows-ucrt", Path.Combine(root, "Lib", version, "ucrt", "x64"))],
+                     new(ProvisioningContributionKind.LibraryPath, "windows-um", um),
+                     new(ProvisioningContributionKind.LibraryPath, "windows-ucrt", ucrt),
+                     new(ProvisioningContributionKind.VerificationFile, "sdk-version-header", Path.Combine(sdk.Path, "shared", "sdkddkver.h")),
+                     new(ProvisioningContributionKind.VerificationFile, "sdk-win32-header", Path.Combine(sdk.Path, "um", "Windows.h")),
+                     new(ProvisioningContributionKind.VerificationFile, "sdk-ucrt-header", Path.Combine(sdk.Path, "ucrt", "stdio.h")),
+                     new(ProvisioningContributionKind.VerificationFile, "sdk-kernel32", Path.Combine(um, "kernel32.lib")),
+                     new(ProvisioningContributionKind.VerificationFile, "sdk-ucrt", Path.Combine(ucrt, "ucrt.lib")),
+                     new(ProvisioningContributionKind.VerificationFile, "sdk-resource-compiler", Path.Combine(bin, "rc.exe"))],
                     [new("sdk-version", version), new("sdk-root", root)]));
             }
         }
@@ -42,6 +51,7 @@ internal static class WindowsNativeToolchainProvider
             (options.MsvcToolset is null || item.Version == options.MsvcToolset)))
         {
             string toolset = msvc.Version!;
+            VisualStudioInstance instance = inventory.VisualStudio.Single(item => item.Id == msvc.VisualStudioInstanceId);
             string vcBin = Path.GetDirectoryName(msvc.Path)!;
             string vcRoot = Path.GetFullPath(Path.Combine(vcBin, "..", "..", ".."));
             if (!HasRuntime(vcRoot) || !File.Exists(Path.Combine(vcBin, "link.exe")) || !File.Exists(Path.Combine(vcBin, "lib.exe")))
@@ -117,8 +127,11 @@ internal static class WindowsNativeToolchainProvider
                          new(ProvisioningContributionKind.ExecutablePath, "msvc", vcBin),
                          new(ProvisioningContributionKind.ExecutablePath, "selected-compiler", Path.GetDirectoryName(compiler.Path)!),
                          new(ProvisioningContributionKind.IncludePath, "msvc", Path.Combine(vcRoot, "include")),
-                         new(ProvisioningContributionKind.LibraryPath, "msvc", Path.Combine(vcRoot, "lib", "x64"))],
-                        [new("compiler", compiler.Path), new("vs-instance", msvc.VisualStudioInstanceId!),
+                         new(ProvisioningContributionKind.LibraryPath, "msvc", Path.Combine(vcRoot, "lib", "x64")),
+                         new(ProvisioningContributionKind.VerificationFile, "msvc-stl-header", Path.Combine(vcRoot, "include", "vector")),
+                         new(ProvisioningContributionKind.VerificationFile, "msvc-crt", Path.Combine(vcRoot, "lib", "x64", "libcmt.lib")),
+                         new(ProvisioningContributionKind.VerificationFile, "msvc-stl", Path.Combine(vcRoot, "lib", "x64", "libcpmt.lib"))],
+                        [new("compiler", compiler.Path), new("vs-instance", instance.Id), new("vs-version", instance.Version),
                          new("msvc-toolset", toolset), new("runtime-root", vcRoot),
                          .. capturedEnvironment is null ? [] : new ProvisioningValue[] { new("vsdevcmd-sha256", capturedEnvironment) }],
                         priority));

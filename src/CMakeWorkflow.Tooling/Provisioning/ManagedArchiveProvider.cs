@@ -116,7 +116,7 @@ internal sealed class ManagedArchiveProvider(IToolingRuntime runtime, VerifiedCM
         ImmutableArray<ProvisioningContribution>.Builder contributions = ImmutableArray.CreateBuilder<ProvisioningContribution>();
         ManagedToolRelease release = releases[candidate.CandidateId];
         string bin = Path.GetDirectoryName(ManagedToolStore.ReleaseExecutable(instance.InstanceId, release, release.Id))!;
-        if (Directory.Exists(bin))
+        if (candidate.Component.Value != PortableMsvcProvider.Component && Directory.Exists(bin))
         {
             contributions.Add(new(ProvisioningContributionKind.ExecutablePath, candidate.Component.Value, bin));
         }
@@ -124,6 +124,14 @@ internal sealed class ManagedArchiveProvider(IToolingRuntime runtime, VerifiedCM
         if (candidate.Component.Value is "windows-sdk" or "windows-sdk-headers")
         {
             contributions.AddRange(WindowsSdkLayout.Contributions(candidate.Component.Value, instance.InstanceId));
+        }
+        else if (candidate.Component.Value == PortableMsvcProvider.Component)
+        {
+            contributions.AddRange(PortableMsvcProvider.Contributions(instance.InstanceId));
+        }
+        else if (candidate.Component.Value == ManagedAppleSdkProvider.Component)
+        {
+            contributions.AddRange(ManagedAppleSdkProvider.Contributions(instance.InstanceId));
         }
         else if (candidate.Component.Value == "sysroot")
         {

@@ -6,7 +6,7 @@ namespace CMakeWorkflow.Tooling.Provisioning;
 
 public enum ProvisioningContributionKind
 {
-    ExecutablePath, Variable, SdkRoot, Compiler, Linker, RuntimePath, IncludePath, LibraryPath, PlatformMetadata
+    ExecutablePath, Variable, SdkRoot, Compiler, Linker, RuntimePath, IncludePath, LibraryPath, PlatformMetadata, VerificationFile
 }
 
 public sealed record ProvisioningContribution(ProvisioningContributionKind Kind, string Name, string Value);

@@ -2,11 +2,10 @@ using CMakeWorkflow.Tooling.Tools;
 
 namespace CMakeWorkflow.Tooling.Provisioning;
 
-internal sealed class AppleCommandLineToolsProvider(SystemToolingRuntime runtime, ProvisioningHost host,
-    ProvisioningTarget target, string? updateLabel) : IProvisioningProvider
+internal sealed class AppleCommandLineToolsProvider(IToolingRuntime runtime, ProvisioningHost host,
+    ProvisioningTarget target, string? updateLabel, string installRoot = AppleToolchainProvider.CommandLineTools) : IProvisioningProvider
 {
     private const string XcodeSelect = "/usr/bin/xcode-select";
-    private const string Instance = AppleToolchainProvider.CommandLineTools;
     public ProvisioningProviderId Id { get; } = new("apple-clt");
     public ProvisioningCapabilities Capabilities => ProvisioningCapabilities.Install | ProvisioningCapabilities.Reconcile;
     internal ProvisioningCandidate Candidate => new(new("apple-command-line-tools"), Id, "apple-command-line-tools",
@@ -21,10 +20,10 @@ internal sealed class AppleCommandLineToolsProvider(SystemToolingRuntime runtime
             ["--pkg-info", "com.apple.pkg.CLTools_Executables"], TimeSpan.FromSeconds(10), cancellationToken);
         string? version = package.Output.Split('\n').FirstOrDefault(line => line.StartsWith("version: ", StringComparison.Ordinal))?[9..].Trim();
         return package.ExitCode == 0 && !string.IsNullOrEmpty(version) &&
-            File.Exists(Path.Combine(Instance, "usr", "bin", "clang")) &&
-            Directory.Exists(Path.Combine(Instance, "SDKs")) &&
-            Directory.EnumerateDirectories(Path.Combine(Instance, "SDKs"), "MacOSX*.sdk").Any(AppleToolchainProvider.HasSdkLayout)
-            ? new(ProvisioningState.AlreadySatisfied, new(candidate.Component, Id, Instance, version, [new("receipt", version)]))
+            File.Exists(Path.Combine(installRoot, "usr", "bin", "clang")) &&
+            Directory.Exists(Path.Combine(installRoot, "SDKs")) &&
+            Directory.EnumerateDirectories(Path.Combine(installRoot, "SDKs"), "MacOSX*.sdk").Any(AppleToolchainProvider.HasSdkLayout)
+            ? new(ProvisioningState.AlreadySatisfied, new(candidate.Component, Id, installRoot, version, [new("receipt", version)]))
             : new(ProvisioningState.Incomplete, Diagnostic: "Apple Command Line Tools need installation or repair.");
     }
 
@@ -32,10 +31,10 @@ internal sealed class AppleCommandLineToolsProvider(SystemToolingRuntime runtime
         Task.FromResult<ProvisioningAction?>(updateLabel is null
             ? new(ProvisioningMechanism.SystemInstaller, "request-apple-clt", XcodeSelect, ["--install"], candidate.Inputs,
                 ["Request the Apple Command Line Tools installer UI"], ProvisioningPrivilege.InstallerManaged,
-                ["apple-software-install"], Instance, ProvisioningRecovery.InspectOnly)
+                ["apple-software-install"], installRoot, ProvisioningRecovery.InspectOnly)
             : new(ProvisioningMechanism.SystemInstaller, "install-apple-clt", "/usr/sbin/softwareupdate",
                 ["--install", updateLabel], candidate.Inputs, ["Install the selected Apple Command Line Tools update"],
-                ProvisioningPrivilege.Administrator, ["apple-software-install"], Instance, ProvisioningRecovery.InspectOnly));
+                ProvisioningPrivilege.Administrator, ["apple-software-install"], installRoot, ProvisioningRecovery.InspectOnly));
 
     public async Task<ProvisioningObservation> ApplyAsync(ProvisioningCandidate candidate, ProvisioningAction action,
         CancellationToken cancellationToken)

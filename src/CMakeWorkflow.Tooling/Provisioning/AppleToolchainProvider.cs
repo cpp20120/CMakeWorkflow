@@ -100,7 +100,10 @@ internal static class AppleToolchainProvider
                 int priority = (directory == defaultDirectory ? 100 : 0) + Version.Parse(sdkVersion).Major;
                 candidates.Add(NativeInstalledProvider.Create("native-sdk", ProviderId, sdkId, sdkVersion, host, options.Target, [],
                     [new(ProvisioningContributionKind.SdkRoot, "platform", root),
-                     new(ProvisioningContributionKind.Variable, "SDKROOT", root)],
+                     new(ProvisioningContributionKind.Variable, "SDKROOT", root),
+                     new(ProvisioningContributionKind.VerificationFile, "sdk-settings", Path.Combine(root, "SDKSettings.json")),
+                     new(ProvisioningContributionKind.VerificationFile, "sdk-libsystem", Path.Combine(root, "usr", "lib", "libSystem.tbd")),
+                     new(ProvisioningContributionKind.VerificationFile, "sdk-libc-header", Path.Combine(root, "usr", "include", "stdio.h"))],
                     [new("sdk-version", sdkVersion), new("sdk-root", root)], priority));
                 candidates.Add(NativeInstalledProvider.Create("native-compiler", ProviderId, compilerId, version, host, options.Target,
                     [new(new("native-sdk"), sdkVersion, ProviderId, options.Target, CandidateId: sdkId)],

@@ -19,6 +19,11 @@ static void Check(bool condition, string name)
     }
 }
 
+if (args is ["--live-native", string ciRid, "--install-managed"])
+{
+    return await NativeLiveAcceptance.RunWithManagedToolsAsync(ciRid, CancellationToken.None);
+}
+
 if (args is ["--live-native", _] or ["--live-native", _, "--plan-sha", _])
 {
     return await NativeLiveAcceptance.RunAsync(args[1], args.Length == 4 ? args[3] : null, CancellationToken.None);
