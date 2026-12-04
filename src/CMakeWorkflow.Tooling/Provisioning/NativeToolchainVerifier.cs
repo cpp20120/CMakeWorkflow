@@ -142,6 +142,10 @@ internal static class NativeToolchainVerifier
                 RedirectStandardOutput = true,
                 RedirectStandardError = true
             };
+            foreach (string argument in arguments)
+            {
+                start.ArgumentList.Add(argument);
+            }
             binding.ApplyTo(start);
             ToolCommandResult result = await SystemToolingRuntime.RunAsync(start, TimeSpan.FromMinutes(2), cancellationToken);
             if (result.ExitCode != 0)
