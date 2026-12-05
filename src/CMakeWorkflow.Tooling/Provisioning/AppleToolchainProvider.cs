@@ -38,16 +38,26 @@ internal static class AppleToolchainProvider
                 ["PATH"] = "/usr/bin:/bin",
                 ["LC_ALL"] = "C"
             };
-            Task<ToolCommandResult> Run(string command, params string[] arguments) =>
-                runtime.RunAsync(command, arguments, TimeSpan.FromSeconds(15), environment, cancellationToken);
+            async Task<ToolCommandResult> Run(string command, params string[] arguments)
+            {
+                // A cold xcrun lookup can invoke xcodebuild to resolve SDK metadata.
+                TimeSpan timeout = TimeSpan.FromSeconds(command == Xcrun ? 60 : 15);
+                try
+                {
+                    return await runtime.RunAsync(command, arguments, timeout, environment, cancellationToken);
+                }
+                catch (TimeoutException error)
+                {
+                    throw new TimeoutException(
+                        $"Apple toolchain probe '{command} {string.Join(' ', arguments)}' timed out after {timeout} in developer directory '{directory}'.",
+                        error);
+                }
+            }
 
             IEnumerable<string> sdkNames = SdkNames(directory);
             foreach (string sdkName in sdkNames)
             {
                 ToolCommandResult path = await Run(Xcrun, "--sdk", sdkName, "--show-sdk-path");
-                ToolCommandResult sdk = await Run(Xcrun, "--sdk", sdkName, "--show-sdk-version");
-                string root = path.Output.Trim();
-                string sdkVersion = sdk.Output.Trim();
                 if (AppleAuthorizationDiagnostic(path) is { } problem)
                 {
                     NativeInstallation blocked = NativeInstalledProvider.Create("native-compiler", ProviderId, Id(directory),
@@ -59,8 +69,17 @@ internal static class AppleToolchainProvider
                     });
                     break;
                 }
-                if (path.ExitCode != 0 || sdk.ExitCode != 0 || !Version.TryParse(sdkVersion, out _) ||
-                    !NativeToolchainProvisioning.SupportsSdk(options, sdkVersion) || !HasSdkLayout(root) || !SupportsDeployment(root, options.DeploymentTarget))
+
+                string root = path.Output.Trim();
+                if (path.ExitCode != 0 || !HasSdkLayout(root))
+                {
+                    continue;
+                }
+
+                ToolCommandResult sdk = await Run(Xcrun, "--sdk", sdkName, "--show-sdk-version");
+                string sdkVersion = sdk.Output.Trim();
+                if (sdk.ExitCode != 0 || !Version.TryParse(sdkVersion, out _) ||
+                    !NativeToolchainProvisioning.SupportsSdk(options, sdkVersion) || !SupportsDeployment(root, options.DeploymentTarget))
                 {
                     continue;
                 }
