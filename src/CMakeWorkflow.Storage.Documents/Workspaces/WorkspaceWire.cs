@@ -140,7 +140,7 @@ internal static class WorkspaceWire
     {
         WorkspaceMutationKind kind = (WorkspaceMutationKind)value.Kind;
         string? plan = value.DecodePlan();
-        return kind == WorkspaceMutationKind.None || !Enum.IsDefined(kind) || kind == WorkspaceMutationKind.Adopt != plan is not null
+        return kind == WorkspaceMutationKind.None || !Enum.IsDefined(kind) || kind == WorkspaceMutationKind.Adopt != (plan is not null)
             ? throw new InvalidDataException("Invalid Workspace mutation receipt.") : new(WorkspaceIdentity.Parse(value.DecodeOperation()), new(WorkspaceIdentity.Parse(value.DecodeWorkspace())),
             new(WorkspaceIdentity.Revision(value.Revision)), WorkspaceIdentity.RequireDigest(value.DecodeIntent()),
             new DocumentId(WorkspaceIdentity.RequireDigest(value.DecodeDescriptor())),

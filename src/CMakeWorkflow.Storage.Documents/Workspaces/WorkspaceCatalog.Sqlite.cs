@@ -201,7 +201,8 @@ public sealed partial class WorkspaceCatalog
         _ = WorkspaceIdentity.RequireText(domain.Schema, 128);
         if (domain.Kind == WorkspaceStorageKind.None || !Enum.IsDefined(domain.Kind) ||
             domain.Mode is not (WorkspaceStorageMode.Dedicated or WorkspaceStorageMode.Shared) ||
-            domain.Mode == WorkspaceStorageMode.Shared != domain.ShareContract is not null)
+            domain.Mode == WorkspaceStorageMode.Shared !=
+            (domain.ShareContract is not null))
         {
             throw new InvalidDataException("Shared storage requires an explicit contract and dedicated storage forbids one.");
         }
