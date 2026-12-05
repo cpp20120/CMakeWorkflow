@@ -13,6 +13,7 @@
         <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5"/>
         <InternalsVisibleTo Include="CMakeWorkflow"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Host"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Host.Tests"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Campaigns"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Profiling"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Profiling.Tests"/>

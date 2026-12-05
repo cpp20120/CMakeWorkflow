@@ -3,6 +3,7 @@ using Capnp.Managed;
 using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.CMake.Reporting;
 using Dispatch = Capnp.Generated.ExecutionBinding.DispatchBinding;
+using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Host.Workflows;
@@ -27,55 +28,135 @@ internal static partial class WorkspaceGraphInspection
         {
             throw new InvalidDataException("Native ledger identity changed.");
         }
-        bool opaque = false;
-        foreach (OperationGraphEvidence evidence in store.GraphOperations(ct))
+        foreach (string family in new[] { "admitted-input", "authorized-plan", "terminal-report", "execution-source",
+            "dispatch-checkpoint-binding", "current-checkpoint", "dispatch-receipt", "receipt-recovery-checkpoint",
+            "execution-history-acknowledgement", "process-terminal-evidence" })
+        {
+            writer.DescribeReferenceFamily(family);
+        }
+        foreach (OperationGraphEvidence evidence in store.GraphOperations(writer.ConsumeBytes, ct))
         {
             ResourceIdentity operation = new(domain.Id, ResourceKind.Operation, evidence.Operation.OperationId);
             GraphReferences.Inventory(writer, operation);
             string documents = WorkflowLedgerPath.Documents(deployment);
-            AddDocument(evidence.Input, "admitted-input");
-            AddDocument(evidence.Plan, "authorized-plan");
-            AddDocument(evidence.Report, "terminal-report");
+            if (evidence.Input is { } input)
+            {
+                ResourceTarget admitted = AddDocument(input, "admitted-input");
+                DeclareAdmission(admitted);
+            }
+            else if (evidence.InlineInput is { } digest)
+            {
+                ResourceIdentity admission = new(domain.Id, ResourceKind.AdmissionSnapshot, digest);
+                writer.AddResource(admission);
+                writer.AddReference(GraphReferences.Retain(operation, admission, "admitted-input"));
+                DeclareAdmission(ResourceTarget.From(admission));
+            }
+            if (evidence.Plan is { } plan)
+            {
+                _ = AddDocument(plan, "authorized-plan");
+            }
+            if (evidence.Report is { } report)
+            {
+                _ = AddDocument(report, "terminal-report");
+            }
+            if (evidence.ProcessReport is { } reportDigest)
+            {
+                ResourceIdentity terminal = new(domain.Id, ResourceKind.ProcessReport, reportDigest);
+                writer.AddResource(terminal);
+                writer.AddReference(GraphReferences.Retain(operation, terminal, "process-terminal-evidence"));
+                GraphReferences.Root(writer, operation, RetentionRootKind.RecoveryEvidence, RetentionProtection.Authoritative,
+                    "Durable native process terminal evidence", evidence.Operation.State, scope.Workspace.Id, ResourceTarget.From(terminal));
+            }
             if (evidence.Source is { } snapshot)
             {
                 writer.AddReference(new(operation, Target(scope, WorkspaceStorageKind.Lore, ResourceKind.SourceSnapshot, snapshot,
                     "deployment Lore namespace", SourceStorePaths.ForWorkspace(deployment)), "execution-source", ReferenceSemantics.NonRetaining,
                     TargetExistence.Required, TargetRetention.Unretained));
             }
-            if (evidence.Checkpoint is { } checkpoint)
+            AddCheckpoint(operation, evidence.DispatchCheckpoint, "dispatch-checkpoint-binding");
+            AddCheckpoint(operation, evidence.CurrentCheckpoint, "current-checkpoint");
+            foreach (DispatchGraphEvidence receipt in store.GraphDispatchReceipts(evidence.Operation.OperationId, writer.ConsumeBytes, ct))
             {
-                ResourceIdentity bound = new(domain.Id, ResourceKind.Checkpoint, checkpoint);
-                writer.AddResource(bound);
-                writer.AddReference(GraphReferences.Retain(operation, bound, "dispatch-checkpoint-binding"));
+                ResourceIdentity retained = new(domain.Id, ResourceKind.DispatchReceipt, receipt.Digest);
+                writer.AddResource(retained);
+                writer.AddReference(GraphReferences.Retain(operation, retained, "dispatch-receipt"));
+                GraphReferences.Root(writer, operation, RetentionRootKind.RecoveryEvidence, RetentionProtection.Recovery,
+                    receipt.Current ? "Current durable dispatch receipt" : "Historical durable dispatch receipt",
+                    evidence.Operation.State, scope.Workspace.Id, ResourceTarget.From(retained));
+                AddCheckpoint(retained, receipt.RecoveryCheckpoint, "receipt-recovery-checkpoint");
             }
-            if (evidence.HistoryDatabase is { } history)
+
+            bool active = evidence.Operation.State is "accepted_not_dispatched" or "dispatch_authorized" or "cancel_requested";
+            if (active)
             {
-                foreach (CMakeWorkflow.Contracts.History.IndexedRunIdentity run in evidence.HistoryRuns)
+                GraphReferences.Root(writer, operation, RetentionRootKind.ActiveExecution, RetentionProtection.ActiveUsage,
+                    "Nonterminal operation admission and dispatch", evidence.Operation.State, scope.Workspace.Id);
+                if (evidence.Operation.State != "accepted_not_dispatched")
+                {
+                    GraphReferences.Root(writer, operation, RetentionRootKind.RecoveryEvidence, RetentionProtection.Recovery,
+                        "Dispatch may require recovery before a terminal result exists", evidence.Operation.State, scope.Workspace.Id);
+                }
+                if (evidence.Operation.State == "dispatch_authorized" && evidence.DispatchCheckpoint is null && evidence.CurrentCheckpoint is null)
+                {
+                    GraphReferences.Root(writer, operation, RetentionRootKind.UnresolvedObligation, RetentionProtection.Unresolved,
+                        "Authorized execution has no enumerable checkpoint", evidence.Operation.State, scope.Workspace.Id);
+                }
+            }
+
+            if (evidence.History.DatabasePath is { } history)
+            {
+                if (evidence.History.State is HistoryIndexState.Pending or HistoryIndexState.Indexing or HistoryIndexState.Failed)
+                {
+                    GraphReferences.Root(writer, operation, RetentionRootKind.RecoveryEvidence, RetentionProtection.Recovery,
+                        "History indexing acknowledgement can still require execution evidence", evidence.History.State.ToString(), scope.Workspace.Id);
+                }
+                foreach (IndexedRunIdentity run in evidence.HistoryRuns)
                 {
                     writer.AddReference(new(operation, Target(scope, WorkspaceStorageKind.History, ResourceKind.HistoryRun,
                         run.RunId, "indexed execution History", history), "execution-history-acknowledgement", ReferenceSemantics.NonRetaining,
                         TargetExistence.Required, TargetRetention.Unretained));
                 }
             }
-            opaque |= evidence.Input is null || (store.NativeFormatEpoch == 13 && evidence.Checkpoint is not null);
 
-            void AddDocument(string? id, string family)
+            if (evidence.InlineInput is not null && evidence.Operation.Kind != "process")
             {
-                if (id is not null)
+                writer.ReportGap("ledger-inline-bindings", ReferenceCoverage.Partial,
+                    "Historical inline admission is verified. Embedded tooling and historical artifact bindings are opaque.");
+            }
+            if (active && evidence.Operation.Kind == "process")
+            {
+                writer.ReportGap("process-attempts", ReferenceCoverage.Partial,
+                    "Native process checkpoints are protected. Per-attempt lifecycle ancestry is not fully projected.");
+            }
+
+            void DeclareAdmission(ResourceTarget target) => GraphReferences.Root(writer, operation, RetentionRootKind.OperationAdmission,
+                RetentionProtection.Authoritative, "Immutable accepted operation input", evidence.Operation.State, scope.Workspace.Id, target);
+
+            ResourceTarget AddDocument(string documentId, string family)
+            {
+                ResourceTarget target = Target(scope, WorkspaceStorageKind.DocumentStore, ResourceKind.Document,
+                    documentId, "execution Document Store", documents);
+                writer.AddReference(new(operation, target, family, ReferenceSemantics.StrongRetaining, TargetExistence.Required, TargetRetention.Retained));
+                return target;
+            }
+
+            void AddCheckpoint(ResourceIdentity source, string? checkpoint, string family)
+            {
+                if (checkpoint is not null)
                 {
-                    writer.AddReference(new(operation, Target(scope, WorkspaceStorageKind.DocumentStore, ResourceKind.Document,
-                        id, "execution Document Store", documents), family, ReferenceSemantics.StrongRetaining,
-                        TargetExistence.Required, TargetRetention.Retained));
+                    ResourceIdentity bound = new(domain.Id, ResourceKind.Checkpoint, checkpoint);
+                    writer.AddResource(bound);
+                    writer.AddReference(GraphReferences.Retain(source, bound, family));
                 }
             }
         }
         writer.CompleteKind(ResourceKind.Operation);
+        writer.CompleteKind(ResourceKind.AdmissionSnapshot);
         writer.CompleteKind(ResourceKind.Checkpoint);
-        if (opaque)
-        {
-            writer.ReportGap("ledger-inline-and-recovery", ReferenceCoverage.Partial,
-                "Inline process/admission evidence and checkpoint/dispatch receipt ancestry require their native recovery reader.");
-        }
+        writer.CompleteKind(ResourceKind.DispatchReceipt);
+        writer.CompleteKind(ResourceKind.ProcessReport);
+        writer.CompleteReferences();
+        writer.CompleteRoots();
     }
 
     private static async ValueTask ReadDocumentStoreAsync(WorkspaceGraphScope scope, StorageDomainId domain, string path,
@@ -85,19 +166,27 @@ internal static partial class WorkspaceGraphInspection
         string database = Path.Combine(path, ArtifactStoreFiles.DocumentCatalogName);
         WorkspaceStorageProbe.RequireQuiescentDatabase(database);
         using Catalog catalog = new(database, version, graphReadOnly: true);
-        ReadBlobs(files, domain, writer, ct);
+        await ReadBlobsAsync(files, domain, writer, ct);
+        foreach (string family in new[] { "document-stored-bytes", "named-document-reference", "document-pin", "migration-equivalence" })
+        {
+            writer.DescribeReferenceFamily(family);
+        }
         foreach (DocumentDescriptor descriptor in catalog.GraphDocuments(ct))
         {
             ResourceIdentity document = new(domain, ResourceKind.Document, descriptor.Id.Value);
             writer.AddResource(document);
+            if (writer.HasRetentionAuthority && DocumentRetentionFamily(descriptor.Codec) is { } family && family != RetentionFamily.TerminalResult)
+            {
+                writer.AddRetentionFact(new(document, family));
+            }
             string payload = WorkspaceStorageProbe.Canonical(files.Blob(descriptor.Blob.Value));
             if (File.Exists(payload) && new FileInfo(payload).Length != descriptor.StoredLength)
             {
-                writer.ReportGap("document-content", ReferenceCoverage.Partial, "Descriptor length differs from its stored bytes.");
+                writer.ReportGap("document-content", ReferenceCoverage.Corrupt, "Descriptor length differs from its stored bytes.");
             }
             writer.AddReference(GraphReferences.Retain(document, new ResourceIdentity(domain, ResourceKind.Blob, descriptor.Blob.Value),
                 "document-stored-bytes"));
-            bool typed = descriptor.Codec is DocumentCodec.WorkspaceEvidenceCapnp or DocumentCodec.PipelineManifestCapnp or
+            bool typed = writer.IsInventory || descriptor.Codec is DocumentCodec.WorkspaceEvidenceCapnp or DocumentCodec.PipelineManifestCapnp or
                 DocumentCodec.ProductionWorkflowCapnp or DocumentCodec.ExecutionPlanCapnp or DocumentCodec.ExecutionReportCapnp or
                 DocumentCodec.FuzzResultCapnp or DocumentCodec.FuzzCorpusCapnp or
                 DocumentCodec.MutationResultCapnp or DocumentCodec.QueueMutationResultCapnp or DocumentCodec.WeakMemoryResultCapnp;
@@ -124,6 +213,9 @@ internal static partial class WorkspaceGraphInspection
             }
             writer.AddReference(GraphReferences.Retain(reference, new ResourceIdentity(domain, ResourceKind.Document, id.Value),
                 role == 1 ? "named-document-reference" : "document-pin"));
+            GraphReferences.Root(writer, reference, role == 1 ? RetentionRootKind.DocumentReference : RetentionRootKind.DocumentPin,
+                RetentionProtection.Authoritative, role == 1 ? "Existing named Document Store reference" : "Existing explicit Document Store pin",
+                "retained");
         }
         writer.CompleteKind(ResourceKind.DocumentRetention);
         foreach ((DocumentId legacy, DocumentId binary) in catalog.GraphEquivalence(ct))
@@ -135,8 +227,16 @@ internal static partial class WorkspaceGraphInspection
         if (version is >= 6 and <= 12)
         {
             writer.ReportGap("campaign-trial-authority", ReferenceCoverage.Partial,
-                "Document retention is enumerated. Trial journals and run-local corpus indices have their own authority.");
+                "Document retention is enumerated. Trial journals and unsealed publication prefixes have independent authority.");
+            if (writer.IsInventory)
+            {
+                ResourceIdentity domainRoot = GraphReferences.DomainRoot(domain);
+                GraphReferences.Root(writer, domainRoot, RetentionRootKind.UnresolvedObligation, RetentionProtection.Unresolved,
+                    "Incomplete campaign trials can still pin admission and recovery evidence", "unverified");
+            }
         }
+        writer.CompleteReferences();
+        writer.CompleteRoots();
     }
 
     private static async Task ReadDocumentBindingsAsync(WorkspaceGraphScope scope, ResourceIdentity document,
@@ -176,21 +276,45 @@ internal static partial class WorkspaceGraphInspection
 
         if (descriptor.Codec != DocumentCodec.ExecutionReportCapnp)
         {
+            if (writer.IsInventory)
+            {
+                ReadHistoricalBindings(document, descriptor.Codec, frame, writer);
+            }
             ReadCampaignBindings(scope, document, descriptor, storePath, frame, writer);
             return;
         }
 
         NativeExecutionReport report = NativeExecutionReportCodec.Decode(frame);
+        if (writer.HasRetentionAuthority)
+        {
+            writer.AddRetentionFact(new(document, RetentionFamily.TerminalResult,
+                report.Report.Status is "succeeded" or "failed" or "canceled" ? report.Report.FinishedAt : null));
+        }
         writer.AddReference(GraphReferences.Observe(document, new(document.Domain, ResourceKind.Document, report.WorkflowDocumentId),
             "report-admitted-input", TargetExistence.Required));
         writer.AddReference(GraphReferences.Observe(document, new(document.Domain, ResourceKind.Document, report.PlanDocumentId),
             "report-authorized-plan", TargetExistence.Required));
-        ResourceTarget operation = scope.LegacyId == report.WorkspaceId
-            ? Target(scope, WorkspaceStorageKind.ExecutionLedger, ResourceKind.Operation, report.OperationId, "origin execution ledger")
-            : new(null, ResourceKind.Operation, report.OperationId, "another execution workspace");
+        ResourceTarget operation = OperationTarget(scope, report.WorkspaceId, report.OperationId, "terminal report origin execution ledger");
         writer.AddReference(new(document, operation, "report-origin-operation", ReferenceSemantics.NonRetaining,
             TargetExistence.Optional, TargetRetention.Unretained));
     }
+
+    private static RetentionFamily? DocumentRetentionFamily(DocumentCodec codec) => codec switch
+    {
+        DocumentCodec.WorkflowJson or DocumentCodec.WorkflowCapnp or DocumentCodec.ProductionWorkflowCapnp or DocumentCodec.ExecutionPlanCapnp =>
+            RetentionFamily.OperationEvidence,
+        DocumentCodec.ExecutionReportCapnp => RetentionFamily.TerminalResult,
+        DocumentCodec.PipelineManifestCapnp => RetentionFamily.Pipeline,
+        DocumentCodec.FuzzDefinitionCapnp or DocumentCodec.FuzzResultCapnp or DocumentCodec.FuzzCorpusCapnp or
+            DocumentCodec.MutationDefinitionCapnp or DocumentCodec.MutationResultCapnp or DocumentCodec.QueueMutationDefinitionCapnp or
+            DocumentCodec.QueueMutationResultCapnp or DocumentCodec.WeakMemoryDefinitionCapnp or DocumentCodec.WeakMemoryResultCapnp => RetentionFamily.Campaign,
+        DocumentCodec.HistoricalScheduleCapnp or DocumentCodec.HistoricalNumericalCapnp or DocumentCodec.HistoricalSealCapnp or
+            DocumentCodec.HistoricalAdmissionCapnp or DocumentCodec.HistoricalResultCapnp or DocumentCodec.HistoricalCompletionCapnp or
+            DocumentCodec.HistoricalSeriesAdmissionCapnp or DocumentCodec.HistoricalSeriesCompletionCapnp or DocumentCodec.HistoricalMigrationCapnp =>
+            RetentionFamily.HistoricalMeasurement,
+        DocumentCodec.None or DocumentCodec.WorkspaceEvidenceCapnp => null,
+        _ => null
+    };
 
     private static void ReadPlanBindings(WorkspaceGraphScope scope, ResourceIdentity document, ReadOnlySpan<byte> frame,
         ResourceGraphWriter writer)
@@ -200,8 +324,9 @@ internal static partial class WorkspaceGraphInspection
             "plan-admitted-input", TargetExistence.Required));
         if (plan.DecodeSourceSnapshotId() is { Length: > 0 } source)
         {
-            string? path = plan.DecodeWorkspaceId() == scope.LegacyId && scope.Deployment is { } deployment
-                ? SourceStorePaths.ForWorkspace(deployment) : null;
+            string? legacy = plan.DecodeWorkspaceId();
+            string? deployment = scope.Peers.FirstOrDefault(peer => peer.LegacyId == legacy)?.Deployment;
+            string? path = deployment is not null ? SourceStorePaths.ForWorkspace(deployment) : null;
             ResourceTarget target = path is null ? new(null, ResourceKind.SourceSnapshot, source, "plan source deployment") :
                 Target(scope, WorkspaceStorageKind.Lore, ResourceKind.SourceSnapshot, source, "plan Lore namespace", path);
             writer.AddReference(new(document, target, "plan-source", ReferenceSemantics.NonRetaining,
@@ -222,6 +347,59 @@ internal static partial class WorkspaceGraphInspection
                     family, ReferenceSemantics.NonRetaining, existence, TargetRetention.Unretained));
             }
         }
+    }
+
+    private static void ReadHistoricalBindings(ResourceIdentity document, DocumentCodec codec, ReadOnlySpan<byte> frame,
+        ResourceGraphWriter writer)
+    {
+        if (codec == DocumentCodec.HistoricalNumericalCapnp)
+        {
+            Add(HistoricalNumericalBatch.Decode(frame).ScheduleDocument, "measurement-schedule");
+        }
+        else if (codec == DocumentCodec.HistoricalSealCapnp)
+        {
+            HistoricalMeasurementSeal seal = HistoricalMeasurementSeal.Decode(frame);
+            Add(seal.ScheduleDocument, "seal-schedule");
+            foreach (HistoricalSealedBatch batch in seal.Batches)
+            {
+                Add(batch.Document, "sealed-measurement-batch");
+            }
+        }
+        else if (codec == DocumentCodec.HistoricalAdmissionCapnp)
+        {
+            Add(HistoricalAdmissionEvidence.Decode(frame).Schedule.Document, "historical-admitted-schedule");
+        }
+        else if (codec == DocumentCodec.HistoricalResultCapnp)
+        {
+            HistoricalResultEvidence result = HistoricalResultEvidence.Decode(frame);
+            Add(result.Admission.Document, "historical-result-admission");
+            Add(result.Seal.Document, "historical-result-seal");
+        }
+        else if (codec == DocumentCodec.HistoricalCompletionCapnp)
+        {
+            HistoricalCompletionEvidence completion = HistoricalCompletionEvidence.Decode(frame);
+            Add(completion.Admission.Document, "historical-completion-admission");
+            Add(completion.Schedule.Document, "historical-completion-schedule");
+            Add(completion.Seal.Document, "historical-completion-seal");
+            Add(completion.Result.Document, "historical-completion-result");
+        }
+        else if (codec == DocumentCodec.HistoricalSeriesCompletionCapnp)
+        {
+            HistoricalSeriesCompletion series = HistoricalSeriesCompletion.Decode(frame);
+            Add(series.Admission.Document, "historical-series-admission");
+            foreach (HistoricalSeriesChild child in series.Children)
+            {
+                writer.AddReference(new(document, new(null, ResourceKind.Document, child.Completion.Document, "run-local historical child evidence"),
+                    "historical-series-child", ReferenceSemantics.NonRetaining, TargetExistence.Required, TargetRetention.Unretained));
+            }
+        }
+        else if (codec == DocumentCodec.HistoricalMigrationCapnp)
+        {
+            Add(HistoricalMigrationEvidence.Decode(frame).Admission.Document, "historical-migration-admission");
+        }
+
+        void Add(string id, string family) => writer.AddReference(GraphReferences.Observe(document,
+            new(document.Domain, ResourceKind.Document, id), family, TargetExistence.Required));
     }
 
     private static void ReadCampaignBindings(WorkspaceGraphScope scope, ResourceIdentity document, DocumentDescriptor descriptor,
@@ -273,7 +451,7 @@ internal static partial class WorkspaceGraphInspection
         static (string, string) Weak(WeakMemoryResultEvidence item) => (item.TrialJournal, item.DefinitionDocumentId);
     }
 
-    private static void ReadBlobs(ArtifactStoreFiles files, StorageDomainId domain, ResourceGraphWriter writer, CancellationToken ct)
+    private static async Task ReadBlobsAsync(ArtifactStoreFiles files, StorageDomainId domain, ResourceGraphWriter writer, CancellationToken ct)
     {
         foreach (string blob in Directory.EnumerateFiles(WorkspaceStorageProbe.Canonical(files.Blobs)))
         {
@@ -282,6 +460,12 @@ internal static partial class WorkspaceGraphInspection
             if (ArtifactStoreFiles.IsCanonicalHex(digest, 64))
             {
                 _ = WorkspaceStorageProbe.Canonical(blob);
+                if (writer.IsInventory)
+                {
+                    long size = new FileInfo(blob).Length;
+                    writer.ConsumeBytes(size);
+                    await ArtifactStoreFiles.VerifyAsync(blob, digest, size, ct);
+                }
                 writer.AddResource(new(domain, ResourceKind.Blob, digest));
             }
             else
@@ -300,13 +484,15 @@ internal static partial class WorkspaceGraphInspection
         using CasReferenceIndex index = new(files, graphReadOnly: true);
         if (enumerateBlobs)
         {
-            ReadBlobs(files, domain.Id, writer, ct);
+            await ReadBlobsAsync(files, domain.Id, writer, ct);
         }
         if (domain.Capabilities.HasFlag(WorkspaceStorageCapabilities.Corpus))
         {
             CasReferenceIndex.CorpusRoot corpus = index.ReadCorpusRoot() ?? throw new InvalidDataException("Corpus retention root is missing.");
             ResourceIdentity inventory = new(domain.Id, ResourceKind.CampaignCorpus, corpus.Inventory);
             GraphReferences.Inventory(writer, inventory);
+            GraphReferences.Root(writer, inventory, RetentionRootKind.CorpusInventory, RetentionProtection.Authoritative,
+                "Dedicated indexed corpus retains the immutable payload set", "retained");
             foreach ((string digest, long size) in corpus.Payloads)
             {
                 CheckSize(files, digest, size, writer);
@@ -314,13 +500,22 @@ internal static partial class WorkspaceGraphInspection
                     "indexed-corpus-payload"));
             }
             writer.CompleteKind(ResourceKind.CampaignCorpus);
+            writer.DescribeReferenceFamily("indexed-corpus-payload");
+            writer.CompleteReferences();
+            writer.CompleteRoots();
             return;
         }
 
+        foreach (string family in new[] { "action-output", "artifact-manifest-bytes", "artifact-origin-operation", "artifact-payload" })
+        {
+            writer.DescribeReferenceFamily(family);
+        }
         foreach (CasActionResult action in index.GraphActions(ct))
         {
             ResourceIdentity key = new(domain.Id, ResourceKind.ActionKey, action.ActionDigest);
             GraphReferences.Inventory(writer, key);
+            GraphReferences.Root(writer, key, RetentionRootKind.ActionCache, RetentionProtection.Authoritative,
+                "Live action index entry retains its output", "live");
             CheckSize(files, action.Digest, action.Size, writer);
             writer.AddReference(GraphReferences.Retain(key, new ResourceIdentity(domain.Id, ResourceKind.Blob, action.Digest), "action-output"));
         }
@@ -330,6 +525,9 @@ internal static partial class WorkspaceGraphInspection
         {
             ResourceIdentity manifest = new(domain.Id, ResourceKind.ArtifactManifest, reference.Blob);
             GraphReferences.Inventory(writer, manifest);
+            GraphReferences.Root(writer, manifest, reference.Pinned ? RetentionRootKind.ArtifactPin : RetentionRootKind.ArtifactIndex,
+                RetentionProtection.Authoritative, reference.Pinned ? "Pinned manifest retains its artifact payloads" : "Indexed manifest retains its receipt bytes",
+                reference.Pinned ? "pinned" : "unpinned");
             writer.AddReference(GraphReferences.Retain(manifest, new ResourceIdentity(domain.Id, ResourceKind.Blob, reference.Blob),
                 "artifact-manifest-bytes"));
             if (!File.Exists(files.Blob(reference.Blob)))
@@ -339,9 +537,7 @@ internal static partial class WorkspaceGraphInspection
 
             writer.ConsumeBytes(reference.Size);
             CasOperation operation = await BinaryArtifactManifest.ReadAsync(files, reference, ct);
-            ResourceTarget origin = scope.LegacyId == operation.WorkspaceId
-                ? Target(scope, WorkspaceStorageKind.ExecutionLedger, ResourceKind.Operation, operation.OperationId, "origin execution ledger")
-                : new(null, ResourceKind.Operation, operation.OperationId, "another execution workspace");
+            ResourceTarget origin = OperationTarget(scope, operation.WorkspaceId, operation.OperationId, "artifact origin execution ledger");
             writer.AddReference(new(manifest, origin, "artifact-origin-operation", ReferenceSemantics.NonRetaining,
                 TargetExistence.Optional, TargetRetention.Unretained));
             foreach (CasArtifact artifact in operation.Artifacts)
@@ -350,6 +546,10 @@ internal static partial class WorkspaceGraphInspection
                 CheckSize(files, artifact.Digest, artifact.Size, writer);
                 writer.AddReference(reference.Pinned ? GraphReferences.Retain(manifest, blob, "artifact-payload") :
                     GraphReferences.Observe(manifest, blob, "artifact-payload"));
+                if (writer.HasRetentionAuthority && artifact.Role == "trace" && File.Exists(files.Blob(artifact.Digest)))
+                {
+                    writer.AddRetentionFact(new(blob, RetentionFamily.Profiling));
+                }
             }
         }
         writer.CompleteKind(ResourceKind.ArtifactManifest);
@@ -357,6 +557,8 @@ internal static partial class WorkspaceGraphInspection
         {
             writer.ReportGap("legacy-cas-receipt", ReferenceCoverage.Unsupported, "Indexed store contains historical JSON operation receipts.");
         }
+        writer.CompleteReferences();
+        writer.CompleteRoots();
     }
 
     private static void CheckSize(ArtifactStoreFiles files, string digest, long expected, ResourceGraphWriter writer)
@@ -364,7 +566,7 @@ internal static partial class WorkspaceGraphInspection
         string path = WorkspaceStorageProbe.Canonical(files.Blob(digest));
         if (File.Exists(path) && new FileInfo(path).Length != expected)
         {
-            writer.ReportGap("blob-length", ReferenceCoverage.Partial, "Blob length differs from its authority's descriptor: " + digest);
+            writer.ReportGap("blob-length", ReferenceCoverage.Corrupt, "Blob length differs from its authority's descriptor: " + digest);
         }
     }
 }

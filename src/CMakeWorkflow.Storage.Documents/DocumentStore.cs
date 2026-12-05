@@ -622,6 +622,7 @@ public sealed partial class DocumentStore
         RequireHistoricalReferenceAccess(role);
         RequireId(id);
         RequireName(name);
+        RequireUnreservedPin(role, name);
         using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
         using Catalog catalog = OpenCatalog();
         _ = catalog.Find(id) ?? throw new KeyNotFoundException("Workflow document is absent.");
@@ -632,6 +633,7 @@ public sealed partial class DocumentStore
     {
         RequireHistoricalReferenceAccess(role);
         RequireName(name);
+        RequireUnreservedPin(role, name);
         using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
         using Catalog catalog = OpenCatalog();
         using SqliteTransaction tx = catalog.Begin();

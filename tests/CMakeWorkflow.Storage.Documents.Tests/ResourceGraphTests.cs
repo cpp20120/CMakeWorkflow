@@ -235,6 +235,7 @@ internal static class ResourceGraphTests
         public ValueTask EnumerateAsync(ResourceGraphWriter writer, CancellationToken cancellationToken)
         {
             read(writer);
+            writer.CompleteReferences();
             return ValueTask.CompletedTask;
         }
     }

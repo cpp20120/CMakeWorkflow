@@ -32,6 +32,7 @@
         <Compile Include="Commands/WorkspaceGraphInspection.Native.cs"/>
         <Compile Include="Commands/WorkspaceGraphInspection.Domains.cs"/>
         <Compile Include="Commands/WorkspaceGraphCommand.cs"/>
+        <Compile Include="Commands/WorkspaceRetentionCommand.cs"/>
         <Compile Include="Commands/RemoteCommand.cs"/>
         <Compile Include="Commands/ScriptCommand.cs"/>
         <Compile Include="Commands/ExperimentCommand.cs"/>

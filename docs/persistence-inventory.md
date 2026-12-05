@@ -326,3 +326,19 @@ See the [local Workspace authority ADR](adr/0021-logical-workspace-authority.md)
 ## P9.B federated resource references
 
 The Workspace graph joins typed resource identities across registered authorities at inspection time. Workspace ownership and bindings come from the existing P9.A SQLite v1 records. Ledger, CAS, Document Store, Lore, Tooling, History, pipeline/controller and campaign readers project their own references. The dedicated indexed corpus v2 layout is recognized as a separate storage capability. No new authoritative graph persistence or Workspace schema migration is required. The projection includes provider coverage, offline consistency, and per-reference resolution and retention semantics. See [ADR 0022](adr/0022-federated-workspace-reference-graph.md) and the [verification report](p9-b-workspace-reference-graph-verification.md).
+
+## P9.C Workspace retention observations
+
+| Artifact | Producer and lifetime |
+| --- | --- |
+| Root evidence | Existing committed Workspace mutation receipts, Document Store references and pins, indexed CAS action/manifest/corpus records, Host admission and dispatch evidence, and supported domain publications. Production inspection enumerates their original identities and existing lifecycle state. |
+| Reference observation generation | Version 1 canonical Cap’n Proto envelope with SHA-256 sections for scope and native observations. Derived and verified in memory under offline leases. The generation expires as evidence of current state when its observation boundary ends. No catalog migration, stored graph, or durable generation record is introduced. |
+| Coverage, classifications and witnesses | Version 1 CLI JSON and typed Document Store graph projections. Reconstructable from the current domain readers and optional explicit multi-Workspace scope. Unresolved authority and uncertain recovery stay explicit. |
+
+See the [authority and coverage matrix](p9-c-workspace-retention-roots-verification.md) and [ADR 0023](adr/0023-reference-completeness-and-retention-roots.md).
+
+## P9.D Workspace retention authority
+
+Workspace Catalog schema 2 adds immutable Cap’n Proto intent and receipt frames, transactionally indexed policy revisions and activations, and mutable pin and lease heads. Frames have stored SHA-256 checks and a versioned encoding. The explicit offline migration extends the existing SQLite authority without rewriting P9.A Workspace evidence. The Document Store role-2 pin reserved for a supported Workspace hold is a separate native effect under the owning store lease. Its exact name binds catalog, Workspace, hold kind and ID. Pending effects remain visible and reconcilable.
+
+The P9.C generation has a v2 envelope for retention inventory and lifecycle facts. Evaluation binds that generation separately to an observation time and clock contract. Results and root witnesses are derived on each read. [ADR 0024](adr/0024-workspace-retention-authority.md) · [Native enforcement and verification](p9-d-workspace-retention-policies-verification.md).

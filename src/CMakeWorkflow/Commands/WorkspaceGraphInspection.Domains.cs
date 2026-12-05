@@ -1,4 +1,3 @@
-using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.History.Models;
 using CMakeWorkflow.History.Storage;
 using CMakeWorkflow.Host.Workflows;
@@ -22,8 +21,18 @@ internal static partial class WorkspaceGraphInspection
             ct.ThrowIfCancellationRequested();
             string name = Path.GetFileName(path);
             string id = Path.GetFileNameWithoutExtension(name);
-            if (!ArtifactStoreFiles.IsCanonicalHex(id, 64) || Path.GetExtension(name) is not (".capnp" or ".json") ||
-                (name.EndsWith(".json", StringComparison.Ordinal) && File.Exists(Path.Combine(manifests, id + ".capnp"))))
+            string extension = Path.GetExtension(name);
+            if (extension is not (".capnp" or ".json") || name.EndsWith(".lore.json", StringComparison.Ordinal))
+            {
+                continue;
+            }
+            // Lore's native snapshot identities use the uppercase digest returned by CaptureAsync.
+            if (id.Length != 64 || !id.All(char.IsAsciiHexDigitUpper))
+            {
+                writer.ReportGap("lore-manifest-layout", ReferenceCoverage.Unsupported, "Unrecognized snapshot manifest identity.");
+                continue;
+            }
+            if (extension == ".json" && File.Exists(Path.Combine(manifests, id + ".capnp")))
             {
                 continue;
             }
@@ -43,8 +52,18 @@ internal static partial class WorkspaceGraphInspection
                 writer.AddResource(blob);
                 writer.AddReference(GraphReferences.Retain(snapshot, blob, "lore-file-binding"));
             }
+            GraphReferences.Root(writer, snapshot, RetentionRootKind.SourceSnapshot, RetentionProtection.Authoritative,
+                "Published Lore snapshot manifest binds verified file content", "published");
         }
         writer.CompleteKind(ResourceKind.SourceSnapshot);
+        writer.DescribeReferenceFamily("lore-file-binding");
+        if (writer.IsInventory)
+        {
+            writer.ReportGap("lore-physical-inventory", ReferenceCoverage.Partial,
+                "Snapshot-bound Lore objects are enumerated. The private Lore namespace has no complete orphan enumeration.");
+        }
+        writer.CompleteReferences();
+        writer.CompleteRoots();
     }
 
     private static async ValueTask ReadToolingAsync(WorkspaceStorageDomain domain, ResourceGraphWriter writer, CancellationToken ct)
@@ -63,6 +82,8 @@ internal static partial class WorkspaceGraphInspection
             {
                 NativeEnvironmentLock current = await ManagedEnvironmentLocks.ReadNativeAsync(hash, domain.Location, ct);
                 GraphReferences.Inventory(writer, environment);
+                GraphReferences.Root(writer, environment, RetentionRootKind.ToolingEvidence, RetentionProtection.Authoritative,
+                    "Published managed environment lock", "published");
                 foreach (NativeComponentIdentity component in current.Components)
                 {
                     ManagedToolRelease? release = ManagedComponentCatalog.Components.Select(static entry => entry.Release)
@@ -74,6 +95,8 @@ internal static partial class WorkspaceGraphInspection
             {
                 ToolchainEnvironmentLock? resource = await ManagedEnvironmentLocks.ReadAsync(hash, domain.Location, ct);
                 GraphReferences.Inventory(writer, environment);
+                GraphReferences.Root(writer, environment, RetentionRootKind.ToolingEvidence, RetentionProtection.Authoritative,
+                    "Published managed environment lock", "published");
                 if (resource is null)
                 {
                     historicalAlias = true;
@@ -107,6 +130,9 @@ internal static partial class WorkspaceGraphInspection
             }
         }
         writer.CompleteKind(ResourceKind.EnvironmentLock);
+        writer.DescribeReferenceFamily("tool-package-declaration");
+        writer.DescribeReferenceFamily("managed-installation-tree");
+        writer.DescribeReferenceFamily("installation-package");
         writer.ReportGap("tool-installations-and-receipts", ReferenceCoverage.Partial, historicalAlias
             ? "Historical lock aliases and installation/receipt inventories require their provider-specific reader."
             : "Referenced installations can be verified. Unreferenced installs and project provisioning receipts have separate inventories.");
@@ -122,6 +148,8 @@ internal static partial class WorkspaceGraphInspection
         }
         GraphReferences.Inventory(writer, new(domain.Id, ResourceKind.HostIdentity, id));
         writer.CompleteKind(ResourceKind.HostIdentity);
+        writer.CompleteReferences();
+        writer.CompleteRoots();
     }
 
     private static void ReadHistory(WorkspaceGraphScope scope, WorkspaceStorageDomain domain, ResourceGraphWriter writer, CancellationToken ct)
@@ -142,14 +170,16 @@ internal static partial class WorkspaceGraphInspection
             {
                 throw new NotSupportedException("Unknown History native evidence schema.");
             }
-            bool local = scope.Deployment is { } deployment && Path.IsPathFullyQualified(directory) &&
-                WorkspaceStorageProbe.Contains(deployment, WorkspaceStorageProbe.Normalize(directory));
-            ResourceTarget operation = local
-                ? Target(scope, WorkspaceStorageKind.ExecutionLedger, ResourceKind.Operation, evidence.OperationId, "History source execution ledger")
+            string? deployment = Path.IsPathFullyQualified(directory)
+                ? scope.Peers.Select(static peer => peer.Deployment).OfType<string>()
+                    .FirstOrDefault(candidate => WorkspaceStorageProbe.Contains(candidate, WorkspaceStorageProbe.Normalize(directory))) : null;
+            ResourceTarget operation = deployment is not null
+                ? Target(scope, WorkspaceStorageKind.ExecutionLedger, ResourceKind.Operation, evidence.OperationId,
+                    "History source execution ledger", WorkflowLedgerPath.Resolve(deployment))
                 : new(null, ResourceKind.Operation, evidence.OperationId, "external History execution ledger");
-            ResourceTarget document = local
+            ResourceTarget document = deployment is not null
                 ? Target(scope, WorkspaceStorageKind.DocumentStore, ResourceKind.Document, evidence.DocumentId, "History source execution report",
-                    WorkflowLedgerPath.Documents(scope.Deployment!))
+                    WorkflowLedgerPath.Documents(deployment))
                 : new(null, ResourceKind.Document, evidence.DocumentId, "external History report catalog");
             writer.AddReference(new(run, operation, "history-source-operation", ReferenceSemantics.DerivedIndex, TargetExistence.Optional,
                 TargetRetention.Unretained));
@@ -161,6 +191,10 @@ internal static partial class WorkspaceGraphInspection
         {
             writer.ReportGap("legacy-history-origin", ReferenceCoverage.Partial, "Historical History rows lack a typed execution evidence route.");
         }
+        writer.DescribeReferenceFamily("history-source-operation");
+        writer.DescribeReferenceFamily("history-source-report");
+        writer.CompleteReferences();
+        writer.CompleteRoots();
     }
 
     private static void ReadPipeline(WorkspaceGraphScope scope, WorkspaceStorageDomain domain, ResourceGraphWriter writer, CancellationToken ct)
@@ -170,6 +204,8 @@ internal static partial class WorkspaceGraphInspection
         {
             ResourceIdentity operation = new(domain.Id, ResourceKind.PipelineRun, run.Operation);
             GraphReferences.Inventory(writer, operation);
+            GraphReferences.Root(writer, operation, RetentionRootKind.PipelineEvidence, RetentionProtection.Authoritative,
+                "Committed pipeline admission and retained manifest", "admitted");
             writer.AddReference(new(operation, Target(scope, WorkspaceStorageKind.DocumentStore, ResourceKind.Document, run.Manifest.Value,
                 "pipeline manifest catalog", PipelineLedger.GraphDocuments(domain.Location)), "pipeline-manifest",
                 ReferenceSemantics.StrongRetaining, TargetExistence.Required, TargetRetention.Retained));
@@ -178,22 +214,44 @@ internal static partial class WorkspaceGraphInspection
         foreach (PipelineGraphStage stage in ledger.GraphStages(ct))
         {
             ResourceIdentity pipeline = new(domain.Id, ResourceKind.PipelineRun, stage.Operation);
+            ResourceIdentity stageResource = new(domain.Id, ResourceKind.PipelineStage, stage.Operation + "/" + stage.Stage);
+            writer.AddResource(stageResource);
+            writer.AddReference(GraphReferences.Retain(pipeline, stageResource, "pipeline-stage"));
             if (stage.Child is { } child)
             {
-                bool local = scope.Deployment is { } deployment && stage.Workspace is { } workspace &&
-                    string.Equals(deployment, WorkspaceStorageProbe.Normalize(workspace), StringComparison.OrdinalIgnoreCase);
-                ResourceTarget operation = local
-                    ? Target(scope, WorkspaceStorageKind.ExecutionLedger, ResourceKind.Operation, child, "pipeline child execution ledger")
+                string? deployment = scope.Peers.Select(static peer => peer.Deployment).OfType<string>()
+                    .FirstOrDefault(candidate => stage.Workspace is { } workspace &&
+                        string.Equals(candidate, WorkspaceStorageProbe.Normalize(workspace), StringComparison.OrdinalIgnoreCase));
+                ResourceTarget operation = deployment is not null
+                    ? Target(scope, WorkspaceStorageKind.ExecutionLedger, ResourceKind.Operation, child,
+                        "pipeline child execution ledger", WorkflowLedgerPath.Resolve(deployment))
                     : new(null, ResourceKind.Operation, child, "external pipeline child execution ledger");
-                writer.AddReference(new(pipeline, operation, "pipeline-child-operation", ReferenceSemantics.NonRetaining,
+                writer.AddReference(new(stageResource, operation, "pipeline-child-operation", ReferenceSemantics.NonRetaining,
                     TargetExistence.Required, TargetRetention.Unretained));
+            }
+            if (stage.Status is "dispatch_intent" or "waiting_external" or "outcome_unknown")
+            {
+                GraphReferences.Root(writer, stageResource, RetentionRootKind.RecoveryEvidence, RetentionProtection.Recovery,
+                    "Unfinished pipeline stage has durable launch or provider state", stage.Status);
             }
             if (stage.Evidence is not null || stage.ProviderRun is not null)
             {
                 writer.ReportGap("pipeline-stage-evidence", ReferenceCoverage.Partial,
                     "Provider attempts and stage evidence strings do not have a safe local target namespace.");
+                if (stage.ProviderRun is { } provider)
+                {
+                    writer.AddReference(new(stageResource, new(null, ResourceKind.PipelineStage, provider, "remote provider run and attempt"),
+                        "pipeline-provider-attempt", ReferenceSemantics.ExternalUnresolved, TargetExistence.Optional, TargetRetention.Unknown));
+                }
             }
         }
+        writer.CompleteKind(ResourceKind.PipelineStage);
+        writer.DescribeReferenceFamily("pipeline-manifest");
+        writer.DescribeReferenceFamily("pipeline-stage");
+        writer.DescribeReferenceFamily("pipeline-child-operation");
+        writer.DescribeReferenceFamily("pipeline-provider-attempt");
+        writer.CompleteReferences();
+        writer.CompleteRoots();
     }
 
     private static async ValueTask ReadControllerAsync(WorkspaceStorageDomain domain,
@@ -212,6 +270,8 @@ internal static partial class WorkspaceGraphInspection
             (ExperimentPlan plan, Storage.Documents.DocumentDescriptor reference) = await NativeExperimentController.ReadGraphAsync(planPath, id, ct);
             ResourceIdentity experiment = new(domain.Id, ResourceKind.Experiment, id);
             GraphReferences.Inventory(writer, experiment);
+            GraphReferences.Root(writer, experiment, RetentionRootKind.ControllerEvidence, RetentionProtection.Authoritative,
+                "Approved native experiment plan retains its workflow", "approved");
             ResourceIdentity workflow = new(domain.Id, ResourceKind.Document, reference.Id.Value);
             writer.AddResource(workflow);
             writer.AddReference(GraphReferences.Retain(experiment, workflow, "experiment-workflow"));

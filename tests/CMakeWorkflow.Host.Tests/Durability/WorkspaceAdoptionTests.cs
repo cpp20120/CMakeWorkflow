@@ -186,6 +186,20 @@ internal static partial class BinaryWorkflowWireTests
                     graph.GetProperty("resources").EnumerateArray().Any(item => item.GetProperty("kind").GetString() == "Operation" &&
                         item.GetProperty("nativeId").GetString() == operation) && HasReference(graph, "admitted-input", "Resolved"),
                     "The reference graph did not resolve historical execution identity and admitted input: " + graph);
+                _ = await Run(cli, Workspace("retention", "migrate", "--offline"));
+                using JsonDocument retention = JsonDocument.Parse(await Run(cli, Workspace("retention", "roots", id, "--offline")));
+                JsonElement roots = retention.RootElement.GetProperty("roots");
+                Require(roots.EnumerateArray().Any(item => item.GetProperty("root").GetProperty("kind").GetString() == "OperationAdmission" &&
+                    item.GetProperty("root").GetProperty("evidence").GetProperty("nativeId").GetString() == operation &&
+                    item.GetProperty("resolution").GetString() == "Resolved"),
+                    "Retention inspection lost native admission authority: " + roots);
+                if (epoch == 13)
+                {
+                    Require(roots.EnumerateArray().Any(item => item.GetProperty("root").GetProperty("target").GetProperty("kind").GetString() == "DispatchReceipt" &&
+                        item.GetProperty("root").GetProperty("protection").GetString() == "Recovery" &&
+                        item.GetProperty("resolution").GetString() == "Resolved"),
+                        "Epoch 13 lost its native receipt recovery roots: " + retention.RootElement);
+                }
                 byte[] currentLedger = await File.ReadAllBytesAsync(before.OperationLedger, ct);
                 byte[] currentEvidence = await File.ReadAllBytesAsync(documents, ct);
                 Require(ledger.AsSpan().SequenceEqual(currentLedger) && evidence.AsSpan().SequenceEqual(currentEvidence),

@@ -470,3 +470,47 @@ workflow storage restore WORKSPACE BACKUP SHA256 --offline --confirm-no-later-ef
 `plan` поддерживает переход native epoch 9 → 10. `backup` и `restore` поддерживают остановленные native workspaces эпох 9 и 10. `SHA256` задаётся в нижнем регистре и берётся из проверенного вывода `plan` или `backup`. Перед выполнением `--offline` остановите старые Host и прочих writer’ов. Восстановление выполняется по исходному каноническому пути с прежней конфигурацией хранилищ. [Порядок остановки, проверки и восстановления](recovery.md#остановка-deployment-upgrade-и-восстановление-backup)
 
 Для выделенных внешних хранилищ добавьте `--include-external` при планировании или создании backup. Одобренный манифест связывает пути всех включённых хранилищ. Повтор restore с тем же digest продолжает публикацию по исходным путям. [ADR-0018](adr/0018-offline-deployment-lifecycle.md#external-storage-extension)
+
+## Workspace reference coverage и retention
+
+```text
+CMakeWorkflow workspace --catalog CATALOG graph coverage WORKSPACE [--offline] [--workspace PEER]
+CMakeWorkflow workspace --catalog CATALOG retention roots WORKSPACE [--offline] [--workspace PEER]
+CMakeWorkflow workspace --catalog CATALOG retention inspect WORKSPACE --offline [--workspace PEER]
+CMakeWorkflow workspace --catalog CATALOG retention explain WORKSPACE DOMAIN_ID RESOURCE_KIND RESOURCE_ID --offline [--workspace PEER]
+CMakeWorkflow workspace --catalog CATALOG retention verify WORKSPACE --offline [--workspace PEER] [--expected-generation SHA256]
+```
+
+`--workspace` можно повторять для других Workspace из того же каталога. JSON v1 показывает выбранные ревизии и размещения, покрытие providers, корни и нерешённые ссылки. `retention inspect` классифицирует инвентарь, `retention explain` возвращает пути к указанному ресурсу. `--max-resources`, `--max-references` и `--max-read-bytes` задают лимиты чтения.
+
+`retention verify` возвращает код 1 при неполном, несогласованном или некоординированном наблюдении. `--expected-generation` сравнивает переданный SHA-256 с новым offline-наблюдением и возвращает код 1 при расхождении. `retention inspect` сохраняет результат при частичном покрытии. Для shared domain внешние потребители оставляют отрицательный вывод неопределённым. Команды доступны только для чтения. [Модель и матрица покрытия](p9-c-workspace-retention-roots-verification.md).
+
+## Workspace retention authority
+
+```text
+workspace retention migrate --offline
+workspace retention policy list WORKSPACE
+workspace retention policy inspect WORKSPACE POLICY [REVISION]
+workspace retention policy plan WORKSPACE POLICY SPEC_JSON PLAN --workspace-revision N --revision N --operation UUID
+workspace retention policy apply PLAN --plan-sha SHA256
+workspace retention policy activate WORKSPACE POLICY REVISION --expect-active N --workspace-revision N --operation UUID
+
+workspace retention pin list WORKSPACE
+workspace retention pin inspect WORKSPACE PIN
+workspace retention pin add WORKSPACE DOMAIN KIND ID --pin PIN --owner OWNER --workspace-revision N --operation UUID --reason TEXT
+workspace retention pin release WORKSPACE PIN --owner OWNER --revision N --workspace-revision N --operation UUID
+
+workspace retention lease list WORKSPACE
+workspace retention lease inspect WORKSPACE LEASE
+workspace retention lease acquire WORKSPACE DOMAIN KIND ID --lease LEASE --ttl DURATION --owner OWNER --workspace-revision N --operation UUID --reason TEXT
+workspace retention lease renew WORKSPACE LEASE --ttl DURATION --owner OWNER --revision N --workspace-revision N --operation UUID
+workspace retention lease release WORKSPACE LEASE --owner OWNER --revision N --workspace-revision N --operation UUID
+
+workspace retention mutation inspect WORKSPACE MUTATION
+workspace retention reconcile WORKSPACE MUTATION
+workspace retention evaluate WORKSPACE [--resource DOMAIN KIND ID] --offline [--workspace PEER] [--expected-generation SHA256]
+```
+
+Префикс для отдельного каталога задаётся как `CMakeWorkflow workspace --catalog DIR`. Нулевая ревизия policy означает отсутствие опубликованной версии, а `--expect-active 0` означает отсутствие активной версии. JSON-спецификация содержит `reason` и массив `rules`. Например, правило `{"family":"TerminalResult","mode":"Duration","duration":"30.00:00:00"}` задаёт 30 дней от подтверждённого terminal event. `family: "None"` задаёт правило по умолчанию для распознанных семейств. Поле `target` принимает существующую квалифицированную идентичность ресурса.
+
+`--ttl` использует формат .NET `[d.]hh:mm:ss[.fffffff]`. Истечение срока видно в `lease inspect` и `evaluate`. Native hold сохраняется до явно подтверждённого release текущим владельцем с актуальной ревизией. Код 1 вместе с receipt означает нерешённое удержание или несовпадение ожидаемой generation. `--expected-generation` сверяет digest наблюдения графа. Digest вычисленной политики возвращается отдельно. [Контракт и ограничения](p9-d-workspace-retention-policies-verification.md).

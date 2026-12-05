@@ -22,6 +22,12 @@ if (args is ["--workspace-graph-cli-tests", string graphCli])
     return;
 }
 
+if (args is ["--workspace-retention-cli-tests", string retentionCli, string retentionFault])
+{
+    await BinaryWorkflowWireTests.VerifyRetentionAuthorityAsync(retentionCli, retentionFault);
+    return;
+}
+
 if (args is ["--workspace-adoption-tests", string workspaceCli, string workspaceFaultCli, ..] && args.Length <= 4)
 {
     await BinaryWorkflowWireTests.VerifyWorkspaceAdoptionAsync(workspaceCli, workspaceFaultCli, args.ElementAtOrDefault(3));

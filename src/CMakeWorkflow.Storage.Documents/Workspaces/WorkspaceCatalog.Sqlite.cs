@@ -100,14 +100,20 @@ public sealed partial class WorkspaceCatalog
     private static void CheckSchema(SqliteConnection connection, SqliteTransaction? tx, bool initialize)
     {
         using SqliteCommand identity = Command(connection, tx,
-            static sql => sql.CommandText = "SELECT application_id,user_version,(SELECT count(*) FROM sqlite_schema) FROM pragma_application_id,pragma_user_version;");
+            static sql => sql.CommandText = """
+                SELECT application_id,user_version,(SELECT count(*) FROM sqlite_schema),
+                    (SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN
+                        ('retention_commands','retention_policies','retention_activations','retention_holds'))
+                FROM pragma_application_id,pragma_user_version;
+                """);
         using SqliteDataReader reader = identity.ExecuteReader();
         _ = reader.Read();
         long app = reader.GetInt64(0);
         long version = reader.GetInt64(1);
         bool empty = reader.GetInt64(2) == 0;
+        long retentionTables = reader.GetInt64(3);
         reader.Close();
-        if (app == ApplicationId && version == 1)
+        if (app == ApplicationId && ((version == 1 && retentionTables == 0) || (version == 2 && retentionTables == 4)))
         {
             return;
         }

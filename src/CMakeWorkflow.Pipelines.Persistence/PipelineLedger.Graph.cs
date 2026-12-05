@@ -5,7 +5,7 @@ using Microsoft.Data.Sqlite;
 namespace CMakeWorkflow.Pipelines.Persistence;
 
 internal sealed record PipelineGraphRun(string Operation, DocumentId Manifest);
-internal sealed record PipelineGraphStage(string Operation, string Stage, string? Child, string? Workspace, string? Evidence, string? ProviderRun);
+internal sealed record PipelineGraphStage(string Operation, string Stage, string Status, string? Child, string? Workspace, string? Evidence, string? ProviderRun);
 
 public sealed partial class PipelineLedger
 {
@@ -32,7 +32,7 @@ public sealed partial class PipelineLedger
     {
         RequireGraphSchema();
         using SqliteCommand command = Command("""
-            SELECT s.operation_id,s.stage_id,s.child_operation_id,l.workspace_directory,s.evidence_reference,p.run_id,p.run_attempt
+            SELECT s.operation_id,s.stage_id,s.child_operation_id,l.workspace_directory,s.evidence_reference,p.run_id,p.run_attempt,s.status
             FROM pipeline_stages s LEFT JOIN pipeline_child_launches l USING(operation_id,stage_id)
             LEFT JOIN pipeline_provider_attempts p USING(operation_id,stage_id)
             ORDER BY s.operation_id,s.stage_id;
@@ -41,7 +41,7 @@ public sealed partial class PipelineLedger
         while (rows.Read())
         {
             ct.ThrowIfCancellationRequested();
-            yield return new(rows.GetString(0), rows.GetString(1), Optional(rows, 2), Optional(rows, 3), Optional(rows, 4),
+            yield return new(rows.GetString(0), rows.GetString(1), rows.GetString(7), Optional(rows, 2), Optional(rows, 3), Optional(rows, 4),
                 rows.IsDBNull(5) ? null : FormattableString.Invariant($"{rows.GetInt64(5)}/{rows.GetInt64(6)}"));
         }
     }

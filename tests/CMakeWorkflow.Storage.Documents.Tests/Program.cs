@@ -41,6 +41,24 @@ if (args is ["child", string childPath, string operation, string argument])
     return;
 }
 
+if (args is ["--workspace-retention-tests" or "--workspace-retention-measure"])
+{
+    await CMakeWorkflow.Storage.Documents.Tests.RetentionReachabilityTests.RunAsync(args[0] == "--workspace-retention-measure", ct);
+    return;
+}
+
+if (args is ["--workspace-retention-authority-tests" or "--workspace-retention-mutation-measure"])
+{
+    await CMakeWorkflow.Storage.Documents.Tests.WorkspaceRetentionAuthorityTests.RunAsync(args[0] == "--workspace-retention-mutation-measure", ct);
+    return;
+}
+
+if (args is ["--workspace-retention-policy-measure"])
+{
+    await CMakeWorkflow.Storage.Documents.Tests.RetentionReachabilityTests.MeasureAsync(ct, policies: true);
+    return;
+}
+
 if (args is ["--workspace-graph-tests" or "--workspace-graph-measure"])
 {
     await CMakeWorkflow.Storage.Documents.Tests.ResourceGraphTests.RunAsync(args[0] == "--workspace-graph-measure", ct);

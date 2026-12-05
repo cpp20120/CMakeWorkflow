@@ -41,3 +41,5 @@ There is no durable materialized graph or new authoritative ownership table. SQL
 ## Future boundaries
 
 A later retention or tracing phase needs its own admissible roots, a complete supported provider set, a validated generation boundary and separate mutation authority. P9.B exposes evidence for inspection only. An unreachable resource or a successful graph verification carries no permission to release pins or delete physical content.
+
+P9.C adds the [coverage, retention roots and generation contract](0023-reference-completeness-and-retention-roots.md). The [current authority matrix](../p9-c-workspace-retention-roots-verification.md) records the additional native evidence and remaining partial coverage.

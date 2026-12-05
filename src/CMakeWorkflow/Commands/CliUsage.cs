@@ -73,6 +73,15 @@ internal static class CliUsage
         "       CMakeWorkflow workspace [--catalog DIR] adopt apply PLAN --plan-sha SHA256 --offline\n" +
         "       CMakeWorkflow workspace [--catalog DIR] ownership inspect ID [--offline]\n" +
         "       CMakeWorkflow workspace [--catalog DIR] graph <inspect|verify> ID [--resource DOMAIN_ID KIND NATIVE_ID] [--offline] [--max-resources N] [--max-references N] [--max-read-bytes N]\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] graph coverage ID [--offline] [--workspace ID]...\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] retention <roots|inspect|verify> ID [--offline] [--workspace ID]... [--expected-generation SHA256]\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] retention explain ID DOMAIN_ID KIND NATIVE_ID --offline [--workspace ID]...\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] retention evaluate ID [--offline] [--workspace ID]...\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] retention migrate --offline\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] retention policy <list|inspect|plan|apply|activate> ...\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] retention pin <add|list|inspect|release> ...\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] retention lease <acquire|list|inspect|renew|release> ...\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] retention reconcile ID MUTATION\n" +
         "       CMakeWorkflow workspace [--catalog DIR] graph references ID DOMAIN_ID KIND NATIVE_ID [--offline]\n" +
         "       CMakeWorkflow workspace [--catalog DIR] storage probe KIND ROOT --offline\n" +
         "       CMakeWorkflow workspace [--catalog DIR] storage register ID REVISION BINDING DOMAIN KIND ROOT SCHEMA CAPABILITIES TENANT AUTHORITY MODE OPERATION [CONTRACT] --offline\n" +

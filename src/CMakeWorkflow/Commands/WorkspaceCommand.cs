@@ -30,7 +30,7 @@ internal static class WorkspaceCommand
         {
             ["create", string name, "--tenant", string tenant, "--owner", string owner, "--operation", string operation] =>
                 CreateAsync(authority, name, tenant, owner, operation, ct),
-            ["graph" or "ownership", ..] => WorkspaceGraphCommand.ExecuteAsync(authority, args, ct),
+            ["graph" or "ownership" or "retention", ..] => WorkspaceGraphCommand.ExecuteAsync(authority, args, ct),
             ["list"] => Task.FromResult(Write(new WorkspaceListProjection(1, [.. authority.List().Select(Project)]),
                 WorkspaceJson.Default.WorkspaceListProjection)),
             ["inspect", string id] => Task.FromResult(Write(Project(authority.Inspect(Workspace(id))), WorkspaceJson.Default.WorkspaceProjection)),

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Collections.Immutable;
 using Microsoft.Data.Sqlite;
 
@@ -6,7 +7,7 @@ namespace CMakeWorkflow.Storage.Documents.Workspaces.Graph;
 /// <summary>Read-only federation over bounded provider observations. Completeness requires a coordinated offline boundary.</summary>
 public static class ResourceGraphResolver
 {
-    private static readonly IComparer<ResourceIdentity> IdentityOrder = Comparer<ResourceIdentity>.Create(static (left, right) =>
+    internal static readonly IComparer<ResourceIdentity> IdentityOrder = Comparer<ResourceIdentity>.Create(static (left, right) =>
     {
         int compared = left.Domain.Value.CompareTo(right.Domain.Value);
         if (compared == 0)
@@ -16,13 +17,32 @@ public static class ResourceGraphResolver
         return compared == 0 ? string.CompareOrdinal(left.NativeId, right.NativeId) : compared;
     });
 
-    public static async Task<ResourceGraphResult> InspectAsync(ResourceIdentity root, IEnumerable<IResourceReferenceProvider> providers,
+    public static Task<ResourceGraphResult> InspectAsync(ResourceIdentity root, IEnumerable<IResourceReferenceProvider> providers,
+        GraphConsistency consistency, ResourceGraphOptions? options = null, CancellationToken ct = default) =>
+        ReadAsync(root, null, providers, consistency, options, ct);
+
+    /// <summary>Observes the full inventory of the selected authorities. The caller must hold the declared offline boundary.</summary>
+    public static Task<ResourceGraphResult> ObserveAsync(GraphInspectionScope scope, IEnumerable<IResourceReferenceProvider> providers,
         GraphConsistency consistency, ResourceGraphOptions? options = null, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return scope.Catalog == Guid.Empty || scope.Workspaces.IsDefaultOrEmpty || scope.Workspaces.Length > 128 ||
+            scope.RequiredDomains.IsDefaultOrEmpty || scope.RequiredDomains.Length > 512 ||
+            scope.Bindings.IsDefault || scope.Deployments.IsDefault || scope.BoundaryGaps.IsDefault
+            ? throw new ArgumentException("Invalid graph authority scope.", nameof(scope))
+            : ReadAsync(null, scope, providers, consistency, options, ct);
+    }
+
+    private static async Task<ResourceGraphResult> ReadAsync(ResourceIdentity? root, GraphInspectionScope? scope,
+        IEnumerable<IResourceReferenceProvider> providers, GraphConsistency consistency, ResourceGraphOptions? options, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(providers);
         ct.ThrowIfCancellationRequested();
-        _ = WorkspaceIdentity.Encode(root.Domain.Value);
-        RequireIdentity(root.Kind, root.NativeId);
+        if (root is { } start)
+        {
+            _ = WorkspaceIdentity.Encode(start.Domain.Value);
+            RequireIdentity(start.Kind, start.NativeId);
+        }
         options ??= new();
         if (options.MaxResources is < 1 or > 250_000 || options.MaxReferences is < 1 or > 1_000_000 ||
             options.MaxReadBytes is < 1 or > 4L * 1024 * 1024 * 1024 ||
@@ -30,9 +50,14 @@ public static class ResourceGraphResolver
         {
             throw new ArgumentOutOfRangeException(nameof(options), "Invalid inspection mode or resource budget.");
         }
-        GraphObservations observations = new(options);
+        if (scope is not null && options.DirectReferences)
+        {
+            throw new ArgumentException("An inventory observation requires full outgoing references.", nameof(options));
+        }
+        GraphObservations observations = new(options, scope is not null, scope?.RetentionAuthoritySha256 is not null);
+        long started = Stopwatch.GetTimestamp();
         Dictionary<StorageDomainId, ReferenceProviderCoverage> coverage = [];
-        foreach (IResourceReferenceProvider provider in providers.Take(513).OrderBy(item => item.Domain != root.Domain).ThenBy(static item => item.Domain.Value))
+        foreach (IResourceReferenceProvider provider in providers.Take(513).OrderBy(item => item.Domain != root?.Domain).ThenBy(static item => item.Domain.Value))
         {
             ct.ThrowIfCancellationRequested();
             _ = WorkspaceIdentity.Encode(provider.Domain.Value);
@@ -42,26 +67,48 @@ public static class ResourceGraphResolver
                 throw new ArgumentException("Inspection requires at most one provider per domain and at most 512 domains.", nameof(providers));
             }
             ResourceGraphWriter writer = new(observations, provider, ct);
+            WorkspaceStorageBinding? binding = scope?.Bindings.FirstOrDefault(entry => entry.Domain.Id == provider.Domain);
             try
             {
+                if (scope is not null && (!scope.RequiredDomains.Contains(provider.Domain) || (binding is not null && binding.Domain.Schema != provider.Schema)))
+                {
+                    throw new NotSupportedException("Provider domain or schema is outside the coordinated scope.");
+                }
                 await provider.EnumerateAsync(writer, ct).ConfigureAwait(false);
             }
             catch (GraphLimitException error)
             {
-                writer.ReportGap("budget", ReferenceCoverage.Limited, error.Message);
+                writer.Fail("budget", ReferenceCoverage.Limited, error.Message);
             }
             catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or SqliteException
                 or NotSupportedException or InvalidOperationException or FormatException or ArgumentException or BadImageFormatException
                 or DllNotFoundException or EntryPointNotFoundException)
             {
                 string message = error.Message.ReplaceLineEndings(" ");
-                writer.ReportGap("enumeration", error is NotSupportedException ? ReferenceCoverage.Unsupported : ReferenceCoverage.Unavailable,
-                    string.IsNullOrWhiteSpace(message) ? "Provider failed." : message[..Math.Min(message.Length, 1024)]);
+                ReferenceCoverage failure = error switch
+                {
+                    NotSupportedException => ReferenceCoverage.Unsupported,
+                    InvalidDataException or FormatException => ReferenceCoverage.Corrupt,
+                    SqliteException { SqliteErrorCode: 11 or 26 } => ReferenceCoverage.Corrupt,
+                    _ => ReferenceCoverage.Unavailable
+                };
+                writer.Fail("enumeration", failure, string.IsNullOrWhiteSpace(message) ? "Provider failed." : message[..Math.Min(message.Length, 1024)]);
             }
-            coverage.Add(provider.Domain, writer.Coverage());
+            coverage.Add(provider.Domain, writer.Coverage(scope is not null));
         }
 
-        return Traverse(root, observations, coverage, consistency, ct);
+        TimeSpan enumeration = Stopwatch.GetElapsedTime(started);
+        long constructing = Stopwatch.GetTimestamp();
+        ResourceGraphResult result = Traverse(root, scope, observations, coverage, consistency, ct);
+        GraphObservationTimings timings = new(enumeration, observations.RootCollection, Stopwatch.GetElapsedTime(constructing));
+        if (scope is not null && consistency == GraphConsistency.Offline &&
+            !result.Diagnostics.Any(static diagnostic => diagnostic.Problem is GraphProblem.InconsistentSnapshot or GraphProblem.CorruptEvidence))
+        {
+            long sealing = Stopwatch.GetTimestamp();
+            result = ReferenceObservationIdentity.Seal(result, ct);
+            timings = timings with { GenerationConstruction = Stopwatch.GetElapsedTime(sealing) };
+        }
+        return result with { Timings = timings };
     }
 
     internal static void RequireIdentity(ResourceKind kind, string id)
@@ -73,35 +120,59 @@ public static class ResourceGraphResolver
         _ = WorkspaceIdentity.RequireText(id, 4096);
     }
 
-    private static ResourceGraphResult Traverse(ResourceIdentity root, GraphObservations graph,
+    private static ResourceGraphResult Traverse(ResourceIdentity? root, GraphInspectionScope? scope, GraphObservations graph,
         Dictionary<StorageDomainId, ReferenceProviderCoverage> coverage, GraphConsistency consistency, CancellationToken ct)
     {
         List<GraphDiagnostic> diagnostics = [];
         foreach (ReferenceProviderCoverage provider in coverage.Values)
         {
+            if (provider.Coverage != ReferenceCoverage.Complete && !provider.Gaps.Any(gap => gap.Coverage == provider.Coverage))
+            {
+                diagnostics.Add(new(CoverageProblem(provider.Coverage), provider.Gaps.IsEmpty
+                    ? "Provider did not explicitly certify all requested families."
+                    : "Provider reported additional gaps beyond the diagnostic detail limit.", provider.Provider));
+            }
             foreach (ReferenceGap gap in provider.Gaps)
             {
-                diagnostics.Add(new(gap.Coverage == ReferenceCoverage.Limited ? GraphProblem.Limit : GraphProblem.IncompleteProvider,
-                    gap.Family + ": " + gap.Detail, provider.Provider));
+                diagnostics.Add(new(CoverageProblem(gap.Coverage), gap.Family + ": " + gap.Detail, provider.Provider));
+            }
+        }
+        if (scope is not null)
+        {
+            foreach (ReferenceGap gap in scope.BoundaryGaps)
+            {
+                diagnostics.Add(new(CoverageProblem(gap.Coverage), gap.Family + ": " + gap.Detail));
+            }
+            foreach (StorageDomainId domain in scope.RequiredDomains.Union(scope.Bindings.Select(static item => item.Domain.Id)))
+            {
+                if (!coverage.ContainsKey(domain))
+                {
+                    diagnostics.Add(new(GraphProblem.IncompleteProvider, "Required authority provider missing: " + domain.Value.ToString("D")));
+                }
             }
         }
 
         if (consistency != GraphConsistency.Offline)
         {
-            diagnostics.Add(new(GraphProblem.Unverified, "Provider observations were not coordinated under an offline boundary."));
+            diagnostics.Add(new(GraphProblem.Uncoordinated, "Provider observations were not coordinated under an offline boundary."));
         }
 
         Queue<ResourceIdentity> work = new();
         HashSet<ResourceIdentity> seen = [];
         List<InspectedReference> references = [];
-        if (graph.Nodes.Contains(root))
+        if (root is null)
         {
-            _ = seen.Add(root);
-            work.Enqueue(root);
+            seen = graph.Nodes;
+            work = new(graph.Nodes);
+        }
+        else if (graph.Nodes.Contains(root.Value))
+        {
+            _ = seen.Add(root.Value);
+            work.Enqueue(root.Value);
         }
         else
         {
-            TargetResolution status = Resolve(ResourceTarget.From(root), TargetExistence.Required, graph, coverage);
+            TargetResolution status = Resolve(ResourceTarget.From(root.Value), TargetExistence.Required, graph, coverage);
             diagnostics.Add(new(status == TargetResolution.MissingRequired ? GraphProblem.MissingRequired : GraphProblem.Unverified,
                 "The inspection root was not enumerated.", Resource: root));
         }
@@ -133,7 +204,8 @@ public static class ResourceGraphResolver
         }
 
         ImmutableArray<ResourceOwnership> ownership = [.. graph.Ownership.Where(claim => seen.Contains(claim.Resource))
-            .Distinct().OrderBy(claim => claim.Resource, IdentityOrder).ThenBy(claim => claim.Workspace.Value)];
+            .Distinct().OrderBy(claim => claim.Resource, IdentityOrder).ThenBy(claim => claim.Workspace.Value)
+            .ThenBy(static claim => claim.Mode).ThenBy(static claim => claim.Authority.Value, StringComparer.Ordinal)];
         foreach (IGrouping<ResourceIdentity, ResourceOwnership> claims in ownership.GroupBy(static claim => claim.Resource))
         {
             if (claims.Any(static claim => claim.Mode == ResourceOwnershipMode.Exclusive) && claims.Count() > 1)
@@ -142,6 +214,7 @@ public static class ResourceGraphResolver
             }
         }
 
+        ImmutableArray<ObservedRetentionRoot> roots = ReadRoots(graph, scope, coverage, diagnostics, ct);
         return new(consistency, diagnostics.Count == 0, [.. seen.Order(IdentityOrder)],
             [.. references.OrderBy(item => item.Reference.Source, IdentityOrder)
                 .ThenBy(item => item.Reference.Family, StringComparer.Ordinal).ThenBy(item => item.Reference.Target.Domain?.Value)
@@ -150,14 +223,62 @@ public static class ResourceGraphResolver
                 .ThenBy(item => item.Reference.Existence).ThenBy(item => item.Reference.Retention)], ownership,
             [.. coverage.Values.OrderBy(static item => item.Domain.Value)],
             [.. diagnostics.OrderBy(static item => item.Problem).ThenBy(static item => item.Provider?.Value, StringComparer.Ordinal)
-                .ThenBy(static item => item.Resource.GetValueOrDefault(), IdentityOrder).ThenBy(static item => item.Detail, StringComparer.Ordinal)]);
+                .ThenBy(static item => item.Resource.GetValueOrDefault(), IdentityOrder).ThenBy(static item => item.Detail, StringComparer.Ordinal)])
+        {
+            Scope = scope,
+            Roots = roots,
+            RetentionFacts = [.. graph.Facts.Values.Where(fact => seen.Contains(fact.Resource)).OrderBy(static fact => fact.Resource, IdentityOrder)]
+        };
     }
+
+    private static ImmutableArray<ObservedRetentionRoot> ReadRoots(GraphObservations graph, GraphInspectionScope? scope,
+        Dictionary<StorageDomainId, ReferenceProviderCoverage> coverage, List<GraphDiagnostic> diagnostics, CancellationToken ct)
+    {
+        HashSet<WorkspaceId>? selected = scope?.Workspaces.Select(static workspace => workspace.Id).ToHashSet();
+        ImmutableArray<ObservedRetentionRoot>.Builder result = ImmutableArray.CreateBuilder<ObservedRetentionRoot>();
+        foreach (RetentionRoot root in graph.Roots.Distinct().OrderBy(static item => item.Target.Domain?.Value)
+            .ThenBy(static item => item.Target.Kind).ThenBy(static item => item.Target.NativeId, StringComparer.Ordinal)
+            .ThenBy(static item => item.Target.AuthorityHint, StringComparer.Ordinal).ThenBy(static item => item.Evidence, IdentityOrder)
+            .ThenBy(static item => item.Kind).ThenBy(static item => item.Protection).ThenBy(static item => item.Workspace?.Value)
+            .ThenBy(static item => item.Lifecycle, StringComparer.Ordinal).ThenBy(static item => item.Reason, StringComparer.Ordinal)
+            .ThenBy(static item => item.NativeHold.GetValueOrDefault(), IdentityOrder))
+        {
+            ct.ThrowIfCancellationRequested();
+            TargetResolution resolution = root.Workspace is { } workspace && selected?.Contains(workspace) == false
+                ? TargetResolution.External
+                : Resolve(root.Target, TargetExistence.Required, graph, coverage);
+            if (root.NativeHold is { } hold && (resolution != TargetResolution.Resolved ||
+                !graph.Edges.TryGetValue(hold, out List<ResourceReference>? native) ||
+                !native.Exists(edge => edge.Target == root.Target && edge.Family == "document-pin" &&
+                    edge.Semantics == ReferenceSemantics.StrongRetaining && edge.Retention == TargetRetention.Retained)))
+            {
+                resolution = TargetResolution.Unverified;
+            }
+            result.Add(new(root, resolution, null));
+            if (resolution != TargetResolution.Resolved || root.Protection is RetentionProtection.Unknown or RetentionProtection.Unresolved)
+            {
+                diagnostics.Add(new(GraphProblem.UnresolvedProtection, root.Reason, root.Authority, root.Evidence));
+            }
+        }
+        return result.ToImmutable();
+    }
+
+    private static GraphProblem CoverageProblem(ReferenceCoverage coverage) => coverage switch
+    {
+        ReferenceCoverage.Limited => GraphProblem.Limit,
+        ReferenceCoverage.Inconsistent => GraphProblem.InconsistentSnapshot,
+        ReferenceCoverage.Corrupt => GraphProblem.CorruptEvidence,
+        ReferenceCoverage.Unknown or ReferenceCoverage.Complete or ReferenceCoverage.Partial or ReferenceCoverage.Unsupported or ReferenceCoverage.Unavailable =>
+            GraphProblem.IncompleteProvider,
+        _ => GraphProblem.IncompleteProvider
+    };
 
     private static TargetResolution Resolve(ResourceTarget target, TargetExistence existence, GraphObservations graph,
         Dictionary<StorageDomainId, ReferenceProviderCoverage> coverage)
     {
         return target.Domain is not { } domain ? TargetResolution.External :
             graph.Nodes.Contains(new(domain, target.Kind, target.NativeId)) ? TargetResolution.Resolved :
+            (existence is TargetExistence.Required or TargetExistence.Optional) &&
             coverage.TryGetValue(domain, out ReferenceProviderCoverage? provider) && provider.CompleteResourceKinds.Contains(target.Kind)
                 ? existence == TargetExistence.Required ? TargetResolution.MissingRequired : TargetResolution.MissingOptional
                 : TargetResolution.Unverified;
@@ -168,12 +289,16 @@ public static class ResourceGraphResolver
     {
         if (reference.Semantics == ReferenceSemantics.Unknown || !Enum.IsDefined(reference.Semantics) ||
             reference.Existence == TargetExistence.Unknown || !Enum.IsDefined(reference.Existence) ||
-            reference.Retention == TargetRetention.Unknown || !Enum.IsDefined(reference.Retention) ||
-            (reference.Semantics == ReferenceSemantics.StrongRetaining && reference.Retention != TargetRetention.Retained) ||
+            (reference.Semantics == ReferenceSemantics.StrongRetaining && reference.Retention == TargetRetention.Unretained) ||
             (reference.Semantics is ReferenceSemantics.NonRetaining or ReferenceSemantics.DerivedIndex &&
-                reference.Retention != TargetRetention.Unretained))
+                reference.Retention == TargetRetention.Retained))
         {
             diagnostics.Add(new(GraphProblem.UnknownSemantics, reference.Family, provider, reference.Source));
+        }
+
+        if (reference.Retention == TargetRetention.Unknown || !Enum.IsDefined(reference.Retention))
+        {
+            diagnostics.Add(new(GraphProblem.UnknownRetention, reference.Family, provider, reference.Source));
         }
 
         GraphProblem issue = status switch
