@@ -403,6 +403,21 @@ public sealed class HistoryStore : IDisposable
         return (imported, unchanged);
     }
 
+    internal IEnumerable<(string Id, string Directory, NativeHistoryEvidence? Evidence)> GraphRuns(bool native, CancellationToken ct)
+    {
+        using SqliteTransaction read = db.BeginTransaction(deferred: true);
+        using SqliteCommand command = db.CreateCommand();
+        command.Transaction = read;
+        command.CommandText = "SELECT id,directory FROM runs ORDER BY id;";
+        using SqliteDataReader rows = command.ExecuteReader();
+        while (rows.Read())
+        {
+            ct.ThrowIfCancellationRequested();
+            string id = rows.GetString(0);
+            yield return (id, rows.GetString(1), native ? ReadNativeEvidence(id, read) : null);
+        }
+    }
+
     private NativeHistoryEvidence? ReadNativeEvidence(string run, SqliteTransaction tx)
     {
         using SqliteCommand sql = db.CreateCommand();

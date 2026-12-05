@@ -73,6 +73,14 @@ internal static class DocumentCatalogSchema
             BEGIN SELECT RAISE(ABORT,'Sealed historical measurements'); END;
          PRAGMA user_version=11;
         """;
+    internal const string WorkspaceEvidence = Prefix + "25" + Columns +
+        " OR (codec=25 AND schema_version=1 AND canonical IS NOT NULL)" + Suffix + """
+         CREATE TRIGGER workspace_reference_update BEFORE UPDATE ON retention
+            WHEN OLD.role=1 OR NEW.role=1 BEGIN SELECT RAISE(ABORT,'Immutable Workspace reference'); END;
+         CREATE TRIGGER workspace_reference_delete BEFORE DELETE ON retention
+            WHEN OLD.role=1 BEGIN SELECT RAISE(ABORT,'Immutable Workspace reference'); END;
+         PRAGMA user_version=13;
+        """;
     internal const string HistoricalSeries = Prefix + "22,23,24" + Columns +
         " OR (codec IN (22,23,24) AND schema_version=1 AND canonical IS NOT NULL)" + Suffix + " PRAGMA user_version=12;";
 }

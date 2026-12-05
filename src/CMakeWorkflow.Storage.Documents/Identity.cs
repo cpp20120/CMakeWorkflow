@@ -52,7 +52,7 @@ public readonly record struct DocumentId
     public override string ToString() => Value;
 }
 
-public enum DocumentCodec { None, WorkflowJson = 1, WorkflowCapnp = 2, ProductionWorkflowCapnp = 3, ExecutionPlanCapnp = 4, ExecutionReportCapnp = 5, PipelineManifestCapnp = 6, FuzzResultCapnp = 7, FuzzCorpusCapnp = 8, HistoricalScheduleCapnp = 9, FuzzDefinitionCapnp = 10, MutationDefinitionCapnp = 11, MutationResultCapnp = 12, QueueMutationDefinitionCapnp = 13, QueueMutationResultCapnp = 14, WeakMemoryDefinitionCapnp = 15, WeakMemoryResultCapnp = 16, HistoricalNumericalCapnp = 17, HistoricalSealCapnp = 18, HistoricalAdmissionCapnp = 19, HistoricalResultCapnp = 20, HistoricalCompletionCapnp = 21, HistoricalSeriesAdmissionCapnp = 22, HistoricalSeriesCompletionCapnp = 23, HistoricalMigrationCapnp = 24 }
+public enum DocumentCodec { None, WorkflowJson = 1, WorkflowCapnp = 2, ProductionWorkflowCapnp = 3, ExecutionPlanCapnp = 4, ExecutionReportCapnp = 5, PipelineManifestCapnp = 6, FuzzResultCapnp = 7, FuzzCorpusCapnp = 8, HistoricalScheduleCapnp = 9, FuzzDefinitionCapnp = 10, MutationDefinitionCapnp = 11, MutationResultCapnp = 12, QueueMutationDefinitionCapnp = 13, QueueMutationResultCapnp = 14, WeakMemoryDefinitionCapnp = 15, WeakMemoryResultCapnp = 16, HistoricalNumericalCapnp = 17, HistoricalSealCapnp = 18, HistoricalAdmissionCapnp = 19, HistoricalResultCapnp = 20, HistoricalCompletionCapnp = 21, HistoricalSeriesAdmissionCapnp = 22, HistoricalSeriesCompletionCapnp = 23, HistoricalMigrationCapnp = 24, WorkspaceEvidenceCapnp = 25 }
 public enum DocumentAccess { Buffered, Mapped }
 public enum VerificationMode { Full, StoredBytes }
 
@@ -104,6 +104,7 @@ public sealed record DocumentDescriptor(DocumentId Id, DocumentCodec Codec, int 
         DocumentCodec.HistoricalCompletionCapnp => "historical-completion",
         DocumentCodec.HistoricalSeriesAdmissionCapnp => "historical-series-admission",
         DocumentCodec.HistoricalSeriesCompletionCapnp => "historical-series-completion",
+        DocumentCodec.WorkspaceEvidenceCapnp => "workspace-evidence",
         DocumentCodec.HistoricalMigrationCapnp => "historical-migration",
         DocumentCodec.None or DocumentCodec.WorkflowJson or DocumentCodec.WorkflowCapnp or DocumentCodec.ProductionWorkflowCapnp => "workflow-manifest",
         _ => throw new ArgumentOutOfRangeException(nameof(codec))
@@ -131,6 +132,7 @@ public sealed record DocumentDescriptor(DocumentId Id, DocumentCodec Codec, int 
         DocumentCodec.HistoricalCompletionCapnp => "cmwf.historical-completion",
         DocumentCodec.HistoricalSeriesAdmissionCapnp => "cmwf.historical-series-admission",
         DocumentCodec.HistoricalSeriesCompletionCapnp => "cmwf.historical-series-completion",
+        DocumentCodec.WorkspaceEvidenceCapnp => "cmwf.workspace-evidence",
         DocumentCodec.HistoricalMigrationCapnp => "cmwf.historical-migration",
         DocumentCodec.ProductionWorkflowCapnp => "cmwf.production-workflow",
         DocumentCodec.None or DocumentCodec.WorkflowJson or DocumentCodec.WorkflowCapnp => "cmwf.workflow",
@@ -149,7 +151,7 @@ public sealed record DocumentDescriptor(DocumentId Id, DocumentCodec Codec, int 
             or DocumentCodec.WeakMemoryDefinitionCapnp or DocumentCodec.WeakMemoryResultCapnp or DocumentCodec.HistoricalNumericalCapnp
             or DocumentCodec.HistoricalSealCapnp or DocumentCodec.HistoricalAdmissionCapnp
             or DocumentCodec.HistoricalResultCapnp or DocumentCodec.HistoricalCompletionCapnp
-            or DocumentCodec.HistoricalSeriesAdmissionCapnp or DocumentCodec.HistoricalSeriesCompletionCapnp or DocumentCodec.HistoricalMigrationCapnp => version == 1 && canonical && size >= 16,
+            or DocumentCodec.HistoricalSeriesAdmissionCapnp or DocumentCodec.HistoricalSeriesCompletionCapnp or DocumentCodec.HistoricalMigrationCapnp or DocumentCodec.WorkspaceEvidenceCapnp => version == 1 && canonical && size >= 16,
         DocumentCodec.None => false,
         _ => false
     };

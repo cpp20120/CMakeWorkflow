@@ -310,3 +310,19 @@ Existing tooling plans, managed store content, v1/v2 environment locks,
 dependency receipts and Host Fix session approvals retain their existing formats
 and identities. The [provisioning architecture](en/provisioning.md) describes the
 new plan, claims and provider recovery guarantees.
+
+
+## P9.A local Workspace authority
+
+| Artifact | Identity and transaction boundary |
+| --- | --- |
+| Local `workspace.sqlite` | Application ID `0x434d5757`, version 1. An immediate SQLite transaction commits the Workspace revision, local administrative ownership, deployment placement, bindings and mutation receipt. |
+| Workspace evidence Document Store | Separate catalog schema 13, codec 25 and canonical Workspace evidence schema 1. Descriptors, exact adoption plans and receipts are retained by immutable content-addressed reference before the catalog transaction commits. |
+| CLI Workspace projections | Version 1 JSON for commands, inspection, plans and receipts. The canonical plan frame and its exact SHA-256 authorize offline apply. |
+| Existing execution and companions | Domain readers and writers retain their formats and identities. The catalog records canonical placements and checks schema signatures. Offline adoption reuses the ADR 0018 leases and inventories. |
+
+See the [local Workspace authority ADR](adr/0021-logical-workspace-authority.md) and [P9.A verification](p9-a-workspace-authority-verification.md).
+
+## P9.B federated resource references
+
+The Workspace graph joins typed resource identities across registered authorities at inspection time. Workspace ownership and bindings come from the existing P9.A SQLite v1 records. Ledger, CAS, Document Store, Lore, Tooling, History, pipeline/controller and campaign readers project their own references. The dedicated indexed corpus v2 layout is recognized as a separate storage capability. No new authoritative graph persistence or Workspace schema migration is required. The projection includes provider coverage, offline consistency, and per-reference resolution and retention semantics. See [ADR 0022](adr/0022-federated-workspace-reference-graph.md) and the [verification report](p9-b-workspace-reference-graph-verification.md).

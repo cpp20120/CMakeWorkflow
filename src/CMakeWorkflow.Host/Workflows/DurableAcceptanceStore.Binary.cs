@@ -335,7 +335,10 @@ public sealed partial class DurableAcceptanceStore
         }
     }
 
-    private StoredPlanAuthorization ReadPlanAuthorization(string operationId, SqliteTransaction? tx)
+    private StoredPlanAuthorization ReadPlanAuthorization(string operationId, SqliteTransaction? tx) =>
+        FindPlanAuthorization(operationId, tx) ?? throw new InvalidDataException("Missing execution plan authorization.");
+
+    private StoredPlanAuthorization? FindPlanAuthorization(string operationId, SqliteTransaction? tx)
     {
         using SqliteCommand sql = connection.CreateCommand();
         sql.Transaction = tx;
@@ -344,10 +347,10 @@ public sealed partial class DurableAcceptanceStore
             """;
         _ = sql.Parameters.AddWithValue("$operation", operationId);
         using SqliteDataReader row = sql.ExecuteReader();
-        return row.Read() && row.GetInt32(0) == 2 && ArtifactStoreFiles.IsCanonicalHex(row.GetString(1), 64) &&
+        return !row.Read() ? null : row.GetInt32(0) == 2 && ArtifactStoreFiles.IsCanonicalHex(row.GetString(1), 64) &&
             ArtifactStoreFiles.IsCanonicalHex(row.GetString(2), 64)
             ? new(new(row.GetString(2)), row.GetString(1))
-            : throw new InvalidDataException("Missing or unsupported execution plan authorization.");
+            : throw new InvalidDataException("Unsupported execution plan authorization.");
     }
 
     private void RequireBinaryDispatch(string operationId, byte[]? expected,

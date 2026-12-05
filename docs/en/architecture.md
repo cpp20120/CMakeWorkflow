@@ -95,3 +95,8 @@ but operations without retained dispatch evidence cannot be newly admitted for p
 See [process execution and recovery](process-execution.md) for the protocol and limitations.
 
 [MSBuild as an alternative executor](adr/0001-msbuild-execution-backend.md) remains a proposal only.
+
+
+## Local Workspace authority
+
+The Workspace Catalog associates a stable logical ID with local administrative ownership and approved storage placements. CLI adoption uses the stopped deployment protocol to attest the current ledger and companion stores. The Host continues to admit and replay executions against its original ledger and APIs. See [ADR 0021](../adr/0021-logical-workspace-authority.md).

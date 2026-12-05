@@ -200,7 +200,8 @@ internal static partial class WorkflowDeploymentCommand
         return 0;
     }
 
-    private static async Task<DeploymentManifest> CaptureAsync(string workspace, ushort upgradeTarget, bool includeExternal, CancellationToken ct)
+    private static async Task<DeploymentManifest> CaptureAsync(string workspace, ushort upgradeTarget, bool includeExternal, CancellationToken ct,
+        bool adoptionSnapshot = false)
     {
         WorkflowStorageFormats formats = await WorkflowStorageFormats.InspectAsync(workspace, ct);
         if (formats.OperationLedgerFormat is not ("binary-9" or "binary-10" or "binary-11" or "binary-12" or "binary-13") ||
@@ -210,7 +211,7 @@ internal static partial class WorkflowDeploymentCommand
         }
         DeploymentRoots roots = DiscoverRoots(formats.SourceStore, formats.ToolStore);
         IReadOnlyList<DeploymentStorageRoot> external = includeExternal
-            ? await CaptureExternalRootsAsync(workspace, roots, ct)
+            ? await CaptureExternalRootsAsync(workspace, roots, ct, adoptionSnapshot)
             : [];
         if (!includeExternal)
         {

@@ -64,6 +64,17 @@ public sealed partial class DocumentStore
         return new(path, Catalog.ReportVersion);
     }
 
+    internal static Task<DocumentStore> InitializeWorkspaceEvidenceAsync(string path, CancellationToken ct) =>
+        InitializeAsync(path, Catalog.WorkspaceEvidenceVersion, null, indexedActions: false, ct);
+
+    internal static DocumentStore OpenWorkspaceEvidence(string path) => new(path, Catalog.WorkspaceEvidenceVersion);
+
+    internal Task<DocumentDescriptor> PublishWorkspaceEvidenceAsync(byte[] frame, CancellationToken ct)
+    {
+        EncodedDocument document = WorkflowDocuments.ImportWorkspaceEvidence(frame);
+        return PublishAsync(document, ct, "workspace/" + document.Descriptor.Id.Value, immutableReference: true);
+    }
+
     internal static Task<DocumentStore> InitializeIndexedActionsAsync(string path, CancellationToken ct) =>
         InitializeAsync(path, Catalog.ExecutionVersion, null, indexedActions: true, ct);
 

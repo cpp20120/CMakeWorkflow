@@ -16,6 +16,18 @@ using CMakeWorkflow.Tooling.Tools;
 using StreamJsonRpc;
 using IHostRpc = CMakeWorkflow.Host.Protocol.IHostRpc;
 
+if (args is ["--workspace-graph-cli-tests", string graphCli])
+{
+    await BinaryWorkflowWireTests.VerifyWorkspaceGraphAsync(graphCli);
+    return;
+}
+
+if (args is ["--workspace-adoption-tests", string workspaceCli, string workspaceFaultCli, ..] && args.Length <= 4)
+{
+    await BinaryWorkflowWireTests.VerifyWorkspaceAdoptionAsync(workspaceCli, workspaceFaultCli, args.ElementAtOrDefault(3));
+    return;
+}
+
 if (args is ["--incremental-migration-tests", string migrationCli, string migrationFaultCli,
     string epoch9, string epoch11, string epoch12, string earlierEpoch13, ..] && args.Length <= 8)
 {

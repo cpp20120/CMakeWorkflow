@@ -41,6 +41,18 @@ if (args is ["child", string childPath, string operation, string argument])
     return;
 }
 
+if (args is ["--workspace-graph-tests" or "--workspace-graph-measure"])
+{
+    await CMakeWorkflow.Storage.Documents.Tests.ResourceGraphTests.RunAsync(args[0] == "--workspace-graph-measure", ct);
+    return;
+}
+
+if (args is ["--workspace-catalog-tests"])
+{
+    await CMakeWorkflow.Storage.Documents.Tests.WorkspaceCatalogTests.RunAsync(ct);
+    return;
+}
+
 await CampaignEvidenceDocumentTests.RunAsync(ct);
 if (args is ["--campaign-evidence-tests"])
 {

@@ -54,6 +54,12 @@ internal static class WorkflowDocuments
     internal static WorkflowDocument ReadBinary(ReadOnlySpan<byte> bytes, DocumentCodec codec) =>
         ReadSegment(CapnpWire.Unframe(bytes), codec);
 
+    internal static EncodedDocument ImportWorkspaceEvidence(byte[] frame)
+    {
+        _ = Workspaces.WorkspaceWire.Decode(frame);
+        return Binary(CapnpWire.Unframe(frame), frame, DocumentCodec.WorkspaceEvidenceCapnp, 1);
+    }
+
     internal static EncodedDocument ImportExecutionPlan(ReadOnlySpan<byte> frame)
     {
         CheckSize(frame.Length);
@@ -243,6 +249,12 @@ internal static class WorkflowDocuments
         }
 
         RequireCanonical(segment);
+        if (expected.Codec == DocumentCodec.WorkspaceEvidenceCapnp)
+        {
+            _ = Workspaces.WorkspaceWire.Decode(bytes);
+            return new(true, true, true, true, false);
+        }
+
         if (expected.Codec == DocumentCodec.ExecutionPlanCapnp)
         {
             VerifyExecutionPlan(bytes);

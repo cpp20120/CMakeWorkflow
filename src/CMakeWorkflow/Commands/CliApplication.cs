@@ -36,6 +36,7 @@ internal static class CliApplication
         ["mutation" or "weak-memory" or "fuzz", ..] => CampaignCommand.ExecuteAsync(args, ct),
         ["context", "inspect", string directory] => InspectContextAsync(directory, ct),
         ["context", "inspect", string directory, "--json"] => InspectContextAsync(directory, ct),
+        ["workspace", .. string[] tail] => WorkspaceCommand.ExecuteAsync(tail, ct),
         ["workflow", .. string[] tail] => WorkflowCliCommand.ExecuteAsync(tail, ct),
         ["target", .. string[] tail] => TargetCommand.ExecuteAsync(tail, ct),
         _ => Task.FromResult(CliUsage.Write())

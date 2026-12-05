@@ -40,6 +40,10 @@ jobs:
           dotnet-version: 10.0.x
       - name: Build solution with analyzers
         run: dotnet build CMakeWorkflow.slnx -c Release -p:TreatWarningsAsErrors=true
+      - name: Workspace catalog and storage registry
+        run: dotnet run --project tests/CMakeWorkflow.Storage.Documents.Tests -c Release -p:TreatWarningsAsErrors=true -- --workspace-catalog-tests
+      - name: Workspace reference graph model
+        run: dotnet run --project tests/CMakeWorkflow.Storage.Documents.Tests -c Release -p:TreatWarningsAsErrors=true -- --workspace-graph-tests
       - name: Build performance harness
         run: dotnet build benchmarks/CMakeWorkflow.Performance -c Release -p:TreatWarningsAsErrors=true
       # Use a project-level RID to resolve native dependencies for the regression runner.
@@ -221,6 +225,12 @@ jobs:
       - name: NativeAOT standalone authority and historical report compatibility
         if: runner.os == 'Linux'
         run: dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll out/native/CMakeWorkflow --artifacts
+      - name: NativeAOT Workspace reference graph and provider leases
+        if: runner.os == 'Linux'
+        run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --workspace-graph-cli-tests out/native/${{ matrix.executable }}
+      - name: NativeAOT Workspace adoption and commit interruption
+        if: runner.os == 'Linux'
+        run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --workspace-adoption-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
       - name: NativeAOT offline storage backup and restore
         run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --deployment-lifecycle-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
       - name: NativeAOT toolchain catalog

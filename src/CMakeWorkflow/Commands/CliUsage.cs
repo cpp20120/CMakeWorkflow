@@ -67,6 +67,15 @@ internal static class CliUsage
         "       CMakeWorkflow history matrix|sweep --metric NAME [--run ID] [--db PATH] --html OUTPUT.html\n" +
         "       CMakeWorkflow history runs --metric NAME [FILTERS] --html OUTPUT.html\n" +
         "       CMakeWorkflow history compare|detect BASELINE_ID CANDIDATE_ID [OPTIONS] --html OUTPUT.html\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] create NAME --tenant UUID --owner UUID --operation UUID\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] list | inspect ID | verify ID | storage list ID\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] adopt plan ID DEPLOYMENT PLAN --operation UUID --offline\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] adopt apply PLAN --plan-sha SHA256 --offline\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] ownership inspect ID [--offline]\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] graph <inspect|verify> ID [--resource DOMAIN_ID KIND NATIVE_ID] [--offline] [--max-resources N] [--max-references N] [--max-read-bytes N]\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] graph references ID DOMAIN_ID KIND NATIVE_ID [--offline]\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] storage probe KIND ROOT --offline\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] storage register ID REVISION BINDING DOMAIN KIND ROOT SCHEMA CAPABILITIES TENANT AUTHORITY MODE OPERATION [CONTRACT] --offline\n" +
         "       CMakeWorkflow workflow init WORKSPACE (init-binary alias)\n" +
         "       CMakeWorkflow workflow storage-inspect WORKSPACE\n" +
         "       CMakeWorkflow workflow storage plan WORKSPACE PLAN --offline [--include-external]\n" +
