@@ -200,7 +200,7 @@ public static class RetentionPolicyEvaluator
             RetentionMode.Indefinite => (RetentionDecisionState.Required, "The active policy requires indefinite protection."),
             RetentionMode.Duration when lifecycle?.CompletedUtc is not { } completed || utc < completed =>
                 (RetentionDecisionState.Indeterminate, "No coordinated terminal event supplies a usable retention start time."),
-            RetentionMode.Duration when utc - lifecycle!.CompletedUtc!.Value < rule.Duration =>
+            RetentionMode.Duration when utc - lifecycle.CompletedUtc.Value < rule.Duration =>
                 (RetentionDecisionState.Required, "The terminal window remains in effect."),
             RetentionMode.Duration => (RetentionDecisionState.Elapsed, "The policy window elapsed. Independent roots still apply."),
             RetentionMode.ActiveAndRecoverable when row.Classification == RetentionClassification.Indeterminate =>
