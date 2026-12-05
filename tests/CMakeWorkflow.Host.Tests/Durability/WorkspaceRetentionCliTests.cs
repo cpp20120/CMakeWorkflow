@@ -13,7 +13,10 @@ internal static partial class BinaryWorkflowWireTests
     {
         using CancellationTokenSource timeout = new(TimeSpan.FromMinutes(3));
         CancellationToken ct = timeout.Token;
-        DirectoryInfo temp = Directory.CreateTempSubdirectory("cmwf-retention-native-");
+        // macOS exposes /var and /tmp through symlinks; Workspace storage requires a physical path.
+        DirectoryInfo temp = OperatingSystem.IsMacOS()
+            ? Directory.CreateDirectory(Path.Combine("/private/tmp", "cmwf-rn-" + Guid.NewGuid().ToString("N")[..12]))
+            : Directory.CreateTempSubdirectory("cmwf-retention-native-");
         try
         {
             string root = BuildTreeOwnership.CanonicalPath(temp.FullName);

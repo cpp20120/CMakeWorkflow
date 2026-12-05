@@ -13,7 +13,10 @@ internal static class WorkspaceRetentionAuthorityTests
 
     internal static async Task RunAsync(bool measure, CancellationToken ct)
     {
-        DirectoryInfo temp = Directory.CreateTempSubdirectory("cmwf-retention-authority-");
+        // macOS exposes /var and /tmp through symlinks; Workspace storage requires a physical path.
+        DirectoryInfo temp = OperatingSystem.IsMacOS()
+            ? Directory.CreateDirectory(Path.Combine("/private/tmp", "cmwf-ra-" + Guid.NewGuid().ToString("N")[..12]))
+            : Directory.CreateTempSubdirectory("cmwf-retention-authority-");
         try
         {
             if (measure)
