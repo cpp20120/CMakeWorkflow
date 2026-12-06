@@ -1,3 +1,4 @@
+using CMakeWorkflow.Host.Protocol;
 using System.Collections.Concurrent;
 using System.IO.Pipes;
 using System.Net.Sockets;
@@ -18,7 +19,10 @@ public static class HostServer
     /// Durable records can survive, but active execution does not outlive this private Host.
     /// </remarks>
     public static Task RunStdioAsync(Stream input, Stream output, CancellationToken ct) =>
-        StdioHostServer.RunAsync(input, output, ct);
+        RunStdioAsync(input, output, null, ct);
+
+    internal static Task RunStdioAsync(Stream input, Stream output, IWorkspaceAdministration? administration, CancellationToken ct) =>
+        StdioHostServer.RunAsync(input, output, administration, ct);
 
     /// <summary>Serves a persistent local Host with at most 16 simultaneous clients.</summary>
     /// <remarks>
@@ -28,7 +32,9 @@ public static class HostServer
     /// </remarks>
     /// <param name="endpoint">Validated current-user named pipe or absolute Unix socket endpoint.</param>
     /// <param name="ct">Host lifetime token, distinct from request and connection cancellation.</param>
-    public static async Task RunAsync(string endpoint, CancellationToken ct)
+    public static Task RunAsync(string endpoint, CancellationToken ct) => RunAsync(endpoint, null, ct);
+
+    internal static async Task RunAsync(string endpoint, IWorkspaceAdministration? administration, CancellationToken ct)
     {
         using CancellationTokenSource shutdownHost = CancellationTokenSource.CreateLinkedTokenSource(ct);
         ct = shutdownHost.Token;
@@ -52,7 +58,10 @@ public static class HostServer
                     using DoctorSession session = new(
                         workspace => new ToolingService(new SystemToolingRuntime(workspace), installer),
                         value => rpc.NotifyAsync("tooling/progress", value), disconnected.Token,
-                        fixes, value => rpc.NotifyAsync("tooling/fixProgress", value), durableExecutions: executions);
+                        fixes, value => rpc.NotifyAsync("tooling/fixProgress", value), durableExecutions: executions)
+                    {
+                        WorkspaceAdministration = administration
+                    };
                     rpc.AddLocalRpcTarget(RpcTargetMetadata.FromShape<Protocol.IHostRpc>(), session, null);
                     rpc.Disconnected += (_, _) => disconnected.Cancel();
                     using CancellationTokenRegistration shutdown = ct.Register(rpc.Dispose);

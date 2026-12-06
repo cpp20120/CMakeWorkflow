@@ -4,6 +4,7 @@ using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.Campaigns;
 using CMakeWorkflow.CMake.Execution;
 using CMakeWorkflow.Contracts.Workflows;
+using CMakeWorkflow.Storage.Documents.Workspaces;
 
 internal static class CampaignRecoveryTests
 {
@@ -126,6 +127,10 @@ internal static class CampaignRecoveryTests
                     CampaignTrialEvidence.Snapshot before = await CampaignTrialEvidence.InspectAsync(run, id, null, ct);
                     if (state == CampaignRecoveryState.UnknownExternalOutcome)
                     {
+                        if (domain == "mutation" && options[1] == "graph-drop-last-token")
+                        {
+                            await VerifyInterruptedRetentionAsync(Path.Combine(root, "retention-catalog"), before.Directory, cli, ct);
+                        }
                         CampaignRecoveryStatus blocked = await CampaignService.ResumeAsync(request, ct);
                         Check(blocked.State == CampaignRecoveryState.UnknownExternalOutcome && blocked.Operation == check &&
                             !File.Exists(children), "Unknown command was executed by recovery.");
@@ -200,6 +205,32 @@ internal static class CampaignRecoveryTests
         {
             temp.Delete(recursive: true);
         }
+    }
+
+    private static async Task VerifyInterruptedRetentionAsync(string catalogPath, string trialDirectory, string cli, CancellationToken ct)
+    {
+        WorkspaceCatalog catalog = new(catalogPath);
+        TenantId tenant = new(Guid.NewGuid());
+        PrincipalId owner = new(Guid.NewGuid());
+        WorkspaceId workspace = (await catalog.CreateAsync(Guid.NewGuid(), tenant, owner, "interrupted-trial", ct)).Descriptor.Id;
+        string documents = Path.Combine(trialDirectory, "documents");
+        WorkspaceStorageDomain domain = new(new(Guid.NewGuid()), WorkspaceStorageKind.Campaign, documents, "document-catalog-7",
+            WorkspaceStorageCapabilities.Documents, tenant, owner, WorkspaceStorageMode.Dedicated, null);
+        _ = await catalog.RegisterAsync(Guid.NewGuid(), workspace, new(1), new(Guid.NewGuid()), domain, ct);
+        string database = Path.Combine(documents, "documents.sqlite");
+        byte[] before = await File.ReadAllBytesAsync(database, ct);
+        string json = await CampaignFaultFixture.RunAsync(cli, trialDirectory,
+            ["workspace", "--catalog", catalogPath, "retention", "inspect", workspace.Value.ToString("D"), "--offline"], ct);
+        using JsonDocument result = JsonDocument.Parse(json);
+        JsonElement observation = result.RootElement;
+        JsonElement analysis = observation.GetProperty("analysis");
+        Check(observation.GetProperty("consistency").GetString() == "Offline" && !analysis.GetProperty("complete").GetBoolean() &&
+            observation.GetProperty("roots").EnumerateArray().Any(item =>
+                item.GetProperty("root").GetProperty("protection").GetString() == "Unresolved") &&
+            analysis.GetProperty("resources").EnumerateArray().All(
+                item => item.GetProperty("classification").GetString() != "UnreachableInVerifiedScope"), json);
+        byte[] after = await File.ReadAllBytesAsync(database, ct);
+        Check(before.AsSpan().SequenceEqual(after), "Inspecting the interrupted trial changed its Document Store.");
     }
 
     private static Task WriteAsync(string root, string relative, string text)

@@ -5,6 +5,7 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
     <ItemGroup>
+        <InternalsVisibleTo Include="CMakeWorkflow.Developer"/>
         <InternalsVisibleTo Include="CMakeWorkflow"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Pipelines.Persistence.Tests"/>
         <ProjectReference Include="../CMakeWorkflow.Storage.Documents/CMakeWorkflow.Storage.Documents.csproj"/>

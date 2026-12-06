@@ -11,6 +11,7 @@ using CMakeWorkflow.Host.Protocol;
 using CMakeWorkflow.Host.Transport;
 using CMakeWorkflow.Host.Workflows;
 using CMakeWorkflow.Storage.Documents;
+using CMakeWorkflow.Storage.Documents.Workspaces;
 using Microsoft.Data.Sqlite;
 using StreamJsonRpc;
 
@@ -394,11 +395,22 @@ internal static partial class BinaryWorkflowWireTests
                 "Artifact stash wrote legacy metadata or did not retain its manifest.");
         }
 
+        WorkspaceCatalog catalog = new(Path.Combine(workspace, "stash-workspaces"));
+        TenantId tenant = new(Guid.NewGuid());
+        PrincipalId owner = new(Guid.NewGuid());
+        WorkspaceId scope = (await catalog.CreateAsync(Guid.NewGuid(), tenant, owner, "artifact-inventory", ct)).Descriptor.Id;
+        WorkspaceStorageDomain domain = new(new(Guid.NewGuid()), WorkspaceStorageKind.DocumentStore, stash, "document-catalog-3",
+            WorkspaceStorageCapabilities.Documents | WorkspaceStorageCapabilities.IndexedContent | WorkspaceStorageCapabilities.ActionCache,
+            tenant, owner, WorkspaceStorageMode.Dedicated, null);
+        _ = await catalog.RegisterAsync(Guid.NewGuid(), scope, new(1), new(Guid.NewGuid()), domain, ct);
+        await CheckRetentionAsync("ArtifactPin", "Retained");
+
         string destination = Path.Combine(workspace, "downloaded");
         await RunCommandAsync(cli, ["cas", stash, "gc", "--apply"], ct);
         await RunCommandAsync(cli, ["cas", stash, "fetch", operation, "output:b:0", destination], ct);
         Require(await File.ReadAllTextAsync(destination, ct) == "recovered", "Fetched native artifact bytes differ.");
         await RunCommandAsync(cli, ["cas", stash, "unpin", operation], ct);
+        await CheckRetentionAsync("ArtifactIndex", "Unretained");
         await RunCommandAsync(cli, ["cas", stash, "gc", "--apply"], ct);
         await RunCommandRejectedAsync(cli, ["cas", stash, "pin", operation], ct);
         using (ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(false, ct))
@@ -411,6 +423,23 @@ internal static partial class BinaryWorkflowWireTests
         string blob = files.Blob(before.Blob);
         await File.WriteAllTextAsync(blob, "corrupt", ct);
         await RunCommandRejectedAsync(cli, ["cas", stash, "gc", "--apply"], ct);
+
+        async Task CheckRetentionAsync(string rootKind, string payloadRetention)
+        {
+            string[] prefix = ["workspace", "--catalog", catalog.DirectoryPath];
+            string id = scope.Value.ToString("D");
+            string inventory = await RunCommandExpectAsync(cli, [.. prefix, "retention", "roots", id, "--offline"], expectSuccess: true, ct);
+            using JsonDocument roots = JsonDocument.Parse(inventory);
+            Require(roots.RootElement.GetProperty("roots").EnumerateArray().Any(item => IsRoot(item, rootKind) &&
+                item.GetProperty("root").GetProperty("target").GetProperty("nativeId").GetString() == before.Blob),
+                "Indexed manifest lost its native retention identity.");
+            string inspected = await RunCommandExpectAsync(cli, [.. prefix, "graph", "inspect", id, "--offline"], expectSuccess: true, ct);
+            using JsonDocument graph = JsonDocument.Parse(inspected);
+            JsonElement[] payloads = [.. graph.RootElement.GetProperty("graph").GetProperty("references").EnumerateArray()
+                .Select(static item => item.GetProperty("reference")).Where(static item => item.GetProperty("family").GetString() == "artifact-payload")];
+            Require(payloads.Length > 0 && payloads.All(item => item.GetProperty("retention").GetString() == payloadRetention),
+                "Indexed manifest pin state did not determine payload retention.");
+        }
     }
 
     private static async Task VerifyPreviousWorkspaceAsync(string previous, string current, string workspace, int epoch,
@@ -896,23 +925,20 @@ internal static partial class BinaryWorkflowWireTests
         }
     }
 
-    private static Task RunCommandAsync(string executable, string[] args, CancellationToken ct) =>
-        RunCommandExpectAsync(executable, args, expectSuccess: true, ct);
+    private static async Task RunCommandAsync(string executable, string[] args, CancellationToken ct) =>
+        _ = await RunCommandExpectAsync(executable, args, expectSuccess: true, ct);
 
-    private static Task RunCommandRejectedAsync(string executable, string[] args, CancellationToken ct) =>
-        RunCommandExpectAsync(executable, args, expectSuccess: false, ct);
+    private static async Task RunCommandRejectedAsync(string executable, string[] args, CancellationToken ct) =>
+        _ = await RunCommandExpectAsync(executable, args, expectSuccess: false, ct);
 
-    private static async Task RunCommandExpectAsync(string executable, string[] args, bool expectSuccess, CancellationToken ct)
+    private static async Task<string> RunCommandExpectAsync(string executable, string[] args, bool expectSuccess, CancellationToken ct)
     {
         using Process child = Process.Start(StartInfo(executable, args))
             ?? throw new InvalidOperationException("Command could not start.");
         Task<string> stderr = child.StandardError.ReadToEndAsync(ct);
         Task<string> stdout = child.StandardOutput.ReadToEndAsync(ct);
         await child.WaitForExitAsync(ct);
-        if (child.ExitCode == 0 != expectSuccess)
-        {
-            throw new InvalidOperationException(await stderr + await stdout);
-        }
+        return child.ExitCode == 0 == expectSuccess ? await stdout : throw new InvalidOperationException(await stderr + await stdout);
     }
 
     private static ProcessStartInfo StartInfo(string executable, string[] args)

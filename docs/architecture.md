@@ -18,6 +18,7 @@
 | Campaigns       | Предметные DagFlow mutation, weak-memory и fuzz-сценарии                           | [CampaignCommand.cs](../src/CMakeWorkflow.Campaigns/CampaignCommand.cs)                                                                                    |
 | History         | Импорт результатов в SQLite, запросы, сравнения и detection                        | [HistoryStore.cs](../src/CMakeWorkflow.History/Storage/HistoryStore.cs), [HistoryCommand.cs](../src/CMakeWorkflow.History/HistoryCommand.cs)                           |
 | Tooling         | Обнаружение инструментов, план и явная установка                                   | [ToolingCommand.cs](../src/CMakeWorkflow.Tooling/ToolingCommand.cs)                                                                                        |
+| Workspace Authority | Логическая identity, локальный SQLite catalog, bindings и offline adoption | [WorkspaceCatalog](../src/CMakeWorkflow.Storage.Documents/Workspaces/), [ADR 0021](adr/0021-logical-workspace-authority.md) |
 | Host            | JSON-RPC sessions, durable admission, владение операциями и доступ к результатам   | [HostServer.cs](../src/CMakeWorkflow.Host/Transport/HostServer.cs), [DurableExecutionCoordinator.cs](../src/CMakeWorkflow.Host/Workflows/DurableExecutionCoordinator.cs) |
 | Client          | Типизированный SDK, локальный/SSH transport, загрузка артефактов и provisioning    | [CMakeWorkflowClient.cs](../src/CMakeWorkflow.Client/CMakeWorkflowClient.cs) |
 

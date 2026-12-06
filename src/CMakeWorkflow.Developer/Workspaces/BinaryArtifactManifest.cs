@@ -4,7 +4,7 @@ using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.Core.Persistence;
 using Wire = Capnp.Generated.ArtifactEvidence;
 
-namespace CMakeWorkflow.Commands;
+namespace CMakeWorkflow.Developer.Workspaces;
 
 internal static class BinaryArtifactManifest
 {

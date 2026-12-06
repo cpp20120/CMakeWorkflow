@@ -91,7 +91,9 @@ public sealed partial class PipelineLedger : IDisposable
 
     internal static PipelineLedger OpenReadOnly(string databasePath) => new(databasePath, readOnly: true);
 
-    private PipelineLedger(string databasePath, bool readOnly)
+    internal static PipelineLedger OpenGraphReadOnly(string databasePath) => new(databasePath, readOnly: true, graphReadOnly: true);
+
+    private PipelineLedger(string databasePath, bool readOnly, bool graphReadOnly = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         SQLitePCL.Batteries.Init();
@@ -99,16 +101,16 @@ public sealed partial class PipelineLedger : IDisposable
         string directory = Path.GetDirectoryName(absolutePath)!;
         db = new SqliteConnection(new SqliteConnectionStringBuilder
         {
-            DataSource = absolutePath,
+            DataSource = graphReadOnly ? new Uri(absolutePath).AbsoluteUri + "?immutable=1" : absolutePath,
             Mode = readOnly ? SqliteOpenMode.ReadOnly : SqliteOpenMode.ReadWriteCreate,
             Pooling = false
         }.ToString());
         try
         {
-            // The experiment layout places a single pipeline.db under a plan ID.
-            if (!readOnly && ExperimentStorageRoot(absolutePath) is { } experimentRoot)
+            // Experiment pipelines share the controller lease. Standalone pipelines own their ledger lease.
+            if (!readOnly)
             {
-                deployment = DeploymentStorageLease.Open(experimentRoot);
+                deployment = DeploymentStorageLease.Open(ExperimentStorageRoot(absolutePath) ?? absolutePath);
             }
             if (!readOnly)
             {

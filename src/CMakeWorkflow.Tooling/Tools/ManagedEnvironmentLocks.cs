@@ -23,10 +23,13 @@ public static class ManagedEnvironmentLocks
     public static async Task VerifyAsync(string digest, CancellationToken ct)
         => _ = await ReadAsync(digest, ct);
 
-    internal static async Task<ToolchainEnvironmentLock?> ReadAsync(string digest, CancellationToken ct)
+    internal static Task<ToolchainEnvironmentLock?> ReadAsync(string digest, CancellationToken ct) =>
+        ReadAsync(digest, ManagedToolStore.GetRoot(), ct);
+
+    internal static async Task<ToolchainEnvironmentLock?> ReadAsync(string digest, string store, CancellationToken ct)
     {
         RequireDigest(digest);
-        string binary = ManifestPath(digest, binary: true);
+        string binary = ManifestPath(digest, binary: true, store: store);
         if (File.Exists(binary))
         {
             byte[] frame = await ManagedToolchainWire.ReadBoundedAsync(binary, ct);
@@ -42,7 +45,7 @@ public static class ManagedEnvironmentLocks
                         "The binary environment lock differs from its approved identity.");
         }
 
-        string path = ManifestPath(digest, binary: false);
+        string path = ManifestPath(digest, binary: false, store: store);
         if (!File.Exists(path))
         {
             throw new InvalidDataException($"Environment lock {digest} is missing. Install it using tooling lock --write.");
@@ -118,18 +121,21 @@ public static class ManagedEnvironmentLocks
         return digest;
     }
 
-    internal static async Task<NativeEnvironmentLock> ReadNativeAsync(string digest, CancellationToken ct)
+    internal static Task<NativeEnvironmentLock> ReadNativeAsync(string digest, CancellationToken ct) =>
+        ReadNativeAsync(digest, ManagedToolStore.GetRoot(), ct);
+
+    internal static async Task<NativeEnvironmentLock> ReadNativeAsync(string digest, string store, CancellationToken ct)
     {
         RequireDigest(digest);
-        byte[] frame = await ManagedToolchainWire.ReadBoundedAsync(ManifestPath(digest, binary: true, native: true), ct);
+        byte[] frame = await ManagedToolchainWire.ReadBoundedAsync(ManifestPath(digest, binary: true, native: true, store: store), ct);
         return BinaryNativeEnvironmentLock.Identity(frame) == digest
             ? BinaryNativeEnvironmentLock.Decode(frame)
             : throw new InvalidDataException("Native environment lock differs from the requested identity.");
     }
 
-    private static string ManifestPath(string digest, bool binary, bool native = false)
+    private static string ManifestPath(string digest, bool binary, bool native = false, string? store = null)
     {
-        string directory = Path.Combine(ManagedToolStore.GetRoot(), "manifests");
+        string directory = Path.Combine(store ?? ManagedToolStore.GetRoot(), "manifests");
         ManagedToolStore.CheckDirectoryPath(directory);
         string path = Path.Combine(directory, digest + (native ? ".native.capnp" : binary ? ".capnp" : ".json"));
         ManagedToolStore.RejectLink(new FileInfo(path));

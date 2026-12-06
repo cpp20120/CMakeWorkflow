@@ -96,13 +96,14 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
         Format(release) == ComponentArchive.TarXz || release.Id == ManagedAppleSdkProvider.Component ||
         ManagedComponentCatalog.Find(release)?.AllowLinks == true;
 
-    internal static async Task<bool> IsInstalledAsync(string store, ManagedToolRelease release, CancellationToken ct)
+    internal static async Task<bool> IsInstalledAsync(string store, ManagedToolRelease release, CancellationToken ct,
+        Action<long>? consumeBytes = null)
     {
         string location = Location(store, release);
         CheckDirectoryPath(location);
         if (Directory.Exists(location))
         {
-            await VerifyTreeAsync(location, release, ct);
+            await VerifyTreeAsync(location, release, ct, consumeBytes);
             if (release.Id == "vcpkg-registry")
             {
                 await ManagedVcpkgCheckout.VerifyAsync(location, release.Version, ct);
@@ -649,10 +650,10 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
         return total;
     }
 
-    private static async Task VerifyTreeAsync(string root, ManagedToolRelease release, CancellationToken ct)
+    private static async Task VerifyTreeAsync(string root, ManagedToolRelease release, CancellationToken ct, Action<long>? consumeBytes = null)
     {
         string actual = await TreeHashAsync(root, AllowsLinks(release), release.Id == "vcpkg-registry", ct,
-            windowsPayload: release.Platform.StartsWith("win-", StringComparison.Ordinal));
+            windowsPayload: release.Platform.StartsWith("win-", StringComparison.Ordinal), consumeBytes);
         if (actual != release.TreeSha256)
         {
             throw new InvalidDataException($"Managed {release.Id} tree failed SHA-256 verification: {root}. " +
@@ -663,7 +664,8 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
     // The checkout Git directory is verified separately against the exact commit.
     // This digest covers the entire installed release, including CMake modules and executable bits.
     // It is pinned in the catalog independently of the archive digest.
-    internal static async Task<string> TreeHashAsync(string root, bool allowLinks, bool excludeGit, CancellationToken ct, bool windowsPayload = false)
+    internal static async Task<string> TreeHashAsync(string root, bool allowLinks, bool excludeGit, CancellationToken ct, bool windowsPayload = false,
+        Action<long>? consumeBytes = null)
     {
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         SortedDictionary<string, FileSystemInfo> entries = new(StringComparer.Ordinal);
@@ -728,6 +730,7 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
                     throw new InvalidDataException("Managed release contains a set-ID or externally writable file.");
                 }
 
+                consumeBytes?.Invoke(file.Length);
                 hash.AppendData(Encoding.UTF8.GetBytes((execute ? "f:1:" : "f:0:") + relative + "\n"));
                 await using FileStream input = file.OpenRead();
                 hash.AppendData(await SHA256.HashDataAsync(input, ct));

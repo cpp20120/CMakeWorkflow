@@ -248,6 +248,21 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
         return manifest;
     }
 
+    internal async IAsyncEnumerable<(string Hash, string Context)> GraphObjectsAsync(string snapshotId,
+        Action<long> consumeBytes, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        ValidateHash(snapshotId, 64);
+        (SnapshotManifest manifest, LoreBindings bindings) = await ReadSnapshotAsync(snapshotId, ct);
+        await using StorageSession lore = await StorageSession.OpenAsync(Path.Combine(_storeRoot, "lore"), initialize: false);
+        for (int i = 0; i < manifest.Files.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            consumeBytes(manifest.Files[i].Size);
+            _ = await ReadVerifiedBlobAsync(lore, manifest.Files[i], bindings.Files[i]);
+            yield return (bindings.Files[i].LoreHash, bindings.Files[i].LoreContext);
+        }
+    }
+
     public async Task MaterializeAsync(string snapshotId, string destination, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(snapshotId);

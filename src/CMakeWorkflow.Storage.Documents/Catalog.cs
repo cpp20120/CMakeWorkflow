@@ -4,7 +4,7 @@ using Microsoft.Data.Sqlite;
 
 namespace CMakeWorkflow.Storage.Documents;
 
-internal sealed class Catalog : IDisposable
+internal sealed partial class Catalog : IDisposable
 {
     internal const int PrototypeVersion = 1;
     internal const int WorkflowVersion = 2;
@@ -18,6 +18,7 @@ internal sealed class Catalog : IDisposable
     internal const int HistoricalNumericalVersion = 10;
     internal const int HistoricalAuthorityVersion = 11;
     internal const int HistoricalSeriesVersion = 12;
+    internal const int WorkspaceEvidenceVersion = 13;
     internal const int CollectProduction = 0;
     private const string Columns = "id, codec, schema_version, blob, canonical, stored_length";
     private readonly SqliteConnection connection;
@@ -27,12 +28,12 @@ internal sealed class Catalog : IDisposable
         SQLitePCL.Batteries.Init();
     }
 
-    internal Catalog(string path, int expectedVersion, bool initialize = false)
+    internal Catalog(string path, int expectedVersion, bool initialize = false, bool graphReadOnly = false)
     {
         connection = new(new SqliteConnectionStringBuilder
         {
-            DataSource = path,
-            Mode = initialize ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadWrite,
+            DataSource = graphReadOnly ? new Uri(path).AbsoluteUri + "?immutable=1" : path,
+            Mode = graphReadOnly ? SqliteOpenMode.ReadOnly : initialize ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadWrite,
             Pooling = false,
             ForeignKeys = true,
             DefaultTimeout = 5
@@ -40,7 +41,10 @@ internal sealed class Catalog : IDisposable
         try
         {
             connection.Open();
-            _ = Execute("PRAGMA synchronous=FULL;");
+            if (!graphReadOnly)
+            {
+                _ = Execute("PRAGMA synchronous=FULL;");
+            }
             CheckVersion(expectedVersion, initialize);
         }
         catch
@@ -58,7 +62,7 @@ internal sealed class Catalog : IDisposable
         long code = (long)(appId.ExecuteScalar() ?? -1L);
         bool newCatalog = schema == 0 && code == 0 && initialize;
         bool supported = expectedVersion == CollectProduction
-            ? schema is WorkflowVersion or ExecutionVersion or ReportVersion or PipelineVersion or CampaignVersion or MutationVersion or QueueMutationVersion or WeakMemoryVersion or HistoricalNumericalVersion or HistoricalAuthorityVersion or HistoricalSeriesVersion : schema == expectedVersion;
+            ? schema is WorkflowVersion or ExecutionVersion or ReportVersion or PipelineVersion or CampaignVersion or MutationVersion or QueueMutationVersion or WeakMemoryVersion or HistoricalNumericalVersion or HistoricalAuthorityVersion or HistoricalSeriesVersion or WorkspaceEvidenceVersion : schema == expectedVersion;
         if (!newCatalog && (!supported || code != 0x434d5744))
         {
             throw new InvalidDataException("Unrecognized document catalog application or schema version.");
@@ -102,6 +106,7 @@ internal sealed class Catalog : IDisposable
             WeakMemoryVersion => DocumentCatalogSchema.WeakMemoryEvidence,
             HistoricalNumericalVersion => DocumentCatalogSchema.HistoricalNumericalEvidence,
             HistoricalAuthorityVersion => DocumentCatalogSchema.HistoricalAuthority,
+            WorkspaceEvidenceVersion => DocumentCatalogSchema.WorkspaceEvidence,
             HistoricalSeriesVersion => DocumentCatalogSchema.HistoricalSeries,
             _ => throw new ArgumentOutOfRangeException(nameof(version))
         }, transaction);

@@ -96,8 +96,7 @@ public sealed partial class PipelineLedger
             throw new InvalidDataException("Unsupported pipeline migration plan.");
         }
 
-        string? experimentRoot = ExperimentStorageRoot(ledger);
-        using FileStream? ownership = experimentRoot is null ? null : DeploymentStorageLease.Open(experimentRoot, exclusive: true);
+        using FileStream ownership = DeploymentStorageLease.Open(ExperimentStorageRoot(ledger) ?? ledger, exclusive: true);
         using SqliteConnection source = OpenMigrationConnection(ledger, SqliteOpenMode.ReadWrite);
         using SqliteTransaction write = source.BeginTransaction();
         (long schema, long application) = ReadFormat(source, write);

@@ -6,7 +6,7 @@ using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Storage.Documents;
 using Wire = Capnp.Generated.ExperimentController;
 
-namespace CMakeWorkflow.Commands;
+namespace CMakeWorkflow.Developer.Workspaces;
 
 internal static class NativeExperimentController
 {
@@ -33,7 +33,10 @@ internal static class NativeExperimentController
         return (Approval(frame), frame);
     }
 
-    internal static async Task<ExperimentPlan> ReadAsync(string path, string id, CancellationToken ct)
+    internal static async Task<ExperimentPlan> ReadAsync(string path, string id, CancellationToken ct) =>
+        (await ReadGraphAsync(path, id, ct)).Plan;
+
+    internal static async Task<(ExperimentPlan Plan, DocumentDescriptor Workflow)> ReadGraphAsync(string path, string id, CancellationToken ct)
     {
         using FileStream stream = File.OpenRead(path);
         if (stream.Length is < 16 or > 1024 * 1024)
@@ -53,7 +56,7 @@ internal static class NativeExperimentController
         DocumentStore store = DocumentStore.OpenExistingProductionStore(WorkflowStore(root));
         using DocumentSession session = await store.OpenAsync(workflow.Id, ct: ct);
         return session.Descriptor == workflow
-            ? plan with { BinaryManifest = session.ExportStoredBytes() }
+            ? (plan with { BinaryManifest = session.ExportStoredBytes() }, workflow)
             : throw new InvalidDataException("Native controller workflow differs from its retained descriptor.");
     }
 

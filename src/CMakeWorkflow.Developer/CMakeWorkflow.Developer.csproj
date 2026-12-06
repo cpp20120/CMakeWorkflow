@@ -5,6 +5,10 @@
         <IsAotCompatible>true</IsAotCompatible>
     </PropertyGroup>
     <ItemGroup>
+        <InternalsVisibleTo Include="CMakeWorkflow"/>
+        <ProjectReference Include="../CMakeWorkflow.Pipelines.Persistence/CMakeWorkflow.Pipelines.Persistence.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Storage.Documents/CMakeWorkflow.Storage.Documents.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Sources/CMakeWorkflow.Sources.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Scripting/CMakeWorkflow.Scripting.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.CMake/CMakeWorkflow.CMake.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Client/CMakeWorkflow.Client.csproj"/>

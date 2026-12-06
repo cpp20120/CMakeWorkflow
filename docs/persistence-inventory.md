@@ -310,3 +310,66 @@ Existing tooling plans, managed store content, v1/v2 environment locks,
 dependency receipts and Host Fix session approvals retain their existing formats
 and identities. The [provisioning architecture](en/provisioning.md) describes the
 new plan, claims and provider recovery guarantees.
+
+
+## P9.A local Workspace authority
+
+| Artifact | Identity and transaction boundary |
+| --- | --- |
+| Local `workspace.sqlite` | Application ID `0x434d5757`, version 1. An immediate SQLite transaction commits the Workspace revision, local administrative ownership, deployment placement, bindings and mutation receipt. |
+| Workspace evidence Document Store | Separate catalog schema 13, codec 25 and canonical Workspace evidence schema 1. Descriptors, exact adoption plans and receipts are retained by immutable content-addressed reference before the catalog transaction commits. |
+| CLI Workspace projections | Version 1 JSON for commands, inspection, plans and receipts. The canonical plan frame and its exact SHA-256 authorize offline apply. |
+| Existing execution and companions | Domain readers and writers retain their formats and identities. The catalog records canonical placements and checks schema signatures. Offline adoption reuses the ADR 0018 leases and inventories. |
+
+See the [local Workspace authority ADR](adr/0021-logical-workspace-authority.md) and [P9.A verification](p9-a-workspace-authority-verification.md).
+
+## P9.B federated resource references
+
+The Workspace graph joins typed resource identities across registered authorities at inspection time. Workspace ownership and bindings come from the existing P9.A SQLite v1 records. Ledger, CAS, Document Store, Lore, Tooling, History, pipeline/controller and campaign readers project their own references. The dedicated indexed corpus v2 layout is recognized as a separate storage capability. No new authoritative graph persistence or Workspace schema migration is required. The projection includes provider coverage, offline consistency, and per-reference resolution and retention semantics. See [ADR 0022](adr/0022-federated-workspace-reference-graph.md) and the [verification report](p9-b-workspace-reference-graph-verification.md).
+
+## P9.C Workspace retention observations
+
+| Artifact | Producer and lifetime |
+| --- | --- |
+| Root evidence | Existing committed Workspace mutation receipts, Document Store references and pins, indexed CAS action/manifest/corpus records, Host admission and dispatch evidence, and supported domain publications. Production inspection enumerates their original identities and existing lifecycle state. |
+| Reference observation generation | Version 1 canonical Cap’n Proto envelope with SHA-256 sections for scope and native observations. Derived and verified in memory under offline leases. The generation expires as evidence of current state when its observation boundary ends. No catalog migration, stored graph, or durable generation record is introduced. |
+| Coverage, classifications and witnesses | Version 1 CLI JSON and typed Document Store graph projections. Reconstructable from the current domain readers and optional explicit multi-Workspace scope. Unresolved authority and uncertain recovery stay explicit. |
+
+See the [authority and coverage matrix](p9-c-workspace-retention-roots-verification.md) and [ADR 0023](adr/0023-reference-completeness-and-retention-roots.md).
+
+## P9.D Workspace retention authority
+
+Workspace Catalog schema 2 adds immutable Cap’n Proto intent and receipt frames, transactionally indexed policy revisions and activations, and mutable pin and lease heads. Frames have stored SHA-256 checks and a versioned encoding. The explicit offline migration extends the existing SQLite authority without rewriting P9.A Workspace evidence. The Document Store role-2 pin reserved for a supported Workspace hold is a separate native effect under the owning store lease. Its exact name binds catalog, Workspace, hold kind and ID. Pending effects remain visible and reconcilable.
+
+The P9.C generation has a v2 envelope for retention inventory and lifecycle facts. Evaluation binds that generation separately to an observation time and clock contract. Results and root witnesses are derived on each read. [ADR 0024](adr/0024-workspace-retention-authority.md) · [Native enforcement and verification](p9-d-workspace-retention-policies-verification.md).
+
+## P9.E Workspace collection planning
+
+| Authority | Persistence and identity | Lifecycle |
+| --- | --- | --- |
+| Collection plan registry | Workspace Catalog SQLite schema 3, `collection_plans`. Canonical `workspaceCollection.capnp` frame keyed by exact SHA-256. | Explicit offline upgrade from schema 2. Immutable frame. Registry is excluded from graph generation. |
+| Publication and review approval | `collection_receipts`, keyed by operation UUID. Canonical receipt binds catalog, capability, exact plan SHA-256 and declared principal for approval. | Transactional capture with Workspace revision checks. Exact replay returns the same receipt. |
+| Plan export | User-selected Cap’n Proto file outside registered storage and the Workspace Catalog. | Publish exclusively after registry commit. Replay can recreate a missing export from the exact stored frame. |
+| Live verification | Typed JSON observation referencing the plan and the current graph generation. | Read under offline leases. Target storage and approval stay immutable during this protocol. |
+
+See [ADR 0025](adr/0025-cross-store-collection-planning.md) and [P9.E verification](p9-e-cross-store-gc-planning-verification.md).
+
+## P9.F Workspace collection execution
+
+| Authority | Persistence and identity | Lifecycle |
+| --- | --- | --- |
+| Execution journal | Workspace Catalog SQLite schema 4, `collection_executions` and `collection_execution_units`. Canonical `workspaceCollectionExecution.capnp` intent and progress evidence. | Explicit offline upgrade from schema 3. Operation UUID binds one reviewed plan and its approval. A completed prefix and immutable terminal receipt survive process restart. |
+| Durable native fence | Existing deployment maintenance sidecar at each target store. Bytes bind the execution intent digest. | Install before native writes. The owning execution may recover the native SQLite WAL while holding the exclusive deployment lease. Completion and explicit abandonment remove exact owned checkpoints. |
+| Native collection state | Standalone Document Store SQLite schema 2 and CAS v2 blob file. | Descriptor prune commits before physical reclamation. Exact membership, blob hash, length, retention and reader checks guard the transition. |
+
+See [ADR 0026](adr/0026-fenced-collection-execution.md) and [P9.F verification](p9-f-cross-store-gc-execution-verification.md).
+
+## P9.G Workspace lifecycle
+
+| Authority | Persistence and identity | Lifecycle |
+| --- | --- | --- |
+| Archive | Private directory, canonical `workspaceLifecycle.capnp` manifest, verified native roots and selected immutable Workspace evidence. | Explicit exact plan review and staged publication. The original Workspace Catalog remains required for restoration. |
+| Lifecycle journal | Workspace Catalog SQLite schema 5, `workspace_lifecycle` intent and canonical receipt rows. | Explicit offline migration from schema 4. Archive leaves the revision unchanged. Restore and retirement advance the original Workspace revision. |
+| Native maintenance | Existing deployment maintenance checkpoints bound to the reviewed restore or retirement. | Adopted retirement fences Host admission. Restore keeps exact checkpoints until every root and the catalog receipt are verified. |
+
+See [ADR 0027](adr/0027-workspace-archive-restore-retirement.md).

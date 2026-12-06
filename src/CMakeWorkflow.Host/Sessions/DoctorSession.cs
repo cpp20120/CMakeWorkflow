@@ -73,6 +73,10 @@ public sealed partial class DoctorSession(
             "tooling/doctor", "tooling/progress", "tooling/planFix", "tooling/applyFix", "tooling/fixProgress",
             "environment/plan", "environment/apply", "request-cancellation", .. ReadCapabilities
         ];
+        if (WorkspaceAdministration is not null)
+        {
+            capabilities = [.. capabilities, .. WorkspaceCapabilities];
+        }
         if (OperatingSystem.IsLinux())
         {
             capabilities = [.. capabilities, "experiment/stage", "experiment/sourceChunk", "experiment/resources",

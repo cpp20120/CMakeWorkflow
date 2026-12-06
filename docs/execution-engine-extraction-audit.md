@@ -477,3 +477,8 @@ NativeAOT/package checks нужны при смене assemblies/serialization/c
 6. SDK package/AOT, wire DTO и History/report consumers сохраняют совместимость.
 
 Этот аудит не выполняет ни одного этапа миграции и не утверждает, что текущие ограничения уже устранены.
+
+
+## Workspace authority after P9.A
+
+Таблицы выше описывают identity и placement execution ledger. Логическая административная identity хранится отдельно в Workspace Catalog. Offline adoption связывает обе identities через план и квитанцию при текущей ревизии Workspace. Admission, request digest, source binding, результаты и replay продолжают опираться на существующий execution ledger и его evidence. [ADR 0021](adr/0021-logical-workspace-authority.md).

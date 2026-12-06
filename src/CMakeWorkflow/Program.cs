@@ -1,3 +1,4 @@
+global using CMakeWorkflow.Developer.Workspaces;
 using CMakeWorkflow.Commands;
 
 using CancellationTokenSource cancellation = new();

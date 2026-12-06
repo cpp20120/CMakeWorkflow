@@ -5,9 +5,9 @@ using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Host.Workflows;
 using Microsoft.Data.Sqlite;
 
-namespace CMakeWorkflow.Commands;
+namespace CMakeWorkflow.Developer.Workspaces;
 
-internal static partial class WorkflowDeploymentCommand
+internal static partial class DeploymentMaintenance
 {
     private const string ExternalPayloadDirectory = "stores";
 
@@ -28,14 +28,22 @@ internal static partial class WorkflowDeploymentCommand
         }
         if (Directory.Exists(roots.Experiment))
         {
-            await ExperimentCommand.VerifyDeploymentStoreAsync(roots.Experiment, ct);
+            await ExperimentStoreMaintenance.VerifyDeploymentStoreAsync(roots.Experiment, ct);
         }
         string manifests = Path.Combine(roots.Tooling, "manifests");
         if (Directory.Exists(manifests))
         {
             foreach (string file in Directory.EnumerateFiles(manifests, "*.capnp"))
             {
-                _ = await Tooling.Tools.ManagedEnvironmentLocks.ReadAsync(Path.GetFileNameWithoutExtension(file), ct);
+                string name = Path.GetFileNameWithoutExtension(file);
+                if (name.EndsWith(".native", StringComparison.Ordinal))
+                {
+                    _ = await Tooling.Tools.ManagedEnvironmentLocks.ReadNativeAsync(name[..^7], ct);
+                }
+                else
+                {
+                    _ = await Tooling.Tools.ManagedEnvironmentLocks.ReadAsync(name, ct);
+                }
             }
         }
     }
@@ -71,7 +79,7 @@ internal static partial class WorkflowDeploymentCommand
     }
 
     private static async Task<IReadOnlyList<DeploymentStorageRoot>> CaptureExternalRootsAsync(string workspace,
-        DeploymentRoots roots, CancellationToken ct)
+        DeploymentRoots roots, CancellationToken ct, bool adoptionSnapshot = false)
     {
         List<DeploymentStorageRoot> result = [];
         foreach (string path in ExternalPaths(workspace, roots))
@@ -81,25 +89,27 @@ internal static partial class WorkflowDeploymentCommand
                 result.Add(new(path, await InventoryStorageAsync(path, ct)));
             }
         }
-        ValidateIndependentRoots(workspace, result);
+        ValidateIndependentRoots(workspace, result, adoptionSnapshot ? roots.Tooling : null);
         return result;
     }
 
-    private static void ValidateIndependentRoots(string workspace, IReadOnlyList<DeploymentStorageRoot> roots)
+    private static void ValidateIndependentRoots(string workspace, IReadOnlyList<DeploymentStorageRoot> roots, string? observedToolingParent = null)
     {
         foreach (DeploymentStorageRoot root in roots)
         {
-            if (Within(root.Path, workspace) || roots.Any(other => other != root && Within(root.Path, other.Path)))
+            if (Within(root.Path, workspace) ||
+                (!WorkflowPlanner.PathComparer.Equals(root.Path, observedToolingParent) &&
+                 roots.Any(other => other != root && Within(root.Path, other.Path))))
             {
                 throw new InvalidDataException("Overlapping deployment roots require a dedicated storage configuration: " + root.Path);
             }
         }
     }
 
-    private static void ValidateRootMapping(DeploymentManifest manifest, DeploymentRoots roots)
+    private static void ValidateRootMapping(DeploymentManifest manifest, DeploymentRoots roots, bool adoptionSnapshot = false)
     {
         string[] configured = ExternalPaths(manifest.Workspace, roots);
-        ValidateIndependentRoots(manifest.Workspace, manifest.ExternalRoots);
+        ValidateIndependentRoots(manifest.Workspace, manifest.ExternalRoots, adoptionSnapshot ? roots.Tooling : null);
         foreach (DeploymentStorageRoot root in manifest.ExternalRoots)
         {
             if (!configured.Contains(root.Path, WorkflowPlanner.PathComparer) ||
@@ -155,11 +165,11 @@ internal static partial class WorkflowDeploymentCommand
     private static string StoragePayload(string backup, int index) =>
         Path.Combine(backup, ExternalPayloadDirectory, index.ToString(CultureInfo.InvariantCulture));
 
-    private static async Task RequireExternalInventoriesAsync(DeploymentManifest manifest, CancellationToken ct)
+    private static async Task RequireExternalInventoriesAsync(DeploymentManifest manifest, CancellationToken ct, bool adoptionSnapshot = false)
     {
-        if (manifest.ExternalRoots.Count != 0)
+        if (adoptionSnapshot || manifest.ExternalRoots.Count != 0)
         {
-            ValidateRootMapping(manifest, manifest.Roots);
+            ValidateRootMapping(manifest, manifest.Roots, adoptionSnapshot);
         }
         foreach (DeploymentStorageRoot root in manifest.ExternalRoots)
         {
@@ -337,18 +347,18 @@ internal static partial class WorkflowDeploymentCommand
     {
         private readonly List<FileStream> held = [];
 
-        internal ExternalLeases(DeploymentManifest manifest, string output, bool restoring = false)
+        internal ExternalLeases(DeploymentManifest manifest, string output, bool restoring = false, string[]? local = null)
         {
-            if (manifest.ExternalRoots.Count == 0)
+            if (manifest.ExternalRoots.Count == 0 && local is null)
             {
                 return;
             }
             try
             {
-                ValidateRootMapping(manifest, manifest.Roots);
+                ValidateRootMapping(manifest, manifest.Roots, adoptionSnapshot: local is not null);
                 string[] paths = restoring ? [manifest.Workspace, .. manifest.ExternalRoots.Select(root => root.Path)]
                     : [.. manifest.ExternalRoots.Select(root => root.Path)];
-                foreach (string root in paths.Order(StringComparer.Ordinal))
+                foreach (string root in paths.Concat(local ?? []).Distinct(WorkflowPlanner.PathComparer).Order(StringComparer.Ordinal))
                 {
                     if (Within(root, output) || Within(output, root))
                     {

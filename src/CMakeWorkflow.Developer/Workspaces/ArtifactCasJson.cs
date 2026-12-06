@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace CMakeWorkflow.Commands;
+namespace CMakeWorkflow.Developer.Workspaces;
 
 internal sealed record CasArtifact(string ArtifactId, string Role, string LogicalPath,
     string Digest, long Size, string MediaType);

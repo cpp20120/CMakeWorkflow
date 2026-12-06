@@ -10,7 +10,9 @@ namespace CMakeWorkflow.Host;
 
 public static class HostCommand
 {
-    public static async Task<int> ExecuteAsync(string[] args, CancellationToken ct)
+    public static Task<int> ExecuteAsync(string[] args, CancellationToken ct) => ExecuteAsync(args, null, ct);
+
+    internal static async Task<int> ExecuteAsync(string[] args, IWorkspaceAdministration? administration, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(args);
         if (args.Length > 0 && args[0] == "bridge")
@@ -74,7 +76,7 @@ public static class HostCommand
 
             using Stream input = Console.OpenStandardInput();
             using Stream output = Console.OpenStandardOutput();
-            await HostServer.RunStdioAsync(input, output, ct);
+            await HostServer.RunStdioAsync(input, output, administration, ct);
             return 0;
         }
         if (string.IsNullOrWhiteSpace(endpoint))
@@ -84,7 +86,7 @@ public static class HostCommand
 
         if (args[0] == "serve")
         {
-            await HostServer.RunAsync(endpoint, ct);
+            await HostServer.RunAsync(endpoint, administration, ct);
             return 0;
         }
 

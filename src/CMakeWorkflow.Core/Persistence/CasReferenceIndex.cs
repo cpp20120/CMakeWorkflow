@@ -14,7 +14,7 @@ internal sealed partial class CasReferenceIndex : IDisposable
         SQLitePCL.Batteries.Init();
     }
 
-    internal CasReferenceIndex(ArtifactStoreFiles files, bool initialize = false)
+    internal CasReferenceIndex(ArtifactStoreFiles files, bool initialize = false, bool graphReadOnly = false)
     {
         string path = Path.Combine(files.Actions, "index.sqlite");
         foreach (string candidate in new[] { files.Actions, path, path + "-journal", path + "-wal", path + "-shm" })
@@ -28,15 +28,16 @@ internal sealed partial class CasReferenceIndex : IDisposable
 
         connection = new(new SqliteConnectionStringBuilder
         {
-            DataSource = path,
-            Mode = initialize ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadWrite,
+            DataSource = graphReadOnly ? new Uri(path).AbsoluteUri + "?immutable=1" : path,
+            Mode = graphReadOnly ? SqliteOpenMode.ReadOnly : initialize ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadWrite,
             Pooling = false
         }.ToString());
         try
         {
             connection.Open();
-            using (SqliteCommand synchronous = Command(static x => x.CommandText = "PRAGMA synchronous=FULL;"))
+            if (!graphReadOnly)
             {
+                using SqliteCommand synchronous = Command(static x => x.CommandText = "PRAGMA synchronous=FULL;");
                 _ = synchronous.ExecuteNonQuery();
             }
 
@@ -158,23 +159,29 @@ internal sealed partial class CasReferenceIndex : IDisposable
                 _ = reachable.Add(digest);
             }
         }
-        using SqliteCommand sql = Command(static x => x.CommandText = "SELECT action_key,key_policy,blob,size FROM action_results;");
-        using System.Data.Common.DbDataReader rows = await sql.ExecuteReaderAsync(ct);
-        while (await rows.ReadAsync(ct))
+        foreach (CasActionResult action in GraphActions(ct))
         {
-            ct.ThrowIfCancellationRequested();
-            string blob = rows.GetString(2);
-            if (!ArtifactStoreFiles.IsCanonicalHex(rows.GetString(0), 64) || rows.GetInt32(1) is not (1 or 2) ||
-                !ArtifactStoreFiles.IsCanonicalHex(blob, 64) || rows.GetInt64(3) < 0)
-            {
-                throw new InvalidDataException("Invalid Action Cache retention reference.");
-            }
-
             if (verifyActions)
             {
-                await verification.VerifyAsync(blob, rows.GetInt64(3), ct);
+                await verification.VerifyAsync(action.Digest, action.Size, ct);
             }
-            _ = reachable.Add(blob);
+            _ = reachable.Add(action.Digest);
+        }
+    }
+
+    internal IEnumerable<CasActionResult> GraphActions(CancellationToken ct)
+    {
+        using SqliteCommand sql = Command(static x => x.CommandText = "SELECT action_key,key_policy,blob,size FROM action_results ORDER BY action_key;");
+        using SqliteDataReader rows = sql.ExecuteReader();
+        while (rows.Read())
+        {
+            ct.ThrowIfCancellationRequested();
+            string key = rows.GetString(0);
+            string blob = rows.GetString(2);
+            long size = rows.GetInt64(3);
+            yield return ArtifactStoreFiles.IsCanonicalHex(key, 64) && rows.GetInt32(1) is 1 or 2 &&
+                ArtifactStoreFiles.IsCanonicalHex(blob, 64) && size >= 0 ? new(1, key, blob, size) :
+                throw new InvalidDataException("Invalid Action Cache retention reference.");
         }
     }
 

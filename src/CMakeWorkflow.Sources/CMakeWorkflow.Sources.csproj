@@ -5,7 +5,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+      <InternalsVisibleTo Include="CMakeWorkflow.Developer"/>
     <InternalsVisibleTo Include="CMakeWorkflow.Sources.Tests" />
+    <InternalsVisibleTo Include="CMakeWorkflow" />
     <ProjectReference Include="../Capnp.Managed/Capnp.Managed.csproj"/>
     <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
     <PackageReference Include="LoreVcs" Version="0.10.0" />

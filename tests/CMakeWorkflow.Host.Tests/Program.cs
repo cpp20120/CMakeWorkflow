@@ -16,6 +16,43 @@ using CMakeWorkflow.Tooling.Tools;
 using StreamJsonRpc;
 using IHostRpc = CMakeWorkflow.Host.Protocol.IHostRpc;
 
+if (args is ["--workspace-graph-cli-tests", string graphCli])
+{
+    await BinaryWorkflowWireTests.VerifyWorkspaceGraphAsync(graphCli);
+    return;
+}
+
+if (args is ["--workspace-lifecycle-tests" or "--workspace-lifecycle-measure", string lifecycleCli, ..] && args.Length <= 3)
+{
+    await BinaryWorkflowWireTests.VerifyWorkspaceLifecycleAsync(lifecycleCli, args.ElementAtOrDefault(2), measure: args[0] == "--workspace-lifecycle-measure");
+    return;
+}
+
+if (args is ["--workspace-collection-execution-tests" or "--workspace-collection-execution-measure", string executionCli, ..] && args.Length <= 3)
+{
+    await BinaryWorkflowWireTests.VerifyCollectionExecutionAsync(executionCli, args.ElementAtOrDefault(2),
+        measure: args[0] == "--workspace-collection-execution-measure");
+    return;
+}
+
+if (args is ["--workspace-collection-cli-tests", string collectionCli, ..] && args.Length <= 3)
+{
+    await BinaryWorkflowWireTests.VerifyCollectionPlanningAsync(collectionCli, args.ElementAtOrDefault(2));
+    return;
+}
+
+if (args is ["--workspace-retention-cli-tests", string retentionCli, string retentionFault])
+{
+    await BinaryWorkflowWireTests.VerifyRetentionAuthorityAsync(retentionCli, retentionFault);
+    return;
+}
+
+if (args is ["--workspace-adoption-tests", string workspaceCli, string workspaceFaultCli, ..] && args.Length <= 4)
+{
+    await BinaryWorkflowWireTests.VerifyWorkspaceAdoptionAsync(workspaceCli, workspaceFaultCli, args.ElementAtOrDefault(3));
+    return;
+}
+
 if (args is ["--incremental-migration-tests", string migrationCli, string migrationFaultCli,
     string epoch9, string epoch11, string epoch12, string earlierEpoch13, ..] && args.Length <= 8)
 {
