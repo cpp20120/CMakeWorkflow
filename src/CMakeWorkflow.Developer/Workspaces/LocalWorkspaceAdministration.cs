@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using CMakeWorkflow.Storage.Documents.Workspaces;
 using CMakeWorkflow.Storage.Documents.Workspaces.Graph;
 
@@ -12,7 +13,9 @@ namespace CMakeWorkflow.Developer.Workspaces;
 /// </remarks>
 public sealed class LocalWorkspaceAdministration
 {
-    public LocalWorkspaceAdministration(string catalogDirectory) : this(new WorkspaceCatalog(catalogDirectory)) { }
+    public LocalWorkspaceAdministration(string catalogDirectory) : this(new WorkspaceCatalog(catalogDirectory))
+    {
+    }
 
     public LocalWorkspaceAdministration(WorkspaceCatalog catalog)
     {
@@ -56,6 +59,7 @@ public sealed class LocalWorkspaceAdministration
         Guid operation, CancellationToken ct = default) =>
         WorkspaceLifecycleService.PlanArchiveAsync(Catalog, workspace, archive, plan, operation, ct);
 
+    [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Keep the local administration facade consistent; reviewing a detached artifact does not require the catalog.")]
     public Task<LifecycleArchiveVerification> VerifyArchiveAsync(string archive, string sha256, CancellationToken ct = default) =>
         WorkspaceLifecycleService.VerifyAsync(archive, sha256, ct);
 
@@ -86,6 +90,7 @@ public sealed class LocalWorkspaceAdministration
         Guid operation, CancellationToken ct = default) =>
         WorkspaceCollectionService.PlanAsync(Catalog, RequireCollectionOptions(options), destination, operation, ct);
 
+    [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Keep the local administration facade consistent; reviewing a detached artifact does not require the catalog.")]
     public Task<CollectionReview> ShowCollectionAsync(string path, CancellationToken ct = default) =>
         WorkspaceCollectionService.ShowAsync(path, ct);
 

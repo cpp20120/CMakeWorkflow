@@ -179,7 +179,7 @@ internal sealed record WorkspaceLifecyclePlan(WorkspaceLifecycleKind Kind, Guid 
         }
     }
 
-    private static bool SafeRelative(string path) => path == "." || (!Path.IsPathRooted(path) && !path.Contains('\\') && !path.Contains(':') &&
+    private static bool SafeRelative(string path) => path == "." || (!Path.IsPathRooted(path) && !path.Contains('\\', StringComparison.Ordinal) && !path.Contains(':', StringComparison.Ordinal) &&
         path.Split('/').All(static segment => segment is not ("" or "." or "..")));
 
     private static bool Ordered(IEnumerable<string> paths) =>

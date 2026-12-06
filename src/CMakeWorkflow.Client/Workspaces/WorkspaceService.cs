@@ -6,7 +6,10 @@ namespace CMakeWorkflow.Client.Workspaces;
 public sealed class WorkspaceService
 {
     private readonly CMakeWorkflowClient client;
-    internal WorkspaceService(CMakeWorkflowClient client) => this.client = client;
+    internal WorkspaceService(CMakeWorkflowClient client)
+    {
+        this.client = client;
+    }
 
     public Task<WorkspaceListView> ListAsync(CancellationToken ct = default)
     {

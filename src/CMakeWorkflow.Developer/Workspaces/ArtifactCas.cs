@@ -5,7 +5,7 @@ using CMakeWorkflow.CMake.Reporting;
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Storage.Documents;
 
-namespace CMakeWorkflow.Commands;
+namespace CMakeWorkflow.Developer.Workspaces;
 
 // The store is owned by one local trust domain. Every command takes the same
 // lease, including blob copies, reference updates and the mark/sweep pass.

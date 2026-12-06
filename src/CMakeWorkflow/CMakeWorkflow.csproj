@@ -37,7 +37,6 @@
         <Compile Include="Commands/ExperimentPlan.cs"/>
         <Compile Include="Commands/ExperimentHostSelection.cs"/>
         <Compile Include="Commands/ArtifactCasCommand.cs"/>
-        <Compile Include="Commands/ArtifactCas.cs"/>
         <Compile Include="Commands/RemoteProvisionCommand.cs"/>
         <Compile Include="Commands/BenchmarkGenerateCommand.cs"/>
         <Compile Include="Commands/RecipeJson.cs" />

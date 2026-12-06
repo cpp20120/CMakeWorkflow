@@ -23,6 +23,7 @@ internal static class StdioHostServer
     /// </remarks>
     /// <param name="input">Binary RPC input; handler disposal closes its stream.</param>
     /// <param name="output">Binary RPC output; diagnostic text must use a separate channel.</param>
+    /// <param name="administration">Optional Host-local Workspace administration service.</param>
     /// <param name="ct">Private Host lifetime, linked to transport disconnect.</param>
     internal static async Task RunAsync(Stream input, Stream output, IWorkspaceAdministration? administration, CancellationToken ct)
     {
@@ -35,7 +36,10 @@ internal static class StdioHostServer
         using DoctorSession session = new(
             workspace => new ToolingService(new SystemToolingRuntime(workspace), installer),
             value => rpc.NotifyAsync("tooling/progress", value), lifetime.Token,
-            fixes, value => rpc.NotifyAsync("tooling/fixProgress", value), durableExecutions: executions) { WorkspaceAdministration = administration };
+            fixes, value => rpc.NotifyAsync("tooling/fixProgress", value), durableExecutions: executions)
+        {
+            WorkspaceAdministration = administration
+        };
         rpc.AddLocalRpcTarget(RpcTargetMetadata.FromShape<Protocol.IHostRpc>(), session, null);
         // On channel loss, revoke the lifetime token owned by this *private*
         // coordinator; persistent Host sessions deliberately do NOT do this.

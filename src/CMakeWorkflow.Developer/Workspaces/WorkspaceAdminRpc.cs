@@ -63,6 +63,7 @@ internal sealed class WorkspaceAdminRpc(WorkspaceCatalog catalog, string artifac
 
     private static WorkspaceLifecycleKind Kind(WorkspaceLifecycleAction action) => action switch
     {
+        WorkspaceLifecycleAction.None => throw new ArgumentOutOfRangeException(nameof(action)),
         WorkspaceLifecycleAction.Archive => WorkspaceLifecycleKind.Archive,
         WorkspaceLifecycleAction.Restore => WorkspaceLifecycleKind.Restore,
         WorkspaceLifecycleAction.Retirement => WorkspaceLifecycleKind.Retirement,
@@ -124,12 +125,10 @@ internal sealed class WorkspaceAdminRpc(WorkspaceCatalog catalog, string artifac
     {
         ArgumentNullException.ThrowIfNull(request);
         RequireOffline(request.OfflineConfirmed);
-        if (request.Kind is not (WorkspaceLifecycleAction.Restore or WorkspaceLifecycleAction.Retirement))
-        {
-            throw new ArgumentException("Expected restore or retirement.");
-        }
-        return DescribePlan(await WorkspaceLifecycleService.PlanTransitionAsync(catalog, Kind(request.Kind), Artifact(request.ArchiveName),
-            request.ArchiveSha256, Artifact(request.PlanName), request.Operation, ct));
+        return request.Kind is not (WorkspaceLifecycleAction.Restore or WorkspaceLifecycleAction.Retirement)
+            ? throw new ArgumentException("Expected restore or retirement.")
+            : DescribePlan(await WorkspaceLifecycleService.PlanTransitionAsync(catalog, Kind(request.Kind), Artifact(request.ArchiveName),
+                request.ArchiveSha256, Artifact(request.PlanName), request.Operation, ct));
     }
 
     public async Task<WorkspaceArchiveVerificationView> VerifyArchiveAsync(WorkspaceArchiveVerifyRequest request, CancellationToken ct)

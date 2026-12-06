@@ -281,6 +281,7 @@ internal static partial class DeploymentMaintenance
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Globalization", "CA1308:Normalize strings to uppercase", Justification = "The persisted runtime identifier uses lowercase RID spelling.")]
     private static string RuntimePlatform()
     {
         string system = OperatingSystem.IsLinux() ? "linux" :

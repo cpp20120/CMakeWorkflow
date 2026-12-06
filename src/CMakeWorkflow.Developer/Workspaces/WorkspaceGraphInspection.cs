@@ -201,6 +201,7 @@ internal static partial class WorkspaceGraphInspection
             Gaps.SequenceEqual(other.Gaps);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Globalization", "CA1308:Normalize strings to uppercase", Justification = "Preserve the lowercase provider identity used in graph observations.")]
     private static string ProviderName(WorkspaceStorageKind kind) => "storage." + kind.ToString().ToLowerInvariant();
 
     private static string Boundary(WorkspaceStorageKind kind) => kind switch

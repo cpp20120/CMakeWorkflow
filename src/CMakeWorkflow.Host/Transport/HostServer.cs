@@ -58,7 +58,10 @@ public static class HostServer
                     using DoctorSession session = new(
                         workspace => new ToolingService(new SystemToolingRuntime(workspace), installer),
                         value => rpc.NotifyAsync("tooling/progress", value), disconnected.Token,
-                        fixes, value => rpc.NotifyAsync("tooling/fixProgress", value), durableExecutions: executions) { WorkspaceAdministration = administration };
+                        fixes, value => rpc.NotifyAsync("tooling/fixProgress", value), durableExecutions: executions)
+                    {
+                        WorkspaceAdministration = administration
+                    };
                     rpc.AddLocalRpcTarget(RpcTargetMetadata.FromShape<Protocol.IHostRpc>(), session, null);
                     rpc.Disconnected += (_, _) => disconnected.Cancel();
                     using CancellationTokenRegistration shutdown = ct.Register(rpc.Dispose);
