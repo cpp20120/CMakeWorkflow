@@ -83,6 +83,9 @@ internal static class CliUsage
         "       CMakeWorkflow workspace [--catalog DIR] gc explain ID DOMAIN_ID KIND NATIVE_ID --offline\n" +
         "       CMakeWorkflow workspace [--catalog DIR] gc plan ID PLAN --operation UUID --offline | show PLAN | verify PLAN --offline\n" +
         "       CMakeWorkflow workspace [--catalog DIR] gc approve PLAN --plan-sha SHA256 --operation UUID --principal UUID\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] gc apply PLAN --plan-sha SHA256 --operation UUID [--approval UUID] --offline\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] gc execution <inspect|status|receipt> OPERATION_UUID\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] gc execution <reconcile|resume|abandon> OPERATION_UUID --offline | execution migrate --offline\n" +
         "       CMakeWorkflow workspace [--catalog DIR] retention policy <list|inspect|plan|apply|activate> ...\n" +
         "       CMakeWorkflow workspace [--catalog DIR] retention pin <add|list|inspect|release> ...\n" +
         "       CMakeWorkflow workspace [--catalog DIR] retention lease <acquire|list|inspect|renew|release> ...\n" +

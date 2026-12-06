@@ -19,9 +19,15 @@ internal static partial class WorkspaceGraphInspection
         bool offline, ResourceGraphOptions options, CancellationToken ct, Action<WorkspaceGraphInspectionResult>? coordinated = null) =>
         InspectSelectionAsync(catalog, ids, null, offline, inventory: true, options, ct, coordinated);
 
+    internal static Task<WorkspaceGraphInspectionResult> InspectFencedCollectionAsync(WorkspaceCatalog catalog, ImmutableArray<WorkspaceId> ids,
+        ResourceGraphOptions options, CollectionExecutionFence? fence, Func<WorkspaceGraphInspectionResult, Task> coordinated,
+        CancellationToken ct) => InspectSelectionAsync(catalog, ids, null, offline: true, inventory: true, options, ct,
+            callback: coordinated, fence: fence);
+
     private static async Task<WorkspaceGraphInspectionResult> InspectSelectionAsync(WorkspaceCatalog catalog, ImmutableArray<WorkspaceId> ids,
         ResourceIdentity? root, bool offline, bool inventory, ResourceGraphOptions options, CancellationToken ct,
-        Action<WorkspaceGraphInspectionResult>? coordinated = null)
+        Action<WorkspaceGraphInspectionResult>? coordinated = null, Func<WorkspaceGraphInspectionResult, Task>? callback = null,
+        CollectionExecutionFence? fence = null)
     {
         Selection selection = ReadSelection(catalog, ids);
         if (!offline)
@@ -34,11 +40,15 @@ internal static partial class WorkspaceGraphInspection
         {
             try
             {
-                leases.Hold(catalog, selection, ct);
+                leases.Hold(catalog, selection, fence, ct);
                 Selection current = ReadSelection(catalog, ids);
                 if (!selection.SameBoundary(current))
                 {
                     failure = new("coordination", ReferenceCoverage.Inconsistent, "Workspace revisions or bindings changed while taking offline leases.");
+                }
+                else
+                {
+                    fence?.RecoverNativeJournals(current.Domains);
                 }
             }
             catch (Exception error) when (error is IOException or InvalidOperationException or InvalidDataException or UnauthorizedAccessException)
@@ -47,8 +57,13 @@ internal static partial class WorkspaceGraphInspection
             }
             if (failure is null)
             {
-                WorkspaceGraphInspectionResult coordinatedResult = await ScanAsync(catalog, selection, root, GraphConsistency.Offline, inventory, options, ct);
+                WorkspaceGraphInspectionResult coordinatedResult = await ScanAsync(catalog, selection, root,
+                    GraphConsistency.Offline, inventory, options, ct, fence);
                 coordinated?.Invoke(coordinatedResult);
+                if (callback is not null)
+                {
+                    await callback(coordinatedResult);
+                }
                 return coordinatedResult;
             }
         }
@@ -86,7 +101,7 @@ internal static partial class WorkspaceGraphInspection
     }
 
     private static async Task<WorkspaceGraphInspectionResult> ScanAsync(WorkspaceCatalog catalog, Selection selection, ResourceIdentity? root,
-        GraphConsistency consistency, bool inventory, ResourceGraphOptions options, CancellationToken ct)
+        GraphConsistency consistency, bool inventory, ResourceGraphOptions options, CancellationToken ct, CollectionExecutionFence? fence = null)
     {
         ImmutableArray<WorkspaceStorageBinding> routes = [.. selection.Workspaces.SelectMany(static workspace => workspace.Bindings)
             .DistinctBy(static binding => binding.Domain.Id)];
@@ -136,7 +151,7 @@ internal static partial class WorkspaceGraphInspection
             new Provider("workspace.evidence", scope.EvidenceDomain, "document-catalog-13", "Workspace evidence deployment lease",
                 (writer, token) => ReadEvidenceAsync(scope, writer, consistency, token)),
             .. selection.Domains.Select(domain => new Provider(ProviderName(domain.Kind), domain.Id, domain.Schema,
-                Boundary(domain.Kind), (writer, token) => ReadDomainAsync(Route(selection.Owner(domain)), domain, writer, consistency, token)))
+                Boundary(domain.Kind), (writer, token) => ReadDomainAsync(Route(selection.Owner(domain)), domain, writer, consistency, fence, token)))
         ];
         ResourceGraphResult result = inventory
             ? await ResourceGraphResolver.ObserveAsync(selection.Contract(providers) with { RetentionAuthoritySha256 = retention?.Sha256 },
@@ -192,16 +207,17 @@ internal static partial class WorkspaceGraphInspection
     }
 
     private static async ValueTask ReadDomainAsync(WorkspaceGraphScope scope, WorkspaceStorageDomain domain, ResourceGraphWriter writer,
-        GraphConsistency consistency, CancellationToken ct)
+        GraphConsistency consistency, CollectionExecutionFence? fence, CancellationToken ct)
     {
         using FileStream? local = consistency == GraphConsistency.BestEffort
             ? OpenDomain(scope, domain) : null;
-        DeploymentStorageLease.RequireAvailable(domain.Location);
+        ReadOnlyMemory<byte> owned = fence?.At(domain.Location) ?? ReadOnlyMemory<byte>.Empty;
+        DeploymentStorageLease.RequireAvailable(domain.Location, owned.Span);
         try
         {
             if (domain.Kind is not (WorkspaceStorageKind.ManagedTooling or WorkspaceStorageKind.Controller))
             {
-                WorkspaceStorageProbe.Require(domain);
+                WorkspaceStorageProbe.Require(domain, owned.Span);
             }
         }
         catch (InvalidDataException error)
@@ -290,7 +306,7 @@ internal static partial class WorkspaceGraphInspection
     {
         private readonly List<FileStream> held = [];
 
-        internal void Hold(WorkspaceCatalog catalog, Selection selection, CancellationToken ct)
+        internal void Hold(WorkspaceCatalog catalog, Selection selection, CollectionExecutionFence? fence, CancellationToken ct)
         {
             if (selection.Limited)
             {
@@ -305,10 +321,34 @@ internal static partial class WorkspaceGraphInspection
                 .Select(static item => item.Location).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
             {
                 ct.ThrowIfCancellationRequested();
-                held.Add(OpenPhysical(path));
+                ReadOnlyMemory<byte> owned = fence?.At(path) ?? ReadOnlyMemory<byte>.Empty;
+                held.Add(owned.IsEmpty ? OpenPhysical(path) : OpenRecoveryPhysical(path, owned));
             }
             held.Add(OpenPhysical(catalog.DirectoryPath));
             held.Add(OpenPhysical(selection.Workspaces[0].EvidencePath));
+        }
+
+        private static FileStream OpenRecoveryPhysical(string path, ReadOnlyMemory<byte> owned)
+        {
+            _ = WorkspaceStorageProbe.Canonical(path);
+            if (!Path.Exists(path))
+            {
+                throw new FileNotFoundException("Registered graph namespace is absent.", path);
+            }
+
+            FileStream? lease = null;
+            try
+            {
+                lease = DeploymentStorageLease.Open(path, exclusive: true, restoring: true);
+                DeploymentStorageLease.RequireAvailable(path, owned.Span);
+                FileStream result = lease;
+                lease = null;
+                return result;
+            }
+            finally
+            {
+                lease?.Dispose();
+            }
         }
 
         public void Dispose()

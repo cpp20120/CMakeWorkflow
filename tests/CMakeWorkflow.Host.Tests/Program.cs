@@ -22,6 +22,13 @@ if (args is ["--workspace-graph-cli-tests", string graphCli])
     return;
 }
 
+if (args is ["--workspace-collection-execution-tests" or "--workspace-collection-execution-measure", string executionCli, ..] && args.Length <= 3)
+{
+    await BinaryWorkflowWireTests.VerifyCollectionExecutionAsync(executionCli, args.ElementAtOrDefault(2),
+        measure: args[0] == "--workspace-collection-execution-measure");
+    return;
+}
+
 if (args is ["--workspace-collection-cli-tests", string collectionCli, ..] && args.Length <= 3)
 {
     await BinaryWorkflowWireTests.VerifyCollectionPlanningAsync(collectionCli, args.ElementAtOrDefault(2));

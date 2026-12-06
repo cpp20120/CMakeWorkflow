@@ -353,3 +353,13 @@ The P9.C generation has a v2 envelope for retention inventory and lifecycle fact
 | Live verification | Typed JSON observation referencing the plan and the current graph generation. | Read under offline leases. Target storage and approval stay immutable during this protocol. |
 
 See [ADR 0025](adr/0025-cross-store-collection-planning.md) and [P9.E verification](p9-e-cross-store-gc-planning-verification.md).
+
+## P9.F Workspace collection execution
+
+| Authority | Persistence and identity | Lifecycle |
+| --- | --- | --- |
+| Execution journal | Workspace Catalog SQLite schema 4, `collection_executions` and `collection_execution_units`. Canonical `workspaceCollectionExecution.capnp` intent and progress evidence. | Explicit offline upgrade from schema 3. Operation UUID binds one reviewed plan and its approval. A completed prefix and immutable terminal receipt survive process restart. |
+| Durable native fence | Existing deployment maintenance sidecar at each target store. Bytes bind the execution intent digest. | Install before native writes. The owning execution may recover the native SQLite WAL while holding the exclusive deployment lease. Completion and explicit abandonment remove exact owned checkpoints. |
+| Native collection state | Standalone Document Store SQLite schema 2 and CAS v2 blob file. | Descriptor prune commits before physical reclamation. Exact membership, blob hash, length, retention and reader checks guard the transition. |
+
+See [ADR 0026](adr/0026-fenced-collection-execution.md) and [P9.F verification](p9-f-cross-store-gc-execution-verification.md).

@@ -10,10 +10,15 @@ using CMakeWorkflow.Storage.Documents.Workspaces.Graph;
 
 namespace CMakeWorkflow.Commands;
 
-internal static class WorkspaceCollectionCommand
+internal static partial class WorkspaceCollectionCommand
 {
     internal static Task<int> ExecuteAsync(WorkspaceCatalog catalog, string[] args, CancellationToken ct) => args switch
     {
+        ["execution", .. string[] execution] => ExecuteExecutionAsync(catalog, execution, ct),
+        ["apply", string plan, "--plan-sha", string sha, "--operation", string operation, "--offline"] =>
+            ApplyExecutionAsync(catalog, plan, sha, new(WorkspaceIdentity.Parse(operation)), null, ct),
+        ["apply", string plan, "--plan-sha", string sha, "--operation", string operation, "--approval", string approval, "--offline"] =>
+            ApplyExecutionAsync(catalog, plan, sha, new(WorkspaceIdentity.Parse(operation)), WorkspaceIdentity.Parse(approval), ct),
         ["migrate", "--offline"] => Task.FromResult(Migrate(catalog, ct)),
         ["capabilities", string workspace] => Task.FromResult(Write(new CollectionCapabilities(1, CollectionPlanner.Capability,
             [.. catalog.ListStorage(Workspace(workspace)).Select(static binding => new CollectionDomainCapability(binding.Domain, CollectionPlanner.Supports(binding.Domain)))]),
@@ -156,6 +161,11 @@ internal static class WorkspaceCollectionCommand
         }
         ObservationOptions options = new(plan.Scope, plan.Budget, plan.MaxCandidates);
         Observation observed = await ObserveAsync(catalog, options, ct);
+        return WriteValidation(sha, ValidateObservation(plan, frame, observed, ct), observed.Graph.Generation, observed.Evaluation.EvaluatedUtc);
+    }
+
+    private static CollectionValidationState ValidateObservation(CollectionPlan plan, byte[] frame, Observation observed, CancellationToken ct)
+    {
         CollectionValidationState state;
         if (observed.Graph.Scope is not { } scope || !plan.Workspaces.SequenceEqual(Revisions(scope)))
         {
@@ -198,7 +208,7 @@ internal static class WorkspaceCollectionCommand
             byte[] recomputed = (plan with { Effects = observed.Planning.Effects }).Encode();
             state = frame.AsSpan().SequenceEqual(recomputed) ? CollectionValidationState.Valid : CollectionValidationState.ClosureChanged;
         }
-        return WriteValidation(sha, state, observed.Graph.Generation, observed.Evaluation.EvaluatedUtc);
+        return state;
     }
 
     private static int WriteValidation(string sha, CollectionValidationState state, GraphObservationGeneration? generation = null,

@@ -42,7 +42,7 @@ public sealed partial class WorkspaceCatalog
     private static bool HasCollectionSchema(SqliteConnection connection, SqliteTransaction? tx)
     {
         using SqliteCommand command = Command(connection, tx, static sql => sql.CommandText = "PRAGMA user_version;");
-        return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) == 3;
+        return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) is 3 or 4;
     }
 
     private static void RequireCollectionSchema(SqliteConnection connection, SqliteTransaction? tx)

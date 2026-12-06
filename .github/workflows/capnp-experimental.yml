@@ -120,7 +120,7 @@ jobs:
           capnp compile --src-prefix=src/CMakeWorkflow.Binary.Capnp/Schema -o- \
             src/CMakeWorkflow.Binary.Capnp/Schema/pipelineEvidence.capnp > "$ref/pipeline-evidence.request"
           (cd src/CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/pipeline-evidence.request")
-          for schema in referenceObservation workspaceAuthority workspaceRetention workspaceCollection fuzzResult historicalSchedule historicalNumerical historicalSeal historicalAuthority historicalSeries mutationEvidence queueMutationEvidence weakMemoryEvidence; do
+          for schema in referenceObservation workspaceAuthority workspaceRetention workspaceCollection workspaceCollectionExecution fuzzResult historicalSchedule historicalNumerical historicalSeal historicalAuthority historicalSeries mutationEvidence queueMutationEvidence weakMemoryEvidence; do
             capnp compile --src-prefix=src/CMakeWorkflow.Binary.Capnp/Schema -o- \
               "src/CMakeWorkflow.Binary.Capnp/Schema/$schema.capnp" > "$ref/$schema.request"
             (cd src/CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/$schema.request")

@@ -462,6 +462,7 @@ internal static partial class WorkspaceGraphInspection
                 _ = WorkspaceStorageProbe.Canonical(blob);
                 if (writer.IsInventory)
                 {
+                    DeploymentStorageFile.RequireRegular(blob);
                     long size = new FileInfo(blob).Length;
                     writer.ConsumeBytes(size);
                     await ArtifactStoreFiles.VerifyAsync(blob, digest, size, ct);

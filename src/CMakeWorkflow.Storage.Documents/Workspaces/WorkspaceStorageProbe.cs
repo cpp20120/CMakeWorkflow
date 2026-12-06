@@ -35,10 +35,10 @@ internal static class WorkspaceStorageProbe
 
     internal static bool Overlaps(string first, string second) => Contains(first, second) || Contains(second, first);
 
-    internal static (string Schema, WorkspaceStorageCapabilities Capabilities) Observe(WorkspaceStorageKind kind, string path)
+    internal static (string Schema, WorkspaceStorageCapabilities Capabilities) Observe(WorkspaceStorageKind kind, string path, ReadOnlySpan<byte> ownedCheckpoint = default)
     {
         _ = Canonical(path);
-        DeploymentStorageLease.RequireAvailable(path);
+        DeploymentStorageLease.RequireAvailable(path, ownedCheckpoint);
         return kind switch
         {
             WorkspaceStorageKind.ExecutionLedger => Ledger(path),
@@ -59,9 +59,9 @@ internal static class WorkspaceStorageProbe
         };
     }
 
-    internal static void Require(WorkspaceStorageDomain domain)
+    internal static void Require(WorkspaceStorageDomain domain, ReadOnlySpan<byte> ownedCheckpoint = default)
     {
-        if (Observe(domain.Kind, domain.Location) != (domain.Schema, domain.Capabilities))
+        if (Observe(domain.Kind, domain.Location, ownedCheckpoint) != (domain.Schema, domain.Capabilities))
         {
             throw new InvalidDataException("Registered storage schema or capabilities changed: " + domain.Location);
         }

@@ -13,15 +13,7 @@ public sealed partial class DocumentStore
     {
         DocumentStore store = new(domain.Location, Catalog.WorkflowVersion);
         ArtifactStoreFiles files = store.files;
-        string marker = WorkspaceStorageProbe.Canonical(Path.Combine(files.Root, ".cas-format"));
-        const string standalone = "cmakeworkflow-artifact-cas-v2";
-        if (!CollectionPlanner.Supports(domain) || new FileInfo(marker).Length != standalone.Length || File.ReadAllText(marker) != standalone ||
-            File.Exists(WorkspaceStorageProbe.Canonical(marker + ".tmp")) || HasEntries(files.Actions) ||
-            HasEntries(files.Operations) || HasEntries(files.Staging))
-        {
-            throw new NotSupportedException("The standalone Document Store collector contract does not cover this namespace.");
-        }
-
+        RequireCollectionNamespace(domain, files);
         WorkspaceStorageProbe.RequireQuiescentDatabase(store.database);
         using Catalog catalog = new(store.database, Catalog.WorkflowVersion, graphReadOnly: true);
         if (catalog.GraphEquivalence(ct).Any())
@@ -66,6 +58,18 @@ public sealed partial class DocumentStore
         int observed = units.Count + descriptorCount;
         return descriptors.Count == 0 && observed == verified.Count ? units.ToImmutable() :
             throw new InvalidDataException("Native descriptor and blob inventory differs from the verified graph.");
+    }
+
+    private static void RequireCollectionNamespace(WorkspaceStorageDomain domain, ArtifactStoreFiles files)
+    {
+        string marker = WorkspaceStorageProbe.Canonical(Path.Combine(files.Root, ".cas-format"));
+        const string standalone = "cmakeworkflow-artifact-cas-v2";
+        if (!CollectionPlanner.Supports(domain) || new FileInfo(marker).Length != standalone.Length || File.ReadAllText(marker) != standalone ||
+            File.Exists(WorkspaceStorageProbe.Canonical(marker + ".tmp")) || HasEntries(files.Actions) ||
+            HasEntries(files.Operations) || HasEntries(files.Staging))
+        {
+            throw new NotSupportedException("The standalone Document Store collector contract does not cover this namespace.");
+        }
 
         static bool HasEntries(string path) => Directory.EnumerateFileSystemEntries(WorkspaceStorageProbe.Canonical(path)).Any();
     }

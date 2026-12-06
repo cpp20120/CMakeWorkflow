@@ -50,6 +50,8 @@ jobs:
         run: dotnet run --project tests/CMakeWorkflow.Storage.Documents.Tests -c Release -p:TreatWarningsAsErrors=true -- --workspace-retention-authority-tests
       - name: Workspace collection planning model
         run: dotnet run --project tests/CMakeWorkflow.Storage.Documents.Tests -c Release -p:TreatWarningsAsErrors=true -- --workspace-collection-tests
+      - name: Workspace collection execution model
+        run: dotnet run --project tests/CMakeWorkflow.Storage.Documents.Tests -c Release -p:TreatWarningsAsErrors=true -- --workspace-collection-execution-model
       - name: Build performance harness
         run: dotnet build benchmarks/CMakeWorkflow.Performance -c Release -p:TreatWarningsAsErrors=true
       # Use a project-level RID to resolve native dependencies for the regression runner.
@@ -242,6 +244,10 @@ jobs:
         run: >-
           dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build --
           --workspace-collection-cli-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
+      - name: NativeAOT Workspace collection execution and interruption recovery
+        run: >-
+          dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build --
+          --workspace-collection-execution-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
       - name: NativeAOT campaign recovery and uncertain retention
         if: runner.os == 'Linux'
         run: >-

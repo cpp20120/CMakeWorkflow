@@ -104,7 +104,8 @@ public sealed partial class WorkspaceCatalog
                 SELECT application_id,user_version,(SELECT count(*) FROM sqlite_schema),
                     (SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN
                         ('retention_commands','retention_policies','retention_activations','retention_holds')),
-                    (SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('collection_plans','collection_receipts'))
+                    (SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('collection_plans','collection_receipts')),
+                    (SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('collection_executions','collection_execution_units'))
                 FROM pragma_application_id,pragma_user_version;
                 """);
         using SqliteDataReader reader = identity.ExecuteReader();
@@ -114,9 +115,12 @@ public sealed partial class WorkspaceCatalog
         bool empty = reader.GetInt64(2) == 0;
         long retentionTables = reader.GetInt64(3);
         long collectionTables = reader.GetInt64(4);
+        long executionTables = reader.GetInt64(5);
         reader.Close();
-        if (app == ApplicationId && ((version == 1 && retentionTables == 0 && collectionTables == 0) ||
-            (version == 2 && retentionTables == 4 && collectionTables == 0) || (version == 3 && retentionTables == 4 && collectionTables == 2)))
+        if (app == ApplicationId && ((version == 1 && retentionTables == 0 && collectionTables == 0 && executionTables == 0) ||
+            (version == 2 && retentionTables == 4 && collectionTables == 0 && executionTables == 0) ||
+            (version == 3 && retentionTables == 4 && collectionTables == 2 && executionTables == 0) ||
+            (version == 4 && retentionTables == 4 && collectionTables == 2 && executionTables == 2)))
         {
             return;
         }

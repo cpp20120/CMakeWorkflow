@@ -535,3 +535,21 @@ workspace gc receipt OPERATION_UUID
 Add `--workspace ID` to include additional registered Workspaces, `--domain ID` to limit proposed effects, and `--family Document` or `--family Blob` to select native units. The graph still covers potential consumers across the whole selected scope. The budgets are `--max-resources`, `--max-references`, `--max-read-bytes`, and `--max-candidates`. A plan with a proven empty eligible set is valid. Incomplete proof prevents publication. Approval binds the exact review SHA-256, and verification checks it against live authority.
 
 Use a new UUID for approval. Retry publication with its original operation UUID and scope options to export the same plan bytes after interruption. Choose an existing output directory outside registered storage and the catalog.
+
+## Workspace collection execution
+
+Enable the execution registry with `workspace gc execution migrate --offline` after the Workspace collection plan migration.
+
+```text
+workspace gc apply PLAN.capnp --plan-sha SHA256 --operation UUID --offline
+workspace gc apply PLAN.capnp --plan-sha SHA256 --operation UUID --approval APPROVAL_UUID --offline
+workspace gc execution inspect OPERATION_UUID
+workspace gc execution status OPERATION_UUID
+workspace gc execution unit OPERATION_UUID ZERO_BASED_POSITION
+workspace gc execution receipt OPERATION_UUID
+workspace gc execution reconcile OPERATION_UUID --offline
+workspace gc execution resume OPERATION_UUID --offline
+workspace gc execution abandon OPERATION_UUID --offline
+```
+
+`apply` executes the exact reviewed plan under live offline leases. A plan has one execution identity. Replay with the original operation UUID and reviewed bytes returns the same terminal receipt. `reconcile` compares the recorded progress and current inventories and may checkpoint an interrupted native SQLite WAL. `resume` proceeds with eligible remaining effects. `abandon` ends the execution and releases its maintenance checkpoints under the same leases. The receipt preserves any previously completed work and identifies the last recorded partial unit.
