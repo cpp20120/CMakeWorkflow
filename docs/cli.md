@@ -553,3 +553,23 @@ workspace gc execution abandon OPERATION_UUID --offline
 ```
 
 `apply` executes the exact reviewed plan under live offline leases. A plan has one execution identity. Replay with the original operation UUID and reviewed bytes returns the same terminal receipt. `reconcile` compares the recorded progress and current inventories and may checkpoint an interrupted native SQLite WAL. `resume` proceeds with eligible remaining effects. `abandon` ends the execution and releases its maintenance checkpoints under the same leases. The receipt preserves any previously completed work and identifies the last recorded partial unit.
+
+## Workspace archive, restore and retirement
+
+Enable the lifecycle journal with `workspace lifecycle migrate --offline` after the collection execution migration.
+
+```text
+workspace lifecycle inspect WORKSPACE
+workspace lifecycle receipt OPERATION_UUID
+workspace archive capabilities WORKSPACE
+workspace archive plan WORKSPACE ARCHIVE PLAN --operation UUID --offline
+workspace archive apply PLAN --plan-sha SHA256 --operation UUID --offline
+workspace archive verify ARCHIVE --archive-sha SHA256
+workspace restore plan ARCHIVE PLAN --archive-sha SHA256 --operation UUID --offline
+workspace restore apply PLAN --plan-sha SHA256 --operation UUID --offline
+workspace restore resume OPERATION_UUID --offline
+workspace retirement plan ARCHIVE PLAN --archive-sha SHA256 --operation UUID --offline
+workspace retirement apply PLAN --plan-sha SHA256 --operation UUID --offline
+```
+
+Archive publication uses the approved plan bytes as its canonical archive manifest. Restore and retirement use that archive SHA-256 and produce their own reviewable plans. A restore accepts the original runtime, catalog, Workspace and canonical storage paths. Expected destination state is bound to the reviewed restore plan. Logical retirement preserves all native resources and historical receipts.

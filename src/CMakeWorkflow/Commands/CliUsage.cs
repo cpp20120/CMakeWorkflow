@@ -68,6 +68,12 @@ internal static class CliUsage
         "       CMakeWorkflow history runs --metric NAME [FILTERS] --html OUTPUT.html\n" +
         "       CMakeWorkflow history compare|detect BASELINE_ID CANDIDATE_ID [OPTIONS] --html OUTPUT.html\n" +
         "       CMakeWorkflow workspace [--catalog DIR] create NAME --tenant UUID --owner UUID --operation UUID\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] lifecycle <migrate --offline|inspect ID|receipt UUID>\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] archive plan ID ARCHIVE PLAN --operation UUID --offline\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] archive verify ARCHIVE --archive-sha SHA256\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] <restore|retirement> plan ARCHIVE PLAN --archive-sha SHA256 --operation UUID --offline\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] <archive|restore|retirement> apply PLAN --plan-sha SHA256 --operation UUID --offline\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] restore resume UUID --offline\n" +
         "       CMakeWorkflow workspace [--catalog DIR] list | inspect ID | verify ID | storage list ID\n" +
         "       CMakeWorkflow workspace [--catalog DIR] adopt plan ID DEPLOYMENT PLAN --operation UUID --offline\n" +
         "       CMakeWorkflow workspace [--catalog DIR] adopt apply PLAN --plan-sha SHA256 --offline\n" +

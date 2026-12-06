@@ -28,6 +28,9 @@
         <Compile Include="Commands/WorkflowDeploymentCommand.Roots.cs"/>
         <Compile Include="Commands/WorkflowDeploymentCommand.Workspace.cs"/>
         <Compile Include="Commands/WorkspaceCommand.cs"/>
+        <Compile Include="Commands/WorkspaceLifecycleCommand.cs"/>
+        <Compile Include="Commands/WorkspaceLifecyclePlan.cs"/>
+        <Compile Include="Commands/WorkflowDeploymentCommand.Lifecycle.cs"/>
         <Compile Include="Commands/WorkspaceGraphInspection.cs"/>
         <Compile Include="Commands/WorkspaceGraphInspection.Native.cs"/>
         <Compile Include="Commands/WorkspaceGraphInspection.Domains.cs"/>

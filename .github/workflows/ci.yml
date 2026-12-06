@@ -248,6 +248,10 @@ jobs:
         run: >-
           dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build --
           --workspace-collection-execution-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
+      - name: NativeAOT Workspace archive, restoration and retirement
+        run: >-
+          dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build --
+          --workspace-lifecycle-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
       - name: NativeAOT campaign recovery and uncertain retention
         if: runner.os == 'Linux'
         run: >-

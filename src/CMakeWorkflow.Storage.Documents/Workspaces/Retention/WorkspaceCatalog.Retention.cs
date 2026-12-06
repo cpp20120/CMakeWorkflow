@@ -179,6 +179,7 @@ public sealed partial class WorkspaceCatalog
             {
                 await HitAsync("retention-before-intent", ct).ConfigureAwait(false);
                 using SqliteTransaction tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+                RequireActiveLifecycle(connection, tx, intent.Scope.Workspace);
                 WorkspaceDescriptor descriptor = ReadWorkspace(connection, tx, intent.Scope.Workspace);
                 if (descriptor.Revision != intent.Scope.ExpectedRevision)
                 {

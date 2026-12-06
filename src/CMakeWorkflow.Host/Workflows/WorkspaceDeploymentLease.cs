@@ -16,6 +16,10 @@ internal static class WorkspaceDeploymentLease
             throw new InvalidDataException("Deployment lease path is redirected.");
         }
 
+        if (!restoring)
+        {
+            DeploymentStorageLease.RequireAvailable(paths.WorkspaceDirectory);
+        }
         _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         FileStream lease = new(file, FileMode.OpenOrCreate, FileAccess.ReadWrite,
             exclusive ? FileShare.None : FileShare.ReadWrite);

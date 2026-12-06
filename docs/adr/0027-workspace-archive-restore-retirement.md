@@ -1,0 +1,11 @@
+# ADR 0027 — Workspace archive, restore and retirement authority
+
+The Workspace Catalog remains the original logical authority. Schema 5 adds a journal for reviewed archive publication, restoration and retirement. An operation UUID binds canonical plan bytes and an immutable receipt. Restore and retirement advance the same Workspace revision counter. Registration, adoption, retention and collection keep their existing evidence and operation identities.
+
+An archive contains a canonical Workspace envelope, complete native file inventories for approved roots, native deployment evidence where applicable, and only the selected Workspace's immutable mutation documents. The manifest binds the native roots to the original catalog, Workspace, revision and bindings. It also binds the historical mutation and retention inventory digests. Native archive copy and publication use the existing deployment inventory, copy, verification and durable staging primitives. The original catalog, including retention declarations, remains a required authority for restore.
+
+Restore verifies the archive and the same-path plan, then holds ordered deployment, domain, catalog and intrinsic evidence leases. It recognizes vacant paths and exact already-published payloads under owned maintenance checkpoints. The destination roots become usable when all authorized publication is verified and the Workspace receipt is committed. A completed receipt remains replayable, and a retry can release its matching checkpoints.
+
+Retirement records a tombstone revision and retains identities, bindings, historical evidence and native payloads. The adopted Host deployment receives a persistent admission checkpoint. Retention and collection authority reject new work for the retired Workspace. Existing physical collection remains available through the approved P9.F path for active Workspaces. Independent native callers bypassing the supported admission protocol remain outside the guarantee.
+
+Partial publication is recovered using operation-owned checkpoints and exact native inventories. The acceptance boundary is process interruption. Shared or unresolved resources require separate ownership and consistency contracts.

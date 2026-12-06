@@ -166,12 +166,19 @@ public sealed partial class WorkspaceCatalog
 
         WorkspaceDescriptor expected = ReadWorkspace(connection, tx, workspace);
         ImmutableArray<WorkspaceStorageBinding> bindings = ReadBindings(connection, tx, workspace);
+        ImmutableArray<long> lifecycle = ReadLifecycleRevisions(connection, tx, workspace);
+        int transition = 0;
         using SqliteCommand command = Command(connection, tx, static sql => sql.CommandText = ReceiptQuery + " WHERE workspace=$workspace ORDER BY revision;",
             ("$workspace", WorkspaceIdentity.Encode(workspace.Value)));
         using SqliteDataReader reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         long revision = 0;
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
+            while (transition < lifecycle.Length && lifecycle[transition] == revision + 1)
+            {
+                revision++;
+                transition++;
+            }
             ReceiptRow row = ReadReceipt(reader);
             WorkspaceMutationResult result = await ReadResultAsync(row, row.Receipt.IntentSha256, row.Receipt.Kind, ct)
                 .ConfigureAwait(false) ?? throw new InvalidDataException("Workspace revision is missing its receipt.");
@@ -184,7 +191,12 @@ public sealed partial class WorkspaceCatalog
                 await VerifyPlanAsync(connection, tx, result.Receipt, planDocument, bindings, ct).ConfigureAwait(false);
             }
         }
-        if (revision != expected.Revision.Value)
+        while (transition < lifecycle.Length && lifecycle[transition] == revision + 1)
+        {
+            revision++;
+            transition++;
+        }
+        if (revision != expected.Revision.Value || transition != lifecycle.Length)
         {
             throw new InvalidDataException("Workspace revision lacks committed evidence.");
         }
@@ -251,6 +263,7 @@ public sealed partial class WorkspaceCatalog
         }
         else
         {
+            RequireActiveLifecycle(connection, tx, next.Id);
             using SqliteCommand update = Command(connection, tx,
                 static sql => sql.CommandText = "UPDATE workspaces SET revision=$new WHERE id=$id AND revision=$old;",
                 ("$id", workspace), ("$new", next.Revision.Value), ("$old", next.Revision.Value - 1));

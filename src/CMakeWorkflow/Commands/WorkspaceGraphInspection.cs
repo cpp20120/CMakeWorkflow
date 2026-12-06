@@ -24,6 +24,22 @@ internal static partial class WorkspaceGraphInspection
         CancellationToken ct) => InspectSelectionAsync(catalog, ids, null, offline: true, inventory: true, options, ct,
             callback: coordinated, fence: fence);
 
+    internal static async Task<T> WithLifecycleBoundaryAsync<T>(WorkspaceCatalog catalog, WorkspaceId id, bool restoring, bool inventory,
+        Func<WorkspaceGraphScope, WorkspaceGraphInspectionResult?, Task<T>> action, CancellationToken ct)
+    {
+        Selection selection = ReadSelection(catalog, [id]);
+        using InspectionLeases leases = new();
+        leases.Hold(catalog, selection, null, ct, restoring);
+        Selection current = ReadSelection(catalog, [id]);
+        if (!selection.SameBoundary(current))
+        {
+            throw new InvalidOperationException("Workspace lifecycle boundary changed while acquiring offline leases.");
+        }
+        WorkspaceGraphInspectionResult? graph = inventory
+            ? await ScanAsync(catalog, current, null, GraphConsistency.Offline, inventory: true, new(100_000, 400_000), ct) : null;
+        return await action(current.Workspaces[0], graph);
+    }
+
     private static async Task<WorkspaceGraphInspectionResult> InspectSelectionAsync(WorkspaceCatalog catalog, ImmutableArray<WorkspaceId> ids,
         ResourceIdentity? root, bool offline, bool inventory, ResourceGraphOptions options, CancellationToken ct,
         Action<WorkspaceGraphInspectionResult>? coordinated = null, Func<WorkspaceGraphInspectionResult, Task>? callback = null,
@@ -306,7 +322,7 @@ internal static partial class WorkspaceGraphInspection
     {
         private readonly List<FileStream> held = [];
 
-        internal void Hold(WorkspaceCatalog catalog, Selection selection, CollectionExecutionFence? fence, CancellationToken ct)
+        internal void Hold(WorkspaceCatalog catalog, Selection selection, CollectionExecutionFence? fence, CancellationToken ct, bool restoring = false)
         {
             if (selection.Limited)
             {
@@ -315,17 +331,50 @@ internal static partial class WorkspaceGraphInspection
             foreach (string deployment in selection.Workspaces.Select(static item => item.Deployment).OfType<string>().Distinct().Order(StringComparer.Ordinal))
             {
                 ct.ThrowIfCancellationRequested();
-                held.Add(OpenDeployment(deployment));
+                if (restoring)
+                {
+                    RequireLifecycleParent(deployment);
+                    held.Add(DeploymentStorageLease.Open(deployment, exclusive: true, restoring: true));
+                    if (Directory.Exists(WorkspaceStorageProbe.Canonical(Path.Combine(deployment, ".cmakeworkflow"))))
+                    {
+                        held.Add(WorkspaceDeploymentLease.Open(deployment, exclusive: true, restoring: true));
+                    }
+                }
+                else
+                {
+                    held.Add(OpenDeployment(deployment));
+                }
             }
             foreach (string path in selection.Domains.Where(static item => item.Kind != WorkspaceStorageKind.ExecutionLedger)
                 .Select(static item => item.Location).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
             {
                 ct.ThrowIfCancellationRequested();
-                ReadOnlyMemory<byte> owned = fence?.At(path) ?? ReadOnlyMemory<byte>.Empty;
-                held.Add(owned.IsEmpty ? OpenPhysical(path) : OpenRecoveryPhysical(path, owned));
+                if (restoring)
+                {
+                    string? deployment = selection.Workspaces[0].Deployment;
+                    if (deployment is null || !WorkspaceStorageProbe.Contains(deployment, path) || Directory.Exists(deployment))
+                    {
+                        RequireLifecycleParent(path);
+                        held.Add(DeploymentStorageLease.Open(path, exclusive: true, restoring: true));
+                    }
+                }
+                else
+                {
+                    ReadOnlyMemory<byte> owned = fence?.At(path) ?? ReadOnlyMemory<byte>.Empty;
+                    held.Add(owned.IsEmpty ? OpenPhysical(path) : OpenRecoveryPhysical(path, owned));
+                }
             }
             held.Add(OpenPhysical(catalog.DirectoryPath));
             held.Add(OpenPhysical(selection.Workspaces[0].EvidencePath));
+        }
+
+        private static void RequireLifecycleParent(string path)
+        {
+            _ = WorkspaceStorageProbe.Canonical(path);
+            if (!Directory.Exists(Path.GetDirectoryName(path)))
+            {
+                throw new DirectoryNotFoundException("The original native storage parent is unavailable: " + path);
+            }
         }
 
         private static FileStream OpenRecoveryPhysical(string path, ReadOnlyMemory<byte> owned)

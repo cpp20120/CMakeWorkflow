@@ -363,3 +363,13 @@ See [ADR 0025](adr/0025-cross-store-collection-planning.md) and [P9.E verificati
 | Native collection state | Standalone Document Store SQLite schema 2 and CAS v2 blob file. | Descriptor prune commits before physical reclamation. Exact membership, blob hash, length, retention and reader checks guard the transition. |
 
 See [ADR 0026](adr/0026-fenced-collection-execution.md) and [P9.F verification](p9-f-cross-store-gc-execution-verification.md).
+
+## P9.G Workspace lifecycle
+
+| Authority | Persistence and identity | Lifecycle |
+| --- | --- | --- |
+| Archive | Private directory, canonical `workspaceLifecycle.capnp` manifest, verified native roots and selected immutable Workspace evidence. | Explicit exact plan review and staged publication. The original Workspace Catalog remains required for restoration. |
+| Lifecycle journal | Workspace Catalog SQLite schema 5, `workspace_lifecycle` intent and canonical receipt rows. | Explicit offline migration from schema 4. Archive leaves the revision unchanged. Restore and retirement advance the original Workspace revision. |
+| Native maintenance | Existing deployment maintenance checkpoints bound to the reviewed restore or retirement. | Adopted retirement fences Host admission. Restore keeps exact checkpoints until every root and the catalog receipt are verified. |
+
+See [ADR 0027](adr/0027-workspace-archive-restore-retirement.md).

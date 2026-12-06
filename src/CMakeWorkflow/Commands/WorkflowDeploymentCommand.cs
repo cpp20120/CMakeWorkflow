@@ -201,7 +201,7 @@ internal static partial class WorkflowDeploymentCommand
     }
 
     private static async Task<DeploymentManifest> CaptureAsync(string workspace, ushort upgradeTarget, bool includeExternal, CancellationToken ct,
-        bool adoptionSnapshot = false)
+        bool adoptionSnapshot = false, bool fencedInventory = false)
     {
         WorkflowStorageFormats formats = await WorkflowStorageFormats.InspectAsync(workspace, ct);
         if (formats.OperationLedgerFormat is not ("binary-9" or "binary-10" or "binary-11" or "binary-12" or "binary-13") ||
@@ -218,15 +218,22 @@ internal static partial class WorkflowDeploymentCommand
             RequireLocalRoots(workspace, roots);
         }
         using DurableAcceptanceStore ledger = new(workspace, readOnly: true);
-        await ledger.VerifyDeploymentAsync(ct, includeExternal ? roots.History : null, includeExternal);
-        if (Directory.Exists(roots.ActionCache) &&
-            !WorkflowPlanner.PathComparer.Equals(roots.ActionCache, formats.DocumentStore))
+        if (fencedInventory)
         {
-            _ = await new ArtifactCas(roots.ActionCache).CollectAsync(apply: false, verifyPayloads: true, ct);
+            DurableAcceptanceStore.VerifyDeploymentLedger(workspace, ledger.WorkspaceId, formats.OperationLedgerFormat);
         }
-        if (includeExternal)
+        else
         {
-            await VerifyCompanionStoresAsync(roots, ct);
+            await ledger.VerifyDeploymentAsync(ct, includeExternal ? roots.History : null, includeExternal);
+            if (Directory.Exists(roots.ActionCache) &&
+                !WorkflowPlanner.PathComparer.Equals(roots.ActionCache, formats.DocumentStore))
+            {
+                _ = await new ArtifactCas(roots.ActionCache).CollectAsync(apply: false, verifyPayloads: true, ct);
+            }
+            if (includeExternal)
+            {
+                await VerifyCompanionStoresAsync(roots, ct);
+            }
         }
         List<DeploymentEntry> entries = await InventoryAsync(workspace, ct);
         return new DeploymentManifest(workspace, ledger.WorkspaceId, formats.OperationLedgerFormat,

@@ -91,6 +91,7 @@ public sealed partial class WorkspaceCatalog
         }
         foreach (CollectionWorkspaceRevision workspace in plan.Workspaces)
         {
+            RequireActiveLifecycle(connection, tx, workspace.Id);
             if (ReadWorkspace(connection, tx, workspace.Id).Revision != workspace.Revision)
             {
                 throw new InvalidOperationException("Collection execution Workspace revision changed.");
@@ -192,7 +193,7 @@ public sealed partial class WorkspaceCatalog
     private static bool HasExecutionSchema(SqliteConnection connection, SqliteTransaction? tx)
     {
         using SqliteCommand command = Command(connection, tx, static sql => sql.CommandText = "PRAGMA user_version;");
-        return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) == 4;
+        return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) is 4 or 5;
     }
 
     private static void RequireExecutionSchema(SqliteConnection connection, SqliteTransaction? tx)
