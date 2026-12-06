@@ -514,3 +514,24 @@ workspace retention evaluate WORKSPACE [--resource DOMAIN KIND ID] --offline [--
 Префикс для отдельного каталога задаётся как `CMakeWorkflow workspace --catalog DIR`. Нулевая ревизия policy означает отсутствие опубликованной версии, а `--expect-active 0` означает отсутствие активной версии. JSON-спецификация содержит `reason` и массив `rules`. Например, правило `{"family":"TerminalResult","mode":"Duration","duration":"30.00:00:00"}` задаёт 30 дней от подтверждённого terminal event. `family: "None"` задаёт правило по умолчанию для распознанных семейств. Поле `target` принимает существующую квалифицированную идентичность ресурса.
 
 `--ttl` использует формат .NET `[d.]hh:mm:ss[.fffffff]`. Истечение срока видно в `lease inspect` и `evaluate`. Native hold сохраняется до явно подтверждённого release текущим владельцем с актуальной ревизией. Код 1 вместе с receipt означает нерешённое удержание или несовпадение ожидаемой generation. `--expected-generation` сверяет digest наблюдения графа. Digest вычисленной политики возвращается отдельно. [Контракт и ограничения](p9-d-workspace-retention-policies-verification.md).
+
+## Workspace collection planning
+
+Enable the registry with `workspace gc migrate --offline` after the Workspace retention migration.
+
+```text
+workspace gc capabilities WORKSPACE
+workspace gc inspect WORKSPACE --offline
+workspace gc candidates WORKSPACE --offline
+workspace gc explain WORKSPACE DOMAIN KIND NATIVE_ID --offline
+workspace gc plan WORKSPACE PLAN.capnp --operation UUID --offline
+workspace gc show PLAN.capnp
+workspace gc approve PLAN.capnp --plan-sha SHA256 --operation UUID --principal UUID
+workspace gc verify PLAN.capnp --offline
+workspace gc status WORKSPACE SHA256
+workspace gc receipt OPERATION_UUID
+```
+
+Add `--workspace ID` to include additional registered Workspaces, `--domain ID` to limit proposed effects, and `--family Document` or `--family Blob` to select native units. The graph still covers potential consumers across the whole selected scope. The budgets are `--max-resources`, `--max-references`, `--max-read-bytes`, and `--max-candidates`. A plan with a proven empty eligible set is valid. Incomplete proof prevents publication. Approval binds the exact review SHA-256, and verification checks it against live authority.
+
+Use a new UUID for approval. Retry publication with its original operation UUID and scope options to export the same plan bytes after interruption. Choose an existing output directory outside registered storage and the catalog.

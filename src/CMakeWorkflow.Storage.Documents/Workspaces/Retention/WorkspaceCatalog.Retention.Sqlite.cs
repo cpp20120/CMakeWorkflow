@@ -50,7 +50,7 @@ public sealed partial class WorkspaceCatalog
     private static bool HasRetentionSchema(SqliteConnection connection, SqliteTransaction? tx)
     {
         using SqliteCommand command = Command(connection, tx, static sql => sql.CommandText = "PRAGMA user_version;");
-        return Convert.ToInt64(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture) == 2;
+        return Convert.ToInt64(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture) is 2 or 3;
     }
 
     private static void RequireRetentionSchema(SqliteConnection connection)

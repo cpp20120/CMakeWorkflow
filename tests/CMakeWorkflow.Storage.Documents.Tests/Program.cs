@@ -41,6 +41,12 @@ if (args is ["child", string childPath, string operation, string argument])
     return;
 }
 
+if (args is ["--workspace-collection-tests" or "--workspace-collection-measure"])
+{
+    await CMakeWorkflow.Storage.Documents.Tests.WorkspaceCollectionTests.RunAsync(args[0] == "--workspace-collection-measure", ct);
+    return;
+}
+
 if (args is ["--workspace-retention-tests" or "--workspace-retention-measure"])
 {
     await CMakeWorkflow.Storage.Documents.Tests.RetentionReachabilityTests.RunAsync(args[0] == "--workspace-retention-measure", ct);

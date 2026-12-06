@@ -342,3 +342,14 @@ See the [authority and coverage matrix](p9-c-workspace-retention-roots-verificat
 Workspace Catalog schema 2 adds immutable Cap’n Proto intent and receipt frames, transactionally indexed policy revisions and activations, and mutable pin and lease heads. Frames have stored SHA-256 checks and a versioned encoding. The explicit offline migration extends the existing SQLite authority without rewriting P9.A Workspace evidence. The Document Store role-2 pin reserved for a supported Workspace hold is a separate native effect under the owning store lease. Its exact name binds catalog, Workspace, hold kind and ID. Pending effects remain visible and reconcilable.
 
 The P9.C generation has a v2 envelope for retention inventory and lifecycle facts. Evaluation binds that generation separately to an observation time and clock contract. Results and root witnesses are derived on each read. [ADR 0024](adr/0024-workspace-retention-authority.md) · [Native enforcement and verification](p9-d-workspace-retention-policies-verification.md).
+
+## P9.E Workspace collection planning
+
+| Authority | Persistence and identity | Lifecycle |
+| --- | --- | --- |
+| Collection plan registry | Workspace Catalog SQLite schema 3, `collection_plans`. Canonical `workspaceCollection.capnp` frame keyed by exact SHA-256. | Explicit offline upgrade from schema 2. Immutable frame. Registry is excluded from graph generation. |
+| Publication and review approval | `collection_receipts`, keyed by operation UUID. Canonical receipt binds catalog, capability, exact plan SHA-256 and declared principal for approval. | Transactional capture with Workspace revision checks. Exact replay returns the same receipt. |
+| Plan export | User-selected Cap’n Proto file outside registered storage and the Workspace Catalog. | Publish exclusively after registry commit. Replay can recreate a missing export from the exact stored frame. |
+| Live verification | Typed JSON observation referencing the plan and the current graph generation. | Read under offline leases. Target storage and approval stay immutable during this protocol. |
+
+See [ADR 0025](adr/0025-cross-store-collection-planning.md) and [P9.E verification](p9-e-cross-store-gc-planning-verification.md).

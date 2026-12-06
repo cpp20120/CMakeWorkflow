@@ -103,7 +103,8 @@ public sealed partial class WorkspaceCatalog
             static sql => sql.CommandText = """
                 SELECT application_id,user_version,(SELECT count(*) FROM sqlite_schema),
                     (SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN
-                        ('retention_commands','retention_policies','retention_activations','retention_holds'))
+                        ('retention_commands','retention_policies','retention_activations','retention_holds')),
+                    (SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('collection_plans','collection_receipts'))
                 FROM pragma_application_id,pragma_user_version;
                 """);
         using SqliteDataReader reader = identity.ExecuteReader();
@@ -112,8 +113,10 @@ public sealed partial class WorkspaceCatalog
         long version = reader.GetInt64(1);
         bool empty = reader.GetInt64(2) == 0;
         long retentionTables = reader.GetInt64(3);
+        long collectionTables = reader.GetInt64(4);
         reader.Close();
-        if (app == ApplicationId && ((version == 1 && retentionTables == 0) || (version == 2 && retentionTables == 4)))
+        if (app == ApplicationId && ((version == 1 && retentionTables == 0 && collectionTables == 0) ||
+            (version == 2 && retentionTables == 4 && collectionTables == 0) || (version == 3 && retentionTables == 4 && collectionTables == 2)))
         {
             return;
         }

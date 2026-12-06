@@ -16,11 +16,12 @@ internal static partial class WorkspaceGraphInspection
         InspectSelectionAsync(catalog, [id], root, offline, inventory: false, options, ct);
 
     internal static Task<WorkspaceGraphInspectionResult> InspectInventoryAsync(WorkspaceCatalog catalog, ImmutableArray<WorkspaceId> ids,
-        bool offline, ResourceGraphOptions options, CancellationToken ct) =>
-        InspectSelectionAsync(catalog, ids, null, offline, inventory: true, options, ct);
+        bool offline, ResourceGraphOptions options, CancellationToken ct, Action<WorkspaceGraphInspectionResult>? coordinated = null) =>
+        InspectSelectionAsync(catalog, ids, null, offline, inventory: true, options, ct, coordinated);
 
     private static async Task<WorkspaceGraphInspectionResult> InspectSelectionAsync(WorkspaceCatalog catalog, ImmutableArray<WorkspaceId> ids,
-        ResourceIdentity? root, bool offline, bool inventory, ResourceGraphOptions options, CancellationToken ct)
+        ResourceIdentity? root, bool offline, bool inventory, ResourceGraphOptions options, CancellationToken ct,
+        Action<WorkspaceGraphInspectionResult>? coordinated = null)
     {
         Selection selection = ReadSelection(catalog, ids);
         if (!offline)
@@ -46,7 +47,9 @@ internal static partial class WorkspaceGraphInspection
             }
             if (failure is null)
             {
-                return await ScanAsync(catalog, selection, root, GraphConsistency.Offline, inventory, options, ct);
+                WorkspaceGraphInspectionResult coordinatedResult = await ScanAsync(catalog, selection, root, GraphConsistency.Offline, inventory, options, ct);
+                coordinated?.Invoke(coordinatedResult);
+                return coordinatedResult;
             }
         }
 
