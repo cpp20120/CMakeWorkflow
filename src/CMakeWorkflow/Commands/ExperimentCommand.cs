@@ -4,7 +4,6 @@ using System.Text.Json;
 using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.CMake.Reporting;
-using CMakeWorkflow.CMake.Serialization;
 using CMakeWorkflow.Client;
 using CMakeWorkflow.Client.Experiments;
 using CMakeWorkflow.Client.Workflows;
