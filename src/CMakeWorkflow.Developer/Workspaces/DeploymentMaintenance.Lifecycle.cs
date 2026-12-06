@@ -2,9 +2,9 @@ using CMakeWorkflow.CMake.Planning;
 using CMakeWorkflow.Host.Workflows;
 using CMakeWorkflow.Storage.Documents.Workspaces;
 
-namespace CMakeWorkflow.Commands;
+namespace CMakeWorkflow.Developer.Workspaces;
 
-internal static partial class WorkflowDeploymentCommand
+internal static partial class DeploymentMaintenance
 {
     internal static string LifecycleRuntime() => RuntimePlatform();
 

@@ -5,9 +5,9 @@ using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Host.Workflows;
 using Microsoft.Data.Sqlite;
 
-namespace CMakeWorkflow.Commands;
+namespace CMakeWorkflow.Developer.Workspaces;
 
-internal static partial class WorkflowDeploymentCommand
+internal static partial class DeploymentMaintenance
 {
     private const string ExternalPayloadDirectory = "stores";
 
@@ -28,7 +28,7 @@ internal static partial class WorkflowDeploymentCommand
         }
         if (Directory.Exists(roots.Experiment))
         {
-            await ExperimentCommand.VerifyDeploymentStoreAsync(roots.Experiment, ct);
+            await ExperimentStoreMaintenance.VerifyDeploymentStoreAsync(roots.Experiment, ct);
         }
         string manifests = Path.Combine(roots.Tooling, "manifests");
         if (Directory.Exists(manifests))

@@ -3,7 +3,7 @@ using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.Core.Persistence;
 using Wire = Capnp.Generated.DeploymentLifecycle;
 
-namespace CMakeWorkflow.Commands;
+namespace CMakeWorkflow.Developer.Workspaces;
 
 internal sealed record DeploymentRoots(string Source, string Tooling, string History, string Experiment,
     string ActionCache, string EnvironmentState);

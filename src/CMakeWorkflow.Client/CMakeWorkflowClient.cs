@@ -1,3 +1,4 @@
+using CMakeWorkflow.Client.Workspaces;
 using CMakeWorkflow.Client.Experiments;
 using System.Diagnostics;
 using System.IO.Pipes;
@@ -56,6 +57,7 @@ public sealed partial class CMakeWorkflowClient : IAsyncDisposable
         History = new(this);
         Toolchains = new(this);
         Provisioning = new(this);
+        Workspaces = new(this);
     }
 
     /// <summary>Identity and advertised capabilities returned by initialization.</summary>
@@ -83,6 +85,7 @@ public sealed partial class CMakeWorkflowClient : IAsyncDisposable
     public ToolchainService Toolchains { get; }
     /// <summary>Host provisioning services associated with this connection.</summary>
     public HostProvisioningService Provisioning { get; }
+    public WorkspaceService Workspaces { get; }
 
     /// <summary>Connects once to an existing local Host and initializes its workspace.</summary>
     /// <remarks>

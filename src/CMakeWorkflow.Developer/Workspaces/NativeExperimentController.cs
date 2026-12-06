@@ -6,7 +6,7 @@ using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Storage.Documents;
 using Wire = Capnp.Generated.ExperimentController;
 
-namespace CMakeWorkflow.Commands;
+namespace CMakeWorkflow.Developer.Workspaces;
 
 internal static class NativeExperimentController
 {

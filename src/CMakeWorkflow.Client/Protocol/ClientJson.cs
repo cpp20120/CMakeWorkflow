@@ -1,3 +1,4 @@
+using CMakeWorkflow.Contracts.Workspaces;
 using CMakeWorkflow.Contracts.History;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -14,6 +15,20 @@ using CMakeWorkflow.Contracts.Workflows;
 namespace CMakeWorkflow.Client.Protocol;
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(WorkspaceListRequest))]
+[JsonSerializable(typeof(WorkspaceListView))]
+[JsonSerializable(typeof(WorkspaceIdRequest))]
+[JsonSerializable(typeof(WorkspaceStateView))]
+[JsonSerializable(typeof(WorkspaceCapabilityView))]
+[JsonSerializable(typeof(WorkspaceArchivePlanRequest))]
+[JsonSerializable(typeof(WorkspaceLifecyclePlanView))]
+[JsonSerializable(typeof(WorkspaceTransitionPlanRequest))]
+[JsonSerializable(typeof(WorkspaceArchiveVerifyRequest))]
+[JsonSerializable(typeof(WorkspaceArchiveVerificationView))]
+[JsonSerializable(typeof(WorkspaceLifecycleApplyRequest))]
+[JsonSerializable(typeof(WorkspaceLifecycleReceiptView))]
+[JsonSerializable(typeof(WorkspaceRestoreResumeRequest))]
+[JsonSerializable(typeof(WorkspaceOperationRequest))]
 [JsonSerializable(typeof(WorkflowManifestPreparation))]
 [JsonSerializable(typeof(WorkflowManifestPreparationReceipt))]
 [JsonSerializable(typeof(ExperimentStageRequest))]

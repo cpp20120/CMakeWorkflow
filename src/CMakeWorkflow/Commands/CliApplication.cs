@@ -21,7 +21,7 @@ internal static class CliApplication
         ["script", .. string[] tail] => ScriptCommand.ExecuteAsync(tail, ct),
         ["remote", .. string[] tail] => RemoteCommand.ExecuteAsync(tail, ct),
         ["cas", .. string[] tail] => ArtifactCasCommand.ExecuteAsync(tail, ct),
-        ["host", .. string[] tail] => HostCommand.ExecuteAsync(tail, ct),
+        ["host", .. string[] tail] => HostCommand.ExecuteAsync(tail, tail is ["serve", ..] ? WorkspaceAdminRpc.FromEnvironment() : null, ct),
         ["history", .. string[] tail, "--html", string output] => HistoryHtmlAsync(tail, output, ct),
         ["history", .. string[] tail] => HistoryCommand.ExecuteAsync(tail, ct),
         ["env", .. string[] tail] => EnvironmentCommand.ExecuteAsync(tail, ct),

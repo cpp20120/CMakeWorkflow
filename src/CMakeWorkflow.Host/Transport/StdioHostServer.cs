@@ -1,3 +1,4 @@
+using CMakeWorkflow.Host.Protocol;
 using CMakeWorkflow.Host.Provisioning;
 using CMakeWorkflow.Host.Sessions;
 using CMakeWorkflow.Host.Workflows;
@@ -23,7 +24,7 @@ internal static class StdioHostServer
     /// <param name="input">Binary RPC input; handler disposal closes its stream.</param>
     /// <param name="output">Binary RPC output; diagnostic text must use a separate channel.</param>
     /// <param name="ct">Private Host lifetime, linked to transport disconnect.</param>
-    internal static async Task RunAsync(Stream input, Stream output, CancellationToken ct)
+    internal static async Task RunAsync(Stream input, Stream output, IWorkspaceAdministration? administration, CancellationToken ct)
     {
         using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using FixCoordinator fixes = new();
@@ -34,7 +35,7 @@ internal static class StdioHostServer
         using DoctorSession session = new(
             workspace => new ToolingService(new SystemToolingRuntime(workspace), installer),
             value => rpc.NotifyAsync("tooling/progress", value), lifetime.Token,
-            fixes, value => rpc.NotifyAsync("tooling/fixProgress", value), durableExecutions: executions);
+            fixes, value => rpc.NotifyAsync("tooling/fixProgress", value), durableExecutions: executions) { WorkspaceAdministration = administration };
         rpc.AddLocalRpcTarget(RpcTargetMetadata.FromShape<Protocol.IHostRpc>(), session, null);
         // On channel loss, revoke the lifetime token owned by this *private*
         // coordinator; persistent Host sessions deliberately do NOT do this.

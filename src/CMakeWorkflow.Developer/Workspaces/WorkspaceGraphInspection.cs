@@ -5,7 +5,7 @@ using CMakeWorkflow.Host.Workflows;
 using CMakeWorkflow.Storage.Documents.Workspaces;
 using CMakeWorkflow.Storage.Documents.Workspaces.Graph;
 
-namespace CMakeWorkflow.Commands;
+namespace CMakeWorkflow.Developer.Workspaces;
 
 internal sealed record WorkspaceGraphInspectionResult(WorkspaceGraphScope Scope, ResourceGraphResult Graph, WorkspaceRetentionSnapshot? Retention);
 

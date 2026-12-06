@@ -12,7 +12,7 @@ using CMakeWorkflow.Storage.Documents;
 using CMakeWorkflow.Storage.Documents.Workspaces;
 using CMakeWorkflow.Storage.Documents.Workspaces.Graph;
 
-namespace CMakeWorkflow.Commands;
+namespace CMakeWorkflow.Developer.Workspaces;
 
 internal static partial class WorkspaceGraphInspection
 {

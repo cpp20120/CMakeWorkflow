@@ -4,7 +4,7 @@ using CMakeWorkflow.Storage.Documents;
 using CMakeWorkflow.Storage.Documents.Workspaces;
 using CMakeWorkflow.Storage.Documents.Workspaces.Graph;
 
-namespace CMakeWorkflow.Commands;
+namespace CMakeWorkflow.Developer.Workspaces;
 
 // The existing deployment maintenance checkpoint fences cooperative writers, including older
 // binaries. Restore only accepts its own matching manifest and cannot consume this evidence.

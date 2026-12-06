@@ -3,9 +3,9 @@ using CMakeWorkflow.CMake.Planning;
 using CMakeWorkflow.Host.Workflows;
 using CMakeWorkflow.Storage.Documents.Workspaces;
 
-namespace CMakeWorkflow.Commands;
+namespace CMakeWorkflow.Developer.Workspaces;
 
-internal static partial class WorkflowDeploymentCommand
+internal static partial class DeploymentMaintenance
 {
     internal static async Task<T> InspectWorkspaceAdoptionAsync<T>(string deployment, string catalog, string planFile,
         Func<DeploymentManifest, ImmutableArray<AdoptionBinding>, Task<T>> action, CancellationToken ct)

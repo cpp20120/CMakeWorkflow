@@ -4,7 +4,7 @@ using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.Storage.Documents.Workspaces;
 using Wire = Capnp.Generated.WorkspaceLifecycle;
 
-namespace CMakeWorkflow.Commands;
+namespace CMakeWorkflow.Developer.Workspaces;
 
 internal sealed record WorkspaceLifecyclePlan(WorkspaceLifecycleKind Kind, Guid Catalog, WorkspaceId Workspace,
     WorkspaceRevision Revision, WorkspaceLifecycleState State, Guid Operation, string Archive, string? ArchiveSha,

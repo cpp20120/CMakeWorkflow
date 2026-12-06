@@ -1,3 +1,5 @@
+using CMakeWorkflow.Client;
+using CMakeWorkflow.Contracts.Workspaces;
 using System.Diagnostics;
 using System.Text.Json;
 using CMakeWorkflow.CMake.Build;
@@ -148,6 +150,7 @@ internal static partial class BinaryWorkflowWireTests
             if (!measure)
             {
                 await VerifyAdoptedLifecycleAsync(cli, catalog, tenant, owner, root, ct);
+                await VerifyWorkspaceLifecycleRpcAsync(cli, catalog, restored.Workspace, root, ct);
             }
             Console.WriteLine(FormattableString.Invariant(
                 $"Workspace lifecycle passed. extra_blobs={(measure ? measurementBlobs : 0)} archive_bytes={archiveBytes} two_store_archive_ms={publication.TotalMilliseconds:F2} two_store_restore_ms={restoration.TotalMilliseconds:F2}"));
@@ -193,6 +196,69 @@ internal static partial class BinaryWorkflowWireTests
             temp.Delete(recursive: true);
         }
     }
+    private static async Task VerifyWorkspaceLifecycleRpcAsync(string cli, WorkspaceCatalog catalog,
+        WorkspaceDescriptor workspace, string root, CancellationToken ct)
+    {
+        const string catalogVariable = "CMAKEWORKFLOW_HOST_WORKSPACE_ADMIN_CATALOG";
+        const string artifactVariable = "CMAKEWORKFLOW_HOST_WORKSPACE_ADMIN_ARTIFACT_ROOT";
+        string? previousCatalog = Environment.GetEnvironmentVariable(catalogVariable);
+        string? previousArtifact = Environment.GetEnvironmentVariable(artifactVariable);
+        string artifacts = Directory.CreateDirectory(Path.Combine(root, "rpc-artifacts")).FullName;
+        try
+        {
+            Environment.SetEnvironmentVariable(catalogVariable, null);
+            Environment.SetEnvironmentVariable(artifactVariable, null);
+            await using (CMakeWorkflowClient ordinary = await CMakeWorkflowClient.LaunchAsync(new(cli, root), ct))
+            {
+                Require(!ordinary.Host.Capabilities.Contains("workspace/lifecycle/apply"), "Ordinary Host advertised admin authority.");
+            }
+
+            Environment.SetEnvironmentVariable(catalogVariable, catalog.DirectoryPath);
+            Environment.SetEnvironmentVariable(artifactVariable, artifacts);
+            await using CMakeWorkflowClient client = await CMakeWorkflowClient.LaunchAsync(new(cli, root), ct);
+            Require((await client.Workspaces.ListAsync(ct)).Workspaces.Any(item => item.Id == workspace.Id.Value),
+                "Configured Workspace list did not expose the original catalog.");
+            WorkspaceStateView state = await client.Workspaces.InspectAsync(new(workspace.Id.Value), ct);
+            Require(state.Workspace.Revision == workspace.Revision.Value && state.Storage.Length == 2,
+                "RPC inspection changed native identity or bindings.");
+            WorkspaceCapabilityView capabilities = await client.Workspaces.CapabilitiesAsync(new(workspace.Id.Value), ct);
+            Require(capabilities.Domains.All(static item => item.CollectionSupported), "RPC capabilities lost native collection support.");
+
+            Guid operation = Guid.NewGuid();
+            WorkspaceArchivePlanRequest request = new(workspace.Id.Value, "archive", "archive.capnp", operation, true);
+            await RefusedAsync(async () => { _ = await client.Workspaces.PlanArchiveAsync(request with { OfflineConfirmed = false }, ct); });
+            await RefusedAsync(async () => { _ = await client.Workspaces.PlanArchiveAsync(request with { ArchiveName = "../outside" }, ct); });
+            WorkspaceLifecyclePlanView plan = await client.Workspaces.PlanArchiveAsync(request, ct);
+            WorkspaceLifecycleApplyRequest apply = new(WorkspaceLifecycleAction.Archive, plan.PlanName, plan.Sha256, operation, true);
+            await RefusedAsync(async () => { _ = await client.Workspaces.ApplyAsync(apply with { PlanSha256 = new string('0', 64) }, ct); });
+            WorkspaceLifecycleReceiptView receipt = await client.Workspaces.ApplyAsync(apply, ct);
+            Require(receipt == await client.Workspaces.ApplyAsync(apply, ct) &&
+                receipt == await client.Workspaces.ReceiptAsync(new(operation), ct) &&
+                receipt.ReceiptSha256 == catalog.InspectLifecycleReceipt(operation).ReceiptSha256,
+                "RPC mutation did not replay the native receipt.");
+            WorkspaceArchiveVerificationView verified = await client.Workspaces.VerifyArchiveAsync(new(plan.ArchiveName, plan.Sha256), ct);
+            Require(verified.Workspace == workspace.Id.Value && verified.Roots == 2, "RPC archive verification changed scope.");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(catalogVariable, previousCatalog);
+            Environment.SetEnvironmentVariable(artifactVariable, previousArtifact);
+        }
+
+        static async Task RefusedAsync(Func<Task> action)
+        {
+            try
+            {
+                await action();
+            }
+            catch (StreamJsonRpc.RemoteInvocationException)
+            {
+                return;
+            }
+            throw new InvalidOperationException("Workspace RPC accepted an invalid administrative request.");
+        }
+    }
+
     private static async Task VerifyAdoptedLifecycleAsync(string cli, WorkspaceCatalog catalog, TenantId tenant, PrincipalId owner,
         string root, CancellationToken ct)
     {

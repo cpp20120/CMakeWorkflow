@@ -9,6 +9,7 @@
     </PropertyGroup>
     <!-- Compile standalone planning helpers without bringing Host, Lore, or tooling runtimes into the SDK package. -->
     <ItemGroup>
+        <InternalsVisibleTo Include="CMakeWorkflow.Developer"/>
         <InternalsVisibleTo Include="CMakeWorkflow"/>
         <Compile Include="../CMakeWorkflow.Core/CommandExecution.cs" Link="Planning/CommandExecution.cs"/>
         <Compile Include="../CMakeWorkflow.Core/CommandResult.cs" Link="Planning/CommandResult.cs"/>

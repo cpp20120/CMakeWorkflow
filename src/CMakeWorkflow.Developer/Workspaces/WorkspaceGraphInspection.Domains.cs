@@ -8,7 +8,7 @@ using CMakeWorkflow.Storage.Documents.Workspaces.Graph;
 using CMakeWorkflow.Tooling.Tools;
 using ExperimentPlan = CMakeWorkflow.Client.Experiments.ExperimentPlan;
 
-namespace CMakeWorkflow.Commands;
+namespace CMakeWorkflow.Developer.Workspaces;
 
 internal static partial class WorkspaceGraphInspection
 {
