@@ -12,5 +12,5 @@ actual ETW target CPU samples imported from the verified native report. The
 macOS job uses Instruments Time Profiler and exports the captured trace table
 of contents. Both reopen native evidence and check History after removing
 JSON sidecars and restarting the Host. See the
-[P4.E verification report](../p4-e-native-persistence-verification.md) for
+[P4.E verification report](../persistence/p4-e-native-persistence-verification.md) for
 execution status.

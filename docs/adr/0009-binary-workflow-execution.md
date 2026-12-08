@@ -42,11 +42,11 @@ An interrupted CAS publication may retain an unused reference. Workflow and plan
 | Provisioning receipt | `cmwf-vcpkg-provisioning-receipt-v1` and exact frame. Binds the approved dependency plan, installed tree, chainload script and captured download tree where applicable. The first receipt is pinned outside the candidate installation and survives an interrupted retry. |
 | Experiment approval | Controller schema 3 uses `cmwf-experiment-approval-v1` and the exact approved controller envelope, including commit, source archive, native workflow, dependency identity and Host binding. Dependency approval is a separate explicit step. |
 
-All listed identity domains append LF before the hashed payload. Existing legacy exact-byte digests and policy meaning remain intact. Neither archive equivalence nor integrity grants execution authority. Linux tool resolution enforces the current managed toolchain and dependency installation policy. The Action Cache retains its own identity policy for the effective invocation, inputs, tree generation and toolchain. [Persistence inventory](../persistence-inventory.md)
+All listed identity domains append LF before the hashed payload. Existing legacy exact-byte digests and policy meaning remain intact. Neither archive equivalence nor integrity grants execution authority. Linux tool resolution enforces the current managed toolchain and dependency installation policy. The Action Cache retains its own identity policy for the effective invocation, inputs, tree generation and toolchain. [Persistence inventory](../persistence/persistence-inventory.md)
 
 ## Scope and verification
 
-See [ADR-0011](0011-source-artifact-paths-and-deployment-fencing.md) for epoch 4 and the [P4.C and P4.D verification report](../p4-binary-execution-verification.md) for reproduction commands, test evidence and outstanding scope. P4.E covers report, History, journal and cache metadata formats. P4.F covers deployment migration, Windows verification and mixed-version operations on supported filesystems. P4.G covers changes to the default writer and legacy retirement. P5 covers performance analysis and optimization under matched workloads.
+See [ADR-0011](0011-source-artifact-paths-and-deployment-fencing.md) for epoch 4 and the [P4.C and P4.D verification report](../persistence/p4-binary-execution-verification.md) for reproduction commands, test evidence and outstanding scope. P4.E covers report, History, journal and cache metadata formats. P4.F covers deployment migration, Windows verification and mixed-version operations on supported filesystems. P4.G covers changes to the default writer and legacy retirement. P5 covers performance analysis and optimization under matched workloads.
 
 ## Native preparation for target and profile replay
 
@@ -102,7 +102,7 @@ by dispatch, recovery and exact retry. Epoch 11 fences older writers because
 they do not understand the empty legacy snapshot for these operations. An
 approved 10→11 upgrade preserves earlier binary workflows and explicitly
 records retained historical process inputs. See [ADR-0018](0018-offline-deployment-lifecycle.md)
-and the [cutover verification](../p4-g-native-cutover-verification.md).
+and the [cutover verification](../persistence/p4-g-native-cutover-verification.md).
 
 ## Standalone workflow evidence
 

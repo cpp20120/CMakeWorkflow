@@ -16,7 +16,7 @@ Backup and restore copy to a fresh, private staging tree. The staged inventory a
 
 Version 1 refuses existing external Lore, managed tooling, History, experiment, Action Cache and environment state roots. Run attachments and History paths referenced by the ledger must be present inside the workspace. Version 1 refuses links, reparse points and SQLite sidecars. The implemented snapshot captures file bytes and ordinary Unix mode bits. Operators must use a private local directory with appropriate ACLs and same-account restore. ACLs, ownership metadata, hard-link topology, extended attributes and special file types are unsupported.
 
-The storage contract is based on [existing checkpoint durability](../recovery.md). Runtime and crash evidence, including which platforms were exercised, is in the [P4.F verification report](../p4-f-storage-lifecycle-verification.md).
+The storage contract is based on [existing checkpoint durability](../ru/workflows/recovery.md). Runtime and crash evidence, including which platforms were exercised, is in the [P4.F verification report](../persistence/p4-f-storage-lifecycle-verification.md).
 
 ## External storage extension
 

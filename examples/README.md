@@ -38,7 +38,7 @@ Its stdout contains `hello from a declared workflow artifact`. Find the log and 
 saved `run.json` under the directory printed as `Results:`.
 
 For a run that can restore its output without starting the executable a second time, see
-[the Action Cache example](../docs/en/artifact-cas.md#reuse-a-declared-action-output).
+[the Action Cache example](../docs/en/storage/artifact-cas.md#reuse-a-declared-action-output).
 
 ## Inspect or benchmark an existing build tree
 
@@ -53,8 +53,8 @@ CMakeWorkflow history runs --db out/history-compare/quick-history.sqlite
 
 `inspect.json` records what CMakeWorkflow sees without configuring or building the project.
 `benchmark.json` adopts the configured tree, builds the target and collects three wall-time samples.
-For a two-build comparison with ten samples per build, see [Compare two C++ builds in History](../docs/en/history-compare-example.md)
-or [Сравнение двух C++-сборок в History](../docs/ru/history-compare-example.md).
+For a two-build comparison with ten samples per build, see [Compare two C++ builds in History](../docs/en/history/history-compare-example.md)
+or [Сравнение двух C++-сборок в History](../docs/ru/history/history-compare-example.md).
 
 ## Pin an input and reject a changed copy
 
@@ -112,11 +112,11 @@ bash examples/hello/workflows/run-recovery-demo.sh
 For the source-build CLI, pass `dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll` as arguments to the script.
 The first `workflow resume` exits with code 4 and records `outcome_unknown`. The script prints the
 saved report and checks that the side-effect log contains exactly one `started` entry.
-See [Recovery](../docs/en/recovery.md) for inspecting and reconciling an actual interrupted run.
+See [Recovery](../docs/en/workflows/recovery.md) for inspecting and reconciling an actual interrupted run.
 
 - [Formatting gate before configure, build and test](scripting/format/workflow.cs) uses both CMake and C/C++ format checks.
 
 
 The [recorded manifests](workflows/) contain the build paths of the workspaces
 that produced them. Generate a fresh manifest for your build tree using the
-[recipe commands](../docs/en/recipes.md).
+[recipe commands](../docs/en/workflows/recipes.md).

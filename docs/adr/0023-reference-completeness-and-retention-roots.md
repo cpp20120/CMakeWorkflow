@@ -18,7 +18,7 @@ Each declaration has a target, a provider-native evidence identity, an authority
 
 The analyzer first traverses from authoritative roots and then from active and recovery roots. It follows resolved strong edges with declared retaining effect. A missing or ambiguous recovery binding is an unresolved obligation. A single forward witness per reached resource bounds the classification cost. A requested target can be traversed in reverse once to find multiple root witnesses. Witness count and total path length are capped. Deterministic output depends on the ordered observation. With sorting, provider I/O, digest calculation and explanation output measured separately, forward traversal is O(V + E + R), where R is the bounded root count.
 
-A complete, coordinated, closed observation may establish `UnreachableInVerifiedScope`. Actual retaining paths remain reportable in partial observations. `ReferencedOnly` denotes a non-retaining reference under complete coverage. `Indeterminate` carries unresolved protection or authority, and `OutsideScope` marks a target outside the selected domains. [Native readers and open authority boundaries](../p9-c-workspace-retention-roots-verification.md).
+A complete, coordinated, closed observation may establish `UnreachableInVerifiedScope`. Actual retaining paths remain reportable in partial observations. `ReferencedOnly` denotes a non-retaining reference under complete coverage. `Indeterminate` carries unresolved protection or authority, and `OutsideScope` marks a target outside the selected domains. [Native readers and open authority boundaries](../workspace/p9-c-workspace-retention-roots-verification.md).
 
 ## Deferred lifecycle work
 

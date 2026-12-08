@@ -33,7 +33,7 @@ authentication and deployment design.
 We must own endpoint lifecycle, protocol compatibility, per-connection workspace context, cancellation and process
 cleanup. A successful AOT build is insufficient:
 serialization, error responses, notification framing and generated proxies must be executed in tests.
-See [Host IPC](../host-ipc.md) for implemented behavior.
+See [Host IPC](../host/host-ipc.md) for implemented behavior.
 
 Doctor is read-only and connection-bound. Fix requires reviewed immutable or revalidated plans, installation
 serialization, privilege handling and consistent post-install tool selection. Durable workflow operation IDs, state
@@ -50,4 +50,4 @@ Implemented connection-bound planFix/applyFix, single-use expiring plans, revali
 installation locking, progress and a post-install Doctor check. VS Code requires explicit confirmation and then sets
 only the selected workspace's child-process tool directory after verified success. Cancellation can leave partial
 installation; no durable recovery or automatic retry is claimed. Existing package managers and verified-release
-installer still own installation mechanics. See the current Fix contract in [Host IPC](../host-ipc.md).
+installer still own installation mechanics. See the current Fix contract in [Host IPC](../host/host-ipc.md).

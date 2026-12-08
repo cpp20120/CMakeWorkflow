@@ -16,20 +16,20 @@ then use an existing CMake build directory.
 
 | Guide                                                 | What you will find                                                        |
 |-------------------------------------------------------|---------------------------------------------------------------------------|
-| [Architecture](architecture.md)                       | Components, process boundaries, scheduler and provenance guarantees       |
-| [C# workflow authoring](scripting.md)                | LINQ composition, manifests and durable dispatch from .NET                |
-| [Workflow manifests](workflows.md)                    | Contexts, node types, dependencies, resources and examples                |
-| [Pipelines v1 planning foundation](pipelines.md)      | Experimental cross-domain DAG contract and pure planner; no execution yet |
-| [Typed recipes](recipes.md)                           | Benchmark generation, independent recipe versions and Host preparation    |
-| [CLI reference](cli.md)                               | Build/publish, commands and exit/JSON contracts                           |
-| [External .NET API](../public-api.md)                 | SDK support boundary, exported types, signatures and source links         |
-| [Results and History](results-and-history.md)         | JSONL, `run.json`, SQLite, comparisons and regression detection           |
-| [Recovery](recovery.md)                               | Unknown effects, explicit reconciliation, audit and durability            |
-| [Process execution](process-execution.md)             | Process DAGs, explicit resume, recovery evidence and one-shot claims      |
-| [Profiling and campaigns](profiling-and-campaigns.md) | perf, ETW, Instruments, replay and DagFlow harness/fuzz                   |
-| [Provisioning and IDE integration](integrations.md)   | Doctor/Setup, CMake bridge, VS Code, limits of tests                      |
-| [Local Host IPC](host-ipc.md)                         | Local JSON-RPC, NativeAOT, Doctor/Fix, operation lifecycle                |
-| [Remote Host progress](remote-host.md)                | SSH SDK, durable execution, reconnect, cancellation and validation        |
+| [Architecture](reference/architecture.md)                       | Components, process boundaries, scheduler and provenance guarantees       |
+| [C# workflow authoring](workflows/scripting.md)                | LINQ composition, manifests and durable dispatch from .NET                |
+| [Workflow manifests](workflows/workflows.md)                    | Contexts, node types, dependencies, resources and examples                |
+| [Pipelines v1 planning foundation](workflows/pipelines.md)      | Experimental cross-domain DAG contract and pure planner; no execution yet |
+| [Typed recipes](workflows/recipes.md)                           | Benchmark generation, independent recipe versions and Host preparation    |
+| [CLI reference](reference/cli.md)                               | Build/publish, commands and exit/JSON contracts                           |
+| [External .NET API](../api/public-api.md)                 | SDK support boundary, exported types, signatures and source links         |
+| [Results and History](history/results-and-history.md)         | JSONL, `run.json`, SQLite, comparisons and regression detection           |
+| [Recovery](workflows/recovery.md)                               | Unknown effects, explicit reconciliation, audit and durability            |
+| [Process execution](workflows/process-execution.md)             | Process DAGs, explicit resume, recovery evidence and one-shot claims      |
+| [Profiling and campaigns](history/profiling-and-campaigns.md) | perf, ETW, Instruments, replay and DagFlow harness/fuzz                   |
+| [Provisioning and IDE integration](reference/integrations.md)   | Doctor/Setup, CMake bridge, VS Code, limits of tests                      |
+| [Local Host IPC](host/host-ipc.md)                         | Local JSON-RPC, NativeAOT, Doctor/Fix, operation lifecycle                |
+| [Remote Host progress](host/remote-host.md)                | SSH SDK, durable execution, reconnect, cancellation and validation        |
 
 ## Design records
 
@@ -43,6 +43,5 @@ an available profiler tool or a present output file alone is not evidence of a v
 capture. Features with explicit caveats — especially recovery, historical measurements and native tracing — retain those
 caveats in both languages.
 
-The canonical Russian reference pages remain at their original `docs/*.md` paths for existing links. Source files and
-schemas are authoritative when details change. Cross-repository compatibility (CLI, VS Code extension and SDK) should be
+Source files and schemas are authoritative when details change. Cross-repository compatibility (CLI, VS Code extension and SDK) should be
 validated against the versions actually installed.

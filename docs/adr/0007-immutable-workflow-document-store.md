@@ -84,7 +84,7 @@ Rehearsal uses the external input read-only and compares normalized values befor
 
 ## Platform and P4
 
-Linux x64 NativeAOT was built and executed locally with warnings treated as errors. It uses a bundled native SQLite provider and system libraries. Experimental CI covers Linux and Windows x64 store tests and NativeAOT and runs the official C++ oracle on Linux. Windows outcomes remain to be verified in CI. See the [P3 performance report](../capnp-p3-performance.md) for measurements and commands.
+Linux x64 NativeAOT was built and executed locally with warnings treated as errors. It uses a bundled native SQLite provider and system libraries. Experimental CI covers Linux and Windows x64 store tests and NativeAOT and runs the official C++ oracle on Linux. Windows outcomes remain to be verified in CI. See the [P3 performance report](../persistence/capnp-p3-performance.md) for measurements and commands.
 
 P4 should start by inventorying real manifests and rehearsing conversion read-only. Complete schema and planner coverage for the required production operations. Define a versioned producer and consumer rollout, preserve exact legacy identity in existing approval contracts, and keep both references auditable. Verify Windows recovery and physical leases, validate durability and retention on deployment filesystems, and rehearse rollback and mixed-version recovery. Production JSON remains authoritative until those checks pass.
 

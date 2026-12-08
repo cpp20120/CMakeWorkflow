@@ -3,7 +3,7 @@ using System.Numerics;
 namespace CMakeWorkflow.Profiling.Historical;
 
 /// <summary>PCG setseq 128-bit LCG with XSL-RR 64-bit output and fixed stream 54.</summary>
-/// <remarks>Reference transition/seeding from imneme/pcg-c; see docs/prng-notices.md. Serial mutable state.</remarks>
+/// <remarks>Reference transition/seeding from imneme/pcg-c; see docs/legal/prng-notices.md. Serial mutable state.</remarks>
 internal sealed class HistoricalPcg64
 {
     private static readonly UInt128 Multiplier = ((UInt128)2549297995355413924UL << 64) | 4865540595714422341UL;
@@ -26,7 +26,7 @@ internal sealed class HistoricalPcg64
 }
 
 /// <summary>Blackman/Vigna xoroshiro128++ 1.0 with two SplitMix64 seed-expansion words.</summary>
-/// <remarks>Public-domain reference transition; see docs/prng-notices.md. Instances are not synchronized.</remarks>
+/// <remarks>Public-domain reference transition; see docs/legal/prng-notices.md. Instances are not synchronized.</remarks>
 internal sealed class HistoricalXoroshiro128
 {
     private ulong s0;
@@ -50,7 +50,7 @@ internal sealed class HistoricalXoroshiro128
 }
 
 /// <summary>Random123 Threefry4x64-20 with key (seed,0,0,0) and counters starting at zero.</summary>
-/// <remarks>Managed reference port; see docs/prng-notices.md. Emits each block's four words in lane order.</remarks>
+/// <remarks>Managed reference port; see docs/legal/prng-notices.md. Emits each block's four words in lane order.</remarks>
 internal sealed class HistoricalThreefry(uint seed)
 {
     private static readonly int[] Rotations = [14, 16, 52, 57, 23, 40, 5, 37, 25, 33, 46, 12, 58, 22, 32, 32];

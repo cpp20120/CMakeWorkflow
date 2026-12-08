@@ -4,7 +4,7 @@
 Дополняет [ADR-0002](0002-local-host-ipc.md).
 
 > Реализация начата с этапа 1: read-only application API. Фактические методы, ограничения и проверки описаны
-> в [Application API](../application-api.md). Durable acceptance и workflow mutation RPC пока не реализованы.
+> в [справочнике Host read API](../en/host/host-read-api.md). Durable acceptance и workflow mutation RPC пока не реализованы.
 
 ## Зачем
 

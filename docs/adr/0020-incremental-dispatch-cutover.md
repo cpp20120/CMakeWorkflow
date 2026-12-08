@@ -34,5 +34,5 @@ The manual Linux acceptance workflow exercises the binary workflow
 crash/reconcile/resume and native terminal report replay fixtures at the
 unmodified default and with each opt-in separately. It also exercises offline
 backup and same-path restore of a terminal epoch-13 workflow. The
-[cutover backlog](../p4-g-native-cutover-verification.md#current-status-and-remaining-work)
+[cutover backlog](../persistence/p4-g-native-cutover-verification.md#current-status-and-remaining-work)
 tracks the remaining recovery, migration, platform and performance gates.

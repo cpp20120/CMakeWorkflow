@@ -53,9 +53,9 @@ previously existing executable is current.
 
 ## Next steps
 
-Try [comparing two C++ builds in History](history-compare-example.md) to measure a code change and inspect the saved runs.
+Try [comparing two C++ builds in History](history/history-compare-example.md) to measure a code change and inspect the saved runs.
 
-Read [workflow manifests](workflows.md) for dependencies and build-tree
-rules, [results and History](results-and-history.md) for saved data, and [recovery](recovery.md) before operating
-workflows with non-idempotent side effects. For integrated tools, [VS Code](integrations.md#vs-code-extension) and
-the [local Host](host-ipc.md) are optional; the CLI works independently.
+Read [workflow manifests](workflows/workflows.md) for dependencies and build-tree
+rules, [results and History](history/results-and-history.md) for saved data, and [recovery](workflows/recovery.md) before operating
+workflows with non-idempotent side effects. For integrated tools, [VS Code](reference/integrations.md#vs-code-extension) and
+the [local Host](host/host-ipc.md) are optional; the CLI works independently.

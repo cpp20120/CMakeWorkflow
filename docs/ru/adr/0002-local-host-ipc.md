@@ -1,6 +1,6 @@
 # ADR-0002: локальный CMakeWorkflow Host
 
-**[Русский](0002-local-host-ipc.md) · [English](../../en/adr/0002-local-host-ipc.md) · [Host IPC](../host-ipc.md)**
+**[Русский](0002-local-host-ipc.md) · [English](../../en/adr/0002-local-host-ipc.md) · [Host IPC](../host/host-ipc.md)**
 
 **Дата:** 30 октября 2026. **Первоначальное решение:** принято для read-only Doctor, позднее дополнено явным Fix и
 расширено application operation API. Ниже сохраняется исходная мотивация и границы ответственности; фактические текущие
@@ -44,6 +44,6 @@ privilege handling и post-install verification. Для durable workflow нео�
 Реализованы `tooling/planFix` / `tooling/applyFix`, одноразовые истекающие планы, проверка непосредственно перед
 установкой, per-user locking, progress и итоговый Doctor. Клиент может применить план только после явного подтверждения.
 Установка остаётся в существующем ToolingService; отмена может оставить частично изменённую систему. Автоматические
-retry/rollback не обещаются. См. [актуальный Host guide](../host-ipc.md).
+retry/rollback не обещаются. См. [актуальный Host guide](../host/host-ipc.md).
 
 Ссылки: [StreamJsonRpc NativeAOT](https://microsoft.github.io/vs-streamjsonrpc/docs/nativeAOT.html), [framing](https://microsoft.github.io/vs-streamjsonrpc/docs/extensibility.html), [code-first gRPC](https://learn.microsoft.com/en-us/aspnet/core/grpc/code-first).

@@ -10,6 +10,6 @@
     <ItemGroup>
         <ProjectReference Include="../../src/CMakeWorkflow.Profiling/CMakeWorkflow.Profiling.csproj"/>
         <Compile Include="../CMakeWorkflow.Profiling.Tests/HistoricalRandomGoldenVectors.cs" Link="HistoricalRandomGoldenVectors.cs"/>
-        <None Include="../../docs/licenses/*.txt" Link="licenses/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest"/>
+        <None Include="../../docs/legal/licenses/*.txt" Link="licenses/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest"/>
     </ItemGroup>
 </Project>

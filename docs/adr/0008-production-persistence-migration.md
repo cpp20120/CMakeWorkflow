@@ -9,7 +9,7 @@
     SQLite catalog ← Document Store
     SQLite operation ledger ← Host admission and recovery
 
-Capnp.Managed owns the wire operations. The official compiler and C# generator supply checked-in bindings. DocumentStore owns document identity, policy and SQLite references. Core provides the same physical CAS for document and artifact blobs in a document-aware namespace. The Host archive service reads the accepted-operation ledger in read-only mode and never admits or dispatches work. The CLI offers one explicit archive operation and uses its existing CAS collection command. The [persistence inventory](../persistence-inventory.md) identifies owners, state, identity contracts and remaining formats.
+Capnp.Managed owns the wire operations. The official compiler and C# generator supply checked-in bindings. DocumentStore owns document identity, policy and SQLite references. Core provides the same physical CAS for document and artifact blobs in a document-aware namespace. The Host archive service reads the accepted-operation ledger in read-only mode and never admits or dispatches work. The CLI offers one explicit archive operation and uses its existing CAS collection command. The [persistence inventory](../persistence/persistence-inventory.md) identifies owners, state, identity contracts and remaining formats.
 
 ## Workflow schema registry
 
@@ -58,7 +58,7 @@ The archive verifies persistence and equivalence without changing execution auth
 
 [ADR-0009](0009-binary-workflow-execution.md) defines the explicitly initialized native workflow execution workspace. This archive contract remains in force for historical legacy operations.
 
-The [current P4.E acceptance matrix](../p4-e-native-persistence-verification.md)
+The [current P4.E acceptance matrix](../persistence/p4-e-native-persistence-verification.md)
 tracks epoch-10 verification and the remaining implementation and platform
 gates. Fresh native workflow operations retain ordered selections in SQLite
 starting at Host epoch 10. The existing request digest contract and the stored
@@ -70,7 +70,7 @@ publication and its separate controller database fence are described in
 
 The opt-in [native preparation contract](0009-binary-workflow-execution.md#native-preparation-for-target-and-profile-replay)
 closes the target and profile replay implementation work. See the
-[final acceptance update](../p4-e-native-persistence-verification.md#final-native-preparation-acceptance)
+[final acceptance update](../persistence/p4-e-native-persistence-verification.md#final-native-preparation-acceptance)
 for implementation, available regression and live platform status. Workspace
 upgrade, deployment retention, default writer cutover and legacy retirement
 remain P4.F or P4.G work.

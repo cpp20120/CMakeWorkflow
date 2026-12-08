@@ -6,7 +6,7 @@ namespace CMakeWorkflow.Profiling.Tests;
 internal static class HistoricalRandomGoldenVectors
 {
     // Seed-profile vectors. PCG64/Threefry/Philox were cross-checked against the pinned upstream
-    // C/C++ implementations listed in docs/prng-notices.md; Python against Random(42).getrandbits(32).
+    // C/C++ implementations listed in docs/legal/prng-notices.md; Python against Random(42).getrandbits(32).
     // NRandom's remaining InitState profiles and .NET 10's seeded adapter are frozen here as compatibility fixtures.
     internal static void Run()
     {
