@@ -115,6 +115,8 @@ saved report and checks that the side-effect log contains exactly one `started` 
 See [Recovery](../docs/en/workflows/recovery.md) for inspecting and reconciling an actual interrupted run.
 
 - [Formatting gate before configure, build and test](scripting/format/workflow.cs) uses both CMake and C/C++ format checks.
+- [DagFlow C# scripting examples](scripting/dagflow/README.md) port 30 real native engineering workflows,
+  including fuzz matrices, PGO, profiling, benchmarks and cross-builds, using the typed authoring API.
 
 
 The [recorded manifests](workflows/) contain the build paths of the workspaces
