@@ -11,7 +11,12 @@ for kit in linux-gcc linux-system-clang; do
   config_sha=$("$cli" restore --project "$project" --kit "$kit" --profile release --plan --json | jq -er .configurationLockSha256)
   "$cli" restore --project "$project" --kit "$kit" --profile release --configuration-plan-sha "$config_sha"
 done
-review=$(dotnet run -c Release --file examples/engineering/campaign.cs -- "$project" campaign-e2e)
+review=$(dotnet run -c Release --file examples/engineering/campaign.cs -- "$project" campaign-e2e) ||
+{
+  printf '%s\n' "$review" >&2
+  exit 1
+}
+
 sha=$(awk '/^Manifest SHA-256 / { print $3 }' <<< "$review")
 [[ "$sha" =~ ^[a-f0-9]{64}$ ]]
 [[ ! -d "$project/out" ]]

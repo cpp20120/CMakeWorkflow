@@ -1,4 +1,5 @@
 #:project ../../src/CMakeWorkflow.Developer/CMakeWorkflow.Developer.csproj
+#:project ../../src/CMakeWorkflow.Hosting/CMakeWorkflow.Hosting.csproj
 using System.Security.Cryptography;
 using System.Text;
 using CMakeWorkflow.Client;
