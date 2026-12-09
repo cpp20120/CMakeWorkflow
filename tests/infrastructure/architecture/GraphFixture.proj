@@ -1,0 +1,53 @@
+<Project DefaultTargets="Verify">
+    <Import Project="../../../eng/Architecture.Graph.targets"/>
+    <PropertyGroup>
+        <_Root>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../src'))</_Root>
+        <_Developer>$(_Root)/CMakeWorkflow.Developer/CMakeWorkflow.Developer.csproj</_Developer>
+        <_Client>$(_Root)/CMakeWorkflow.Client/CMakeWorkflow.Client.csproj</_Client>
+        <_Host>$(_Root)/CMakeWorkflow.Host/CMakeWorkflow.Host.csproj</_Host>
+        <_Missing>$(_Root)/CMakeWorkflow.Missing/CMakeWorkflow.Missing.csproj</_Missing>
+    </PropertyGroup>
+    <ItemGroup>
+        <_Project Include="$(_Developer);$(_Client);$(_Host)"/>
+        <_Graph Include="@(_Project)" Kind="Project"/>
+        <_Graph Include="$(_Client)" Kind="Reference" SourceProject="$(_Developer)"/>
+        <_Graph Include="CMakeWorkflow.Developer" Kind="Friend" SourceProject="$(_Client)"/>
+        <_Cycle Include="@(_Graph)"/>
+        <_Cycle Include="$(_Developer)" Kind="Reference" SourceProject="$(_Client)"/>
+        <_Indirect Include="@(_Graph)"/>
+        <_Indirect Include="$(_Host)" Kind="Reference" SourceProject="$(_Client)"/>
+        <_Dangling Include="@(_Graph)"/>
+        <_Dangling Include="$(_Missing)" Kind="Reference" SourceProject="$(_Host)"/>
+        <_InvalidFriend Include="@(_Graph)"/>
+        <_InvalidFriend Include="CMakeWorkflow.Client" Kind="Friend" SourceProject="$(_Host)"/>
+    </ItemGroup>
+    <Target Name="Verify">
+        <ValidateArchitectureGraph Entries="@(_Graph)" ExpectedProjects="@(_Project)">
+            <Output TaskParameter="Violations" ItemName="_ValidResult"/>
+        </ValidateArchitectureGraph>
+        <Error Condition="'@(_ValidResult)' != ''" Text="Valid graph rejected: @(_ValidResult)."/>
+        <ValidateArchitectureGraph Entries="@(_Cycle)" ExpectedProjects="@(_Project)">
+            <Output TaskParameter="Violations" ItemName="_CycleResult"/>
+        </ValidateArchitectureGraph>
+        <ValidateArchitectureGraph Entries="@(_Indirect)" ExpectedProjects="@(_Project)">
+            <Output TaskParameter="Violations" ItemName="_IndirectResult"/>
+        </ValidateArchitectureGraph>
+        <ValidateArchitectureGraph Entries="@(_Dangling)" ExpectedProjects="@(_Project)">
+            <Output TaskParameter="Violations" ItemName="_DanglingResult"/>
+        </ValidateArchitectureGraph>
+        <ValidateArchitectureGraph Entries="@(_InvalidFriend)" ExpectedProjects="@(_Project)">
+            <Output TaskParameter="Violations" ItemName="_FriendResult"/>
+        </ValidateArchitectureGraph>
+        <ItemGroup>
+            <_CycleMatch Include="@(_CycleResult)" Condition="'%(_CycleResult.Code)' == 'CMWFARCH005'"/>
+            <_IndirectMatch Include="@(_IndirectResult)" Condition="'%(_IndirectResult.Code)' == 'CMWFARCH006' and '%(_IndirectResult.Identity)' == 'Forbidden architecture path: CMakeWorkflow.Developer -> CMakeWorkflow.Client -> CMakeWorkflow.Host'"/>
+            <_DanglingMatch Include="@(_DanglingResult)" Condition="'%(_DanglingResult.Code)' == 'CMWFARCH004'"/>
+            <_FriendMatch Include="@(_FriendResult)" Condition="'%(_FriendResult.Code)' == 'CMWFARCH007'"/>
+        </ItemGroup>
+        <Error Condition="'@(_CycleMatch)' == ''" Text="Cycle fixture did not reject a cycle."/>
+        <Error Condition="'@(_IndirectMatch)' == ''" Text="Indirect fixture did not report the complete forbidden path."/>
+        <Error Condition="'@(_DanglingMatch)' == ''" Text="Dangling fixture did not reject an unregistered endpoint."/>
+        <Error Condition="'@(_FriendMatch)' == ''" Text="Friend fixture did not reject an unreachable friend."/>
+        <Message Importance="high" Text="Architecture graph fixtures passed (valid, cycle, indirect dependency, dangling endpoint, friend)."/>
+    </Target>
+</Project>

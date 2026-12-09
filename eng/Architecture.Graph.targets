@@ -1,0 +1,14 @@
+<Project>
+    <!-- RoslynCodeTaskFactory is provided by dotnet MSBuild; no package restore is needed. -->
+    <UsingTask TaskName="ValidateArchitectureGraph" TaskFactory="RoslynCodeTaskFactory"
+               AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+        <ParameterGroup>
+            <Entries ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true"/>
+            <ExpectedProjects ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true"/>
+            <Violations ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true"/>
+        </ParameterGroup>
+        <Task>
+            <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)Architecture.Graph.cs"/>
+        </Task>
+    </UsingTask>
+</Project>

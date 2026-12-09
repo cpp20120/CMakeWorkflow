@@ -1,6 +1,5 @@
 <Project>
     <!-- Reviewed direct dependency policy. An arrow A -> B means A references B. -->
-    <!-- Legacy entries are temporary debt, not precedents. Delete an entry with its reference. -->
     <PropertyGroup>
         <_ArchitectureModuleName Condition="'$(_ArchitectureModuleName)' == ''">$(MSBuildProjectName)</_ArchitectureModuleName>
         <_ArchitectureModuleKnown>false</_ArchitectureModuleKnown>
@@ -408,11 +407,8 @@
     <Target Name="_ClassifyArchitectureProjectReferences">
         <ItemGroup>
             <_ArchitectureUnexpectedReference Include="@(ProjectReference)"/>
-            <_ArchitectureUnexpectedReference Remove="@(_ArchitectureAllowedReference);@(_ArchitectureLegacyReference)"
+            <_ArchitectureUnexpectedReference Remove="@(_ArchitectureAllowedReference)"
                                               MatchOnMetadata="FullPath" MatchOnMetadataOptions="PathLike"/>
-            <_ArchitectureRetiredReference Include="@(_ArchitectureLegacyReference)"/>
-            <_ArchitectureRetiredReference Remove="@(ProjectReference)"
-                                           MatchOnMetadata="FullPath" MatchOnMetadataOptions="PathLike"/>
         </ItemGroup>
     </Target>
 
@@ -423,7 +419,25 @@
                Text="Unregistered architecture module: $(_ArchitectureModuleName). Review its boundary in eng/Architecture.Dependencies.targets."/>
         <Error Code="CMWFARCH002" Condition="'@(_ArchitectureUnexpectedReference)' != ''"
                Text="Unapproved project dependency from $(_ArchitectureModuleName): @(_ArchitectureUnexpectedReference, ', '). Review the architecture policy before adding the edge."/>
-        <Error Code="CMWFARCH003" Condition="'@(_ArchitectureRetiredReference)' != ''"
-               Text="Retired legacy dependency from $(_ArchitectureModuleName): @(_ArchitectureRetiredReference, ', '). Remove its exception in the same change to prevent reintroduction."/>
+    </Target>
+    <!-- Standalone graph snapshot: no restore, compilation or SDK transitive expansion. -->
+    <Target Name="CollectArchitectureGraph" DependsOnTargets="ValidateArchitectureProjectReferences"
+            Returns="@(_ArchitectureGraphEntry)" KeepDuplicateOutputs="true">
+        <ItemGroup>
+            <_ArchitectureGraphEntry Include="$(MSBuildProjectFullPath)">
+                <Kind>Project</Kind>
+                <ReferenceCount>@(ProjectReference->Count())</ReferenceCount>
+                <FriendCount>@(InternalsVisibleTo->Count())</FriendCount>
+                <SourceProject>$(MSBuildProjectFullPath)</SourceProject>
+            </_ArchitectureGraphEntry>
+            <_ArchitectureGraphEntry Include="@(ProjectReference->'%(FullPath)')">
+                <Kind>Reference</Kind>
+                <SourceProject>$(MSBuildProjectFullPath)</SourceProject>
+            </_ArchitectureGraphEntry>
+            <_ArchitectureGraphEntry Include="@(InternalsVisibleTo)">
+                <Kind>Friend</Kind>
+                <SourceProject>$(MSBuildProjectFullPath)</SourceProject>
+            </_ArchitectureGraphEntry>
+        </ItemGroup>
     </Target>
 </Project>

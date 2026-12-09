@@ -1,24 +1,30 @@
 <Project DefaultTargets="Validate">
+    <Import Project="Architecture.Graph.targets"/>
     <ItemGroup>
         <!-- Include projects built outside CMakeWorkflow.slnx (ETW helper and Capnp tools). -->
         <_ProductionProject Include="../src/*/*.csproj"/>
     </ItemGroup>
     <Target Name="Validate">
         <Error Condition="'@(_ProductionProject)' == ''" Text="Architecture validation found no production projects."/>
-        <MSBuild Projects="@(_ProductionProject)" Targets="ValidateArchitectureProjectReferences"
-                 BuildInParallel="true" Properties="Configuration=Release"/>
+        <MSBuild Projects="@(_ProductionProject)" Targets="CollectArchitectureGraph"
+                 BuildInParallel="true" Properties="Configuration=Release">
+            <Output TaskParameter="TargetOutputs" ItemName="_EvaluatedArchitectureGraph"/>
+        </MSBuild>
+        <ValidateArchitectureGraph Entries="@(_EvaluatedArchitectureGraph)" ExpectedProjects="@(_ProductionProject->'%(FullPath)')">
+            <Output TaskParameter="Violations" ItemName="_GraphViolation"/>
+        </ValidateArchitectureGraph>
+        <Error Condition="'@(_GraphViolation)' != ''" Code="%(_GraphViolation.Code)" Text="%(_GraphViolation.Identity)"/>
         <MSBuild Projects="../tests/infrastructure/architecture/PolicyFixture.proj" Targets="Verify"
                  Properties="Scenario=allowed"/>
         <MSBuild Projects="../tests/infrastructure/architecture/PolicyFixture.proj" Targets="Verify"
                  Properties="Scenario=forbidden"/>
         <MSBuild Projects="../tests/infrastructure/architecture/PolicyFixture.proj" Targets="Verify"
+                 Properties="Scenario=developer-forbidden"/>
+        <MSBuild Projects="../tests/infrastructure/architecture/PolicyFixture.proj" Targets="Verify"
                  Properties="Scenario=lookalike"/>
         <MSBuild Projects="../tests/infrastructure/architecture/PolicyFixture.proj" Targets="Verify"
-                 Properties="Scenario=legacy-present"/>
-        <MSBuild Projects="../tests/infrastructure/architecture/PolicyFixture.proj" Targets="Verify"
-                 Properties="Scenario=legacy-retired"/>
-        <MSBuild Projects="../tests/infrastructure/architecture/PolicyFixture.proj" Targets="Verify"
                  Properties="Scenario=unknown"/>
+        <MSBuild Projects="../tests/infrastructure/architecture/GraphFixture.proj" Targets="Verify"/>
         <Message Importance="high" Text="Architecture dependency policy passed for @(_ProductionProject->Count()) production projects and all policy fixtures."/>
     </Target>
 </Project>

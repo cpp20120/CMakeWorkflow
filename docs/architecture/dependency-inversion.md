@@ -1,44 +1,56 @@
-# Assembly dependency inversion — Phase A baseline
+# Assembly dependency inversion — Architecture policy
 
-Status: Phase A through D and Phase E1 extraction are implemented; later phases remain in progress or proposed. This complements the
-[execution engine ADR](Execution-Engine-Architecture-ADR.md). That ADR describes operation authority,
-scheduling and domain truth; this document concerns **compile-time project dependencies**.
+Status: Phases A–E3b retired all ten original legacy exceptions. F1/F2 harden the project graph
+and narrow verified friend access; F3 runtime, analyzer and cross-platform acceptance remains separate.
+This complements the [execution engine ADR](Execution-Engine-Architecture-ADR.md).
 
 ## Policy and enforcement
 
-An edge `A -> B` means A has a direct `ProjectReference` to B. The baseline covers 25 top-level
-`src/*/*.csproj` projects and 67 direct edges (57 accepted for the current phase, 10 explicit legacy edges).
-It includes the four projects not listed in the main solution; the embedded `ProjectSdk/ecosystem-v1/Consumer.csproj`
-is a generated consumer fixture, not a production module. Tests and benchmarks are not production modules.
+An edge `A -> B` means A has a direct `ProjectReference` to B. The current reviewed graph has 36
+production projects and 150 direct edges; the Phase A baseline had 25 projects, 67 edges and ten
+legacy exceptions. Scope is top-level `src/*/*.csproj`, including the ETW helper and Capnp tools.
+The embedded ProjectSdk consumer fixture, tests and benchmarks are not production modules.
 
-The authoritative list is [Architecture.Dependencies.targets](../../eng/Architecture.Dependencies.targets).
-An accepted edge is permission, not an obligation or a claim that every type crossing it is well placed.
-An explicit legacy edge is a temporary migration debt, with a reason and phase. A new edge or unregistered
-module fails the gate; removing a legacy edge without deleting its exception also fails. When introducing
-an assembly, review its ownership and allowed dependencies in the same patch. Never promote a legacy edge
-just to silence a build failure. Host and CLI may reference concrete implementation assemblies as composition
-roots; no lower module may reference the CLI. Keep Contracts, Client, Scripting and Core free of execution
-implementation dependencies. Capnp.Managed and its schema/compiler tools remain independent of CMakeWorkflow.
+[Architecture.Dependencies.targets](../../eng/Architecture.Dependencies.targets) defines direct
+permissions, not mandatory references. There is no legacy exception mechanism. New modules and edges
+must be reviewed in the same patch. Host and CLI may compose concrete implementations; lower modules
+must not depend on the CLI. Keep independent client, evidence, project-model and storage boundaries.
 
-Run from the root (no NuGet package restore, native build or workload execution is required by this target):
+Run from the root (no NuGet package restore, production compilation or native workload is required):
 
 ```sh
 dotnet msbuild eng/Architecture.proj -t:Validate -m
 ```
 
-The same classifier runs before normal production project build preparation and before SDK transitive reference
-inclusion. CI runs the explicit gate on each fast-gate OS, including projects outside the solution. Diagnostics:
-`CMWFARCH001` unknown module, `CMWFARCH002` unapproved direct reference, `CMWFARCH003` stale legacy exception.
-The fixture suite covers allowed/forbidden references, full-path normalization, lookalike filenames, live and
-retired legacy exceptions and unknown modules. It tests classification; ordinary validation emits the errors.
+The direct classifier runs before production project build preparation and SDK transitive inclusion.
+The explicit gate collects evaluated Release project snapshots, validates completeness, then computes
+reachability over the whole production graph with [Architecture.Graph.cs](../../eng/Architecture.Graph.cs)
+using the SDK's RoslynCodeTaskFactory. Existing fast-gate CI invokes this command on each OS.
+The global check runs in the explicit gate, not on every individual project compilation.
 
-This is not a security boundary or a full semantic architecture audit. The gate inspects evaluated direct
-`ProjectReference` items before the SDK synthesizes transitive references. It does not inspect CLR type usage,
-package/assembly references, reflection, friend access, generated code or MSBuild targets that mutate references
-later. Conditional configurations are covered only when evaluated. The existing graph is acyclic; reviewing new
-edges must preserve acyclicity (normal MSBuild graph/build also rejects cycles). Transitive visibility is retained
-for now: do not globally disable it until actual type dependencies are inventoried. Friend grants are a separate
-part of phase F. The gate must not be copied into an external consumer package or used as an SDK restriction.
+| Diagnostic | Meaning |
+| --- | --- |
+| CMWFARCH001 | Unregistered production module |
+| CMWFARCH002 | Unapproved direct reference |
+| CMWFARCH004 | Missing, duplicate or incomplete snapshot, or unregistered endpoint |
+| CMWFARCH005 | Dependency cycle (with witness path) |
+| CMWFARCH006 | Forbidden reachable module (with witness path) |
+| CMWFARCH007 | Production friend without a dependency on its owner, or unapproved SourceTools friend |
+
+CMWFARCH003 is retired. Direct fixtures check registration, allowed/forbidden references and canonical
+full paths. Graph fixtures exercise a valid graph, a cycle, an indirect forbidden path, an unregistered
+endpoint and a friend grant without a dependency. Existing managed boundary tests independently
+inspect CLR assembly references and representative type ownership. SourceTools also has a CLR test for
+its exact friend set. Client is permitted to own StreamJsonRpc in the Developer/Administration closure.
+
+This is not a security sandbox or an exhaustive semantic audit. The project graph is evaluated in the
+selected configuration before SDK transitive reference synthesis. It does not cover arbitrary binary
+references, package internals, reflection or references injected by later build targets. The friend graph
+checks evaluated InternalsVisibleTo items for production recipients, not arbitrary AssemblyAttribute
+items, source attributes, or test/benchmark access. CLR boundary tests complement it for selected modules.
+Other conditional configurations need their own builds. Keep transitive SDK references enabled; a full
+semantic inventory must precede any global change to that behavior. Do not copy the repository gate into
+an external consumer package.
 
 ## Phase A graph (reviewed baseline)
 
@@ -416,3 +428,29 @@ dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release --no-build -- --s
 
 Verification: Architecture.proj Validate, strict solution build, Developer.Boundary.Tests,
 Host.Tests --workflow-dag-tests and the existing developer lifecycle / NativeAOT CI suite.
+
+
+## Phase F1/F2 — final graph policy and conservative encapsulation audit
+
+The direct policy has no legacy exemptions. The explicit graph gate independently verifies selected
+transitive boundaries, all production cycles, snapshot completeness, and production friend reachability.
+This prevents approving a new direct edge that accidentally reconnects a previously separated subsystem.
+The graph currently contains 36 projects and 150 edges, with no cycles or original legacy exceptions.
+
+Encapsulation decisions:
+
+- SourceTools now grants internal access only to CMake (the execution-only FormatRequest.ReadGuard)
+  and Developer (FormatFiles.Language and FormatFiles.IsEligible). All 11 other grants were removed.
+  The remaining consumers use the public formatting API, and no implementation member was promoted
+  to public to make this change. Its four direct references are retained for actual contract, filesystem,
+  process/tooling and build-model uses.
+- The other production friend grants have an existing graph path to their owner. Reachability is a
+  necessary condition, not evidence that every grant is used. Do not delete the remaining grants based
+  on names or textual search alone: shared internal members, generated code and test/benchmark
+  consumers require semantic compilation checks. Existing grants outside SourceTools are retained.
+- Keep the existing public Client/Contracts surface, linked SDK sources, namespaces and assembly
+  identities. Authoring still consumes WorkflowJson from Execution.Persistence and evidence types;
+  do not remove its direct references merely because ProjectModel also references them.
+- No production algorithm, serialization schema, SQL or runtime dispatch code changes in F1/F2.
+  F3 must validate the final compiled and published artifacts, including strict analyzers, fault injection,
+  NativeAOT and supported OSes. The new graph task itself must also execute successfully on the SDK.
