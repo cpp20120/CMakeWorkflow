@@ -4,14 +4,13 @@ using CMakeWorkflow.CMake.Build;
 using CMakeWorkflow.CMake.Execution;
 using CMakeWorkflow.CMake.Recipes;
 using CMakeWorkflow.Contracts.Workflows;
+using CMakeWorkflow.Core.Persistence;
 
 namespace CMakeWorkflow.CMake.Planning;
 
 public static class WorkflowPlanner
 {
-    public static StringComparer PathComparer => OperatingSystem.IsWindows()
-        ? StringComparer.OrdinalIgnoreCase
-        : StringComparer.Ordinal;
+    public static StringComparer PathComparer => DirectoryIdentity.PathComparer;
 
     public static async Task<WorkflowPlan> LoadAsync(string file, IReadOnlyList<string> only,
         string? controllerDirectory, CancellationToken ct, Action<string>? readGuard = null)

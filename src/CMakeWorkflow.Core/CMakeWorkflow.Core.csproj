@@ -11,6 +11,7 @@
         <Compile Include="Processes/*.cs" />
         <Compile Include="Persistence/*.cs" />
 
+        <ProjectReference Include="../CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj" />
         <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.0"/>
         <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5"/>
@@ -18,6 +19,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="CMakeWorkflow.CMake" />
+    <InternalsVisibleTo Include="CMakeWorkflow.Execution.Persistence" />
+    <InternalsVisibleTo Include="CMakeWorkflow.Storage.Documents.Tests" />
     <InternalsVisibleTo Include="CMakeWorkflow.Campaigns" />
     <InternalsVisibleTo Include="CMakeWorkflow.Storage.Documents" />
     <InternalsVisibleTo Include="CMakeWorkflow.Profiling" />
@@ -35,8 +38,6 @@
     <Compile Include="IWorkflowOperationExecutor.cs" />
     <Compile Include="WorkflowOperationRequest.cs" />
     <Compile Include="WorkflowOperationResult.cs" />
-    <Compile Include="WorkflowProfileEvidence.cs" />
-    <Compile Include="WorkflowProfileAnalysis.cs" />
   </ItemGroup>
     <ItemGroup>
         <InternalsVisibleTo Include="CMakeWorkflow.Performance" />

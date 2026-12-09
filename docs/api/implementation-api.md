@@ -1,6 +1,6 @@
 # Implementation assembly API inventory
 
-This appendix records public CLR declarations in the eight production implementation assemblies. These are not the
+This appendix records public CLR declarations in the listed production implementation assemblies. These are not the
 external .NET SDK package boundary. Use [External .NET API](public-api.md) for the Client/Contracts inventory and the
 support boundary, including the distinction between SDK, CLI and Host wire contracts.
 
@@ -18,22 +18,25 @@ are represented by their constructor parameters. Attributes, method bodies and n
 linked source.
 
 Type descriptions come from the existing XML documentation. Member-level contracts, including cancellation,
-acceptance, ownership and recovery, remain in the linked source. Type and member identities were verified against the
-Release assembly metadata.
+acceptance, ownership and recovery, remain in the linked source. The original inventory was verified against Release assembly metadata. The Phase B1 ownership and moved
+declarations were updated from source; repeat the metadata verification after building the extraction.
 
 ## Assemblies
 
 | Assembly | Publicly accessible source types | Member entries |
 | --- | ---: | ---: |
-| [CMakeWorkflow.Core](#cmakeworkflowcore) | 5 | 4 |
-| [CMakeWorkflow.CMake](#cmakeworkflowcmake) | 62 | 148 |
-| [CMakeWorkflow.Host](#cmakeworkflowhost) | 101 | 171 |
-| [CMakeWorkflow.Profiling](#cmakeworkflowprofiling) | 28 | 39 |
-| [CMakeWorkflow.History](#cmakeworkflowhistory) | 17 | 12 |
-| [CMakeWorkflow.Tooling](#cmakeworkflowtooling) | 54 | 78 |
-| [CMakeWorkflow.Campaigns](#cmakeworkflowcampaigns) | 14 | 45 |
+| [CMakeWorkflow.Core](#cmakeworkflowcore) | 5 | 2 |
+| [CMakeWorkflow.CMake](#cmakeworkflowcmake) | 37 | 58 |
+| [CMakeWorkflow.Execution.Evidence](#cmakeworkflowexecutionevidence) | 30 | 103 |
+| [CMakeWorkflow.Execution.Persistence](#cmakeworkflowexecutionpersistence) | 1 | 0 |
+| [CMakeWorkflow.Host](#cmakeworkflowhost) | 103 | 121 |
+| [CMakeWorkflow.Profiling](#cmakeworkflowprofiling) | 28 | 37 |
+| [CMakeWorkflow.History](#cmakeworkflowhistory) | 17 | 16 |
+| [CMakeWorkflow.Tooling](#cmakeworkflowtooling) | 54 | 57 |
+| [CMakeWorkflow.Campaigns](#cmakeworkflowcampaigns) | 14 | 47 |
+| [CMakeWorkflow.Sources](#cmakeworkflowsources) | 5 | 9 |
 | [CMakeWorkflow](#cmakeworkflow) | 0 | 0 |
-| **Total** | **281** | **497** |
+| **Total** | **294** | **450** |
 
 ## CMakeWorkflow.Core
 
@@ -102,32 +105,6 @@ public sealed record WorkflowOperationResult(int ExitCode, string Status, System
 
 ## CMakeWorkflow.CMake
 
-### Namespace `CMakeWorkflow.CMake.Artifacts`
-
-#### `ArtifactReference`
-
-Source: [src/CMakeWorkflow.CMake/Artifacts/ArtifactReference.cs](../../src/CMakeWorkflow.CMake/Artifacts/ArtifactReference.cs#L5)
-
-```csharp
-public sealed record ArtifactReference(string BuildNode, CMakeWorkflow.CMake.Build.CMakeTargetRef Target, string Executable, string Sha256, string Materialization);
-```
-
-#### `WorkflowArtifactEvidence`
-
-Source: [src/CMakeWorkflow.CMake/Artifacts/WorkflowArtifactEvidence.cs](../../src/CMakeWorkflow.CMake/Artifacts/WorkflowArtifactEvidence.cs#L3)
-
-```csharp
-public sealed record WorkflowArtifactEvidence(string Name, string Path, string Sha256, string Role, string? From = null, string? SnapshotPath = null);
-```
-
-#### `WorkflowArtifactView`
-
-Source: [src/CMakeWorkflow.CMake/Artifacts/WorkflowArtifactView.cs](../../src/CMakeWorkflow.CMake/Artifacts/WorkflowArtifactView.cs#L3)
-
-```csharp
-public sealed record WorkflowArtifactView(string Type, string Path, string? Sha256);
-```
-
 ### Namespace `CMakeWorkflow.CMake.Build`
 
 #### `BuildContextSession`
@@ -147,14 +124,6 @@ public sealed class BuildContextSession
 }
 ```
 
-#### `BuildContextSessionState`
-
-Source: [src/CMakeWorkflow.CMake/Build/BuildContextSessionState.cs](../../src/CMakeWorkflow.CMake/Build/BuildContextSessionState.cs#L3)
-
-```csharp
-public sealed record BuildContextSessionState(string Mode, string Policy, string Provenance, CMakeWorkflow.CMake.Build.GenerationObservation Generation, string GenerationChange, bool ObservedPropertiesChanged, bool RequiresConfigure);
-```
-
 #### `BuildTreeOwnership`
 
 Source: [src/CMakeWorkflow.CMake/Build/BuildTreeOwnership.cs](../../src/CMakeWorkflow.CMake/Build/BuildTreeOwnership.cs#L10)
@@ -168,14 +137,6 @@ public sealed class BuildTreeOwnership : System.IDisposable
     public static System.Threading.Tasks.Task<CMakeWorkflow.CMake.Build.BuildTreeOwnership> AcquireAsync(System.Collections.Generic.IEnumerable<string> trees, System.Threading.CancellationToken ct);
     public void Dispose();
 }
-```
-
-#### `BuiltArtifact`
-
-Source: [src/CMakeWorkflow.CMake/Build/BuiltArtifact.cs](../../src/CMakeWorkflow.CMake/Build/BuiltArtifact.cs#L3)
-
-```csharp
-public sealed record BuiltArtifact(CMakeWorkflow.CMake.Build.CMakeTargetRef TargetRef, string ExecutablePath);
 ```
 
 #### `CMakeBuildCommand`
@@ -225,36 +186,6 @@ public static class CMakeInspection
 }
 ```
 
-#### `CMakeTargetRef`
-
-Source: [src/CMakeWorkflow.CMake/Build/CMakeTargetRef.cs](../../src/CMakeWorkflow.CMake/Build/CMakeTargetRef.cs#L3)
-
-```csharp
-public sealed record CMakeTargetRef(string BuildDirectory, string Target, string? Configuration);
-```
-
-#### `ConfigureProvenance`
-
-Source: [src/CMakeWorkflow.CMake/Build/ConfigureProvenance.cs](../../src/CMakeWorkflow.CMake/Build/ConfigureProvenance.cs#L3)
-
-```csharp
-public sealed class ConfigureProvenance
-{
-    public string State { get; set; }
-    public System.DateTimeOffset At { get; set; }
-    public string BuildDirectory { get; set; }
-    public string SourceDirectory { get; set; }
-    public string? Preset { get; set; }
-    public string? IndexFile { get; set; }
-    public string? IndexHash { get; set; }
-    public int? ExitCode { get; set; }
-    public string? Executable { get; set; }
-    public string? WorkingDirectory { get; set; }
-    public string? BuildVariantId { get; set; }
-    public System.Collections.Generic.List<string> Arguments { get; set; }
-}
-```
-
 #### `ExternalCMakeBuildContext`
 
 Source: [src/CMakeWorkflow.CMake/Build/ExternalCMakeBuildContext.cs](../../src/CMakeWorkflow.CMake/Build/ExternalCMakeBuildContext.cs#L4)
@@ -263,18 +194,6 @@ Source: [src/CMakeWorkflow.CMake/Build/ExternalCMakeBuildContext.cs](../../src/C
 public sealed class ExternalCMakeBuildContext : CMakeWorkflow.CMake.Build.ICMakeBuildContext
 {
     public System.Threading.Tasks.Task<CMakeWorkflow.CMake.Build.BuiltArtifact> EnsureBuiltAsync(CMakeWorkflow.CMake.Build.CMakeTargetRef target, System.Threading.CancellationToken cancellationToken);
-}
-```
-
-#### `GenerationObservation`
-
-Source: [src/CMakeWorkflow.CMake/Build/GenerationObservation.cs](../../src/CMakeWorkflow.CMake/Build/GenerationObservation.cs#L4)
-
-```csharp
-public sealed record GenerationObservation(string? IndexFile, string? IndexHash)
-{
-    public static CMakeWorkflow.CMake.Build.GenerationObservation From(CMakeWorkflow.CMake.Build.ObservedBuildContext context);
-    public bool Known { get; }
 }
 ```
 
@@ -289,50 +208,6 @@ public interface ICMakeBuildContext
 }
 ```
 
-#### `NativeBuildResult`
-
-Source: [src/CMakeWorkflow.CMake/Build/NativeBuildResult.cs](../../src/CMakeWorkflow.CMake/Build/NativeBuildResult.cs#L3)
-
-```csharp
-public sealed record NativeBuildResult(CMakeWorkflow.CMake.Build.CMakeTargetRef Target, string Verification, int? BackendExitCode, string? ObservationIndex, CMakeWorkflow.CMake.Build.GenerationObservation? Generation = null);
-```
-
-#### `NativeTargetObservation`
-
-Source: [src/CMakeWorkflow.CMake/Build/NativeTargetObservation.cs](../../src/CMakeWorkflow.CMake/Build/NativeTargetObservation.cs#L3)
-
-```csharp
-public sealed record NativeTargetObservation(string Name, string Configuration, string Type, string? Executable, string Evidence);
-```
-
-#### `ObservedBuildContext`
-
-Source: [src/CMakeWorkflow.CMake/Build/ObservedBuildContext.cs](../../src/CMakeWorkflow.CMake/Build/ObservedBuildContext.cs#L3)
-
-```csharp
-public sealed class ObservedBuildContext
-{
-    public string BuildDirectory { get; set; }
-    public string State { get; set; }
-    public string Freshness { get; set; }
-    public string PresetState { get; set; }
-    public string? SourceDirectory { get; set; }
-    public string? Generator { get; set; }
-    public bool? MultiConfig { get; set; }
-    public System.Collections.Generic.List<string> Configurations { get; set; }
-    public string? IndexFile { get; set; }
-    public string? IndexHash { get; set; }
-    public string? CMakeExecutable { get; set; }
-    public string? CTestExecutable { get; set; }
-    public bool HasCodeModel { get; set; }
-    public bool HasCacheReply { get; set; }
-    public System.Collections.Generic.List<string> Toolchains { get; set; }
-    public System.Collections.Generic.List<CMakeWorkflow.CMake.Build.NativeTargetObservation> Targets { get; set; }
-    public System.Collections.Generic.List<string> Diagnostics { get; set; }
-    public CMakeWorkflow.CMake.Build.ConfigureProvenance? ManagedConfigure { get; set; }
-}
-```
-
 #### `PreparedCMakeBuildContext`
 
 Source: [src/CMakeWorkflow.CMake/Build/PreparedCMakeBuildContext.cs](../../src/CMakeWorkflow.CMake/Build/PreparedCMakeBuildContext.cs#L5)
@@ -342,22 +217,6 @@ public sealed class PreparedCMakeBuildContext : CMakeWorkflow.CMake.Build.ICMake
 {
     public System.Threading.Tasks.Task<CMakeWorkflow.CMake.Build.BuiltArtifact> EnsureBuiltAsync(CMakeWorkflow.CMake.Build.CMakeTargetRef target, System.Threading.CancellationToken cancellationToken);
 }
-```
-
-#### `RequestedBuildContext`
-
-Source: [src/CMakeWorkflow.CMake/Build/RequestedBuildContext.cs](../../src/CMakeWorkflow.CMake/Build/RequestedBuildContext.cs#L3)
-
-```csharp
-public sealed record RequestedBuildContext(string BuildDirectory, string? Configuration = null, string? ConfigurePreset = null, string? SourceDirectory = null, string ProvenancePolicy = "strict", string Mode = "legacy", string? Generator = null);
-```
-
-#### `TargetResolutionView`
-
-Source: [src/CMakeWorkflow.CMake/Build/TargetResolutionView.cs](../../src/CMakeWorkflow.CMake/Build/TargetResolutionView.cs#L3)
-
-```csharp
-public sealed record TargetResolutionView(int SchemaVersion, string BuildDirectory, string Target, string? Configuration, string Executable);
 ```
 
 ### Namespace `CMakeWorkflow.CMake.Execution`
@@ -584,102 +443,7 @@ public static class TwoTargetWorkflow
 }
 ```
 
-### Namespace `CMakeWorkflow.CMake.Recovery`
-
-#### `WorkflowEvent`
-
-Source: [src/CMakeWorkflow.CMake/Recovery/WorkflowEvent.cs](../../src/CMakeWorkflow.CMake/Recovery/WorkflowEvent.cs#L4)
-
-```csharp
-public sealed record WorkflowEvent(int SchemaVersion, long Sequence, System.DateTimeOffset Timestamp, string Type, string RunDirectory, string? NodeId, string? NodeKind, string? Status, int? ExitCode, string? Error, System.Collections.Generic.List<CMakeWorkflow.CMake.Artifacts.WorkflowArtifactView> Artifacts);
-```
-
-#### `WorkflowReconciliation`
-
-Source: [src/CMakeWorkflow.CMake/Recovery/WorkflowReconciliation.cs](../../src/CMakeWorkflow.CMake/Recovery/WorkflowReconciliation.cs#L5)
-
-```csharp
-public sealed record WorkflowReconciliation(string Id, System.DateTimeOffset Timestamp, string Actor, string Host, string? NodeId, string Decision, string Reason, string CheckpointSha256, string PreviousRunStatus, string? PreviousRecoveryPhase, CMakeWorkflow.CMake.Reporting.NodeResult? PreviousNode, bool ProcessesConfirmedStopped);
-```
-
 ### Namespace `CMakeWorkflow.CMake.Reporting`
-
-#### `BenchmarkMetricSample`
-
-Source: [src/CMakeWorkflow.CMake/Reporting/BenchmarkMetricSample.cs](../../src/CMakeWorkflow.CMake/Reporting/BenchmarkMetricSample.cs)
-
-```csharp
-public sealed record BenchmarkMetricSample(string Name, string Unit, string Direction, string Path, double Value);
-```
-
-#### `CompilerCacheStatistics`
-
-Source: [src/CMakeWorkflow.CMake/Reporting/CompilerCacheStatistics.cs](../../src/CMakeWorkflow.CMake/Reporting/CompilerCacheStatistics.cs#L5)
-
-```csharp
-public sealed record CompilerCacheStatistics(int SchemaVersion, string Profile, string Provider, string Scope,
-    long? Hits = null, long? Misses = null, long? RemoteReadHits = null, long? RemoteWrites = null,
-    double? CompilerWorkSeconds = null, long? BytesRead = null, long? BytesWritten = null,
-    double? CompileSeconds = null);
-```
-
-#### `NodeResult`
-
-Source: [src/CMakeWorkflow.CMake/Reporting/NodeResult.cs](../../src/CMakeWorkflow.CMake/Reporting/NodeResult.cs#L5)
-
-```csharp
-public sealed class NodeResult
-{
-    public string Id { get; set; }
-    public string Kind { get; set; }
-    public CMakeWorkflow.Contracts.Workflows.BenchmarkTrial? BenchmarkTrial { get; init; }
-    public System.Collections.Generic.List<string> Dependencies { get; set; }
-    public string BuildDirectory { get; set; }
-    public string? Configuration { get; set; }
-    public string Target { get; set; }
-    public string Status { get; set; }
-    public System.DateTimeOffset? StartedAt { get; set; }
-    public System.DateTimeOffset? FinishedAt { get; set; }
-    public double? DurationSeconds { get; set; }
-    public double? ProcessDurationSeconds { get; set; }
-    public System.Collections.Generic.IReadOnlyList<CMakeWorkflow.CMake.Reporting.BenchmarkMetricSample>? Metrics { get; set; }
-    public CMakeWorkflow.Contracts.Workflows.ProcessResourceUsage? ProcessResources { get; set; }
-    public int? ExitCode { get; set; }
-    public string? Executable { get; set; }
-    public string? ExecutableSha256 { get; set; }
-    public System.Collections.Generic.List<string> Arguments { get; set; }
-    public string? EnvironmentOverrideHash { get; set; }
-    public string? ToolchainFingerprint { get; set; }
-    public string? CompilerCacheFingerprint { get; set; }
-    public CMakeWorkflow.CMake.Reporting.CompilerCacheStatistics? CompilerCache { get; set; }
-    public string? ActionDigest { get; set; }
-    public bool? ActionCacheHit { get; set; }
-    public string WorkingDirectory { get; set; }
-    public string? Stdout { get; set; }
-    public string? Stderr { get; set; }
-    public string? Error { get; set; }
-    public CMakeWorkflow.CMake.Build.RequestedBuildContext? RequestedContext { get; set; }
-    public CMakeWorkflow.CMake.Build.ObservedBuildContext? ObservedContext { get; set; }
-    public CMakeWorkflow.CMake.Build.ObservedBuildContext? ObservationAfter { get; set; }
-    public CMakeWorkflow.CMake.Build.NativeBuildResult? BuildVerification { get; set; }
-    public CMakeWorkflow.CMake.Artifacts.ArtifactReference? Artifact { get; set; }
-    public CMakeWorkflow.CMake.Build.ConfigureProvenance? Configure { get; set; }
-    public CMakeWorkflow.CMake.Build.BuildContextSessionState? SessionBefore { get; set; }
-    public CMakeWorkflow.CMake.Build.BuildContextSessionState? SessionAfter { get; set; }
-    public string ExperimentResult { get; set; }
-    public System.Collections.Generic.Dictionary<string, string> Outputs { get; set; }
-    public System.Collections.Generic.List<CMakeWorkflow.CMake.Artifacts.WorkflowArtifactEvidence> DeclaredArtifacts { get; set; }
-    public System.Collections.Generic.Dictionary<string, string> ExecutionConditions { get; set; }
-}
-```
-
-#### `WorkflowFinding`
-
-Source: [src/CMakeWorkflow.CMake/Reporting/WorkflowFinding.cs](../../src/CMakeWorkflow.CMake/Reporting/WorkflowFinding.cs#L3)
-
-```csharp
-public sealed record WorkflowFinding(string Code, string Severity, string NodeId, string Message, string[] SuggestedProfiles);
-```
 
 #### `WorkflowQueries`
 
@@ -695,52 +459,7 @@ public static class WorkflowQueries
 }
 ```
 
-#### `WorkflowReport`
-
-Source: [src/CMakeWorkflow.CMake/Reporting/WorkflowReport.cs](../../src/CMakeWorkflow.CMake/Reporting/WorkflowReport.cs#L6)
-
-```csharp
-public sealed class WorkflowReport
-{
-    public int SchemaVersion { get; set; }
-    public string Workflow { get; set; }
-    public string ManifestHash { get; set; }
-    public string? SourceSnapshotId { get; set; }
-    public System.DateTimeOffset StartedAt { get; set; }
-    public System.DateTimeOffset? FinishedAt { get; set; }
-    public string Status { get; set; }
-    public System.Collections.Generic.List<CMakeWorkflow.CMake.Reporting.NodeResult> Nodes { get; set; }
-    public string? Error { get; set; }
-    public System.Collections.Generic.List<CMakeWorkflow.CMake.Reporting.WorkflowFinding> Findings { get; set; }
-    public int ResumeCount { get; set; }
-    public string? RecoveryPhase { get; set; }
-    public System.Collections.Generic.List<CMakeWorkflow.CMake.Recovery.WorkflowReconciliation> Reconciliations { get; set; }
-    public CMakeWorkflow.CMake.Toolchains.HostEnvironment? Environment { get; set; }
-    public CMakeWorkflow.CMake.Toolchains.HostEnvironment? EnvironmentAtEnd { get; set; }
-    public System.Collections.Generic.List<CMakeWorkflow.CMake.Toolchains.BuildEnvironment> BuildEnvironments { get; set; }
-    public System.Collections.Generic.List<CMakeWorkflow.CMake.Toolchains.WorkflowToolchainIdentity> Toolchains { get; set; }
-}
-```
-
-#### `WorkflowReportSnapshot`
-
-Source: [src/CMakeWorkflow.CMake/Reporting/WorkflowReportSnapshot.cs](../../src/CMakeWorkflow.CMake/Reporting/WorkflowReportSnapshot.cs#L3)
-
-```csharp
-public sealed record WorkflowReportSnapshot(int SchemaVersion, string RunDirectory, string Revision, CMakeWorkflow.CMake.Reporting.WorkflowReport Report);
-```
-
 ### Namespace `CMakeWorkflow.CMake.Serialization`
-
-#### `WorkflowJson`
-
-Source: [src/CMakeWorkflow.CMake/Serialization/WorkflowJson.cs](../../src/CMakeWorkflow.CMake/Serialization/WorkflowJson.cs#L9)
-
-```csharp
-public class WorkflowJson : System.Text.Json.Serialization.JsonSerializerContext
-{
-}
-```
 
 #### `WorkflowManifestBytes`
 
@@ -765,22 +484,6 @@ public class WorkflowProtocolJson : System.Text.Json.Serialization.JsonSerialize
 ```
 
 ### Namespace `CMakeWorkflow.CMake.Toolchains`
-
-#### `BuildEnvironment`
-
-Source: [src/CMakeWorkflow.CMake/Toolchains/BuildEnvironment.cs](../../src/CMakeWorkflow.CMake/Toolchains/BuildEnvironment.cs#L5)
-
-```csharp
-public sealed record BuildEnvironment(string Directory, string? Configuration, string? Generator, string? Compiler, string? CompilerId, string? CompilerVersion, string? Flags, string Fingerprint);
-```
-
-#### `HostEnvironment`
-
-Source: [src/CMakeWorkflow.CMake/Toolchains/HostEnvironment.cs](../../src/CMakeWorkflow.CMake/Toolchains/HostEnvironment.cs#L5)
-
-```csharp
-public sealed record HostEnvironment(string? HostId, string? CpuModel, string Architecture, int LogicalProcessors, int AvailableProcessors, int? PhysicalPackages, int? PhysicalCores, string OperatingSystem, string KernelVersion, string? Affinity, string? Governor, string Fingerprint);
-```
 
 #### `IWorkflowToolchainProvider`
 
@@ -812,39 +515,12 @@ Source: [src/CMakeWorkflow.CMake/Toolchains/LinuxCompilerConfiguration.cs](../..
 public sealed record LinuxCompilerConfiguration(string Sysroot, string TargetTriple, string Linker, string Archiver, string Ranlib, string DriverFlags);
 ```
 
-#### `LinuxToolchainIdentity`
-
-Source: [src/CMakeWorkflow.CMake/Toolchains/LinuxToolchainIdentity.cs](../../src/CMakeWorkflow.CMake/Toolchains/LinuxToolchainIdentity.cs)
-
-```csharp
-public sealed record LinuxToolchainIdentity(CMakeWorkflow.CMake.Toolchains.WorkflowToolSelection CMake, CMakeWorkflow.CMake.Toolchains.WorkflowToolSelection CTest, CMakeWorkflow.CMake.Toolchains.WorkflowToolSelection Ninja, string CCompiler, string CCompilerSha256, string CxxCompilerSha256, string TargetTriple)
-{
-    public string? CompilerVersion { get; init; }
-    public string? CompilerArtifactSha256 { get; init; }
-    public CMakeWorkflow.CMake.Toolchains.WorkflowToolSelection? Linker { get; init; }
-    public string? SdkArtifactSha256 { get; init; }
-    public string? Runtime { get; init; }
-    public string? EnvironmentLockSha256 { get; init; }
-    public string? VcpkgProjectSha256 { get; init; }
-    public string? VcpkgPackageTreeSha256 { get; init; }
-    public string? VcpkgDownloadTreeSha256 { get; init; }
-}
-```
-
 #### `WorkflowVcpkgConfiguration`
 
 Source: [src/CMakeWorkflow.CMake/Toolchains/WorkflowVcpkgConfiguration.cs](../../src/CMakeWorkflow.CMake/Toolchains/WorkflowVcpkgConfiguration.cs)
 
 ```csharp
 public sealed record WorkflowVcpkgConfiguration(string ManifestRoot, string InstalledDirectory, string VcpkgToolchain, string ChainloadToolchain, string Triplet);
-```
-
-#### `WorkflowToolSelection`
-
-Source: [src/CMakeWorkflow.CMake/Toolchains/WorkflowToolSelection.cs](../../src/CMakeWorkflow.CMake/Toolchains/WorkflowToolSelection.cs)
-
-```csharp
-public sealed record WorkflowToolSelection(string Origin, string? Version, string? ArtifactSha256, string BinarySha256);
 ```
 
 #### `WorkflowToolchainAdmission`
@@ -858,17 +534,6 @@ public static class WorkflowToolchainAdmission
     public static System.Collections.Generic.List<CMakeWorkflow.CMake.Toolchains.WorkflowToolchainIdentity> Identities(System.Collections.Generic.IReadOnlyDictionary<string, CMakeWorkflow.CMake.Toolchains.WorkflowToolchainRuntime> selected);
     public static void RequireSameIdentity(System.Collections.Generic.IReadOnlyList<CMakeWorkflow.CMake.Toolchains.WorkflowToolchainIdentity> recorded, System.Collections.Generic.IReadOnlyDictionary<string, CMakeWorkflow.CMake.Toolchains.WorkflowToolchainRuntime> selected);
     public static void ValidateBuildTree(string buildDirectory, CMakeWorkflow.CMake.Toolchains.WorkflowToolchainRuntime? selected);
-}
-```
-
-#### `WorkflowToolchainIdentity`
-
-Source: [src/CMakeWorkflow.CMake/Toolchains/WorkflowToolchainIdentity.cs](../../src/CMakeWorkflow.CMake/Toolchains/WorkflowToolchainIdentity.cs#L5)
-
-```csharp
-public sealed record WorkflowToolchainIdentity(string BuildDirectory, string CMake, string? Ninja, string Compiler, string? Sdk, string? EnvironmentProfileId, string Generator, string Fingerprint)
-{
-    public CMakeWorkflow.CMake.Toolchains.LinuxToolchainIdentity? Linux { get; init; }
 }
 ```
 
@@ -909,6 +574,396 @@ Source: [src/CMakeWorkflow.CMake/WorkflowReconcileCommand.cs](../../src/CMakeWor
 public static class WorkflowReconcileCommand
 {
     public static System.Threading.Tasks.Task<int> ExecuteAsync(string[] args, System.Threading.CancellationToken ct);
+}
+```
+
+## CMakeWorkflow.Execution.Evidence
+
+### Namespace `CMakeWorkflow.CMake.Artifacts`
+
+#### `ArtifactReference`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Artifacts/ArtifactReference.cs](../../src/CMakeWorkflow.Execution.Evidence/Artifacts/ArtifactReference.cs#L5)
+
+```csharp
+public sealed record ArtifactReference(string BuildNode, CMakeWorkflow.CMake.Build.CMakeTargetRef Target, string Executable, string Sha256, string Materialization);
+```
+
+#### `WorkflowArtifactEvidence`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Artifacts/WorkflowArtifactEvidence.cs](../../src/CMakeWorkflow.Execution.Evidence/Artifacts/WorkflowArtifactEvidence.cs#L3)
+
+```csharp
+public sealed record WorkflowArtifactEvidence(string Name, string Path, string Sha256, string Role, string? From = null, string? SnapshotPath = null);
+```
+
+#### `WorkflowArtifactView`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Artifacts/WorkflowArtifactView.cs](../../src/CMakeWorkflow.Execution.Evidence/Artifacts/WorkflowArtifactView.cs#L3)
+
+```csharp
+public sealed record WorkflowArtifactView(string Type, string Path, string? Sha256);
+```
+
+### Namespace `CMakeWorkflow.CMake.Build`
+
+#### `BuildContextSessionState`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Build/BuildContextSessionState.cs](../../src/CMakeWorkflow.Execution.Evidence/Build/BuildContextSessionState.cs#L3)
+
+```csharp
+public sealed record BuildContextSessionState(string Mode, string Policy, string Provenance, CMakeWorkflow.CMake.Build.GenerationObservation Generation, string GenerationChange, bool ObservedPropertiesChanged, bool RequiresConfigure);
+```
+
+#### `BuiltArtifact`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Build/BuiltArtifact.cs](../../src/CMakeWorkflow.Execution.Evidence/Build/BuiltArtifact.cs#L3)
+
+```csharp
+public sealed record BuiltArtifact(CMakeWorkflow.CMake.Build.CMakeTargetRef TargetRef, string ExecutablePath);
+```
+
+#### `CMakeTargetRef`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Build/CMakeTargetRef.cs](../../src/CMakeWorkflow.Execution.Evidence/Build/CMakeTargetRef.cs#L3)
+
+```csharp
+public sealed record CMakeTargetRef(string BuildDirectory, string Target, string? Configuration);
+```
+
+#### `ConfigureProvenance`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Build/ConfigureProvenance.cs](../../src/CMakeWorkflow.Execution.Evidence/Build/ConfigureProvenance.cs#L3)
+
+```csharp
+public sealed class ConfigureProvenance
+{
+    public string State { get; set; }
+    public System.DateTimeOffset At { get; set; }
+    public string BuildDirectory { get; set; }
+    public string SourceDirectory { get; set; }
+    public string? Preset { get; set; }
+    public string? IndexFile { get; set; }
+    public string? IndexHash { get; set; }
+    public int? ExitCode { get; set; }
+    public string? Executable { get; set; }
+    public string? WorkingDirectory { get; set; }
+    public string? BuildVariantId { get; set; }
+    public System.Collections.Generic.List<string> Arguments { get; set; }
+}
+```
+
+#### `GenerationObservation`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Build/GenerationObservation.cs](../../src/CMakeWorkflow.Execution.Evidence/Build/GenerationObservation.cs#L4)
+
+```csharp
+public sealed record GenerationObservation(string? IndexFile, string? IndexHash)
+{
+    public static CMakeWorkflow.CMake.Build.GenerationObservation From(CMakeWorkflow.CMake.Build.ObservedBuildContext context);
+    public bool Known { get; }
+}
+```
+
+#### `NativeBuildResult`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Build/NativeBuildResult.cs](../../src/CMakeWorkflow.Execution.Evidence/Build/NativeBuildResult.cs#L3)
+
+```csharp
+public sealed record NativeBuildResult(CMakeWorkflow.CMake.Build.CMakeTargetRef Target, string Verification, int? BackendExitCode, string? ObservationIndex, CMakeWorkflow.CMake.Build.GenerationObservation? Generation = null);
+```
+
+#### `NativeTargetObservation`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Build/NativeTargetObservation.cs](../../src/CMakeWorkflow.Execution.Evidence/Build/NativeTargetObservation.cs#L3)
+
+```csharp
+public sealed record NativeTargetObservation(string Name, string Configuration, string Type, string? Executable, string Evidence);
+```
+
+#### `ObservedBuildContext`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Build/ObservedBuildContext.cs](../../src/CMakeWorkflow.Execution.Evidence/Build/ObservedBuildContext.cs#L3)
+
+```csharp
+public sealed class ObservedBuildContext
+{
+    public string BuildDirectory { get; set; }
+    public string State { get; set; }
+    public string Freshness { get; set; }
+    public string PresetState { get; set; }
+    public string? SourceDirectory { get; set; }
+    public string? Generator { get; set; }
+    public bool? MultiConfig { get; set; }
+    public System.Collections.Generic.List<string> Configurations { get; set; }
+    public string? IndexFile { get; set; }
+    public string? IndexHash { get; set; }
+    public string? CMakeExecutable { get; set; }
+    public string? CTestExecutable { get; set; }
+    public bool HasCodeModel { get; set; }
+    public bool HasCacheReply { get; set; }
+    public System.Collections.Generic.List<string> Toolchains { get; set; }
+    public System.Collections.Generic.List<CMakeWorkflow.CMake.Build.NativeTargetObservation> Targets { get; set; }
+    public System.Collections.Generic.List<string> Diagnostics { get; set; }
+    public CMakeWorkflow.CMake.Build.ConfigureProvenance? ManagedConfigure { get; set; }
+}
+```
+
+#### `RequestedBuildContext`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Build/RequestedBuildContext.cs](../../src/CMakeWorkflow.Execution.Evidence/Build/RequestedBuildContext.cs#L3)
+
+```csharp
+public sealed record RequestedBuildContext(string BuildDirectory, string? Configuration = null, string? ConfigurePreset = null, string? SourceDirectory = null, string ProvenancePolicy = "strict", string Mode = "legacy", string? Generator = null);
+```
+
+#### `TargetResolutionView`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Build/TargetResolutionView.cs](../../src/CMakeWorkflow.Execution.Evidence/Build/TargetResolutionView.cs#L3)
+
+```csharp
+public sealed record TargetResolutionView(int SchemaVersion, string BuildDirectory, string Target, string? Configuration, string Executable);
+```
+
+### Namespace `CMakeWorkflow.CMake.Recovery`
+
+#### `WorkflowEvent`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Recovery/WorkflowEvent.cs](../../src/CMakeWorkflow.Execution.Evidence/Recovery/WorkflowEvent.cs#L4)
+
+```csharp
+public sealed record WorkflowEvent(int SchemaVersion, long Sequence, System.DateTimeOffset Timestamp, string Type, string RunDirectory, string? NodeId, string? NodeKind, string? Status, int? ExitCode, string? Error, System.Collections.Generic.List<CMakeWorkflow.CMake.Artifacts.WorkflowArtifactView> Artifacts);
+```
+
+#### `WorkflowReconciliation`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Recovery/WorkflowReconciliation.cs](../../src/CMakeWorkflow.Execution.Evidence/Recovery/WorkflowReconciliation.cs#L5)
+
+```csharp
+public sealed record WorkflowReconciliation(string Id, System.DateTimeOffset Timestamp, string Actor, string Host, string? NodeId, string Decision, string Reason, string CheckpointSha256, string PreviousRunStatus, string? PreviousRecoveryPhase, CMakeWorkflow.CMake.Reporting.NodeResult? PreviousNode, bool ProcessesConfirmedStopped);
+```
+
+### Namespace `CMakeWorkflow.CMake.Reporting`
+
+#### `BenchmarkMetricSample`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Reporting/BenchmarkMetricSample.cs](../../src/CMakeWorkflow.Execution.Evidence/Reporting/BenchmarkMetricSample.cs)
+
+```csharp
+public sealed record BenchmarkMetricSample(string Name, string Unit, string Direction, string Path, double Value);
+```
+
+#### `CompilerCacheStatistics`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Reporting/CompilerCacheStatistics.cs](../../src/CMakeWorkflow.Execution.Evidence/Reporting/CompilerCacheStatistics.cs#L5)
+
+```csharp
+public sealed record CompilerCacheStatistics(int SchemaVersion, string Profile, string Provider, string Scope,
+    long? Hits = null, long? Misses = null, long? RemoteReadHits = null, long? RemoteWrites = null,
+    double? CompilerWorkSeconds = null, long? BytesRead = null, long? BytesWritten = null,
+    double? CompileSeconds = null);
+```
+
+#### `NativeExecutionReport`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Reporting/NativeExecutionReport.cs](../../src/CMakeWorkflow.Execution.Evidence/Reporting/NativeExecutionReport.cs)
+
+```csharp
+public sealed record NativeExecutionReport(string WorkspaceId, string OperationId, string RequestDigest, string WorkflowDocumentId, string PlanDocumentId, string DispatchIdentity, string RunDirectory, int ExitCode, CMakeWorkflow.CMake.Reporting.WorkflowReport Report, System.DateTimeOffset? OperatorCancellationRequestedAt = null);
+```
+
+#### `NodeResult`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Reporting/NodeResult.cs](../../src/CMakeWorkflow.Execution.Evidence/Reporting/NodeResult.cs#L5)
+
+```csharp
+public sealed class NodeResult
+{
+    public string Id { get; set; }
+    public string Kind { get; set; }
+    public CMakeWorkflow.Contracts.Workflows.BenchmarkTrial? BenchmarkTrial { get; init; }
+    public System.Collections.Generic.List<string> Dependencies { get; set; }
+    public string BuildDirectory { get; set; }
+    public string? Configuration { get; set; }
+    public string Target { get; set; }
+    public string Status { get; set; }
+    public System.DateTimeOffset? StartedAt { get; set; }
+    public System.DateTimeOffset? FinishedAt { get; set; }
+    public double? DurationSeconds { get; set; }
+    public double? ProcessDurationSeconds { get; set; }
+    public System.Collections.Generic.IReadOnlyList<CMakeWorkflow.CMake.Reporting.BenchmarkMetricSample>? Metrics { get; set; }
+    public CMakeWorkflow.Contracts.Workflows.ProcessResourceUsage? ProcessResources { get; set; }
+    public int? ExitCode { get; set; }
+    public string? Executable { get; set; }
+    public string? ExecutableSha256 { get; set; }
+    public System.Collections.Generic.List<string> Arguments { get; set; }
+    public string? EnvironmentOverrideHash { get; set; }
+    public string? ToolchainFingerprint { get; set; }
+    public string? BuildVariantId { get; set; }
+    public string? KitLockSha256 { get; set; }
+    public string? CompilerCacheFingerprint { get; set; }
+    public CMakeWorkflow.CMake.Reporting.CompilerCacheStatistics? CompilerCache { get; set; }
+    public string? ActionDigest { get; set; }
+    public bool? ActionCacheHit { get; set; }
+    public string WorkingDirectory { get; set; }
+    public string? Stdout { get; set; }
+    public string? Stderr { get; set; }
+    public string? Error { get; set; }
+    public CMakeWorkflow.CMake.Build.RequestedBuildContext? RequestedContext { get; set; }
+    public CMakeWorkflow.CMake.Build.ObservedBuildContext? ObservedContext { get; set; }
+    public CMakeWorkflow.CMake.Build.ObservedBuildContext? ObservationAfter { get; set; }
+    public CMakeWorkflow.CMake.Build.NativeBuildResult? BuildVerification { get; set; }
+    public CMakeWorkflow.CMake.Artifacts.ArtifactReference? Artifact { get; set; }
+    public CMakeWorkflow.CMake.Build.ConfigureProvenance? Configure { get; set; }
+    public CMakeWorkflow.CMake.Build.BuildContextSessionState? SessionBefore { get; set; }
+    public CMakeWorkflow.CMake.Build.BuildContextSessionState? SessionAfter { get; set; }
+    public string ExperimentResult { get; set; }
+    public System.Collections.Generic.Dictionary<string, string> Outputs { get; set; }
+    public System.Collections.Generic.List<CMakeWorkflow.CMake.Artifacts.WorkflowArtifactEvidence> DeclaredArtifacts { get; set; }
+    public System.Collections.Generic.Dictionary<string, string> ExecutionConditions { get; set; }
+    public CMakeWorkflow.Core.WorkflowProfileEvidence? Profile { get; set; }
+}
+```
+
+#### `WorkflowFinding`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Reporting/WorkflowFinding.cs](../../src/CMakeWorkflow.Execution.Evidence/Reporting/WorkflowFinding.cs#L3)
+
+```csharp
+public sealed record WorkflowFinding(string Code, string Severity, string NodeId, string Message, string[] SuggestedProfiles);
+```
+
+#### `WorkflowReport`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Reporting/WorkflowReport.cs](../../src/CMakeWorkflow.Execution.Evidence/Reporting/WorkflowReport.cs#L6)
+
+```csharp
+public sealed class WorkflowReport
+{
+    public int SchemaVersion { get; set; }
+    public string Workflow { get; set; }
+    public string ManifestHash { get; set; }
+    public string? SourceSnapshotId { get; set; }
+    public System.DateTimeOffset StartedAt { get; set; }
+    public System.DateTimeOffset? FinishedAt { get; set; }
+    public string Status { get; set; }
+    public System.Collections.Generic.List<CMakeWorkflow.CMake.Reporting.NodeResult> Nodes { get; set; }
+    public string? Error { get; set; }
+    public System.Collections.Generic.List<CMakeWorkflow.CMake.Reporting.WorkflowFinding> Findings { get; set; }
+    public int ResumeCount { get; set; }
+    public string? RecoveryPhase { get; set; }
+    public System.Collections.Generic.List<CMakeWorkflow.CMake.Recovery.WorkflowReconciliation> Reconciliations { get; set; }
+    public CMakeWorkflow.CMake.Toolchains.HostEnvironment? Environment { get; set; }
+    public CMakeWorkflow.CMake.Toolchains.HostEnvironment? EnvironmentAtEnd { get; set; }
+    public System.Collections.Generic.List<CMakeWorkflow.CMake.Toolchains.BuildEnvironment> BuildEnvironments { get; set; }
+    public System.Collections.Generic.List<CMakeWorkflow.CMake.Toolchains.WorkflowToolchainIdentity> Toolchains { get; set; }
+}
+```
+
+#### `WorkflowReportSnapshot`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Reporting/WorkflowReportSnapshot.cs](../../src/CMakeWorkflow.Execution.Evidence/Reporting/WorkflowReportSnapshot.cs#L3)
+
+```csharp
+public sealed record WorkflowReportSnapshot(int SchemaVersion, string RunDirectory, string Revision, CMakeWorkflow.CMake.Reporting.WorkflowReport Report);
+```
+
+### Namespace `CMakeWorkflow.CMake.Toolchains`
+
+#### `BuildEnvironment`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Toolchains/BuildEnvironment.cs](../../src/CMakeWorkflow.Execution.Evidence/Toolchains/BuildEnvironment.cs#L5)
+
+```csharp
+public sealed record BuildEnvironment(string Directory, string? Configuration, string? Generator, string? Compiler, string? CompilerId, string? CompilerVersion, string? Flags, string Fingerprint);
+```
+
+#### `HostEnvironment`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Toolchains/HostEnvironment.cs](../../src/CMakeWorkflow.Execution.Evidence/Toolchains/HostEnvironment.cs#L5)
+
+```csharp
+public sealed record HostEnvironment(string? HostId, string? CpuModel, string Architecture, int LogicalProcessors, int AvailableProcessors, int? PhysicalPackages, int? PhysicalCores, string OperatingSystem, string KernelVersion, string? Affinity, string? Governor, string Fingerprint);
+```
+
+#### `LinuxToolchainIdentity`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Toolchains/LinuxToolchainIdentity.cs](../../src/CMakeWorkflow.Execution.Evidence/Toolchains/LinuxToolchainIdentity.cs)
+
+```csharp
+public sealed record LinuxToolchainIdentity(CMakeWorkflow.CMake.Toolchains.WorkflowToolSelection CMake, CMakeWorkflow.CMake.Toolchains.WorkflowToolSelection CTest, CMakeWorkflow.CMake.Toolchains.WorkflowToolSelection Ninja, string CCompiler, string CCompilerSha256, string CxxCompilerSha256, string TargetTriple)
+{
+    public string? CompilerVersion { get; init; }
+    public string? CompilerArtifactSha256 { get; init; }
+    public CMakeWorkflow.CMake.Toolchains.WorkflowToolSelection? Linker { get; init; }
+    public string? SdkArtifactSha256 { get; init; }
+    public string? Runtime { get; init; }
+    public string? EnvironmentLockSha256 { get; init; }
+    public string? VcpkgProjectSha256 { get; init; }
+    public string? VcpkgPackageTreeSha256 { get; init; }
+    public string? VcpkgDownloadTreeSha256 { get; init; }
+}
+```
+
+#### `WorkflowToolSelection`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Toolchains/WorkflowToolSelection.cs](../../src/CMakeWorkflow.Execution.Evidence/Toolchains/WorkflowToolSelection.cs)
+
+```csharp
+public sealed record WorkflowToolSelection(string? Origin, string? Version, string? ArtifactSha256, string BinarySha256);
+```
+
+#### `WorkflowToolchainIdentity`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Toolchains/WorkflowToolchainIdentity.cs](../../src/CMakeWorkflow.Execution.Evidence/Toolchains/WorkflowToolchainIdentity.cs#L5)
+
+```csharp
+public sealed record WorkflowToolchainIdentity(string BuildDirectory, string CMake, string? Ninja, string Compiler, string? Sdk, string? EnvironmentProfileId, string Generator, string Fingerprint)
+{
+    public CMakeWorkflow.CMake.Toolchains.LinuxToolchainIdentity? Linux { get; init; }
+}
+```
+
+### Namespace `CMakeWorkflow.Core`
+
+#### `WorkflowProfileAnalysis`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Profiling/WorkflowProfileAnalysis.cs](../../src/CMakeWorkflow.Execution.Evidence/Profiling/WorkflowProfileAnalysis.cs)
+
+```csharp
+public sealed record WorkflowProfileAnalysis(string Status, System.Collections.Generic.IReadOnlyList<CMakeWorkflow.Core.WorkflowProfileMeasurement> Measurements);
+```
+
+#### `WorkflowProfileEvidence`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Profiling/WorkflowProfileEvidence.cs](../../src/CMakeWorkflow.Execution.Evidence/Profiling/WorkflowProfileEvidence.cs)
+
+```csharp
+public sealed record WorkflowProfileEvidence(string CaptureId, string Backend, string Mode, string Status, int ExitCode, System.DateTimeOffset StartedAt, System.DateTimeOffset FinishedAt, string Executable, string ExecutableSha256, string RawTrace, string RawTraceSha256, string? CounterConfiguration, string? CounterConfigurationSha256, int? TargetProcessId, System.DateTimeOffset? TargetStartedAt, System.DateTimeOffset? TargetFinishedAt, string EventSource, string LaunchModel, string StartGuarantee, string Attribution, System.Collections.Generic.IReadOnlyList<string> SupportedModes, System.Collections.Generic.IReadOnlyList<string> RawFormats, string? CpuSet, string? CpuAffinityLauncher, string? MemoryStallEvent, string? PmcEvents, int PmcInterval, long TimeoutTicks)
+{
+    public CMakeWorkflow.Core.WorkflowProfileAnalysis? Analysis { get; init; }
+}
+```
+
+#### `WorkflowProfileMeasurement`
+
+Source: [src/CMakeWorkflow.Execution.Evidence/Profiling/WorkflowProfileAnalysis.cs](../../src/CMakeWorkflow.Execution.Evidence/Profiling/WorkflowProfileAnalysis.cs)
+
+```csharp
+public sealed record WorkflowProfileMeasurement(string Name, string Unit, double Value, string? Variant, string Method);
+```
+
+## CMakeWorkflow.Execution.Persistence
+
+### Namespace `CMakeWorkflow.CMake.Serialization`
+
+#### `WorkflowJson`
+
+Source: [src/CMakeWorkflow.Execution.Persistence/Serialization/WorkflowJson.cs](../../src/CMakeWorkflow.Execution.Persistence/Serialization/WorkflowJson.cs#L9)
+
+```csharp
+public class WorkflowJson : System.Text.Json.Serialization.JsonSerializerContext
+{
 }
 ```
 

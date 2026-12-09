@@ -3,7 +3,7 @@ using System.Text;
 using System.Diagnostics;
 using System.Text.Json;
 using CMakeWorkflow.CMake.Planning;
-using CMakeWorkflow.CMake.Recipes;
+using CMakeWorkflow.Core.Persistence;
 
 namespace CMakeWorkflow.CMake.Build;
 
@@ -14,7 +14,7 @@ public sealed class BuildTreeOwnership : IDisposable
     private static readonly HashSet<string> owned = new(WorkflowPlanner.PathComparer);
 
     public static string CanonicalPath(string path) =>
-        TwoTargetWorkflow.CanonicalExistingDirectory(path, allowMissing: true);
+        DirectoryIdentity.CanonicalExistingDirectory(path, allowMissing: true);
 
     public static void RejectController(string tree, string? controller)
     {

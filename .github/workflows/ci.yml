@@ -38,8 +38,12 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Architecture dependency gate
+        run: dotnet msbuild eng/Architecture.proj -t:Validate -m
       - name: Build solution with analyzers
         run: dotnet build CMakeWorkflow.slnx -c Release -p:TreatWarningsAsErrors=true
+      - name: Execution evidence and storage assembly boundary
+        run: dotnet run --project tests/CMakeWorkflow.Storage.Documents.Tests -c Release -p:TreatWarningsAsErrors=true -- --execution-boundary-tests
       - name: Workspace catalog and storage registry
         run: dotnet run --project tests/CMakeWorkflow.Storage.Documents.Tests -c Release -p:TreatWarningsAsErrors=true -- --workspace-catalog-tests
       - name: Workspace reference graph model

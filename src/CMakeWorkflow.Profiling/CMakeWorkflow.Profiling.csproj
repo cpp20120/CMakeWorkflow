@@ -19,6 +19,8 @@
             <_Parameter1>CMakeWorkflow.Profiling.Tests</_Parameter1>
         </AssemblyAttribute>
         <InternalsVisibleTo Include="CMakeWorkflow.Profiling.AotSmoke"/>
+        <ProjectReference Include="../CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Execution.Persistence/CMakeWorkflow.Execution.Persistence.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.CMake/CMakeWorkflow.CMake.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.History/CMakeWorkflow.History.csproj"/>

@@ -13,6 +13,11 @@ on:
       - 'tests/CMakeWorkflow.Storage.Documents*/**'
       - 'benchmarks/CMakeWorkflow.Storage.Documents*/**'
       - 'src/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj'
+      - 'src/CMakeWorkflow.Core/Persistence/DirectoryIdentity.cs'
+      - 'src/CMakeWorkflow.Execution.Evidence/**'
+      - 'src/CMakeWorkflow.Execution.Persistence/**'
+      - 'eng/Architecture.Dependencies.targets'
+      - 'Directory.Build.targets'
       - '.github/workflows/capnp-experimental.yml'
       - 'Directory.Build.props'
   pull_request:
@@ -27,6 +32,11 @@ on:
       - 'tests/CMakeWorkflow.Storage.Documents*/**'
       - 'benchmarks/CMakeWorkflow.Storage.Documents*/**'
       - 'src/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj'
+      - 'src/CMakeWorkflow.Core/Persistence/DirectoryIdentity.cs'
+      - 'src/CMakeWorkflow.Execution.Evidence/**'
+      - 'src/CMakeWorkflow.Execution.Persistence/**'
+      - 'eng/Architecture.Dependencies.targets'
+      - 'Directory.Build.targets'
       - '.github/workflows/capnp-experimental.yml'
       - 'Directory.Build.props'
   workflow_dispatch:

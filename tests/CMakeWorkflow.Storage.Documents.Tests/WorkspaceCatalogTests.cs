@@ -1,4 +1,4 @@
-using CMakeWorkflow.CMake.Build;
+using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Storage.Documents.Workspaces;
 
 namespace CMakeWorkflow.Storage.Documents.Tests;
@@ -10,7 +10,7 @@ internal static class WorkspaceCatalogTests
         DirectoryInfo temp = Directory.CreateTempSubdirectory("cmwf-workspace-model-");
         try
         {
-            string root = BuildTreeOwnership.CanonicalPath(temp.FullName);
+            string root = DirectoryIdentity.CanonicalExistingDirectory(temp.FullName, allowMissing: true);
             await VerifyConcurrentCreationAsync(Path.Combine(root, "concurrent"), ct);
             await VerifyPublicationAsync(root, ct);
             await VerifyRegistryAsync(root, ct);

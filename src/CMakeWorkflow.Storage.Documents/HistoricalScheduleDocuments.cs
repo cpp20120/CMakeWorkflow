@@ -1,12 +1,12 @@
 using CMakeWorkflow.Binary.Capnp;
-using CMakeWorkflow.CMake.Build;
 using CMakeWorkflow.CMake.Execution;
+using CMakeWorkflow.Core.Persistence;
 
 namespace CMakeWorkflow.Storage.Documents;
 
 internal static class HistoricalScheduleDocuments
 {
-    private static string Store(string run) => Path.Combine(BuildTreeOwnership.CanonicalPath(run), "historical.documents");
+    private static string Store(string run) => Path.Combine(DirectoryIdentity.CanonicalExistingDirectory(run, allowMissing: true), "historical.documents");
 
     internal static string BlobPath(string run, string digest) => CampaignEvidenceDocuments.BlobPath(Store(run), new(digest));
 

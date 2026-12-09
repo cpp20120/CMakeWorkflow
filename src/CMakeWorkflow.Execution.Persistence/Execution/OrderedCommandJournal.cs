@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.CMake.Serialization;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Core.Persistence;
@@ -337,7 +336,7 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
         int count;
         using (SqliteDataReader row = sql.ExecuteReader())
         {
-            if (!row.Read() || !Planning.WorkflowPlanner.PathComparer.Equals(row.GetString(0), output))
+            if (!row.Read() || !DirectoryIdentity.PathComparer.Equals(row.GetString(0), output))
             {
                 throw new InvalidDataException("Ordered command journal belongs to another directory.");
             }
@@ -616,7 +615,7 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
         string path = Path.Combine(output, "commands.json");
         ArtifactStoreFiles.RequireUnredirected(path);
         ArtifactStoreFiles.RequireUnredirected(path + ".tmp");
-        return WorkflowCheckpoint.WriteDurableBytesAsync(path, Encoding.UTF8.GetBytes(projection.ToJsonString() + "\n"),
+        return DurableByteWriter.WriteAsync(path, Encoding.UTF8.GetBytes(projection.ToJsonString() + "\n"),
             CancellationToken.None);
     }
 

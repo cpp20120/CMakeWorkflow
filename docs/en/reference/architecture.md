@@ -5,6 +5,9 @@
 CMakeWorkflow orchestrates **external work**. It does not replace CMake's dependency graph, its generator or a C++
 compiler. The boundaries matter both for correctness and for interpreting saved benchmark evidence.
 
+The [assembly dependency policy](../../architecture/dependency-inversion.md) freezes the reviewed direct
+`ProjectReference` graph, tracks transitional edges and gates new dependencies in MSBuild.
+
 ## Components
 
 | Component | Responsibility                                                           | Implementation                                                                         |
@@ -100,3 +103,5 @@ See [process execution and recovery](../workflows/process-execution.md) for the 
 ## Local Workspace authority
 
 The Workspace Catalog associates a stable logical ID with local administrative ownership and approved storage placements. CLI adoption uses the stopped deployment protocol to attest the current ledger and companion stores. The Host continues to admit and replay executions against its original ledger and APIs. See [ADR 0021](../../adr/0021-logical-workspace-authority.md).
+
+`Execution.Evidence` owns the internal execution report models; `Execution.Persistence` owns the native report/checkpoint codecs and ordered command journal. `Storage.Documents` no longer references the CMake executor. See [Phase B1](../../architecture/dependency-inversion.md#phase-b1--execution-evidence-and-ordered-journal-extraction).

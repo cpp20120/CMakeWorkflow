@@ -91,22 +91,22 @@ dotnet_diagnostic.CA1002.severity = none
 dotnet_diagnostic.CA2227.severity = none
 
 # CMakeWorkflowNodeExecutor records configure attempts and argument lists; CMakeInspection persists the mutable evidence.
-[src/CMakeWorkflow.CMake/Build/ConfigureProvenance.cs]
+[src/CMakeWorkflow.Execution.Evidence/Build/ConfigureProvenance.cs]
 dotnet_diagnostic.CA1002.severity = none
 dotnet_diagnostic.CA2227.severity = none
 
 # CMakeInspection replaces Configurations and accumulates Targets, Toolchains and Diagnostics while observing a tree.
-[src/CMakeWorkflow.CMake/Build/ObservedBuildContext.cs]
+[src/CMakeWorkflow.Execution.Evidence/Build/ObservedBuildContext.cs]
 dotnet_diagnostic.CA1002.severity = none
 dotnet_diagnostic.CA2227.severity = none
 
 # WorkflowRunner and checkpoint recovery fill and replace node dependency, output and evidence collections.
-[src/CMakeWorkflow.CMake/Reporting/NodeResult.cs]
+[src/CMakeWorkflow.Execution.Evidence/Reporting/NodeResult.cs]
 dotnet_diagnostic.CA1002.severity = none
 dotnet_diagnostic.CA2227.severity = none
 
 # WorkflowRunner updates report lists and environment snapshots; WorkflowReconcileCommand appends reconciliation audit.
-[src/CMakeWorkflow.CMake/Reporting/WorkflowReport.cs]
+[src/CMakeWorkflow.Execution.Evidence/Reporting/WorkflowReport.cs]
 dotnet_diagnostic.CA1002.severity = none
 dotnet_diagnostic.CA2227.severity = none
 
@@ -119,7 +119,7 @@ dotnet_diagnostic.CA1002.severity = none
 dotnet_diagnostic.CA1002.severity = none
 
 # WorkflowEventJournal captures the event artifact list before appending the event; this carrier is not a library API.
-[src/CMakeWorkflow.CMake/Recovery/WorkflowEvent.cs]
+[src/CMakeWorkflow.Execution.Evidence/Recovery/WorkflowEvent.cs]
 dotnet_diagnostic.CA1002.severity = none
 
 # HistoryDetector builds the owned result list for the detection report; the external Client model is separate.

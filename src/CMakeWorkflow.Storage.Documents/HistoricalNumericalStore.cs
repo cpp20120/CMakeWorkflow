@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using CMakeWorkflow.Binary.Capnp;
-using CMakeWorkflow.CMake.Build;
 using CMakeWorkflow.CMake.Execution;
+using CMakeWorkflow.Core.Persistence;
 
 namespace CMakeWorkflow.Storage.Documents;
 
@@ -91,7 +91,7 @@ internal sealed class HistoricalNumericalStore(DocumentStore store, DocumentDesc
     private static async Task<HistoricalNumericalStore> OpenCoreAsync(string run, bool create, bool authority,
         Action<StoreFault>? fault, CancellationToken ct, Action<string>? guard = null, string? stagedJournal = null)
     {
-        run = BuildTreeOwnership.CanonicalPath(run);
+        run = DirectoryIdentity.CanonicalExistingDirectory(run, allowMissing: true);
         OrderedCommandJournal journal = new(run, historicalAuthority: authority, journalPath: stagedJournal);
         if (authority && create && stagedJournal is null && (File.Exists(Path.Combine(run, "manifest.json")) ||
             File.Exists(Path.Combine(run, "historical-completion.json"))))

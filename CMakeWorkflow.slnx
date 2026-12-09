@@ -13,6 +13,8 @@
         <Project Path="src/CMakeWorkflow.Client/CMakeWorkflow.Client.csproj"/>
         <Project Path="src/CMakeWorkflow.Developer/CMakeWorkflow.Developer.csproj"/>
         <Project Path="src/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
+        <Project Path="src/CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
+        <Project Path="src/CMakeWorkflow.Execution.Persistence/CMakeWorkflow.Execution.Persistence.csproj"/>
         <Project Path="src/CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
         <Project Path="src/CMakeWorkflow.Scripting/CMakeWorkflow.Scripting.csproj"/>
         <Project Path="src/CMakeWorkflow.Pipelines/CMakeWorkflow.Pipelines.csproj"/>

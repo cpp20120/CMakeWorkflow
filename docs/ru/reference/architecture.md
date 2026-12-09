@@ -6,6 +6,9 @@
 зависимости компиляции и инкрементальную сборку по-прежнему рассчитывают CMake и его backend. Общий execution engine
 уже используется как для CMake workflow, так и для отдельного домена запуска процессов через Host.
 
+[Политика зависимостей assemblies](../../architecture/dependency-inversion.md) фиксирует проверенный граф
+`ProjectReference`, отслеживает переходные связи и блокирует новые зависимости через MSBuild.
+
 ## Компоненты
 
 | Компонент       | Ответственность                                                                    | Основные исходники                                                                                                                                     |
@@ -268,3 +271,5 @@ planner явно: одной реализации интерфейса недо�
 MSBuild используется обычным образом при сборке .NET solution, но не исполняет пользовательские workflow.
 Альтернативный execution backend обсуждается только в
 [ADR-0001](../../adr/0001-msbuild-execution-backend.md).
+
+`Execution.Evidence` владеет внутренними моделями отчётов исполнения; `Execution.Persistence` — кодеками отчётов/checkpoint и ordered command journal. `Storage.Documents` больше не зависит от CMake executor. См. [Phase B1](../../architecture/dependency-inversion.md#phase-b1--execution-evidence-and-ordered-journal-extraction).

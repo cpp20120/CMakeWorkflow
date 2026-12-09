@@ -55,7 +55,7 @@ Node states can be `pending`, `running`, `succeeded`, `failed`, `blocked`, `canc
 **`run.json` is the authoritative workflow state**, not JSONL. It stores manifest identity, timestamps, overall state,
 individual node results, failure information and recorded host/build environments. Host runs bound to a Lore snapshot
 also record `sourceSnapshotId`, which History imports. The
-complete [NodeResult implementation](../../../src/CMakeWorkflow.CMake/Reporting/NodeResult.cs) also holds executable and artifact
+complete [NodeResult implementation](../../../src/CMakeWorkflow.Execution.Evidence/Reporting/NodeResult.cs) also holds executable and artifact
 identity, arguments, timing and outputs. Node `stdout`, `stderr` and output paths may be relative to the run directory;
 event artifact paths may be absolute. Always validate an artifact path exists before opening it.
 

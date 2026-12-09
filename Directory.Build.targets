@@ -1,0 +1,9 @@
+<Project>
+    <PropertyGroup>
+        <_ArchitectureSourceRoot>$([System.IO.Path]::Combine('$(MSBuildThisFileDirectory)', 'src'))</_ArchitectureSourceRoot>
+        <_ArchitectureProjectParent>$([System.IO.Path]::GetDirectoryName('$(MSBuildProjectDirectory)'))</_ArchitectureProjectParent>
+    </PropertyGroup>
+    <!-- Only top-level production project directories, not tests, benchmarks or embedded SDK fixtures. -->
+    <Import Project="eng/Architecture.Dependencies.targets"
+            Condition="'$(_ArchitectureProjectParent)' == '$(_ArchitectureSourceRoot)' and '$(MSBuildProjectExtension)' == '.csproj'"/>
+</Project>

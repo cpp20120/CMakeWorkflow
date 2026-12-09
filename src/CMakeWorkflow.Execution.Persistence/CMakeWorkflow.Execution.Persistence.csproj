@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../Capnp.Managed/Capnp.Managed.csproj"/>
+        <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.0"/>
+        <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5"/>
+        <ProjectReference Include="../CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
+        <InternalsVisibleTo Include="CMakeWorkflow"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.CMake"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Campaigns"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Campaigns.Tests"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Developer"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.History"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Host"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Profiling"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Storage.Documents"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.History.Tests"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Host.Tests"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Profiling.Tests"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Storage.Documents.AotSmoke"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Performance"/>
+    </ItemGroup>
+</Project>

@@ -41,6 +41,12 @@ if (args is ["child", string childPath, string operation, string argument])
     return;
 }
 
+if (args is ["--execution-boundary-tests"])
+{
+    ExecutionBoundaryTests.Run();
+    return;
+}
+
 if (args is ["--workspace-collection-execution-model"])
 {
     CMakeWorkflow.Storage.Documents.Tests.WorkspaceCollectionExecutionTests.Run(ct);
@@ -83,6 +89,7 @@ if (args is ["--workspace-catalog-tests"])
     return;
 }
 
+ExecutionBoundaryTests.Run();
 await CampaignEvidenceDocumentTests.RunAsync(ct);
 if (args is ["--campaign-evidence-tests"])
 {

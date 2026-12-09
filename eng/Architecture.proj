@@ -1,0 +1,24 @@
+<Project DefaultTargets="Validate">
+    <ItemGroup>
+        <!-- Include projects built outside CMakeWorkflow.slnx (ETW helper and Capnp tools). -->
+        <_ProductionProject Include="../src/*/*.csproj"/>
+    </ItemGroup>
+    <Target Name="Validate">
+        <Error Condition="'@(_ProductionProject)' == ''" Text="Architecture validation found no production projects."/>
+        <MSBuild Projects="@(_ProductionProject)" Targets="ValidateArchitectureProjectReferences"
+                 BuildInParallel="true" Properties="Configuration=Release"/>
+        <MSBuild Projects="../tests/infrastructure/architecture/PolicyFixture.proj" Targets="Verify"
+                 Properties="Scenario=allowed"/>
+        <MSBuild Projects="../tests/infrastructure/architecture/PolicyFixture.proj" Targets="Verify"
+                 Properties="Scenario=forbidden"/>
+        <MSBuild Projects="../tests/infrastructure/architecture/PolicyFixture.proj" Targets="Verify"
+                 Properties="Scenario=lookalike"/>
+        <MSBuild Projects="../tests/infrastructure/architecture/PolicyFixture.proj" Targets="Verify"
+                 Properties="Scenario=legacy-present"/>
+        <MSBuild Projects="../tests/infrastructure/architecture/PolicyFixture.proj" Targets="Verify"
+                 Properties="Scenario=legacy-retired"/>
+        <MSBuild Projects="../tests/infrastructure/architecture/PolicyFixture.proj" Targets="Verify"
+                 Properties="Scenario=unknown"/>
+        <Message Importance="high" Text="Architecture dependency policy passed for @(_ProductionProject->Count()) production projects and all policy fixtures."/>
+    </Target>
+</Project>

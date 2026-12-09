@@ -1,0 +1,316 @@
+<Project>
+    <!-- Reviewed direct dependency policy. An arrow A -> B means A references B. -->
+    <!-- Legacy entries are temporary debt, not precedents. Delete an entry with its reference. -->
+    <PropertyGroup>
+        <_ArchitectureModuleName Condition="'$(_ArchitectureModuleName)' == ''">$(MSBuildProjectName)</_ArchitectureModuleName>
+        <_ArchitectureModuleKnown>false</_ArchitectureModuleKnown>
+        <_ArchitecturePolicySourceRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../src'))</_ArchitecturePolicySourceRoot>
+    </PropertyGroup>
+    <Choose>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.CMake/CMakeWorkflow.CMake.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Campaigns/CMakeWorkflow.Campaigns.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Client/CMakeWorkflow.Client.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Developer/CMakeWorkflow.Developer.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.History/CMakeWorkflow.History.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Host/CMakeWorkflow.Host.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Pipelines.Coordinator/CMakeWorkflow.Pipelines.Coordinator.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Profiling/CMakeWorkflow.Profiling.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Sources/CMakeWorkflow.Sources.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Storage.Documents/CMakeWorkflow.Storage.Documents.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Tooling/CMakeWorkflow.Tooling.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Execution.Persistence/CMakeWorkflow.Execution.Persistence.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Binary.Capnp'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/Capnp.Managed/Capnp.Managed.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.CMake'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <!-- Phase B: Execution evidence codecs still live inside the CMake execution assembly. -->
+                <_ArchitectureLegacyReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Tooling/CMakeWorkflow.Tooling.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Execution.Persistence/CMakeWorkflow.Execution.Persistence.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Campaigns'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.CMake/CMakeWorkflow.CMake.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Storage.Documents/CMakeWorkflow.Storage.Documents.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Execution.Persistence/CMakeWorkflow.Execution.Persistence.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Client'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Contracts'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Core'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Developer'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <!-- Phase E: Developer API mixes local build/inspection implementation with client-side orchestration. -->
+                <_ArchitectureLegacyReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.CMake/CMakeWorkflow.CMake.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Client/CMakeWorkflow.Client.csproj"/>
+                <!-- Phase E: Local bootstrap and workspace inspection bind the developer API to Host implementation. -->
+                <_ArchitectureLegacyReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Host/CMakeWorkflow.Host.csproj"/>
+                <!-- Phase E: Workspace administration directly opens the pipeline ledger. -->
+                <_ArchitectureLegacyReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Pipelines.Persistence/CMakeWorkflow.Pipelines.Persistence.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Scripting/CMakeWorkflow.Scripting.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Sources/CMakeWorkflow.Sources.csproj"/>
+                <!-- Phase E: Workspace administration shares the developer facade with direct document storage access. -->
+                <_ArchitectureLegacyReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Storage.Documents/CMakeWorkflow.Storage.Documents.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Execution.Persistence/CMakeWorkflow.Execution.Persistence.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.EtwStackReader'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Execution.Evidence'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Execution.Persistence'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/Capnp.Managed/Capnp.Managed.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.History'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <!-- Phase B/D: History imports CMake execution reports instead of independent evidence contracts. -->
+                <_ArchitectureLegacyReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.CMake/CMakeWorkflow.CMake.csproj"/>
+                <!-- Phase D: History imports campaign-specific result types from the campaign implementation. -->
+                <_ArchitectureLegacyReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Campaigns/CMakeWorkflow.Campaigns.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Execution.Persistence/CMakeWorkflow.Execution.Persistence.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Host'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.CMake/CMakeWorkflow.CMake.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Campaigns/CMakeWorkflow.Campaigns.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.History/CMakeWorkflow.History.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Profiling/CMakeWorkflow.Profiling.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Sources/CMakeWorkflow.Sources.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Storage.Documents/CMakeWorkflow.Storage.Documents.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Tooling/CMakeWorkflow.Tooling.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Execution.Persistence/CMakeWorkflow.Execution.Persistence.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Pipelines'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <!-- Phase C: PipelineNativeManifest mixes canonical wire encoding with the pipeline model/planner. -->
+                <_ArchitectureLegacyReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Pipelines.Coordinator'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Client/CMakeWorkflow.Client.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Pipelines.Persistence/CMakeWorkflow.Pipelines.Persistence.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Pipelines.Federation'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Client/CMakeWorkflow.Client.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Pipelines.GitHub/CMakeWorkflow.Pipelines.GitHub.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Pipelines.GitHub'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Pipelines.Persistence/CMakeWorkflow.Pipelines.Persistence.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Pipelines.Persistence'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Pipelines/CMakeWorkflow.Pipelines.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Storage.Documents/CMakeWorkflow.Storage.Documents.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Profiling'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.CMake/CMakeWorkflow.CMake.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.History/CMakeWorkflow.History.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Storage.Documents/CMakeWorkflow.Storage.Documents.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Execution.Persistence/CMakeWorkflow.Execution.Persistence.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Scripting'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Client/CMakeWorkflow.Client.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Sources'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/Capnp.Managed/Capnp.Managed.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Storage.Documents'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
+                <!-- Phase C: Pipeline manifest validation is embedded in the generic document store. -->
+                <_ArchitectureLegacyReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Pipelines/CMakeWorkflow.Pipelines.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Execution.Persistence/CMakeWorkflow.Execution.Persistence.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Tooling'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'Capnp.Managed'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'Capnp.Managed.CodeGen'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/Capnp.Managed.Schema/Capnp.Managed.Schema.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'Capnp.Managed.Compiler'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/Capnp.Managed.CodeGen/Capnp.Managed.CodeGen.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'Capnp.Managed.Schema'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/Capnp.Managed/Capnp.Managed.csproj"/>
+            </ItemGroup>
+        </When>
+    </Choose>
+
+    <!-- Run before SDK synthesis of transitive ProjectReference items. Standalone validation
+         evaluates the project without running ResolveProjectReferences or building it. -->
+    <Target Name="_ClassifyArchitectureProjectReferences">
+        <ItemGroup>
+            <_ArchitectureUnexpectedReference Include="@(ProjectReference)"/>
+            <_ArchitectureUnexpectedReference Remove="@(_ArchitectureAllowedReference);@(_ArchitectureLegacyReference)"
+                                              MatchOnMetadata="FullPath" MatchOnMetadataOptions="PathLike"/>
+            <_ArchitectureRetiredReference Include="@(_ArchitectureLegacyReference)"/>
+            <_ArchitectureRetiredReference Remove="@(ProjectReference)"
+                                           MatchOnMetadata="FullPath" MatchOnMetadataOptions="PathLike"/>
+        </ItemGroup>
+    </Target>
+
+    <Target Name="ValidateArchitectureProjectReferences"
+            BeforeTargets="PrepareForBuild;IncludeTransitiveProjectReferences"
+            DependsOnTargets="_ClassifyArchitectureProjectReferences">
+        <Error Code="CMWFARCH001" Condition="'$(_ArchitectureModuleKnown)' != 'true'"
+               Text="Unregistered architecture module: $(_ArchitectureModuleName). Review its boundary in eng/Architecture.Dependencies.targets."/>
+        <Error Code="CMWFARCH002" Condition="'@(_ArchitectureUnexpectedReference)' != ''"
+               Text="Unapproved project dependency from $(_ArchitectureModuleName): @(_ArchitectureUnexpectedReference, ', '). Review the architecture policy before adding the edge."/>
+        <Error Code="CMWFARCH003" Condition="'@(_ArchitectureRetiredReference)' != ''"
+               Text="Retired legacy dependency from $(_ArchitectureModuleName): @(_ArchitectureRetiredReference, ', '). Remove its exception in the same change to prevent reintroduction."/>
+    </Target>
+</Project>

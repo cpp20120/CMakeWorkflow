@@ -1,0 +1,43 @@
+<Project DefaultTargets="Verify">
+    <!-- Synthetic evaluated items; no referenced projects are built. Test the same classifier
+         as the production gate, without treating expected rejection as an MSBuild failure. -->
+    <PropertyGroup>
+        <_ArchitectureModuleName>CMakeWorkflow.Client</_ArchitectureModuleName>
+        <_ArchitectureModuleName Condition="'$(Scenario)' == 'unknown'">CMakeWorkflow.NotRegistered</_ArchitectureModuleName>
+        <_FixtureRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../src'))</_FixtureRoot>
+        <_ExpectedUnexpected>0</_ExpectedUnexpected>
+        <_ExpectedUnexpected Condition="'$(Scenario)' == 'forbidden' or '$(Scenario)' == 'lookalike'">1</_ExpectedUnexpected>
+        <_ExpectedRetired>0</_ExpectedRetired>
+        <_ExpectedRetired Condition="'$(Scenario)' == 'legacy-retired'">1</_ExpectedRetired>
+        <_ExpectedKnown>true</_ExpectedKnown>
+        <_ExpectedKnown Condition="'$(Scenario)' == 'unknown'">false</_ExpectedKnown>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(Scenario)' == 'allowed' or '$(Scenario)' == 'forbidden' or '$(Scenario)' == 'lookalike'">
+        <!-- Noncanonical spelling of the same path must still be allowed. -->
+        <ProjectReference Include="$(_FixtureRoot)/CMakeWorkflow.Client/../CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+    </ItemGroup>
+    <ItemGroup Condition="'$(Scenario)' == 'forbidden'">
+        <ProjectReference Include="$(_FixtureRoot)/CMakeWorkflow.Host/CMakeWorkflow.Host.csproj"/>
+    </ItemGroup>
+    <ItemGroup Condition="'$(Scenario)' == 'lookalike'">
+        <ProjectReference Include="$(_FixtureRoot)/other/CMakeWorkflow.Contracts.csproj"/>
+    </ItemGroup>
+    <ItemGroup Condition="'$(Scenario)' == 'legacy-present'">
+        <ProjectReference Include="$(_FixtureRoot)/CMakeWorkflow.Host/CMakeWorkflow.Host.csproj"/>
+    </ItemGroup>
+    <Import Project="../../../eng/Architecture.Dependencies.targets"/>
+    <!-- Exercise synthetic debt independent of the actual migration backlog. -->
+    <ItemGroup Condition="'$(Scenario)' == 'legacy-present' or '$(Scenario)' == 'legacy-retired'">
+        <_ArchitectureLegacyReference Include="$(_FixtureRoot)/CMakeWorkflow.Host/CMakeWorkflow.Host.csproj"/>
+    </ItemGroup>
+    <Target Name="Verify" DependsOnTargets="_ClassifyArchitectureProjectReferences">
+        <Error Condition="'$(Scenario)' != 'allowed' and '$(Scenario)' != 'forbidden' and '$(Scenario)' != 'lookalike' and '$(Scenario)' != 'legacy-present' and '$(Scenario)' != 'legacy-retired' and '$(Scenario)' != 'unknown'"
+               Text="Unknown policy fixture scenario: $(Scenario)."/>
+        <Error Condition="'$(_ArchitectureModuleKnown)' != '$(_ExpectedKnown)'"
+               Text="$(Scenario): module registration classification differs."/>
+        <Error Condition="'@(_ArchitectureUnexpectedReference->Count())' != '$(_ExpectedUnexpected)'"
+               Text="$(Scenario): unexpected dependency classification differs: @(_ArchitectureUnexpectedReference)."/>
+        <Error Condition="'@(_ArchitectureRetiredReference->Count())' != '$(_ExpectedRetired)'"
+               Text="$(Scenario): retired exception classification differs: @(_ArchitectureRetiredReference)."/>
+    </Target>
+</Project>

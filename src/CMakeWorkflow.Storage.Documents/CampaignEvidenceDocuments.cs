@@ -1,5 +1,4 @@
 using CMakeWorkflow.Binary.Capnp;
-using CMakeWorkflow.CMake.Build;
 using CMakeWorkflow.Core.Persistence;
 
 namespace CMakeWorkflow.Storage.Documents;
@@ -24,7 +23,7 @@ internal readonly record struct CampaignDocumentBinding(DocumentId Document, Blo
 internal static class CampaignEvidenceDocuments
 {
     internal static string RunStorePath(string run) =>
-        Path.Combine(BuildTreeOwnership.CanonicalPath(run), CampaignTerminalEvidence.DirectoryName, "documents");
+        Path.Combine(DirectoryIdentity.CanonicalExistingDirectory(run, allowMissing: true), CampaignTerminalEvidence.DirectoryName, "documents");
 
     // Non-fuzz campaigns can reuse an output directory. Their immutable roots must
     // be scoped to the particular journal, not to the mutable report filename.
@@ -32,7 +31,7 @@ internal static class CampaignEvidenceDocuments
     {
         return !Guid.TryParseExact(trialJournal, "N", out Guid id) || id == Guid.Empty || id.ToString("N") != trialJournal
             ? throw new InvalidDataException("Invalid campaign trial journal identity.")
-            : Path.Combine(BuildTreeOwnership.CanonicalPath(run), CampaignTerminalEvidence.DirectoryName,
+            : Path.Combine(DirectoryIdentity.CanonicalExistingDirectory(run, allowMissing: true), CampaignTerminalEvidence.DirectoryName,
             trialJournal, "documents");
     }
 

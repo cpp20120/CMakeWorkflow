@@ -14,6 +14,8 @@
             <_Parameter1>CMakeWorkflow.Campaigns.Tests</_Parameter1>
         </AssemblyAttribute>
         <InternalsVisibleTo Include="CMakeWorkflow.History"/>
+        <ProjectReference Include="../CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Execution.Persistence/CMakeWorkflow.Execution.Persistence.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Storage.Documents/CMakeWorkflow.Storage.Documents.csproj" />
         <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj" />
         <ProjectReference Include="../CMakeWorkflow.CMake/CMakeWorkflow.CMake.csproj" />
