@@ -1,4 +1,4 @@
-using CMakeWorkflow.Host.Protocol;
+using CMakeWorkflow.Core.Authority;
 using CMakeWorkflow.Host.Toolchains;
 using CMakeWorkflow.Tooling.Toolchains;
 

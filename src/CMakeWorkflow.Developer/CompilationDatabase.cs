@@ -1,6 +1,6 @@
 using System.Text.Json;
 using CMakeWorkflow.CMake.Build;
-using CMakeWorkflow.CMake.Planning;
+using CMakeWorkflow.Core.Persistence;
 
 namespace CMakeWorkflow.Developer;
 
@@ -16,7 +16,7 @@ internal static class CompilationDatabase
         }
         Dictionary<string, string> cache = await CMakeInspection.ReadObservedCacheAsync(build, null, ct);
         if (cache.TryGetValue("CMAKE_HOME_DIRECTORY", out string? source) &&
-            !WorkflowPlanner.PathComparer.Equals(root, BuildTreeOwnership.CanonicalPath(source)))
+            !DirectoryIdentity.PathComparer.Equals(root, BuildTreeOwnership.CanonicalPath(source)))
         {
             throw new InvalidDataException("The compilation database belongs to a different source directory.");
         }
@@ -34,8 +34,8 @@ internal static class CompilationDatabase
 
         await using FileStream input = File.OpenRead(path);
         using JsonDocument document = await JsonDocument.ParseAsync(input, cancellationToken: ct);
-        HashSet<string>? targetFiles = target?.TranslationUnits.ToHashSet(WorkflowPlanner.PathComparer);
-        Dictionary<string, List<Entry>> units = new(WorkflowPlanner.PathComparer);
+        HashSet<string>? targetFiles = target?.TranslationUnits.ToHashSet(DirectoryIdentity.PathComparer);
+        Dictionary<string, List<Entry>> units = new(DirectoryIdentity.PathComparer);
         foreach (JsonElement entry in document.RootElement.EnumerateArray())
         {
             ct.ThrowIfCancellationRequested();

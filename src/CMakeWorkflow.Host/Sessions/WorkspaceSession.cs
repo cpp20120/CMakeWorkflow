@@ -1,5 +1,5 @@
+using CMakeWorkflow.Core.Authority;
 using CMakeWorkflow.Contracts.Workspaces;
-using CMakeWorkflow.Host.Protocol;
 
 namespace CMakeWorkflow.Host.Sessions;
 

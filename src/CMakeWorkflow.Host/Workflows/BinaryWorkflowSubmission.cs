@@ -1,4 +1,4 @@
-using CMakeWorkflow.Host.Sessions;
+using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Storage.Documents;
 
 namespace CMakeWorkflow.Host.Workflows;
@@ -9,18 +9,7 @@ public static class BinaryWorkflowSubmission
     public const string Domain = "cmake-capnp-v1";
 
     /// <summary>Fences a fresh operation ledger namespace before enabling binary admission.</summary>
-    public static void InitializeWorkspace(string workspace)
-    {
-        if (!Path.IsPathFullyQualified(workspace) || !Directory.Exists(workspace))
-        {
-            throw new ArgumentException("An existing absolute workspace directory is required.", nameof(workspace));
-        }
-
-        string canonical = new WorkspaceReadPaths(workspace).WorkspaceDirectory;
-        using FileStream lease = WorkspaceDeploymentLease.Open(canonical, exclusive: false);
-        WorkflowLedgerPath.Fence(canonical);
-        using DurableAcceptanceStore ledger = new(canonical);
-    }
+    public static void InitializeWorkspace(string workspace) => BinaryWorkflowAdmission.InitializeWorkspace(workspace);
 
     /// <summary>Submits an already published frame through the same coordinator used by the Host RPC.</summary>
     public static Task<OperationReference> StartAsync(DurableExecutionCoordinator coordinator, string workspace,
@@ -44,18 +33,6 @@ public static class BinaryWorkflowSubmission
         return await OpenVerifiedAsync(ledger, input.Document, ct);
     }
 
-    internal static async Task<DocumentSession> OpenVerifiedAsync(DurableAcceptanceStore ledger, DocumentDescriptor expected,
-        CancellationToken ct)
-    {
-        DocumentStore documents = ledger.OpenExecutionDocumentReader();
-        DocumentSession session = await documents.OpenAsync(expected.Id, ct: ct);
-        if (session.Descriptor != expected || !session.Verification.CanonicalSegment)
-        {
-            session.Dispose();
-            throw new InvalidDataException("Binary workflow document differs from admission.");
-        }
-
-        return session;
-    }
-
+    internal static Task<DocumentSession> OpenVerifiedAsync(DurableAcceptanceStore ledger, DocumentDescriptor expected,
+        CancellationToken ct) => BinaryWorkflowAdmission.OpenVerifiedAsync(ledger, expected, ct);
 }

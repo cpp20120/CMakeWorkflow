@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.CMake.Execution;
 using CMakeWorkflow.CMake.Recovery;
@@ -221,5 +220,5 @@ internal static class MutationNativeRun
         return (terminal, projection);
     }
 
-    internal static string Hash(ReadOnlySpan<byte> bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
+    internal static string Hash(ReadOnlySpan<byte> bytes) => CampaignEvidenceHash.Hash(bytes);
 }

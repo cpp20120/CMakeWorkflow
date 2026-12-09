@@ -86,7 +86,7 @@ dotnet_diagnostic.IDE0170.severity = warning
 # These exact-file policies are not compatibility claims; Client/Contracts keep local SDK contract annotations.
 
 # FuzzRunCampaign accumulates failure/digest data and replaces NewInputs/CrashArtifacts at finalization.
-[src/CMakeWorkflow.Campaigns/FuzzCorpus/FuzzRunReport.cs]
+[src/CMakeWorkflow.Campaigns.Evidence/FuzzCorpus/FuzzRunReport.cs]
 dotnet_diagnostic.CA1002.severity = none
 dotnet_diagnostic.CA2227.severity = none
 
@@ -111,11 +111,11 @@ dotnet_diagnostic.CA1002.severity = none
 dotnet_diagnostic.CA2227.severity = none
 
 # WorkflowQueries assembles node projection lists from the plan for CLI/Host responses; this is an implementation DTO.
-[src/CMakeWorkflow.CMake/Planning/WorkflowPlanNodeView.cs]
+[src/CMakeWorkflow.CMake.Authoring/Planning/WorkflowPlanNodeView.cs]
 dotnet_diagnostic.CA1002.severity = none
 
 # WorkflowQueries materializes the selected graph into this implementation-only plan response.
-[src/CMakeWorkflow.CMake/Planning/WorkflowPlanView.cs]
+[src/CMakeWorkflow.CMake.Authoring/Planning/WorkflowPlanView.cs]
 dotnet_diagnostic.CA1002.severity = none
 
 # WorkflowEventJournal captures the event artifact list before appending the event; this carrier is not a library API.
@@ -147,15 +147,15 @@ dotnet_diagnostic.CA1002.severity = none
 dotnet_diagnostic.CA1002.severity = none
 
 # OperationArtifactReader/ProcessArtifactReader assemble the owned catalog list before returning a verified artifact response.
-[src/CMakeWorkflow.Host/Workflows/OperationArtifactContracts.cs]
+[src/CMakeWorkflow.Operations.Persistence/Workflows/OperationArtifactContracts.cs]
 dotnet_diagnostic.CA1002.severity = none
 
 # OperationEventReplay materializes bounded journal pages; the response retains that owned list.
-[src/CMakeWorkflow.Host/Workflows/OperationEventsPage.cs]
+[src/CMakeWorkflow.Operations.Persistence/Workflows/OperationEventsPage.cs]
 dotnet_diagnostic.CA1002.severity = none
 
 # DurableAcceptanceStore.ListOperations materializes a bounded admission page before returning this server-side DTO.
-[src/CMakeWorkflow.Host/Workflows/OperationListPage.cs]
+[src/CMakeWorkflow.Operations.Persistence/Workflows/OperationListPage.cs]
 dotnet_diagnostic.CA1002.severity = none
 
 # OperationOverviewReader materializes terminal node/dependency lists only after verifying finalized report evidence.

@@ -1,3 +1,6 @@
+using CMakeWorkflow.Execution.Persistence;
+using CMakeWorkflow.Core.Authority;
+using CMakeWorkflow.Core.Persistence;
 using System.Text.Json;
 using CMakeWorkflow.CMake.Planning;
 using CMakeWorkflow.CMake.Reporting;
@@ -5,7 +8,6 @@ using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.History.Storage;
 using CMakeWorkflow.History.Models;
-using CMakeWorkflow.Host.Protocol;
 using CMakeWorkflow.Host.Sessions;
 using CMakeWorkflow.Host.Workflows;
 using Microsoft.Data.Sqlite;
@@ -14,8 +16,6 @@ namespace CMakeWorkflow.Host.History;
 
 internal static class DurableHistoryIndexer
 {
-    private static readonly string[] SidecarSuffixes = ["-journal", "-wal", "-shm"];
-
     internal static DurableAcceptanceStore OpenReadOnly(WorkspaceReadPaths paths)
     {
         _ = paths.Database(LedgerPath(paths));
@@ -25,16 +25,8 @@ internal static class DurableHistoryIndexer
     internal static string LedgerPath(WorkspaceReadPaths paths) =>
         WorkflowLedgerPath.Resolve(paths.WorkspaceDirectory);
 
-    internal static string AuthorizeDatabase(WorkspaceReadPaths paths, string database)
-    {
-        string resolved = paths.DatabaseForWrite(database);
-        string ledger = paths.Require(LedgerPath(paths));
-        return WorkflowPlanner.PathComparer.Equals(resolved, ledger) ||
-            SidecarSuffixes.Any(suffix => WorkflowPlanner.PathComparer.Equals(resolved, ledger + suffix)) ||
-            WorkflowLedgerPath.InBinaryMetadata(paths.WorkspaceDirectory, resolved)
-            ? throw new ApplicationRefusal("invalid_history_policy", "History cannot use the operation ledger or execution document store.")
-            : resolved;
-    }
+    internal static string AuthorizeDatabase(WorkspaceReadPaths paths, string database) =>
+        HistoryDatabaseAuthorization.AuthorizeDatabase(paths, database);
 
     internal static async Task RecoverAsync(WorkspaceReadPaths paths, CancellationToken ct)
     {

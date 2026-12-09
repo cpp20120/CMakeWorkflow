@@ -1,6 +1,7 @@
 using CMakeWorkflow.Contracts.Kits;
 using System.Text.Json;
 using CMakeWorkflow.CMake.Build;
+using CMakeWorkflow.CMake.Toolchains;
 using CMakeWorkflow.Client;
 using CMakeWorkflow.Client.Provisioning;
 using CMakeWorkflow.Tooling.Tools;
@@ -159,7 +160,7 @@ public static partial class DeveloperLifecycle
         {
             try
             {
-                _ = await new Host.Toolchains.WorkflowToolchainProvider().ResolveAsync(
+                _ = await new WorkflowToolchainProvider().ResolveAsync(
                     EngineeringKitEvidence.Toolchain(kit.Environment), ct);
             }
             catch (Exception error) when (error is InvalidOperationException or InvalidDataException or PlatformNotSupportedException)

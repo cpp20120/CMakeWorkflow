@@ -3,8 +3,11 @@
         <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
+        <DefineConstants Condition="'$(RecoveryFaultInjection)' == 'true'">$(DefineConstants);RECOVERY_FAULT_INJECTION</DefineConstants>
     </PropertyGroup>
     <ItemGroup>
+        <InternalsVisibleTo Include="CMakeWorkflow.CMake.Authoring"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Campaigns.Evidence"/>
         <ProjectReference Include="../Capnp.Managed/Capnp.Managed.csproj"/>
         <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.0"/>
         <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5"/>
@@ -17,6 +20,8 @@
         <InternalsVisibleTo Include="CMakeWorkflow.Campaigns"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Campaigns.Tests"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Developer"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Workspace.Administration"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Operations.Persistence"/>
         <InternalsVisibleTo Include="CMakeWorkflow.History"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Host"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Profiling"/>

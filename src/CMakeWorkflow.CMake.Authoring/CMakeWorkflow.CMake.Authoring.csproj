@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Execution.Persistence/CMakeWorkflow.Execution.Persistence.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.CMake.ProjectModel/CMakeWorkflow.CMake.ProjectModel.csproj"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.CMake"/>
+        <InternalsVisibleTo Include="CMakeWorkflow"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Developer"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Workspace.Administration"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Operations.Persistence"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Host.Tests"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Host"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Profiling"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Profiling.Tests"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.History.Tests"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Campaigns"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Campaigns.Tests"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Performance"/>
+    </ItemGroup>
+    <Target Name="ValidateNonRuntimeAssemblyReferences" AfterTargets="ResolveReferences">
+        <Error Condition="'%(ReferencePath.Filename)' == 'CMakeWorkflow.CMake' Or
+                          '%(ReferencePath.Filename)' == 'CMakeWorkflow.Host' Or
+                          '%(ReferencePath.Filename)' == 'CMakeWorkflow.Developer' Or
+                          '%(ReferencePath.Filename)' == 'CMakeWorkflow.Operations.Persistence' Or
+                          '%(ReferencePath.Filename)' == 'CMakeWorkflow' Or
+                          '%(ReferencePath.Filename)' == 'StreamJsonRpc'"
+               Text="This non-runtime CMake module must not resolve execution or RPC assembly %(ReferencePath.Filename)."/>
+    </Target>
+</Project>

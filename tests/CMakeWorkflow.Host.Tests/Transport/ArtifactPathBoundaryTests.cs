@@ -1,6 +1,7 @@
+using CMakeWorkflow.Core.Authority;
+using CMakeWorkflow.Core.Persistence;
+using CMakeWorkflow.Execution.Persistence;
 using System.Text;
-using CMakeWorkflow.Host.Protocol;
-using CMakeWorkflow.Host.Workflows;
 
 // No Host, network, or CMake needed: exercises the actual cross-platform
 // descriptor-relative artifact opener, including held-handle path replacement.
@@ -36,6 +37,8 @@ internal static class ArtifactPathBoundaryTests
                 Check(!OperatingSystem.IsWindows() || stream.IsAsync, "Windows artifact handle lacks overlapped I/O.");
                 Check(await reader.ReadToEndAsync() == "authorized-result", "Ordinary artifact read failed.");
             }
+
+            VerifyWorkspaceAccess(root);
 
             // A path outside the anchored workspace is rejected before opening.
             string external = Path.Combine(Path.GetDirectoryName(root)!, "sibling.txt");
@@ -82,6 +85,87 @@ internal static class ArtifactPathBoundaryTests
         {
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    private static void VerifyWorkspaceAccess(string root)
+    {
+        Type[] coreTypes = [typeof(WorkspaceReadPaths), typeof(WorkspaceDeploymentLease),
+            typeof(OperationArtifactFile), typeof(ApplicationRefusal), typeof(IWorkspaceAdministration)];
+        foreach (Type type in coreTypes)
+        {
+            Check(type.Assembly.GetName().Name == "CMakeWorkflow.Core", "Workspace access must be owned by Core: " + type.Name);
+        }
+        Check(typeof(WorkflowLedgerPath).Assembly.GetName().Name == "CMakeWorkflow.Execution.Persistence",
+            "Execution ledger layout must be owned by Execution.Persistence.");
+        foreach (System.Reflection.Assembly assembly in new[] { typeof(WorkspaceReadPaths).Assembly, typeof(WorkflowLedgerPath).Assembly })
+        {
+            Check(!assembly.GetReferencedAssemblies().Any(static reference => reference.Name is
+                "CMakeWorkflow.Host" or "CMakeWorkflow.CMake" or "CMakeWorkflow.Workspace.Administration" or "StreamJsonRpc"),
+                "Workspace access and ledger layout must not depend on transport or executors.");
+        }
+
+        string workspace = DirectoryIdentity.CanonicalExistingDirectory(root);
+        WorkspaceReadPaths paths = new(workspace);
+        string metadata = Path.Combine(workspace, ".cmakeworkflow");
+        string legacy = Path.Combine(metadata, "operations.sqlite");
+        Check(WorkflowLedgerPath.Resolve(workspace) == legacy && !Directory.Exists(metadata),
+            "Read-only ledger layout observation created storage.");
+        Check(paths.Contains(legacy) && !paths.Contains(Path.Combine(Path.GetDirectoryName(workspace)!, "outside.sqlite")),
+            "Workspace containment changed.");
+        try
+        {
+            _ = paths.Database(legacy);
+            throw new System.Diagnostics.UnreachableException("Missing database was accepted.");
+        }
+        catch (ApplicationRefusal error) when (error.Code == "not_found") { }
+
+        using (FileStream lease = WorkspaceDeploymentLease.Open(workspace, exclusive: true))
+        {
+            Check(lease.CanWrite && File.Exists(Path.Combine(workspace, WorkspaceDeploymentLease.RelativePath)),
+                "Deployment lease layout changed.");
+            WorkflowLedgerPath.FenceFresh(workspace);
+            string native = Path.Combine(legacy, "execution-v2.sqlite");
+            Check(Directory.Exists(legacy) && WorkflowLedgerPath.Resolve(workspace) == native &&
+                WorkflowLedgerPath.IsBinary(workspace, native), "Binary ledger reservation changed.");
+        }
+
+        string legacyWorkspace = Path.Combine(workspace, "legacy-workspace");
+        string existingLedger = WorkflowLedgerPath.Resolve(legacyWorkspace);
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(existingLedger)!);
+        byte[] existingBytes = [0x10, 0x20, 0x30];
+        File.WriteAllBytes(existingLedger, existingBytes);
+        using (FileStream legacyLease = WorkspaceDeploymentLease.Open(legacyWorkspace, exclusive: true))
+        {
+            Check(legacyLease.CanWrite, "Legacy deployment lease was not writable.");
+            WorkflowLedgerPath.FenceFresh(legacyWorkspace);
+            try
+            {
+                WorkflowLedgerPath.Fence(legacyWorkspace);
+                throw new System.Diagnostics.UnreachableException("Native reservation replaced a legacy database.");
+            }
+            catch (InvalidOperationException error) when (error.Message == "binary_workspace_requires_fresh_operation_ledger") { }
+        }
+        Check(WorkflowLedgerPath.Resolve(legacyWorkspace) == existingLedger && File.ReadAllBytes(existingLedger).SequenceEqual(existingBytes),
+            "Existing legacy database changed during reservation.");
+
+        string checkpoint = DeploymentStorageLease.Checkpoint(workspace);
+        try
+        {
+            File.WriteAllText(checkpoint, "pending restore");
+            try
+            {
+                using FileStream forbidden = WorkspaceDeploymentLease.Open(workspace, exclusive: false);
+                throw new System.Diagnostics.UnreachableException("Pending restore admitted an ordinary lease.");
+            }
+            catch (InvalidOperationException) { }
+            using FileStream restoring = WorkspaceDeploymentLease.Open(workspace, exclusive: true, restoring: true);
+            Check(restoring.CanWrite, "Explicit restore could not acquire its lease.");
+        }
+        finally
+        {
+            File.Delete(checkpoint);
+        }
+        Console.WriteLine("Workspace access, authority port and ledger layout assembly boundaries passed.");
     }
 
     private static void AssertLinks(string root, string directory, string outside,

@@ -5,10 +5,12 @@
         <IsAotCompatible>true</IsAotCompatible>
     </PropertyGroup>
     <ItemGroup>
-        <InternalsVisibleTo Include="CMakeWorkflow.Developer"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Campaigns.Evidence"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Workspace.Administration"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Operations.Persistence"/>
         <ProjectReference Include="../CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Execution.Persistence/CMakeWorkflow.Execution.Persistence.csproj"/>
-        <ProjectReference Include="../CMakeWorkflow.Pipelines/CMakeWorkflow.Pipelines.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Pipelines.Serialization/CMakeWorkflow.Pipelines.Serialization.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
         <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.0"/>

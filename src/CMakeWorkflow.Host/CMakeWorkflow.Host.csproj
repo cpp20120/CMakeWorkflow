@@ -9,8 +9,8 @@
         <DefineConstants Condition="'$(RecoveryFaultInjection)' == 'true'">$(DefineConstants);RECOVERY_FAULT_INJECTION</DefineConstants>
     </PropertyGroup>
     <ItemGroup>
-        <InternalsVisibleTo Include="CMakeWorkflow.Developer"/>
         <InternalsVisibleTo Include="CMakeWorkflow"/>
+        <ProjectReference Include="../CMakeWorkflow.Operations.Persistence/CMakeWorkflow.Operations.Persistence.csproj"/>
         <PackageReference Include="StreamJsonRpc" Version="2.26.150"/>
         <ProjectReference Include="../CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Execution.Persistence/CMakeWorkflow.Execution.Persistence.csproj"/>

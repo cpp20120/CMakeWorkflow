@@ -5,7 +5,8 @@
         <IsAotCompatible>true</IsAotCompatible>
     </PropertyGroup>
     <ItemGroup>
-        <InternalsVisibleTo Include="CMakeWorkflow.Developer"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Workspace.Administration"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Operations.Persistence"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Storage.Documents"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Host"/>
         <ProjectReference Include="../Capnp.Managed/Capnp.Managed.csproj"/>

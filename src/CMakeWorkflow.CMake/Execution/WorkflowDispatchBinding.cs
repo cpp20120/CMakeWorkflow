@@ -1,11 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
-using Capnp.Managed;
-using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.CMake.Build;
 using CMakeWorkflow.CMake.Planning;
 using CMakeWorkflow.CMake.Toolchains;
-using Binding = Capnp.Generated.ExecutionBinding;
 
 namespace CMakeWorkflow.CMake.Execution;
 
@@ -17,57 +14,19 @@ internal static class WorkflowDispatchBinding
         int jobs, WorkflowPlan plan, IReadOnlyDictionary<string, WorkflowToolchainRuntime> toolchains,
         IReadOnlyDictionary<string, CompilerCacheProfile> cache, string? sourceSnapshotId, bool documentPlan)
     {
-        MessageBuilder message = new(new MessageLimits
-        {
-            MaxListElements = 16_384,
-            MaxTextBytes = 16_384
-        });
-        Binding.DispatchBinding.Builder root = Binding.DispatchBinding.InitRoot(message);
-        root.SetVersion(1);
-        root.SetOperationId(operationId);
-        root.SetWorkspaceId(workspaceId);
-        root.SetRequestDigest(requestDigest);
-        root.SetDocumentId(documentId);
-        root.SetBlobId(blobId);
-        root.SetCanonicalDigest(canonicalDigest);
-        root.SetManifestPath(manifestPath);
-        root.SetResultsDirectory(resultsDirectory);
-        root.SetJobs((uint)jobs);
-        root.SetSourceSnapshotId(sourceSnapshotId);
-        if (plan.Nodes.FirstOrDefault(node => node.ManifestArtifacts is not null)?.ManifestArtifacts is { } artifacts)
-        {
-            root.SetManifestArtifactPolicy(1);
-            root.SetManifestArtifactRoot(artifacts.OutputRoot);
-            root.SetManifestInputPrefix(artifacts.InputPrefix);
-        }
-        Binding.DispatchBinding.NodesListBuilder nodes = root.InitNodes(plan.Nodes.Count);
+        DispatchArtifactBinding? artifacts = plan.Nodes.FirstOrDefault(node => node.ManifestArtifacts is not null)?.ManifestArtifacts is { } bound
+            ? new(bound.OutputRoot, bound.InputPrefix) : null;
         Dictionary<string, string> environmentHashes = new(WorkflowPlanner.PathComparer);
-        for (int i = 0; i < nodes.Count; i++)
+        if (plan.Nodes.Count > WorkflowDispatchBindingCodec.MaxNodes)
         {
-            PlannedNode node = plan.Nodes[i];
-            Binding.NodeBinding.Builder value = nodes[i];
-            value.SetId(node.Definition.Id);
-            value.SetKind(node.Definition.Kind);
-            value.SetTarget(node.Target.Target);
-            value.SetBuildDirectory(node.Target.BuildDirectory);
-            value.SetRequestedConfiguration(node.Requested.Configuration);
-            value.SetWorkingDirectory(node.WorkingDirectory);
-            value.SetSourceDirectory(node.Requested.SourceDirectory);
-            value.SetConfigurePreset(node.Requested.ConfigurePreset);
-            value.SetMode(node.Requested.Mode);
-            value.SetGenerator(node.Requested.Generator);
-            value.SetProvenancePolicy(node.Requested.ProvenancePolicy);
-            if (node.CompilerCacheProfile is { } profile && cache.TryGetValue(profile, out CompilerCacheProfile? found))
-            {
-                value.SetCompilerCacheFingerprint(found.Fingerprint);
-            }
-
-            Binding.NodeBinding.DependenciesListBuilder dependencies = value.InitDependencies(node.Dependencies.Count);
-            for (int j = 0; j < dependencies.Count; j++)
-            {
-                dependencies.Set(j, node.Dependencies[j]);
-            }
-
+            throw new ArgumentOutOfRangeException(nameof(plan), "Dispatch binding exceeds the node limit.");
+        }
+        List<DispatchBindingNode> nodes = new(plan.Nodes.Count);
+        foreach (PlannedNode node in plan.Nodes)
+        {
+            string? fingerprint = node.CompilerCacheProfile is { } profile && cache.TryGetValue(profile, out CompilerCacheProfile? found)
+                ? found.Fingerprint : null;
+            DispatchRuntimeBinding? projected = null;
             if (toolchains.TryGetValue(node.Target.BuildDirectory, out WorkflowToolchainRuntime? runtime))
             {
                 if (!environmentHashes.TryGetValue(node.Target.BuildDirectory, out string? environment))
@@ -75,37 +34,21 @@ internal static class WorkflowDispatchBinding
                     environment = EnvironmentDigest(runtime.Variables);
                     environmentHashes.Add(node.Target.BuildDirectory, environment);
                 }
-
-                value.SetRuntimeFingerprint(runtime.Fingerprint);
-                value.SetManagedEnvironmentSha256(environment);
-                if (documentPlan)
-                {
-                    value.SetEnvironmentLockIdentity(runtime.Linux?.EnvironmentLockSha256);
-                    value.SetDependencyPlanIdentity(runtime.Linux?.VcpkgProjectSha256);
-                    value.SetDependencyReceiptIdentity(runtime.VcpkgReceiptIdentity);
-                }
-                if (runtime.Vcpkg is { } vcpkg)
-                {
-                    value.SetDependencyTriplet(vcpkg.Triplet);
-                    value.SetDependencyManifestRoot(vcpkg.ManifestRoot);
-                    value.SetDependencyInstalledDirectory(vcpkg.InstalledDirectory);
-                    value.SetDependencyToolchain(vcpkg.VcpkgToolchain);
-                    value.SetDependencyChainloadToolchain(vcpkg.ChainloadToolchain);
-                }
+                DispatchDependencyBinding? dependency = runtime.Vcpkg is { } vcpkg
+                    ? new(vcpkg.Triplet, vcpkg.ManifestRoot, vcpkg.InstalledDirectory,
+                        vcpkg.VcpkgToolchain, vcpkg.ChainloadToolchain) : null;
+                projected = new(runtime.Fingerprint, environment, runtime.Linux?.EnvironmentLockSha256,
+                    runtime.Linux?.VcpkgProjectSha256, runtime.VcpkgReceiptIdentity, dependency);
             }
+            nodes.Add(new(node.Definition.Id, node.Definition.Kind, node.Target, node.Requested,
+                node.WorkingDirectory, node.Dependencies, fingerprint, projected));
         }
-
-        return CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
+        return WorkflowDispatchBindingCodec.Encode(operationId, workspaceId, requestDigest, documentId, blobId,
+            canonicalDigest, manifestPath, resultsDirectory, jobs, nodes, artifacts, sourceSnapshotId, documentPlan);
     }
 
-    internal static string Identity(ReadOnlySpan<byte> bytes, bool documentPlan = false)
-    {
-        using IncrementalHash digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        digest.AppendData(documentPlan
-            ? "cmwf-cmake-dispatch-binding-v2\n"u8 : "cmwf-cmake-dispatch-binding-v1\n"u8);
-        digest.AppendData(bytes);
-        return Convert.ToHexStringLower(digest.GetHashAndReset());
-    }
+    internal static string Identity(ReadOnlySpan<byte> bytes, bool documentPlan = false) =>
+        WorkflowDispatchBindingCodec.Identity(bytes, documentPlan);
 
     private static string EnvironmentDigest(IReadOnlyDictionary<string, string> variables)
     {

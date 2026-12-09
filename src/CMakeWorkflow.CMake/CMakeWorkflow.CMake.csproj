@@ -4,16 +4,15 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-        <DefineConstants Condition="'$(RecoveryFaultInjection)' == 'true'">$(DefineConstants);RECOVERY_FAULT_INJECTION</DefineConstants>
     </PropertyGroup>
     <ItemGroup>
         <InternalsVisibleTo Include="CMakeWorkflow"/>
-        <InternalsVisibleTo Include="CMakeWorkflow.Developer"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Workspace.Administration"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Operations.Persistence"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Host.Tests"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Host"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Profiling"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Profiling.Tests"/>
-        <InternalsVisibleTo Include="CMakeWorkflow.History"/>
         <InternalsVisibleTo Include="CMakeWorkflow.History.Tests"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Campaigns"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Campaigns.Tests"/>
@@ -22,19 +21,17 @@
         <Compile Include="*.cs"/>
         <Compile Include="Artifacts/*.cs"/>
         <Compile Include="Build/*.cs"/>
-        <EmbeddedResource Include="ProjectSdk/ecosystem-v1/*" LogicalName="CMakeWorkflow.ProjectSdk.ecosystem-v1.%(Filename)%(Extension)"/>
-        <EmbeddedResource Include="../CMakeWorkflow.Developer/ProjectSdk/config-v1/Variant.cmake" LogicalName="CMakeWorkflow.Configuration.Variant.v1"/>
         <Compile Include="Execution/*.cs"/>
-        <Compile Include="Planning/*.cs"/>
         <Compile Include="Recipes/*.cs"/>
-        <Compile Include="Quality/*.cs"/>
         <Compile Include="Recovery/*.cs"/>
         <Compile Include="Reporting/*.cs"/>
         <Compile Include="Serialization/*.cs"/>
         <Compile Include="Toolchains/*.cs"/>
+        <ProjectReference Include="../CMakeWorkflow.CMake.Authoring/CMakeWorkflow.CMake.Authoring.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.CMake.SourceTools/CMakeWorkflow.CMake.SourceTools.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.CMake.ProjectModel/CMakeWorkflow.CMake.ProjectModel.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Execution.Persistence/CMakeWorkflow.Execution.Persistence.csproj"/>
-        <ProjectReference Include="../CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Tooling/CMakeWorkflow.Tooling.csproj"/>

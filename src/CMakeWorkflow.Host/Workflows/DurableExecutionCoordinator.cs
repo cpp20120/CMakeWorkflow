@@ -1,9 +1,11 @@
+using CMakeWorkflow.Execution.Persistence;
+using CMakeWorkflow.Core.Authority;
+using CMakeWorkflow.Core.Persistence;
 using System.Collections.Concurrent;
 using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Host.Execution;
 using CMakeWorkflow.Host.History;
-using CMakeWorkflow.Host.Sessions;
 
 namespace CMakeWorkflow.Host.Workflows;
 
@@ -361,7 +363,7 @@ public sealed class DurableExecutionCoordinator(CancellationToken shutdown) : ID
             }
             catch (OperationCanceledException) when (shutdown.IsCancellationRequested) { }
             catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException
-                                          or Microsoft.Data.Sqlite.SqliteException or Protocol.ApplicationRefusal)
+                                          or Microsoft.Data.Sqlite.SqliteException or ApplicationRefusal)
             {
                 await Console.Error.WriteLineAsync($"[Host history] Recovery deferred: {error.GetType().Name}");
             }

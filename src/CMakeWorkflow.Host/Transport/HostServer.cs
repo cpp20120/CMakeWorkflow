@@ -1,4 +1,4 @@
-using CMakeWorkflow.Host.Protocol;
+using CMakeWorkflow.Core.Authority;
 using System.Collections.Concurrent;
 using System.IO.Pipes;
 using System.Net.Sockets;

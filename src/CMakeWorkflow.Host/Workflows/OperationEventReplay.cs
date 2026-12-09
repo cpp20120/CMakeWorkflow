@@ -1,6 +1,7 @@
+using CMakeWorkflow.Execution.Persistence;
+using CMakeWorkflow.Core.Persistence;
 using System.Text.Json;
 using CMakeWorkflow.CMake.Recovery;
-using CMakeWorkflow.Host.Sessions;
 using CMakeWorkflow.CMake.Serialization;
 
 namespace CMakeWorkflow.Host.Workflows;

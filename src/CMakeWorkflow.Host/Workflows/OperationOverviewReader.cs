@@ -1,7 +1,8 @@
+using CMakeWorkflow.Execution.Persistence;
+using CMakeWorkflow.Core.Authority;
+using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.CMake.Reporting;
 using CMakeWorkflow.Host.Execution;
-using CMakeWorkflow.Host.Protocol;
-using CMakeWorkflow.Host.Sessions;
 
 namespace CMakeWorkflow.Host.Workflows;
 

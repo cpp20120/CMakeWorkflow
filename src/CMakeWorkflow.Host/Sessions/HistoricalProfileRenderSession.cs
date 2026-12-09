@@ -1,6 +1,6 @@
+using CMakeWorkflow.Core.Authority;
 using CMakeWorkflow.CMake.Planning;
 using CMakeWorkflow.Host.Profiling;
-using CMakeWorkflow.Host.Protocol;
 using CMakeWorkflow.Profiling.Historical;
 
 namespace CMakeWorkflow.Host.Sessions;

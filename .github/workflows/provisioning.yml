@@ -12,6 +12,7 @@ on:
       - src/CMakeWorkflow.Tooling/**
       - src/CMakeWorkflow.Host/Toolchains/**
       - src/CMakeWorkflow.CMake/Toolchains/**
+      - src/CMakeWorkflow.CMake.ProjectModel/**
       - tests/CMakeWorkflow.Host.Tests/**
       - tests/CMakeWorkflow.Tooling.Tests/**
   pull_request:

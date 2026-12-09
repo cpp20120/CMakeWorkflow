@@ -1,3 +1,4 @@
+using CMakeWorkflow.Core.Authority;
 using CMakeWorkflow.Binary.Capnp;
 using System.Security.Cryptography;
 using System.Text;

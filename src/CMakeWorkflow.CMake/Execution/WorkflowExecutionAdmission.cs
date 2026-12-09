@@ -1,3 +1,4 @@
+using CMakeWorkflow.CMake.Planning;
 using CMakeWorkflow.Contracts.Workflows;
 
 namespace CMakeWorkflow.CMake.Execution;
@@ -5,36 +6,7 @@ namespace CMakeWorkflow.CMake.Execution;
 /// <summary>Checks runtime execution constraints before a node can launch external work.</summary>
 internal static class WorkflowExecutionAdmission
 {
-    internal static bool ValidCpuSet(string text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return false;
-        }
-
-        foreach (string piece in text.Split(','))
-        {
-            if (piece.Length == 0 || piece.Any(c => !char.IsAsciiDigit(c) && c != '-'))
-            {
-                return false;
-            }
-
-            string[] range = piece.Split('-');
-            if (range.Length is < 1 or > 2 || !int.TryParse(range[0], out int first)
-                                           || first < 0 || first > 8191)
-            {
-                return false;
-            }
-
-            if (range.Length == 2 && (!int.TryParse(range[1], out int last)
-                                      || last < first || last > 8191))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    internal static bool ValidCpuSet(string text) => WorkflowConstraintSyntax.ValidCpuSet(text);
 
     /// <summary>Validates required CPU affinity and returns observed launch evidence.</summary>
     /// <remarks>

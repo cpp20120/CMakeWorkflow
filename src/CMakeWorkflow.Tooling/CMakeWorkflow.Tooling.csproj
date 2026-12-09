@@ -10,9 +10,14 @@
         <PackageReference Include="SharpCompress" Version="0.50.12"/>
         <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.CMake.SourceTools"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Tooling.Tests"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Host"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Operations.Persistence"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.CMake"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.CMake.ProjectModel"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Developer"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Workspace.Administration"/>
         <InternalsVisibleTo Include="CMakeWorkflow"/>
     </ItemGroup>
 </Project>

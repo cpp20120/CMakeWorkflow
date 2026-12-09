@@ -7,6 +7,8 @@ using CMakeWorkflow.History.Models;
 using CMakeWorkflow.History.Storage;
 using Microsoft.Data.Sqlite;
 
+HistoryAssemblyBoundaryTests.Run();
+
 string root = Path.Combine(Path.GetTempPath(), "cmake-workflow-history-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
 try

@@ -3,7 +3,6 @@ using CMakeWorkflow.CMake.Build;
 using CMakeWorkflow.CMake.Recipes;
 using CMakeWorkflow.CMake.Serialization;
 using CMakeWorkflow.Contracts.Workflows;
-using CMakeWorkflow.Profiling.Workflows;
 
 namespace CMakeWorkflow.Developer;
 
@@ -197,11 +196,11 @@ public static partial class DeveloperLifecycle
                 string backend = request.ProfileBackend ?? "auto";
                 string mode = request.ProfileMode ?? "cpu";
                 string capture = prefix + "profile";
-                graph.Nodes.Add(ProfileWorkflowBuilder.ProfileNode(capture, build, build,
+                graph.Nodes.Add(ProfileWorkflowNodes.ProfileNode(capture, build, build,
                     request.Arguments, 60, "60", backend, mode == "diagnostic" ? "cpu" : mode));
                 if (mode == "diagnostic")
                 {
-                    graph.Nodes.Add(ProfileWorkflowBuilder.ProfileNode(prefix + "scheduler", build, capture,
+                    graph.Nodes.Add(ProfileWorkflowNodes.ProfileNode(prefix + "scheduler", build, capture,
                         request.Arguments, 60, "60", backend, "scheduler"));
                 }
                 break;

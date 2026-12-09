@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using CMakeWorkflow.CMake.Planning;
+using CMakeWorkflow.CMake.Recipes;
 using CMakeWorkflow.Contracts.Recipes;
 using CMakeWorkflow.Contracts.Workflows;
 
@@ -152,7 +153,7 @@ public static class ProfileWorkflowBuilder
             foreach (ProfileVariant variant in variants)
             {
                 string id = "counters_" + variant.Name;
-                nodes.Add(ProfileNode(id, "build_" + variant.Name, previous,
+                nodes.Add(ProfileWorkflowNodes.ProfileNode(id, "build_" + variant.Name, previous,
                     arguments, timeoutSeconds, timeout, backend, "counters"));
                 previous = id;
             }
@@ -162,13 +163,13 @@ public static class ProfileWorkflowBuilder
         {
             string buildId = "build_" + variant.Name;
             string captureId = (mode == "counters" ? "counters_" : "capture_") + variant.Name;
-            nodes.Add(ProfileNode(captureId, buildId, previous, arguments, timeoutSeconds, timeout,
+            nodes.Add(ProfileWorkflowNodes.ProfileNode(captureId, buildId, previous, arguments, timeoutSeconds, timeout,
                 backend, diagnostic ? "cpu" : mode));
             previous = captureId;
             if (diagnostic && (linux || windows))
             {
                 string schedulerId = "scheduler_" + variant.Name;
-                nodes.Add(ProfileNode(schedulerId, buildId, previous, arguments,
+                nodes.Add(ProfileWorkflowNodes.ProfileNode(schedulerId, buildId, previous, arguments,
                     timeoutSeconds, timeout, backend, "scheduler"));
                 previous = schedulerId;
             }
@@ -205,24 +206,4 @@ public static class ProfileWorkflowBuilder
 
         return new WorkflowDocument { SchemaVersion = 2, Contexts = contexts, Nodes = nodes };
     }
-
-    internal static WorkflowNode ProfileNode(string id, string buildId, string after,
-        IReadOnlyList<string> arguments, double seconds, string timeout, string backend, string mode) =>
-        new()
-        {
-            Id = id,
-            Kind = "profile",
-            From = buildId,
-            DependsOn = [after],
-            Arguments = [.. arguments],
-            TimeoutSeconds = seconds + 180,
-            Exclusive = true,
-            Resources = ["measurement-host"],
-            Options = new Dictionary<string, string>
-            {
-                ["backend"] = backend,
-                ["mode"] = mode,
-                ["captureTimeoutSeconds"] = timeout
-            }
-        };
 }

@@ -6,7 +6,7 @@
         <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     </PropertyGroup>
     <ItemGroup>
-        <InternalsVisibleTo Include="CMakeWorkflow.Developer"/>
+
         <InternalsVisibleTo Include="CMakeWorkflow.Host"/>
         <Compile Include="*.cs"/>
         <Compile Include="Analysis/*.cs"/>

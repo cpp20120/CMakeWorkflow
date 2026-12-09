@@ -109,7 +109,7 @@ public static class WorkflowReconcileCommand
 
         WorkflowPlan plan = input is null
             ? await WorkflowPlanner.LoadAsync(report.Workflow, [], null, ct)
-            : await StandaloneWorkflowEvidence.LoadPlanAsync(input, report, ct);
+            : await StandaloneWorkflowAdmission.LoadPlanAsync(input, report, ct);
         if (plan.ManifestHash != report.ManifestHash || plan.Nodes.Count != report.Nodes.Count
                                                      || plan.Nodes.Where((n, i) =>
                                                              n.Definition.Id != report.Nodes[i].Id ||

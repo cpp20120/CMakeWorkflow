@@ -1,6 +1,6 @@
 # Assembly dependency inversion — Phase A baseline
 
-Status: Phase A gate and Phase B1 evidence extraction implemented; the remaining phases are in progress or proposed. This complements the
+Status: Phase A through D and Phase E1 extraction are implemented; later phases remain in progress or proposed. This complements the
 [execution engine ADR](Execution-Engine-Architecture-ADR.md). That ADR describes operation authority,
 scheduling and domain truth; this document concerns **compile-time project dependencies**.
 
@@ -141,3 +141,278 @@ Verification: the existing Storage.Documents test harness checks the actual CLR 
 not just the MSBuild declarations. Continue to run the NativeAOT document smoke, Host native report/checkpoint
 and recovery suites, campaign and History suites, and the original architecture gate. This extraction does not
 introduce a storage epoch, migration or new wire schema. Full build/test results must be recorded separately.
+
+## Phase B2 — dispatch binding and standalone persistence
+
+Current policy: 27 production projects, 88 direct edges (80 accepted, 8 legacy). The legacy direct edge
+`CMake -> Binary.Capnp` is retired. `CMake` still has a **transitive** dependency on binary support through
+`Execution.Persistence` and `Tooling`; the executor itself no longer imports the generated wire API or SQLite.
+Do not confuse this extraction with full inversion of execution persistence ports.
+
+- `WorkflowDispatchBinding` remains the CMake-specific projection of an admitted plan. It resolves cache
+  fingerprints and computes the existing ordinal environment hash, retaining the OS-specific path comparer.
+  Only typed projected fields cross into `Execution.Persistence/Execution/WorkflowDispatchBindingCodec.cs`.
+  Runtime environment values are not passed to the encoder. Node order, dependency order, manifest artifact
+  fields, vcpkg fields, document-plan feature fields and the two identity hash domains are preserved. The
+  projection checks the existing maximum node count before allocating the projected list.
+- `StandaloneWorkflowEvidence`, `IncrementalCheckpointRows`, `WorkflowCheckpoint` and `RecoveryFaults`
+  now belong to `Execution.Persistence`. `StandaloneWorkflowAdmission` remains on the CMake side: it resolves
+  cache profiles, constructs/verifies the dispatch plan and invokes the store with admitted bytes. The store
+  no longer invokes a CMake planner or reads resolved toolchain state. The existing SQLite initialization,
+  schema versions, checkpoint hashes, commits and recovery barrier names are retained. The existing
+  `RecoveryFaultInjection` compilation flag follows the moved implementation; normal builds do not enable it.
+- `CampaignTrialEvidence` moves to Campaigns, with existing History access and a test-only friend grant for
+  History.Tests; the canonical path comparer is the same Core comparer used by the planner. The historical
+  ordered dispatcher and its event model move to Profiling, their only production consumer. Their original
+  namespaces and source code remain intact. Those domains still have existing binary evidence dependencies;
+  domain-specific read-side separation is deferred to Phase D. No new production project references are added.
+- Rebuild all implementation assemblies together. Public Client, Contracts and Scripting package APIs are
+  unchanged; the public implementation types `WorkflowCommandDispatcher` and `WorkflowDispatchEvent`
+  have changed assembly owner, not namespace. An already compiled consumer of those implementation types
+  must be rebuilt. No forwarders or additional compatibility packages are introduced in this phase.
+
+Verification gate (in addition to the Phase A and B1 checks):
+
+```sh
+dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --dispatch-binding-boundary-tests
+dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --incremental-checkpoint-tests
+```
+
+The new dispatch test checks actual CLR assembly ownership and direct assembly references, and compares
+canonical bytes and both identity hash domains against the frozen Phase B1 encoder for empty, unmanaged,
+managed, source-bound, shared-runtime and cache-profile cases. Existing native standalone authority,
+checkpoint/dispatch receipt, campaign, historical capture, recovery fault-injection and NativeAOT tests
+remain required acceptance checks. There are no new wire schemas, migration epochs or generated bindings.
+The static audit does not substitute for building and running these tests.
+
+## Phase C — pipeline definition and native serialization separation
+
+Current policy: 29 production projects, 94 direct edges (88 accepted, 6 legacy). Both Phase C exceptions
+are retired: `Storage.Documents -> Pipelines` and `Pipelines -> Binary.Capnp`.
+
+- `Pipelines.Definition` owns `PipelineDocument`, its stage DTOs, `PipelinePlan`, and the pure
+  `PipelinePlanner`. It has no project or package dependencies. The planner is the existing bounded
+  static validation and stable dependency-first ordering algorithm, not a dispatch or admission authority.
+- `Pipelines` retains JSON authoring (`PipelineManifest`, its source-generated JSON context) and the
+  provider-neutral artifact observation types. Its only project dependency is `Pipelines.Definition`.
+- `Pipelines.Serialization` owns `PipelineNativeManifest` and depends only on the definition, Binary.Capnp
+  and Capnp.Managed. The existing codec invokes the same pure planner for validation; no separate or
+  weaker validation algorithm is introduced. All three moved files are unchanged byte for byte.
+- `Storage.Documents` imports the versioned pipeline codec, not the pipeline authoring assembly or
+  ledger/coordinator/provider implementations. Its project dependency closure excludes those modules.
+  The typed store still knows the pipeline document kind and delegates validation to the codec, which
+  in turn depends on the pure definition. This is intentionally not an opaque blob store, nor a claim
+  that all typed repository dependencies have been inverted. Publication, canonical verification and
+  retention retain their existing semantics and do not require new runtime codec registration.
+- `Pipelines.Persistence` explicitly references its existing definition, codec and binary dependencies.
+  Admission, migration, ledger SQL, immutable reference names and hashes remain unchanged. No new
+  `InternalsVisibleTo`, storage epoch, wire schema, or public SDK type has been added. The moved
+  implementation types retain their namespaces; rebuild all consumers together.
+
+Verification in addition to the existing architecture and NativeAOT gates:
+
+```sh
+dotnet msbuild eng/Architecture.proj -t:Validate -m
+dotnet build CMakeWorkflow.slnx -c Release -p:TreatWarningsAsErrors=true
+dotnet run --project tests/CMakeWorkflow.Pipelines.Tests -c Release -p:TreatWarningsAsErrors=true
+dotnet run --project tests/CMakeWorkflow.Pipelines.Persistence.Tests -c Release -p:TreatWarningsAsErrors=true -- --pipeline-codec-tests
+dotnet run --project tests/CMakeWorkflow.Pipelines.Persistence.Tests -c Release -p:TreatWarningsAsErrors=true
+dotnet run --project tests/CMakeWorkflow.Storage.Documents.Tests -c Release -p:TreatWarningsAsErrors=true -- --execution-boundary-tests
+```
+
+The existing codec suite now also checks CLR assembly ownership and direct references. It retains
+canonical roundtrip and exact JSON projection checks, and trailing-byte rejection; the migration suite
+retains legacy ledger migration, receipt, interrupted-commit and corrupt-blob checks. The unchanged
+source is strong static evidence of compatibility, not a substitute for executing these tests or
+an independently captured pre-extraction binary golden fixture. Continue running native migration and
+fault-injection CI. The remaining six legacy policy exceptions belong to Phases D and E.
+
+## Phase D — History and campaign evidence boundaries
+
+Current policy: 30 production projects, 102 direct edges (98 accepted, 4 legacy). Both History
+exceptions are retired: `History -> CMake` and `History -> Campaigns`. History and Campaigns.Evidence
+have no direct or transitive project dependencies on CMake, Campaigns, Profiling, Host or Developer.
+The extra explicit references expose existing dependencies previously inherited through the executors.
+
+- `Execution.Persistence/Reporting/WorkflowReportReader.cs` owns the existing standalone checkpoint
+  and legacy JSON report reading/validation. `WorkflowQueries` retains its existing public entry points
+  as forwarding methods; plan and target resolution stay with CMake. No new report format is introduced.
+- `Campaigns.Evidence` owns the typed fuzz documents, report and canonical codecs, mutation and
+  weak-memory document validation/projection, indexed corpus payload handling, and trial journal
+  verification. History and campaign execution call the same verifier implementations. Journal digest
+  inputs, old terminal migration validation, path guards, corpus binding, and LF/CRLF projection checks
+  are retained. The corpus physical path still uses the same Core directory identity implementation.
+- Trial admission, process dispatch, recovery, mutation execution and fuzz orchestration stay in Campaigns.
+  The evidence assembly is a shared persistence component, not a pure domain or a read-only capability:
+  it also contains the existing publication helpers used by Campaigns. It still uses Core, typed document
+  repositories and binary codecs. New narrowly scoped friend grants preserve the existing internal
+  evidence APIs during extraction; further visibility cleanup belongs to Phase F.
+- History.Tests explicitly references Campaigns only to produce actual trial journals for its fixtures.
+  Its boundary test checks the CLR reference closure of History and Campaigns.Evidence independently of
+  the test harness. The regular History suite continues to exercise legacy/native imports and corruption
+  rejection. Existing campaign tests cover the same retained evidence and recovery paths.
+- `FuzzRunReport` changes implementation assembly owner; its namespace and properties are retained.
+  Rebuild implementation consumers. There are no changes to public Client/Contracts/Scripting APIs,
+  storage epochs, SQL schemas or Cap'n Proto bindings. The four remaining legacy exceptions belong to E.
+
+Acceptance (in addition to existing B/C and NativeAOT checks):
+
+```sh
+dotnet msbuild eng/Architecture.proj -t:Validate -m
+dotnet build CMakeWorkflow.slnx -c Release -p:TreatWarningsAsErrors=true
+dotnet run --project tests/CMakeWorkflow.History.Tests -c Release -p:TreatWarningsAsErrors=true
+dotnet run --project tests/CMakeWorkflow.Campaigns.Tests -c Release -p:TreatWarningsAsErrors=true
+```
+
+Run the existing native campaign recovery/codec tests in CI as well. Static graph/source verification
+is not proof of successful compilation or runtime parity.
+
+## Phase E1 — Developer, local hosting and workspace administration split
+
+Current policy: 32 production projects, 119 direct edges (118 accepted, 1 legacy). Retire
+`Developer -> Host`, `Developer -> Storage.Documents`, and `Developer -> Pipelines.Persistence`.
+The last two edges are retired in E1 rather than left artificially in place until E2: the entire
+cohesive workspace administration implementation moves together. The redundant Developer -> Sources
+edge is also removed. Developer still depends on CMake and its lower-level execution persistence/tooling
+closure; the remaining CMake dependency and deeper workspace storage/Host ledger boundaries are not
+resolved by this extraction.
+
+- `Hosting` owns `LocalDeveloperHost`, including its named pipe/Unix socket bootstrap, cancellation,
+  client connection, observation and shutdown. It depends on Host, Client and Contracts; the client
+  SDK does not depend on Hosting. Existing callers explicitly opt into this local composition module.
+- `Workspace.Administration` owns the entire former Developer/Workspaces group, including the trusted
+  RPC adapter, adoption and lifecycle services, retention/collection fences, deployment migration,
+  graph inspection, CAS administration and experiment maintenance. It is a privileged local
+  composition component, not a pure domain or unprivileged client API. Existing lease acquisition,
+  offline checks, receipt verification, native ledger/SQL and path guards are unchanged. It still
+  directly consumes Host ledger implementation, storage and pipeline repositories; do not treat it
+  as a ready-made tenant-safe distributed control plane. Phase E2 can now address these internal
+  administration/ledger boundaries without coupling Developer back to Host.
+- All 22 moved C# files retain their original contents and namespaces. `LocalDeveloperHost`,
+  `LocalWorkspaceAdministration` and their related public types change assembly ownership. Rebuild
+  consumers and add a reference to Hosting or Workspace.Administration as needed; the CLI and the
+  existing Developer AOT smoke consumer have been updated. Client, Contracts and Scripting package
+  APIs, wire schemas, storage epochs, RPC protocol and CLI syntax remain unchanged. No type-forwarders
+  are added, since a forwarder reference would reintroduce the dependency we are removing.
+- Developer used the profiling executor assembly for one pure graph node factory. Move that exact
+  factory to the existing CMake recipe layer and share it with Profiling. No runtime profiler changes
+  or duplicated graph construction rules. This is a transitional owner until the CMake authoring
+  boundary is separated in E3. Developer has no direct or transitive ProjectReference to Host,
+  Hosting, Workspace.Administration, Storage.Documents, Pipelines.Persistence, Profiling, Campaigns,
+  History or Sources. Existing internal access required by moved workspace code follows its new owner;
+  obsolete Developer friend grants are retired. Remaining grants will be reviewed in F.
+
+Verification in addition to the earlier phases:
+
+```sh
+dotnet msbuild eng/Architecture.proj -t:Validate -m
+dotnet build CMakeWorkflow.slnx -c Release -p:TreatWarningsAsErrors=true
+dotnet run --project tests/CMakeWorkflow.Developer.Boundary.Tests -c Release -p:TreatWarningsAsErrors=true
+```
+
+The Developer project also rejects forbidden assemblies in its resolved compile reference set. The
+managed boundary runner verifies assembly ownership and recursive CLR reference closure of all three
+components. Existing workspace lifecycle, adoption, collection, deployment upgrade, CLI/RPC and Developer
+NativeAOT smoke suites remain required; the managed boundary runner is not a substitute for them.
+
+
+## Phase E2a — Shared workspace access and authority port
+
+No project edges are added or removed. The existing policy still has 32 production modules,
+119 direct references and one legacy exception (`Developer -> CMake`). This is an ownership
+extraction inside already-approved lower-level dependencies, not a claim that the remaining
+administration-to-Host dependency is inverted.
+
+- `Core.Persistence` owns `WorkspaceReadPaths`, `WorkspaceDeploymentLease` and
+  `OperationArtifactFile`. Both Host and offline administration use the same path containment,
+  lease and descriptor-relative/no-follow file opener. Both partial declarations of
+  `OperationArtifactFile` (read and create-only manifest publication) belong to Core,
+  sharing the existing private native handle helpers. The Core implementation calls
+  `DirectoryIdentity` directly, exactly as the previous `BuildTreeOwnership.CanonicalPath` and
+  `WorkflowPlanner.PathComparer` forwarding methods did. No new filesystem policy or weaker
+  path checks are introduced.
+- `Execution.Persistence` owns `WorkflowLedgerPath`, including the existing legacy file/native
+  directory reservation, metadata layout and redirect checks. Layout is distinct from the ledger's
+  admission and execution semantics.
+- `Core.Authority` owns the internal `IWorkspaceAdministration` port and `ApplicationRefusal`
+  exception. Host remains responsible for translating the refusal into the existing RPC error DTO.
+  The catalog is still server-selected, never selected by a client-supplied path. Existing internal
+  visibility grants are sufficient; no additional grants or public types are introduced.
+- `Workspace.Administration` still consumes `DurableAcceptanceStore`, `WorkflowStorageFormats`
+  and operation graph evidence from Host. The next E2 slice must separate those ledger capabilities
+  without moving RPC or process execution into persistence. This step does not make offline
+  administration a distributed tenant-safe service.
+
+Verification in addition to earlier phases:
+
+```sh
+dotnet msbuild eng/Architecture.proj -t:Validate -m
+dotnet build CMakeWorkflow.slnx -c Release -p:TreatWarningsAsErrors=true
+dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --artifact-path-tests
+```
+
+The existing artifact test now also asserts CLR ownership, absence of executor/transport references,
+read-only layout observation, workspace containment, binary reservation and pending-restore lease
+behavior. The existing deployment lifecycle and workspace RPC tests remain required for runtime
+compatibility. No RPC error codes, on-disk paths, SQL schema, epoch or wire fields change.
+
+## Phase E2b — Durable operation persistence
+
+- `Operations.Persistence` owns all partial declarations of `DurableAcceptanceStore`, including
+  history intents, dispatch receipts, native/process checkpoints and deployment migrations.
+- The ledger and its admission/evidence readers retain their original namespaces for source compatibility;
+  the public RPC DTOs relocated with the ledger retain their original JSON contracts. Rebuild consumers.
+- Host retains RPC transport, dispatch coordination, worker execution, and the public binary submission facade.
+  The ledger's source materialization/planning adapter still depends on CMake; this is not yet a domain-neutral ledger.
+- Binary admission and History database authorization use shared implementations; the RPC serializer is no longer
+  needed to encode persisted node selections. A local source-generated string-array context preserves the same
+  camel-case/default non-indented JSON settings (the RPC enum converters do not apply to string arrays).
+- Workspace.Administration depends on Operations.Persistence instead of Host. Its compile-time and CLR boundaries
+  forbid Host, Hosting and the CLI. Administration may use the Client SDK, including its transitive
+  StreamJsonRpc dependency, but must not reference the transport directly. The CLR boundary test allows
+  StreamJsonRpc only from Client in the administration closure. The ledger may depend on History, Sources, Tooling and document
+  storage but not the Host runtime or profiling/campaign executors.
+- Storage epochs, SQL, transaction boundaries, hash algorithms and canonical wire schemas are unchanged.
+- The remaining original legacy exception is Developer -> CMake. More granular domain ports are future work.
+
+## Phase E3a — CMake project model and toolchain resolution
+
+- `CMake.ProjectModel` owns File API observation (both `CMakeInspection` partials), build-tree ownership,
+  build context observation/validation, target resolution, SDK catalog, variant and Kit evidence,
+  toolchain providers and their runtime descriptors. It does not own process dispatch or execution admission.
+- Namespaces remain unchanged. The moved SDK catalog and variant evaluator embed the same resources with
+  identical logical names; the physical resource/fixture locations are deliberately retained for existing tooling.
+- Path comparisons call `Core.Persistence.DirectoryIdentity.PathComparer` directly, identical to the existing
+  `WorkflowPlanner.PathComparer` forwarding property. No new path or lease semantics are introduced.
+- Developer and CMake reference ProjectModel. CMake retains WorkflowPlanner, recipe authoring, workflow runner,
+  compiler-cache execution, environment provenance, native vcpkg hook publication and toolchain admission.
+- The compile-time ProjectModel guard and managed boundary test forbid dependency on CMake runtime, Host,
+  Developer, operation persistence and RPC. The original Developer -> CMake legacy exception remains
+  until E3b removes the remaining authoring/planning dependencies.
+- Existing friend consumers of relocated internal types retain access for source compatibility; a narrower
+  friend-assembly audit belongs to final enforcement. No wire or persistence schema changes.
+
+Verification:
+
+```sh
+dotnet msbuild eng/Architecture.proj -t:Validate -m
+dotnet build CMakeWorkflow.slnx -c Release -p:TreatWarningsAsErrors=true
+dotnet run --project tests/CMakeWorkflow.Developer.Boundary.Tests -c Release --no-build
+dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release --no-build -- --sdk-catalog-tests
+```
+
+## Phase E3b — Workflow authoring and local source tools
+
+- CMake.Authoring owns graph validation, plan projections, prerequisite indexing, recipe factories,
+  manifest writing and their shared artifact helpers. CPU-set and cache-profile syntax checks have one
+  implementation; runtime admission and compiler-cache registry resolution remain in CMake.
+- CMake.SourceTools owns source formatting, both partial declarations of SourceFormatting and the
+  file selection/backends. Local tool execution does not need the workflow executor.
+- Developer references these modules and ProjectModel, not CMake. Its build-time and CLR closure
+  gates reject CMake runtime. The last original legacy exception is removed.
+- CMake retains workflow runner, runtime admission, dispatch, recovery, reporting integration and
+  the executing TwoTargetWorkflow recipe. Namespaces and persisted formats remain unchanged;
+  rebuild consumers of relocated public types. Friend grants are intentionally conservative until F.
+
+Verification: Architecture.proj Validate, strict solution build, Developer.Boundary.Tests,
+Host.Tests --workflow-dag-tests and the existing developer lifecycle / NativeAOT CI suite.

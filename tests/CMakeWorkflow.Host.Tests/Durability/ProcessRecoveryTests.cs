@@ -1,3 +1,5 @@
+using CMakeWorkflow.Execution.Persistence;
+using CMakeWorkflow.Core.Authority;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -5,7 +7,6 @@ using CMakeWorkflow.Core.Processes;
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Host.Execution;
 using CMakeWorkflow.Host.Protocol;
-using CMakeWorkflow.Host.Sessions;
 using CMakeWorkflow.Host.Transport;
 using CMakeWorkflow.Host.Workflows;
 using Microsoft.Data.Sqlite;

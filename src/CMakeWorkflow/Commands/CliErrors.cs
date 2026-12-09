@@ -1,3 +1,4 @@
+using CMakeWorkflow.Core.Authority;
 using System.ComponentModel;
 using System.Text.Json;
 using System.Xml;
@@ -16,7 +17,7 @@ internal static class CliErrors
     {
         ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException or
             InvalidOperationException or NotSupportedException or TimeoutException or FormatException or OverflowException or
-            KeyNotFoundException or Host.Protocol.ApplicationRefusal or JsonException or XmlException or Win32Exception or SqliteException or
+            KeyNotFoundException or ApplicationRefusal or JsonException or XmlException or Win32Exception or SqliteException or
             SshException or RemoteRpcException or ConnectionLostException or CMakeWorkflowRpcRefusalException => true,
         AggregateException aggregate => aggregate.InnerExceptions.Count != 0 && aggregate.InnerExceptions.All(IsExpected),
         _ => false

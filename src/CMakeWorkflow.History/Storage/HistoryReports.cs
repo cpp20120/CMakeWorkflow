@@ -132,7 +132,7 @@ internal static partial class HistoryReports
         string completion = Path.Combine(directory, "campaign-completion.json");
         if (StandaloneWorkflowEvidence.Exists(directory))
         {
-            WorkflowReportSnapshot snapshot = await WorkflowQueries.ReportAsync(directory, ct, pathGuard);
+            WorkflowReportSnapshot snapshot = await WorkflowReportReader.ReportAsync(directory, ct, pathGuard);
             byte[] projection = JsonSerializer.SerializeToUtf8Bytes(snapshot.Report, WorkflowJson.Default.WorkflowReport);
             return await ParseWorkflowProjectionAsync(directory, workflow, projection, snapshot.Revision,
                 null, includeSupplemental: true, authoritativeFile: false, ct);
@@ -976,7 +976,7 @@ internal static partial class HistoryReports
         if (native)
         {
             CampaignTerminalEvidence evidence = CampaignTerminalEvidence.Decode(bytes);
-            await CampaignTrialEvidence.VerifyAsync(directory, evidence, pathGuard, ct);
+            await CampaignTrialVerifier.VerifyAsync(directory, evidence, pathGuard, ct);
             if (evidence.Campaign is "mutation" or "weak-memory" && evidence.ResultDocumentId is not null)
             {
                 return await ParseRetainedMutationAsync(directory, marker, bytes, evidence, pathGuard, ct);
@@ -1117,7 +1117,7 @@ internal static partial class HistoryReports
         }
         if (terminal.FinalCorpusDocumentId is not null && terminal.FinalCorpusInventorySha256 is { } digest)
         {
-            await FuzzRunCampaign.VerifyCorpusSnapshotAsync(directory, Path.Combine(directory, "corpus"), report, pathGuard, ct);
+            await FuzzCorpusVerifier.VerifyCorpusSnapshotAsync(directory, Path.Combine(directory, "corpus"), report, pathGuard, ct);
             AddArtifact(run, null, "fuzz-corpus-inventory", FuzzRunDocuments.BlobPath(directory, digest), digest);
         }
         return run;

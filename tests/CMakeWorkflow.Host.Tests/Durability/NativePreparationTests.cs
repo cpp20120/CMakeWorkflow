@@ -1,3 +1,4 @@
+using CMakeWorkflow.Execution.Persistence;
 using System.Security.Cryptography;
 using CMakeWorkflow.CMake.Reporting;
 using CMakeWorkflow.Contracts.History;

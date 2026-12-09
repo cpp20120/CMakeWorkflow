@@ -25,10 +25,10 @@ public static class WorkflowCommand
         }
 
         Dictionary<string, WorkflowToolchainRuntime> toolchains = new(WorkflowPlanner.PathComparer);
-        await StandaloneWorkflowEvidence.PublishAsync(output, null, plan, 1, native, toolchains, ct);
+        await StandaloneWorkflowAdmission.PublishAsync(output, null, plan, 1, native, toolchains, ct);
         using StandaloneWorkflowEvidence evidence = StandaloneWorkflowEvidence.Open(output, writable: true);
         StandaloneWorkflowEvidence.Input input = evidence.ReadInput();
-        await evidence.VerifyPlanAsync(input, plan, toolchains, ct);
+        await StandaloneWorkflowAdmission.VerifyPlanAsync(evidence, input, plan, toolchains, ct);
         onRunDirectory?.Invoke(output);
         (int code, _) = await WorkflowRunner.RunWithEventJournalAsync(plan, 1, output, ct,
             extension, toolchains: toolchains, checkpoint: evidence.Persistence(input));
@@ -97,7 +97,7 @@ public static class WorkflowCommand
             {
                 throw new InvalidDataException("Resume source or controller differs from admission.");
             }
-            plan = await StandaloneWorkflowEvidence.LoadPlanAsync(admitted, retained!.ReadCheckpoint(admitted).Report, ct);
+            plan = await StandaloneWorkflowAdmission.LoadPlanAsync(admitted, retained!.ReadCheckpoint(admitted).Report, ct);
         }
         else if (command == "run" && resumeDirectory is null)
         {
@@ -167,7 +167,7 @@ public static class WorkflowCommand
         _ = Directory.CreateDirectory(output);
         if (encoded is not null)
         {
-            await StandaloneWorkflowEvidence.PublishAsync(output, controller, plan, jobs, encoded, toolchains, ct);
+            await StandaloneWorkflowAdmission.PublishAsync(output, controller, plan, jobs, encoded, toolchains, ct);
         }
         onRunDirectory?.Invoke(output);
         await Console.Error.WriteLineAsync($"[CMakeWorkflow] Results: {output}");
@@ -181,7 +181,7 @@ public static class WorkflowCommand
         }
 
         StandaloneWorkflowEvidence.Input input = admitted ?? evidence.ReadInput();
-        await evidence.VerifyPlanAsync(input, plan, toolchains, ct);
+        await StandaloneWorkflowAdmission.VerifyPlanAsync(evidence, input, plan, toolchains, ct);
         (int code, _) = await WorkflowRunner.RunWithEventJournalAsync(plan, admitted?.Jobs ?? jobs, output, ct,
             extension, json, resume: admitted is not null, toolchains: toolchains, checkpoint: evidence.Persistence(input));
         return code;

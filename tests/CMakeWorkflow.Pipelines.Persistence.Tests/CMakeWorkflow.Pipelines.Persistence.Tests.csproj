@@ -7,6 +7,8 @@
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="../../src/CMakeWorkflow.Pipelines/CMakeWorkflow.Pipelines.csproj"/>
+        <ProjectReference Include="../../src/CMakeWorkflow.Pipelines.Definition/CMakeWorkflow.Pipelines.Definition.csproj"/>
+        <ProjectReference Include="../../src/CMakeWorkflow.Pipelines.Serialization/CMakeWorkflow.Pipelines.Serialization.csproj"/>
         <ProjectReference Include="../../src/CMakeWorkflow.Pipelines.Persistence/CMakeWorkflow.Pipelines.Persistence.csproj"/>
     </ItemGroup>
 </Project>

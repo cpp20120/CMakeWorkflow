@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using CMakeWorkflow.Contracts.Workflows;
-using CMakeWorkflow.Host.Toolchains;
+using CMakeWorkflow.CMake.Toolchains;
 
 namespace CMakeWorkflow.Host.Tests.Durability;
 

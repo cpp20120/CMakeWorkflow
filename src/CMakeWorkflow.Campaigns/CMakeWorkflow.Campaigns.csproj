@@ -13,7 +13,8 @@
         <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
             <_Parameter1>CMakeWorkflow.Campaigns.Tests</_Parameter1>
         </AssemblyAttribute>
-        <InternalsVisibleTo Include="CMakeWorkflow.History"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.History.Tests"/>
+        <ProjectReference Include="../CMakeWorkflow.Campaigns.Evidence/CMakeWorkflow.Campaigns.Evidence.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Execution.Persistence/CMakeWorkflow.Execution.Persistence.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Storage.Documents/CMakeWorkflow.Storage.Documents.csproj" />

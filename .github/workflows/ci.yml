@@ -42,6 +42,8 @@ jobs:
         run: dotnet msbuild eng/Architecture.proj -t:Validate -m
       - name: Build solution with analyzers
         run: dotnet build CMakeWorkflow.slnx -c Release -p:TreatWarningsAsErrors=true
+      - name: Developer, hosting and workspace administration assembly boundaries
+        run: dotnet run --project tests/CMakeWorkflow.Developer.Boundary.Tests -c Release -p:TreatWarningsAsErrors=true
       - name: Execution evidence and storage assembly boundary
         run: dotnet run --project tests/CMakeWorkflow.Storage.Documents.Tests -c Release -p:TreatWarningsAsErrors=true -- --execution-boundary-tests
       - name: Workspace catalog and storage registry
@@ -64,11 +66,13 @@ jobs:
       - name: Build Windows ETW stack reader
         if: runner.os == 'Windows'
         run: dotnet build src/CMakeWorkflow.EtwStackReader -c Release -r ${{ matrix.rid }} -p:TreatWarningsAsErrors=true
+      - name: Dispatch binding, operation persistence and selection JSON byte parity
+        run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --dispatch-binding-boundary-tests
       - name: Incremental checkpoint transaction and write-count checks
         run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --incremental-checkpoint-tests
       - name: Event-driven scheduler checks
         run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --execution-engine-tests
-      - name: Pipeline manifest wire and semantic checks
+      - name: Pipeline assembly boundaries, manifest wire and semantic checks
         run: dotnet tests/CMakeWorkflow.Pipelines.Persistence.Tests/bin/Release/net10.0/CMakeWorkflow.Pipelines.Persistence.Tests.dll --pipeline-codec-tests
       - name: Workflow DAG planning checks
         run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --workflow-dag-tests
@@ -163,7 +167,7 @@ jobs:
           options=()
           if [[ "$RUNNER_OS" == Linux ]]; then options+=("$PWD/out/recovery-cli/${{ matrix.executable }}"); fi
           bash tests/infrastructure/configuration/run-tests.sh "$PWD/src/CMakeWorkflow/bin/Release/net10.0/${{ matrix.executable }}" "${options[@]}"
-      - name: History checks
+      - name: History evidence boundaries and import checks
         run: dotnet tests/CMakeWorkflow.History.Tests/bin/Release/net10.0/CMakeWorkflow.History.Tests.dll
       - name: Profiling checks
         run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll
@@ -191,7 +195,7 @@ jobs:
         run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
       - name: Incremental checkpoint transaction and write-count checks
         run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --incremental-checkpoint-tests
-      - name: Artifact handle-relative path security checks
+      - name: Workspace access boundaries and artifact handle-relative path security checks
         run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --artifact-path-tests
       - name: SSH.NET options and host-key pin validation
         run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --sshnet-contract-tests

@@ -7,5 +7,6 @@
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="../../src/CMakeWorkflow.History/CMakeWorkflow.History.csproj"/>
+        <ProjectReference Include="../../src/CMakeWorkflow.Campaigns/CMakeWorkflow.Campaigns.csproj"/>
     </ItemGroup>
 </Project>

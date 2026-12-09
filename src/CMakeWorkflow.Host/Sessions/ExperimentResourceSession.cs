@@ -1,8 +1,7 @@
+using CMakeWorkflow.Core.Authority;
 using System.Runtime.InteropServices;
 using CMakeWorkflow.CMake.Toolchains;
 using CMakeWorkflow.Contracts.Workflows;
-using CMakeWorkflow.Host.Protocol;
-using CMakeWorkflow.Host.Toolchains;
 
 namespace CMakeWorkflow.Host.Sessions;
 

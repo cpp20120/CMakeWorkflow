@@ -7,7 +7,7 @@ using CMakeWorkflow.CMake;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.CMake.Recipes;
 using CMakeWorkflow.CMake.Reporting;
-using CMakeWorkflow.Host.Toolchains;
+using CMakeWorkflow.CMake.Toolchains;
 using CMakeWorkflow.Host.Workflows;
 using CMakeWorkflow.Storage.Documents;
 using CMakeWorkflow.Profiling.Analysis;

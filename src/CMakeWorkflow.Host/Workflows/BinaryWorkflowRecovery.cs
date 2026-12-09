@@ -1,10 +1,10 @@
+using CMakeWorkflow.Core.Persistence;
 using System.Security.Cryptography;
 using System.Text.Json;
 using CMakeWorkflow.CMake.Planning;
 using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.CMake.Reporting;
 using CMakeWorkflow.CMake.Serialization;
-using CMakeWorkflow.Host.Sessions;
 
 namespace CMakeWorkflow.Host.Workflows;
 

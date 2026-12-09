@@ -401,6 +401,13 @@ if (args.Length > 0 && args[0] == "--durable-persistence-tests")
     }
 }
 
+if (args is ["--dispatch-binding-boundary-tests"])
+{
+    DispatchBindingBoundaryTests.Run();
+    OperationPersistenceBoundaryTests.Run();
+    return;
+}
+
 if (args is ["--incremental-checkpoint-tests"])
 {
     IncrementalCheckpointRowsTests.Run();

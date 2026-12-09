@@ -1,11 +1,10 @@
+using CMakeWorkflow.Core.Authority;
 using CMakeWorkflow.Contracts.History;
 using System.Security.Cryptography;
 using CMakeWorkflow.CMake.Build;
 using CMakeWorkflow.CMake.Planning;
 using CMakeWorkflow.CMake.Reporting;
 using CMakeWorkflow.CMake.Toolchains;
-using CMakeWorkflow.Host.Toolchains;
-using CMakeWorkflow.Host.Protocol;
 using CMakeWorkflow.Host.History;
 using CMakeWorkflow.Host.Workflows;
 

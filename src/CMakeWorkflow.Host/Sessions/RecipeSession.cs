@@ -1,3 +1,5 @@
+using CMakeWorkflow.Core.Authority;
+using CMakeWorkflow.Core.Persistence;
 using System.Security.Cryptography;
 using System.Text.Json;
 using CMakeWorkflow.CMake.Recipes;

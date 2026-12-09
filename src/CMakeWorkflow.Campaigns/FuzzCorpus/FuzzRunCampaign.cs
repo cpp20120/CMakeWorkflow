@@ -317,18 +317,8 @@ public static partial class FuzzRunCampaign
         output.Contains("LeakSanitizer has encountered a fatal error", StringComparison.Ordinal)
         && output.Contains("LeakSanitizer does not work under ptrace", StringComparison.Ordinal);
 
-    private static async Task<Dictionary<string, string>> InventoryAsync(string directory, CancellationToken ct,
-        Action<string>? guard = null)
-    {
-        Dictionary<string, string> result = new(StringComparer.Ordinal);
-        foreach (string file in Directory.GetFiles(CampaignRecovery.Guard(directory, guard)))
-        {
-            _ = CampaignRecovery.Guard(file, guard);
-            result[Path.GetFileName(file)] = await CommandExecution.Sha256Async(file, ct);
-        }
-
-        return result;
-    }
+    private static Task<Dictionary<string, string>> InventoryAsync(string directory, CancellationToken ct,
+        Action<string>? guard = null) => FuzzCorpusVerifier.InventoryAsync(directory, ct, guard);
 
     private static Task WriteInventoryAsync(string path, IReadOnlyDictionary<string, string> inventory,
         Action<string>? guard, CancellationToken ct) =>
@@ -366,59 +356,8 @@ public static partial class FuzzRunCampaign
         report.IndexedCorpus = true;
     }
 
-    internal static async Task VerifyCorpusSnapshotAsync(string run, string corpus, FuzzRunReport report,
-        Action<string>? pathGuard, CancellationToken ct)
-    {
-        if (report.IndexedCorpus)
-        {
-            await FuzzCorpusPayloads.VerifyAsync(run, report, pathGuard, ct);
-            return;
-        }
-        pathGuard?.Invoke(corpus);
-        ArtifactStoreFiles.RequireUnredirected(corpus);
-        IReadOnlyDictionary<string, string> expected;
-        if (report.NativeCorpusDocumentId is { } id && report.NativeCorpusInventorySha256 is { } blob)
-        {
-            expected = await FuzzRunDocuments.ReadCorpusAsync(run, id, blob, pathGuard, ct);
-        }
-        else if (report.NativeCorpusInventorySha256 is { } digest)
-        {
-            string path = Path.Combine(run, CampaignTerminalEvidence.DirectoryName, FuzzCorpusInventory.FinalFile);
-            pathGuard?.Invoke(path);
-            ArtifactStoreFiles.RequireUnredirected(path);
-            if (!File.Exists(path))
-            {
-                throw new InvalidDataException("Fuzz run has no bound native corpus inventory.");
-            }
-            expected = await FuzzCorpusInventory.ReadAsync(path, digest, ct);
-        }
-        else
-        {
-            string path = Path.Combine(run, "final-corpus.json");
-            pathGuard?.Invoke(path);
-            ArtifactStoreFiles.RequireUnredirected(path);
-            if (!File.Exists(path))
-            {
-                throw new IOException("Fuzz run has no final corpus SHA-256 inventory.");
-            }
-            byte[] bytes = await File.ReadAllBytesAsync(path, ct);
-            if (report.FinalCorpusSha256 is { } legacyDigest &&
-                Convert.ToHexStringLower(SHA256.HashData(bytes)) != legacyDigest)
-            {
-                throw new InvalidDataException("Fuzz corpus inventory differs from terminal evidence.");
-            }
-            using JsonDocument document = JsonDocument.Parse(bytes);
-            expected = document.RootElement.EnumerateObject()
-                .ToDictionary(x => x.Name, x => x.Value.GetString()!, StringComparer.Ordinal);
-        }
-
-        Dictionary<string, string> actual = await InventoryAsync(corpus, ct);
-        if (expected.Count != actual.Count || expected.Any(x => !actual.TryGetValue(x.Key, out string? hash)
-                                                                || hash != x.Value))
-        {
-            throw new IOException("Fuzz corpus changed after the campaign; refusing to merge it.");
-        }
-    }
+    internal static Task VerifyCorpusSnapshotAsync(string run, string corpus, FuzzRunReport report,
+        Action<string>? pathGuard, CancellationToken ct) => FuzzCorpusVerifier.VerifyCorpusSnapshotAsync(run, corpus, report, pathGuard, ct);
 
     private static string? CacheValue(string buildDirectory, string key)
     {

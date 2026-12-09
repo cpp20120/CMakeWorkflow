@@ -1,3 +1,4 @@
+using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Client;
 using CMakeWorkflow.Contracts.Workspaces;
 using System.Diagnostics;

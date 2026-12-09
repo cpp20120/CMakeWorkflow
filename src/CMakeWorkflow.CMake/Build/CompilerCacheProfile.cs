@@ -11,10 +11,6 @@ namespace CMakeWorkflow.CMake.Build;
 internal sealed record CompilerCacheProfile(string Name, string Provider, string Executable,
     string ConfigurationFile, string? ServerSocket, int? ServerPort, bool ExternalTelemetry, string Fingerprint)
 {
-    internal static bool IsValidName(string value) => value.Length is >= 1 and <= 64
-        && char.IsAsciiLetterOrDigit(value[0])
-        && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
-
     internal static async Task<Dictionary<string, CompilerCacheProfile>> ResolveAsync(WorkflowPlan plan,
         CancellationToken ct)
     {

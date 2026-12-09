@@ -2,7 +2,7 @@ using CMakeWorkflow.Contracts.Workflows;
 using System.Security.Cryptography;
 using System.Text;
 using CMakeWorkflow.CMake.Build;
-using CMakeWorkflow.CMake.Planning;
+using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Core;
 using CMakeWorkflow.CMake.Quality;
 using CMakeWorkflow.Tooling.Tools;
@@ -181,7 +181,7 @@ public static class ClangTools
         ArgumentException.ThrowIfNullOrWhiteSpace(preset);
         string key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(preset)));
         string path = Path.Combine(root, ".cmakeworkflow", "clang", key);
-        return WorkflowPlanner.PathComparer.Equals(path, BuildTreeOwnership.CanonicalPath(path))
+        return DirectoryIdentity.PathComparer.Equals(path, BuildTreeOwnership.CanonicalPath(path))
             ? path : throw new InvalidDataException("The preset tooling directory traverses a filesystem link.");
     }
 
@@ -202,7 +202,7 @@ public static class ClangTools
 
     private static void RequireSourceRoot(string root, CMakeSourceFiles target)
     {
-        if (!WorkflowPlanner.PathComparer.Equals(root, target.SourceDirectory))
+        if (!DirectoryIdentity.PathComparer.Equals(root, target.SourceDirectory))
         {
             throw new InvalidDataException("The CMake target belongs to a different source directory.");
         }

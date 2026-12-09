@@ -1,3 +1,4 @@
+using CMakeWorkflow.Execution.Persistence;
 using System.Security.Cryptography;
 using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.CMake.Reporting;

@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsAotCompatible>true</IsAotCompatible>
+        <DefineConstants Condition="'$(RecoveryFaultInjection)' == 'true'">$(DefineConstants);RECOVERY_FAULT_INJECTION</DefineConstants>
+    </PropertyGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="CMakeWorkflow.Host"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Host.Tests"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Workspace.Administration"/>
+        <InternalsVisibleTo Include="CMakeWorkflow"/>
+        <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.0"/>
+        <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5"/>
+        <ProjectReference Include="../Capnp.Managed/Capnp.Managed.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.CMake/CMakeWorkflow.CMake.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Execution.Persistence/CMakeWorkflow.Execution.Persistence.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.History/CMakeWorkflow.History.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Sources/CMakeWorkflow.Sources.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Storage.Documents/CMakeWorkflow.Storage.Documents.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Tooling/CMakeWorkflow.Tooling.csproj"/>
+    </ItemGroup>
+    <Target Name="ValidateOperationPersistenceAssemblyReferences" AfterTargets="ResolveReferences">
+        <Error Condition="'%(ReferencePath.Filename)' == 'CMakeWorkflow.Host' Or
+                          '%(ReferencePath.Filename)' == 'CMakeWorkflow.Hosting' Or
+                          '%(ReferencePath.Filename)' == 'CMakeWorkflow.Workspace.Administration' Or
+                          '%(ReferencePath.Filename)' == 'CMakeWorkflow.Developer' Or
+                          '%(ReferencePath.Filename)' == 'CMakeWorkflow.Profiling' Or
+                          '%(ReferencePath.Filename)' == 'CMakeWorkflow.Campaigns' Or
+                          '%(ReferencePath.Filename)' == 'CMakeWorkflow' Or
+                          '%(ReferencePath.Filename)' == 'StreamJsonRpc'"
+               Text="Operation persistence must not resolve an executor or RPC composition assembly %(ReferencePath.Filename)."/>
+    </Target>
+</Project>

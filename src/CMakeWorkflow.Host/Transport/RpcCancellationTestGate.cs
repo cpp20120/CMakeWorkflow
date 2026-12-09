@@ -1,7 +1,7 @@
 #if RPC_CANCELLATION_TESTING
 
+using CMakeWorkflow.Core.Persistence;
 using System.Diagnostics;
-using CMakeWorkflow.Host.Sessions;
 
 namespace CMakeWorkflow.Host;
 

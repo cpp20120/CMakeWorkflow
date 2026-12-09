@@ -5,7 +5,7 @@
         <Nullable>enable</Nullable>
         <IsAotCompatible>true</IsAotCompatible>
     </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="../CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
-  </ItemGroup>
+    <ItemGroup>
+        <ProjectReference Include="../CMakeWorkflow.Pipelines.Definition/CMakeWorkflow.Pipelines.Definition.csproj"/>
+    </ItemGroup>
 </Project>

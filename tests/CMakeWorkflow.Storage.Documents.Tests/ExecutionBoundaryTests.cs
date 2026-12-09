@@ -24,6 +24,10 @@ internal static class ExecutionBoundaryTests
         Require(!typeof(DocumentStore).Assembly.GetReferencedAssemblies().Any(static reference =>
             reference.Name == "CMakeWorkflow.CMake") && !persistence.GetReferencedAssemblies().Any(static reference =>
             reference.Name == "CMakeWorkflow.CMake"), "Document storage or execution persistence still references CMake.");
+        Require(!typeof(DocumentStore).Assembly.GetReferencedAssemblies().Any(static reference =>
+            reference.Name is "CMakeWorkflow.Pipelines" or "CMakeWorkflow.Pipelines.Persistence" or
+                "CMakeWorkflow.Pipelines.Coordinator" or "CMakeWorkflow.Pipelines.GitHub" or
+                "CMakeWorkflow.Pipelines.Federation"), "Document storage references pipeline orchestration or ledger implementation.");
         Console.WriteLine("Execution evidence and document storage assembly boundaries passed.");
     }
 

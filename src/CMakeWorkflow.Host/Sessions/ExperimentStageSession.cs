@@ -1,10 +1,11 @@
+using CMakeWorkflow.Core.Authority;
+using CMakeWorkflow.Core.Persistence;
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using CMakeWorkflow.CMake.Planning;
 using CMakeWorkflow.Contracts.Workflows;
-using CMakeWorkflow.Host.Protocol;
 using CMakeWorkflow.Host.Workflows;
 using CMakeWorkflow.Sources;
 using CMakeWorkflow.Tooling.Tools;

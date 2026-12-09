@@ -1,3 +1,4 @@
+using CMakeWorkflow.Core.Persistence;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
@@ -7,7 +8,6 @@ using CMakeWorkflow.CMake.Execution;
 using CMakeWorkflow.CMake.Planning;
 using CMakeWorkflow.CMake.Reporting;
 using CMakeWorkflow.CMake.Serialization;
-using CMakeWorkflow.Host.Sessions;
 using CMakeWorkflow.Host.Workflows;
 using CMakeWorkflow.Sources;
 

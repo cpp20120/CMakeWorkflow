@@ -3,7 +3,6 @@ using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.Core.Execution;
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Core.Processes;
-using CMakeWorkflow.Host.Sessions;
 using CMakeWorkflow.Host.Workflows;
 
 namespace CMakeWorkflow.Host.Execution;

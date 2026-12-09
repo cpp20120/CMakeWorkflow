@@ -46,6 +46,8 @@
         <EmbeddedResource Include="Commands/WorkflowReport.html" LogicalName="CMakeWorkflow.WorkflowReport.html"/>
         <EmbeddedResource Include="Commands/ReportProfile.js" LogicalName="CMakeWorkflow.ReportProfile.js"/>
         <EmbeddedResource Include="Commands/ReportCharts.js" LogicalName="CMakeWorkflow.ReportCharts.js"/>
+        <ProjectReference Include="../CMakeWorkflow.Hosting/CMakeWorkflow.Hosting.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Workspace.Administration/CMakeWorkflow.Workspace.Administration.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Execution.Persistence/CMakeWorkflow.Execution.Persistence.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Developer/CMakeWorkflow.Developer.csproj"/>

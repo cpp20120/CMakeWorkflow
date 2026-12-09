@@ -10,6 +10,7 @@
         <Compile Include="Execution/*.cs" />
         <Compile Include="Processes/*.cs" />
         <Compile Include="Persistence/*.cs" />
+        <Compile Include="Authority/*.cs" />
 
         <ProjectReference Include="../CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj" />
@@ -18,20 +19,26 @@
     </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="CMakeWorkflow.CMake.Authoring"/>
+    <InternalsVisibleTo Include="CMakeWorkflow.CMake.SourceTools"/>
     <InternalsVisibleTo Include="CMakeWorkflow.CMake" />
+    <InternalsVisibleTo Include="CMakeWorkflow.CMake.ProjectModel"/>
     <InternalsVisibleTo Include="CMakeWorkflow.Execution.Persistence" />
     <InternalsVisibleTo Include="CMakeWorkflow.Storage.Documents.Tests" />
     <InternalsVisibleTo Include="CMakeWorkflow.Campaigns" />
+    <InternalsVisibleTo Include="CMakeWorkflow.Campaigns.Evidence" />
     <InternalsVisibleTo Include="CMakeWorkflow.Storage.Documents" />
     <InternalsVisibleTo Include="CMakeWorkflow.Profiling" />
     <InternalsVisibleTo Include="CMakeWorkflow.Host.Tests" />
     <InternalsVisibleTo Include="CMakeWorkflow.Host" />
+    <InternalsVisibleTo Include="CMakeWorkflow.Operations.Persistence"/>
     <InternalsVisibleTo Include="CMakeWorkflow.History" />
     <InternalsVisibleTo Include="CMakeWorkflow.Pipelines.Persistence" />
     <InternalsVisibleTo Include="CMakeWorkflow.Sources" />
     <InternalsVisibleTo Include="CMakeWorkflow.Tooling" />
     <InternalsVisibleTo Include="CMakeWorkflow" />
     <InternalsVisibleTo Include="CMakeWorkflow.Developer" />
+    <InternalsVisibleTo Include="CMakeWorkflow.Workspace.Administration"/>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="CommandResult.cs" />

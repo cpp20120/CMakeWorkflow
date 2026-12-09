@@ -1,8 +1,10 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using CMakeWorkflow.Pipelines;
 using CMakeWorkflow.Pipelines.Persistence;
+using CMakeWorkflow.Storage.Documents;
 using Microsoft.Data.Sqlite;
 
 internal static class PipelineMigrationTests
@@ -133,6 +135,7 @@ internal static class PipelineMigrationTests
 
     internal static void CheckCodec()
     {
+        CheckAssemblyBoundaries();
         PipelineDocument doc = Document();
         byte[] frame = PipelineNativeManifest.Encode(doc);
         PipelineDocument decoded = PipelineNativeManifest.Decode(frame);
@@ -148,6 +151,37 @@ internal static class PipelineMigrationTests
         catch (Exception error) when (error is InvalidDataException or FormatException)
         {
         }
+    }
+
+    private static void CheckAssemblyBoundaries()
+    {
+        Assembly definition = typeof(PipelineDocument).Assembly;
+        Assembly authoring = typeof(PipelineManifest).Assembly;
+        Assembly serialization = typeof(PipelineNativeManifest).Assembly;
+        Assembly storage = typeof(DocumentStore).Assembly;
+        Check(definition.GetName().Name == "CMakeWorkflow.Pipelines.Definition" &&
+            typeof(PipelinePlanner).Assembly == definition && typeof(PipelinePlan).Assembly == definition &&
+            typeof(PipelineStage).Assembly == definition, "Pipeline definition or planner has the wrong assembly owner.");
+        Check(authoring.GetName().Name == "CMakeWorkflow.Pipelines" &&
+            serialization.GetName().Name == "CMakeWorkflow.Pipelines.Serialization",
+            "Pipeline authoring or native codec has the wrong assembly owner.");
+        Check(!definition.GetReferencedAssemblies().Any(static reference => reference.Name is { } name &&
+            (name == "CMakeWorkflow" || name.StartsWith("CMakeWorkflow.", StringComparison.Ordinal) ||
+             name.StartsWith("Capnp.", StringComparison.Ordinal) || name.StartsWith("Microsoft.Data.Sqlite", StringComparison.Ordinal))),
+            "Pipeline definition depends on infrastructure.");
+        Check(!authoring.GetReferencedAssemblies().Any(static reference => reference.Name is { } name &&
+            (name == "CMakeWorkflow" || (name.StartsWith("CMakeWorkflow.", StringComparison.Ordinal) &&
+             name != "CMakeWorkflow.Pipelines.Definition") || name.StartsWith("Capnp.", StringComparison.Ordinal) ||
+             name.StartsWith("Microsoft.Data.Sqlite", StringComparison.Ordinal))), "Pipeline authoring depends on infrastructure.");
+        Check(!serialization.GetReferencedAssemblies().Any(static reference => reference.Name is { } name &&
+            (name == "CMakeWorkflow" || (name.StartsWith("CMakeWorkflow.", StringComparison.Ordinal) &&
+             name is not ("CMakeWorkflow.Pipelines.Definition" or "CMakeWorkflow.Binary.Capnp")) ||
+             name.StartsWith("Microsoft.Data.Sqlite", StringComparison.Ordinal))), "Pipeline codec depends on orchestration or storage.");
+        Check(!storage.GetReferencedAssemblies().Any(static reference => reference.Name is "CMakeWorkflow.Pipelines" or
+            "CMakeWorkflow.Pipelines.Persistence" or "CMakeWorkflow.Pipelines.Coordinator" or
+            "CMakeWorkflow.Pipelines.GitHub" or "CMakeWorkflow.Pipelines.Federation"),
+            "Document storage depends on pipeline orchestration or persistence.");
+        Console.WriteLine("Pipeline definition, authoring, serialization and document storage assembly boundaries passed.");
     }
 
     private static PipelineDocument Document() => new()

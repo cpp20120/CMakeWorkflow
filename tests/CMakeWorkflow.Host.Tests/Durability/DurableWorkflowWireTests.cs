@@ -1,10 +1,11 @@
+using CMakeWorkflow.Execution.Persistence;
+using CMakeWorkflow.Core.Persistence;
 using Microsoft.Data.Sqlite;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Client;
 using CMakeWorkflow.Client.Protocol;
 using CMakeWorkflow.History.Storage;
 using CMakeWorkflow.Host.History;
-using CMakeWorkflow.Host.Sessions;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;

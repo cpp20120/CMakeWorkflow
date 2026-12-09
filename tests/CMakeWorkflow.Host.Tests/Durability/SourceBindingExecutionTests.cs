@@ -1,3 +1,4 @@
+using CMakeWorkflow.Core.Persistence;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
@@ -250,7 +251,7 @@ internal static class SourceBindingExecutionTests
             await File.WriteAllTextAsync(Path.Combine(isolatedSource, "main.cpp"), "tampered");
             try
             {
-                Sessions.WorkspaceReadPaths paths = new(workspace);
+                WorkspaceReadPaths paths = new(workspace);
                 _ = binary
                     ? await WorkflowSourceSnapshotExecution.PlanAsync(paths, operation, manifest, output, document,
                         hash, id, [], CancellationToken.None, resume: true, allowManifestArtifacts: true)
