@@ -52,7 +52,7 @@ internal static class TraceFormatTests
     internal static async Task RunAsync(string cli, string fixtures)
     {
         SharedContractPreservesSourceAndUnavailable();
-        using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(3));
+        using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(5));
         CancellationToken ct = deadline.Token;
         DirectoryInfo temp = Directory.CreateTempSubdirectory("cmw-trace-format-tests-");
         try
@@ -63,6 +63,7 @@ internal static class TraceFormatTests
             string unpacked = Path.Combine(temp.FullName, "unpacked");
             await ZipFile.ExtractToDirectoryAsync(archive, unpacked, ct);
             await CtfArchiveAndDirectoryImportSameEventsAsync(cli, temp.FullName, archive, unpacked, ct);
+            await CtfLossWithholdsSchedulerDurationsAsync(cli, temp.FullName, fixtures, ct);
             await PerfettoSeparatesSkippedSamplesAndTraceLossAsync(cli, temp.FullName, fixtures, ct);
             await MalformedCtfPreservesInputWithoutPublishingMeasurementsAsync(cli, temp.FullName, ct);
             await MissingDecoderKeepsVerifiedInputAsync(cli, temp.FullName, archive, ct);
@@ -105,6 +106,33 @@ internal static class TraceFormatTests
         Console.WriteLine("PASS " + nameof(CtfArchiveAndDirectoryImportSameEventsAsync));
     }
 
+    private static async Task CtfLossWithholdsSchedulerDurationsAsync(string cli, string root, string fixtures,
+        CancellationToken ct)
+    {
+        string run = Path.Combine(root, "ctf-loss-run");
+        using JsonDocument report = await ImportAsync(cli, "lttng",
+            Path.Combine(fixtures, "lttng-kernel-loss-packet.ctf"), run, ct);
+        JsonElement analyses = report.RootElement[0].GetProperty("traceEvidence").GetProperty("analyses");
+        JsonElement events = analyses.EnumerateArray().Single(row => row.GetProperty("domain").GetString() == "events");
+        JsonElement scheduler = analyses.EnumerateArray().Single(row => row.GetProperty("domain").GetString() == "scheduling");
+        Require(events.GetProperty("status").GetString() == "partial" &&
+            Metric(events, "lostEvents").GetProperty("value").ValueKind == JsonValueKind.Null &&
+            Metric(scheduler, "scheduledRunningTime").GetProperty("value").ValueKind == JsonValueKind.Null &&
+            Metric(scheduler, "readyStateTime").GetProperty("value").ValueKind == JsonValueKind.Null &&
+            Metric(scheduler, "blockedStateTime").GetProperty("value").ValueKind == JsonValueKind.Null &&
+            Metric(scheduler, "wakeupLatency").GetProperty("value").ValueKind == JsonValueKind.Null,
+            "CTF discard indication became an exact count or trusted duration.");
+        using JsonDocument detail = JsonDocument.Parse(await File.ReadAllTextAsync(
+            Path.Combine(run, scheduler.GetProperty("artifact").GetString()!), ct));
+        Require(detail.RootElement.GetProperty("durationsWithheld").GetBoolean(),
+            "CTF loss did not invalidate interval reconstruction.");
+        using JsonDocument history = await ImportHistoryAsync(cli, run, ct);
+        Require(history.RootElement.GetProperty("measurements").EnumerateArray().All(row =>
+            row.GetProperty("metric").GetString() is not ("lttng.scheduledRunningTime" or "lttng.readyStateTime"
+                or "lttng.blockedStateTime" or "lttng.wakeupLatency")), "History accepted lost CTF durations.");
+        Console.WriteLine("PASS " + nameof(CtfLossWithholdsSchedulerDurationsAsync));
+    }
+
     private static async Task PerfettoSeparatesSkippedSamplesAndTraceLossAsync(string cli, string root, string fixtures,
         CancellationToken ct)
     {
@@ -118,9 +146,23 @@ internal static class TraceFormatTests
             Metric(samples, "cpuSamples").GetProperty("value").GetInt32() == 742 &&
             Metric(samples, "samplesWithCallsite").GetProperty("value").GetInt32() == 684 &&
             Metric(samples, "skippedSamples").GetProperty("value").GetInt32() == 58 &&
-            Metric(sched, "scheduledRunningTime").GetProperty("value").GetInt64() == 15_442_609_300 &&
-            Metric(sched, "wakeupLatency").GetProperty("value").ValueKind == JsonValueKind.Null,
+            Metric(sched, "scheduledRunningTime").GetProperty("value").GetInt64() == 15_442_609_300,
             "Perfetto changed sample scope or used sample skips as scheduler loss.");
+        JsonElement wakeups = Metric(sched, "matchedWakeups").GetProperty("value");
+        JsonElement latency = Metric(sched, "wakeupLatency").GetProperty("value");
+        Require(wakeups.ValueKind == JsonValueKind.Number && wakeups.GetInt64() > 0
+            ? latency.ValueKind == JsonValueKind.Number && latency.GetInt64() >= 0
+            : latency.ValueKind == JsonValueKind.Null, "Perfetto published latency without matched wakeups.");
+        JsonElement stacks = analyses[2];
+        using JsonDocument stackDetail = JsonDocument.Parse(await File.ReadAllTextAsync(
+            Path.Combine(sampledRun, stacks.GetProperty("artifact").GetString()!), ct));
+        JsonElement symbols = stackDetail.RootElement.GetProperty("symbols");
+        Require(symbols.GetArrayLength() + stackDetail.RootElement.GetProperty("omittedSymbols").GetInt64() ==
+            Metric(stacks, "traceSymbolRows").GetProperty("value").GetInt64() &&
+            Metric(stacks, "framesWithTraceSymbols").GetProperty("value").GetInt64() <=
+            Metric(stacks, "framesWithSymbolSets").GetProperty("value").GetInt64(),
+            "Perfetto symbol evidence does not reconcile with the trace tables.");
+        await PerfettoTargetMatchesReferenceAsync(cli, root, sampling, ct);
         using JsonDocument history = await ImportHistoryAsync(cli, sampledRun, ct);
         JsonElement[] metrics = [.. history.RootElement.GetProperty("measurements").EnumerateArray()];
         Require(metrics.Any(metric => metric.GetProperty("metric").GetString() == "perfetto.observedThreads") &&
@@ -136,6 +178,66 @@ internal static class TraceFormatTests
             Metric(lossyAnalyses[1], "cpuSamples").GetProperty("value").ValueKind == JsonValueKind.Null,
             "Trace loss or missing CPU samples were represented as trustworthy durations or zeros.");
         Console.WriteLine("PASS " + nameof(PerfettoSeparatesSkippedSamplesAndTraceLossAsync));
+    }
+
+    private static async Task PerfettoTargetMatchesReferenceAsync(string cli, string root, string trace,
+        CancellationToken ct)
+    {
+        string processor = Path.Combine(Path.GetDirectoryName(cli)!, "perfetto", "trace_processor_shell");
+        const string referenceSql = """
+            WITH chosen AS (
+              SELECT p.upid,p.pid,count(*) AS samples FROM perf_sample s
+              JOIN thread t ON t.utid=s.utid JOIN process p ON p.upid=t.upid
+              WHERE p.pid>0 AND t.tid>0 AND (SELECT count(*) FROM process q WHERE q.pid=p.pid)=1
+              GROUP BY p.upid,p.pid ORDER BY samples DESC,p.upid LIMIT 1
+            )
+            SELECT pid,upid,samples,
+              coalesce((SELECT sum(dur) FROM thread_state WHERE utid IN
+                (SELECT utid FROM thread WHERE upid=chosen.upid AND tid>0)
+                AND state IN ('R','R+') AND dur>=0),-1) AS ready_ns,
+              coalesce((SELECT sum(dur) FROM thread_state WHERE utid IN
+                (SELECT utid FROM thread WHERE upid=chosen.upid AND tid>0)
+                AND state IN ('S','D') AND dur>=0),-1) AS sleep_ns
+            FROM chosen;
+            """;
+        string reference = await RunAsync(processor, ["-Q", referenceSql, trace], root, 0, ct);
+        string[] lines = reference.Trim().Split('\n', StringSplitOptions.TrimEntries);
+        Require(lines.Length == 2, "Reference query did not identify a unique sampled process.");
+        long[] values = [.. lines[1].Split(',').Select(cell => long.Parse(cell,
+            System.Globalization.CultureInfo.InvariantCulture))];
+        Require(values.Length == 5 && values[0] > 0 && values[2] > 0, "Invalid reference target.");
+        string run = Path.Combine(root, "perfetto-target-run");
+        _ = await RunAsync(cli, ["profile", "import", "perfetto", trace, run, "--target-pid",
+            values[0].ToString(System.Globalization.CultureInfo.InvariantCulture)], root, 0, ct);
+        using JsonDocument report = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(run, "analysis.json"), ct));
+        JsonElement analyses = report.RootElement[0].GetProperty("traceEvidence").GetProperty("analyses");
+        JsonElement identity = Domain(analyses, "target-identity");
+        Require(Metric(identity, "targetProcessGenerations").GetProperty("value").GetInt64() == 1 &&
+            Metric(identity, "targetUniqueProcessId").GetProperty("value").GetInt64() == values[1] &&
+            Metric(Domain(analyses, "target-cpu-samples"), "targetCpuSamples").GetProperty("value").GetInt64() == values[2],
+            "Perfetto target attribution differs from the reference UPID query.");
+        JsonElement scheduler = Domain(analyses, "target-scheduling");
+        CheckDuration("targetReadyStateTime", values[3]);
+        CheckDuration("targetSleepStateTime", values[4]);
+
+        string absent = Path.Combine(root, "perfetto-absent-target-run");
+        _ = await RunAsync(cli, ["profile", "import", "perfetto", trace, absent, "--target-pid", "2147483647"], root, 0, ct);
+        using JsonDocument missing = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(absent, "analysis.json"), ct));
+        JsonElement missingAnalyses = missing.RootElement[0].GetProperty("traceEvidence").GetProperty("analyses");
+        Require(Domain(missingAnalyses, "target-cpu-samples").GetProperty("status").GetString() == "unavailable" &&
+            Domain(missingAnalyses, "target-scheduling").GetProperty("status").GetString() == "unavailable",
+            "A missing target acquired CPU or scheduler evidence.");
+        Console.WriteLine("PASS " + nameof(PerfettoTargetMatchesReferenceAsync));
+
+        void CheckDuration(string name, long expected)
+        {
+            JsonElement value = Metric(scheduler, name).GetProperty("value");
+            Require(expected < 0 ? value.ValueKind == JsonValueKind.Null : value.GetInt64() == expected,
+                "Perfetto target duration differs from reference: " + name);
+        }
+
+        static JsonElement Domain(JsonElement rows, string name) => rows.EnumerateArray().Single(row =>
+            row.GetProperty("domain").GetString() == name);
     }
 
     private static async Task MalformedCtfPreservesInputWithoutPublishingMeasurementsAsync(string cli, string root,

@@ -1,0 +1,51 @@
+name: P11 Linux LTTng and Perfetto live acceptance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trace-formats:
+    runs-on: [self-hosted, Linux, X64, cmwf-tracefs]
+    timeout-minutes: 25
+    env:
+      # Runner must provision the pinned tools through its trusted administrator.
+      CMWF_TRACEBOX: /opt/cmwf/perfetto/v53.0/tracebox
+      CMWF_TRACE_PROCESSOR: /opt/cmwf/perfetto/v51.2/trace_processor_shell
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Require actual capture capabilities
+        run: |
+          set -euo pipefail
+          lttng --no-sessiond list --kernel
+          test -x "$CMWF_TRACEBOX"
+          test -x "$CMWF_TRACE_PROCESSOR"
+          "$CMWF_TRACEBOX" --version
+          "$CMWF_TRACE_PROCESSOR" --version
+          printf '%s  %s\n' 9e70b7c057d906b25a44b42638f1ed87bc38ee11610e199375ec10b0fedcc7ff "$CMWF_TRACE_PROCESSOR" | sha256sum --check
+      - name: Publish CLI and worker
+        run: |
+          dotnet publish src/CMakeWorkflow -c Release -r linux-x64 -warnaserror -o out/p11-formats/cli
+          dotnet publish src/CMakeWorkflow.PerfToolkitReader -c Release -r linux-x64 --self-contained -warnaserror -o out/p11-formats/cli/perf-toolkit-reader
+          mkdir -p out/p11-formats/cli/perfetto
+          install -m 755 "$CMWF_TRACEBOX" out/p11-formats/cli/perfetto/tracebox
+          install -m 755 "$CMWF_TRACE_PROCESSOR" out/p11-formats/cli/perfetto/trace_processor_shell
+      - name: Build workload with CMake File API
+        run: |
+          mkdir -p out/p11-formats/target/.cmake/api/v1/query
+          touch out/p11-formats/target/.cmake/api/v1/query/codemodel-v2
+          cmake -S tests/infrastructure/profile-live -B out/p11-formats/target -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          cmake --build out/p11-formats/target
+      - name: Capture, replay and import live traces
+        run: python3 tests/infrastructure/profile-live/verify-trace-formats.py out/p11-formats/cli/CMakeWorkflow out/p11-formats/target out/p11-formats/results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p11-live-trace-format-evidence
+          path: out/p11-formats/results
+          if-no-files-found: warn

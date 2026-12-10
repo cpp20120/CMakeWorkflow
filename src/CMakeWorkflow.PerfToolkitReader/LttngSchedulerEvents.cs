@@ -41,6 +41,11 @@ internal sealed class LttngSchedulerEvents(int? targetPid)
 
                 replay.Start(pid, tid, time, exec: true);
             }
+            else
+            {
+                // An unidentifiable exec may invalidate an otherwise matched TID lifetime.
+                replay.ObserveRejected();
+            }
 
             return;
         }

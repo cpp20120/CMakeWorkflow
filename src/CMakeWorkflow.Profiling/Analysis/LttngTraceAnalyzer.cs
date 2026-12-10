@@ -60,9 +60,12 @@ internal static class LttngTraceAnalyzer
                     Measure("decodedEventTypes", "types", data.EventTypes, status),
                     Measure("lostEvents", "events", null)], Path.GetRelativePath(directory, artifact),
                 await ProfileArtifactHash.Sha256Async(artifact, ct));
-            return scheduler
+            string outcome = scheduler
                 ? await AddSchedulingAsync(trace, directory, captureId, digest, evidence, targetPid, schedulingResponse, status, ct)
                 : status;
+            evidence.Add("cpu-samples", Method, "CTF CPU sampling not decoded by this worker", "CTF clock", "unavailable", []);
+            evidence.Add("stack-mappings", Method, "CTF module and symbol evidence not decoded by this worker", "CTF clock", "unavailable", []);
+            return outcome;
         }
         finally
         {

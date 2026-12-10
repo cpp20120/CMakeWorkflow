@@ -11,7 +11,7 @@ internal static class PerfettoTraceAnalyzer
 {
     internal const string Method = "Perfetto Trace Processor v51.2";
     private const string Header = """
-        "loss","errors","processes","threads","slices","samples","callchains","mappings","buildids","switches","closed","running_ns","state_rows","ready","ready_ns","sleeping","sleep_ns","sample_skips","wakeups","matched_wakeups","wakeup_ns","wakeup_max","frames","named_frames","symbol_sets","target_matches","target_upid","target_threads","target_samples","target_callchains","target_runs","target_closed","target_run_ns","target_wakeups","target_matches_wake","target_wake_ns","target_wake_max","open_waits","detail"
+        "loss","errors","processes","threads","slices","samples","callchains","mappings","buildids","switches","closed","running_ns","state_rows","ready","ready_ns","sleeping","sleep_ns","sample_skips","wakeups","matched_wakeups","wakeup_ns","wakeup_max","frames","named_frames","symbol_sets","target_matches","target_upid","target_threads","target_samples","target_callchains","target_runs","target_closed","target_run_ns","target_wakeups","target_matches_wake","target_wake_ns","target_wake_max","open_waits","target_ready","target_ready_ns","target_sleeping","target_sleep_ns","target_open_ready","target_open_sleep","open_ready","open_sleep","target_state_rows","symbol_rows","resolved_frames","detail"
         """;
     private const string Query = """
         WITH target AS (
@@ -66,6 +66,18 @@ internal static class PerfettoTraceAnalyzer
           (SELECT coalesce(sum(dur),0) FROM wake WHERE utid IN membership AND matched) AS target_wake_ns,
           (SELECT coalesce(max(dur),0) FROM wake WHERE utid IN membership AND matched) AS target_wake_max,
           (SELECT count(*) FROM state WHERE state IN ('R','R+','S','D') AND dur < 0) AS open_waits,
+          (SELECT count(*) FROM state WHERE utid IN membership AND state IN ('R','R+') AND dur >= 0) AS target_ready,
+          (SELECT coalesce(sum(dur),0) FROM state WHERE utid IN membership AND state IN ('R','R+') AND dur >= 0) AS target_ready_ns,
+          (SELECT count(*) FROM state WHERE utid IN membership AND state IN ('S','D') AND dur >= 0) AS target_sleeping,
+          (SELECT coalesce(sum(dur),0) FROM state WHERE utid IN membership AND state IN ('S','D') AND dur >= 0) AS target_sleep_ns,
+          (SELECT count(*) FROM state WHERE utid IN membership AND state IN ('R','R+') AND dur < 0) AS target_open_ready,
+          (SELECT count(*) FROM state WHERE utid IN membership AND state IN ('S','D') AND dur < 0) AS target_open_sleep,
+          (SELECT count(*) FROM state WHERE state IN ('R','R+') AND dur < 0) AS open_ready,
+          (SELECT count(*) FROM state WHERE state IN ('S','D') AND dur < 0) AS open_sleep,
+          (SELECT count(*) FROM state WHERE utid IN membership) AS target_state_rows,
+          (SELECT count(*) FROM stack_profile_symbol) AS symbol_rows,
+          (SELECT count(*) FROM stack_profile_frame f WHERE EXISTS (SELECT 1 FROM stack_profile_symbol s
+            WHERE s.symbol_set_id=f.symbol_set_id AND length(s.name)>0)) AS resolved_frames,
           hex(json_object(
             'targetProcesses', (SELECT json_group_array(json_object(
               'pid',pid,'upid',upid,'startNanoseconds',start_ts,'endNanoseconds',end_ts,'machineId',machine_id,'name',substr(name,1,512)))
@@ -81,7 +93,14 @@ internal static class PerfettoTraceAnalyzer
               'id',f.id,'mappingId',f.mapping,'relativeAddress',printf('%016x',f.rel_pc),'recordedName',nullif(substr(f.name,1,512),''),
               'symbolSetId',f.symbol_set_id,'deobfuscatedName',substr(f.deobfuscated_name,1,512)))
               FROM (SELECT * FROM stack_profile_frame WHERE mapping IN
-                    (SELECT id FROM stack_profile_mapping ORDER BY id LIMIT 256) ORDER BY id LIMIT 256) f)
+                    (SELECT id FROM stack_profile_mapping ORDER BY id LIMIT 256) ORDER BY id LIMIT 256) f),
+            'symbols', (SELECT json_group_array(json_object(
+              'id',id,'symbolSetId',symbol_set_id,'name',substr(name,1,512),
+              'sourceFile',substr(source_file,1,512),'lineNumber',line_number))
+              FROM (SELECT * FROM stack_profile_symbol WHERE symbol_set_id IN
+                (SELECT symbol_set_id FROM (SELECT * FROM stack_profile_frame WHERE mapping IN
+                  (SELECT id FROM stack_profile_mapping ORDER BY id LIMIT 256) ORDER BY id LIMIT 256))
+                ORDER BY id LIMIT 256))
           )) AS detail;
         """;
 
@@ -124,6 +143,7 @@ internal static class PerfettoTraceAnalyzer
         detail["targetProcessId"] = targetPid;
         detail["omittedMappings"] = rows[7] - detail["mappings"]!.AsArray().Count;
         detail["omittedFrames"] = rows[22] - detail["frames"]!.AsArray().Count;
+        detail["omittedSymbols"] = rows[47] - detail["symbols"]!.AsArray().Count;
         detail["omittedTargetProcesses"] = rows[25] - detail["targetProcesses"]!.AsArray().Count;
         detail["omittedTargetThreads"] = rows[27] - detail["targetThreads"]!.AsArray().Count;
         string path = Path.Combine(directory, "traces", "normalized", captureId + ".perfetto-evidence.json");
@@ -141,7 +161,7 @@ internal static class PerfettoTraceAnalyzer
         }
 
         string[] cells = row.Split(',');
-        long[] values = new long[38];
+        long[] values = new long[49];
         if (cells.Length != values.Length + 1)
         {
             throw new InvalidDataException("Unexpected PerfettoSQL column count.");
@@ -183,15 +203,17 @@ internal static class PerfettoTraceAnalyzer
                 Measure("mappingsWithBuildId", "mappings", rows[7] > 0 ? rows[8] : null, status),
                 Measure("stackFrames", "frames", Positive(rows[22]), status),
                 Measure("framesWithRecordedNames", "frames", rows[22] > 0 ? rows[23] : null, status),
-                Measure("framesWithSymbolSets", "frames", rows[22] > 0 ? rows[24] : null, status)], artifact, digest);
+                Measure("framesWithSymbolSets", "frames", rows[22] > 0 ? rows[24] : null, status),
+                Measure("traceSymbolRows", "symbols", rows[22] > 0 ? rows[47] : null, status),
+                Measure("framesWithTraceSymbols", "frames", rows[22] > 0 ? rows[48] : null, status)], artifact, digest);
         string scheduling = rows[9] == 0 && rows[12] == 0 ? "unavailable"
-            : loss || rows[9] != rows[10] ? "partial" : status;
+            : loss || rows[9] != rows[10] || rows[37] > 0 || rows[18] != rows[19] ? "partial" : status;
         evidence.Add("scheduling", Method, "non-idle sched and thread_state rows across the trace", clock, scheduling,
             [Measure("schedulerSlices", "slices", Positive(rows[9]), scheduling),
                 Measure("closedSchedulerSlices", "slices", rows[9] > 0 ? rows[10] : null, scheduling),
                 Measure("scheduledRunningTime", "ns", !loss && rows[10] > 0 ? rows[11] : null, scheduling),
-                Measure("readyStateTime", "ns", !loss && rows[13] > 0 ? rows[14] : null, rows[37] > 0 ? "partial" : scheduling),
-                Measure("sleepStateTime", "ns", !loss && rows[15] > 0 ? rows[16] : null, rows[37] > 0 ? "partial" : scheduling),
+                Measure("readyStateTime", "ns", !loss && rows[13] > 0 ? rows[14] : null, StateStatus(rows[13], rows[44], loss)),
+                Measure("sleepStateTime", "ns", !loss && rows[15] > 0 ? rows[16] : null, StateStatus(rows[15], rows[45], loss)),
                 Measure("wakeupLatency", "ns", !loss && rows[19] > 0 ? rows[20] : null, WakeStatus(rows[18], rows[19], loss)),
                 Measure("matchedWakeups", "events", rows[18] > 0 ? rows[19] : null, WakeStatus(rows[18], rows[19], loss)),
                 Measure("maximumWakeupLatency", "ns", !loss && rows[19] > 0 ? rows[21] : null, WakeStatus(rows[18], rows[19], loss))]);
@@ -222,15 +244,22 @@ internal static class PerfettoTraceAnalyzer
         evidence.Add("target-cpu-samples", Method, scope, clock, rows[5] > 0 ? sampleStatus : "unavailable",
             [Measure("targetCpuSamples", "samples", rows[5] > 0 ? rows[28] : null, sampleStatus),
                 Measure("targetSamplesWithCallsite", "samples", rows[5] > 0 ? rows[29] : null, sampleStatus)]);
-        string schedule = loss || rows[30] != rows[31] ? "partial" : rows[30] > 0 ? "observed" : "unavailable";
+        string schedule = rows[30] == 0 && rows[46] == 0 ? "unavailable"
+            : loss || rows[30] != rows[31] || rows[42] > 0 || rows[43] > 0 || rows[33] != rows[34]
+                ? "partial" : "observed";
         string wake = WakeStatus(rows[33], rows[34], loss);
         evidence.Add("target-scheduling", Method, scope, clock, schedule,
             [Measure("targetSchedulerSlices", "slices", rows[9] > 0 ? rows[30] : null, loss ? "partial" : "observed"),
                 Measure("targetScheduledRunningTime", "ns", !loss && rows[31] > 0 ? rows[32] : null, schedule),
+                Measure("targetReadyStateTime", "ns", !loss && rows[38] > 0 ? rows[39] : null, StateStatus(rows[38], rows[42], loss)),
+                Measure("targetSleepStateTime", "ns", !loss && rows[40] > 0 ? rows[41] : null, StateStatus(rows[40], rows[43], loss)),
                 Measure("targetMatchedWakeups", "events", rows[33] > 0 ? rows[34] : null, wake),
                 Measure("targetWakeupLatency", "ns", !loss && rows[34] > 0 ? rows[35] : null, wake),
                 Measure("targetMaximumWakeupLatency", "ns", !loss && rows[34] > 0 ? rows[36] : null, wake)]);
     }
+
+    private static string StateStatus(long closed, long open, bool loss) =>
+        closed == 0 && open == 0 ? "unavailable" : loss || open > 0 ? "partial" : "observed";
 
     private static string WakeStatus(long events, long matched, bool loss) =>
         events == 0 ? "unavailable" : loss || events != matched ? "partial" : "observed";

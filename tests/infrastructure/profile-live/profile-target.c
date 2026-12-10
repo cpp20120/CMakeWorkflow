@@ -1,3 +1,6 @@
+#if defined(__linux__)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -20,6 +23,16 @@ int main(int argc, char **argv)
         /* Bound a sequence of running periods with timer wakeups. */
         for (unsigned int wake = 0; wake < 100; ++wake) {
             Sleep(2);
+            for (unsigned int i = 0; i < 100000; ++i) {
+                value = value * 1664525UL + 1013904223UL;
+            }
+        }
+    }
+#elif defined(__linux__)
+    if (argc == 2 && strcmp(argv[1], "--scheduler") == 0) {
+        const struct timespec delay = { .tv_sec = 0, .tv_nsec = 2000000 };
+        for (unsigned int wake = 0; wake < 100; ++wake) {
+            nanosleep(&delay, NULL);
             for (unsigned int i = 0; i < 100000; ++i) {
                 value = value * 1664525UL + 1013904223UL;
             }

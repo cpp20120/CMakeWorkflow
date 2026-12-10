@@ -372,3 +372,25 @@ analysis evidence. History verifies imported trace and sidecar provenance
 before indexing observed LTTng and Perfetto values under separate backend
 metric names. Existing History method identifiers and recovery artifacts
 retain their contracts.
+
+### LTTng / Perfetto qualification follow-up
+
+The scheduler-capable CTF worker reuses the Linux scheduler reconstruction
+for observed task generations, switches and wakeups. Missing exec identity is
+rejected rather than silently bridging an unknown lifetime. Perfetto target
+ready and sleep measurements use finite `thread_state` rows for the unique
+recorded UPID; open intervals and unmatched wakeups mark scheduling partial.
+Perfetto projects recorded symbol rows with their symbol-set identity,
+function name and source location from the pinned processor. This evidence
+is not proof of external ELF/DWARF symbol resolution. LTTng scheduler-only capture does not
+provide CPU sampling or symbolization: those remain unsupported for that
+capture mode, not observed zeros.
+
+The `P11 Linux LTTng and Perfetto live acceptance` dispatch workflow requires
+an administrator-provisioned `cmwf-tracefs` runner with an accessible LTTng
+kernel session daemon, tracefs and pinned Perfetto binaries. It captures a
+real target with timer wakeups, checks target attribution and positive
+intervals, replays the saved trace and imports the normalized artifact into
+History. It must pass before claiming live qualification. The existing
+perf and ETW qualification requirements and legacy cutover are unchanged.
+No live results are asserted by this change.
