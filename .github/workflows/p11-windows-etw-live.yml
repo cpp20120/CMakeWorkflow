@@ -1,0 +1,89 @@
+name: P11 Windows ETW live qualification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parity-gate-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run --project tests/CMakeWorkflow.Profiling.Tests -c Release -p:TreatWarningsAsErrors=true -- --p11-qualification-tests
+
+  windows-etw:
+    needs: parity-gate-tests
+    runs-on: [self-hosted, Windows, X64, cmwf-etw]
+    timeout-minutes: 45
+    env:
+      CMWF_P11_OUT: out/p11-etw/${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Require elevated ETW capture tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+          if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+            throw 'The dedicated ETW runner must run with an elevated token.'
+          }
+          Get-Command wpr.exe, tracerpt.exe -ErrorAction Stop
+      - name: Publish CLI, recovery Host and isolated worker
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = $env:CMWF_P11_OUT
+          dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r win-x64 -warnaserror -o "$out/cli"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r win-x64 -warnaserror -p:PublishAot=false -p:RecoveryFaultInjection=true --artifacts-path "$out/fault-build" -o "$out/fault"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($arm in @('cli', 'fault')) {
+            dotnet publish src/CMakeWorkflow.EtwStackReader -c Release -r win-x64 --self-contained -p:EnableMicrosoftTraceProcessing=true -warnaserror -o "$out/$arm/etw-stack-reader"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          cmake -S tests/infrastructure/profile-live -B "$out/target"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build "$out/target" --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build tests/CMakeWorkflow.Host.Tests -c Release -warnaserror
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build tests/CMakeWorkflow.Profiling.Tests -c Release -warnaserror
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify scheduler lifetime and event-loss regressions
+        shell: pwsh
+        run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --traceprocessing-tests
+      - name: Verify live CPU analysis and native Host recovery
+        shell: pwsh
+        run: |
+          $out = $env:CMWF_P11_OUT
+          dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --live-traceprocessing-tests "$out/cli/CMakeWorkflow.exe" "$out/target/Release/profile-target.exe" "$out/fault/CMakeWorkflow.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compare both scheduling analyzers and verify Host History
+        shell: pwsh
+        run: |
+          $out = $env:CMWF_P11_OUT
+          dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --live-traceprocessing-scheduler-tests "$out/cli/CMakeWorkflow.exe" "$out/target/Release/profile-target.exe" "$out/fault/CMakeWorkflow.exe" "$out/scheduler-comparison.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Require same-input common-projection parity
+        shell: pwsh
+        run: |
+          $out = $env:CMWF_P11_OUT
+          dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --p11-etw-parity-gate "$out/scheduler-comparison.json" "$out/qualification.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Preserve comparison and gate evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: p11-etw-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ env.CMWF_P11_OUT }}/scheduler-comparison.json
+            ${{ env.CMWF_P11_OUT }}/qualification.json
+          if-no-files-found: warn

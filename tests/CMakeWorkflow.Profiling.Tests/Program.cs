@@ -13,6 +13,25 @@ using CMakeWorkflow.Profiling.Replay;
 using CMakeWorkflow.Profiling.Tests;
 using CMakeWorkflow.Profiling.Workflows;
 
+if (args is ["--p11-qualification-tests"])
+{
+    await P11TraceQualificationTests.RunAsync();
+    P11EtwParityGate.Test();
+    return;
+}
+
+if (args is ["--p11-linux-trace-formats-live", string liveCli, string liveBuild, string liveOutput])
+{
+    await P11TraceQualification.RunLiveAsync(liveCli, liveBuild, liveOutput);
+    return;
+}
+
+if (args is ["--p11-etw-parity-gate", string parityReport, string parityOutput])
+{
+    Environment.ExitCode = await P11EtwParityGate.RunAsync(parityReport, parityOutput);
+    return;
+}
+
 if (args is ["--trace-format-test", string traceCli, string traceFixtures])
 {
     await TraceFormatTests.RunAsync(traceCli, traceFixtures);
@@ -180,6 +199,8 @@ string root = Path.Combine(Path.GetTempPath(), "cmake-workflow-profile-test-" + 
 Directory.CreateDirectory(root);
 try
 {
+    await P11TraceQualificationTests.RunAsync();
+    P11EtwParityGate.Test();
     await HistoricalScheduleTests.RunAsync();
     await HistoricalNumericalTests.RunAsync(root);
     await HistoricalAuthorityTests.RunAsync(root);

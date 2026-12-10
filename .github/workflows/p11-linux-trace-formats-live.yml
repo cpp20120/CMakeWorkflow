@@ -1,4 +1,4 @@
-name: P11 Linux LTTng and Perfetto live acceptance
+name: P11 Linux profiling live qualification
 
 on:
   workflow_dispatch:
@@ -9,9 +9,10 @@ permissions:
 jobs:
   trace-formats:
     runs-on: [self-hosted, Linux, X64, cmwf-tracefs]
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       # Runner must provision the pinned tools through its trusted administrator.
+      CMWF_P11_OUT: out/p11-formats/${{ github.run_id }}-${{ github.run_attempt }}
       CMWF_TRACEBOX: /opt/cmwf/perfetto/v53.0/tracebox
       CMWF_TRACE_PROCESSOR: /opt/cmwf/perfetto/v51.2/trace_processor_shell
     steps:
@@ -22,6 +23,8 @@ jobs:
       - name: Require actual capture capabilities
         run: |
           set -euo pipefail
+          perf version
+          babeltrace2 --version
           lttng --no-sessiond list --kernel
           test -x "$CMWF_TRACEBOX"
           test -x "$CMWF_TRACE_PROCESSOR"
@@ -30,22 +33,32 @@ jobs:
           printf '%s  %s\n' 9e70b7c057d906b25a44b42638f1ed87bc38ee11610e199375ec10b0fedcc7ff "$CMWF_TRACE_PROCESSOR" | sha256sum --check
       - name: Publish CLI and worker
         run: |
-          dotnet publish src/CMakeWorkflow -c Release -r linux-x64 -warnaserror -o out/p11-formats/cli
-          dotnet publish src/CMakeWorkflow.PerfToolkitReader -c Release -r linux-x64 --self-contained -warnaserror -o out/p11-formats/cli/perf-toolkit-reader
-          mkdir -p out/p11-formats/cli/perfetto
-          install -m 755 "$CMWF_TRACEBOX" out/p11-formats/cli/perfetto/tracebox
-          install -m 755 "$CMWF_TRACE_PROCESSOR" out/p11-formats/cli/perfetto/trace_processor_shell
+          dotnet publish src/CMakeWorkflow -c Release -r linux-x64 -warnaserror -o "$CMWF_P11_OUT/cli"
+          dotnet publish src/CMakeWorkflow.PerfToolkitReader -c Release -r linux-x64 --self-contained -warnaserror -o "$CMWF_P11_OUT/cli"/perf-toolkit-reader
+          mkdir -p "$CMWF_P11_OUT/cli"/perfetto
+          install -m 755 "$CMWF_TRACEBOX" "$CMWF_P11_OUT/cli"/perfetto/tracebox
+          install -m 755 "$CMWF_TRACE_PROCESSOR" "$CMWF_P11_OUT/cli"/perfetto/trace_processor_shell
       - name: Build workload with CMake File API
         run: |
-          mkdir -p out/p11-formats/target/.cmake/api/v1/query
-          touch out/p11-formats/target/.cmake/api/v1/query/codemodel-v2
-          cmake -S tests/infrastructure/profile-live -B out/p11-formats/target -DCMAKE_BUILD_TYPE=RelWithDebInfo
-          cmake --build out/p11-formats/target
-      - name: Capture, replay and import live traces
-        run: python3 tests/infrastructure/profile-live/verify-trace-formats.py out/p11-formats/cli/CMakeWorkflow out/p11-formats/target out/p11-formats/results
+          mkdir -p "$CMWF_P11_OUT/target"/.cmake/api/v1/query
+          touch "$CMWF_P11_OUT/target"/.cmake/api/v1/query/codemodel-v2
+          cmake -S tests/infrastructure/profile-live -B "$CMWF_P11_OUT/target" -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          cmake --build "$CMWF_P11_OUT/target"
+      - name: Build Linux perf acceptance harness
+        run: dotnet build tests/CMakeWorkflow.Profiling.Tests -c Release -warnaserror
+      - name: Run existing live perf scheduler and offline symbol acceptance
+        run: |
+          set -euo pipefail
+          tests=tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll
+          dotnet "$tests" --linux-perf-live-scheduler "$CMWF_P11_OUT/cli/CMakeWorkflow"
+          dotnet "$tests" --linux-perf-offline-symbols "$CMWF_P11_OUT/cli/CMakeWorkflow" "$CMWF_P11_OUT/target/profile-target"
+      - name: Test independent qualification helpers
+        run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --p11-qualification-tests
+      - name: Capture, independently compare, replay and import live traces
+        run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --p11-linux-trace-formats-live "$CMWF_P11_OUT/cli"/CMakeWorkflow "$CMWF_P11_OUT/target" "$CMWF_P11_OUT/results"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: p11-live-trace-format-evidence
-          path: out/p11-formats/results
+          path: ${{ env.CMWF_P11_OUT }}/results
           if-no-files-found: warn
