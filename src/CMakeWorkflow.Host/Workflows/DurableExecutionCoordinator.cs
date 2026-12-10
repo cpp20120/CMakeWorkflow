@@ -2,8 +2,10 @@ using CMakeWorkflow.Execution.Persistence;
 using CMakeWorkflow.Core.Authority;
 using CMakeWorkflow.Core.Persistence;
 using System.Collections.Concurrent;
+using System.Threading.RateLimiting;
 using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.Contracts.History;
+using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Host.Execution;
 using CMakeWorkflow.Host.History;
 
@@ -16,12 +18,23 @@ namespace CMakeWorkflow.Host.Workflows;
 /// The Host owner signals shutdown and drains tasks before disposing shared resources. Background failures are observed
 /// and logged; they do not manufacture terminal success/failure evidence for an uncertain runner.
 /// </remarks>
-public sealed class DurableExecutionCoordinator(CancellationToken shutdown) : IDisposable
+public sealed class DurableExecutionCoordinator : IDisposable
 {
-    private readonly CancellationToken shutdown = shutdown;
+    private readonly CancellationToken shutdown;
+    private readonly HostResourceGovernor? governor;
     private readonly ConcurrentDictionary<string, Task> active = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, CancellationTokenSource> cancellation = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, HostScheduledOperation> scheduled = new(StringComparer.Ordinal);
     private int disposed;
+
+    public DurableExecutionCoordinator(CancellationToken shutdown) : this(null, shutdown) { }
+
+    // The persistent server owns the governor and disposes it only after DrainAsync.
+    internal DurableExecutionCoordinator(HostResourceGovernor? governor, CancellationToken shutdown)
+    {
+        this.shutdown = shutdown;
+        this.governor = governor;
+    }
 
     /// <summary>Accepts a CMake request durably and schedules eligible work under Host ownership.</summary>
     /// <remarks>
@@ -44,6 +57,10 @@ public sealed class DurableExecutionCoordinator(CancellationToken shutdown) : ID
         using FileStream lease = WorkspaceDeploymentLease.Open(canonical, exclusive: false);
         WorkflowLedgerPath.FenceFresh(canonical);
         using DurableAcceptanceStore store = new(canonical);
+        if (governor is not null && store.Find(request.ClientRequestId) is null)
+        {
+            _ = governor.Demand(request.Jobs, exclusive: false);
+        }
         AcceptedWorkflow accepted = await store.AcceptWorkflowAsync(request, ct);
         if (store.ReadBinaryInput(accepted.OperationId) is not null && store.UsesNativeWorkflowReports &&
             accepted.State is "dispatch_authorized" or "cancel_requested" &&
@@ -68,6 +85,10 @@ public sealed class DurableExecutionCoordinator(CancellationToken shutdown) : ID
         using FileStream lease = WorkspaceDeploymentLease.Open(canonical, exclusive: false);
         WorkflowLedgerPath.Fence(canonical);
         using DurableAcceptanceStore store = new(canonical);
+        if (governor is not null && store.Find(request.ClientRequestId) is null)
+        {
+            _ = governor.Demand(request.Jobs, exclusive: false);
+        }
         AcceptedWorkflow accepted = await store.AcceptBinaryAsync(request, ct);
         await RecoveryFaults.HitAsync("after-binary-admission", null, ct);
         BinaryWorkflowInput input = store.ReadBinaryInput(accepted.OperationId)
@@ -125,60 +146,17 @@ public sealed class DurableExecutionCoordinator(CancellationToken shutdown) : ID
             return reference;
         }
 
-        // An accepted operation may be scheduled by two independent connections.
-        // The coordinator owns the task; the connection's cancellation token is not used.
-        // Executor's cross-process file lease provides a second admission boundary.
-        string key = accepted.WorkspaceId + ":" + accepted.OperationId;
-        TaskCompletionSource tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        CancellationTokenSource tokenSource = CancellationTokenSource.CreateLinkedTokenSource(shutdown);
-        if (!active.TryAdd(key, tcs.Task))
-        {
-            tokenSource.Dispose();
-            return reference;
-        }
-
-        cancellation[key] = tokenSource;
-        // A cancellation may have committed after Accept but before task registration.
-        if (store.Get(accepted.OperationId)?.State == "cancel_requested")
-        {
-            tokenSource.Cancel();
-        }
-
-        _ = Task.Run(async () =>
-        {
-            try
+        ScheduleOperation(accepted.WorkspaceId, accepted.OperationId, "workflow",
+            governor?.Demand(request.Jobs, exclusive: false) ?? 0,
+            () => store.Get(accepted.OperationId)?.State == "cancel_requested", async token =>
             {
                 _ = await DurableWorkflowExecutor.ExecuteAcceptedAsync(workspace, accepted.OperationId,
-                    request, accepted, null, tokenSource.Token);
+                    request, accepted, null, token, governor?.BuildParallelism);
                 if (request.HistoryPolicy is { Mode: not HistoryPolicyMode.Disabled })
                 {
                     ScheduleHistoryRecovery(workspace);
                 }
-                _ = tcs.TrySetResult();
-            }
-            catch (OperationCanceledException) when (tokenSource.IsCancellationRequested)
-            {
-                _ = tcs.TrySetCanceled(tokenSource.Token);
-            }
-
-#pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
-            catch (Exception error)
-            {
-                await Console.Error.WriteLineAsync($"[Host workflow:{accepted.OperationId}] {error}");
-                _ = tcs.TrySetException(error);
-                // The task is observed below, so a background failure cannot crash the Host.
-            }
-#pragma warning restore CA1031
-
-            finally
-            {
-                _ = active.TryRemove(key, out _);
-                _ = cancellation.TryRemove(key, out _);
-                tokenSource.Dispose();
-            }
-        });
-        _ = tcs.Task.ContinueWith(task => _ = task.Exception,
-            CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            });
         return reference;
     }
 
@@ -204,6 +182,7 @@ public sealed class DurableExecutionCoordinator(CancellationToken shutdown) : ID
         using DurableAcceptanceStore store = new(paths.WorkspaceDirectory, false, ProcessCheckpointEvidenceCodec.Instance);
         if (store.Find(request.ClientRequestId) is null)
         {
+            _ = governor?.Demand(request.Jobs, exclusive: true);
             store.RequireNativeAdmission();
             if (!File.Exists(manifestPath) || new FileInfo(manifestPath).Length > 2 * 1024 * 1024)
             {
@@ -222,50 +201,14 @@ public sealed class DurableExecutionCoordinator(CancellationToken shutdown) : ID
             return reference;
         }
 
-        string key = accepted.WorkspaceId + ":" + accepted.OperationId;
-        TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(shutdown);
-        if (!active.TryAdd(key, completion.Task))
-        {
-            linked.Dispose();
-            return reference;
-        }
-        cancellation[key] = linked;
-        if (store.Get(accepted.OperationId)?.State == "cancel_requested")
-        {
-            linked.Cancel();
-        }
-
-        _ = Task.Run(async () =>
-        {
-            try
+        // Arbitrary process trees cannot be bounded by a CMake parallelism option.
+        ScheduleOperation(accepted.WorkspaceId, accepted.OperationId, "process",
+            governor?.Demand(request.Jobs, exclusive: true) ?? 0,
+            () => store.Get(accepted.OperationId)?.State == "cancel_requested", async token =>
             {
                 _ = await DurableProcessWorkflowExecutor.ExecuteAcceptedAsync(workspace, accepted.OperationId,
-                    immutable, request.Jobs, linked.Token);
-                _ = completion.TrySetResult();
-            }
-            catch (OperationCanceledException) when (linked.IsCancellationRequested)
-            {
-                _ = completion.TrySetCanceled(linked.Token);
-            }
-
-#pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
-            catch (Exception error)
-            {
-                await Console.Error.WriteLineAsync($"[Host process:{accepted.OperationId}] {error}");
-                _ = completion.TrySetException(error);
-            }
-#pragma warning restore CA1031
-
-            finally
-            {
-                _ = active.TryRemove(key, out _);
-                _ = cancellation.TryRemove(key, out _);
-                linked.Dispose();
-            }
-        });
-        _ = completion.Task.ContinueWith(task => _ = task.Exception,
-            CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+                    immutable, request.Jobs, token);
+            });
         return reference;
     }
 
@@ -294,55 +237,102 @@ public sealed class DurableExecutionCoordinator(CancellationToken shutdown) : ID
             throw new InvalidOperationException("resume_not_admitted_or_bound");
         }
 
-        string key = store.WorkspaceId + ":" + operationId;
+        // Both existing resume executors run with jobs=1. Process resume remains exclusive.
+        ScheduleOperation(store.WorkspaceId, operationId, domain,
+            governor?.Demand(1, exclusive: domain == "process") ?? 0,
+            () => store.InspectRecovery(operationId).CancellationRequested, async token =>
+            {
+                _ = await HostOperationComposition.ResumeAsync(domain, workspace, operationId, token,
+                    governor?.BuildParallelism);
+                if (domain == "workflow")
+                {
+                    ScheduleHistoryRecovery(workspace);
+                }
+            });
+    }
+
+    // All three entry points use the same Host-owned reservation and execution lifetime.
+    // The durable ledger is authoritative. A full queue is a scheduling refusal *after* acceptance;
+    // callers may repeat the exact request ID later, never invent a new one to recover a lost reply.
+    private void ScheduleOperation(string workspaceId, string operationId, string domain, int permits,
+        Func<bool> cancellationRequested, Func<CancellationToken, Task> execute)
+    {
+        string key = workspaceId + ":" + operationId;
         TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(shutdown);
         if (!active.TryAdd(key, completion.Task))
         {
-            // A second client may retry while the first execution is active.
             linked.Dispose();
             return;
         }
 
-        cancellation[key] = linked;
-        if (store.InspectRecovery(operationId).CancellationRequested)
+        Task<RateLimitLease>? reservation;
+        try
         {
-            linked.Cancel();
+            scheduled[key] = new(workspaceId, operationId, domain, permits, "waiting");
+            cancellation[key] = linked;
+            // Close the race between durable cancellation and worker registration.
+            if (cancellationRequested())
+            {
+                linked.Cancel();
+            }
+            // Submit synchronously: FIFO order is the order of limiter requests, not Task.Run scheduling.
+            reservation = governor?.AcquireAsync(permits, linked.Token);
+            if (reservation is { IsCompletedSuccessfully: true } && !reservation.Result.IsAcquired)
+            {
+                reservation.Result.Dispose();
+                throw new InvalidOperationException("host_resource_queue_full");
+            }
+        }
+        catch
+        {
+            ReleaseRegistration();
+            _ = completion.TrySetResult();
+            throw;
         }
 
         _ = Task.Run(async () =>
         {
             try
             {
-                _ = await HostOperationComposition.ResumeAsync(domain, workspace, operationId, linked.Token);
-                if (domain == "workflow")
+                using RateLimitLease? lease = reservation is null ? null : await reservation;
+                if (lease is { IsAcquired: false })
                 {
-                    ScheduleHistoryRecovery(workspace);
+                    throw new InvalidOperationException("host_resource_queue_full");
                 }
+                // A cancellation may race with a successful grant. Never enter the executor in that case.
+                linked.Token.ThrowIfCancellationRequested();
+                scheduled[key] = new(workspaceId, operationId, domain, permits, "executing");
+                await execute(linked.Token);
                 _ = completion.TrySetResult();
             }
             catch (OperationCanceledException) when (linked.IsCancellationRequested)
             {
                 _ = completion.TrySetCanceled(linked.Token);
             }
-
-#pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
+#pragma warning disable CA1031 // Background execution failures must be observed without fabricating terminal ledger evidence.
             catch (Exception error)
             {
-                await Console.Error.WriteLineAsync($"[Host resume:{operationId}] {error}");
+                await Console.Error.WriteLineAsync($"[Host execution:{key}] {error}");
                 _ = completion.TrySetException(error);
             }
 #pragma warning restore CA1031
-
             finally
             {
-                _ = active.TryRemove(key, out _);
-                _ = cancellation.TryRemove(key, out _);
-                linked.Dispose();
+                ReleaseRegistration();
             }
         });
         _ = completion.Task.ContinueWith(task => _ = task.Exception,
             CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+
+        void ReleaseRegistration()
+        {
+            // Remove cancellation first; no subsequent registration can be removed by this worker.
+            _ = scheduled.TryRemove(key, out _);
+            _ = cancellation.TryRemove(key, out _);
+            linked.Dispose();
+            _ = active.TryRemove(key, out _);
+        }
     }
 
     internal void ScheduleHistoryRecovery(string workspace)
@@ -406,6 +396,11 @@ public sealed class DurableExecutionCoordinator(CancellationToken shutdown) : ID
 
     public bool IsActive(string workspaceId, string operationId) =>
         active.ContainsKey(workspaceId + ":" + operationId);
+
+    internal HostDaemonStatus GetStatus() => new(1, Environment.ProcessId, DateTimeOffset.UtcNow,
+        shutdown.IsCancellationRequested || Volatile.Read(ref disposed) != 0, governor?.Snapshot(),
+        Array.AsReadOnly(scheduled.Values.OrderBy(x => x.WorkspaceId, StringComparer.Ordinal)
+            .ThenBy(x => x.OperationId, StringComparer.Ordinal).ToArray()));
 
     /// <summary>Waits for registered execution tasks to leave the active map.</summary>
     /// <remarks>

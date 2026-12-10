@@ -50,7 +50,8 @@ public static class WorkflowRunner
         IReadOnlyDictionary<string, WorkflowToolchainRuntime>? toolchains = null, string? sourceSnapshotId = null,
         Action<WorkflowEvent>? appendEvent = null, long previousEventSequence = 0, bool separateTerminalReport = false,
         WorkflowCheckpointPersistence? checkpoint = null,
-        Func<string, WorkflowDispatchBatch, CancellationToken, Task>? beforeExternalDispatchBatch = null)
+        Func<string, WorkflowDispatchBatch, CancellationToken, Task>? beforeExternalDispatchBatch = null,
+        int? buildParallelism = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         IncrementalCheckpointRows.Revision? committedRevision = null;
@@ -395,7 +396,7 @@ public static class WorkflowRunner
                                 ? new BuildContextSession() : sessions[node.Target.BuildDirectory],
                             output, LogStem(retriesByNode, item.Id), extension,
                             toolchains.GetValueOrDefault(node.Target.BuildDirectory), CacheProfile(node),
-                            plan.File, sources, ct: token);
+                            plan.File, sources, ct: token, buildParallelism: buildParallelism);
                         if (checkpoint is not null && result is { Kind: "invoke", Status: "succeeded" })
                         {
                             await DagFlowHarnessSnapshot.BindReplayEvidenceAsync(output, result, token);

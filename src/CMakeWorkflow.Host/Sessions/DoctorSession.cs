@@ -73,6 +73,10 @@ public sealed partial class DoctorSession(
             "tooling/doctor", "tooling/progress", "tooling/planFix", "tooling/applyFix", "tooling/fixProgress",
             "environment/plan", "environment/apply", "request-cancellation", .. ReadCapabilities
         ];
+        if (durableExecutions is not null)
+        {
+            capabilities = [.. capabilities, "host/status"];
+        }
         if (WorkspaceAdministration is not null)
         {
             capabilities = [.. capabilities, .. WorkspaceCapabilities];

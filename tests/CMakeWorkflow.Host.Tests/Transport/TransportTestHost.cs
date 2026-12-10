@@ -1,4 +1,5 @@
 using CMakeWorkflow.Host.Transport;
+using CMakeWorkflow.Host.Workflows;
 using CMakeWorkflowClient = CMakeWorkflow.Client.CMakeWorkflowClient;
 
 namespace CMakeWorkflow.Host.Tests.Transport;
@@ -10,8 +11,12 @@ internal sealed class TransportTestHost : IAsyncDisposable
     public string Root { get; } = Path.Combine(Path.GetTempPath(), "cmwr-" + Guid.NewGuid().ToString("N")[..10]);
     public string Endpoint { get; }
 
-    public TransportTestHost()
+    public TransportTestHost(bool managedLifetime = false, HostResourceOptions? resources = null)
     {
+        if (managedLifetime && resources is not null)
+        {
+            throw new ArgumentException("Managed lifetime reads resources from its configuration.", nameof(resources));
+        }
         _ = Directory.CreateDirectory(Root);
         if (!OperatingSystem.IsWindows())
         {
@@ -21,7 +26,9 @@ internal sealed class TransportTestHost : IAsyncDisposable
         Endpoint = OperatingSystem.IsWindows()
             ? @"\\.\pipe\cmakeworkflow-" + Guid.NewGuid().ToString("N")
             : Path.Combine(Root, "host.sock");
-        server = HostServer.RunAsync(Endpoint, lifetime.Token);
+        server = managedLifetime
+            ? CMakeWorkflow.Host.HostCommand.ExecuteAsync(["serve", "--endpoint", Endpoint], lifetime.Token)
+            : HostServer.RunAsync(Endpoint, null, lifetime.Token, resources);
     }
 
     public async Task ReadyAsync(CancellationToken ct)

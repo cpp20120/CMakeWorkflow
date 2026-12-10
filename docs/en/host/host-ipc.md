@@ -11,6 +11,53 @@ client can connect to the same process. Fix delegates installation to the existi
 profiling and campaigns also expose typed Host entry points. There is no second scheduler, HTTP listener or new history
 store.
 
+## P10.A — persistent daemon lifetime
+
+The endpoint-based CLI `host serve` runs the existing RPC server inside the .NET
+Generic Host. The process owns the hosted service and its cancellation/drain
+lifetime; the existing HostServer still owns clients, the durable coordinator
+and endpoint cleanup. The `Listening` diagnostic (or a successful RPC
+handshake), not Generic Host startup, establishes listener readiness.
+
+- Ctrl+C, Generic Host shutdown signals and the CLI cancellation token initiate
+  the existing shutdown/drain path. The Generic Host shutdown timeout is disabled
+  to retain the existing cleanup contract; an external service manager may still
+  impose a hard deadline.
+- Startup/listener failures propagate to the CLI. All added logging goes to
+  stderr; `CMAKEWORKFLOW_HOST_LOG_LEVEL` accepts a .NET LogLevel name (default
+  `Information`). This controls Generic Host logging, not legacy HostServer
+  diagnostics. No workspace appsettings or user secrets are loaded.
+- `host serve --stdio`, `host bridge`, and embedded `HostServer.RunAsync`
+  retain their previous lifetime contracts. There are no wire, ledger, or
+  scheduler changes. Resource governance and service installation are separate
+  follow-up phases.
+
+Run `dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -- --host-lifecycle-tests`
+for the managed endpoint lifecycle/collision check.
+
+## P10.B: optional Host resource governance
+
+Set `CMAKEWORKFLOW_HOST_CPU_BUDGET` (positive integer) before starting a persistent `host serve --endpoint`.
+Without it, the existing scheduling behavior is unchanged. `CMAKEWORKFLOW_HOST_BUILD_PARALLELISM` defaults to 1;
+`CMAKEWORKFLOW_HOST_QUEUE_PERMITS` defaults to 256 (0 disables waiting). These values are read once at startup.
+For example, with budget 12 and build parallelism 4, a workflow requesting `jobs=2` reserves 8 permits;
+a workflow requesting `jobs=1` reserves 4. A process-domain workflow reserves the entire budget. Both resume paths
+use their existing serial node scheduler. The CMake build/invoke and CTest command arguments carry an explicit
+`--parallel` limit before execution and action-cache key creation. This is a cooperative policy, not CPU/RAM isolation;
+custom targets, arbitrary executables, configure-time tools, profiler extensions, other Hosts and standalone CLI
+processes can exceed it. Do not use it as a sandbox or assume it preserves benchmark conditions.
+
+The FIFO queue is in memory and bounded by pending permits, not request count. `accepted_not_dispatched` plus
+`IsScheduledOnHost` covers waiting operations; disconnect does not cancel them. Oversized new demands are refused
+before durable admission. Queue overflow can occur after admission and returns `host_resource_queue_full`; inspect
+by the original request ID and repeat that exact request when capacity is available. A concurrent duplicate may
+already have observed acceptance. Cancellation of a queued operation persists `cancel_requested` and releases
+its waiter without authorizing dispatch; no synthetic terminal report is manufactured. A Host restart loses queue
+order, not acceptance. Re-submit the exact accepted request to schedule it again; never retry uncertain dispatches.
+The lease spans the executor, including cleanup. Private stdio and embedded Hosts retain their original behavior.
+
+See [Daemon management (P10.C)](daemon-management.md) for read-only status, metrics and service-manager examples.
+
 ## Durable profiling replay (opt-in)
 
 `profileReplay/prepare` validates the saved baseline/candidate evidence and writes a commit-once

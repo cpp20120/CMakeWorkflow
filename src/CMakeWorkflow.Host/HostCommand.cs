@@ -21,6 +21,11 @@ public static class HostCommand
             return await HostBridgeCommand.ExecuteAsync(args[1..], ct);
         }
 
+        if (args.Length > 0 && args[0] is "status" or "queue" or "resources")
+        {
+            return await HostStatusCommand.ExecuteAsync(args, ct);
+        }
+
         if (args.Length == 0 || args[0] is not ("serve" or "doctor" or "fix"))
         {
             throw new ArgumentException(
@@ -87,7 +92,7 @@ public static class HostCommand
 
         if (args[0] == "serve")
         {
-            await HostServer.RunAsync(endpoint, administration, ct);
+            await PersistentHostLifetime.RunAsync(endpoint, administration, ct);
             return 0;
         }
 

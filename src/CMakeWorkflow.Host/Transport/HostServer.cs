@@ -34,7 +34,8 @@ public static class HostServer
     /// <param name="ct">Host lifetime token, distinct from request and connection cancellation.</param>
     public static Task RunAsync(string endpoint, CancellationToken ct) => RunAsync(endpoint, null, ct);
 
-    internal static async Task RunAsync(string endpoint, IWorkspaceAdministration? administration, CancellationToken ct)
+    internal static async Task RunAsync(string endpoint, IWorkspaceAdministration? administration, CancellationToken ct,
+        HostResourceOptions? resources = null)
     {
         using CancellationTokenSource shutdownHost = CancellationTokenSource.CreateLinkedTokenSource(ct);
         ct = shutdownHost.Token;
@@ -42,7 +43,8 @@ public static class HostServer
         ConcurrentDictionary<long, Task> clients = new();
         using SemaphoreSlim slots = new(16);
         using FixCoordinator fixes = new();
-        using DurableExecutionCoordinator executions = new(ct);
+        using HostResourceGovernor? governor = resources is null ? null : new(resources);
+        using DurableExecutionCoordinator executions = new(governor, ct);
         using HttpClient downloads = VerifiedCMakeInstaller.CreateDownloadClient();
         VerifiedCMakeInstaller installer = new(downloads);
         long next = 0;

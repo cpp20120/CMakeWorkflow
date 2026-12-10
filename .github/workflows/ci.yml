@@ -193,6 +193,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Source Host E2E failed: $LASTEXITCODE" }
       - name: Host IPC and session checks
         run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
+      - name: Persistent Generic Host lifecycle and endpoint collision
+        run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --host-lifecycle-tests
+      - name: Host resource governance and queued durable admission
+        run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --host-resource-tests
+      - name: Host status SDK and CLI
+        run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --host-status-tests
       - name: Incremental checkpoint transaction and write-count checks
         run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --incremental-checkpoint-tests
       - name: Workspace access boundaries and artifact handle-relative path security checks

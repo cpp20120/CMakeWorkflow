@@ -1,6 +1,7 @@
 using CMakeWorkflow.CMake.Quality;
 using CMakeWorkflow.Tooling.Tools;
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 using CMakeWorkflow.CMake.Artifacts;
 using CMakeWorkflow.CMake.Build;
@@ -45,10 +46,11 @@ internal static class CMakeWorkflowNodeExecutor
     /// <param name="manifest">Original manifest path used to resolve relative evidence paths.</param>
     /// <param name="artifactSources">Borrowed producer results whose declared output evidence is already available.</param>
     /// <param name="ct">Node execution lifetime supplied by the runner, linked here to TimeoutSeconds.</param>
+    /// <param name="buildParallelism">Optional cooperative limit for CMake build and CTest commands.</param>
     internal static async Task<NodeResult> ExecuteAsync(PlannedNode node, NodeResult? prerequisite,
         bool snapshotExecutable, BuildContextSession session, string output, string logStem, IWorkflowOperationExecutor? extension, WorkflowToolchainRuntime? toolchain,
         CompilerCacheProfile? compilerCache, string manifest,
-        IReadOnlyDictionary<string, NodeResult> artifactSources, CancellationToken ct)
+        IReadOnlyDictionary<string, NodeResult> artifactSources, CancellationToken ct, int? buildParallelism = null)
     {
         WorkflowNode definition = node.Definition;
         SourceBoundManifestArtifacts? manifestArtifacts = node.ManifestArtifacts;
@@ -210,6 +212,10 @@ internal static class CMakeWorkflowNodeExecutor
                         CMakeBuildCommand command = await CMakeBuildCommand.CreateAsync(target, deadline.Token);
                         result.Executable = toolchain?.CMake ?? result.ObservedContext.CMakeExecutable ?? "cmake";
                         result.Arguments = [.. command.Arguments];
+                        if (buildParallelism is { } buildJobs)
+                        {
+                            result.Arguments.AddRange(["--parallel", buildJobs.ToString(CultureInfo.InvariantCulture)]);
+                        }
                         break;
                     case "run":
                     case "profile":
@@ -260,6 +266,10 @@ internal static class CMakeWorkflowNodeExecutor
                         result.Executable = toolchain?.CTest ?? result.ObservedContext.CTestExecutable ?? "ctest";
                         result.Arguments =
                             ["--test-dir", target.BuildDirectory, "--output-on-failure", "--no-tests=error"];
+                        if (buildParallelism is { } testJobs)
+                        {
+                            result.Arguments.AddRange(["--parallel", testJobs.ToString(CultureInfo.InvariantCulture)]);
+                        }
                         if (!string.IsNullOrEmpty(target.Configuration))
                         {
                             result.Arguments.AddRange(["-C", target.Configuration]);

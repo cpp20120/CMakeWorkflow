@@ -15,6 +15,8 @@ using CMakeWorkflow.Contracts.Workflows;
 namespace CMakeWorkflow.Client.Protocol;
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(HostStatusRequest))]
+[JsonSerializable(typeof(HostDaemonStatus))]
 [JsonSerializable(typeof(WorkspaceListRequest))]
 [JsonSerializable(typeof(WorkspaceListView))]
 [JsonSerializable(typeof(WorkspaceIdRequest))]

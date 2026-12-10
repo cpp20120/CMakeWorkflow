@@ -30,8 +30,11 @@ public static class DurableWorkflowExecutor
     /// The caller must have admitted recovery after quiescence confirmation. A committed attempt is never reclaimed on exception.
     /// Only verified terminal returns finalize; lease disposal does not erase uncertain results.
     /// </remarks>
-    public static async Task<int> ExecuteResumedAsync(string workspace, string operationId,
-        CancellationToken cancellationToken)
+    public static Task<int> ExecuteResumedAsync(string workspace, string operationId,
+        CancellationToken cancellationToken) => ExecuteResumedAsync(workspace, operationId, null, cancellationToken);
+
+    internal static async Task<int> ExecuteResumedAsync(string workspace, string operationId,
+        int? buildParallelism, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(operationId);
         cancellationToken.ThrowIfCancellationRequested();
@@ -114,7 +117,7 @@ public static class DurableWorkflowExecutor
             sourceSnapshotId: sourceId, appendEvent: nativeEvents ? item => store.AppendWorkflowEvent(operationId, item) : null,
             previousEventSequence: nativeEvents ? store.LastWorkflowEventSequence(operationId) : 0,
             separateTerminalReport: binary is not null && store.UsesNativeWorkflowReports, checkpoint: persistence,
-            beforeExternalDispatchBatch: batchDispatch ? gate.ConfirmBatchAsync : null);
+            beforeExternalDispatchBatch: batchDispatch ? gate.ConfirmBatchAsync : null, buildParallelism: buildParallelism);
         if (code is 0 or 1 or 130)
         {
             await FinalizeAsync(store, accepted, binary, output, code, terminal);
@@ -139,7 +142,7 @@ public static class DurableWorkflowExecutor
 
     internal static async Task<int> ExecuteAcceptedAsync(string workspace, string operationId,
         WorkflowStartRequest request, AcceptedWorkflow? admitted, Func<string, CancellationToken, Task>? faultBarrier,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, int? buildParallelism = null)
     {
         ArgumentNullException.ThrowIfNull(operationId);
         (_, string originalManifestPath, _, int jobs, string resultsDirectory) = request;
@@ -247,7 +250,7 @@ public static class DurableWorkflowExecutor
                     await faultBarrier("checkpoint", ct);
                 }
             }
-        : null);
+        : null, buildParallelism: buildParallelism);
         // No finalization from catch/finally: a crash leaves the outcome unresolved.
         if (exitCode is 0 or 1 or 130)
         {

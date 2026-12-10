@@ -24,6 +24,8 @@ using CMakeWorkflow.Tooling.VisualStudio;
 
 namespace CMakeWorkflow.Host.Protocol;
 
+[JsonSerializable(typeof(HostStatusRequest))]
+[JsonSerializable(typeof(HostDaemonStatus))]
 [JsonSerializable(typeof(WorkspaceListRequest))]
 [JsonSerializable(typeof(WorkspaceListView))]
 [JsonSerializable(typeof(WorkspaceIdRequest))]

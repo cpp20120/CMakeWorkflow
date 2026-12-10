@@ -12,6 +12,9 @@ namespace CMakeWorkflow.Host.Protocol;
 [JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
 public partial interface IHostRpc
 {
+    [JsonRpcMethod("host/status")]
+    Task<HostDaemonStatus> HostStatusAsync(HostStatusRequest request, CancellationToken ct);
+
     [JsonRpcMethod("experiment/dependencies")]
     Task<ExperimentDependencyResult> ExperimentDependenciesAsync(ExperimentDependencyRequest request, CancellationToken ct);
 

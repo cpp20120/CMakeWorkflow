@@ -16,6 +16,24 @@ using CMakeWorkflow.Tooling.Tools;
 using StreamJsonRpc;
 using IHostRpc = CMakeWorkflow.Host.Protocol.IHostRpc;
 
+if (args is ["--host-status-tests"])
+{
+    await HostStatusTests.RunAsync();
+    return;
+}
+
+if (args is ["--host-resource-tests"])
+{
+    await HostResourceGovernorTests.RunAsync();
+    return;
+}
+
+if (args is ["--host-lifecycle-tests"])
+{
+    await PersistentHostLifetimeTests.RunAsync();
+    return;
+}
+
 if (args is ["--workspace-graph-cli-tests", string graphCli])
 {
     await BinaryWorkflowWireTests.VerifyWorkspaceGraphAsync(graphCli);

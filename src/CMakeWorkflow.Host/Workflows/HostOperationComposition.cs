@@ -19,10 +19,11 @@ internal static class HostOperationComposition
     /// <param name="workspace">Authorized Host workspace.</param>
     /// <param name="operationId">Accepted operation identity.</param>
     /// <param name="ct">Coordinator execution lifetime, independent of resume RPC cancellation.</param>
+    /// <param name="buildParallelism">Optional Host-local cooperative CMake child parallelism.</param>
     internal static Task<int> ResumeAsync(string domain, string workspace, string operationId,
-        CancellationToken ct) => domain switch
+        CancellationToken ct, int? buildParallelism = null) => domain switch
         {
-            "workflow" => DurableWorkflowExecutor.ExecuteResumedAsync(workspace, operationId, ct),
+            "workflow" => DurableWorkflowExecutor.ExecuteResumedAsync(workspace, operationId, buildParallelism, ct),
             "process" => DurableProcessWorkflowExecutor.ExecuteResumedAsync(workspace, operationId, ct),
             _ => throw new InvalidOperationException("resume_unsupported_for_execution_domain")
         };
