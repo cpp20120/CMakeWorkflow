@@ -122,8 +122,51 @@ are administrator deployment tasks, not automatic CLI actions. In an interactive
 foreground Host is simpler. Service stop deadlines, Event Log access, account/profile environment, named pipe
 access and NativeAOT service behavior require live Windows acceptance; no parity is implied by managed build.
 
-## Validation
+## P10.D: External daemon acceptance
 
-`dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -- --host-resource-tests` checks observations
-around weighted admission, cancellation and release. `--host-status-tests` exercises the negotiated SDK
-and CLI path. NativeAOT, real service-manager lifecycle and cross-platform fault acceptance belong to P10.D.
+The existing `--host-lifecycle-tests`, `--host-resource-tests` and `--host-status-tests` cover the in-process
+lifetime, governor, cancellation, queue overflow, duplicate request identity and status RPC. The external suite
+runs the same scenarios against an independently launched CLI executable, with real C++/Ninja builds and no
+fault-injection-only server code. Use a shell with CMake >= 3.26, Ninja, a C++ compiler and the .NET 10 SDK;
+Windows requires the configured compiler developer environment. On macOS use a physical, short TMPDIR.
+
+```sh
+dotnet build CMakeWorkflow.slnx -c Release -warnaserror
+dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release --no-build -- \
+  --host-daemon-acceptance src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow
+dotnet publish src/CMakeWorkflow -c Release -r linux-x64 -o out/native -p:TreatWarningsAsErrors=true
+dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release --no-build -- \
+  --host-daemon-acceptance out/native/CMakeWorkflow
+```
+
+Adjust RID and executable suffix for the platform. CI runs both executable variants on each existing RID.
+The external suite verifies two overlapping build invocations in independent workspaces, a third queued build,
+its exact retry, a canceled process waiter, external status CLI output, recorded `--parallel 2` in verified
+reports, permit release and once-only effects. This is not a measurement of compiler CPU usage.
+It also tests a hard stop, fresh endpoint and explicit same-ID retry of a durably accepted queued operation;
+interrupted dispatched work is not automatically replayed or declared quiescent. A clean Unix SIGTERM stop
+must cancel and finalize the active process, retain the undispatched request, remove the owned socket and
+allow restart at that endpoint. Windows SCM graceful stop is intentionally not simulated by Process.Kill.
+
+### Live service-manager qualification (deployment-specific)
+
+These are additional operator checks, not claims made by the hosted CI. Use an isolated test account and
+workspace with no valuable workloads. Install the NativeAOT executable and the reviewed service configuration
+above, set a dedicated endpoint, and submit a long-running process workflow plus a queued process workflow.
+Use `host status --endpoint ... --workspace ... --json` from the same user context and retain the operation IDs.
+
+- Linux: start the user unit with `systemctl --user start cmakeworkflow`, verify RPC status, then stop with
+  `systemctl --user stop cmakeworkflow`. Check `journalctl --user -u cmakeworkflow`, the actual exit status,
+  socket removal and durable states. Restart the unit and verify that queued work is not automatically replayed.
+- macOS: bootstrap the reviewed LaunchAgent, check RPC status, then `launchctl bootout` the agent. Inspect its
+  actual stop behavior and durable state before bootstrapping again. A manager-imposed hard stop is not a drain.
+- Windows: register the reviewed `CMakeWorkflow` service under a dedicated non-elevated build identity,
+  start it with SCM and verify the RPC from that same identity. Stop with SCM and verify service status,
+  Event Log diagnostics, actual exit, child cleanup and durable states. Restart and check the same-user pipe.
+  Do not weaken the pipe ACL or elevate the execution Host to make this test pass.
+
+For all three: a normal graceful stop should cancel active work, preserve the unstarted acceptance and
+not run its external effects; inspect the saved operation IDs after restart. Resubmit only the undispatched
+request with its original request ID. For an interrupted dispatched request follow the existing recovery
+protocol. An empty Host queue alone never proves child quiescence. Record platform, service configuration,
+executable digest, exit status, ledger evidence and observed stop behavior before declaring service parity.

@@ -16,6 +16,12 @@ using CMakeWorkflow.Tooling.Tools;
 using StreamJsonRpc;
 using IHostRpc = CMakeWorkflow.Host.Protocol.IHostRpc;
 
+if (args is ["--host-daemon-acceptance", string daemonCli])
+{
+    await DaemonAcceptanceTests.RunAsync(daemonCli);
+    return;
+}
+
 if (args is ["--host-status-tests"])
 {
     await HostStatusTests.RunAsync();

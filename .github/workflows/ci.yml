@@ -199,6 +199,8 @@ jobs:
         run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --host-resource-tests
       - name: Host status SDK and CLI
         run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --host-status-tests
+      - name: Persistent daemon external managed acceptance
+        run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --host-daemon-acceptance src/CMakeWorkflow/bin/Release/net10.0/${{ matrix.executable }}
       - name: Incremental checkpoint transaction and write-count checks
         run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --incremental-checkpoint-tests
       - name: Workspace access boundaries and artifact handle-relative path security checks
@@ -232,6 +234,8 @@ jobs:
       - name: Publish NativeAOT CLI and Host
         shell: pwsh
         run: dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r ${{ matrix.rid }} -o out/native -p:Version=$env:SDK_VERSION -p:TreatWarningsAsErrors=true
+      - name: Persistent daemon external NativeAOT acceptance
+        run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --host-daemon-acceptance out/native/${{ matrix.executable }}
       - name: NativeAOT fuzz campaign, corpus merge and History
         if: runner.os == 'Linux'
         run: dotnet tests/CMakeWorkflow.Campaigns.Tests/bin/Release/net10.0/CMakeWorkflow.Campaigns.Tests.dll --native-fuzz-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}

@@ -301,6 +301,11 @@ public sealed class DurableExecutionCoordinator : IDisposable
                     throw new InvalidOperationException("host_resource_queue_full");
                 }
                 // A cancellation may race with a successful grant. Never enter the executor in that case.
+                // Host shutdown can already be signaled while its linked-token callback is still pending.
+                if (shutdown.IsCancellationRequested)
+                {
+                    await linked.CancelAsync();
+                }
                 linked.Token.ThrowIfCancellationRequested();
                 scheduled[key] = new(workspaceId, operationId, domain, permits, "executing");
                 await execute(linked.Token);
