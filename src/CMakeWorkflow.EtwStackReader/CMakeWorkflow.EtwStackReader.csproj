@@ -18,6 +18,7 @@
         <PackageReference Include="Microsoft.Windows.EventTracing.Processing.All" Version="[1.12.10]"/>
         <Compile Include="../CMakeWorkflow.Profiling/Analysis/TraceProcessingProtocol.cs" Link="TraceProcessingProtocol.cs"/>
         <Compile Include="../CMakeWorkflow.Profiling/Analysis/TraceProcessingSchedule.cs" Link="TraceProcessingSchedule.cs"/>
+        <Compile Include="../CMakeWorkflow.Profiling/Analysis/SchedulerInterval.cs" Link="SchedulerInterval.cs"/>
         <Compile Include="../CMakeWorkflow.Profiling/Analysis/TraceProcessingScheduleProtocol.cs" Link="TraceProcessingScheduleProtocol.cs"/>
     </ItemGroup>
 </Project>

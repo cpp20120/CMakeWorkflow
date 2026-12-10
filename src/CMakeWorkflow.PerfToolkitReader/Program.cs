@@ -18,9 +18,30 @@ if (args is ["--capabilities", PerfToolkitProtocol.AnalysisCapability])
     return 0;
 }
 
+if (args is ["--capabilities", LttngProtocol.Capability or LttngSchedulingProtocol.Capability])
+{
+    Console.WriteLine(args[1]);
+    return 0;
+}
+
+if (args is [LttngProtocol.Command, _, _] or [LttngSchedulingProtocol.Command, _, _, _, _])
+{
+    try
+    {
+        int? target = args.Length == 5 && int.TryParse(args[4], out int pid) && pid > 0 ? pid : null;
+        LttngTraceReader.Run(Path.GetFullPath(args[1]), args[2], args.Length == 5 ? args[3] : null, target);
+        return 0;
+    }
+    catch (Exception error) when (error is not OutOfMemoryException)
+    {
+        Console.Error.WriteLine($"LTTng: {error.GetType().Name}: {error.Message}");
+        return 1;
+    }
+}
+
 if (args is not [PerfToolkitProtocol.Command or PerfToolkitProtocol.AnalysisCommand, string tracePath, string responsePath])
 {
-    Console.Error.WriteLine("Usage: CMakeWorkflow.PerfToolkitReader --perfdata-v1|--perfdata-v2 TRACE.data RESPONSE.bin");
+    Console.Error.WriteLine("Usage: CMakeWorkflow.PerfToolkitReader --perfdata-v1|--perfdata-v2|--ctf-v1 TRACE RESPONSE.bin");
     return 2;
 }
 
@@ -31,7 +52,8 @@ try
     PerfBinaryAnalysis? analysis = args[0] == PerfToolkitProtocol.AnalysisCommand ? PerfBinaryAnalysis.Decode(trace) : null;
     PerfPluginDiagnostics diagnostics = new();
     Logger.Factory = _ => diagnostics;
-    using PluginSet plugins = PluginSet.Load([AppContext.BaseDirectory], new PerfPluginLoader(), diagnostics);
+    using PluginSet plugins = PluginSet.Load([AppContext.BaseDirectory],
+        new PerfPluginLoader(typeof(PerfDataProcessingSource).Assembly), diagnostics);
     using DataSourceSet sources = DataSourceSet.Create(plugins);
     sources.AddFile(trace);
     using Engine engine = Engine.Create(new EngineCreateInfo(sources.AsReadOnly()));

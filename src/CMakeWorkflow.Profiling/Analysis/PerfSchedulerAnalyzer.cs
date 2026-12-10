@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using CMakeWorkflow.Profiling.Capture;
 
 namespace CMakeWorkflow.Profiling.Analysis;
 
@@ -20,7 +21,11 @@ public static partial class PerfSchedulerAnalyzer
         .Select(match => match.Groups["key"].Value == key ? match.Groups["pid"].Value : null)
         .FirstOrDefault(value => value is not null);
 
-    public static async Task<int> ParseAsync(TextReader reader, TextWriter writer, CancellationToken ct)
+    public static Task<int> ParseAsync(TextReader reader, TextWriter writer, CancellationToken ct) =>
+        ParseAsync(reader, writer, replay: null, ct);
+
+    private static async Task<int> ParseAsync(TextReader reader, TextWriter writer, PerfSchedulerReplay? replay,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(writer);
@@ -29,6 +34,11 @@ public static partial class PerfSchedulerAnalyzer
         while ((line = await reader.ReadLineAsync(ct)) is not null)
         {
             ct.ThrowIfCancellationRequested();
+            replay?.Observe(line);
+            if (line.StartsWith('#'))
+            {
+                continue;
+            }
 
             Match match = Header().Match(line);
             if (!match.Success)
@@ -85,7 +95,26 @@ public static partial class PerfSchedulerAnalyzer
         return emitted;
     }
 
-    public static async Task<string> AnalyzeAsync(string raw, string directory, string captureId, CancellationToken ct)
+    public static Task<string> AnalyzeAsync(string raw, string directory, string captureId, CancellationToken ct) =>
+        AnalyzeAsync(raw, directory, captureId, replay: null, ct);
+
+    internal static async Task<(string Timeline, JsonObject Analysis)> AnalyzeEvidenceAsync(string raw, string directory,
+        string captureId, string digest, bool externalLoss, CancellationToken ct)
+    {
+        PerfSchedulerReplay replay = new();
+        string timeline = await AnalyzeAsync(raw, directory, captureId, replay, ct);
+        if (await ProfileArtifactHash.Sha256Async(raw, ct) != digest)
+        {
+            throw new InvalidDataException("perf.data changed during scheduler analysis.");
+        }
+
+        JsonObject analysis = await PerfSchedulerReplay.PublishAsync(directory, captureId, raw, digest,
+            replay.Complete(externalLoss), ct);
+        return (timeline, analysis);
+    }
+
+    private static async Task<string> AnalyzeAsync(string raw, string directory, string captureId, PerfSchedulerReplay? replay,
+        CancellationToken ct)
     {
         string file = Path.Combine(directory, "traces", "normalized", captureId + ".timeline.jsonl");
         _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -103,13 +132,21 @@ public static partial class PerfSchedulerAnalyzer
             start.ArgumentList.Add(argument);
         }
 
+        if (replay is not null)
+        {
+            start.Environment["LC_ALL"] = "C";
+            start.ArgumentList.Add("--header");
+            start.ArgumentList.Add("--show-task-events");
+            start.ArgumentList.Add("--show-lost-events");
+        }
+
         try
         {
             await using (FileStream stream = new(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None,
                              64 * 1024, FileOptions.Asynchronous))
             await using (StreamWriter writer = new(stream, new UTF8Encoding(false), leaveOpen: true))
             {
-                _ = await PerfScript.RunAsync(start, (reader, token) => ParseAsync(reader, writer, token), ct);
+                _ = await PerfScript.RunAsync(start, (reader, token) => ParseAsync(reader, writer, replay, token), ct);
             }
             ct.ThrowIfCancellationRequested();
             File.Move(temp, file, overwrite: true);

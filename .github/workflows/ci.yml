@@ -71,6 +71,8 @@ jobs:
         run: dotnet build src/CMakeWorkflow.EtwStackReader -c Release -r ${{ matrix.rid }} -p:EnableMicrosoftTraceProcessing=true -p:TreatWarningsAsErrors=true
       - name: TraceProcessing worker protocol and evidence
         run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --traceprocessing-tests
+      - name: Shared trace evidence contracts
+        run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --trace-contract-tests
       - name: Build Perf Toolkit reader
         if: runner.os == 'Linux'
         run: dotnet build src/CMakeWorkflow.PerfToolkitReader -c Release -p:TreatWarningsAsErrors=true
@@ -260,13 +262,25 @@ jobs:
       - name: Publish NativeAOT CLI and Host
         shell: pwsh
         run: dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r ${{ matrix.rid }} -o out/native -p:Version=$env:SDK_VERSION -p:TreatWarningsAsErrors=true
-      - name: Publish isolated Linux binary perf worker
+      - name: Publish isolated Linux perf and CTF worker
         if: runner.os == 'Linux'
         run: dotnet publish src/CMakeWorkflow.PerfToolkitReader -c Release -r ${{ matrix.rid }} --self-contained -o out/native/perf-toolkit-reader -warnaserror
       - *install_perf_replay
       - name: NativeAOT CLI binary perf and legacy evidence acceptance
         if: runner.os == 'Linux'
         run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --perf-toolkit-native-test out/native/${{ matrix.executable }} tests/fixtures/profile-microsoft/cpu-fp.perf.data
+      - name: Install pinned Perfetto Trace Processor
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          mkdir -p out/native/perfetto
+          binary=out/native/perfetto/trace_processor_shell
+          curl --fail --location --retry 3 https://commondatastorage.googleapis.com/perfetto-luci-artifacts/v51.2/linux-amd64/trace_processor_shell --output "$binary"
+          printf '%s  %s\n' 9e70b7c057d906b25a44b42638f1ed87bc38ee11610e199375ec10b0fedcc7ff "$binary" | sha256sum --check
+          chmod u+x "$binary"
+      - name: NativeAOT CTF, Perfetto and normalized History acceptance
+        if: runner.os == 'Linux'
+        run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --trace-format-test out/native/${{ matrix.executable }} tests/fixtures/profile-formats
       - name: Persistent daemon external NativeAOT acceptance
         run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --host-daemon-acceptance out/native/${{ matrix.executable }}
       - name: NativeAOT fuzz campaign, corpus merge and History

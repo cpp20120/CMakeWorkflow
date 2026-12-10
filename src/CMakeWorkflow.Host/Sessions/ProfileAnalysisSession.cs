@@ -25,7 +25,12 @@ public sealed partial class DoctorSession
     ".etw-samples.jsonl",
     ".perf-toolkit-samples.jsonl",
     ".perf-toolkit-stacks.json",
-    ".perf-toolkit-schedule.jsonl"
+    ".perf-toolkit-schedule.jsonl",
+    ".perf-scheduler.json",
+    ".perf-modules.json",
+    ".ctf-events.json",
+    ".ctf-scheduler.json",
+    ".perfetto-evidence.json"
 ];
     private static readonly string[] ProfileRootReportNames =
     [

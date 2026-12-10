@@ -13,6 +13,36 @@ using CMakeWorkflow.Profiling.Replay;
 using CMakeWorkflow.Profiling.Tests;
 using CMakeWorkflow.Profiling.Workflows;
 
+if (args is ["--trace-format-test", string traceCli, string traceFixtures])
+{
+    await TraceFormatTests.RunAsync(traceCli, traceFixtures);
+    return;
+}
+
+if (args is ["--trace-contract-tests"])
+{
+    TraceFormatTests.SharedContractPreservesSourceAndUnavailable();
+    return;
+}
+
+if (args is ["--linux-perf-scheduler-workload"])
+{
+    LinuxPerfLiveTests.SchedulerWorkload();
+    return;
+}
+
+if (args is ["--linux-perf-live-scheduler", string schedulerCli])
+{
+    await LinuxPerfLiveTests.VerifySchedulerAsync(schedulerCli);
+    return;
+}
+
+if (args is ["--linux-perf-offline-symbols", string symbolCli, string symbolTarget])
+{
+    await LinuxPerfLiveTests.VerifyOfflineSymbolsAsync(symbolCli, symbolTarget);
+    return;
+}
+
 if (args is ["--traceprocessing-tests"])
 {
     await MicrosoftTraceAnalysisTests.RunAsync();
@@ -24,6 +54,7 @@ if (args is ["--perf-toolkit-test", string toolkitWorker, string perfFixture])
 {
     await MicrosoftTraceAnalysisTests.PerfToolkitReadsUpstreamTraceAsync(toolkitWorker, perfFixture);
     await PerfToolkitBinaryTests.RunAsync(toolkitWorker, Path.GetDirectoryName(Path.GetFullPath(perfFixture))!);
+    await LinuxPerfAnalysisTests.RunAsync(Path.GetDirectoryName(Path.GetFullPath(perfFixture))!);
     return;
 }
 

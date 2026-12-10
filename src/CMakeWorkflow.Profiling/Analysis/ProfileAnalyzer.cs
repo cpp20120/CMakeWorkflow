@@ -33,6 +33,21 @@ public static class ProfileAnalyzer
 
         string trace = Path.Combine(directory, evidence.RawTrace);
         string id = evidence.CaptureId;
+        if (ImportedTraceInput.Supports(evidence.Backend))
+        {
+            string digest = await ImportedTraceInput.HashAsync(evidence.Backend, trace, ct);
+            if (digest != evidence.RawTraceSha256)
+            {
+                throw new InvalidDataException("Profile trace changed after capture.");
+            }
+
+            NormalizedTraceEvidence normalized = new(evidence.Backend, id, evidence.RawTrace, digest);
+            string status = evidence.Backend == "lttng"
+                ? await LttngTraceAnalyzer.AnalyzeAsync(trace, directory, id, digest, normalized, evidence.TargetProcessId, ct)
+                : await PerfettoTraceAnalyzer.AnalyzeAsync(trace, directory, id, digest, normalized, evidence.TargetProcessId, ct);
+            return new(status, normalized.Measurements);
+        }
+
         if (evidence is { Backend: "perf", Mode: "counters" })
         {
             Dictionary<string, Counter> counters = await ReadPerfCountersAsync(trace, null, ct);
@@ -107,10 +122,14 @@ public static class ProfileAnalyzer
             : await new EtwTraceAnalyzer().AnalyzeAsync(trace, directory, captureId, executable, pid, started, finished, ct);
     }
 
-    public static async Task<int> AnalyzeAsync(string directory, CancellationToken ct,
+    public static Task<int> AnalyzeAsync(string directory, CancellationToken ct, bool emitResultPath = true) =>
+        AnalyzeAsync(directory, symbolRoot: null, ct, emitResultPath);
+
+    internal static async Task<int> AnalyzeAsync(string directory, string? symbolRoot, CancellationToken ct,
         bool emitResultPath = true)
     {
         directory = Path.GetFullPath(directory);
+        using PerfOfflineSymbols? symbols = symbolRoot is null ? null : new(symbolRoot);
         string[] captures = [.. Directory.GetFiles(directory, "*.results.json").Order(StringComparer.Ordinal)];
         if (captures.Length == 0 && Directory.GetFiles(directory, "*.manifest.json").Length == 0)
         {
@@ -154,8 +173,12 @@ public static class ProfileAnalyzer
                 throw new FileNotFoundException("Profile trace is missing.", raw);
             }
 
-            if (root.TryGetProperty("rawTraceSha256", out JsonElement expectedHash)
-                && await ProfileArtifactHash.Sha256Async(raw, ct) != expectedHash.GetString())
+            bool importedFormat = ImportedTraceInput.Supports(backend);
+            bool hasExpectedHash = root.TryGetProperty("rawTraceSha256", out JsonElement expectedHash);
+            string? digest = expectedHash.ValueKind == JsonValueKind.String ? expectedHash.GetString() : null;
+            if (hasExpectedHash && (digest is null || (importedFormat
+                    ? await ImportedTraceInput.HashAsync(backend, raw, ct)
+                    : await ProfileArtifactHash.Sha256Async(raw, ct)) != digest))
             {
                 throw new IOException($"Profile trace changed after capture: {raw}");
             }
@@ -172,7 +195,42 @@ public static class ProfileAnalyzer
                     : "unknown",
                 ["crossPlatformMetricEquivalence"] = false
             };
-            if (backend == "perf" && mode == "counters")
+            NormalizedTraceEvidence? traceEvidence = digest is null ? null : new(backend,
+                item["captureId"]!.GetValue<string>(), Path.GetRelativePath(directory, raw), digest);
+            if (importedFormat)
+            {
+                string id = item["captureId"]!.GetValue<string>();
+                if (digest is null || traceEvidence is null || mode is not ("trace" or "scheduler") || id.Length == 0 || Path.GetFileName(id) != id)
+                {
+                    throw new InvalidDataException("Imported trace analysis requires a stable capture ID and trace digest.");
+                }
+
+                try
+                {
+                    int? target = root.TryGetProperty("targetProcessId", out JsonElement processId)
+                        && processId.ValueKind == JsonValueKind.Number && processId.TryGetInt32(out int pid) && pid > 0
+                        ? pid : null;
+                    string status = backend == "lttng"
+                        ? await LttngTraceAnalyzer.AnalyzeAsync(raw, directory, id, digest, traceEvidence, target, ct)
+                        : await PerfettoTraceAnalyzer.AnalyzeAsync(raw, directory, id, digest, traceEvidence, target, ct);
+                    item["analysisStatus"] = status;
+                    if (status == "unavailable")
+                    {
+                        item["analysisError"] = "The compatible trace decoder is absent or unavailable.";
+                        analysisFailed = true;
+                    }
+                }
+                catch (Exception error) when (error is IOException or InvalidOperationException or InvalidDataException
+                                              or System.ComponentModel.Win32Exception or JsonException or FormatException)
+                {
+                    traceEvidence.Add("trace", backend == "lttng" ? LttngTraceAnalyzer.Method : PerfettoTraceAnalyzer.Method,
+                        "whole capture", null, "failed", []);
+                    item["analysisStatus"] = "failed";
+                    item["analysisError"] = error.Message;
+                    analysisFailed = true;
+                }
+            }
+            else if (backend == "perf" && mode == "counters")
             {
                 item["report"] = Path.GetRelativePath(directory, raw);
                 JsonObject counters = [];
@@ -253,17 +311,30 @@ public static class ProfileAnalyzer
                 string report = Path.Combine(directory, item["captureId"]!.GetValue<string>() + ".perf-report.txt");
                 try
                 {
+                    string[] reportArgs = ["report", "-i", raw, "--stdio", "--no-children", "--sort", "symbol,dso"];
                     CommandResult result = await CommandExecution.RunAsync("perf",
-                        ["report", "-i", raw, "--stdio", "--no-children", "--sort", "symbol,dso"],
-                        directory, TimeSpan.FromMinutes(5), null, ct);
+                        symbols?.Arguments(reportArgs) ?? reportArgs,
+                        directory, TimeSpan.FromMinutes(5), symbols?.Environment, ct);
                     ProfileEnvironment.RequireSuccess(result, "perf report");
                     await ProfileArtifactWriter.WriteTextAsync(report, result.Output, ct);
                     item["report"] = Path.GetRelativePath(directory, report);
                     if (mode == "cpu")
                     {
-                        string stacks = await PerfStackAnalyzer.AnalyzeAsync(raw, directory,
-                            item["captureId"]!.GetValue<string>(), ct);
+                        string id = item["captureId"]!.GetValue<string>();
+                        (string stacks, string? modules) = await PerfStackAnalyzer.AnalyzeWithModulesAsync(raw, directory,
+                            id, expectedHash.ValueKind == JsonValueKind.String && Path.GetFileName(id) == id
+                                ? expectedHash.GetString() : null, symbols, ct);
                         item["stacks"] = Path.GetRelativePath(directory, stacks);
+                        if (modules is not null)
+                        {
+                            item["modules"] = Path.GetRelativePath(directory, modules);
+                        }
+
+                        if (symbols is not null)
+                        {
+                            item["symbolSource"] = "offline perf symbol root";
+                        }
+
                         JsonObject normalized = JsonNode.Parse(await File.ReadAllTextAsync(stacks, ct))!.AsObject();
                         int normalizedCount = normalized["samples"]!.GetValue<int>();
                         int parsedCount = normalized["parsedSamples"]!.GetValue<int>();
@@ -337,8 +408,34 @@ public static class ProfileAnalyzer
                     }
                     else if (mode == "scheduler")
                     {
-                        string timeline = await PerfSchedulerAnalyzer.AnalyzeAsync(raw, directory,
-                            item["captureId"]!.GetValue<string>(), ct);
+                        string id = item["captureId"]!.GetValue<string>();
+                        string timeline;
+                        if (expectedHash.ValueKind == JsonValueKind.String && Path.GetFileName(id) == id)
+                        {
+                            bool incomplete = item["toolkitAnalysis"]?["analysisStatus"]?.GetValue<string>() == "partial"
+                                || Regex.IsMatch(result.Output, @"(?m)^#[ \t]*Total Lost Samples:[ \t]*[1-9]");
+                            try
+                            {
+                                (string file, JsonObject scheduler) = await PerfSchedulerAnalyzer.AnalyzeEvidenceAsync(
+                                    raw, directory, id, expectedHash.GetString()!, incomplete, ct);
+                                timeline = file;
+                                item["schedulerAnalysis"] = scheduler;
+                            }
+                            catch (IOException error)
+                            {
+                                timeline = await PerfSchedulerAnalyzer.AnalyzeAsync(raw, directory, id, ct);
+                                item["schedulerAnalysis"] = new JsonObject
+                                {
+                                    ["status"] = "unavailable",
+                                    ["reason"] = error.Message
+                                };
+                            }
+                        }
+                        else
+                        {
+                            timeline = await PerfSchedulerAnalyzer.AnalyzeAsync(raw, directory, id, ct);
+                        }
+
                         item["timeline"] = Path.GetRelativePath(directory, timeline);
                         item["analysisStatus"] = "complete";
                     }
@@ -423,6 +520,11 @@ public static class ProfileAnalyzer
                     }
                 }
                 item["targetProcessId"] = pid;
+                if (traceEvidence is not null)
+                {
+                    LegacyTraceProjection.AddEtw(analyzed.Analysis, item, traceEvidence);
+                }
+
                 string normalizedPath = Path.Combine(directory, "traces", "normalized", captureId + ".json");
                 JsonObject normalized = File.Exists(normalizedPath)
                     ? JsonNode.Parse(await File.ReadAllTextAsync(normalizedPath, ct))!.AsObject()
@@ -441,6 +543,16 @@ public static class ProfileAnalyzer
             else
             {
                 item["report"] = null;
+            }
+
+            if (traceEvidence is not null && backend == "perf")
+            {
+                LegacyTraceProjection.AddPerf(item, traceEvidence);
+            }
+
+            if (traceEvidence is { HasAnalyses: true })
+            {
+                item["traceEvidence"] = traceEvidence.ToJson();
             }
 
             items.Add((JsonNode?)item);

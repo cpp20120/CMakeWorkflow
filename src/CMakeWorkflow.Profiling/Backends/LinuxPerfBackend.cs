@@ -49,7 +49,7 @@ public sealed class LinuxPerfBackend(IProfileProcess process) : IProfilerBackend
         }
         else if (request.Mode == "scheduler")
         {
-            args.AddRange(["-e", "sched:sched_switch", "-e", "sched:sched_wakeup", "--call-graph", "dwarf,16384"]);
+            args.AddRange(["--clockid", "mono", "-e", "sched:sched_switch", "-e", "sched:sched_wakeup", "--call-graph", "dwarf,16384"]);
         }
 
         args.Add("--");

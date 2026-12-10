@@ -29,7 +29,9 @@ internal static class PerfToolkitBinaryTests
                 "Frame-pointer capture evidence or absent scheduler source differs.");
 
             string[] rows = await File.ReadAllLinesAsync(Path.Combine(temp.FullName, recorded["samples"]!.GetValue<string>()));
-            using JsonDocument first = JsonDocument.Parse(rows[0]);
+            // perf script orders records by timestamp. The worker preserves CPU sample file order.
+            string earliest = rows.Single(row => row.Contains("\"perfNanoseconds\":45501887927193,", StringComparison.Ordinal));
+            using JsonDocument first = JsonDocument.Parse(earliest);
             JsonElement sample = first.RootElement;
             using JsonDocument stacks = JsonDocument.Parse(
                 await File.ReadAllTextAsync(Path.Combine(temp.FullName, recorded["stacks"]!.GetValue<string>())));

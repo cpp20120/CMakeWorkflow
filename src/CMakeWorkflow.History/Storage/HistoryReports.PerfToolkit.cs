@@ -4,6 +4,37 @@ namespace CMakeWorkflow.History.Storage;
 
 internal static partial class HistoryReports
 {
+    private static async Task ImportPerfSidecarAsync(ParsedRun run, string id, string sidecar,
+        (string Trace, string Digest, string Mode) saved, string directory, Func<string, Task<string>> hashAsync,
+        CancellationToken ct)
+    {
+        string type = saved.Mode == "cpu" ? "perf-modules" : "perf-scheduler";
+        string expected = Path.Combine(directory, "traces", "normalized", id + "." + type + ".json");
+        string raw = Path.GetFullPath(Path.Combine(directory, saved.Trace));
+        StringComparison comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)) + Path.DirectorySeparatorChar;
+        if (Path.GetFileName(id) != id || !raw.StartsWith(root, comparison)
+            || !expected.Equals(Path.GetFullPath(Path.Combine(directory, sidecar)), comparison))
+        {
+            throw new InvalidDataException("Invalid perf analysis artifact path.");
+        }
+
+        string artifactHash = await hashAsync(expected);
+        using JsonDocument document = await ReadAsync(expected, ct);
+        JsonElement evidence = document.RootElement;
+        Version(evidence, expected, 1);
+        if (Str(evidence, "captureId") != id || Str(evidence, "rawTraceSha256") != saved.Digest
+            || Str(evidence, "rawTrace") is not { } trace
+            || !raw.Equals(Path.GetFullPath(Path.Combine(directory, trace)), comparison)
+            || await hashAsync(raw) != saved.Digest)
+        {
+            throw new InvalidDataException("Perf analysis artifact does not match the saved trace SHA-256.");
+        }
+
+        AddArtifact(run, id, type, expected, artifactHash, Str(evidence, saved.Mode == "cpu" ? "mappingStatus" : "status"));
+    }
+
     private static async Task ImportPerfToolkitAsync(ParsedRun run, string captureId, JsonElement toolkit,
         (string Trace, string Digest, string Mode) saved, string directory, Func<string, Task<string>> hashAsync,
         CancellationToken ct)

@@ -1246,6 +1246,7 @@ internal static partial class HistoryReports
 
         string[] captureFiles = includeCaptureJson ? Directory.GetFiles(directory, "*.results.json") : [];
         Dictionary<string, (string Trace, string Digest, string Mode)> perfCaptures = new(StringComparer.Ordinal);
+        Dictionary<string, (string Backend, string Trace, string Digest)> importedTraces = new(StringComparer.Ordinal);
         foreach (string? path in captureFiles.Order(StringComparer.Ordinal))
         {
             pathGuard?.Invoke(path);
@@ -1266,6 +1267,13 @@ internal static partial class HistoryReports
                 && Str(root, "rawTrace") is { } rawTrace && Str(root, "rawTraceSha256") is { } digest)
             {
                 _ = perfCaptures.TryAdd(id, (rawTrace, digest, mode));
+            }
+
+            if (Str(root, "backend") is ("lttng" or "perfetto") and string backend && Str(root, "mode") is "trace" or "scheduler"
+                && Str(root, "status") is "complete" or "succeeded" && Str(root, "rawTrace") is { } imported
+                && Str(root, "rawTraceSha256") is { } importedDigest)
+            {
+                _ = importedTraces.TryAdd(id, (backend, imported, importedDigest));
             }
 
             string manifest = Path.Combine(directory, id + ".manifest.json");
@@ -1374,14 +1382,28 @@ internal static partial class HistoryReports
                     _ = failedAnalyses.Add(failedId);
                 }
 
-                if (Str(capture, "backend") == "perf"
-                    && Str(capture, "captureId") is { } toolkitId && Obj(capture, "toolkitAnalysis") is { } toolkit
-                    && Num(toolkit, "schemaVersion") == 2
-                    && perfCaptures.Remove(toolkitId, out (string Trace, string Digest, string Mode) saved)
+                if (Str(capture, "captureId") is { } importedId && Obj(capture, "traceEvidence") is { } traceEvidence
+                    && importedTraces.Remove(importedId, out (string Backend, string Trace, string Digest) imported)
+                    && Str(capture, "backend") == imported.Backend)
+                {
+                    await ImportNormalizedTraceAsync(run, importedId, traceEvidence, imported, directory, pathGuard, ct);
+                }
+
+                if (Str(capture, "backend") == "perf" && Str(capture, "captureId") is { } perfId
+                    && perfCaptures.Remove(perfId, out (string Trace, string Digest, string Mode) saved)
                     && Str(capture, "mode") == saved.Mode)
                 {
-                    await ImportPerfToolkitAsync(run, toolkitId, toolkit, saved, directory,
-                        GuardedHashAsync, ct);
+                    if (Obj(capture, "toolkitAnalysis") is { } toolkit && Num(toolkit, "schemaVersion") == 2)
+                    {
+                        await ImportPerfToolkitAsync(run, perfId, toolkit, saved, directory, GuardedHashAsync, ct);
+                    }
+
+                    string? sidecar = saved.Mode == "cpu" ? Str(capture, "modules")
+                        : Obj(capture, "schedulerAnalysis") is { } scheduler ? Str(scheduler, "artifact") : null;
+                    if (sidecar is not null)
+                    {
+                        await ImportPerfSidecarAsync(run, perfId, sidecar, saved, directory, GuardedHashAsync, ct);
+                    }
                 }
 
                 if (Str(capture, "backend") != "perf"

@@ -40,9 +40,10 @@ internal static class CliUsage
         "       CMakeWorkflow dagflow weak-memory run --protocol NAME --relacy DIR\n" +
         "       CMakeWorkflow dagflow weak-memory storage plan RUN PLAN\n" +
         "       CMakeWorkflow dagflow weak-memory storage apply RUN PLAN SHA256 BACKUP --offline\n" +
-        "       CMakeWorkflow dagflow profile run --build-dir DIR --target NAME [--repeats N] [--backend auto|perf|etw|instruments] [--mode cpu|scheduler|counters|allocations]\n" +
+        "       CMakeWorkflow dagflow profile run --build-dir DIR --target NAME [--repeats N] [--backend auto|perf|etw|instruments|lttng|perfetto] [--mode cpu|scheduler|counters|allocations]\n" +
         "       CMakeWorkflow dagflow profile run --variant NAME=DIR --variant NAME=DIR --target NAME [--repeats N]\n" +
         "       CMakeWorkflow dagflow profile analyze RUN_DIRECTORY\n" +
+        "       CMakeWorkflow dagflow profile import <lttng|perfetto> TRACE RUN_DIRECTORY [--target-pid PID]\n" +
         "       CMakeWorkflow dagflow profile flamegraph PERF_DATA OUTPUT_JSON\n" +
         "       CMakeWorkflow dagflow profile render-historical DIRECTORY\n" +
         "       CMakeWorkflow dagflow profile historical-storage plan RUN PLAN\n" +

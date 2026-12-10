@@ -98,13 +98,14 @@ internal sealed class TraceProcessingSchedule(TraceProcessingSchedule.Window win
         if (!matched || start is not { } begin || stop is not { } end ||
             !window.Contains(begin.UtcTicks) || !window.Contains(end.UtcTicks) ||
             !thread.Contains(begin.UtcTicks) || !thread.Contains(end.UtcTicks) ||
-            begin.UtcTicks > end.UtcTicks || begin.Nanoseconds > end.Nanoseconds)
+            begin.UtcTicks > end.UtcTicks ||
+            !SchedulerInterval.TryDuration(begin.Nanoseconds, end.Nanoseconds, out long duration))
         {
             ForThread(thread).Reject(ready);
             return;
         }
 
-        ForThread(thread).AddInterval(checked(end.Nanoseconds - begin.Nanoseconds), ready);
+        ForThread(thread).AddInterval(duration, ready);
     }
 
     internal Result Complete(bool hasSwitches, bool hasReadyEvents, bool targetThreadsResolved = true)

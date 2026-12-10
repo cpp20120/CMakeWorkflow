@@ -18,7 +18,10 @@ public static partial class PerfStackAnalyzer
         @"^(?<comm>.+?)\s+(?<pid>\d+)(?:/(?<tid>\d+))?\s+(?:\[\s*\d+\]\s+)?(?<time>\d+(?:\.\d+)?):\s*(?:\d+\s+)?(?<event>[A-Za-z][A-Za-z0-9_.:/-]*):(?:\s+(?<inline>.*))?$")]
     private static partial Regex SampleHeader();
 
-    public static async Task<StackEvidence> ParseAsync(TextReader reader, CancellationToken ct)
+    public static Task<StackEvidence> ParseAsync(TextReader reader, CancellationToken ct) =>
+        ParseAsync(reader, modules: null, ct);
+
+    private static async Task<StackEvidence> ParseAsync(TextReader reader, PerfModuleEvidence? modules, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(reader);
         StackEvidence result = new();
@@ -62,6 +65,11 @@ public static partial class PerfStackAnalyzer
         while ((line = await reader.ReadLineAsync(ct)) is not null)
         {
             ct.ThrowIfCancellationRequested();
+            if (modules?.Observe(line) == true)
+            {
+                Finish();
+                continue;
+            }
 
             if (string.IsNullOrWhiteSpace(line))
             {
@@ -113,8 +121,21 @@ public static partial class PerfStackAnalyzer
         return result;
     }
 
-    public static async Task<string> AnalyzeAsync(string trace, string directory,
-        string captureId, CancellationToken ct)
+    public static Task<string> AnalyzeAsync(string trace, string directory, string captureId, CancellationToken ct) =>
+        AnalyzeAsync(trace, directory, captureId, modules: null, symbols: null, ct);
+
+    internal static async Task<(string Stacks, string? Modules)> AnalyzeWithModulesAsync(string trace, string directory,
+        string captureId, string? digest, PerfOfflineSymbols? symbols, CancellationToken ct)
+    {
+        PerfModuleEvidence? modules = digest is null || !OperatingSystem.IsLinux() ? null : new();
+        string stacks = await AnalyzeAsync(trace, directory, captureId, modules, symbols, ct);
+        string? modulePath = modules is null ? null
+            : await modules.PublishAsync(trace, directory, captureId, digest!, symbols, ct);
+        return (stacks, modulePath);
+    }
+
+    private static async Task<string> AnalyzeAsync(string trace, string directory, string captureId,
+        PerfModuleEvidence? modules, PerfOfflineSymbols? symbols, CancellationToken ct)
     {
         string file = Path.Combine(directory, "traces", "normalized", captureId + ".stacks.json");
         _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -126,16 +147,27 @@ public static partial class PerfStackAnalyzer
             CreateNoWindow = true,
             WorkingDirectory = directory
         };
-        foreach (string? arg in new[]
-                 {
-                     "script", "-i", trace, "-F",
-                     "comm,pid,tid,time,period,event,ip,sym,dso"
-                 })
+        string[] args = ["script", "-i", trace, "-F", "comm,pid,tid,time,period,event,ip,sym,dso"];
+        if (modules is not null)
+        {
+            args = [.. args, "--ns", "--show-mmap-events"];
+        }
+
+        if (symbols is not null)
+        {
+            args = symbols.Arguments(args);
+            foreach ((string key, string? value) in symbols.Environment)
+            {
+                start.Environment[key] = value;
+            }
+        }
+
+        foreach (string arg in args)
         {
             start.ArgumentList.Add(arg);
         }
 
-        StackEvidence evidence = await PerfScript.RunAsync(start, ParseAsync, ct);
+        StackEvidence evidence = await PerfScript.RunAsync(start, (reader, token) => ParseAsync(reader, modules, token), ct);
 
         if (evidence.AnalysisStatus == "unsupported_format")
         {

@@ -1,0 +1,34 @@
+name: P11 Linux live perf acceptance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  perf:
+    runs-on: [self-hosted, Linux, X64, cmwf-tracefs]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Require Linux perf and tracepoint access
+        shell: bash
+        run: |
+          perf version
+          for event in sched_switch sched_wakeup sched_wakeup_new; do
+            test -r "/sys/kernel/tracing/events/sched/$event/format"
+          done
+      - name: Publish the NativeAOT CLI and build replay fixtures
+        run: |
+          dotnet publish src/CMakeWorkflow -c Release -r linux-x64 -warnaserror -o out/p11/cli
+          dotnet build tests/CMakeWorkflow.Profiling.Tests -c Release -warnaserror
+          cmake -S tests/infrastructure/profile-live -B out/p11/target -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          cmake --build out/p11/target
+      - name: Verify workload lifetimes and scheduler intervals from a real capture
+        run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --linux-perf-live-scheduler out/p11/cli/CMakeWorkflow
+      - name: Verify offline ELF and DWARF replay against matched and mismatched Build IDs
+        run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --linux-perf-offline-symbols out/p11/cli/CMakeWorkflow out/p11/target/profile-target

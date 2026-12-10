@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Globalization;
 using CMakeWorkflow.CMake;
 using CMakeWorkflow.CMake.Planning;
 using CMakeWorkflow.Contracts.Recipes;
@@ -17,7 +18,7 @@ public static class ProfileCommand
         ArgumentNullException.ThrowIfNull(args);
         if (args.Length == 0)
         {
-            throw new ArgumentException("Usage: profile <run|analyze> ...");
+            throw new ArgumentException("Usage: profile <run|analyze|import> ...");
         }
 
         if (args is ["historical-storage", "plan", string run, string plan])
@@ -89,11 +90,27 @@ public static class ProfileCommand
             return await DagFlowHistoricalCapture.RunAsync(HistoricalSchedule.ParseOptions(values, resume), ct);
         }
 
+        if (args[0] == "import")
+        {
+            int? pid = null;
+            if (args is [_, _, _, _, "--target-pid", string targetPid] &&
+                int.TryParse(targetPid, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed) && parsed > 0)
+            {
+                pid = parsed;
+            }
+            return args.Length == 4 || pid.HasValue
+                ? await ImportedTraceInput.ImportAsync(args[1], args[2], args[3], pid, ct)
+                : throw new ArgumentException("profile import <lttng|perfetto> TRACE RUN_DIRECTORY [--target-pid PID]");
+        }
+
         if (args[0] == "analyze")
         {
-            return args.Length != 2
-                ? throw new ArgumentException("profile analyze RUN_DIRECTORY")
-                : await ProfileAnalyzer.AnalyzeAsync(args[1], ct);
+            return args switch
+            {
+                ["analyze", string directory] => await ProfileAnalyzer.AnalyzeAsync(directory, ct),
+                ["analyze", string directory, "--symfs", string root] => await ProfileAnalyzer.AnalyzeAsync(directory, root, ct),
+                _ => throw new ArgumentException("profile analyze RUN_DIRECTORY [--symfs SYMBOL_ROOT]")
+            };
         }
 
         if (args[0] != "run")

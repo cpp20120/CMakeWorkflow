@@ -97,7 +97,8 @@ real WPR capture, checked CPU measurements in native History, and reanalysis by
 the NativeAOT Host on the designated Windows runner. Native Windows acceptance,
 ETL latency/RSS/output-size comparison and TraceProcessing scheduler parity
 require results from that runner.
-The Perfetto deployment remains open.
+The Microsoft Perfetto plugin's Windows deployment remains open. See
+the headless Trace Processor integration below for saved Perfetto inputs.
 
 ## ETW scheduler qualification
 
@@ -185,7 +186,8 @@ correlation and target process attribution unavailable.
 
 The worker bounds the wire result to 10 MiB, 10,000 rows per projection and
 96 entries per recorded callchain. Per-domain counts remain independent of
-these bounds. Missing providers yield null and a configured complete source
+these bounds. CPU sample rows retain the order in the binary file. Missing
+providers yield null and a configured complete source
 can yield zero. Observed loss records, rejected samples and a record
 interrupted before the declared end qualify counts as partial. Monitoring
 these records does not establish a total lost-sample count. The CLI
@@ -200,3 +202,173 @@ Real wakeup payloads and mixed CPU/scheduler captures still require parity
 fixtures. The local Linux host denied a fresh sched tracepoint capture
 because tracefs was inaccessible. Live elevated Windows qualification
 remains a separate dispatch gate.
+
+### Equivalent-output measurements
+
+The profiling test runner compares both analyzers on the same binary file
+and rechecks its SHA-256. It alternates order over four fresh child-process
+runs. CPU comparison requires the exact unweighted sample count from
+`perf report` to agree with `perf script`. The two sides then write the same
+count and sorted PID, TID, timestamp and period rows. The scheduler
+comparison writes sorted CPU, timestamp, previous TID and next TID rows.
+The benchmark checks the two projections for byte equality. It reports wall
+time through projection write, the highest child peak RSS from GNU
+`time`, and the sizes of the shared projection and each analyzer's own
+intermediate data. The measurement excludes CLI discovery and SHA-256.
+
+```sh
+dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll \
+  --perf-toolkit-compare out/native/perf-toolkit-reader/CMakeWorkflow.PerfToolkitReader \
+  tests/fixtures/profile-microsoft/cpu-fp.perf.data
+dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll \
+  --perf-toolkit-compare-scheduler out/native/perf-toolkit-reader/CMakeWorkflow.PerfToolkitReader \
+  tests/fixtures/profile-microsoft/upstream.perf.data
+```
+
+Local results used Linux x64, perf 7.3.6 and a self-contained .NET 10 worker.
+Wall time is the median of four rounds. Peak RSS is the maximum over those
+rounds. Every pair had byte-identical shared output.
+
+| Input and common evidence | Raw bytes | Worker / perf wall time (ms) | Worker / perf peak RSS (MiB) | Shared output bytes | Worker / perf intermediate bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Frame-pointer CPU fixture, 52 samples with exact identity, time and period | 22,932 | 183.5 / 24.5 | 52.5 / 17.4 | 1,987 | 5,124 / 14,610–14,612 |
+| Local `cycles:u` DWARF capture, 105 samples with exact identity, time and period | 1,765,404 | 195.5 / 42.5 | 54.5 / 33.2 | 3,156 | 6,012 / 32,997–33,009 |
+| Upstream fixture, 285 switches with exact CPU, time and previous/next TIDs | 172,700 | 201.2 / 18.0 | 53.3 / 17.3 | 6,804 | 13,812 / 212,701 |
+
+The local hardware capture used `perf record -e cycles:u --user-callchains
+--call-graph dwarf,16384 --no-buildid-cache -F 19` on the repository profile
+workload built with debug information. Its SHA-256 was
+`41ea4a1d2682183f7cdabd692bbaf5d5b396df9d27fed230773538fc38b5caf6`.
+`perf script` resolved the leaf in 101 of those 105 samples. The worker
+reported zero recorded address chains and flagged offline unwind data in
+the capture. These trials qualify the compared fields on these inputs.
+They leave stack, module, symbol and scheduler interval parity open.
+
+## Linux scheduler reconstruction and offline symbols
+
+The saved Linux scheduler analyzer uses the native perf sideband and
+tracepoint decoder. It consumes nanosecond timestamps, FORK and EXIT
+records, exec boundaries, loss records and decoded switch-out states.
+The existing perf timeline remains available. The normalized scheduler
+artifact records the observed process and thread generations, closed
+intervals and completeness counts. A zero-time synthetic FORK establishes
+snapshot membership and leaves the birth time unknown. An observed
+leader exit describes the leader and does not establish process-group
+termination. Reuse creates a new generation and closes the earlier
+generation's eligibility for pairing. Exec also breaks the executing
+thread's pairing eligibility. The CPU sample projection in the Microsoft
+worker continues to expose recorded numeric identities.
+
+A running interval requires consecutive matching CPU transitions. An
+observed `R` or `R+` switch-out starts a ready interval. An observed
+`S` or `D` switch-out followed by a wakeup supplies a blocked interval.
+A matched wakeup and switch-in supplies both a ready interval and
+wakeup latency. Wakeup latency excludes preemption-originated waits.
+The Linux and ETW analyzers share checked duration validation. The
+Linux analyzer qualifies timestamps independently. Across CPUs it
+requires an explicit common monotonic clock. Older default-clock traces
+can supply same-CPU pairs. Trace loss, rejected scheduler records,
+clock conflicts and out-of-order input withhold interval measurements.
+Open or ambiguous pairs contribute to incompleteness. Per-task recordings
+can omit externally generated wakeups and do not establish full system
+coverage. History imports the artifact with its source SHA-256.
+
+For CPU recordings, `perf script --show-mmap-events` supplies the module
+range, file offset, PID/TID, recorded clock and captured path for MMAP and
+MMAP2. Inline Build IDs take precedence over a unique path match in the
+trace's build ID table. A missing or ambiguous ID remains null. These
+rows describe mapping events. Time-aware address lookup and symbol
+resolution stay inside perf. The existing StackEvidence fields continue
+to report resolved and unresolved frames.
+
+```sh
+CMakeWorkflow profile analyze RUN_DIRECTORY --symfs SYMBOL_ROOT
+```
+
+Mirror the recorded absolute ELF paths inside `SYMBOL_ROOT`, including
+the dependency images needed to unwind through them. Perf
+handles ELF symbols, split debug data in its supported layouts and DWARF
+unwinding using the replay host's native backend. Offline replay disables
+debuginfod and uses an isolated build ID cache and perf configuration.
+The workload and debug files must match the capture's Build IDs. The
+binary Toolkit worker keeps its raw addresses and records unavailable
+module or symbol resolution for its own projection.
+
+The dispatch-only Linux workflow requires a runner with tracefs access
+and permission to record CPU-wide perf events. It uses a real workload to
+verify positive running, blocked, ready and wakeup-to-switch-in intervals
+and a separate DWARF capture to check matching and mismatched ELF Build IDs.
+[Linux live workflow](../../.github/workflows/p11-linux-live.yml) · [perf script options](https://github.com/torvalds/linux/blob/master/tools/perf/Documentation/perf-script.txt)
+
+Local NativeAOT replay imported the legacy timeline and the new scheduler
+artifact from the upstream 285-switch fixture. Two running intervals
+closed against observed identities. The wakeup-dependent fields were
+unavailable. On a fresh CPU-clock DWARF capture, NativeAOT replay through
+perf resolved and unwound the workload after its original ELF was moved
+into the symbol root. Replacing only the workload's Build ID removed its
+resolved symbols and preserved the sample count and raw trace digest.
+The host denied tracepoint capture at `tracefs` and could not elevate
+under `no_new_privs`. Live scheduler qualification remains open.
+
+## Saved LTTng and Perfetto inputs
+
+```sh
+CMakeWorkflow profile import lttng TRACE.ctf NEW_RUN_DIRECTORY
+CMakeWorkflow profile import lttng CTF_DIRECTORY NEW_RUN_DIRECTORY
+CMakeWorkflow profile import perfetto TRACE.pftrace NEW_RUN_DIRECTORY
+CMakeWorkflow profile analyze RUN_DIRECTORY
+```
+
+Import copies the raw file or CTF tree into a new run directory, verifies its
+SHA-256 and publishes a capture record before analysis. Failed or unavailable
+decoders leave the imported capture available for a later replay. These
+commands analyze saved recordings. Capture creation and elevated live
+qualification use their own workflows.
+
+LTTng uses Microsoft LTTngPlugin 1.3.1 and LTTngCtfPlayback 1.2.3 in the same
+isolated managed deployment as the binary perf reader. It reads the upstream
+Trace Stats table and checks the total against a streaming SDK source cooker.
+The CTF event projection includes observed event counts, event types,
+decoded payload sizes and clock bounds. A positive discarded-event counter
+marks the evidence partial. These counters are cumulative and sampled at
+observed events, so the lost-event total remains unavailable. The binary
+response limits projected event types to 2,048 and preserves the full totals.
+The first qualification covers CTF 1.x captures that the plugin can decode,
+in its ZIP-as-CTF or directory forms. CPU samples, scheduler intervals, task
+lifetimes and symbolization remain unavailable in the CTF projection.
+[Microsoft LTTng source](https://github.com/microsoft/Microsoft-Performance-Tools-Linux-Android/blob/ce6dda3aa0c29293d5eba323e093848e02671453/LTTngCds/LTTngDataSource.cs)
+
+For Perfetto, install the upstream v51.2 `trace_processor_shell` in
+`perfetto/` beside the CLI or Host executable. The integration runs fixed
+queries over the processor's tables in a fresh child process with a
+deadline. It opens no listener and uses no trace-provided SQL. CI verifies
+the Linux x64 binary's SHA-256 before exercising the real fixtures. The
+Microsoft WPA plugin's Windows shell and HTTP pipeline have separate
+deployment requirements.
+[Perfetto Trace Processor](https://perfetto.dev/docs/analysis/trace-processor) · [Microsoft plugin architecture](https://github.com/microsoft/Microsoft-Performance-Tools-Linux-Android/blob/ce6dda3aa0c29293d5eba323e093848e02671453/PerfettoCds/Architecture.md)
+
+Perfetto evidence includes observed process and thread identities as counts,
+track slices, native perf samples, callsite coverage, stack-map Build ID
+coverage and non-idle scheduler aggregates. Native running, ready and sleep
+durations come from finite rows in the upstream `sched` and `thread_state`
+tables. Slice counts and nanosecond sums have separate metric names. The
+adapter leaves wakeup latency unavailable. Known trace loss withholds
+duration sums. The processor's `perf_samples_skipped` counter qualifies CPU
+samples separately from scheduling. This projection exposes counts of process
+and thread identities and stack metadata coverage. Lifetime reconstruction,
+target attribution and resolved frame evidence remain unqualified.
+[Perfetto table definitions](https://perfetto.dev/docs/analysis/sql-tables) · [Perfetto health indicators](https://github.com/google/perfetto/blob/v51.2/src/trace_processor/storage/stats.h)
+
+### Common analytical projection
+
+`analysis.json` includes additive `traceEvidence` v1 for saved traces.
+It binds raw path and digest to the capture ID and carries analysis domain,
+method, scope, clock, per-measurement state, value, unit, and an optional
+artifact link. Existing perf and ETW CPU and scheduler outputs project into
+that schema alongside the new formats. The producer's method and measured
+scope define which values can be compared. A valid observed zero is a JSON
+number. An unavailable or failed value is null. Partial values remain in
+analysis evidence. History verifies imported trace and sidecar provenance
+before indexing observed LTTng and Perfetto values under separate backend
+metric names. Existing History method identifiers and recovery artifacts
+retain their contracts.

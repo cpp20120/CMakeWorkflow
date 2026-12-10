@@ -232,6 +232,9 @@ internal static class MicrosoftTraceAnalysisTests
             Require(toolkit.GetProperty("cpuSamples").GetInt64() == 52 &&
                     toolkit.GetProperty("cpuSampleStatus").GetString() == "complete" &&
                     toolkit.GetProperty("rawTraceSha256").GetString() == digest &&
+                    item.GetProperty("reportedSamples").GetInt32() == 52 &&
+                    item.GetProperty("summary").GetProperty("samples").GetInt32() == 52 &&
+                    File.Exists(Path.Combine(temp.FullName, item.GetProperty("modules").GetString()!)) &&
                     File.Exists(Path.Combine(temp.FullName, toolkit.GetProperty("stacks").GetString()!)) &&
                     File.Exists(Path.Combine(temp.FullName, item.GetProperty("stacks").GetString()!)) &&
                     File.Exists(Path.Combine(temp.FullName, item.GetProperty("report").GetString()!)) &&
@@ -264,10 +267,12 @@ internal static class MicrosoftTraceAnalysisTests
         using JsonDocument detail = JsonDocument.Parse(await HistoryAsync("show", runId));
         JsonElement metric = detail.RootElement.GetProperty("measurements").EnumerateArray()
             .Single(item => item.GetProperty("metric").GetString() == "perfToolkitCpuSamples");
+        string?[] artifactTypes = [.. detail.RootElement.GetProperty("artifacts").EnumerateArray()
+            .Select(artifact => artifact.GetProperty("type").GetString())];
         Require(metric.GetProperty("unit").GetString() == "samples" && metric.GetProperty("value").GetDouble() == 52 &&
                 metric.GetProperty("method").GetString() == "Microsoft LinuxTracepoints binary CPU samples" &&
-                detail.RootElement.GetProperty("artifacts").EnumerateArray()
-                    .Any(artifact => artifact.GetProperty("type").GetString() == "perf-toolkit-stacks"),
+                artifactTypes.Contains("perf-toolkit-stacks", StringComparer.Ordinal) &&
+                artifactTypes.Contains("perf-modules", StringComparer.Ordinal),
             "Native History changed the worker's units, method or artifact contract.");
     }
 

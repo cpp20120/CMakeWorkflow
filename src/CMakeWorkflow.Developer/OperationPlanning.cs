@@ -30,7 +30,8 @@ public static partial class DeveloperLifecycle
         if (evidence.Variants[0].Kit is { } kit && request.ProfileBackend is not (null or "auto"))
         {
             string backend = kit.ExecutionHost.Os switch { "windows" => "etw", "macos" => "instruments", _ => "perf" };
-            if (request.ProfileBackend != backend)
+            if (request.ProfileBackend != backend &&
+                !(kit.ExecutionHost.Os == "linux" && request.ProfileBackend is "lttng" or "perfetto"))
             {
                 throw new InvalidDataException("incompatible-kit-profiler: the selected Kit requires " + backend + ".");
             }
@@ -90,7 +91,7 @@ public static partial class DeveloperLifecycle
             throw new ArgumentOutOfRangeException(nameof(request), "Benchmark repeats must be between 1 and 1000.");
         }
         if (((request.ProfileBackend is not null || request.ProfileMode is not null) && request.Kind != DeveloperOperationKind.Profile) ||
-            request.ProfileBackend is not (null or "auto" or "perf" or "etw" or "instruments") ||
+            request.ProfileBackend is not (null or "auto" or "perf" or "etw" or "instruments" or "lttng" or "perfetto") ||
             request.ProfileMode is not (null or "cpu" or "scheduler" or "counters" or "diagnostic"))
         {
             throw new ArgumentException("Invalid profile backend or mode.", nameof(request));

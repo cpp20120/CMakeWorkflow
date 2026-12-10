@@ -120,10 +120,12 @@ internal static class PerfToolkitComparison
         {
             Require(data.CpuSamples is > 0 && data.CpuSamples == data.Samples.Length,
                 "Worker CPU records must fit the row limit for the paired comparison.");
-            projection = Projection(data.CpuSamples!.Value, data.AttributedSamples);
+            string[] samples = [.. data.Samples.Select(row =>
+                CpuKey(row.Pid!.Value, row.Tid!.Value, row.Nanoseconds!.Value, row.Period!.Value))];
+            projection = CpuProjection(data.CpuSamples!.Value, samples);
         }
 
-        await File.WriteAllTextAsync(Path.Combine(directory, "worker.json"), projection);
+        await File.WriteAllTextAsync(Path.Combine(directory, "worker.projection"), projection);
         return (new JsonObject
         {
             ["elapsedMilliseconds"] = timer.Elapsed.TotalMilliseconds,
@@ -147,7 +149,7 @@ internal static class PerfToolkitComparison
         string[] switches = PerfSwitches(script);
         Require(switches.Length > 0, "perf script did not expose scheduler switch records.");
         string projection = string.Join('\n', switches) + "\n";
-        await File.WriteAllTextAsync(Path.Combine(directory, "perf.json"), projection);
+        await File.WriteAllTextAsync(Path.Combine(directory, "perf.projection"), projection);
         return (new JsonObject
         {
             ["elapsedMilliseconds"] = timer.Elapsed.TotalMilliseconds,
@@ -167,11 +169,15 @@ internal static class PerfToolkitComparison
         (int? count, _) = ProfileAnalyzer.ReadPerfReportSampleCount(report);
         using StringReader text = new(script);
         StackEvidence stacks = await PerfStackAnalyzer.ParseAsync(text, CancellationToken.None);
-        int attributed = Regex.Count(script, @"(?m)^.*?\s+\d+/\d+\s+\d+\.\d+:[ \t]+\d+[ \t]+\S+:");
-        Require(count is > 0 && count == stacks.Samples && attributed == stacks.Samples,
+        MatchCollection identities = Regex.Matches(script, @"(?m)^.*?[ \t]+(\d+)/(\d+)[ \t]+(\d+\.\d+):[ \t]+(\d+)[ \t]+\S+:");
+        Require(count is > 0 && count == stacks.Samples && identities.Count == stacks.Samples,
             "perf report and perf script disagree or the sample projection is incomplete.");
-        string projection = Projection(count!.Value, attributed);
-        await File.WriteAllTextAsync(Path.Combine(directory, "perf.json"), projection);
+        string[] samples = [.. identities.Select(row =>
+            CpuKey(uint.Parse(row.Groups[1].ValueSpan, CultureInfo.InvariantCulture),
+                uint.Parse(row.Groups[2].ValueSpan, CultureInfo.InvariantCulture), Nanoseconds(row.Groups[3].ValueSpan),
+                ulong.Parse(row.Groups[4].ValueSpan, CultureInfo.InvariantCulture)))];
+        string projection = CpuProjection(count!.Value, samples);
+        await File.WriteAllTextAsync(Path.Combine(directory, "perf.projection"), projection);
         JsonObject stackSummary = stacks.ToJson("perf", "comparison");
         return (new JsonObject
         {
@@ -184,9 +190,15 @@ internal static class PerfToolkitComparison
         }, projection);
     }
 
-    private static string Projection(long samples, long attributed) =>
-        new JsonObject { ["cpuSamples"] = samples, ["samplesWithProcessAndThreadIds"] = attributed, ["unit"] = "samples" }
-            .ToJsonString() + "\n";
+    private static string CpuProjection(long count, string[] samples) =>
+        string.Create(CultureInfo.InvariantCulture, $"{count} samples\n")
+        + string.Join('\n', samples.Order(StringComparer.Ordinal)) + "\n";
+
+    private static string CpuKey(uint pid, uint tid, ulong nanoseconds, ulong period) =>
+        FormattableString.Invariant($"{pid}/{tid}/{nanoseconds}/{period}");
+
+    private static ulong Nanoseconds(ReadOnlySpan<char> seconds) =>
+        (ulong)(decimal.Parse(seconds, CultureInfo.InvariantCulture) * 1_000_000_000);
 
     private static async Task<(string Output, long Rss)> TimedAsync(string executable, string[] arguments,
         string name, string directory)

@@ -56,7 +56,7 @@ public static class ProfileWorkflowBuilder
             throw new ArgumentException("--mode must be cpu, scheduler, counters or diagnostic.");
         }
 
-        if (backend is not ("auto" or "perf" or "etw" or "instruments"))
+        if (backend is not ("auto" or "perf" or "etw" or "instruments" or "lttng" or "perfetto"))
         {
             throw new ArgumentException("Unknown profiler backend.");
         }
@@ -66,8 +66,15 @@ public static class ProfileWorkflowBuilder
             throw new ArgumentException("Profile capture platform must be linux, windows or macos.");
         }
 
-        if (capturePlatform is not null && backend != "auto" &&
-            backend != (capturePlatform switch { "linux" => "perf", "windows" => "etw", _ => "instruments" }))
+        bool linuxScheduler = backend is "lttng" or "perfetto";
+        if (linuxScheduler && mode != "scheduler")
+        {
+            throw new ArgumentException("LTTng and Perfetto live recording require scheduler mode.");
+        }
+
+        if (capturePlatform is not null && backend != "auto" && (linuxScheduler
+            ? capturePlatform != "linux"
+            : backend != (capturePlatform switch { "linux" => "perf", "windows" => "etw", _ => "instruments" })))
         {
             throw new ArgumentException("Profiler backend does not match the capture platform.");
         }
