@@ -27,7 +27,7 @@ internal static class PersistentHostLifetime
         _ = builder.Services.Configure<ConsoleLifetimeOptions>(options => options.SuppressStatusMessages = true);
         // Preserve the existing drain contract: do not dispose the server while children are cleaning up.
         _ = builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = Timeout.InfiniteTimeSpan);
-        HostResourceOptions? resources = HostResourceOptions.Read(builder.Configuration);
+        HostResourceOptions? resources = HostResourceConfiguration.Read(builder.Configuration);
         _ = builder.Services.AddSingleton(new PersistentHostSettings(endpoint, administration, resources));
         _ = builder.Services.AddHostedService<PersistentHostService>();
 

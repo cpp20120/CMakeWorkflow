@@ -1,9 +1,10 @@
 # P10.E: Host diagnostic logging
 
 Persistent `host serve`, private stdio Host and the embedded local Host use `ILoggerFactory`.
-The persistent CLI borrows its Generic Host factory. The default local and stdio entry points own
-one factory per server lifetime; it is disposed only after the server has drained. Callers may instead
-supply a factory to `HostServer.RunAsync(factory, endpoint, ct)`,
+The persistent CLI borrows its Generic Host factory. The stdio CLI and default `LocalDeveloperHost.OpenAsync`
+own one factory per server lifetime, disposed after server drain. Raw `HostServer.RunAsync(endpoint, ct)`
+and `HostServer.RunStdioAsync(input, output, ct)` do not configure providers and use null logging.
+Callers can supply a factory to `HostServer.RunAsync(factory, endpoint, ct)`,
 `HostServer.RunStdioAsync(factory, input, output, ct)` or
 `LocalDeveloperHost.OpenAsync(factory, workspace, ct)`; they retain ownership until shutdown.
 Use `NullLoggerFactory.Instance` to suppress diagnostics in an embedded consumer.
@@ -47,7 +48,7 @@ The direct non-Host workflow CLI preserves its legacy progress text when no logg
 Other CLI commands, tooling/campaign diagnostics, process stdout/stderr, verified reports, durable event
 journals, RPC notifications and metrics are not converted into application logs. In particular logs do not
 become evidence for dispatch, cancellation, recovery or finalization. No RPC or storage schema changes.
-The Hosting assembly composition-root move remains separate from this change.
+P10.F places the Generic Host, environment binding, built-in console providers and CLI serving composition in `CMakeWorkflow.Hosting`. The Host runtime receives typed policy and logging abstractions.
 
 `--host-status-tests` now also checks structured operation identity and log-level filtering using an injected
 provider. Existing daemon acceptance and NativeAOT matrix remain required. A real external provider/exporter

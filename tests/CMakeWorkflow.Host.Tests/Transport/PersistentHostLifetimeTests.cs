@@ -7,6 +7,7 @@ internal static class PersistentHostLifetimeTests
 {
     internal static async Task RunAsync()
     {
+        VerifyCompositionBoundary();
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(30));
         await using TransportTestHost host = new(managedLifetime: true);
         await host.ReadyAsync(deadline.Token);
@@ -23,6 +24,21 @@ internal static class PersistentHostLifetimeTests
         // A failed second daemon must not tear down the first daemon's endpoint.
         await host.ReadyAsync(deadline.Token);
         // TransportTestHost disposal cancels and waits for the managed Host to drain.
+    }
+
+    private static void VerifyCompositionBoundary()
+    {
+        System.Reflection.Assembly runtime = typeof(CMakeWorkflow.Host.Transport.HostServer).Assembly;
+        System.Reflection.Assembly composition = typeof(HostCommand).Assembly;
+        if (composition != typeof(CMakeWorkflow.Developer.LocalDeveloperHost).Assembly || composition == runtime ||
+            runtime.GetReferencedAssemblies().Any(reference => reference.Name is
+                "CMakeWorkflow.Hosting" or "Microsoft.Extensions.Hosting" or
+                "Microsoft.Extensions.Hosting.Abstractions" or "Microsoft.Extensions.Hosting.WindowsServices" or
+                "Microsoft.Extensions.Logging" or "Microsoft.Extensions.Logging.Console" or
+                "Microsoft.Extensions.Configuration" or "Microsoft.Extensions.Configuration.Abstractions"))
+        {
+            throw new InvalidOperationException("Host runtime must not own application composition or console providers.");
+        }
     }
 
     private static async Task VerifyCollisionAsync(string endpoint, CancellationToken ct)

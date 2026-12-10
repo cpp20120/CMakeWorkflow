@@ -45,8 +45,7 @@ public sealed class LocalDeveloperHost : IAsyncDisposable
         string endpoint = OperatingSystem.IsWindows()
             ? @"\\.\pipe\cmakeworkflow-" + Guid.NewGuid().ToString("N")
             : Path.Combine(transportDirectory.FullName, "host.sock");
-        Task listener = loggerFactory is null ? HostServer.RunAsync(endpoint, lifetime.Token)
-            : HostServer.RunAsync(loggerFactory, endpoint, lifetime.Token);
+        Task listener = RunServerAsync(endpoint, loggerFactory, lifetime.Token);
         try
         {
             while (!listener.IsCompleted)
@@ -70,6 +69,12 @@ public sealed class LocalDeveloperHost : IAsyncDisposable
             await ShutdownAsync(transportDirectory, lifetime, listener);
             throw;
         }
+    }
+
+    private static async Task RunServerAsync(string endpoint, ILoggerFactory? loggerFactory, CancellationToken ct)
+    {
+        using ILoggerFactory? ownedLogging = loggerFactory is null ? HostLogging.CreateFactory() : null;
+        await HostServer.RunAsync(loggerFactory ?? ownedLogging!, endpoint, ct);
     }
 
     /// <summary>Waits for a finalized report or the end of scheduling by this local Host.</summary>

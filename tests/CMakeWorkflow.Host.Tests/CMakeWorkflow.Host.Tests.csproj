@@ -8,6 +8,7 @@
     <ItemGroup>
         <ProjectReference Include="../../src/CMakeWorkflow.CMake/CMakeWorkflow.CMake.csproj"/>
         <ProjectReference Include="../../src/CMakeWorkflow.Host/CMakeWorkflow.Host.csproj"/>
+        <ProjectReference Include="../../src/CMakeWorkflow.Hosting/CMakeWorkflow.Hosting.csproj"/>
         <ProjectReference Include="../../src/CMakeWorkflow.Client/CMakeWorkflow.Client.csproj"/>
         <ProjectReference Include="../../src/CMakeWorkflow.Pipelines.Persistence/CMakeWorkflow.Pipelines.Persistence.csproj"/>
         <ProjectReference Include="../../src/CMakeWorkflow.Sources/CMakeWorkflow.Sources.csproj"/>

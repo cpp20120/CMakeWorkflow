@@ -159,6 +159,7 @@
             <ItemGroup>
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Client/CMakeWorkflow.Client.csproj"/>
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Host/CMakeWorkflow.Host.csproj"/>
             </ItemGroup>
         </When>

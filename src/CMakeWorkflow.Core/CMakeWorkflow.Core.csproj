@@ -31,6 +31,7 @@
     <InternalsVisibleTo Include="CMakeWorkflow.Profiling" />
     <InternalsVisibleTo Include="CMakeWorkflow.Host.Tests" />
     <InternalsVisibleTo Include="CMakeWorkflow.Host" />
+    <InternalsVisibleTo Include="CMakeWorkflow.Hosting" />
     <InternalsVisibleTo Include="CMakeWorkflow.Operations.Persistence"/>
     <InternalsVisibleTo Include="CMakeWorkflow.History" />
     <InternalsVisibleTo Include="CMakeWorkflow.Pipelines.Persistence" />

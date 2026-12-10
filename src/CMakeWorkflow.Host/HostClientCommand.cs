@@ -1,4 +1,3 @@
-using CMakeWorkflow.Core.Authority;
 using System.Text.Json;
 using CMakeWorkflow.Host.Protocol;
 using CMakeWorkflow.Host.Provisioning;
@@ -9,11 +8,9 @@ using StreamJsonRpc;
 
 namespace CMakeWorkflow.Host;
 
-public static class HostCommand
+internal static class HostClientCommand
 {
-    public static Task<int> ExecuteAsync(string[] args, CancellationToken ct) => ExecuteAsync(args, null, ct);
-
-    internal static async Task<int> ExecuteAsync(string[] args, IWorkspaceAdministration? administration, CancellationToken ct)
+    internal static async Task<int> ExecuteAsync(string[] args, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(args);
         if (args.Length > 0 && args[0] == "bridge")
@@ -26,7 +23,7 @@ public static class HostCommand
             return await HostStatusCommand.ExecuteAsync(args, ct);
         }
 
-        if (args.Length == 0 || args[0] is not ("serve" or "doctor" or "fix"))
+        if (args.Length == 0 || args[0] is not ("doctor" or "fix"))
         {
             throw new ArgumentException(
                 "host serve (--endpoint PATH | --stdio) | host <doctor|fix> --endpoint PATH [--workspace DIR] [--profile NAME] [--install-dir DIR] [--tool-policy AllowSystem|ManagedOnly] [--json]; fix: [--pm NAME] [--no-fallback] [--yes|--dry-run]");
@@ -36,7 +33,6 @@ public static class HostCommand
         string workspace = Directory.GetCurrentDirectory();
         List<string> profiles = [];
         bool json = false;
-        bool stdio = false;
         bool yes = false;
         bool dryRun = false;
         PackageManagerKind manager = PackageManagerKind.Auto;
@@ -47,18 +43,17 @@ public static class HostCommand
             switch (args[i])
             {
                 case "--endpoint" when i + 1 < args.Length: endpoint = args[++i]; break;
-                case "--stdio" when args[0] == "serve" && !stdio: stdio = true; break;
                 case "--workspace"
-                    when args[0] != "serve" && i + 1 < args.Length:
+                    when i + 1 < args.Length:
                     workspace = Path.GetFullPath(args[++i]); break;
                 case "--install-dir"
-                    when args[0] != "serve" && i + 1 < args.Length:
+                    when i + 1 < args.Length:
                     install = Path.GetFullPath(args[++i]); break;
-                case "--profile" when args[0] != "serve" && i + 1 < args.Length: profiles.Add(args[++i]); break;
-                case "--json" when args[0] != "serve": json = true; break;
+                case "--profile" when i + 1 < args.Length: profiles.Add(args[++i]); break;
+                case "--json": json = true; break;
                 case "--yes" when args[0] == "fix": yes = true; break;
                 case "--dry-run" when args[0] == "fix": dryRun = true; break;
-                case "--tool-policy" when args[0] != "serve" && i + 1 < args.Length:
+                case "--tool-policy" when i + 1 < args.Length:
                     policy = ToolingCommand.ParsePolicy(args[++i]); break;
                 case "--no-fallback" when args[0] == "fix": fallback = false; break;
                 case "--pm" when args[0] == "fix" && i + 1 < args.Length:
@@ -73,27 +68,9 @@ public static class HostCommand
             }
         }
 
-        if (args[0] == "serve" && stdio)
-        {
-            if (endpoint is not null)
-            {
-                throw new ArgumentException("--stdio cannot be combined with --endpoint.");
-            }
-
-            using Stream input = Console.OpenStandardInput();
-            using Stream output = Console.OpenStandardOutput();
-            await HostServer.RunStdioAsync(input, output, administration, ct);
-            return 0;
-        }
         if (string.IsNullOrWhiteSpace(endpoint))
         {
             throw new ArgumentException("--endpoint is required.");
-        }
-
-        if (args[0] == "serve")
-        {
-            await PersistentHostLifetime.RunAsync(endpoint, administration, ct);
-            return 0;
         }
 
         using CancellationTokenSource connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);

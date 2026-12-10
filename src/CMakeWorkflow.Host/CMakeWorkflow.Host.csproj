@@ -10,10 +10,10 @@
     </PropertyGroup>
     <ItemGroup>
         <InternalsVisibleTo Include="CMakeWorkflow"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Hosting"/>
         <ProjectReference Include="../CMakeWorkflow.Operations.Persistence/CMakeWorkflow.Operations.Persistence.csproj"/>
         <PackageReference Include="StreamJsonRpc" Version="2.26.150"/>
-        <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.0"/>
-        <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.0"/>
+        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0"/>
         <PackageReference Include="System.Threading.RateLimiting" Version="10.0.0"/>
         <ProjectReference Include="../CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Execution.Persistence/CMakeWorkflow.Execution.Persistence.csproj"/>

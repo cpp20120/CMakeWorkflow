@@ -1097,7 +1097,9 @@ public sealed record HistoryShowRequest(string DatabasePath, string RunId);
 
 #### `HostCommand`
 
-Source: [src/CMakeWorkflow.Host/HostCommand.cs](../../src/CMakeWorkflow.Host/HostCommand.cs#L10)
+Assembly: `CMakeWorkflow.Hosting` (namespace retained for source compatibility).
+
+Source: [src/CMakeWorkflow.Hosting/HostCommand.cs](../../src/CMakeWorkflow.Hosting/HostCommand.cs#L9)
 
 ```csharp
 public static class HostCommand

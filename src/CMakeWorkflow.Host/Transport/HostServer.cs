@@ -7,6 +7,7 @@ using CMakeWorkflow.Host.Sessions;
 using CMakeWorkflow.Host.Workflows;
 using CMakeWorkflow.Tooling.Tools;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using StreamJsonRpc;
 
 namespace CMakeWorkflow.Host.Transport;
@@ -18,6 +19,7 @@ public static class HostServer
     /// <remarks>
     /// The private coordinator belongs to the channel: EOF/disconnect cancels execution and drains cleanup before exit.
     /// Durable records can survive, but active execution does not outlive this private Host.
+    /// This raw overload does not configure diagnostic providers; use the logger-factory overload to enable logging.
     /// </remarks>
     public static Task RunStdioAsync(Stream input, Stream output, CancellationToken ct) =>
         RunStdioAsync(input, output, null, ct);
@@ -29,18 +31,16 @@ public static class HostServer
         return RunStdioAsync(input, output, null, ct, loggerFactory);
     }
 
-    internal static async Task RunStdioAsync(Stream input, Stream output, IWorkspaceAdministration? administration,
-        CancellationToken ct, ILoggerFactory? loggerFactory = null)
-    {
-        using ILoggerFactory? ownedLogging = loggerFactory is null ? HostLogging.CreateFactory() : null;
-        await StdioHostServer.RunAsync(input, output, administration, loggerFactory ?? ownedLogging!, ct);
-    }
+    internal static Task RunStdioAsync(Stream input, Stream output, IWorkspaceAdministration? administration,
+        CancellationToken ct, ILoggerFactory? loggerFactory = null) =>
+        StdioHostServer.RunAsync(input, output, administration, loggerFactory ?? NullLoggerFactory.Instance, ct);
 
     /// <summary>Serves a persistent local Host with at most 16 simultaneous clients.</summary>
     /// <remarks>
     /// Each connection owns and drains its request/session work on disconnect. Durable execution belongs to the shared Host
     /// coordinator and survives an individual client disconnect. Host shutdown cancels that coordinator and drains its tasks.
     /// The server owns listener/client streams and endpoint cleanup; ledger records and results remain for recovery.
+    /// This raw overload does not configure diagnostic providers; use the logger-factory overload to enable logging.
     /// </remarks>
     /// <param name="endpoint">Validated current-user named pipe or absolute Unix socket endpoint.</param>
     /// <param name="ct">Host lifetime token, distinct from request and connection cancellation.</param>
@@ -57,8 +57,7 @@ public static class HostServer
     internal static async Task RunAsync(string endpoint, IWorkspaceAdministration? administration, CancellationToken ct,
         HostResourceOptions? resources = null, ILoggerFactory? loggerFactory = null)
     {
-        using ILoggerFactory? ownedLogging = loggerFactory is null ? HostLogging.CreateFactory() : null;
-        ILoggerFactory logging = loggerFactory ?? ownedLogging!;
+        ILoggerFactory logging = loggerFactory ?? NullLoggerFactory.Instance;
         ILogger logger = logging.CreateLogger(typeof(HostServer));
         using CancellationTokenSource shutdownHost = CancellationTokenSource.CreateLinkedTokenSource(ct);
         ct = shutdownHost.Token;
