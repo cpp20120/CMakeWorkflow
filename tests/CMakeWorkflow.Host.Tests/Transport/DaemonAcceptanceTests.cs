@@ -106,8 +106,10 @@ internal static class DaemonAcceptanceTests
             }
             foreach (Fixture fixture in new[] { a, b, c })
             {
-                Check(await File.ReadAllTextAsync(fixture.Started, ct) == "started\n" && File.Exists(fixture.Finished),
-                    "real build was duplicated or did not finish");
+                string started = await File.ReadAllTextAsync(fixture.Started, ct);
+                Check(started == "started",
+                    $"Build {fixture.Workspace} has unexpected start marker: {JsonSerializer.Serialize(started)}");
+                Check(File.Exists(fixture.Finished), $"Build {fixture.Workspace} did not write its finish marker.");
             }
             await UntilAsync(async () =>
             {
@@ -197,14 +199,14 @@ internal static class DaemonAcceptanceTests
             await waiting.ReleaseAsync(ct);
             WorkflowOperation retry = await second.Executions.StartAsync(waiting.Request, ct);
             Check(retry.OperationId == waitingId && (await retry.WaitForCompletionAsync(ct: ct)).State == "succeeded" &&
-                await File.ReadAllTextAsync(waiting.Started, ct) == "started\n" && File.Exists(waiting.Finished),
+                await File.ReadAllTextAsync(waiting.Started, ct) == "started" && File.Exists(waiting.Finished),
                 "exact retry after restart did not complete once");
             await UntilAsync(async () =>
             {
                 HostDaemonStatus status = await second.GetHostStatusAsync(ct);
                 return status.Operations.Count == 0 && status.Resources is { AvailablePermits: 4, QueuedPermits: 0 };
             }, ct);
-            Check(await File.ReadAllTextAsync(active.Started, ct) == "started\n", "interrupted operation was automatically repeated");
+            Check(await File.ReadAllTextAsync(active.Started, ct) == "started", "interrupted operation was automatically repeated");
             Console.WriteLine("PASS P10.D " + prefix + " restart, retained acceptance, no automatic dispatch and exact retry");
         }
         finally
@@ -316,10 +318,11 @@ internal static class DaemonAcceptanceTests
 
     private static async Task WriteGateAsync(string directory, CancellationToken ct) =>
         await File.WriteAllTextAsync(Path.Combine(directory, "gate.cmake"), """
-            file(APPEND "${CMAKE_CURRENT_LIST_DIR}/started" "started\n")
+            # Exact marker without platform-dependent text-mode line endings.
+            file(APPEND "${CMAKE_CURRENT_LIST_DIR}/started" "started")
             foreach(attempt RANGE 0 1199)
                 if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/release")
-                    file(WRITE "${CMAKE_CURRENT_LIST_DIR}/finished" "finished\n")
+                    file(WRITE "${CMAKE_CURRENT_LIST_DIR}/finished" "finished")
                     return()
                 endif()
                 execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 0.1)
