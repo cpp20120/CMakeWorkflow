@@ -32,13 +32,30 @@ for (int i = 0; i < 9; i++)
     DirectoryInfo socketDirectory = Directory.CreateTempSubdirectory("cmwf-startup-");
     string endpoint = Path.Combine(socketDirectory.FullName, "host.sock");
     start = Stopwatch.GetTimestamp();
-    using Process server = Start(["host", "serve", "--endpoint", endpoint], drainError: false);
+    using Process server = Start(["host", "serve", "--endpoint", endpoint], drainError: true);
     try
     {
-        string? ready = await server.StandardError.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10));
-        if (ready is null || !ready.StartsWith("[Host] Listening: ", StringComparison.Ordinal))
+        // Measure the first successful transport connection, not a diagnostic line.
+        using CancellationTokenSource startup = new(TimeSpan.FromSeconds(10));
+        while (true)
         {
-            throw new InvalidOperationException("Host failed to create endpoint. " + ready);
+            startup.Token.ThrowIfCancellationRequested();
+            if (server.HasExited)
+            {
+                throw new InvalidOperationException($"Host exited before transport readiness: {server.ExitCode}.");
+            }
+
+            using System.Net.Sockets.Socket probe = new(System.Net.Sockets.AddressFamily.Unix,
+                System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
+            try
+            {
+                await probe.ConnectAsync(new System.Net.Sockets.UnixDomainSocketEndPoint(endpoint), startup.Token);
+                break;
+            }
+            catch (System.Net.Sockets.SocketException) when (!startup.IsCancellationRequested)
+            {
+                await Task.Delay(1, startup.Token);
+            }
         }
 
         if (sample)

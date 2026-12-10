@@ -64,10 +64,10 @@ internal static class HostCampaign
         Task<string>? stdout = null;
         try
         {
-            await WaitForListenerAsync(host, ct);
-            startupMs = Measurement.ElapsedMs(time);
             stderr = host.StandardError.ReadToEndAsync();
             stdout = host.StandardOutput.ReadToEndAsync();
+            await WaitForListenerAsync(host, endpoint, ct);
+            startupMs = Measurement.ElapsedMs(time);
             await Task.Delay(TimeSpan.FromMilliseconds(150), ct);
             idle = ResourceSample.Read(host, sampleTree: true);
             time = Stopwatch.GetTimestamp();
@@ -140,9 +140,11 @@ internal static class HostCampaign
                 string restartedEndpoint = Endpoint(root, Guid.NewGuid().ToString("N"));
                 time = Stopwatch.GetTimestamp();
                 using Process restarted = StartHost(executable, root, restartedEndpoint);
+                Task<string> restartError = restarted.StandardError.ReadToEndAsync();
+                Task<string> restartOutput = restarted.StandardOutput.ReadToEndAsync();
                 try
                 {
-                    await WaitForListenerAsync(restarted, ct);
+                    await WaitForListenerAsync(restarted, restartedEndpoint, ct);
                     await using CMakeWorkflowClient client = await CMakeWorkflowClient.ConnectAsync(new(restartedEndpoint, root), ct);
                     OperationSnapshot prior = await client.Operations.FindAsync(RequestId(0), ct);
                     OperationReportSnapshot report = await client.Operations.GetHandle(prior.OperationId).GetReportAsync(ct);
@@ -153,7 +155,11 @@ internal static class HostCampaign
 
                     restartLookupMs = Measurement.ElapsedMs(time);
                 }
-                finally { await Measurement.StopAsync(restarted); }
+                finally
+                {
+                    await Measurement.StopAsync(restarted);
+                    _ = await Task.WhenAll(restartError, restartOutput);
+                }
             }
         }
         finally
@@ -370,12 +376,30 @@ internal static class HostCampaign
         Process.Start(Measurement.StartInfo(executable, ["host", "serve", "--endpoint", endpoint], root)) ??
             throw new IOException("Unable to launch Host.");
 
-    private static async Task WaitForListenerAsync(Process host, CancellationToken ct)
+    private static async Task WaitForListenerAsync(Process host, string endpoint, CancellationToken ct)
     {
-        string? line = await host.StandardError.ReadLineAsync(ct);
-        if (line is null || !line.StartsWith("[Host] Listening: ", StringComparison.Ordinal))
+        using CancellationTokenSource startup = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        startup.CancelAfter(TimeSpan.FromSeconds(15));
+        while (true)
         {
-            throw new InvalidDataException("Host readiness failed. " + line);
+            startup.Token.ThrowIfCancellationRequested();
+            if (host.HasExited)
+            {
+                throw new InvalidDataException($"Host exited before transport readiness: {host.ExitCode}.");
+            }
+
+            using CancellationTokenSource attempt = CancellationTokenSource.CreateLinkedTokenSource(startup.Token);
+            attempt.CancelAfter(TimeSpan.FromMilliseconds(250));
+            try
+            {
+                await using Stream probe = await CMakeWorkflow.Host.Transport.LocalTransport.ConnectAsync(endpoint, attempt.Token);
+                return;
+            }
+            catch (Exception error) when (!startup.IsCancellationRequested &&
+                                          error is IOException or System.Net.Sockets.SocketException or OperationCanceledException)
+            {
+                await Task.Delay(1, startup.Token);
+            }
         }
     }
 

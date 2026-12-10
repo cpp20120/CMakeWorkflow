@@ -1000,13 +1000,33 @@ internal static partial class BinaryWorkflowWireTests
             Process process = Process.Start(start) ?? throw new InvalidOperationException("Host could not start.");
             try
             {
-                string? ready = await process.StandardError.ReadLineAsync(ct);
-                Require(ready?.StartsWith("[Host] Listening: ", StringComparison.Ordinal) == true,
-                    "Host did not listen: " + ready);
-                // Keep both pipes drained throughout execution.
-                _ = process.StandardError.ReadToEndAsync(ct);
+                // Drain both streams independently of readiness and support historical CLIs.
+                Task<string> stderr = process.StandardError.ReadToEndAsync(ct);
                 _ = process.StandardOutput.ReadToEndAsync(ct);
-                return new Peer(process, endpoint);
+                using CancellationTokenSource startup = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                startup.CancelAfter(TimeSpan.FromSeconds(15));
+                while (true)
+                {
+                    startup.Token.ThrowIfCancellationRequested();
+                    if (process.HasExited)
+                    {
+                        throw new InvalidOperationException($"Host exited before transport readiness ({process.ExitCode}): {await stderr}");
+                    }
+
+                    using CancellationTokenSource attempt = CancellationTokenSource.CreateLinkedTokenSource(startup.Token);
+                    attempt.CancelAfter(TimeSpan.FromMilliseconds(250));
+                    try
+                    {
+                        // Do not initialize a workspace: callers deliberately test incompatible ledgers.
+                        await using Stream probe = await LocalTransport.ConnectAsync(endpoint, attempt.Token);
+                        return new Peer(process, endpoint);
+                    }
+                    catch (Exception error) when (!startup.IsCancellationRequested &&
+                                                  error is IOException or System.Net.Sockets.SocketException or OperationCanceledException)
+                    {
+                        await Task.Delay(20, startup.Token);
+                    }
+                }
             }
             catch
             {
