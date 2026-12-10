@@ -3,6 +3,8 @@ using System.Text.Json;
 using CMakeWorkflow.Client.Workflows;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Host.Tests.Execution;
+using CMakeWorkflow.Host.Transport;
+using Microsoft.Extensions.Logging;
 using CMakeWorkflowClient = CMakeWorkflow.Client.CMakeWorkflowClient;
 
 namespace CMakeWorkflow.Host.Tests.Transport;
@@ -11,9 +13,16 @@ internal static class HostStatusTests
 {
     internal static async Task RunAsync()
     {
+        VerifyLoggingFilter();
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(45));
         CancellationToken ct = deadline.Token;
-        await using TransportTestHost host = new(resources: new(4, 1, 8));
+        using RecordingHostLoggerProvider provider = new();
+        using ILoggerFactory logging = LoggerFactory.Create(builder =>
+        {
+            _ = builder.SetMinimumLevel(LogLevel.Debug);
+            _ = builder.AddProvider(provider);
+        });
+        await using TransportTestHost host = new(resources: new(4, 1, 8), loggerFactory: logging);
         await host.ReadyAsync(ct);
         string other = Path.Combine(host.Root, "other-workspace");
         _ = Directory.CreateDirectory(other);
@@ -56,7 +65,27 @@ internal static class HostStatusTests
         } while (true);
         Check(!File.Exists(Path.Combine(other, "status.effect")), "Canceled queued operation dispatched.");
         Check((await waiting.GetSnapshotAsync(ct)).State == "cancel_requested", "Queued cancellation lost durable intent.");
+        Check(provider.Contains(1100, waiting.OperationId) && provider.Contains(1103, running.OperationId) &&
+            provider.Contains(1105, waiting.OperationId) && !provider.Contains(1103, waiting.OperationId),
+            "Structured logging must describe reservation, execution and queued cancellation with operation identity.");
         Console.WriteLine("PASS P10.C status capability, cross-workspace queue, SDK and CLI");
+        Console.WriteLine("PASS P10.E structured Host runtime events and log-level filtering");
+    }
+
+    private static void VerifyLoggingFilter()
+    {
+        using RecordingHostLoggerProvider provider = new();
+        using ILoggerFactory logging = LoggerFactory.Create(builder =>
+        {
+            HostLogging.Configure(builder, "Warning", "json");
+            _ = builder.AddProvider(provider);
+        });
+        ILogger logger = logging.CreateLogger("CMakeWorkflow.Host.Tests.Logging");
+        HostRuntimeLog.ReservationRequested(logger, 1, "filtered", "test", "process");
+        HostRuntimeLog.Executing(logger, "filtered", "test", "process", 1);
+        HostRuntimeLog.QueueRefused(logger, "retained", "test", 1);
+        Check(!provider.Contains(1100) && !provider.Contains(1103) && provider.Contains(1102, "retained"),
+            "Host logging filter must suppress Debug/Information but retain Warning.");
     }
 
     private static async Task<ExecutionStartOptions> PrepareAsync(string workspace, string mode, CancellationToken ct)

@@ -4,6 +4,7 @@ using CMakeWorkflow.Client;
 using CMakeWorkflow.Client.Workflows;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Host.Transport;
+using Microsoft.Extensions.Logging;
 
 namespace CMakeWorkflow.Developer;
 
@@ -24,7 +25,18 @@ public sealed class LocalDeveloperHost : IAsyncDisposable
 
     public CMakeWorkflowClient Client { get; }
 
-    public static async Task<LocalDeveloperHost> OpenAsync(string workspace, CancellationToken ct = default)
+    public static Task<LocalDeveloperHost> OpenAsync(string workspace, CancellationToken ct = default) =>
+        OpenCoreAsync(workspace, null, ct);
+
+    /// <summary>Opens an embedded Host borrowing the caller's diagnostic logger factory.</summary>
+    /// <remarks>The caller retains the factory until this Host has been disposed.</remarks>
+    public static Task<LocalDeveloperHost> OpenAsync(ILoggerFactory loggerFactory, string workspace, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(loggerFactory);
+        return OpenCoreAsync(workspace, loggerFactory, ct);
+    }
+
+    private static async Task<LocalDeveloperHost> OpenCoreAsync(string workspace, ILoggerFactory? loggerFactory, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         string root = Path.GetFullPath(workspace);
@@ -33,7 +45,8 @@ public sealed class LocalDeveloperHost : IAsyncDisposable
         string endpoint = OperatingSystem.IsWindows()
             ? @"\\.\pipe\cmakeworkflow-" + Guid.NewGuid().ToString("N")
             : Path.Combine(transportDirectory.FullName, "host.sock");
-        Task listener = HostServer.RunAsync(endpoint, lifetime.Token);
+        Task listener = loggerFactory is null ? HostServer.RunAsync(endpoint, lifetime.Token)
+            : HostServer.RunAsync(loggerFactory, endpoint, lifetime.Token);
         try
         {
             while (!listener.IsCompleted)

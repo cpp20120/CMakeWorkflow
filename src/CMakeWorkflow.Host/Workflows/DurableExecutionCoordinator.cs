@@ -8,6 +8,9 @@ using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Host.Execution;
 using CMakeWorkflow.Host.History;
+using CMakeWorkflow.Host.Transport;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CMakeWorkflow.Host.Workflows;
 
@@ -22,6 +25,8 @@ public sealed class DurableExecutionCoordinator : IDisposable
 {
     private readonly CancellationToken shutdown;
     private readonly HostResourceGovernor? governor;
+    private readonly ILogger logger;
+    private readonly ILogger workflowLogger;
     private readonly ConcurrentDictionary<string, Task> active = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, CancellationTokenSource> cancellation = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, HostScheduledOperation> scheduled = new(StringComparer.Ordinal);
@@ -30,10 +35,14 @@ public sealed class DurableExecutionCoordinator : IDisposable
     public DurableExecutionCoordinator(CancellationToken shutdown) : this(null, shutdown) { }
 
     // The persistent server owns the governor and disposes it only after DrainAsync.
-    internal DurableExecutionCoordinator(HostResourceGovernor? governor, CancellationToken shutdown)
+    internal DurableExecutionCoordinator(HostResourceGovernor? governor, CancellationToken shutdown,
+        ILoggerFactory? loggerFactory = null)
     {
         this.shutdown = shutdown;
         this.governor = governor;
+        ILoggerFactory logging = loggerFactory ?? NullLoggerFactory.Instance;
+        logger = logging.CreateLogger<DurableExecutionCoordinator>();
+        workflowLogger = logging.CreateLogger(typeof(CMake.Execution.WorkflowRunner));
     }
 
     /// <summary>Accepts a CMake request durably and schedules eligible work under Host ownership.</summary>
@@ -151,7 +160,7 @@ public sealed class DurableExecutionCoordinator : IDisposable
             () => store.Get(accepted.OperationId)?.State == "cancel_requested", async token =>
             {
                 _ = await DurableWorkflowExecutor.ExecuteAcceptedAsync(workspace, accepted.OperationId,
-                    request, accepted, null, token, governor?.BuildParallelism);
+                    request, accepted, null, token, governor?.BuildParallelism, workflowLogger);
                 if (request.HistoryPolicy is { Mode: not HistoryPolicyMode.Disabled })
                 {
                     ScheduleHistoryRecovery(workspace);
@@ -243,7 +252,7 @@ public sealed class DurableExecutionCoordinator : IDisposable
             () => store.InspectRecovery(operationId).CancellationRequested, async token =>
             {
                 _ = await HostOperationComposition.ResumeAsync(domain, workspace, operationId, token,
-                    governor?.BuildParallelism);
+                    governor?.BuildParallelism, workflowLogger);
                 if (domain == "workflow")
                 {
                     ScheduleHistoryRecovery(workspace);
@@ -263,12 +272,14 @@ public sealed class DurableExecutionCoordinator : IDisposable
         if (!active.TryAdd(key, completion.Task))
         {
             linked.Dispose();
+            HostRuntimeLog.Duplicate(logger, operationId, workspaceId);
             return;
         }
 
         Task<RateLimitLease>? reservation;
         try
         {
+            HostRuntimeLog.ReservationRequested(logger, permits, operationId, workspaceId, domain);
             scheduled[key] = new(workspaceId, operationId, domain, permits, "waiting");
             cancellation[key] = linked;
             // Close the race between durable cancellation and worker registration.
@@ -281,6 +292,7 @@ public sealed class DurableExecutionCoordinator : IDisposable
             if (reservation is { IsCompletedSuccessfully: true } && !reservation.Result.IsAcquired)
             {
                 reservation.Result.Dispose();
+                HostRuntimeLog.QueueRefused(logger, operationId, workspaceId, permits);
                 throw new InvalidOperationException("host_resource_queue_full");
             }
         }
@@ -307,19 +319,23 @@ public sealed class DurableExecutionCoordinator : IDisposable
                     await linked.CancelAsync();
                 }
                 linked.Token.ThrowIfCancellationRequested();
+                using IDisposable? scope = HostRuntimeLog.BeginOperation(logger, workspaceId, operationId, domain);
                 scheduled[key] = new(workspaceId, operationId, domain, permits, "executing");
+                HostRuntimeLog.Executing(logger, operationId, workspaceId, domain, permits);
                 await execute(linked.Token);
                 _ = completion.TrySetResult();
+                HostRuntimeLog.ExecutorReturned(logger, operationId, workspaceId);
             }
             catch (OperationCanceledException) when (linked.IsCancellationRequested)
             {
                 _ = completion.TrySetCanceled(linked.Token);
+                HostRuntimeLog.ExecutionCanceled(logger, operationId, workspaceId);
             }
 #pragma warning disable CA1031 // Background execution failures must be observed without fabricating terminal ledger evidence.
             catch (Exception error)
             {
-                await Console.Error.WriteLineAsync($"[Host execution:{key}] {error}");
                 _ = completion.TrySetException(error);
+                HostRuntimeLog.ExecutionFailed(logger, operationId, workspaceId, error);
             }
 #pragma warning restore CA1031
             finally
@@ -360,7 +376,7 @@ public sealed class DurableExecutionCoordinator : IDisposable
             catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException
                                           or Microsoft.Data.Sqlite.SqliteException or ApplicationRefusal)
             {
-                await Console.Error.WriteLineAsync($"[Host history] Recovery deferred: {error.GetType().Name}");
+                HostRuntimeLog.HistoryDeferred(logger, error.GetType().Name);
             }
             finally
             {

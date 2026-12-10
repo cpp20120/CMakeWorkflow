@@ -6,6 +6,7 @@ using CMakeWorkflow.Host.Provisioning;
 using CMakeWorkflow.Host.Sessions;
 using CMakeWorkflow.Host.Workflows;
 using CMakeWorkflow.Tooling.Tools;
+using Microsoft.Extensions.Logging;
 using StreamJsonRpc;
 
 namespace CMakeWorkflow.Host.Transport;
@@ -21,8 +22,19 @@ public static class HostServer
     public static Task RunStdioAsync(Stream input, Stream output, CancellationToken ct) =>
         RunStdioAsync(input, output, null, ct);
 
-    internal static Task RunStdioAsync(Stream input, Stream output, IWorkspaceAdministration? administration, CancellationToken ct) =>
-        StdioHostServer.RunAsync(input, output, administration, ct);
+    /// <summary>Serves a private RPC channel with a caller-owned diagnostic logger factory.</summary>
+    public static Task RunStdioAsync(ILoggerFactory loggerFactory, Stream input, Stream output, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(loggerFactory);
+        return RunStdioAsync(input, output, null, ct, loggerFactory);
+    }
+
+    internal static async Task RunStdioAsync(Stream input, Stream output, IWorkspaceAdministration? administration,
+        CancellationToken ct, ILoggerFactory? loggerFactory = null)
+    {
+        using ILoggerFactory? ownedLogging = loggerFactory is null ? HostLogging.CreateFactory() : null;
+        await StdioHostServer.RunAsync(input, output, administration, loggerFactory ?? ownedLogging!, ct);
+    }
 
     /// <summary>Serves a persistent local Host with at most 16 simultaneous clients.</summary>
     /// <remarks>
@@ -34,9 +46,20 @@ public static class HostServer
     /// <param name="ct">Host lifetime token, distinct from request and connection cancellation.</param>
     public static Task RunAsync(string endpoint, CancellationToken ct) => RunAsync(endpoint, null, ct);
 
-    internal static async Task RunAsync(string endpoint, IWorkspaceAdministration? administration, CancellationToken ct,
-        HostResourceOptions? resources = null)
+    /// <summary>Serves a local Host with a caller-owned diagnostic logger factory.</summary>
+    /// <remarks>The caller retains the factory until the returned task has drained.</remarks>
+    public static Task RunAsync(ILoggerFactory loggerFactory, string endpoint, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(loggerFactory);
+        return RunAsync(endpoint, null, ct, loggerFactory: loggerFactory);
+    }
+
+    internal static async Task RunAsync(string endpoint, IWorkspaceAdministration? administration, CancellationToken ct,
+        HostResourceOptions? resources = null, ILoggerFactory? loggerFactory = null)
+    {
+        using ILoggerFactory? ownedLogging = loggerFactory is null ? HostLogging.CreateFactory() : null;
+        ILoggerFactory logging = loggerFactory ?? ownedLogging!;
+        ILogger logger = logging.CreateLogger(typeof(HostServer));
         using CancellationTokenSource shutdownHost = CancellationTokenSource.CreateLinkedTokenSource(ct);
         ct = shutdownHost.Token;
         // Max 16 active clients; request lifetimes are tied to their connection.
@@ -44,7 +67,7 @@ public static class HostServer
         using SemaphoreSlim slots = new(16);
         using FixCoordinator fixes = new();
         using HostResourceGovernor? governor = resources is null ? null : new(resources);
-        using DurableExecutionCoordinator executions = new(governor, ct);
+        using DurableExecutionCoordinator executions = new(governor, ct, logging);
         using HttpClient downloads = VerifiedCMakeInstaller.CreateDownloadClient();
         VerifiedCMakeInstaller installer = new(downloads);
         long next = 0;
@@ -57,6 +80,7 @@ public static class HostServer
                 using (CancellationTokenSource disconnected = CancellationTokenSource.CreateLinkedTokenSource(ct))
                 using (JsonRpc rpc = HostConnection.Create(stream))
                 {
+                    HostRuntimeLog.ConnectionAccepted(logger, id);
                     using DoctorSession session = new(
                         workspace => new ToolingService(new SystemToolingRuntime(workspace), installer),
                         value => rpc.NotifyAsync("tooling/progress", value), disconnected.Token,
@@ -74,7 +98,7 @@ public static class HostServer
                     }
                     catch (Exception error) when (error is not OutOfMemoryException)
                     {
-                        await Console.Error.WriteLineAsync($"[Host] Connection ended: {error}");
+                        HostRuntimeLog.ConnectionEnded(logger, id, error);
                     }
                     finally
                     {
@@ -85,7 +109,7 @@ public static class HostServer
             }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
-                await Console.Error.WriteLineAsync($"[Host] Session failed: {error}");
+                HostRuntimeLog.SessionFailed(logger, id, error);
             }
             finally
             {
@@ -131,7 +155,7 @@ public static class HostServer
                     {
                         if (!announced)
                         {
-                            await Console.Error.WriteLineAsync($"[Host] Listening: {endpoint}");
+                            HostRuntimeLog.ListenerStarting(logger, endpoint);
                             announced = true;
                         }
 
@@ -164,7 +188,7 @@ public static class HostServer
                 {
                     File.SetUnixFileMode(endpoint, UnixFileMode.UserRead | UnixFileMode.UserWrite);
                     listener.Listen(16);
-                    await Console.Error.WriteLineAsync($"[Host] Listening: {endpoint}");
+                    HostRuntimeLog.ListenerBound(logger, endpoint);
                     while (!ct.IsCancellationRequested)
                     {
                         await slots.WaitAsync(ct);
@@ -204,6 +228,7 @@ public static class HostServer
             await shutdownHost.CancelAsync();
             await Task.WhenAll(clients.Values);
             await executions.DrainAsync();
+            HostRuntimeLog.HostDrained(logger, endpoint);
         }
     }
 

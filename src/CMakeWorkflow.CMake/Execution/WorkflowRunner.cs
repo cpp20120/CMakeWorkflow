@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using CMakeWorkflow.CMake.Artifacts;
 using CMakeWorkflow.CMake.Build;
 using CMakeWorkflow.CMake.Planning;
@@ -51,7 +52,7 @@ public static class WorkflowRunner
         Action<WorkflowEvent>? appendEvent = null, long previousEventSequence = 0, bool separateTerminalReport = false,
         WorkflowCheckpointPersistence? checkpoint = null,
         Func<string, WorkflowDispatchBatch, CancellationToken, Task>? beforeExternalDispatchBatch = null,
-        int? buildParallelism = null)
+        int? buildParallelism = null, ILogger? diagnosticLogger = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         IncrementalCheckpointRows.Revision? committedRevision = null;
@@ -162,7 +163,14 @@ public static class WorkflowRunner
                 saved.Error = "Interrupted execution requires manual reconciliation; automatic resume is prohibited.";
                 saved.RecoveryPhase = "interrupted";
                 await PersistCheckpointAsync(saved, output, checkpoint, null, ct);
-                await Console.Error.WriteLineAsync($"[CMakeWorkflow] {saved.Error}");
+                if (diagnosticLogger is null)
+                {
+                    await Console.Error.WriteLineAsync($"[CMakeWorkflow] {saved.Error}");
+                }
+                else
+                {
+                    WorkflowRunnerLog.RecoveryRefused(diagnosticLogger, saved.Error);
+                }
                 return (4, null);
             }
 
@@ -250,11 +258,25 @@ public static class WorkflowRunner
         }
         catch (IOException error)
         {
-            await Console.Error.WriteLineAsync($"[CMakeWorkflow] Environment provenance unavailable: {error.Message}");
+            if (diagnosticLogger is null)
+            {
+                await Console.Error.WriteLineAsync($"[CMakeWorkflow] Environment provenance unavailable: {error.Message}");
+            }
+            else
+            {
+                WorkflowRunnerLog.ProvenanceUnavailable(diagnosticLogger, error.Message);
+            }
         }
         catch (UnauthorizedAccessException error)
         {
-            await Console.Error.WriteLineAsync($"[CMakeWorkflow] Environment provenance unavailable: {error.Message}");
+            if (diagnosticLogger is null)
+            {
+                await Console.Error.WriteLineAsync($"[CMakeWorkflow] Environment provenance unavailable: {error.Message}");
+            }
+            else
+            {
+                WorkflowRunnerLog.ProvenanceUnavailable(diagnosticLogger, error.Message);
+            }
         }
 
         Dictionary<string, NodeResult> states = report.Nodes.ToDictionary(n => n.Id, StringComparer.Ordinal);
@@ -358,7 +380,14 @@ public static class WorkflowRunner
                         string logStem = LogStem(retriesByNode, item.Id);
                         state.Stdout = logStem + ".stdout.log";
                         state.Stderr = logStem + ".stderr.log";
-                        Console.Error.WriteLine($"[CMakeWorkflow] START {item.Id}");
+                        if (diagnosticLogger is null)
+                        {
+                            Console.Error.WriteLine($"[CMakeWorkflow] START {item.Id}");
+                        }
+                        else
+                        {
+                            WorkflowRunnerLog.NodeStarting(diagnosticLogger, item.Id);
+                        }
                         // Preserve the existing snapshot policy: only builds with
                         // a selected dependent run or profile hash the executable.
                         return node.Definition.Kind == "build" && snapshotSources.Contains(item.Id);
@@ -417,8 +446,17 @@ public static class WorkflowRunner
                                 result.Kind == "ctest" ? ["cmake"] : ["native"]));
                         }
 
-                        Console.Error.WriteLine($"[CMakeWorkflow] {result.Status.ToUpperInvariant()} {item.Id}" +
-                                                (result.Error is null ? "" : $": {result.Error}"));
+                        if (diagnosticLogger is null)
+                        {
+                            Console.Error.WriteLine($"[CMakeWorkflow] {result.Status.ToUpperInvariant()} {item.Id}" +
+                                                    (result.Error is null ? "" : $": {result.Error}"));
+                        }
+                        else
+                        {
+                            WorkflowRunnerLog.NodeFinished(diagnosticLogger,
+                                result.Status == "failed" ? LogLevel.Warning : LogLevel.Information,
+                                item.Id, result.Status, result.Error);
+                        }
                     },
                     DrainInFlight = (item, result) =>
                         report.Nodes[reportIndex[item.Id]] = result
@@ -436,7 +474,14 @@ public static class WorkflowRunner
         catch (Exception error)
         {
             report.Error = error.Message;
-            await Console.Error.WriteLineAsync($"[CMakeWorkflow] Workflow infrastructure failed: {error.Message}");
+            if (diagnosticLogger is null)
+            {
+                await Console.Error.WriteLineAsync($"[CMakeWorkflow] Workflow infrastructure failed: {error.Message}");
+            }
+            else
+            {
+                WorkflowRunnerLog.InfrastructureFailed(diagnosticLogger, error);
+            }
             foreach (NodeResult? node in report.Nodes.Where(n => n.Status == "pending"))
             {
                 node.Status = "blocked";
@@ -490,11 +535,25 @@ public static class WorkflowRunner
         }
         catch (IOException error)
         {
-            await Console.Error.WriteLineAsync($"[CMakeWorkflow] Environment provenance unavailable: {error.Message}");
+            if (diagnosticLogger is null)
+            {
+                await Console.Error.WriteLineAsync($"[CMakeWorkflow] Environment provenance unavailable: {error.Message}");
+            }
+            else
+            {
+                WorkflowRunnerLog.ProvenanceUnavailable(diagnosticLogger, error.Message);
+            }
         }
         catch (UnauthorizedAccessException error)
         {
-            await Console.Error.WriteLineAsync($"[CMakeWorkflow] Environment provenance unavailable: {error.Message}");
+            if (diagnosticLogger is null)
+            {
+                await Console.Error.WriteLineAsync($"[CMakeWorkflow] Environment provenance unavailable: {error.Message}");
+            }
+            else
+            {
+                WorkflowRunnerLog.ProvenanceUnavailable(diagnosticLogger, error.Message);
+            }
         }
 
         int exitCode = report.Status == "canceled" ? 130

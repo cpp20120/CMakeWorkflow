@@ -3,6 +3,7 @@ using CMakeWorkflow.Host.Provisioning;
 using CMakeWorkflow.Host.Sessions;
 using CMakeWorkflow.Host.Workflows;
 using CMakeWorkflow.Tooling.Tools;
+using Microsoft.Extensions.Logging;
 using StreamJsonRpc;
 
 namespace CMakeWorkflow.Host.Transport;
@@ -24,12 +25,14 @@ internal static class StdioHostServer
     /// <param name="input">Binary RPC input; handler disposal closes its stream.</param>
     /// <param name="output">Binary RPC output; diagnostic text must use a separate channel.</param>
     /// <param name="administration">Optional Host-local Workspace administration service.</param>
+    /// <param name="loggerFactory">Caller-owned diagnostic logger factory.</param>
     /// <param name="ct">Private Host lifetime, linked to transport disconnect.</param>
-    internal static async Task RunAsync(Stream input, Stream output, IWorkspaceAdministration? administration, CancellationToken ct)
+    internal static async Task RunAsync(Stream input, Stream output, IWorkspaceAdministration? administration,
+        ILoggerFactory loggerFactory, CancellationToken ct)
     {
         using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using FixCoordinator fixes = new();
-        using DurableExecutionCoordinator executions = new(lifetime.Token);
+        using DurableExecutionCoordinator executions = new(null, lifetime.Token, loggerFactory);
         using HttpClient downloads = VerifiedCMakeInstaller.CreateDownloadClient();
         VerifiedCMakeInstaller installer = new(downloads);
         using JsonRpc rpc = HostConnection.Create(input, output);
@@ -41,6 +44,8 @@ internal static class StdioHostServer
             WorkspaceAdministration = administration
         };
         rpc.AddLocalRpcTarget(RpcTargetMetadata.FromShape<Protocol.IHostRpc>(), session, null);
+        ILogger logger = loggerFactory.CreateLogger(typeof(StdioHostServer));
+        HostRuntimeLog.StdioOpened(logger);
         // On channel loss, revoke the lifetime token owned by this *private*
         // coordinator; persistent Host sessions deliberately do NOT do this.
         rpc.Disconnected += (_, _) => lifetime.Cancel();
@@ -58,6 +63,7 @@ internal static class StdioHostServer
             await lifetime.CancelAsync();
             await session.DrainAsync();
             await executions.DrainAsync();
+            HostRuntimeLog.StdioDrained(logger);
         }
     }
 }

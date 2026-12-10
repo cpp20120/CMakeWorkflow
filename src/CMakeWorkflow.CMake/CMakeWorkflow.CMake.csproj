@@ -26,6 +26,7 @@
         <Compile Include="Recovery/*.cs"/>
         <Compile Include="Reporting/*.cs"/>
         <Compile Include="Serialization/*.cs"/>
+        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0"/>
         <Compile Include="Toolchains/*.cs"/>
         <ProjectReference Include="../CMakeWorkflow.CMake.Authoring/CMakeWorkflow.CMake.Authoring.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.CMake.SourceTools/CMakeWorkflow.CMake.SourceTools.csproj"/>

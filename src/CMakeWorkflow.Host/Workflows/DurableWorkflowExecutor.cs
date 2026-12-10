@@ -34,7 +34,7 @@ public static class DurableWorkflowExecutor
         CancellationToken cancellationToken) => ExecuteResumedAsync(workspace, operationId, null, cancellationToken);
 
     internal static async Task<int> ExecuteResumedAsync(string workspace, string operationId,
-        int? buildParallelism, CancellationToken cancellationToken)
+        int? buildParallelism, CancellationToken cancellationToken, Microsoft.Extensions.Logging.ILogger? diagnosticLogger = null)
     {
         ArgumentNullException.ThrowIfNull(operationId);
         cancellationToken.ThrowIfCancellationRequested();
@@ -117,7 +117,8 @@ public static class DurableWorkflowExecutor
             sourceSnapshotId: sourceId, appendEvent: nativeEvents ? item => store.AppendWorkflowEvent(operationId, item) : null,
             previousEventSequence: nativeEvents ? store.LastWorkflowEventSequence(operationId) : 0,
             separateTerminalReport: binary is not null && store.UsesNativeWorkflowReports, checkpoint: persistence,
-            beforeExternalDispatchBatch: batchDispatch ? gate.ConfirmBatchAsync : null, buildParallelism: buildParallelism);
+            beforeExternalDispatchBatch: batchDispatch ? gate.ConfirmBatchAsync : null, buildParallelism: buildParallelism,
+            diagnosticLogger: diagnosticLogger);
         if (code is 0 or 1 or 130)
         {
             await FinalizeAsync(store, accepted, binary, output, code, terminal);
@@ -142,7 +143,8 @@ public static class DurableWorkflowExecutor
 
     internal static async Task<int> ExecuteAcceptedAsync(string workspace, string operationId,
         WorkflowStartRequest request, AcceptedWorkflow? admitted, Func<string, CancellationToken, Task>? faultBarrier,
-        CancellationToken cancellationToken, int? buildParallelism = null)
+        CancellationToken cancellationToken, int? buildParallelism = null,
+        Microsoft.Extensions.Logging.ILogger? diagnosticLogger = null)
     {
         ArgumentNullException.ThrowIfNull(operationId);
         (_, string originalManifestPath, _, int jobs, string resultsDirectory) = request;
@@ -250,7 +252,7 @@ public static class DurableWorkflowExecutor
                     await faultBarrier("checkpoint", ct);
                 }
             }
-        : null, buildParallelism: buildParallelism);
+        : null, buildParallelism: buildParallelism, diagnosticLogger: diagnosticLogger);
         // No finalization from catch/finally: a crash leaves the outcome unresolved.
         if (exitCode is 0 or 1 or 130)
         {

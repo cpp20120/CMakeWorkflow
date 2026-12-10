@@ -22,16 +22,7 @@ internal static class PersistentHostLifetime
             Args = []
         });
         _ = builder.Configuration.AddEnvironmentVariables("CMAKEWORKFLOW_HOST_");
-        string? configuredLevel = builder.Configuration["LOG_LEVEL"];
-        LogLevel level = LogLevel.Information;
-        if (configuredLevel is not null &&
-            (!Enum.TryParse(configuredLevel, ignoreCase: true, out level) || !Enum.IsDefined(level)))
-        {
-            throw new ArgumentException("Invalid CMAKEWORKFLOW_HOST_LOG_LEVEL.");
-        }
-
-        _ = builder.Logging.SetMinimumLevel(level);
-        _ = builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
+        HostLogging.Configure(builder.Logging, builder.Configuration["LOG_LEVEL"], builder.Configuration["LOG_FORMAT"]);
         // Generic Host's ApplicationStarted does not establish that the RPC endpoint is bound.
         _ = builder.Services.Configure<ConsoleLifetimeOptions>(options => options.SuppressStatusMessages = true);
         // Preserve the existing drain contract: do not dispose the server while children are cleaning up.
@@ -69,7 +60,7 @@ internal sealed record PersistentHostSettings(string Endpoint, IWorkspaceAdminis
     HostResourceOptions? Resources);
 
 internal sealed partial class PersistentHostService(PersistentHostSettings settings,
-    IHostApplicationLifetime lifetime, ILogger<PersistentHostService> logger) : BackgroundService
+    IHostApplicationLifetime lifetime, ILogger<PersistentHostService> logger, ILoggerFactory loggerFactory) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -78,7 +69,7 @@ internal sealed partial class PersistentHostService(PersistentHostSettings setti
         Starting(logger, settings.Endpoint);
         try
         {
-            await HostServer.RunAsync(settings.Endpoint, settings.Administration, execution.Token, settings.Resources);
+            await HostServer.RunAsync(settings.Endpoint, settings.Administration, execution.Token, settings.Resources, loggerFactory);
         }
         finally
         {
