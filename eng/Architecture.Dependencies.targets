@@ -188,6 +188,11 @@
                 <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
             </PropertyGroup>
         </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.PerfToolkitReader'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+        </When>
         <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Execution.Evidence'">
             <PropertyGroup>
                 <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
@@ -410,6 +415,10 @@
             <_ArchitectureUnexpectedReference Include="@(ProjectReference)"/>
             <_ArchitectureUnexpectedReference Remove="@(_ArchitectureAllowedReference)"
                                               MatchOnMetadata="FullPath" MatchOnMetadataOptions="PathLike"/>
+            <_ArchitectureUnexpectedAnalysisPackage Include="@(PackageReference)"
+                Condition="'$(_ArchitectureModuleName)' != 'CMakeWorkflow.EtwStackReader' and $([System.Text.RegularExpressions.Regex]::IsMatch('%(PackageReference.Identity)', '(?i)^Microsoft\.Windows\.EventTracing\.'))"/>
+            <_ArchitectureUnexpectedAnalysisPackage Include="@(PackageReference)"
+                Condition="'$(_ArchitectureModuleName)' != 'CMakeWorkflow.PerfToolkitReader' and $([System.Text.RegularExpressions.Regex]::IsMatch('%(PackageReference.Identity)', '(?i)^Microsoft\.(Performance\.(Toolkit|SDK)(\.|$)|LinuxTracepoints\.)'))"/>
         </ItemGroup>
     </Target>
 
@@ -420,6 +429,8 @@
                Text="Unregistered architecture module: $(_ArchitectureModuleName). Review its boundary in eng/Architecture.Dependencies.targets."/>
         <Error Code="CMWFARCH002" Condition="'@(_ArchitectureUnexpectedReference)' != ''"
                Text="Unapproved project dependency from $(_ArchitectureModuleName): @(_ArchitectureUnexpectedReference, ', '). Review the architecture policy before adding the edge."/>
+        <Error Code="CMWFARCH009" Condition="'@(_ArchitectureUnexpectedAnalysisPackage)' != ''"
+               Text="Analysis packages must stay in their managed worker: @(_ArchitectureUnexpectedAnalysisPackage, ', ')."/>
     </Target>
     <!-- Standalone graph snapshot: no restore, compilation or SDK transitive expansion. -->
     <Target Name="CollectArchitectureGraph" DependsOnTargets="ValidateArchitectureProjectReferences"

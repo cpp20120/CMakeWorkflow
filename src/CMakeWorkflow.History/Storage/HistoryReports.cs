@@ -1245,6 +1245,7 @@ internal static partial class HistoryReports
         }
 
         string[] captureFiles = includeCaptureJson ? Directory.GetFiles(directory, "*.results.json") : [];
+        Dictionary<string, (string Trace, string Digest, string Mode)> perfCaptures = new(StringComparer.Ordinal);
         foreach (string? path in captureFiles.Order(StringComparer.Ordinal))
         {
             pathGuard?.Invoke(path);
@@ -1260,6 +1261,13 @@ internal static partial class HistoryReports
             AddArtifact(run, id, "capture-result", path, Hash(bytes));
             AddArtifact(run, id, "trace", Str(root, "rawTrace"), Str(root, "rawTraceSha256"),
                 Json(root, "eventSource"));
+            if (Str(root, "backend") == "perf" && Str(root, "mode") is ("cpu" or "scheduler") and string mode
+                && Str(root, "status") is "complete" or "succeeded"
+                && Str(root, "rawTrace") is { } rawTrace && Str(root, "rawTraceSha256") is { } digest)
+            {
+                _ = perfCaptures.TryAdd(id, (rawTrace, digest, mode));
+            }
+
             string manifest = Path.Combine(directory, id + ".manifest.json");
             if (File.Exists(manifest))
             {
@@ -1364,6 +1372,16 @@ internal static partial class HistoryReports
                     && Str(capture, "captureId") is { } failedId)
                 {
                     _ = failedAnalyses.Add(failedId);
+                }
+
+                if (Str(capture, "backend") == "perf"
+                    && Str(capture, "captureId") is { } toolkitId && Obj(capture, "toolkitAnalysis") is { } toolkit
+                    && Num(toolkit, "schemaVersion") == 2
+                    && perfCaptures.Remove(toolkitId, out (string Trace, string Digest, string Mode) saved)
+                    && Str(capture, "mode") == saved.Mode)
+                {
+                    await ImportPerfToolkitAsync(run, toolkitId, toolkit, saved, directory,
+                        GuardedHashAsync, ct);
                 }
 
                 if (Str(capture, "backend") != "perf"
@@ -1541,7 +1559,8 @@ internal static partial class HistoryReports
                         run.Measurements.Add(new(run.Run.Id, capture, field, unit, value,
                             captureVariant, run.ProfileInputs.GetValueOrDefault(capture).Scenario,
                             "traces/normalized/" + Path.GetFileName(path),
-                            "ETW tracerpt target PID/time window " + (Str(root, "attribution") ?? "unknown"),
+                            Str(root, "measurementMethod") ??
+                            ("ETW tracerpt target PID/time window " + (Str(root, "attribution") ?? "unknown")),
                             0, run.ProfileInputs.GetValueOrDefault(capture).Workload, null));
                     }
                 }
@@ -1554,7 +1573,7 @@ internal static partial class HistoryReports
                         "ms", latencySum.Value / latencyCount.Value, captureVariant,
                         run.ProfileInputs.GetValueOrDefault(capture).Scenario,
                         "traces/normalized/" + Path.GetFileName(path),
-                        "ETW derived ready-to-running latency; target PID/time window", 0,
+                        Str(root, "measurementMethod") ?? "ETW derived ready-to-running latency; target PID/time window", 0,
                         run.ProfileInputs.GetValueOrDefault(capture).Workload, null));
                 }
             }

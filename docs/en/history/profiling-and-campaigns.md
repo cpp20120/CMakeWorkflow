@@ -198,6 +198,12 @@ stack walks in the ETL using TraceEvent. The ETW summary records `cpuSampleSourc
 `tracerpt`. Decoded stack addresses count toward `parsedSamples` and remain unresolved. Older `CPU.light` recordings
 contain CPU samples without stack walks and require a new capture for stack analysis.
 
+The optional Microsoft TraceProcessing helper reads Windows CPU ETLs directly and
+adds process and thread lifetime, clock, module, and loss evidence. The optional
+Microsoft Performance Toolkit helper adds a Generic Events table count to Linux
+saved perf analysis. See [ADR 0028](../../adr/0028-microsoft-profile-analysis-workers.md)
+for helper installation, supported inputs, and qualification results.
+
 The CPU normalizer also accepts `perf script` formats with an inline sampled leaf after the event header. For CPU
 captures, `analysis.json` includes `parsedSamples` in the summary. It also includes `reportedSamples` and
 `sampleCountMatchesReport` when `perf report` provides a single exact count. A mismatch is marked `partial`, not silently `complete`; a nonempty capture with no decoded stacks is a

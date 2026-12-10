@@ -36,6 +36,25 @@ jobs:
       - name: Verify ETL, target samples and native History
         shell: pwsh
         run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --live-native-profiler-tests out/p4e-profiler/cli/CMakeWorkflow.exe out/p4e-profiler/target/Release/profile-target.exe out/p4e-profiler/fault/CMakeWorkflow.exe
+      - name: Publish the opt-in Microsoft TraceProcessing helper for live acceptance
+        shell: pwsh
+        run: |
+          dotnet publish src/CMakeWorkflow.EtwStackReader -c Release -r win-x64 --self-contained -p:EnableMicrosoftTraceProcessing=true -warnaserror -o out/p4e-profiler/fault/etw-stack-reader
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet publish src/CMakeWorkflow.EtwStackReader -c Release -r win-x64 --self-contained -p:EnableMicrosoftTraceProcessing=true -warnaserror -o out/p4e-profiler/cli/etw-stack-reader
+      - name: Verify real WPR ETL through Microsoft TraceProcessing and native History
+        shell: pwsh
+        run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --live-traceprocessing-tests out/p4e-profiler/cli/CMakeWorkflow.exe out/p4e-profiler/target/Release/profile-target.exe out/p4e-profiler/fault/CMakeWorkflow.exe
+      - name: Compare legacy and managed scheduling on the same WPR ETL
+        shell: pwsh
+        run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --live-traceprocessing-scheduler-tests out/p4e-profiler/cli/CMakeWorkflow.exe out/p4e-profiler/target/Release/profile-target.exe out/p4e-profiler/fault/CMakeWorkflow.exe out/p4e-profiler/scheduler-comparison.json
+      - name: Preserve scheduler comparison measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-etw-scheduler-comparison
+          path: out/p4e-profiler/scheduler-comparison.json
+          if-no-files-found: ignore
 
   macos-instruments:
     runs-on: [self-hosted, macOS, ARM64, cmwf-instruments]

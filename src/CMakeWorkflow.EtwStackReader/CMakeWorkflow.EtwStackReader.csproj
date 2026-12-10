@@ -7,4 +7,17 @@
     <ItemGroup>
         <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="[4.0.0]"/>
     </ItemGroup>
+    <PropertyGroup Condition="'$(EnableMicrosoftTraceProcessing)' == 'true'">
+        <DefineConstants>$(DefineConstants);MICROSOFT_TRACE_PROCESSING</DefineConstants>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(EnableMicrosoftTraceProcessing)' != 'true'">
+        <Compile Remove="MicrosoftTraceProcessing.cs"/>
+        <Compile Remove="MicrosoftTraceScheduling.cs"/>
+    </ItemGroup>
+    <ItemGroup Condition="'$(EnableMicrosoftTraceProcessing)' == 'true'">
+        <PackageReference Include="Microsoft.Windows.EventTracing.Processing.All" Version="[1.12.10]"/>
+        <Compile Include="../CMakeWorkflow.Profiling/Analysis/TraceProcessingProtocol.cs" Link="TraceProcessingProtocol.cs"/>
+        <Compile Include="../CMakeWorkflow.Profiling/Analysis/TraceProcessingSchedule.cs" Link="TraceProcessingSchedule.cs"/>
+        <Compile Include="../CMakeWorkflow.Profiling/Analysis/TraceProcessingScheduleProtocol.cs" Link="TraceProcessingScheduleProtocol.cs"/>
+    </ItemGroup>
 </Project>

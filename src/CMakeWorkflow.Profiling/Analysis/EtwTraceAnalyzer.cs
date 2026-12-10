@@ -37,7 +37,7 @@ public sealed class EtwTraceAnalyzer(IProfileProcess? process = null)
             throw new IOException("tracerpt succeeded without an XML event dump.");
         }
 
-        string reader = Path.Combine(AppContext.BaseDirectory, "etw-stack-reader", "CMakeWorkflow.EtwStackReader.exe");
+        string reader = TraceProcessingAnalyzer.InstalledReader;
         if (!nativeProcess || targetProcessId is not { } pid || !File.Exists(reader))
         {
             return await ParseXmlAsync(dump, outputDirectory, captureId, executable,

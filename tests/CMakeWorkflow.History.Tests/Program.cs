@@ -15,6 +15,8 @@ try
 {
     string dbPath = Path.Combine(root, "history.sqlite");
     await HistoricalScheduleImportTests.RunAsync(root);
+    await EtwSchedulerHistoryTests.RunAsync(root);
+    await PerfToolkitHistoryTests.RunAsync(root);
     await MutationHistoryImportTests.RunAsync(root);
     await QueueMutationHistoryImportTests.RunAsync(root);
     await WeakMemoryHistoryImportTests.RunAsync(root);

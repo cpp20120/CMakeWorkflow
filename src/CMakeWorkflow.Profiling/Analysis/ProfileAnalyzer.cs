@@ -75,12 +75,36 @@ public static class ProfileAnalyzer
 
         if (evidence is { Backend: "etw", Mode: "cpu" or "scheduler" })
         {
-            EtwAnalysisResult result = await new EtwTraceAnalyzer().AnalyzeAsync(trace, directory, id, evidence.Executable,
-                evidence.TargetProcessId, evidence.TargetStartedAt, evidence.TargetFinishedAt, ct);
+            EtwAnalysisResult result = await AnalyzeEtwAsync(trace, directory, evidence.RawTraceSha256, evidence.Mode,
+                id, evidence.Executable, evidence.TargetProcessId, evidence.TargetStartedAt, evidence.TargetFinishedAt, ct);
             return result.Analysis ?? throw new InvalidDataException("ETW analysis has no typed evidence.");
         }
 
         return new("complete", []);
+    }
+
+    private static async Task<EtwAnalysisResult> AnalyzeEtwAsync(string trace, string directory, string? digest,
+        string mode, string captureId, string executable, int? pid, DateTimeOffset? started, DateTimeOffset? finished,
+        CancellationToken ct)
+    {
+        bool scheduler = mode == "scheduler" &&
+            Environment.GetEnvironmentVariable(TraceProcessingScheduleProtocol.EnvironmentVariable) ==
+            TraceProcessingScheduleProtocol.OptIn;
+        if (OperatingSystem.IsWindows() && (mode == "cpu" || scheduler) && digest is { Length: 64 } &&
+            pid is > 0 && started is { } start && finished is { } end && end >= start)
+        {
+            TraceProcessingAnalyzer worker = new(new ProfileProcess(), TraceProcessingAnalyzer.InstalledReader);
+            EtwAnalysisResult? result = await worker.TryAnalyzeAsync(trace, directory, digest,
+                new(captureId, executable, pid.Value, start, end, scheduler), ct);
+            if (result is not null)
+            {
+                return result;
+            }
+        }
+
+        return scheduler
+            ? throw new InvalidOperationException("TraceProcessing scheduling requires a scheduler-capable Windows helper and verified capture attribution.")
+            : await new EtwTraceAnalyzer().AnalyzeAsync(trace, directory, captureId, executable, pid, started, finished, ct);
     }
 
     public static async Task<int> AnalyzeAsync(string directory, CancellationToken ct,
@@ -203,6 +227,29 @@ public static class ProfileAnalyzer
             }
             else if (backend == "perf")
             {
+                if (OperatingSystem.IsLinux() && expectedHash.ValueKind == JsonValueKind.String)
+                {
+                    try
+                    {
+                        PerfToolkitAnalyzer worker = new(new ProfileProcess(), PerfToolkitAnalyzer.InstalledReader);
+                        JsonObject? toolkit = await worker.TryAnalyzeAsync(raw, directory, expectedHash.GetString()!,
+                            item["captureId"]!.GetValue<string>(), ct);
+                        if (toolkit is not null)
+                        {
+                            item["toolkitAnalysis"] = toolkit;
+                        }
+                    }
+                    catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException
+                                                  or System.ComponentModel.Win32Exception)
+                    {
+                        item["toolkitAnalysis"] = new JsonObject
+                        {
+                            ["analysisStatus"] = "failed",
+                            ["analysisError"] = error.Message
+                        };
+                    }
+                }
+
                 string report = Path.Combine(directory, item["captureId"]!.GetValue<string>() + ".perf-report.txt");
                 try
                 {
@@ -355,16 +402,26 @@ public static class ProfileAnalyzer
                         ? time
                         : null;
 
-                EtwAnalysisResult analyzed = await new EtwTraceAnalyzer().AnalyzeAsync(raw, directory,
-                    captureId, executable, pid,
+                EtwAnalysisResult analyzed = await AnalyzeEtwAsync(raw, directory,
+                    expectedHash.ValueKind == JsonValueKind.String ? expectedHash.GetString() : null,
+                    mode, captureId, executable, pid,
                     Timestamp(root, "targetStartedAt"), Timestamp(root, "targetFinishedAt"), ct);
                 item["report"] = Path.GetRelativePath(directory, analyzed.Summary);
-                item["eventDump"] = Path.GetRelativePath(directory, analyzed.EventDump);
+                bool hasEventDump = analyzed.EventDump.Length > 0;
+                item["eventDump"] = hasEventDump ? Path.GetRelativePath(directory, analyzed.EventDump) : null;
                 item["samples"] = Path.GetRelativePath(directory, analyzed.Samples);
-                item["stacks"] = Path.GetRelativePath(directory,
-                    Path.Combine("traces", "normalized", captureId + ".stacks.json"));
-                item["timeline"] = Path.GetRelativePath(directory,
-                    Path.Combine("traces", "normalized", captureId + ".timeline.jsonl"));
+                item["stacks"] = Path.Combine("traces", "normalized", captureId + ".stacks.json");
+                item["timeline"] = analyzed.Timeline is { } timeline ? Path.GetRelativePath(directory, timeline)
+                    : hasEventDump ? Path.Combine("traces", "normalized", captureId + ".timeline.jsonl") : null;
+                if (!hasEventDump)
+                {
+                    item["analysisStatus"] = analyzed.Analysis?.Status;
+                    if (analyzed.Analysis?.Status == "unavailable")
+                    {
+                        item["analysisError"] = "TraceProcessing evidence is unavailable. See the ETW summary.";
+                        analysisFailed = true;
+                    }
+                }
                 item["targetProcessId"] = pid;
                 string normalizedPath = Path.Combine(directory, "traces", "normalized", captureId + ".json");
                 JsonObject normalized = File.Exists(normalizedPath)

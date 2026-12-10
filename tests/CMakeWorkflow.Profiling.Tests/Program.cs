@@ -13,6 +13,45 @@ using CMakeWorkflow.Profiling.Replay;
 using CMakeWorkflow.Profiling.Tests;
 using CMakeWorkflow.Profiling.Workflows;
 
+if (args is ["--traceprocessing-tests"])
+{
+    await MicrosoftTraceAnalysisTests.RunAsync();
+    await TraceProcessingScheduleTests.RunAsync();
+    return;
+}
+
+if (args is ["--perf-toolkit-test", string toolkitWorker, string perfFixture])
+{
+    await MicrosoftTraceAnalysisTests.PerfToolkitReadsUpstreamTraceAsync(toolkitWorker, perfFixture);
+    await PerfToolkitBinaryTests.RunAsync(toolkitWorker, Path.GetDirectoryName(Path.GetFullPath(perfFixture))!);
+    return;
+}
+
+if (args is [("--perf-toolkit-compare" or "--perf-toolkit-compare-scheduler") and string comparisonMode,
+    string comparisonWorker, string comparisonTrace])
+{
+    await PerfToolkitComparison.RunAsync(comparisonWorker, comparisonTrace, comparisonMode.EndsWith("-scheduler", StringComparison.Ordinal));
+    return;
+}
+
+if (args is ["--perf-toolkit-native-test", string toolkitCli, string nativeFixture])
+{
+    await MicrosoftTraceAnalysisTests.PerfToolkitNativeCliAnalyzesSavedCaptureAsync(toolkitCli, nativeFixture);
+    return;
+}
+
+if (args is ["--traceprocessing-tree-parent", string pidFile])
+{
+    await MicrosoftTraceAnalysisTests.RunProcessTreeFixtureAsync(pidFile);
+    return;
+}
+
+if (args is ["--traceprocessing-tree-child"])
+{
+    await Task.Delay(TimeSpan.FromMinutes(1));
+    return;
+}
+
 if (args is ["--numerical-publish-child", string numericalRun])
 {
     await HistoricalNumericalTests.PublishChildAsync(numericalRun);

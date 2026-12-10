@@ -22,7 +22,10 @@ public sealed partial class DoctorSession
     ".stacks.json",
     ".timeline.jsonl",
     ".etw.json",
-    ".etw-samples.jsonl"
+    ".etw-samples.jsonl",
+    ".perf-toolkit-samples.jsonl",
+    ".perf-toolkit-stacks.json",
+    ".perf-toolkit-schedule.jsonl"
 ];
     private static readonly string[] ProfileRootReportNames =
     [

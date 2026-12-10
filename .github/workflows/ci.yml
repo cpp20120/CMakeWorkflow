@@ -66,6 +66,32 @@ jobs:
       - name: Build Windows ETW stack reader
         if: runner.os == 'Windows'
         run: dotnet build src/CMakeWorkflow.EtwStackReader -c Release -r ${{ matrix.rid }} -p:TreatWarningsAsErrors=true
+      - name: Build the opt-in Windows TraceProcessing helper
+        if: runner.os == 'Windows'
+        run: dotnet build src/CMakeWorkflow.EtwStackReader -c Release -r ${{ matrix.rid }} -p:EnableMicrosoftTraceProcessing=true -p:TreatWarningsAsErrors=true
+      - name: TraceProcessing worker protocol and evidence
+        run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --traceprocessing-tests
+      - name: Build Perf Toolkit reader
+        if: runner.os == 'Linux'
+        run: dotnet build src/CMakeWorkflow.PerfToolkitReader -c Release -p:TreatWarningsAsErrors=true
+      - &install_perf_replay
+        name: Install perf for binary replay
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          if perf --version; then exit 0; fi
+          sudo apt-get update
+          sudo apt-get install -y linux-tools-generic
+          for executable in /usr/lib/linux-tools/*/perf /usr/lib/linux-tools-*/perf; do
+            if [[ -x "$executable" ]] && "$executable" --version; then
+              dirname "$executable" >> "$GITHUB_PATH"
+              exit 0
+            fi
+          done
+          exit 1
+      - name: Verify binary perf samples, callchains and cooked scheduler records
+        if: runner.os == 'Linux'
+        run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --perf-toolkit-test src/CMakeWorkflow.PerfToolkitReader/bin/Release/net10.0/CMakeWorkflow.PerfToolkitReader tests/fixtures/profile-microsoft/upstream.perf.data
       - name: Dispatch binding, operation persistence and selection JSON byte parity
         run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --dispatch-binding-boundary-tests
       - name: Incremental checkpoint transaction and write-count checks
@@ -234,6 +260,13 @@ jobs:
       - name: Publish NativeAOT CLI and Host
         shell: pwsh
         run: dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r ${{ matrix.rid }} -o out/native -p:Version=$env:SDK_VERSION -p:TreatWarningsAsErrors=true
+      - name: Publish isolated Linux binary perf worker
+        if: runner.os == 'Linux'
+        run: dotnet publish src/CMakeWorkflow.PerfToolkitReader -c Release -r ${{ matrix.rid }} --self-contained -o out/native/perf-toolkit-reader -warnaserror
+      - *install_perf_replay
+      - name: NativeAOT CLI binary perf and legacy evidence acceptance
+        if: runner.os == 'Linux'
+        run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --perf-toolkit-native-test out/native/${{ matrix.executable }} tests/fixtures/profile-microsoft/cpu-fp.perf.data
       - name: Persistent daemon external NativeAOT acceptance
         run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --host-daemon-acceptance out/native/${{ matrix.executable }}
       - name: NativeAOT fuzz campaign, corpus merge and History

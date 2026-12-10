@@ -983,13 +983,18 @@ internal static partial class BinaryWorkflowWireTests
         }
 
         internal static async Task<Peer> StartAsync(string cli, string workspace, CancellationToken ct,
-            string? marker = null, string fault = "after-checkpoint", string? node = "b")
+            string? marker = null, string fault = "after-checkpoint", string? node = "b", bool traceProcessingScheduler = false)
         {
             string name = "h" + Guid.NewGuid().ToString("N")[..8];
             string endpoint = OperatingSystem.IsWindows()
                 ? @"\\.\pipe\cmakeworkflow-" + name
                 : Path.Combine(Path.GetFileName(workspace) == "version-fence" ? Path.GetDirectoryName(workspace)! : workspace, name);
             ProcessStartInfo start = StartInfo(Path.GetFullPath(cli), ["host", "serve", "--endpoint", endpoint]);
+            if (traceProcessingScheduler)
+            {
+                start.Environment[EtwSchedulerComparison.Selector] = EtwSchedulerComparison.TraceProcessing;
+            }
+
             if (marker is not null)
             {
                 start.Environment["CMAKEWORKFLOW_TEST_FAULT"] = fault;

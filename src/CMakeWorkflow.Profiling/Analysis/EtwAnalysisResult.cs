@@ -11,4 +11,5 @@ public sealed record EtwAnalysisResult(
     int ReadyEvents)
 {
     internal WorkflowProfileAnalysis? Analysis { get; init; }
+    internal string? Timeline { get; init; }
 }

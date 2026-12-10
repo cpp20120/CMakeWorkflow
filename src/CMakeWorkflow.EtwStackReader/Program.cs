@@ -4,6 +4,29 @@ using System.Xml.Linq;
 using Microsoft.Diagnostics.Tracing.Etlx;
 using Microsoft.Diagnostics.Tracing.Parsers.Kernel;
 
+#if MICROSOFT_TRACE_PROCESSING
+if (args is ["--capabilities"])
+{
+    Console.WriteLine(CMakeWorkflow.Profiling.Analysis.TraceProcessingProtocol.Capability);
+    Console.WriteLine(CMakeWorkflow.Profiling.Analysis.TraceProcessingScheduleProtocol.Capability);
+    return 0;
+}
+
+if (args is [CMakeWorkflow.Profiling.Analysis.TraceProcessingProtocol.Command or
+    CMakeWorkflow.Profiling.Analysis.TraceProcessingScheduleProtocol.Command,
+    string etl, string response, string pid, string started, string finished])
+{
+    return CMakeWorkflow.EtwStackReader.MicrosoftTraceProcessing.Run(etl, response, pid, started, finished,
+        args[0] == CMakeWorkflow.Profiling.Analysis.TraceProcessingScheduleProtocol.Command);
+}
+#else
+if (args is ["--capabilities"])
+{
+    Console.WriteLine("traceevent-stacks");
+    return 0;
+}
+#endif
+
 if (args is not [string tracePath, string outputPath, string pidText]
     || !int.TryParse(pidText, CultureInfo.InvariantCulture, out int processId))
 {

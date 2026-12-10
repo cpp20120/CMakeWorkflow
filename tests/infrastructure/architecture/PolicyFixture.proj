@@ -10,6 +10,8 @@
         <_ExpectedUnexpected Condition="'$(Scenario)' == 'forbidden' or '$(Scenario)' == 'developer-forbidden' or '$(Scenario)' == 'lookalike'">1</_ExpectedUnexpected>
         <_ExpectedKnown>true</_ExpectedKnown>
         <_ExpectedKnown Condition="'$(Scenario)' == 'unknown'">false</_ExpectedKnown>
+        <_ExpectedAnalysisPackages>0</_ExpectedAnalysisPackages>
+        <_ExpectedAnalysisPackages Condition="'$(Scenario)' == 'analysis-package-forbidden'">2</_ExpectedAnalysisPackages>
     </PropertyGroup>
     <ItemGroup Condition="'$(Scenario)' == 'allowed' or '$(Scenario)' == 'forbidden' or '$(Scenario)' == 'developer-forbidden' or '$(Scenario)' == 'lookalike'">
         <!-- Noncanonical spelling of the same path must still be allowed. -->
@@ -21,13 +23,19 @@
     <ItemGroup Condition="'$(Scenario)' == 'lookalike'">
         <ProjectReference Include="$(_FixtureRoot)/other/CMakeWorkflow.Contracts.csproj"/>
     </ItemGroup>
+    <ItemGroup Condition="'$(Scenario)' == 'analysis-package-forbidden'">
+        <PackageReference Include="Microsoft.Windows.EventTracing.Processing.All"/>
+        <PackageReference Include="microsoft.performance.toolkit.engine"/>
+    </ItemGroup>
     <Import Project="../../../eng/Architecture.Dependencies.targets"/>
     <Target Name="Verify" DependsOnTargets="_ClassifyArchitectureProjectReferences">
-        <Error Condition="'$(Scenario)' != 'allowed' and '$(Scenario)' != 'forbidden' and '$(Scenario)' != 'developer-forbidden' and '$(Scenario)' != 'lookalike' and '$(Scenario)' != 'unknown'"
+        <Error Condition="'$(Scenario)' != 'allowed' and '$(Scenario)' != 'forbidden' and '$(Scenario)' != 'developer-forbidden' and '$(Scenario)' != 'lookalike' and '$(Scenario)' != 'unknown' and '$(Scenario)' != 'analysis-package-forbidden'"
                Text="Unknown policy fixture scenario: $(Scenario)."/>
         <Error Condition="'$(_ArchitectureModuleKnown)' != '$(_ExpectedKnown)'"
                Text="$(Scenario): module registration classification differs."/>
         <Error Condition="'@(_ArchitectureUnexpectedReference->Count())' != '$(_ExpectedUnexpected)'"
                Text="$(Scenario): unexpected dependency classification differs: @(_ArchitectureUnexpectedReference)."/>
+        <Error Condition="'@(_ArchitectureUnexpectedAnalysisPackage->Count())' != '$(_ExpectedAnalysisPackages)'"
+               Text="$(Scenario): unexpected analysis package classification differs: @(_ArchitectureUnexpectedAnalysisPackage)."/>
     </Target>
 </Project>

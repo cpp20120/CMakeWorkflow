@@ -454,3 +454,10 @@ Encapsulation decisions:
 - No production algorithm, serialization schema, SQL or runtime dispatch code changes in F1/F2.
   F3 must validate the final compiled and published artifacts, including strict analyzers, fault injection,
   NativeAOT and supported OSes. The new graph task itself must also execute successfully on the SDK.
+
+## Microsoft profile analysis workers
+
+`EtwStackReader` and `PerfToolkitReader` have no production project references
+or incoming production references. The architecture gate limits TraceProcessing
+and Toolkit package references to their respective workers. See
+[ADR 0028](../adr/0028-microsoft-profile-analysis-workers.md).

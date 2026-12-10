@@ -24,6 +24,8 @@
                  Properties="Scenario=lookalike"/>
         <MSBuild Projects="../tests/infrastructure/architecture/PolicyFixture.proj" Targets="Verify"
                  Properties="Scenario=unknown"/>
+        <MSBuild Projects="../tests/infrastructure/architecture/PolicyFixture.proj" Targets="Verify"
+                 Properties="Scenario=analysis-package-forbidden"/>
         <MSBuild Projects="../tests/infrastructure/architecture/GraphFixture.proj" Targets="Verify"/>
         <Message Importance="high" Text="Architecture dependency policy passed for @(_ProductionProject->Count()) production projects and all policy fixtures."/>
     </Target>

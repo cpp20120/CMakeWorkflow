@@ -164,6 +164,21 @@ if (args is ["--live-native-profiler-tests", string profilerCli, string profiler
     return;
 }
 
+if (args is ["--live-traceprocessing-tests", string etwCli, string etwTarget, string etwFault])
+{
+    await BinaryWorkflowWireTests.VerifyLiveNativeProfilerAsync(etwCli, etwTarget, etwFault,
+        requireTraceProcessing: true);
+    return;
+}
+
+if (args is ["--live-traceprocessing-scheduler-tests", string schedulerCli, string schedulerTarget,
+    string schedulerFault, string schedulerReport])
+{
+    await BinaryWorkflowWireTests.VerifyLiveNativeProfilerAsync(schedulerCli, schedulerTarget, schedulerFault,
+        requireTraceProcessing: true, schedulerReport: schedulerReport);
+    return;
+}
+
 if (args is ["--native-profile-history-tests", string profileCli, string profileFaultCli])
 {
     await BinaryWorkflowWireTests.VerifyNativeProfileHistoryAsync(profileCli, profileFaultCli);
