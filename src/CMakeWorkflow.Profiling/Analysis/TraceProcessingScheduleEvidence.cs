@@ -34,24 +34,24 @@ internal sealed class TraceProcessingScheduleEvidence(TraceProcessingProtocol.He
                 ["cpuSamples"] = null
             };
             AddMetrics(thread, row.Metrics, null, variant);
-            threads.Add(thread);
+            threads.Add((JsonNode)thread);
         }
 
         JsonArray unsupported = new("PMC", "per-thread CPU sample totals");
         if (!HasSwitches)
         {
-            unsupported.Add("context switches");
-            unsupported.Add("running intervals");
+            unsupported.Add((JsonNode?)"context switches");
+            unsupported.Add((JsonNode?)"running intervals");
         }
 
         if (!HasReadyEvents)
         {
-            unsupported.Add("ready events");
+            unsupported.Add((JsonNode?)"ready events");
         }
 
         if (!HasSwitches || !HasReadyEvents)
         {
-            unsupported.Add("ready-thread latency");
+            unsupported.Add((JsonNode?)"ready-thread latency");
         }
 
         summary["schedulingStatus"] = Status;
