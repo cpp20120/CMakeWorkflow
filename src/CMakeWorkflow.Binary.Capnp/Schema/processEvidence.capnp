@@ -38,6 +38,8 @@ struct ProcessNode {
   stdout @7 :Text;
   stderr @8 :Text;
   dependencies @9 :List(Text);
+  artifacts @10 :List(ProcessArtifact);
+  actionCacheKey @11 :Text;
 }
 
 struct ProcessInput {
@@ -56,9 +58,53 @@ struct ProcessInputNode {
   resources @6 :List(Text);
   exclusive @7 :Bool;
   timeoutSeconds @8 :UInt32;
+  node @9 :NodeOperation;
 }
 
 struct EnvironmentEntry {
   key @0 :Text;
   value @1 :Text;
+}
+
+# Typed provider payload. Zero-width/default fields preserve old process frames.
+struct NodeOperation {
+  project @0 :Text;
+  toolchainLock @1 :Text;
+  kind @2 :UInt16;
+  entry @3 :Text;
+  lifecycle @4 :UInt16;
+  network @5 :UInt16;
+  profile @6 :UInt16;
+  inputs @7 :List(NodeInput);
+  artifacts @8 :List(NodeArtifact);
+  authorizePublication @9 :Bool;
+  registry @10 :Text;
+  vsCode @11 :VsCodeOperation;
+  cache @12 :Bool;
+}
+
+struct NodeInput {
+  path @0 :Text;
+  sha256 @1 :Text;
+}
+
+struct NodeArtifact {
+  name @0 :Text;
+  path @1 :Text;
+  required @2 :Bool;
+  reportFormat @3 :UInt16;
+}
+
+struct VsCodeOperation {
+  distributionLock @0 :Text;
+  testWorkspace @1 :Text;
+  testEntry @2 :Text;
+  display @3 :UInt16;
+}
+
+struct ProcessArtifact {
+  name @0 :Text;
+  leaf @1 :Text;
+  sha256 @2 :Text;
+  length @3 :Int64;
 }

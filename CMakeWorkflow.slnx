@@ -13,6 +13,9 @@
         <Project Path="src/CMakeWorkflow.CMake/CMakeWorkflow.CMake.csproj"/>
         <Project Path="src/CMakeWorkflow.CMake.Authoring/CMakeWorkflow.CMake.Authoring.csproj"/>
         <Project Path="src/CMakeWorkflow.CMake.SourceTools/CMakeWorkflow.CMake.SourceTools.csproj"/>
+        <Project Path="src/CMakeWorkflow.Ecosystems/CMakeWorkflow.Ecosystems.csproj"/>
+        <Project Path="src/CMakeWorkflow.Node.ProjectModel/CMakeWorkflow.Node.ProjectModel.csproj"/>
+        <Project Path="src/CMakeWorkflow.Node.Tooling/CMakeWorkflow.Node.Tooling.csproj"/>
         <Project Path="src/CMakeWorkflow.CMake.ProjectModel/CMakeWorkflow.CMake.ProjectModel.csproj"/>
         <Project Path="src/CMakeWorkflow.Client/CMakeWorkflow.Client.csproj"/>
         <Project Path="src/CMakeWorkflow.Developer/CMakeWorkflow.Developer.csproj"/>

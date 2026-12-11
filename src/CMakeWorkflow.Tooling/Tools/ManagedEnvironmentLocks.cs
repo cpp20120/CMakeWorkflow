@@ -91,11 +91,14 @@ public static class ManagedEnvironmentLocks
             : PublishAsync(frame, digest, ct);
     }
 
-    private static async Task PublishAsync(byte[] frame, string digest, CancellationToken ct, bool native = false)
+    private static async Task PublishAsync(byte[] frame, string digest, CancellationToken ct, bool native = false,
+        string? ecosystemStore = null)
     {
         RequireDigest(digest);
-        using FileStream deployment = DeploymentStorageLease.Open(ManagedToolStore.GetRoot());
-        string path = ManifestPath(digest, binary: true, native);
+        string store = ecosystemStore ?? ManagedToolStore.GetRoot();
+        using FileStream deployment = DeploymentStorageLease.Open(store);
+        string path = ecosystemStore is null ? ManifestPath(digest, binary: true, native, store) :
+            EcosystemManifestPath(digest, store);
         ManagedToolStore.EnsureDirectory(Path.GetDirectoryName(path)!);
         try
         {
@@ -133,11 +136,35 @@ public static class ManagedEnvironmentLocks
             : throw new InvalidDataException("Native environment lock differs from the requested identity.");
     }
 
-    private static string ManifestPath(string digest, bool binary, bool native = false, string? store = null)
+    internal static async Task<string> PublishEcosystemAsync(EcosystemEnvironmentLock document, string store, CancellationToken ct)
     {
-        string directory = Path.Combine(store ?? ManagedToolStore.GetRoot(), "manifests");
+        byte[] frame = BinaryEcosystemEnvironmentLock.Encode(document);
+        _ = BinaryEcosystemEnvironmentLock.Decode(frame);
+        string digest = BinaryEcosystemEnvironmentLock.Identity(frame);
+        await PublishAsync(frame, digest, ct, ecosystemStore: store);
+        return digest;
+    }
+
+    internal static async Task<EcosystemEnvironmentLock> ReadEcosystemAsync(string digest, string store, CancellationToken ct)
+    {
+        RequireDigest(digest);
+        byte[] frame = await ManagedToolchainWire.ReadBoundedAsync(EcosystemManifestPath(digest, store), ct);
+        return BinaryEcosystemEnvironmentLock.Identity(frame) == digest
+            ? BinaryEcosystemEnvironmentLock.Decode(frame)
+            : throw new InvalidDataException("Ecosystem environment lock differs from the requested identity.");
+    }
+
+    private static string EcosystemManifestPath(string digest, string store) =>
+        CheckedManifestPath(store, digest + ".ecosystem.capnp");
+
+    private static string ManifestPath(string digest, bool binary, bool native = false, string? store = null) =>
+        CheckedManifestPath(store ?? ManagedToolStore.GetRoot(), digest + (native ? ".native.capnp" : binary ? ".capnp" : ".json"));
+
+    private static string CheckedManifestPath(string store, string file)
+    {
+        string directory = Path.Combine(store, "manifests");
         ManagedToolStore.CheckDirectoryPath(directory);
-        string path = Path.Combine(directory, digest + (native ? ".native.capnp" : binary ? ".capnp" : ".json"));
+        string path = Path.Combine(directory, file);
         ManagedToolStore.RejectLink(new FileInfo(path));
         return path;
     }

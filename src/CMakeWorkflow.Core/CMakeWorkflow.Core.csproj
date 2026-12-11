@@ -5,6 +5,7 @@
         <Nullable>enable</Nullable>
         <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     </PropertyGroup>
+    <ItemGroup><InternalsVisibleTo Include="CMakeWorkflow.Ecosystems"/></ItemGroup>
     <ItemGroup>
         <Compile Include="CommandExecution.cs" />
         <Compile Include="Execution/*.cs" />

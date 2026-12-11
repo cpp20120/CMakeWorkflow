@@ -219,7 +219,7 @@ public sealed class DurableExecutionCoordinator : IDisposable
             }
         }
 
-        DurableImmutableRequest immutable = ProcessWorkflowDomain.Admission(request);
+        DurableImmutableRequest immutable = ProcessWorkflowDomain.Admission(request, paths);
         AcceptedWorkflow accepted = store.AcceptImmutable(immutable);
         OperationReference reference = new(accepted.WorkspaceId, accepted.OperationId,
             accepted.ClientRequestId, "process", accepted.State,
@@ -230,6 +230,10 @@ public sealed class DurableExecutionCoordinator : IDisposable
         if (accepted.CanceledBeforeDispatch || (accepted.State != "accepted_not_dispatched" &&
             !(store.UsesNativeProcessCheckpoints && accepted.State is "dispatch_authorized" or "cancel_requested")))
         {
+            if (immutable.HistoryDatabase is not null && accepted.State is "succeeded" or "failed" or "canceled")
+            {
+                ScheduleHistoryRecovery(workspace, accepted.OperationId);
+            }
             return reference;
         }
 
@@ -238,8 +242,18 @@ public sealed class DurableExecutionCoordinator : IDisposable
             governor?.Demand(request.Jobs, exclusive: true) ?? 0,
             () => store.Get(accepted.OperationId)?.State == "cancel_requested", async token =>
             {
-                _ = await DurableProcessWorkflowExecutor.ExecuteAcceptedAsync(workspace, accepted.OperationId,
-                    immutable, request.Jobs, token);
+                try
+                {
+                    _ = await DurableProcessWorkflowExecutor.ExecuteAcceptedAsync(workspace, accepted.OperationId,
+                        immutable, request.Jobs, token);
+                }
+                finally
+                {
+                    if (immutable.HistoryDatabase is not null)
+                    {
+                        ScheduleHistoryRecovery(workspace, accepted.OperationId);
+                    }
+                }
             });
         return reference;
     }
@@ -281,10 +295,7 @@ public sealed class DurableExecutionCoordinator : IDisposable
                 }
                 finally
                 {
-                    if (domain == "workflow")
-                    {
-                        ScheduleHistoryRecovery(workspace, operationId);
-                    }
+                    ScheduleHistoryRecovery(workspace, operationId);
                 }
             });
     }

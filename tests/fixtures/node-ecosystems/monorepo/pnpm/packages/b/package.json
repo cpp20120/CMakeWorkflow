@@ -1,0 +1,7 @@
+{
+  "name": "@fixture/pnpm-b",
+  "version": "1.2.0",
+  "dependencies": {
+    "@fixture/pnpm-a": "workspace:*"
+  }
+}

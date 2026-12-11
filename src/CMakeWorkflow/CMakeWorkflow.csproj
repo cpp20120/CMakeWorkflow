@@ -9,6 +9,11 @@
         <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     </PropertyGroup>
     <ItemGroup>
+        <ProjectReference Include="../CMakeWorkflow.Ecosystems/CMakeWorkflow.Ecosystems.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Node.ProjectModel/CMakeWorkflow.Node.ProjectModel.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Node.Tooling/CMakeWorkflow.Node.Tooling.csproj"/>
+    </ItemGroup>
+    <ItemGroup>
         <Compile Include="Program.cs"/>
         <Compile Include="Commands/CliApplication.cs"/>
         <Compile Include="Commands/DeveloperCommand.cs"/>
@@ -25,6 +30,8 @@
         <Compile Include="Commands/WorkflowCliCommand.cs"/>
         <Compile Include="Commands/WorkflowDeploymentCommand.cs"/>
         <Compile Include="Commands/WorkspaceCommand.cs"/>
+        <Compile Include="Commands/NodeWorkspaceCommand.cs"/>
+        <Compile Include="Commands/NodeWorkflowCommand.cs"/>
         <Compile Include="Commands/WorkspaceLifecycleCommand.cs"/>
         <Compile Include="Commands/WorkspaceGraphCommand.cs"/>
         <Compile Include="Commands/WorkspaceCollectionCommand.cs"/>

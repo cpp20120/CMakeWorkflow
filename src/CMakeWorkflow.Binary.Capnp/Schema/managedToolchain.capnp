@@ -100,3 +100,22 @@ struct ToolingStep {
   diagnostic @5 :Text;
   release @6 :Release;
 }
+
+# A provider-owned tool selection in the existing managed tool store.
+# This is a separate document root. Existing CMake lock frames keep their identity.
+struct EcosystemEnvironmentLock {
+  formatVersion @0 :UInt16;
+  ecosystem @1 :Text;
+  catalogRevision @2 :Text;
+  platform @3 :Text;
+  architecture @4 :Text;
+  runtime @5 :Release;
+  managerDistribution @6 :Release;
+  managerId @7 :Text;
+  managerVersion @8 :Text;
+  runtimeExecutable @9 :Text;
+  managerEntryPoint @10 :Text;
+  runtimeAllowsLinks @11 :Bool;
+  managerAllowsLinks @12 :Bool;
+  runtimeExpandedByteLimit @13 :Int64;
+}

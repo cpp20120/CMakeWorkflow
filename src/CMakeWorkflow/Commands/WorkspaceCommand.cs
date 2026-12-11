@@ -11,9 +11,7 @@ internal static class WorkspaceCommand
 {
     internal static Task<int> ExecuteAsync(string[] args, CancellationToken ct)
     {
-        string catalog = Environment.GetEnvironmentVariable("CMAKEWORKFLOW_WORKSPACE_CATALOG") ??
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
-                Environment.SpecialFolderOption.DoNotVerify), "CMakeWorkflow.Workspaces");
+        string? catalog = null;
         if (args is ["--catalog", string directory, .. string[] rest])
         {
             catalog = directory;
@@ -23,7 +21,7 @@ internal static class WorkspaceCommand
         {
             args = command;
         }
-        WorkspaceCatalog authority = new(catalog, static (boundary, token) => RecoveryFaults.HitAsync(boundary, null, token));
+        WorkspaceCatalog authority = OpenAuthority(catalog);
         return args switch
         {
             ["create", string name, "--tenant", string tenant, "--owner", string owner, "--operation", string operation] =>
@@ -31,6 +29,7 @@ internal static class WorkspaceCommand
             ["graph" or "ownership" or "retention", ..] => WorkspaceGraphCommand.ExecuteAsync(authority, args, ct),
             ["gc", .. string[] collection] => WorkspaceCollectionCommand.ExecuteAsync(authority, collection, ct),
             ["archive" or "restore" or "retirement" or "lifecycle", ..] => WorkspaceLifecycleCommand.ExecuteAsync(authority, args, ct),
+            ["projects", .. string[] projects] => NodeWorkspaceCommand.ProjectsAsync(authority, projects, ct),
             ["list"] => Task.FromResult(Write(new WorkspaceListProjection(1, [.. authority.List().Select(Project)]),
                 WorkspaceJson.Default.WorkspaceListProjection)),
             ["inspect", string id] => Task.FromResult(Write(Project(authority.Inspect(Workspace(id))), WorkspaceJson.Default.WorkspaceProjection)),
@@ -44,6 +43,14 @@ internal static class WorkspaceCommand
             ["verify", string id] => VerifyAsync(authority, Workspace(id), ct),
             _ => Task.FromResult(CliUsage.Write())
         };
+    }
+
+    internal static WorkspaceCatalog OpenAuthority(string? directory)
+    {
+        string catalog = directory ?? Environment.GetEnvironmentVariable("CMAKEWORKFLOW_WORKSPACE_CATALOG") ??
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+                Environment.SpecialFolderOption.DoNotVerify), "CMakeWorkflow.Workspaces");
+        return new(catalog, static (boundary, token) => RecoveryFaults.HitAsync(boundary, null, token));
     }
 
     private static async Task<int> CreateAsync(WorkspaceCatalog catalog, string name, string tenant, string owner, string operation,

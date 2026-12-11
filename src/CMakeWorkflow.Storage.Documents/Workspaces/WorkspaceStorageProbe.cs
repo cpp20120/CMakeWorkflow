@@ -1,6 +1,7 @@
 using Capnp.Managed;
 using CMakeWorkflow.Core.Persistence;
 using ControllerWire = Capnp.Generated.ExperimentController.ControllerPlan;
+using EcosystemLock = Capnp.Generated.ManagedToolchain.EcosystemEnvironmentLock;
 using ManagedLock = Capnp.Generated.ManagedToolchain.EnvironmentLock;
 using NativeLock = Capnp.Generated.NativeToolchain.ExecutionLock;
 using Microsoft.Data.Sqlite;
@@ -164,8 +165,9 @@ internal static class WorkspaceStorageProbe
         {
             string name = Path.GetFileNameWithoutExtension(file);
             bool native = name.EndsWith(".native", StringComparison.Ordinal);
-            string hash = native ? name[..^7] : name;
-            if (hash.Length != 64 || !hash.All(char.IsAsciiHexDigitLower) || !ToolLockVersion(file, native))
+            bool ecosystem = name.EndsWith(".ecosystem", StringComparison.Ordinal);
+            string hash = ecosystem ? name[..^10] : native ? name[..^7] : name;
+            if (hash.Length != 64 || !hash.All(char.IsAsciiHexDigitLower) || !ToolLockVersion(file, native, ecosystem))
             {
                 throw Unsupported(file);
             }
@@ -174,9 +176,13 @@ internal static class WorkspaceStorageProbe
         return recognized;
     }
 
-    private static bool ToolLockVersion(string path, bool native)
+    private static bool ToolLockVersion(string path, bool native, bool ecosystem)
     {
         MessageReader frame = FrameCodec.Read(ReadBounded(path, 1024 * 1024));
+        if (ecosystem)
+        {
+            return EcosystemLock.ReadRoot(frame).FormatVersion == 1;
+        }
         if (native)
         {
             NativeLock.Reader current = NativeLock.ReadRoot(frame);

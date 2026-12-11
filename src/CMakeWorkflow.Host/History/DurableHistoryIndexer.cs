@@ -100,48 +100,13 @@ internal static class DurableHistoryIndexer
                 throw new ApplicationRefusal("history_database_changed", "The admitted History database path changed.");
             }
 
-            // Verify the terminal evidence before reading supplemental profiling data.
-            native = ledger.ReadNativeReportReference(operationId);
-            NativeExecutionReport? nativeReport = null;
-            if (native is null)
+            if (ledger.GetDomainKind(operationId) == "process")
             {
-                _ = await OperationArtifactReader.ReportAsync(paths, operationId, ct);
+                imported = await NodeHistoryImport.IndexAsync(paths, ledger, operationId, database, ct);
             }
             else
             {
-                AcceptedWorkflow accepted = ledger.Get(operationId)
-                    ?? throw new InvalidDataException("History report has no accepted workflow.");
-                nativeReport = await ledger.ReadNativeReportAsync(accepted, native, ct);
-                if (nativeReport.ExitCode != finalization.ExitCode || nativeReport.Report.Status != finalization.State ||
-                    nativeReport.RunDirectory != finalization.RunDirectory)
-                {
-                    throw new InvalidDataException("Native History evidence differs from finalization.");
-                }
-            }
-            string run = paths.Require(finalization.RunDirectory);
-            bool nativeProfileAnalysis = nativeReport is not null && ledger.UsesNativeProfileAnalysis;
-            if (nativeProfileAnalysis)
-            {
-                await RecoveryFaults.HitAsync("before-native-history-import", null, ct);
-            }
-            if (!nativeProfileAnalysis && finalization.State == "succeeded" &&
-                Directory.EnumerateFiles(run, "*.results.json").Any() &&
-                !File.Exists(paths.Require(Path.Combine(run, "analysis.json"))))
-            {
-                _ = await DoctorSession.AnalyzeProfileAsync(paths, run, ct);
-            }
-
-            ct.ThrowIfCancellationRequested();
-            using HistoryStore history = new(database);
-            imported = nativeReport is not null && native is not null
-                ? await history.ImportNativeWorkflowAsync(nativeReport,
-                    new(operationId, native.Document.Value, native.Blob.Value, native.SchemaVersion), GuardPath, nativeProfileAnalysis, ct)
-                : await history.ImportFinalizedWorkflowAsync(run, finalization.ReportSha256, GuardPath, ct);
-
-            void GuardPath(string file)
-            {
-                ct.ThrowIfCancellationRequested();
-                _ = paths.Require(file);
+                (imported, native) = await ImportWorkflowAsync(paths, ledger, operationId, finalization, database, ct);
             }
         }
         catch (Exception error) when (error is ApplicationRefusal or IOException or UnauthorizedAccessException
@@ -162,8 +127,7 @@ internal static class DurableHistoryIndexer
             return ledger.GetHistoryIndexStatus(operationId);
         }
 
-        // Keep acknowledgement outside the import catch. If it fails after
-        // the History commit, the next owner re-imports the same verified run.
+        // A failed acknowledgement leaves the verified import eligible to repeat.
         afterCommit?.Invoke();
         if (native is not null)
         {
@@ -171,6 +135,57 @@ internal static class DurableHistoryIndexer
         }
         _ = ledger.CompleteHistoryIndex(operationId, attemptId, runs: imported.RunIdentities);
         return ledger.GetHistoryIndexStatus(operationId);
+    }
+
+    private static async Task<(HistoryImportResult Result, NativeReportReference? Evidence)> ImportWorkflowAsync(
+        WorkspaceReadPaths paths, DurableAcceptanceStore ledger, string operationId,
+        DurableAcceptanceStore.Finalization finalization, string database, CancellationToken ct)
+    {
+        // Verify the terminal evidence before reading supplemental profiling data.
+        NativeReportReference? native = ledger.ReadNativeReportReference(operationId);
+        NativeExecutionReport? nativeReport = null;
+        if (native is null)
+        {
+            _ = await OperationArtifactReader.ReportAsync(paths, operationId, ct);
+        }
+        else
+        {
+            AcceptedWorkflow accepted = ledger.Get(operationId)
+                ?? throw new InvalidDataException("History report has no accepted workflow.");
+            nativeReport = await ledger.ReadNativeReportAsync(accepted, native, ct);
+            if (nativeReport.ExitCode != finalization.ExitCode || nativeReport.Report.Status != finalization.State ||
+                nativeReport.RunDirectory != finalization.RunDirectory)
+            {
+                throw new InvalidDataException("Native History evidence differs from finalization.");
+            }
+        }
+        string run = paths.Require(finalization.RunDirectory);
+        bool nativeProfileAnalysis = nativeReport is not null && ledger.UsesNativeProfileAnalysis;
+        if (nativeProfileAnalysis)
+        {
+            await RecoveryFaults.HitAsync("before-native-history-import", null, ct);
+        }
+        if (!nativeProfileAnalysis && finalization.State == "succeeded" &&
+            Directory.EnumerateFiles(run, "*.results.json").Any() &&
+            !File.Exists(paths.Require(Path.Combine(run, "analysis.json"))))
+        {
+            _ = await DoctorSession.AnalyzeProfileAsync(paths, run, ct);
+        }
+
+        ct.ThrowIfCancellationRequested();
+        using HistoryStore history = new(database);
+        HistoryImportResult imported = nativeReport is not null && native is not null
+            ? await history.ImportNativeWorkflowAsync(nativeReport,
+                new(operationId, native.Document.Value, native.Blob.Value, native.SchemaVersion), GuardPath, nativeProfileAnalysis, ct)
+            : await history.ImportFinalizedWorkflowAsync(run, finalization.ReportSha256, GuardPath, ct);
+
+        return (imported, native);
+
+        void GuardPath(string file)
+        {
+            ct.ThrowIfCancellationRequested();
+            _ = paths.Require(file);
+        }
     }
 
     private static bool IsEligible(HistoryIndexState state, bool retry) =>

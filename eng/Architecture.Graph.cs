@@ -142,6 +142,19 @@ public sealed class ValidateArchitectureGraph : Task
                 root == "CMakeWorkflow.Pipelines" ? Names("Pipelines.Definition") : new string[0];
             forbid(root, graph.Keys.Where(n => !allowed.Contains(n, StringComparer.Ordinal)).ToArray());
         }
+        string[] nodeProviders = Names("Node.ProjectModel", "Node.Tooling");
+        foreach (string module in graph.Keys.Where(n => n != "CMakeWorkflow" && n != "CMakeWorkflow.Hosting" && n != "CMakeWorkflow.Host" &&
+            !nodeProviders.Contains(n, StringComparer.Ordinal)))
+            forbid(module, nodeProviders);
+        foreach (string module in nodeProviders)
+            forbid(module, runtime.Concat(nonRuntime).Concat(Names("Execution.Persistence", "History",
+                "Storage.Documents", "Pipelines.Persistence")).ToArray());
+        forbid("CMakeWorkflow.Node.ProjectModel", Names("Tooling", "Node.Tooling"));
+        Dictionary<string, string> nodeToolingPaths;
+        if (closures.TryGetValue("CMakeWorkflow.Node.Tooling", out nodeToolingPaths) &&
+            !nodeToolingPaths.ContainsKey("CMakeWorkflow.Tooling"))
+            report("CMWFARCH006", "Node.js tooling must consume shared CMakeWorkflow.Tooling provisioning contracts.");
+
         foreach (string module in graph.Keys.Where(n => n.StartsWith("Capnp.Managed", StringComparison.Ordinal)))
             forbid(module, graph.Keys.Where(n => n.StartsWith("CMakeWorkflow", StringComparison.Ordinal)).ToArray());
         foreach (string module in graph.Keys.Where(n => n != "CMakeWorkflow"))

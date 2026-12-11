@@ -6,6 +6,7 @@
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <DefineConstants Condition="'$(RecoveryFaultInjection)' == 'true'">$(DefineConstants);RECOVERY_FAULT_INJECTION</DefineConstants>
     </PropertyGroup>
+    <ItemGroup><InternalsVisibleTo Include="CMakeWorkflow.Node.Tooling"/></ItemGroup>
     <ItemGroup>
         <PackageReference Include="SharpCompress" Version="0.50.12"/>
         <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>

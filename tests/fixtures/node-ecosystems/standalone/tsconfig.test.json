@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "composite": true,
+    "allowJs": true,
+    "noEmit": false,
+    "outDir": "./dist/test"
+  },
+  "include": ["index.test.js"]
+}

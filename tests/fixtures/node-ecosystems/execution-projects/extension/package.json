@@ -1,0 +1,21 @@
+{
+  "name": "cmwf-extension-fixture",
+  "displayName": "CMakeWorkflow Extension Fixture",
+  "description": "A finite extension host test fixture for CMakeWorkflow",
+  "version": "1.0.0",
+  "publisher": "cmakeworkflow-fixture",
+  "license": "MIT",
+  "engines": { "node": "24.x", "vscode": "^1.100.0" },
+  "main": "./dist/extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [{ "command": "cmwfFixture.hello", "title": "CMakeWorkflow Fixture Hello" }]
+  },
+  "scripts": { "test": "node ../test-suite.mjs extension.test.cjs" },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "@types/vscode": "1.107.0",
+    "@vscode/vsce": "3.7.1",
+    "typescript": "5.9.3"
+  }
+}

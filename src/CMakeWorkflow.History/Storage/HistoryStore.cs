@@ -313,6 +313,13 @@ public sealed class HistoryStore : IDisposable
         return new(1, imported, unchanged, 0) { RunIdentities = [new(parsed.Run.Id, parsed.Run.SourceHash)] };
     }
 
+    internal HistoryImportResult ImportVerifiedProcess(ParsedRun parsed, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        (int imported, int unchanged) = WriteRuns([parsed]);
+        return new(1, imported, unchanged, 0) { RunIdentities = [new(parsed.Run.Id, parsed.Run.SourceHash)] };
+    }
+
     /// <summary>Checks the indexed source identity against the committed import receipt.</summary>
     public bool ContainsIndexedRun(string runId, string sourceHash)
     {

@@ -1,3 +1,4 @@
+using CMakeWorkflow.Contracts.Node;
 using CMakeWorkflow.Contracts.Workspaces;
 using CMakeWorkflow.Contracts.History;
 using System.Text.Json;
@@ -126,6 +127,8 @@ namespace CMakeWorkflow.Client.Protocol;
 [JsonSerializable(typeof(List<HistoryDetection>))]
 [JsonSerializable(typeof(HostIdentity))]
 [JsonSerializable(typeof(InitRequest))]
+[JsonSerializable(typeof(NodeProjectQuery))]
+[JsonSerializable(typeof(NodeProjectInspection))]
 [JsonSerializable(typeof(ExecutionStartOptions))]
 [JsonSerializable(typeof(StartWorkflowOptions))]
 [JsonSerializable(typeof(OperationOverview))]

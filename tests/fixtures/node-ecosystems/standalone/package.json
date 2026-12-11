@@ -1,0 +1,21 @@
+{
+  "name": "cmwf-node-standalone",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "npm@11.6.2",
+  "engines": {
+    "node": "^24.13.0",
+    "npm": ">=11.6 <12"
+  },
+  "scripts": {
+    "build": "node --check index.js",
+    "test": "node --test"
+  },
+  "exports": {
+    ".": {
+      "import": "./index.js",
+      "default": "./index.js"
+    }
+  }
+}

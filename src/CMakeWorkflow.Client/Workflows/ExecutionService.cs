@@ -1,9 +1,22 @@
+using System.Text.Json;
+using CMakeWorkflow.Contracts.History;
+using CMakeWorkflow.Contracts.Node;
+
 namespace CMakeWorkflow.Client.Workflows;
 
 // One SDK entry for domain-qualified operations; existing Workflows stays intact.
 /// <summary>Domain-qualified execution facade borrowing the client connection.</summary>
 public sealed class ExecutionService(CMakeWorkflowClient client)
 {
+    /// <summary>Inspects packages and resolves requirements on the connected Host without running project code.</summary>
+    public Task<NodeProjectInspection> InspectNodeProjectsAsync(NodeProjectQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        client.RequireCapability("node/inspect");
+        return client.Proxy.InspectNodeProjectsAsync(query, cancellationToken);
+    }
+
     /// <summary>Returns a verified terminal process-domain report.</summary>
     /// <remarks>
     /// Unavailable until durable finalization. Canceling this read does not affect execution.
@@ -13,6 +26,27 @@ public sealed class ExecutionService(CMakeWorkflowClient client)
     {
         client.RequireCapability("execution/report");
         return client.Proxy.ExecutionReportAsync(new(operationId), cancellationToken);
+    }
+
+    /// <summary>Reads typed outcome fields from verified process-domain evidence.</summary>
+    public async Task<NodeWorkflowOutcome> GetNodeReportAsync(string operationId,
+        CancellationToken cancellationToken = default)
+    {
+        JsonElement verified = await GetReportAsync(operationId, cancellationToken);
+        return verified.Deserialize(NodeWorkflowJson.Default.NodeWorkflowOutcome)
+            ?? throw new InvalidDataException("The Host did not return a process outcome.");
+    }
+
+    /// <summary>Submits a prepared typed Node.js workflow into the durable process domain.</summary>
+    public Task<WorkflowOperation> StartNodeAsync(PreparedWorkflow workflow, string clientRequestId, int jobs = 1,
+        HistoryPolicy? historyPolicy = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(workflow);
+        return StartAsync(new("process", clientRequestId, workflow.Manifest, workflow.ManifestSha256, jobs,
+            workflow.ResultsDirectory)
+        {
+            HistoryPolicy = historyPolicy
+        }, cancellationToken);
     }
 
     /// <summary>Submits immutable input to a Host-supported durable execution domain.</summary>

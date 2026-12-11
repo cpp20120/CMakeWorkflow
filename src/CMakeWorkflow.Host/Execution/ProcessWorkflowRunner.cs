@@ -253,6 +253,8 @@ internal static class ProcessWorkflowRunner
         state.Error = result.Error;
         state.ExitCode = result.ExitCode;
         state.ProcessResources = result.ProcessResources;
+        state.Artifacts = result.Artifacts;
+        state.ActionCacheKey = result.ActionCacheKey;
         state.FinishedAt = result.FinishedAt;
     }
 
@@ -322,47 +324,55 @@ internal static class ProcessWorkflowRunner
 
         try
         {
-            string wd = node.WorkingDirectory is null ? paths.WorkspaceDirectory
-                : Path.IsPathFullyQualified(node.WorkingDirectory)
-                    ? node.WorkingDirectory : Path.Combine(paths.WorkspaceDirectory, node.WorkingDirectory);
-            wd = paths.Require(wd);
-            ProcessStartInfo info = new(node.Executable)
-            {
-                UseShellExecute = false,
-                WorkingDirectory = wd,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            };
-            foreach (string arg in node.Arguments ?? [])
-            {
-                info.ArgumentList.Add(arg);
-            }
-
-            if (node.Environment is not null)
-            {
-                foreach ((string? key, string? value) in node.Environment)
-                {
-                    info.Environment[key] = value;
-                }
-            }
-
+            ProcessStartInfo info = node.Node is null ? PrepareLiteral(node, paths) :
+                await NodeProcessAdapter.PrepareAsync(node, paths, output, state.Stdout!, deadline.Token);
+            info.RedirectStandardInput = true;
+            info.RedirectStandardOutput = true;
+            info.RedirectStandardError = true;
             await using FileStream stdout = new(paths.Require(Path.Combine(output, state.Stdout!)), FileMode.CreateNew, FileAccess.Write, FileShare.Read);
             await using FileStream stderr = new(paths.Require(Path.Combine(output, state.Stderr!)), FileMode.CreateNew, FileAccess.Write, FileShare.Read);
             deadline.Token.ThrowIfCancellationRequested();
-            WorkflowProcessBackend.Outcome execution = await WorkflowProcessBackend.RunAsync(
-                new(info, stdout, stderr, resources => result.ProcessResources = resources, persistence is null ? null : Observe),
-                null, _ => { }, ct: deadline.Token);
-            result.ProcessResources = execution.Resources;
-            result.ExitCode = execution.ExitCode;
-            result.Status = execution.ExitCode == 0 && execution.StartError is null ? "succeeded" : "failed";
-            if (execution.StartError is not null)
+            NodeActionCache? cache = node.Node is { Cache: true } ? NodeActionCache.Open(node, info, paths) : null;
+            bool hit = cache is not null && await cache.RestoreAsync(deadline.Token);
+            if (hit)
             {
-                result.Error = execution.StartError.Message;
+                result.Status = "succeeded";
+                result.ExitCode = 0;
             }
-            else if (execution.ExitCode != 0)
+            else
             {
-                result.Error = "Process exited with code " + execution.ExitCode;
+                WorkflowProcessBackend.Outcome execution = await WorkflowProcessBackend.RunAsync(
+                    new(info, stdout, stderr, resources => result.ProcessResources = resources, persistence is null ? null : Observe),
+                    null, _ => { }, ct: deadline.Token);
+                result.ProcessResources = execution.Resources;
+                result.ExitCode = execution.ExitCode;
+                result.Status = execution.ExitCode == 0 && execution.StartError is null ? "succeeded" : "failed";
+                result.Error = execution.StartError?.Message ??
+                    (execution.ExitCode != 0 ? "Process exited with code " + execution.ExitCode : null);
+            }
+
+            if (node.Node is { } provider)
+            {
+                NodeArtifactPublication published = await NodeArtifactPublisher.PublishAsync(provider, paths, output, state.Stdout!,
+                    result.Status == "succeeded", deadline.Token);
+                result.Artifacts = published.Evidence;
+                if (published.Error is { } error)
+                {
+                    result.Status = "failed";
+                    result.Error = result.Error is null ? error : result.Error + " " + error;
+                }
+                else if (cache is not null && result.Status == "succeeded")
+                {
+                    if (hit)
+                    {
+                        result.ActionCacheKey = cache.Key;
+                    }
+                    else
+                    {
+                        await cache.PublishAsync(paths.Require(Path.Combine(output, result.Artifacts[0].Leaf)),
+                            result.Artifacts[0].Sha256, deadline.Token);
+                    }
+                }
             }
         }
         catch (OperationCanceledException)
@@ -387,5 +397,26 @@ internal static class ProcessWorkflowRunner
 
         result.FinishedAt = DateTimeOffset.UtcNow;
         return result;
+    }
+
+    private static ProcessStartInfo PrepareLiteral(ProcessWorkflowNode node, WorkspaceReadPaths paths)
+    {
+        string wd = node.WorkingDirectory is null ? paths.WorkspaceDirectory
+            : Path.IsPathFullyQualified(node.WorkingDirectory)
+                ? node.WorkingDirectory : Path.Combine(paths.WorkspaceDirectory, node.WorkingDirectory);
+        ProcessStartInfo info = new(node.Executable!)
+        {
+            UseShellExecute = false,
+            WorkingDirectory = paths.Require(wd)
+        };
+        foreach (string arg in node.Arguments ?? [])
+        {
+            info.ArgumentList.Add(arg);
+        }
+        foreach ((string key, string value) in node.Environment ?? [])
+        {
+            info.Environment[key] = value;
+        }
+        return info;
     }
 }

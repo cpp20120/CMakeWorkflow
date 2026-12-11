@@ -143,6 +143,80 @@ public static partial class DependencyPlan
     }
 }
 
+public static partial class EcosystemEnvironmentLock
+{
+    public const ulong SchemaId = 0xCB19B4F096A560A9UL;
+    public static StructLayout Layout => new(2, 10);
+    public static Reader ReadRoot(MessageReader message) => new(message.Root.AsStruct());
+    public static Builder InitRoot(MessageBuilder message) => new(message.InitRoot(Layout));
+    public readonly ref struct Reader
+    {
+        private readonly StructReader wire;
+        public Reader(StructReader wire) => this.wire = wire;
+        public ushort FormatVersion => unchecked((ushort)wire.ReadScalar(0, 16, 0x0UL));
+        public bool HasEcosystem => !(wire.GetPointer(0)).IsNull;
+        public ReadOnlySpan<byte> EcosystemUtf8 => (wire.GetPointer(0)).AsText();
+        public string? DecodeEcosystem() => (wire.GetPointer(0)).DecodeText();
+        public bool HasCatalogRevision => !(wire.GetPointer(1)).IsNull;
+        public ReadOnlySpan<byte> CatalogRevisionUtf8 => (wire.GetPointer(1)).AsText();
+        public string? DecodeCatalogRevision() => (wire.GetPointer(1)).DecodeText();
+        public bool HasPlatform => !(wire.GetPointer(2)).IsNull;
+        public ReadOnlySpan<byte> PlatformUtf8 => (wire.GetPointer(2)).AsText();
+        public string? DecodePlatform() => (wire.GetPointer(2)).DecodeText();
+        public bool HasArchitecture => !(wire.GetPointer(3)).IsNull;
+        public ReadOnlySpan<byte> ArchitectureUtf8 => (wire.GetPointer(3)).AsText();
+        public string? DecodeArchitecture() => (wire.GetPointer(3)).DecodeText();
+        public bool HasRuntime => !(wire.GetPointer(4)).IsNull;
+        public global::Capnp.Generated.ManagedToolchain.Release.Reader Runtime => new global::Capnp.Generated.ManagedToolchain.Release.Reader((wire.GetPointer(4)).AsStruct());
+        public bool HasManagerDistribution => !(wire.GetPointer(5)).IsNull;
+        public global::Capnp.Generated.ManagedToolchain.Release.Reader ManagerDistribution => new global::Capnp.Generated.ManagedToolchain.Release.Reader((wire.GetPointer(5)).AsStruct());
+        public bool HasManagerId => !(wire.GetPointer(6)).IsNull;
+        public ReadOnlySpan<byte> ManagerIdUtf8 => (wire.GetPointer(6)).AsText();
+        public string? DecodeManagerId() => (wire.GetPointer(6)).DecodeText();
+        public bool HasManagerVersion => !(wire.GetPointer(7)).IsNull;
+        public ReadOnlySpan<byte> ManagerVersionUtf8 => (wire.GetPointer(7)).AsText();
+        public string? DecodeManagerVersion() => (wire.GetPointer(7)).DecodeText();
+        public bool HasRuntimeExecutable => !(wire.GetPointer(8)).IsNull;
+        public ReadOnlySpan<byte> RuntimeExecutableUtf8 => (wire.GetPointer(8)).AsText();
+        public string? DecodeRuntimeExecutable() => (wire.GetPointer(8)).DecodeText();
+        public bool HasManagerEntryPoint => !(wire.GetPointer(9)).IsNull;
+        public ReadOnlySpan<byte> ManagerEntryPointUtf8 => (wire.GetPointer(9)).AsText();
+        public string? DecodeManagerEntryPoint() => (wire.GetPointer(9)).DecodeText();
+        public bool RuntimeAllowsLinks => wire.ReadScalar(16, 1, 0x0UL) != 0;
+        public bool ManagerAllowsLinks => wire.ReadScalar(17, 1, 0x0UL) != 0;
+        public long RuntimeExpandedByteLimit => unchecked((long)wire.ReadScalar(64, 64, 0x0UL));
+    }
+    public readonly ref struct Builder
+    {
+        private readonly StructBuilder wire;
+        public Builder(StructBuilder wire) => this.wire = wire;
+        public void SetFormatVersion(ushort value) { wire.SetScalar(0, 16, unchecked((ulong)value), 0x0UL); }
+        public void SetEcosystem(string? value) { wire.GetPointer(0).SetText(value); }
+        public void ClearEcosystem() { wire.GetPointer(0).Clear(); }
+        public void SetCatalogRevision(string? value) { wire.GetPointer(1).SetText(value); }
+        public void ClearCatalogRevision() { wire.GetPointer(1).Clear(); }
+        public void SetPlatform(string? value) { wire.GetPointer(2).SetText(value); }
+        public void ClearPlatform() { wire.GetPointer(2).Clear(); }
+        public void SetArchitecture(string? value) { wire.GetPointer(3).SetText(value); }
+        public void ClearArchitecture() { wire.GetPointer(3).Clear(); }
+        public global::Capnp.Generated.ManagedToolchain.Release.Builder InitRuntime() { return new(wire.GetPointer(4).InitStruct(global::Capnp.Generated.ManagedToolchain.Release.Layout)); }
+        public void ClearRuntime() { wire.GetPointer(4).Clear(); }
+        public global::Capnp.Generated.ManagedToolchain.Release.Builder InitManagerDistribution() { return new(wire.GetPointer(5).InitStruct(global::Capnp.Generated.ManagedToolchain.Release.Layout)); }
+        public void ClearManagerDistribution() { wire.GetPointer(5).Clear(); }
+        public void SetManagerId(string? value) { wire.GetPointer(6).SetText(value); }
+        public void ClearManagerId() { wire.GetPointer(6).Clear(); }
+        public void SetManagerVersion(string? value) { wire.GetPointer(7).SetText(value); }
+        public void ClearManagerVersion() { wire.GetPointer(7).Clear(); }
+        public void SetRuntimeExecutable(string? value) { wire.GetPointer(8).SetText(value); }
+        public void ClearRuntimeExecutable() { wire.GetPointer(8).Clear(); }
+        public void SetManagerEntryPoint(string? value) { wire.GetPointer(9).SetText(value); }
+        public void ClearManagerEntryPoint() { wire.GetPointer(9).Clear(); }
+        public void SetRuntimeAllowsLinks(bool value) { wire.SetScalar(16, 1, value ? 1UL : 0UL, 0x0UL); }
+        public void SetManagerAllowsLinks(bool value) { wire.SetScalar(17, 1, value ? 1UL : 0UL, 0x0UL); }
+        public void SetRuntimeExpandedByteLimit(long value) { wire.SetScalar(64, 64, unchecked((ulong)value), 0x0UL); }
+    }
+}
+
 public static partial class EnvironmentLock
 {
     public const ulong SchemaId = 0xE4BF60568391CFDAUL;

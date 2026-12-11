@@ -100,9 +100,7 @@ internal static class OperationArtifactReader
         ArgumentOutOfRangeException.ThrowIfNegative(candidateOffset.GetValueOrDefault());
         if (ProcessArtifactReader.IsProcess(paths, operationId))
         {
-            return candidateOffset.GetValueOrDefault() == 0
-                ? await ProcessArtifactReader.ListAsync(paths, operationId, ct)
-                : throw new ArgumentOutOfRangeException(nameof(candidateOffset));
+            return await ProcessArtifactReader.ListAsync(paths, operationId, candidateOffset, ct);
         }
 
         (WorkflowReportSnapshot report, NativeReportReference? native) = await ReadReportAsync(paths, operationId, ct);

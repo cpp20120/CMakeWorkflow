@@ -6,6 +6,10 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
     <ItemGroup>
+        <ProjectReference Include="../../src/CMakeWorkflow.Node.Tooling/CMakeWorkflow.Node.Tooling.csproj"/>
+        <ProjectReference Include="../../src/CMakeWorkflow.CMake.ProjectModel/CMakeWorkflow.CMake.ProjectModel.csproj"/>
+        <None Include="../fixtures/node-ecosystems/**/*" CopyToOutputDirectory="PreserveNewest"
+              Link="node-ecosystems/%(RecursiveDir)%(Filename)%(Extension)"/>
         <ProjectReference Include="../../src/CMakeWorkflow.Tooling/CMakeWorkflow.Tooling.csproj"/>
     </ItemGroup>
 </Project>

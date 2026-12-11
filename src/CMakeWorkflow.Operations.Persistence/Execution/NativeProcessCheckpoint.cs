@@ -1,4 +1,5 @@
 using Capnp.Managed;
+using System.Collections.Immutable;
 using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.Contracts.Workflows;
 using Report = Capnp.Generated.ExecutionReport;
@@ -96,7 +97,10 @@ internal static class NativeProcessCheckpointCodec
     internal static bool EqualNodes(ProcessNodeReport lhs, ProcessNodeReport rhs) =>
         lhs.Id == rhs.Id && lhs.Status == rhs.Status && lhs.Error == rhs.Error && lhs.ExitCode == rhs.ExitCode &&
         lhs.ProcessResources == rhs.ProcessResources && EqualTime(lhs.StartedAt, rhs.StartedAt) &&
+        lhs.ActionCacheKey == rhs.ActionCacheKey &&
         EqualTime(lhs.FinishedAt, rhs.FinishedAt) && lhs.Stdout == rhs.Stdout && lhs.Stderr == rhs.Stderr &&
+        (lhs.Artifacts.IsDefault ? rhs.Artifacts.IsDefault :
+            !rhs.Artifacts.IsDefault && lhs.Artifacts.SequenceEqual(rhs.Artifacts)) &&
         (lhs.Dependencies is { } edges ? rhs.Dependencies is { } other && edges.SequenceEqual(other) : rhs.Dependencies is null);
 
     private static bool EqualTime(DateTimeOffset? lhs, DateTimeOffset? rhs) =>
@@ -109,6 +113,7 @@ internal static class NativeProcessCheckpointCodec
         wire.SetError(node.Error);
         wire.SetStdout(node.Stdout);
         wire.SetStderr(node.Stderr);
+        wire.SetActionCacheKey(node.ActionCacheKey);
         if (node.ExitCode is { } code)
         {
             wire.InitExitCode().SetValue(code);
@@ -127,6 +132,18 @@ internal static class NativeProcessCheckpointCodec
             for (int i = 0; i < list.Count; i++)
             {
                 list.Set(i, deps[i]);
+            }
+        }
+        if (!node.Artifacts.IsDefault)
+        {
+            Wire.ProcessNode.ArtifactsListBuilder artifacts = wire.InitArtifacts(node.Artifacts.Length);
+            for (int i = 0; i < artifacts.Count; i++)
+            {
+                ProcessArtifactEvidence artifact = node.Artifacts[i];
+                artifacts[i].SetName(artifact.Name);
+                artifacts[i].SetLeaf(artifact.Leaf);
+                artifacts[i].SetSha256(artifact.Sha256);
+                artifacts[i].SetLength(artifact.Length);
             }
         }
         if (node.ProcessResources is { } resources)
@@ -159,9 +176,21 @@ internal static class NativeProcessCheckpointCodec
                 dependencies.Add(Required(wire.Dependencies.Decode(i)));
             }
         }
+        ImmutableArray<ProcessArtifactEvidence> artifacts = default;
+        if (wire.HasArtifacts)
+        {
+            ImmutableArray<ProcessArtifactEvidence>.Builder items = ImmutableArray.CreateBuilder<ProcessArtifactEvidence>(wire.Artifacts.Count);
+            foreach (Wire.ProcessArtifact.Reader item in wire.Artifacts)
+            {
+                items.Add(new(Required(item.DecodeName()), Required(item.DecodeLeaf()), Required(item.DecodeSha256()), item.Length));
+            }
+            artifacts = items.MoveToImmutable();
+        }
         return new()
         {
             Id = Required(wire.DecodeId()),
+            Artifacts = artifacts,
+            ActionCacheKey = wire.DecodeActionCacheKey(),
             Status = Required(wire.DecodeStatus()),
             Error = wire.DecodeError(),
             Stdout = wire.DecodeStdout(),

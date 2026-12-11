@@ -1,3 +1,4 @@
+using CMakeWorkflow.Contracts.Node;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.CMake.Build;
@@ -26,6 +27,9 @@ public partial interface IHostRpc
     [JsonRpcMethod("workflow/preflight")]
     Task<WorkflowPreflightResult> WorkflowPreflightAsync(WorkflowPreflightRequest request,
         CancellationToken cancellationToken);
+
+    [JsonRpcMethod("node/inspect")]
+    Task<NodeProjectInspection> InspectNodeProjectsAsync(NodeProjectQuery request, CancellationToken cancellationToken);
 
     [JsonRpcMethod("execution/report")]
     Task<System.Text.Json.JsonElement> ExecutionReportAsync(OperationGetRequest request,

@@ -47,7 +47,7 @@ internal static class HostOperationComposition
                 HistoryPolicy = request.HistoryPolicy
             }, ct),
             BinaryWorkflowSubmission.Domain => coordinator.StartBinaryAsync(workspace, request, ct),
-            "process" when request.SourceSnapshotId is null && request.Only is null && request.HistoryPolicy is null => Task.FromResult(coordinator.StartProcess(workspace, request)),
+            "process" when request.SourceSnapshotId is null && request.Only is null => Task.FromResult(coordinator.StartProcess(workspace, request)),
             "process" when request.SourceSnapshotId is not null => throw new InvalidOperationException("source_snapshot_unsupported_for_process"),
             "process" => throw new InvalidOperationException("workflow_options_unsupported_for_process"),
             _ => throw new InvalidOperationException("unknown_execution_domain")

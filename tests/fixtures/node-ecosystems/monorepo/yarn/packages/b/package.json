@@ -1,0 +1,7 @@
+{
+  "name": "@fixture/yarn-b",
+  "version": "1.2.0",
+  "dependencies": {
+    "@fixture/yarn-a": "workspace:*"
+  }
+}

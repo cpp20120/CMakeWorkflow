@@ -235,7 +235,7 @@ public sealed partial class DurableAcceptanceStore
         _ = sql.Parameters.AddWithValue("$operation", operationId);
         HashSet<string> eligible = new(report.Nodes.Where(ProcessCheckpointEvidenceCodec.Eligible).Select(node => node.Id),
             StringComparer.Ordinal);
-        HashSet<string> succeeded = new(report.Nodes.Where(node => node.Status == "succeeded").Select(node => node.Id),
+        HashSet<string> succeeded = new(report.Nodes.Where(node => node.Status == "succeeded" && node.ActionCacheKey is null).Select(node => node.Id),
             StringComparer.Ordinal);
         using SqliteDataReader rows = sql.ExecuteReader();
         while (rows.Read())

@@ -1,0 +1,16 @@
+{
+  "name": "@fixture/yarn-a",
+  "version": "1.0.0",
+  "dependencies": {
+    "@fixture/yarn-b": "workspace:^"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  },
+  "peerDependencies": {
+    "react": "^19"
+  },
+  "optionalDependencies": {
+    "example": "1.0.0"
+  }
+}

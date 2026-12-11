@@ -1,0 +1,11 @@
+{
+  "name": "fixture-npm",
+  "private": true,
+  "packageManager": "npm@11.8.0",
+  "engines": {
+    "node": "24.x"
+  },
+  "workspaces": [
+    "packages/*"
+  ]
+}

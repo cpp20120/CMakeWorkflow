@@ -1,4 +1,6 @@
 using CMakeWorkflow.Core.Persistence;
+using CMakeWorkflow.Contracts.History;
+using CMakeWorkflow.Host.History;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -20,18 +22,28 @@ internal static class ProcessWorkflowDomain
     /// with manifest path, expected hash and results path. This only constructs input for immutable ledger acceptance.
     /// </remarks>
     /// <param name="request">Domain-qualified request whose paths have already passed workspace authorization.</param>
-    internal static DurableImmutableRequest Admission(ExecutionStartRequest request)
+    /// <param name="paths">Workspace authorization for an optional History database.</param>
+    internal static DurableImmutableRequest Admission(ExecutionStartRequest request, WorkspaceReadPaths? paths = null)
     {
         if (request.Jobs is < 1 or > 128)
         {
             throw new ArgumentOutOfRangeException(nameof(request));
         }
 
-        string digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n",
-            "execution/start:process:v1", request.Manifest, request.ManifestSha256.ToUpperInvariant(),
-            request.Jobs.ToString(System.Globalization.CultureInfo.InvariantCulture), request.ResultsDirectory))));
+        (HistoryPolicyMode mode, string? database) = request.HistoryPolicy is null
+            ? (HistoryPolicyMode.Disabled, null)
+            : WorkflowHistoryPolicy.Normalize(request.HistoryPolicy,
+                paths ?? throw new ArgumentNullException(nameof(paths)));
+        string identity = string.Join("\n", "execution/start:process:v1", request.Manifest,
+            request.ManifestSha256.ToUpperInvariant(),
+            request.Jobs.ToString(System.Globalization.CultureInfo.InvariantCulture), request.ResultsDirectory);
+        if (database is not null)
+        {
+            identity += "\nhistory:" + mode + "\n" + database;
+        }
+        string digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
         return new(request.ClientRequestId, request.Manifest, request.ManifestSha256,
-            request.ResultsDirectory, digest, "process");
+            request.ResultsDirectory, digest, "process", HistoryDatabase: database, HistoryMode: mode);
     }
 
     /// <summary>Parses and validates a bounded process graph without executing its commands.</summary>
@@ -61,11 +73,12 @@ internal static class ProcessWorkflowDomain
             throw new InvalidDataException("Unsupported process manifest domain/schema/size.");
         }
 
+        bool typed = manifest.Nodes.Any(node => node?.Node is not null);
         HashSet<string> ids = new(StringComparer.Ordinal);
         foreach (ProcessWorkflowNode node in manifest.Nodes)
         {
-            if (string.IsNullOrWhiteSpace(node.Id) || node.Id.Length > 128 || !ids.Add(node.Id) ||
-                string.IsNullOrWhiteSpace(node.Executable) || node.Executable.Length > 4096 ||
+            if (node is null || typed != (node.Node is not null) || string.IsNullOrWhiteSpace(node.Id) || node.Id.Length > 128 || !ids.Add(node.Id) ||
+                (node.Node is null && (string.IsNullOrWhiteSpace(node.Executable) || node.Executable.Length > 4096)) ||
                 node.Arguments is { Count: > 256 } || node.Dependencies is { Count: > 128 } ||
                 node.Resources is { Count: > 128 } || node.TimeoutSeconds is < 1 or > 86400)
             {
@@ -78,6 +91,11 @@ internal static class ProcessWorkflowDomain
                 node.Environment?.Any(x => string.IsNullOrWhiteSpace(x.Key) || x.Value is null) == true)
             {
                 throw new InvalidDataException("Invalid process node arguments, resources or environment.");
+            }
+
+            if (node.Node is not null)
+            {
+                NodeProcessContract.Validate(node, paths);
             }
 
             if (paths is not null && node.WorkingDirectory is not null)
@@ -188,6 +206,20 @@ internal sealed class ProcessCheckpointEvidenceCodec : IOperationCheckpointEvide
         }
         foreach (ProcessNodeReport node in report.Nodes)
         {
+            if (!node.Artifacts.IsDefaultOrEmpty &&
+                (node.Artifacts.Length > 66 || node.Artifacts.Select(item => item.Name).Distinct(StringComparer.Ordinal).Count() != node.Artifacts.Length ||
+                 node.Artifacts.Any(item => item.Length < 0 || item.Sha256 is not { Length: 64 } ||
+                     !item.Sha256.All(Uri.IsHexDigit) || !item.Leaf.StartsWith("process-artifact-", StringComparison.Ordinal) ||
+                     item.Leaf != Path.GetFileName(item.Leaf) || string.IsNullOrWhiteSpace(item.Name))))
+            {
+                throw new InvalidDataException("Invalid process artifact evidence.");
+            }
+            if (node.ActionCacheKey is { } key &&
+                (node.Status != "succeeded" || key.Length != 64 || !key.All(char.IsAsciiHexDigitLower) ||
+                    node.Artifacts is not [{ }] || node.ProcessResources is not null))
+            {
+                throw new InvalidDataException("Invalid process Action Cache evidence.");
+            }
             if (node.Dependencies is { } dependencies && (dependencies.Count > 128 ||
                 dependencies.Distinct(StringComparer.Ordinal).Count() != dependencies.Count ||
                 dependencies.Any(d => !ids.Contains(d) || d == node.Id)))

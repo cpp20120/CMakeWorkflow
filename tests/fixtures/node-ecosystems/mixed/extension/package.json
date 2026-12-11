@@ -1,0 +1,20 @@
+{
+  "name": "cmwf-p12-extension",
+  "displayName": "CMakeWorkflow P12 Fixture",
+  "version": "0.0.1",
+  "private": true,
+  "main": "./extension.js",
+  "engines": {
+    "vscode": "^1.100.0",
+    "node": "24.x"
+  },
+  "packageManager": "npm@11.6.2",
+  "activationEvents": [],
+  "contributes": {
+    "commands": []
+  },
+  "scripts": {
+    "build": "node --check extension.js",
+    "test": "node --test"
+  }
+}

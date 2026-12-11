@@ -357,7 +357,7 @@ internal static class ProcessRecoveryTests
         Check(report.Report.Status == "succeeded" && report.Report.ResumeCount == 1 && report.Projection is not null,
             "Native terminal report did not project successful recovery.");
 
-        OperationArtifactList catalog = await ProcessArtifactReader.ListAsync(paths, f.Id, default);
+        OperationArtifactList catalog = await ProcessArtifactReader.ListAsync(paths, f.Id, null, default);
         OperationArtifactInfo artifact = catalog.Artifacts.Single(item => item.ArtifactId == "report");
         OperationArtifactChunk chunk = await ProcessArtifactReader.ReadChunkAsync(paths,
             new(f.Id, artifact.ArtifactId, 0, 65536, artifact.Size, artifact.LastWriteUtcTicks), default);

@@ -1,9 +1,11 @@
+using CMakeWorkflow.Contracts.Node;
 using CMakeWorkflow.Core.Authority;
 using CMakeWorkflow.Core.Persistence;
 using System.Security.Cryptography;
 using System.Text.Json;
 using CMakeWorkflow.CMake.Planning;
 using CMakeWorkflow.Contracts.Workflows;
+using CMakeWorkflow.Host.Execution;
 
 namespace CMakeWorkflow.Host.Sessions;
 
@@ -22,10 +24,25 @@ public sealed partial class DoctorSession
         {
             throw new ApplicationRefusal("manifest_changed", "Manifest bytes differ from the declared SHA-256.");
         }
-        WorkflowDocument? manifest = JsonSerializer.Deserialize(request.ManifestBytes.Span, WorkflowDefinitionJson.Default.WorkflowDocument);
-        if (manifest is not { SchemaVersion: 1 or 2, Contexts: not null, Nodes.Count: > 0 })
+        using JsonDocument incoming = JsonDocument.Parse(request.ManifestBytes);
+        if (incoming.RootElement.TryGetProperty("domain", out JsonElement domain) &&
+            domain.ValueKind == JsonValueKind.String && domain.GetString() == "process")
         {
-            throw new InvalidDataException("Expected a standard workflow manifest.");
+            ProcessWorkflowManifest typed = ProcessWorkflowDomain.ReadPlan(request.ManifestBytes.ToArray(), paths);
+            foreach (ProcessWorkflowNode step in typed.Nodes)
+            {
+                NodeExecutionSpec node = step.Node ?? throw new InvalidDataException("Process manifest preparation accepts typed Node.js steps.");
+                string project = paths.Require(Path.Combine(paths.WorkspaceDirectory, node.Project));
+                await NodeProcessAdapter.VerifyInputsAsync(node, project, paths, token);
+            }
+        }
+        else
+        {
+            WorkflowDocument? manifest = JsonSerializer.Deserialize(request.ManifestBytes.Span, WorkflowDefinitionJson.Default.WorkflowDocument);
+            if (manifest is not { SchemaVersion: 1 or 2, Contexts: not null, Nodes.Count: > 0 })
+            {
+                throw new InvalidDataException("Expected a standard workflow manifest.");
+            }
         }
 
         string workspace = paths.WorkspaceDirectory;

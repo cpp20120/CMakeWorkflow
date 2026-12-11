@@ -35,7 +35,7 @@ public sealed partial class DoctorSession
         "context/inspect", "target/resolve", "workflow/plan", "workflow/preflight", "workflow/prepareManifest", "workflow/prepareBinaryManifest", "workflow/nativePreparation-v1", "runs/get",
         "profile/prepare", "profileReplay/prepare", "benchmark/prepare", "profileRecipe/prepare", "testMatrix/prepare", "buildMatrix/prepare",
         "benchmarkMatrix/prepare", "profile/analyze", "profile/renderHistorical", "operations/find", "operations/get", "operations/list", "operations/cancel",
-        "workflow/start", "workflow/nodeSelection", "workflow/compilerCacheProfile", "workflow/actionCache", "execution/start", "execution/cmake-capnp-v1", "execution/report", "workflow/recoveryInspect", "workflow/reconcile", "workflow/resume", "workflow/resumeExecute",
+        "workflow/start", "workflow/nodeSelection", "workflow/compilerCacheProfile", "workflow/actionCache", "execution/start", "execution/cmake-capnp-v1", "execution/report", "node/inspect", "workflow/recoveryInspect", "workflow/reconcile", "workflow/resume", "workflow/resumeExecute",
         "operations/events", "operations/overview", "operations/report", "operations/artifacts/list", "operations/artifacts/readChunk", "operations/artifacts/timestampText", "history/import", "history/indexStatus", "history/operationRuns", "history/environmentFilter", "history/selectedCompare", "history/retryIndex", "workflow/historyPolicy", "history/runs", "history/show", "history/metrics", "history/query",
         "history/compare", "history/detect", "history/runsPage", "toolchains/discover", "toolchains/resolve",
         "toolchains/inspectEnvironment", "target/prepare", "profile/replay", "dagflow/mutation/run",

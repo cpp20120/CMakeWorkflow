@@ -1,0 +1,7 @@
+{
+  "name": "@fixture/npm-b",
+  "version": "1.2.0",
+  "dependencies": {
+    "@fixture/npm-a": "^1"
+  }
+}

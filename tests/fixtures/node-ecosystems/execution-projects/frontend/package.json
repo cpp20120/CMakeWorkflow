@@ -1,0 +1,16 @@
+{
+  "name": "cmwf-react-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "24.x" },
+  "scripts": { "test": "node ../test-suite.mjs app.test.mjs" },
+  "dependencies": { "react": "19.2.3", "react-dom": "19.2.3" },
+  "devDependencies": {
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "eslint": "9.39.1",
+    "typescript": "5.9.3",
+    "vite": "7.2.6"
+  }
+}

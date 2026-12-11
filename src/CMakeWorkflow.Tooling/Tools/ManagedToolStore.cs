@@ -97,13 +97,13 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
         ManagedComponentCatalog.Find(release)?.AllowLinks == true;
 
     internal static async Task<bool> IsInstalledAsync(string store, ManagedToolRelease release, CancellationToken ct,
-        Action<long>? consumeBytes = null)
+        Action<long>? consumeBytes = null, bool? allowLinks = null, long? maximumExpandedBytes = null)
     {
         string location = Location(store, release);
         CheckDirectoryPath(location);
         if (Directory.Exists(location))
         {
-            await VerifyTreeAsync(location, release, ct, consumeBytes);
+            await VerifyTreeAsync(location, release, ct, consumeBytes, allowLinks, maximumExpandedBytes);
             if (release.Id == "vcpkg-registry")
             {
                 await ManagedVcpkgCheckout.VerifyAsync(location, release.Version, ct);
@@ -115,9 +115,11 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
         return false;
     }
 
-    internal async Task InstallAsync(string store, ManagedToolRelease release, IToolingRuntime runtime, CancellationToken ct, ArtifactSource? source = null)
+    internal static FileStream OpenMaintenanceLease(string store) => DeploymentStorageLease.Open(store);
+
+    internal async Task InstallAsync(string store, ManagedToolRelease release, IToolingRuntime runtime, CancellationToken ct, ArtifactSource? source = null, ManagedArchiveLayout? layout = null)
     {
-        using FileStream deployment = DeploymentStorageLease.Open(store);
+        using FileStream deployment = OpenMaintenanceLease(store);
         if (release.Id != ManagedCMakeFormatter.Id &&
             release.Platform != ManagedComponentCatalog.Rid(ToolchainEnvironment.ExecutionHost()))
         {
@@ -131,7 +133,7 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
         string lockPath = Path.Combine(locks, release.Sha256 + ".lock");
         RejectLink(new FileInfo(lockPath));
         await using FileStream lease = await LockAsync(lockPath, ct);
-        if (await IsInstalledAsync(store, release, ct))
+        if (await IsInstalledAsync(store, release, ct, allowLinks: layout?.AllowLinks, maximumExpandedBytes: layout?.MaximumExpandedBytes))
         {
             return;
         }
@@ -154,9 +156,16 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
             await installer.DownloadVerifiedAsync((source ?? ArtifactSource.FromRelease(release)).Location, release.Sha256, archive, ct);
             string files = Path.Combine(staging, "files");
             EnsureDirectory(files);
-            await ExtractAsync(release, archive, files, ct);
-            await VerifyTreeAsync(files, release, ct);
-            await ProbeAsync(release, files, runtime, ct);
+            await ExtractAsync(release, archive, files, ct, layout);
+            await VerifyTreeAsync(files, release, ct, allowLinks: layout?.AllowLinks, maximumExpandedBytes: layout?.MaximumExpandedBytes);
+            if (layout is null)
+            {
+                await ProbeAsync(release, files, runtime, ct);
+            }
+            else
+            {
+                await layout.Probe(files, ct);
+            }
             if (release.Id == "llvm" && release.Platform == "linux-x64")
             {
                 ManagedLinuxSdk.RequireHostAbi();
@@ -173,7 +182,7 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
                 await ManagedLinuxSdk.CompileAndLinkAsync(files, Location(store, sdk), staging, ct);
             }
 
-            await VerifyTreeAsync(files, release, ct);
+            await VerifyTreeAsync(files, release, ct, allowLinks: layout?.AllowLinks, maximumExpandedBytes: layout?.MaximumExpandedBytes);
 
             await ProvisioningInterruption.PauseAsync("before-tool-publication", ct);
             ct.ThrowIfCancellationRequested();
@@ -244,10 +253,11 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
         }
     }
 
-    internal static async Task ExtractAsync(ManagedToolRelease release, string archive, string root, CancellationToken ct)
+    internal static async Task ExtractAsync(ManagedToolRelease release, string archive, string root, CancellationToken ct,
+        ManagedArchiveLayout? layout = null)
     {
         await using FileStream input = File.OpenRead(archive);
-        ComponentArchive format = Format(release);
+        ComponentArchive format = layout?.Format ?? Format(release);
         if (release.Id == ManagedCMakeFormatter.Id && release.Platform == "win-x64")
         {
             using ZipArchive zip = new(input, ZipArchiveMode.Read);
@@ -324,7 +334,7 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
             await ExtractTarAsync(tar, release, root, ct, recoverPaxPrefix: true);
             return;
         }
-        await ExtractTarAsync(gzip, release, root, ct);
+        await ExtractTarAsync(gzip, release, root, ct, layout: layout);
     }
 
     private static async Task ExtractZipTreeAsync(ZipArchive zip, ManagedToolRelease release, string root, CancellationToken ct)
@@ -446,13 +456,14 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
     }
 
     private static async Task ExtractTarAsync(Stream input, ManagedToolRelease release, string root, CancellationToken ct,
-        bool recoverPaxPrefix = false)
+        bool recoverPaxPrefix = false, ManagedArchiveLayout? layout = null)
     {
         using TarReader tar = new(input, leaveOpen: true);
         string prefix = release.TarRoot ?? "";
-        bool allowLinks = AllowsLinks(release);
-        bool legacyLinux = release.Platform == "linux-x64";
+        bool allowLinks = layout?.AllowLinks ?? AllowsLinks(release);
+        bool legacyLinux = layout is null && release.Platform == "linux-x64";
         ArchivePaths? portablePaths = legacyLinux ? null : new(release.Platform);
+        long maximum = ExpansionLimit(layout?.MaximumExpandedBytes);
         long size = 0;
         HashSet<string> entries = new(StringComparer.Ordinal);
         List<(string Name, string Target)> links = [];
@@ -474,7 +485,7 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
             }
 
             ValidateRelativePath(name, legacyLinux && allowLinks);
-            if (entries.Count >= MaxEntries || entry.Length > MaxExpandedBytes - size || !entries.Add(name))
+            if (entries.Count >= MaxEntries || entry.Length > maximum - size || !entries.Add(name))
             {
                 throw new InvalidDataException("Tar release exceeds extraction bounds or contains duplicate paths.");
             }
@@ -515,7 +526,7 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
         foreach ((string relative, string target) in hardLinks)
         {
             FileInfo source = new(Path.Combine(root, target));
-            if (!source.Exists || source.Length > MaxExpandedBytes - size)
+            if (!source.Exists || source.Length > maximum - size)
             {
                 throw new InvalidDataException($"Invalid or oversized hard link target: {target}.");
             }
@@ -650,10 +661,10 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
         return total;
     }
 
-    private static async Task VerifyTreeAsync(string root, ManagedToolRelease release, CancellationToken ct, Action<long>? consumeBytes = null)
+    private static async Task VerifyTreeAsync(string root, ManagedToolRelease release, CancellationToken ct, Action<long>? consumeBytes = null, bool? allowLinks = null, long? maximumExpandedBytes = null)
     {
-        string actual = await TreeHashAsync(root, AllowsLinks(release), release.Id == "vcpkg-registry", ct,
-            windowsPayload: release.Platform.StartsWith("win-", StringComparison.Ordinal), consumeBytes);
+        string actual = await TreeHashAsync(root, allowLinks ?? AllowsLinks(release), release.Id == "vcpkg-registry", ct,
+            windowsPayload: release.Platform.StartsWith("win-", StringComparison.Ordinal), consumeBytes, maximumExpandedBytes);
         if (actual != release.TreeSha256)
         {
             throw new InvalidDataException($"Managed {release.Id} tree failed SHA-256 verification: {root}. " +
@@ -665,8 +676,9 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
     // This digest covers the entire installed release, including CMake modules and executable bits.
     // It is pinned in the catalog independently of the archive digest.
     internal static async Task<string> TreeHashAsync(string root, bool allowLinks, bool excludeGit, CancellationToken ct, bool windowsPayload = false,
-        Action<long>? consumeBytes = null)
+        Action<long>? consumeBytes = null, long? maximumExpandedBytes = null)
     {
+        long maximum = ExpansionLimit(maximumExpandedBytes);
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         SortedDictionary<string, FileSystemInfo> entries = new(StringComparer.Ordinal);
         Stack<DirectoryInfo> pending = new();
@@ -717,7 +729,7 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
             else if (entry is FileInfo file)
             {
                 total += file.Length;
-                if (total > MaxExpandedBytes)
+                if (total > maximum)
                 {
                     throw new InvalidDataException("Managed release exceeds expanded size limit.");
                 }
@@ -743,6 +755,11 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
 
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
+
+    private static long ExpansionLimit(long? requested) =>
+        requested is null ? MaxExpandedBytes :
+        requested is > 0 and <= 1024L * 1024 * 1024 ? requested.Value :
+        throw new InvalidDataException("Managed release has an invalid expansion limit.");
 
     private static async Task ProbeAsync(ManagedToolRelease release, string root, IToolingRuntime runtime, CancellationToken ct)
     {

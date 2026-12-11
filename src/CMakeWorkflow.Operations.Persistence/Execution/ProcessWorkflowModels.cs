@@ -1,4 +1,6 @@
 using CMakeWorkflow.Contracts.Workflows;
+using CMakeWorkflow.Contracts.Node;
+using System.Collections.Immutable;
 using System.Text.Json.Serialization;
 
 namespace CMakeWorkflow.Host.Execution;
@@ -19,10 +21,10 @@ internal sealed record ProcessWorkflowManifest(int SchemaVersion, string Domain,
 /// use the Host workspace; null selects that workspace. TimeoutSeconds, when present, is 1..86400 seconds.
 /// Executable resolution occurs at launch; validation does not establish that a command will start successfully.
 /// </remarks>
-internal sealed record ProcessWorkflowNode(string Id, string Executable,
+internal sealed record ProcessWorkflowNode(string Id, string? Executable,
     List<string>? Arguments = null, List<string>? Dependencies = null,
     string? WorkingDirectory = null, Dictionary<string, string>? Environment = null,
-    List<string>? Resources = null, bool Exclusive = false, int? TimeoutSeconds = null);
+    List<string>? Resources = null, bool Exclusive = false, int? TimeoutSeconds = null, NodeExecutionSpec? Node = null);
 
 /// <summary>Mutable checkpoint evidence for one process node.</summary>
 /// <remarks>
@@ -43,6 +45,11 @@ internal sealed class ProcessNodeReport
     public string? Stdout { get; set; }
     public string? Stderr { get; set; }
     public List<string>? Dependencies { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ImmutableArray<ProcessArtifactEvidence> Artifacts { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ActionCacheKey { get; set; }
+
 }
 
 /// <summary>Runner-owned mutable process checkpoint and terminal report.</summary>
@@ -76,7 +83,7 @@ internal sealed class ProcessOperationReport
 internal sealed record ProcessRecoveryAudit(string Note, DateTimeOffset ConfirmedAt,
     byte[] PreviousCheckpoint, byte[] DispatchCheckpoint);
 
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(ProcessWorkflowManifest))]
 [JsonSerializable(typeof(ProcessWorkflowNode))]
 [JsonSerializable(typeof(ProcessOperationReport))]

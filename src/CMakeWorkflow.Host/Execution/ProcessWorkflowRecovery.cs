@@ -38,6 +38,13 @@ internal static class ProcessWorkflowRecovery
                 throw new InvalidDataException("Process checkpoint dependencies changed.");
             }
 
+            if (node.ActionCacheKey is not null &&
+                (manifest.Nodes[i].Node is not { Cache: true } provider || !NodeProcessContract.CacheEligible(provider) ||
+                    node.Artifacts[0].Name != provider.Artifacts[0].Name))
+            {
+                throw new InvalidDataException("Process checkpoint cache hit differs from its admitted Node.js step.");
+            }
+
             foreach (string? leaf in new[] { node.Stdout, node.Stderr })
             {
                 if (leaf is null)

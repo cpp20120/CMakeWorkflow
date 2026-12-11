@@ -1,0 +1,16 @@
+{
+  "name": "@fixture/npm-a",
+  "version": "1.0.0",
+  "dependencies": {
+    "@fixture/npm-b": "^1"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  },
+  "peerDependencies": {
+    "react": "^19"
+  },
+  "optionalDependencies": {
+    "example": "1.0.0"
+  }
+}

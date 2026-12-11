@@ -202,6 +202,10 @@ Use `tooling provision native plan` to review a native SDK selection, `tooling p
 to run compiler and linker probes, and `tooling provision native lock` to publish a verified execution
 binding. See [native provisioning](../toolchains/native-toolchain-provisioning.md).
 
+For mixed source projects, use `workspace projects ID ROOT` to discover CMake and Node.js. The Node.js toolchain
+uses `tooling node plan`, `setup` with an approved selection, and `verify --offline`. See the
+[Node.js CLI reference](../toolchains/nodejs.md).
+
 ## Exit status and machine-readable output
 
 A `workflow run` returns **0** for success, **1** for failure and **130** for user cancellation. Some command-dispatch
@@ -226,3 +230,10 @@ required by `workflow reconcile`. `workflow report RUN_DIRECTORY --json`
 exports a report even when the physical projection is absent. Keep the
 `run.native` directory with the results when retaining execution evidence.
 Historical run directories continue to use their original checkpoint format.
+
+## Node.js and VS Code execution
+
+Use `workflow node` to inspect, plan, run and cancel durable Node.js workflows,
+retrieve reports and artifacts, and compare normalized test evidence.
+Use `tooling vscode` to plan, install and verify pinned VS Code distributions.
+See the [Node.js workflow reference](../toolchains/node-workflows.md).

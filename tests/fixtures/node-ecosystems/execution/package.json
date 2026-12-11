@@ -1,0 +1,11 @@
+{
+  "name": "cmwf-execution-fixture",
+  "version": "1.0.0",
+  "private": true,
+  "engines": { "node": "24.x" },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test.mjs"
+  },
+  "files": ["build.mjs", "test.mjs", "runner.ts"]
+}

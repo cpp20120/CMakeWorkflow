@@ -1,0 +1,7 @@
+{
+  // TypeScript configs allow comments and trailing commas.
+  "extends": ["./tsconfig.base.json"],
+  "compilerOptions": { "outDir": "./dist", "noEmit": true, },
+  "include": ["*.js"],
+  "references": [{ "path": "./tsconfig.test" }],
+}

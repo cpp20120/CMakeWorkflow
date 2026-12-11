@@ -8,6 +8,17 @@
         <_Missing>$(_Root)/CMakeWorkflow.Missing/CMakeWorkflow.Missing.csproj</_Missing>
     </PropertyGroup>
     <ItemGroup>
+        <_Tooling Include="$(_Root)/CMakeWorkflow.Tooling/CMakeWorkflow.Tooling.csproj"/>
+        <_NodeTooling Include="$(_Root)/CMakeWorkflow.Node.Tooling/CMakeWorkflow.Node.Tooling.csproj"/>
+        <_NodeModel Include="$(_Root)/CMakeWorkflow.Node.ProjectModel/CMakeWorkflow.Node.ProjectModel.csproj"/>
+        <_CMakeModel Include="$(_Root)/CMakeWorkflow.CMake.ProjectModel/CMakeWorkflow.CMake.ProjectModel.csproj"/>
+        <_EcosystemProjects Include="@(_Tooling);@(_NodeTooling);@(_NodeModel);@(_CMakeModel)"/>
+        <_EcosystemGraph Include="@(_EcosystemProjects)" Kind="Project"/>
+        <_EcosystemGraph Include="@(_Tooling);@(_NodeModel)" Kind="Reference" SourceProject="@(_NodeTooling)"/>
+        <_EcosystemBad Include="@(_EcosystemGraph)"/>
+        <_EcosystemBad Include="@(_NodeModel)" Kind="Reference" SourceProject="@(_Tooling)"/>
+        <_EcosystemBad Include="@(_CMakeModel)" Kind="Reference" SourceProject="@(_NodeModel)"/>
+        <_EcosystemWithoutTooling Include="@(_EcosystemProjects)" Kind="Project"/>
         <_Project Include="$(_Developer);$(_Client);$(_Host)"/>
         <_Graph Include="@(_Project)" Kind="Project"/>
         <_Graph Include="$(_Client)" Kind="Reference" SourceProject="$(_Developer)"/>
@@ -38,7 +49,18 @@
         <ValidateArchitectureGraph Entries="@(_InvalidFriend)" ExpectedProjects="@(_Project)">
             <Output TaskParameter="Violations" ItemName="_FriendResult"/>
         </ValidateArchitectureGraph>
+        <ValidateArchitectureGraph Entries="@(_EcosystemGraph)" ExpectedProjects="@(_EcosystemProjects)">
+            <Output TaskParameter="Violations" ItemName="_EcosystemGoodResult"/>
+        </ValidateArchitectureGraph>
+        <ValidateArchitectureGraph Entries="@(_EcosystemBad)" ExpectedProjects="@(_EcosystemProjects)">
+            <Output TaskParameter="Violations" ItemName="_EcosystemBadResult"/>
+        </ValidateArchitectureGraph>
+        <ValidateArchitectureGraph Entries="@(_EcosystemWithoutTooling)" ExpectedProjects="@(_EcosystemProjects)">
+            <Output TaskParameter="Violations" ItemName="_EcosystemMissingToolingResult"/>
+        </ValidateArchitectureGraph>
         <ItemGroup>
+            <_NodeModelViolation Include="@(_EcosystemBadResult)" Condition="'%(_EcosystemBadResult.Identity)' == 'Forbidden architecture path: CMakeWorkflow.Node.ProjectModel -> CMakeWorkflow.CMake.ProjectModel'"/>
+            <_SharedToolingViolation Include="@(_EcosystemBadResult)" Condition="'%(_EcosystemBadResult.Identity)' == 'Forbidden architecture path: CMakeWorkflow.Tooling -> CMakeWorkflow.Node.ProjectModel'"/>
             <_CycleMatch Include="@(_CycleResult)" Condition="'%(_CycleResult.Code)' == 'CMWFARCH005'"/>
             <_IndirectMatch Include="@(_IndirectResult)" Condition="'%(_IndirectResult.Code)' == 'CMWFARCH006' and '%(_IndirectResult.Identity)' == 'Forbidden architecture path: CMakeWorkflow.Developer -> CMakeWorkflow.Client -> CMakeWorkflow.Host'"/>
             <_DanglingMatch Include="@(_DanglingResult)" Condition="'%(_DanglingResult.Code)' == 'CMWFARCH004'"/>
@@ -48,6 +70,9 @@
         <Error Condition="'@(_IndirectMatch)' == ''" Text="Indirect fixture did not report the complete forbidden path."/>
         <Error Condition="'@(_DanglingMatch)' == ''" Text="Dangling fixture did not reject an unregistered endpoint."/>
         <Error Condition="'@(_FriendMatch)' == ''" Text="Friend fixture did not reject an unreachable friend."/>
-        <Message Importance="high" Text="Architecture graph fixtures passed (valid, cycle, indirect dependency, dangling endpoint, friend)."/>
+        <Error Condition="'@(_EcosystemGoodResult)' != ''" Text="Valid ecosystem boundaries rejected: @(_EcosystemGoodResult)."/>
+        <Error Condition="'@(_NodeModelViolation)' == '' or '@(_SharedToolingViolation)' == '' or '@(_EcosystemMissingToolingResult)' == ''"
+               Text="Ecosystem boundary fixture did not reject a forbidden dependency or missing shared provisioning."/>
+        <Message Importance="high" Text="Architecture graph fixtures passed (valid, cycle, indirect dependency, dangling endpoint, friend, ecosystem boundaries)."/>
     </Target>
 </Project>

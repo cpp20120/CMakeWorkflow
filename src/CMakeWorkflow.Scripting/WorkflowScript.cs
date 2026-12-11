@@ -73,6 +73,14 @@ public static class WorkflowScript
         {
             throw new InvalidDataException("The exported manifest SHA-256 does not match its bytes.");
         }
+        using JsonDocument document = JsonDocument.Parse(export.ManifestBytes);
+        if (document.RootElement.TryGetProperty("domain", out JsonElement domain) &&
+            domain.ValueKind == JsonValueKind.String && domain.GetString() == "process")
+        {
+            WorkflowManifest node = new("script", export.ManifestBytes, "process");
+            return node.ToNodeDefinition() is { SchemaVersion: 1, Nodes.Length: > 0 }
+                ? node : throw new InvalidDataException("The response does not contain a typed Node.js workflow.");
+        }
         WorkflowManifest manifest = new("script", export.ManifestBytes);
         return manifest.ToDefinition() is { SchemaVersion: 1 or 2, Contexts: not null, Nodes.Count: > 0 }
             ? manifest : throw new InvalidDataException("The response does not contain a standard workflow manifest.");

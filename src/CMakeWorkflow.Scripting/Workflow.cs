@@ -4,7 +4,7 @@ using CMakeWorkflow.Contracts.Workflows;
 namespace CMakeWorkflow.Scripting;
 
 /// <summary>Creates immutable workflow declarations without registering or executing them.</summary>
-public sealed class Workflow
+public sealed partial class Workflow
 {
     private readonly string? sourceDirectory;
 
@@ -112,8 +112,32 @@ public sealed class Workflow
     {
         ArgumentNullException.ThrowIfNull(roots);
         WorkflowDocument definition = new() { SchemaVersion = 2 };
-        Dictionary<string, NodeRef> nodes = new(StringComparer.Ordinal);
         Dictionary<string, ContextRef> contexts = new(StringComparer.Ordinal);
+        foreach (NodeRef node in Closure(roots))
+        {
+            if (node is NodeOperationRef)
+            {
+                throw new ArgumentException("Compose Node.js steps with ComposeNode.", nameof(roots));
+            }
+            definition.Nodes.Add(node.Definition.Deserialize(WorkflowDefinitionJson.Default.WorkflowNode)!);
+            if (node.Context is { } context)
+            {
+                if (contexts.TryAdd(context.Id, context))
+                {
+                    definition.Contexts.Add(context.Id, context.Definition.Deserialize(WorkflowDefinitionJson.Default.WorkflowContext)!);
+                }
+                else if (contexts[context.Id] != context)
+                {
+                    throw new ArgumentException($"Duplicate context identity '{context.Id}'.", nameof(roots));
+                }
+            }
+        }
+        return new(Name, JsonSerializer.SerializeToUtf8Bytes(definition, WorkflowDefinitionJson.Default.WorkflowDocument));
+    }
+
+    private IEnumerable<NodeRef> Closure(IEnumerable<NodeRef> roots)
+    {
+        Dictionary<string, NodeRef> nodes = new(StringComparer.Ordinal);
         Queue<NodeRef> pending = new();
         foreach (NodeRef root in roots)
         {
@@ -135,24 +159,12 @@ public sealed class Workflow
                 }
                 continue;
             }
-            definition.Nodes.Add(node.Definition.Deserialize(WorkflowDefinitionJson.Default.WorkflowNode)!);
-            if (node.Context is { } context)
-            {
-                if (contexts.TryAdd(context.Id, context))
-                {
-                    definition.Contexts.Add(context.Id, context.Definition.Deserialize(WorkflowDefinitionJson.Default.WorkflowContext)!);
-                }
-                else if (contexts[context.Id] != context)
-                {
-                    throw new ArgumentException($"Duplicate context identity '{context.Id}'.", nameof(roots));
-                }
-            }
+            yield return node;
             foreach (NodeRef dependency in node.Prerequisites)
             {
                 pending.Enqueue(dependency);
             }
         }
-        return new(Name, JsonSerializer.SerializeToUtf8Bytes(definition, WorkflowDefinitionJson.Default.WorkflowDocument));
     }
 
     private NodeRef Declare(WorkflowNode node, ContextRef? context, TargetBuildRef? source,

@@ -10,7 +10,7 @@ namespace CMakeWorkflow.Host.Execution;
 // reader as CMake. Never accept an arbitrary client path as a download request.
 internal static class ProcessArtifactReader
 {
-    private sealed record Candidate(string Id, string Kind, string? NodeId, string Leaf);
+    private sealed record Candidate(string Id, string Kind, string? NodeId, string Leaf, ProcessArtifactEvidence? Evidence = null);
 
     internal static bool IsProcess(WorkspaceReadPaths paths, string operationId)
     {
@@ -44,8 +44,13 @@ internal static class ProcessArtifactReader
             {
                 items.Add(new("stderr:" + node.Id, "stderr", node.Id, node.Stderr));
             }
+            if (!node.Artifacts.IsDefaultOrEmpty)
+            {
+                items.AddRange(node.Artifacts.Select(artifact =>
+                    new Candidate("output:" + node.Id + ":" + artifact.Name, "output", node.Id, artifact.Leaf, artifact)));
+            }
         }
-        return items.Count > 512 ? throw new ApplicationRefusal("resource_limit", "Too many process artifacts.") : items;
+        return items.Count > 8704 ? throw new ApplicationRefusal("resource_limit", "Too many process artifacts.") : items;
     }
 
     private static string PathFor(WorkspaceReadPaths paths, string directory, Candidate candidate)
@@ -58,13 +63,47 @@ internal static class ProcessArtifactReader
             : paths.Require(Path.Combine(directory, candidate.Leaf));
     }
 
+    internal static void VerifyOutputs(WorkspaceReadPaths paths, string directory, ProcessOperationReport report)
+    {
+        foreach (ProcessNodeReport node in report.Nodes)
+        {
+            if (node.Artifacts.IsDefaultOrEmpty)
+            {
+                continue;
+            }
+
+            foreach (ProcessArtifactEvidence output in node.Artifacts)
+            {
+                Candidate candidate = new(output.Name, "output", node.Id, output.Leaf, output);
+                string path = PathFor(paths, directory, candidate);
+                using FileStream file = OperationArtifactFile.OpenRead(paths.WorkspaceDirectory, path);
+                long size = file.Length;
+                long stamp = File.GetLastWriteTimeUtc(file.SafeFileHandle).Ticks;
+                Verify(candidate, size, Convert.ToHexString(SHA256.HashData(file)));
+                if (size != file.Length || stamp != File.GetLastWriteTimeUtc(file.SafeFileHandle).Ticks)
+                {
+                    throw new ApplicationRefusal("artifact_changed", "Process artifact changed during finalization.");
+                }
+            }
+        }
+    }
+
     internal static async Task<OperationArtifactList> ListAsync(WorkspaceReadPaths paths,
-        string operationId, CancellationToken ct)
+        string operationId, int? candidateOffset, CancellationToken ct)
     {
         ProcessOperationReportReader.Verified verified = await ProcessOperationReportReader.ReadVerifiedAsync(paths, operationId, ct);
         List<OperationArtifactInfo> entries = [];
-        foreach (Candidate candidate in Candidates(verified))
+        List<Candidate> candidates = Candidates(verified);
+        int start = candidateOffset.GetValueOrDefault();
+        if (start > candidates.Count)
         {
+            throw new ArgumentOutOfRangeException(nameof(candidateOffset));
+        }
+
+        int end = Math.Min(start + 512, candidates.Count);
+        for (int i = start; i < end; i++)
+        {
+            Candidate candidate = candidates[i];
             ct.ThrowIfCancellationRequested();
             if (ReportArtifact(verified, candidate.Id) is { } payload)
             {
@@ -75,7 +114,7 @@ internal static class ProcessArtifactReader
 
             string path = PathFor(paths, verified.Directory, candidate);
             await using FileStream? file = OperationArtifactFile.OpenCatalogFile(
-                paths.WorkspaceDirectory, path, optional: candidate.Id != "report");
+                paths.WorkspaceDirectory, path, optional: candidate.Id != "report" && candidate.Evidence is null);
             if (file is null)
             {
                 continue;
@@ -83,6 +122,7 @@ internal static class ProcessArtifactReader
             long size = file.Length;
             long stamp = File.GetLastWriteTimeUtc(file.SafeFileHandle).Ticks;
             string hash = Convert.ToHexString(await SHA256.HashDataAsync(file, ct));
+            Verify(candidate, size, hash);
             if (size != file.Length || stamp != File.GetLastWriteTimeUtc(file.SafeFileHandle).Ticks)
             {
                 throw new ApplicationRefusal("artifact_changed", "Process artifact changed during discovery.");
@@ -91,7 +131,10 @@ internal static class ProcessArtifactReader
             entries.Add(new(candidate.Id, candidate.Kind, candidate.NodeId, candidate.Leaf,
                 size, stamp, hash));
         }
-        return new(operationId, verified.Revision, entries);
+        return new(operationId, verified.Revision, entries)
+        {
+            NextCandidateOffset = end < candidates.Count ? end : null
+        };
     }
 
     internal static async Task<OperationArtifactChunk> ReadChunkAsync(WorkspaceReadPaths paths,
@@ -130,6 +173,10 @@ internal static class ProcessArtifactReader
             throw new ApplicationRefusal("artifact_changed", "Process artifact changed after discovery.");
         }
 
+        if (selected.Evidence is not null)
+        {
+            Verify(selected, size, Convert.ToHexString(await SHA256.HashDataAsync(file, ct)));
+        }
         int count = (int)Math.Min(request.Count, size - request.Offset);
         byte[] bytes = new byte[count];
         _ = file.Seek(request.Offset, SeekOrigin.Begin);
@@ -138,6 +185,15 @@ internal static class ProcessArtifactReader
             ? throw new ApplicationRefusal("artifact_changed", "Process artifact changed during transfer.")
             : new(selected.Id, request.Offset, size, stamp, bytes, request.Offset + count == size);
     }
+    private static void Verify(Candidate candidate, long length, string digest)
+    {
+        if (candidate.Evidence is { } expected &&
+            (expected.Length != length || !expected.Sha256.Equals(digest, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new ApplicationRefusal("artifact_changed", "Declared process artifact differs from its checkpoint.");
+        }
+    }
+
     private static byte[]? ReportArtifact(ProcessOperationReportReader.Verified verified, string id) => id switch
     {
         "report" => verified.Projection,

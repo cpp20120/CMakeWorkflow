@@ -19,6 +19,12 @@ static void Check(bool condition, string name)
     }
 }
 
+if (args is ["--node-foundation"])
+{
+    await NodeFoundationTests.RunAsync(CancellationToken.None);
+    return 0;
+}
+
 if (args is ["--live-native", string ciRid, "--install-managed"])
 {
     return await NativeLiveAcceptance.RunWithManagedToolsAsync(ciRid, CancellationToken.None);
@@ -37,6 +43,7 @@ try
     await ProvisioningTests.RunAsync(root, CancellationToken.None);
     await ToolchainEnvironmentTests.RunAsync(root, CancellationToken.None);
     await NativeProvisioningTests.RunAsync(root, CancellationToken.None);
+    await NodeFoundationTests.RunAsync(CancellationToken.None);
 
     // The native probe is explicitly opt-in; CI exercises only the ordinary user logger.
     if (OperatingSystem.IsWindows())

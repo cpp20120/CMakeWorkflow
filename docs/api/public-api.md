@@ -54,6 +54,12 @@ Likewise, the public `IWorkflowOperationExecutor` in Core is an internal cross-a
 profiling adapter; it is not a third-party plugin loading API. See [architecture](../en/reference/architecture.md),
 [CLI reference](../en/reference/cli.md), [Host IPC](../en/host/host-ipc.md) and [Host read API](../en/host/host-read-api.md).
 
+## Node.js inspection and provisioning
+
+The versioned Node.js CLI covers Workspace discovery, typed package inspection and managed toolchain planning,
+installation and verification. Use the [Node.js CLI reference](../en/toolchains/nodejs.md). The CLR provider interfaces
+and implementation records are listed in the [ecosystem provider API inventory](implementation-api.md#ecosystem-provider-apis).
+
 ## Internal wire DTOs
 
 `OperationArtifactListRequest` and `OperationArtifactChunkRequest` in Client are internal wire shapes used by
@@ -2121,3 +2127,18 @@ The `CMakeWorkflow.Tooling.Provisioning` namespace exposes `NativeToolchainOptio
 
 
 `VerifiedLocalNativeBundle` identifies an operator-reviewed local archive. `PortableMsvcProvider.Register` and `ManagedAppleSdkProvider.Register` return trusted engine registrations for that archive. `ProvisioningContributionKind.VerificationFile` identifies system files included in a verified native execution fingerprint.
+
+## Node.js workflows
+
+The Client execution facade provides `InspectNodeProjectsAsync(NodeProjectQuery)`,
+`StartNodeAsync(PreparedWorkflow, clientRequestId, jobs, historyPolicy, cancellationToken)`,
+and `GetNodeReportAsync(operationId)`. The additive `node/inspect` capability reports
+projects and optional managed toolchain selection on the Host. Use the existing
+workflow preparation, operation, artifact, and History facades after admission.
+
+`CMakeWorkflow.Contracts.Node` includes typed workflow and step definitions,
+operation and restore policies, input and output declarations, VS Code operation
+settings, verified outcome projections, external test discovery, attempts and
+coverage, and test comparison. `CMakeWorkflow.Scripting` exposes `Workflow.Node`,
+`Workflow.ComposeNode` and `WorkflowManifest.ToNodeDefinition` for reusable typed
+composition. See the [Node.js workflow reference](../en/toolchains/node-workflows.md).

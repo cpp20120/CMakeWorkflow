@@ -77,6 +77,17 @@ internal static class CliUsage
         "       CMakeWorkflow workspace [--catalog DIR] <archive|restore|retirement> apply PLAN --plan-sha SHA256 --operation UUID --offline\n" +
         "       CMakeWorkflow workspace [--catalog DIR] restore resume UUID --offline\n" +
         "       CMakeWorkflow workspace [--catalog DIR] list | inspect ID | verify ID | storage list ID\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] projects ID ROOT [node] [--json]\n" +
+        "       CMakeWorkflow workflow node inspect ROOT [PROJECT] | plan ROOT MANIFEST\n" +
+        "       CMakeWorkflow workflow node run ROOT MANIFEST RESULTS REQUEST [--jobs N]\n" +
+        "       CMakeWorkflow workflow node <report|cancel|artifacts> ROOT OPERATION [ARTIFACT TARGET]\n" +
+        "       CMakeWorkflow workflow node tests failed EVIDENCE | compare BEFORE AFTER\n" +
+        "       CMakeWorkflow tooling vscode <plan|setup> CHANNEL [--yes --selection-sha SHA256]\n" +
+        "       CMakeWorkflow tooling vscode verify SHA256 --offline\n" +
+        "       CMakeWorkflow tooling node [--catalog DIR] <plan|setup> ID ROOT PROJECT [--lock SHA256]\n" +
+        "         [--runtime-version VERSION] [--manager npm|pnpm|yarn] [--manager-version VERSION]\n" +
+        "         setup requires --yes --selection-sha SHA256\n" +
+        "       CMakeWorkflow tooling node [--catalog DIR] verify ID --lock SHA256 --offline [--json]\n" +
         "       CMakeWorkflow workspace [--catalog DIR] adopt plan ID DEPLOYMENT PLAN --operation UUID --offline\n" +
         "       CMakeWorkflow workspace [--catalog DIR] adopt apply PLAN --plan-sha SHA256 --offline\n" +
         "       CMakeWorkflow workspace [--catalog DIR] ownership inspect ID [--offline]\n" +

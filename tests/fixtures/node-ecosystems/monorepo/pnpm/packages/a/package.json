@@ -1,0 +1,16 @@
+{
+  "name": "@fixture/pnpm-a",
+  "version": "1.0.0",
+  "dependencies": {
+    "@fixture/pnpm-b": "workspace:^"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  },
+  "peerDependencies": {
+    "react": "^19"
+  },
+  "optionalDependencies": {
+    "example": "1.0.0"
+  }
+}

@@ -327,6 +327,8 @@ jobs:
         run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --workspace-adoption-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
       - name: NativeAOT offline storage backup and restore
         run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --deployment-lifecycle-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
+      - name: NativeAOT mixed Workspace discovery and toolchain planning
+        run: dotnet run --project tests/CMakeWorkflow.IntegrationTests -c Release --no-build -- out/native/${{ matrix.executable }} --node-foundation
       - name: NativeAOT toolchain catalog
         shell: pwsh
         run: |

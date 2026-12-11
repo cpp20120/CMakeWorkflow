@@ -3482,3 +3482,14 @@ public sealed class SourceCaptureService(ISourceSnapshotStore store, GitSourceSe
 
 This executable has no source-declared public CLR types. Integrate through its documented CLI commands or the Host
 wire protocol; the entry point and command handlers are internal implementation.
+
+## Ecosystem provider APIs
+
+| Project | Public composition surface |
+| --- | --- |
+| [CMakeWorkflow.Ecosystems](../../src/CMakeWorkflow.Ecosystems) | `EcosystemId`, `EcosystemCapabilities`, `EcosystemDiagnostic`, `EcosystemProjectId`, `EcosystemProject`, and `EcosystemDiscovery` describe source identity and results. `IEcosystemProvider.Discover`, `IEcosystemInspector<TInspection>.InspectAsync`, `EcosystemProviders.Discover` and `EcosystemWorkspace` supply registration, metadata reads, and source scope. |
+| [CMakeWorkflow.CMake.ProjectModel](../../src/CMakeWorkflow.CMake.ProjectModel) | `CMakeEcosystemProvider` advertises CMake source discovery and the availability of existing CMake inspection, provisioning and execution. |
+| [CMakeWorkflow.Node.ProjectModel](../../src/CMakeWorkflow.Node.ProjectModel) | `NodeEcosystemProvider` exposes typed `NodeInspection`, `NodePackage` and `NodePackageManifest`. `NodeDependency`, `NodeDependencyEdge`, `NodeDependencyKind`, `NodeDependencyBinding` and `NodePackageGraph` describe declarations and cycles. `NodeModuleKind`, `NodeModuleMapping`, `NodeModuleMappingEntry`, `NodeModuleMappingKind` and `NodeNamedValue` describe package metadata. `NodeLockfile` and `NodeLockfileKind` describe lockfile evidence. `TypeScriptConfiguration` and `TypeScriptCompilerOptions` describe TypeScript metadata. `NodePackageManager`, `NodePackageManagerDeclaration`, `NodeToolchainRequirements`, `NodeToolchainSelection`, `NodeVersionKind`, `NodeVersionRequirement` and `NodeVersions` expose requirements and semantic version matching. |
+| [CMakeWorkflow.Node.Tooling](../../src/CMakeWorkflow.Node.Tooling) | `NodeToolchainService.ResolveAsync`, `ProvisionAsync` and `VerifyAsync` return `NodeToolchainResolution` or `NodeToolchainInstallation`. `NodeRuntimeDistribution`, `NodeManagerDistribution` and `NodeManagerFlavor` identify admitted distributions. `NodeEnvironmentBinding.CreateStartInfo` creates a direct, isolated invocation using pinned paths. |
+
+See [ADR 0029](../adr/0029-ecosystem-providers.md) for composition, persistence, and compatibility decisions.

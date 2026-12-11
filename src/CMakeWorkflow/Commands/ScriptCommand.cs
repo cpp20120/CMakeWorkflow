@@ -96,6 +96,10 @@ internal static class ScriptCommand
             throw new ArgumentException("Expected a nonempty request ID without control characters.");
         }
         WorkflowManifest manifest = await ComposeAsync(path, scriptArguments, timeout, ct);
+        if (ownsHost && manifest.Domain == "process" && action is "run" or "run-binary")
+        {
+            BinaryWorkflowSubmission.InitializeWorkspace(workspace);
+        }
         await using LocalDeveloperHost? owned = ownsHost ? await LocalDeveloperHost.OpenAsync(workspace, ct) : null;
         await using CMakeWorkflowClient? connected = ownsHost ? null : await RemoteCommand.ConnectAsync(values, ct);
         CMakeWorkflowClient client = owned?.Client ?? connected!;
@@ -105,7 +109,21 @@ internal static class ScriptCommand
         PreparedWorkflow prepared;
         Func<Task<WorkflowOperation>> start;
         ExecutionStartOptions? nativeRequest = null;
-        if (action is "run" or "run-binary")
+        if (manifest.Domain == "process")
+        {
+            if (only.Count != 0)
+            {
+                throw new ArgumentException("Choose Node.js roots in the typed workflow composition before staging.");
+            }
+            prepared = await manifest.PrepareAsync(client.Workflows, results, manifestBase, ct);
+            if (action == "plan")
+            {
+                await Console.Out.WriteLineAsync(System.Text.Encoding.UTF8.GetString(manifest.CopyBytes()));
+                return 0;
+            }
+            start = () => client.Executions.StartNodeAsync(prepared, requestId, jobs, history, ct);
+        }
+        else if (action is "run" or "run-binary")
         {
             byte[] frame = CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(manifest.ToDefinition())));
             prepared = await client.Workflows.PrepareBinaryManifestAsync(frame, results, manifestBase, ct);

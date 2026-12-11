@@ -513,6 +513,10 @@ public sealed partial class DurableAcceptanceStore : IDisposable
                 throw new InvalidOperationException("stale_manifest");
             }
             ProcessWorkflowManifest process = ProcessWorkflowDomain.ReadPlan(snapshot, new(workspace));
+            if (request.HistoryDatabase is not null && process.Nodes[0].Node is null)
+            {
+                throw new InvalidDataException("Process History requires a typed Node.js workflow.");
+            }
             processFrame = NativeProcessInput.Encode(process, Convert.ToHexString(Convert.FromHexString(expectedManifestSha256)));
         }
 
@@ -1618,8 +1622,10 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         {
             byte[] frame = ReadProcessCheckpoint(operationId, directory);
             OperationCheckpointEvidence terminal = ProcessEvidenceCodec.ForFinalization(frame, exitCode);
+            ProcessOperationReport report = ProcessEvidenceCodec.Read(frame);
+            ProcessArtifactReader.VerifyOutputs(paths, directory, report);
             return CommitFinalization(operationId, directory, exitCode, terminal,
-                Hex(ProjectProcessReport(ProcessEvidenceCodec.Read(frame))), processTerminal: frame);
+                Hex(ProjectProcessReport(report)), processTerminal: frame);
         }
 
         byte[] bytes = File.ReadAllBytes(paths.Require(Path.Combine(directory, "run.json")));

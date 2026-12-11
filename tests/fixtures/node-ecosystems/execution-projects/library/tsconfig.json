@@ -1,0 +1,1 @@
+{ "compilerOptions": { "module": "NodeNext", "strict": true, "declaration": true, "outDir": "dist" }, "include": ["index.ts"] }

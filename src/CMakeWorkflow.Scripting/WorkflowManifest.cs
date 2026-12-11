@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using CMakeWorkflow.Client.Workflows;
 using CMakeWorkflow.Contracts.Workflows;
+using CMakeWorkflow.Contracts.Node;
 
 namespace CMakeWorkflow.Scripting;
 
@@ -10,15 +11,17 @@ public sealed class WorkflowManifest
 {
     private readonly byte[] bytes;
 
-    internal WorkflowManifest(string name, byte[] bytes)
+    internal WorkflowManifest(string name, byte[] bytes, string domain = "cmake")
     {
         Name = name;
+        Domain = domain;
         this.bytes = bytes;
         Sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
     }
 
     /// <summary>The authoring label. It is not part of the wire manifest or its digest.</summary>
     public string Name { get; }
+    public string Domain { get; }
 
     public string Sha256 { get; }
     public string FileName => ".cmwf-workflow-" + Sha256 + ".json";
@@ -27,6 +30,9 @@ public sealed class WorkflowManifest
 
     public WorkflowDocument ToDefinition() =>
         JsonSerializer.Deserialize(bytes, WorkflowDefinitionJson.Default.WorkflowDocument)!;
+
+    public NodeWorkflowDefinition ToNodeDefinition() =>
+        JsonSerializer.Deserialize(bytes, NodeWorkflowJson.Default.NodeWorkflowDefinition)!;
 
     /// <summary>Publishes the exact bytes in an existing local directory and returns the local file path.</summary>
     /// <remarks>

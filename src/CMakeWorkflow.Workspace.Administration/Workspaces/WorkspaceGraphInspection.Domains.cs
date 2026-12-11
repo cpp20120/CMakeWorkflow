@@ -75,10 +75,24 @@ internal static partial class WorkspaceGraphInspection
             ct.ThrowIfCancellationRequested();
             string name = Path.GetFileNameWithoutExtension(path);
             bool native = name.EndsWith(".native", StringComparison.Ordinal);
-            string hash = native ? name[..^7] : name;
+            bool ecosystem = name.EndsWith(".ecosystem", StringComparison.Ordinal);
+            string hash = ecosystem ? name[..^10] : native ? name[..^7] : name;
             writer.ConsumeBytes(new FileInfo(WorkspaceStorageProbe.Canonical(path)).Length);
             ResourceIdentity environment = new(domain.Id, ResourceKind.EnvironmentLock, hash);
-            if (native)
+            if (ecosystem)
+            {
+                EcosystemEnvironmentLock current = await ManagedEnvironmentLocks.ReadEcosystemAsync(hash, domain.Location, ct);
+                GraphReferences.Inventory(writer, environment);
+                GraphReferences.Root(writer, environment, RetentionRootKind.ToolingEvidence, RetentionProtection.Authoritative,
+                    "Published managed ecosystem environment lock", "published");
+                await AddPackageAsync(current.Runtime.Sha256, current.Runtime.TreeSha256, current.Runtime, current.RuntimeAllowsLinks,
+                    current.RuntimeExpandedByteLimit == 0 ? null : current.RuntimeExpandedByteLimit);
+                if (current.ManagerDistribution is { } manager)
+                {
+                    await AddPackageAsync(manager.Sha256, manager.TreeSha256, manager, current.ManagerAllowsLinks);
+                }
+            }
+            else if (native)
             {
                 NativeEnvironmentLock current = await ManagedEnvironmentLocks.ReadNativeAsync(hash, domain.Location, ct);
                 GraphReferences.Inventory(writer, environment);
@@ -108,7 +122,8 @@ internal static partial class WorkspaceGraphInspection
                 }
             }
 
-            async Task AddPackageAsync(string? archive, string? tree, ManagedToolRelease? release)
+            async Task AddPackageAsync(string? archive, string? tree, ManagedToolRelease? release, bool? allowLinks = null,
+                long? maximumExpandedBytes = null)
             {
                 if (archive is { Length: > 0 })
                 {
@@ -119,7 +134,7 @@ internal static partial class WorkspaceGraphInspection
                 if (tree is { Length: > 0 })
                 {
                     ResourceIdentity installation = new(domain.Id, ResourceKind.ToolInstallation, tree);
-                    if (release is not null && await ManagedToolStore.IsInstalledAsync(domain.Location, release, ct, writer.ConsumeBytes))
+                    if (release is not null && await ManagedToolStore.IsInstalledAsync(domain.Location, release, ct, writer.ConsumeBytes, allowLinks, maximumExpandedBytes))
                     {
                         writer.AddResource(installation);
                         writer.AddReference(GraphReferences.Observe(installation,

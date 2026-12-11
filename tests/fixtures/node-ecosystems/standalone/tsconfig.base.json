@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "rootDir": ".",
+    "module": "NodeNext",
+    "target": "ES2024"
+  }
+}

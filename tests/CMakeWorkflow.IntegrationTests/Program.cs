@@ -19,10 +19,10 @@ if (args is [string scriptCli, "--script-cancellation", string script])
     return await ScriptCancellationTests.RunAsync(scriptCli, script);
 }
 
-if (args.Length is < 1 or > 2 || !File.Exists(args[0]) || (args.Length == 2 && args[1] is not ("--recovery" or "--remote-cli" or "--workflow" or "--process-boundaries" or "--artifacts" or "--clang-tools" or "--format-cancellation")))
+if (args.Length is < 1 or > 2 || !File.Exists(args[0]) || (args.Length == 2 && args[1] is not ("--recovery" or "--remote-cli" or "--workflow" or "--process-boundaries" or "--artifacts" or "--clang-tools" or "--format-cancellation" or "--node-foundation" or "--node-live" or "--node-workflow-live")))
 {
     await Console.Error.WriteLineAsync(
-        "Usage: dotnet run --project tests/CMakeWorkflow.IntegrationTests/CMakeWorkflow.IntegrationTests.csproj -- /path/to/CMakeWorkflow [--recovery|--remote-cli|--workflow|--process-boundaries|--artifacts|--clang-tools|--format-cancellation]");
+        "Usage: dotnet run --project tests/CMakeWorkflow.IntegrationTests/CMakeWorkflow.IntegrationTests.csproj -- /path/to/CMakeWorkflow [--recovery|--remote-cli|--workflow|--process-boundaries|--artifacts|--clang-tools|--format-cancellation|--node-foundation|--node-live|--node-workflow-live]");
     return 2;
 }
 
@@ -41,6 +41,16 @@ string historyDatabase = Path.Combine(Path.GetTempPath(),
 Environment.SetEnvironmentVariable("CMAKEWORKFLOW_HISTORY_DB", historyDatabase);
 try
 {
+    if (args is [_, "--node-workflow-live"])
+    {
+        NodeWorkflowLiveTests.Run();
+        return 0;
+    }
+    if (args is [_, "--node-foundation" or "--node-live"])
+    {
+        NodeWorkspaceTests.Run(live: args[1] == "--node-live");
+        return 0;
+    }
     if (args.Length == 2 && args[1] == "--clang-tools")
     {
         ClangToolTests.Run();

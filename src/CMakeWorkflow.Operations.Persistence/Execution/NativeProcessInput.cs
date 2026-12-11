@@ -29,6 +29,10 @@ internal static class NativeProcessInput
         wire.SetDirectory(node.WorkingDirectory);
         wire.SetExclusive(node.Exclusive);
         wire.SetTimeoutSeconds((uint)(node.TimeoutSeconds ?? 0));
+        if (node.Node is { } provider)
+        {
+            NativeNodeOperation.Write(wire.InitNode(), provider);
+        }
         if (node.Arguments is { } arguments)
         {
             Wire.ProcessInputNode.ArgumentsListBuilder list = wire.InitArguments(arguments.Count);
@@ -108,9 +112,10 @@ internal static class NativeProcessInput
                 throw new InvalidDataException("Duplicate native process environment key.");
             }
         }
-        return new(RequireText(node.DecodeId()), RequireText(node.DecodeExecutable()), arguments, dependencies,
+        return new(RequireText(node.DecodeId()), node.DecodeExecutable(), arguments, dependencies,
             node.DecodeDirectory(), environment, resources, node.Exclusive,
-            node.TimeoutSeconds == 0 ? null : checked((int)node.TimeoutSeconds));
+            node.TimeoutSeconds == 0 ? null : checked((int)node.TimeoutSeconds),
+            node.HasNode ? NativeNodeOperation.Read(node.Node) : null);
     }
 
     private static string RequireText(string? value) =>
