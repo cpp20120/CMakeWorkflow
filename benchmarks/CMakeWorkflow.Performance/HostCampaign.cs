@@ -6,8 +6,8 @@ using CMakeWorkflow.Client;
 using CMakeWorkflow.Client.Workflows;
 using CMakeWorkflow.Client.History;
 using CMakeWorkflow.Contracts.History;
-using CMakeWorkflow.Host.Workflows;
 using Microsoft.Data.Sqlite;
+using BinaryWorkflowSubmission = CMakeWorkflow.Host.Workflows.BinaryWorkflowSubmission;
 
 namespace CMakeWorkflow.Performance;
 
@@ -48,7 +48,8 @@ internal static class HostCampaign
         double initializeMs = Measurement.ElapsedMs(time);
         string database = Path.Combine(root, ".cmakeworkflow", "operations.sqlite", "execution-v2.sqlite");
         string suffix = Guid.NewGuid().ToString("N");
-        string endpoint = Endpoint(root, suffix);
+        using BenchmarkHostEndpoint socket = new();
+        string endpoint = socket.Endpoint;
         time = Stopwatch.GetTimestamp();
         using Process host = StartHost(executable, root, endpoint);
         double startupMs = 0, initializationRpcMs = 0, cleanupMs = 0, manifestEncodeAndWriteMs = 0;
@@ -57,6 +58,10 @@ internal static class HostCampaign
         List<ResourceSample> resourceSamples = [];
         List<CMakeWorkflowClient> clients = [];
         List<HostOperationSample> operations = [];
+        List<object> churn = [];
+        List<object> rpcProbes = [];
+        List<HostOperationSample> probeWrites = [];
+        double operationsWallMs = 0;
         byte[] frame = [];
         using CancellationTokenSource sampling = new();
         Task sampler = Task.CompletedTask;
@@ -87,6 +92,7 @@ internal static class HostCampaign
                 _ = await RunOperationAsync(clients[0], -1);
             }
 
+            long operationWindow = Stopwatch.GetTimestamp();
             if (options.Clients == 1)
             {
                 for (int i = 0; i < options.Operations; i++)
@@ -98,6 +104,12 @@ internal static class HostCampaign
             {
                 List<HostOperationSample>[] completed = await Task.WhenAll(clients.Select(RunClientAsync));
                 operations.AddRange(completed.SelectMany(samples => samples));
+            }
+
+            operationsWallMs = Measurement.ElapsedMs(operationWindow);
+            if (options.RpcProbes > 0)
+            {
+                await ProbeRpcAsync();
             }
 
             if (options.Reconnect || options.Restart)
@@ -126,6 +138,47 @@ internal static class HostCampaign
                 duplicateAdmissionMs = Measurement.ElapsedMs(time);
             }
 
+            if (options.Churn)
+            {
+                string manifest = Path.Combine(root, "workflow.capnp");
+                string digest = Convert.ToHexString(SHA256.HashData(frame));
+                for (int attempt = 0; attempt < 12; attempt++)
+                {
+                    long cycle = Stopwatch.GetTimestamp();
+                    await using CMakeWorkflowClient client = await CMakeWorkflowClient.ConnectAsync(new(endpoint, root), ct);
+                    double connectMs = Measurement.ElapsedMs(cycle);
+                    WorkflowOperation completed = client.Operations.GetHandle(operations[0].OperationId);
+                    _ = await client.History.GetOperationRunsAsync(completed.OperationId, ct);
+                    OperationArtifactList artifacts = await completed.ListArtifactsAsync(ct);
+                    OperationArtifactInfo entry = artifacts.Artifacts.First(item => item.Size > 0);
+                    const int bytesPerProbe = 256;
+                    _ = await completed.ReadArtifactChunkAsync(entry, 0, (int)Math.Min(entry.Size, bytesPerProbe), ct);
+                    WorkflowOperation cancel = await client.Executions.StartAsync(ExecutionOptions(options.Operations + attempt,
+                        manifest, digest), ct);
+                    using CancellationTokenSource cycleDeadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    cycleDeadline.CancelAfter(TimeSpan.FromSeconds(5));
+                    CancellationToken cycleToken = cycleDeadline.Token;
+                    while ((await cancel.ReadEventsAsync(0, ct: cycleToken)).Events.Count == 0)
+                    {
+                        await Task.Delay(TimeSpan.FromMilliseconds(10), cycleToken);
+                    }
+
+                    long cancellation = Stopwatch.GetTimestamp();
+                    CancellationReceipt receipt = await cancel.RequestCancellationAsync(0, cycleToken);
+                    double cancelMs = Measurement.ElapsedMs(cancellation);
+                    OperationSnapshot terminal = await cancel.WaitForCompletionAsync(TimeSpan.FromMilliseconds(10), cycleToken);
+                    churn.Add(new
+                    {
+                        attempt,
+                        connectMs,
+                        cancelMs,
+                        receipt.Requested,
+                        terminal.State,
+                        elapsedMs = Measurement.ElapsedMs(cycle)
+                    });
+                }
+            }
+
             last = ResourceSample.Read(host, sampleTree: true);
             await sampling.CancelAsync();
             await sampler;
@@ -137,7 +190,8 @@ internal static class HostCampaign
 
             if (options.Restart)
             {
-                string restartedEndpoint = Endpoint(root, Guid.NewGuid().ToString("N"));
+                using BenchmarkHostEndpoint restartedSocket = new();
+                string restartedEndpoint = restartedSocket.Endpoint;
                 time = Stopwatch.GetTimestamp();
                 using Process restarted = StartHost(executable, root, restartedEndpoint);
                 Task<string> restartError = restarted.StandardError.ReadToEndAsync();
@@ -199,6 +253,8 @@ internal static class HostCampaign
         using SqliteCommand pragma = ledger.CreateCommand();
         pragma.CommandText = "PRAGMA user_version";
         long userVersion = (long)(await pragma.ExecuteScalarAsync(ct) ?? throw new InvalidDataException("Ledger user_version is missing."));
+        pragma.CommandText = "PRAGMA journal_mode";
+        string? ledgerJournalMode = (string?)await pragma.ExecuteScalarAsync(ct);
         return new
         {
             cliMs,
@@ -210,6 +266,7 @@ internal static class HostCampaign
             restartLookupMs,
             duplicateAdmissionMs,
             userVersion,
+            ledgerJournalMode,
             idle,
             last,
             sampleIntervalMs = 50,
@@ -222,7 +279,22 @@ internal static class HostCampaign
             executionDocumentBytesAfterShutdown = DirectorySize(Path.Combine(root, ".cmakeworkflow", "execution-documents")),
             historyBytes = FileSize(Path.Combine(root, "history.sqlite")),
             rootBytes = DirectorySize(root),
-            operations
+            operations,
+            operationsWallMs,
+            operationsPerSecond = operations.Count * 1000.0 / operationsWallMs,
+            latency = new
+            {
+                admission = LatencySummary.From(operations.Select(sample => sample.AdmissionRpcMs)),
+                terminalObservedIncludingAdmission = LatencySummary.From(operations.Select(sample => sample.TerminalObservedMs)),
+                report = LatencySummary.From(operations.Select(sample => sample.ReportRpcMs)),
+                historyWait = LatencySummary.From(operations.Select(sample => sample.HistoryObservedMs)),
+                historyQuery = LatencySummary.From(operations.Select(sample => sample.HistoryQueryMs)),
+                status = LatencySummary.From(operations.Select(sample => sample.StatusRpcMs)),
+                events = LatencySummary.From(operations.Select(sample => sample.EventReadRpcMs))
+            },
+            rpcProbes,
+            probeWrites,
+            churn
         };
 
         async Task SampleAsync()
@@ -249,6 +321,89 @@ internal static class HostCampaign
                 catch (OperationCanceledException) when (sampling.IsCancellationRequested) { return; }
             }
             while (true);
+        }
+
+        async Task ProbeRpcAsync()
+        {
+            string anchor = operations[0].OperationId;
+            while ((await clients[0].GetHostStatusAsync(ct)).Operations.Count != 0)
+            {
+                await Task.Delay(10, ct);
+            }
+            int writerCompleted = 0;
+            int stopWriter = 0;
+            await ProbeWaveAsync("idle", "status", async client =>
+                { _ = await client.Operations.GetHandle(anchor).GetSnapshotAsync(ct); }, null);
+            await ProbeWaveAsync("idle", "report", async client =>
+                { _ = await client.Operations.GetHandle(anchor).GetReportAsync(ct); }, null);
+            await ProbeWaveAsync("idle", "history", async client =>
+                { _ = await client.History.GetOperationRunsAsync(anchor, ct); }, null);
+
+            await using CMakeWorkflowClient writer = await CMakeWorkflowClient.ConnectAsync(new(endpoint, root), ct);
+            Task writes = WriteOperationsAsync();
+            try
+            {
+                await ProbeWaveAsync("concurrent-writer", "status", async client =>
+                    { _ = await client.Operations.GetHandle(anchor).GetSnapshotAsync(ct); }, writes);
+                await ProbeWaveAsync("concurrent-writer", "report", async client =>
+                    { _ = await client.Operations.GetHandle(anchor).GetReportAsync(ct); }, writes);
+                await ProbeWaveAsync("concurrent-writer", "history", async client =>
+                    { _ = await client.History.GetOperationRunsAsync(anchor, ct); }, writes);
+            }
+            finally
+            {
+                Volatile.Write(ref stopWriter, 1);
+                await writes;
+            }
+
+            async Task WriteOperationsAsync()
+            {
+                // One additional client, bounded by the existing operation budget. Finish an
+                // admitted operation before stopping; never abort the writer by dropping the RPC.
+                for (int i = 0; i < options.Operations && Volatile.Read(ref stopWriter) == 0; i++)
+                {
+                    probeWrites.Add(await RunOperationAsync(writer, options.Operations + i));
+                    _ = Interlocked.Increment(ref writerCompleted);
+                }
+            }
+
+            async Task ProbeWaveAsync(string phase, string operation, Func<CMakeWorkflowClient, Task> call, Task? writerTask)
+            {
+                int completedBefore = Volatile.Read(ref writerCompleted);
+                bool writerActiveAtStart = writerTask is { IsCompleted: false };
+                ResourceSample before = ResourceSample.Read(host, sampleTree: true);
+                long started = Stopwatch.GetTimestamp();
+                double[][] elapsed = await Task.WhenAll(clients.Select(async client =>
+                {
+                    double[] durations = new double[options.RpcProbes];
+                    for (int i = 0; i < durations.Length; i++)
+                    {
+                        long begin = Stopwatch.GetTimestamp();
+                        await call(client);
+                        durations[i] = Measurement.ElapsedMs(begin);
+                    }
+                    return durations;
+                }));
+                double wallMs = Measurement.ElapsedMs(started);
+                ResourceSample after = ResourceSample.Read(host, sampleTree: true);
+                double[] samples = [.. elapsed.SelectMany(client => client)];
+                rpcProbes.Add(new
+                {
+                    phase,
+                    operation,
+                    readers = clients.Count,
+                    writerClients = writerTask is null ? 0 : 1,
+                    writerActiveAtStart,
+                    writerActiveAtEnd = writerTask is { IsCompleted: false },
+                    completedWriterOperations = Volatile.Read(ref writerCompleted) - completedBefore,
+                    wallMs,
+                    requestsPerSecond = samples.Length * 1000.0 / wallMs,
+                    latency = LatencySummary.From(samples),
+                    samples,
+                    before,
+                    after
+                });
+            }
         }
 
         async Task CloseClientsAsync()
@@ -369,14 +524,11 @@ internal static class HostCampaign
     }
 
     private static string RequestId(int index) => FormattableString.Invariant($"benchmark-{index}");
-    private static string Endpoint(string root, string suffix) => OperatingSystem.IsWindows()
-        ? @"\\.\pipe\cmakeworkflow-p5-" + suffix : Path.Combine(root, suffix[..8] + ".sock");
-
     private static Process StartHost(string executable, string root, string endpoint) =>
         Process.Start(Measurement.StartInfo(executable, ["host", "serve", "--endpoint", endpoint], root)) ??
             throw new IOException("Unable to launch Host.");
 
-    private static async Task WaitForListenerAsync(Process host, string endpoint, CancellationToken ct)
+    internal static async Task WaitForListenerAsync(Process host, string endpoint, CancellationToken ct)
     {
         using CancellationTokenSource startup = CancellationTokenSource.CreateLinkedTokenSource(ct);
         startup.CancelAfter(TimeSpan.FromSeconds(15));

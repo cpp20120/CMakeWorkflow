@@ -12,18 +12,21 @@ using MatPlotLibNet.Skia;
 using MatPlotLibNet.Styling;
 
 string? output = null;
+string? baseline = null;
 List<string> inputs = [];
 for (int i = 0; i < args.Length; i++)
 {
     if (args[i] == "--output" && i + 1 < args.Length)
         output = args[++i];
+    else if (args[i] == "--resource-baseline" && i + 1 < args.Length)
+        baseline = args[++i];
     else if (args[i].StartsWith('-'))
         throw new ArgumentException($"Unknown or incomplete option: {args[i]}");
     else
         inputs.Add(args[i]);
 }
 if (output is null || inputs.Count == 0)
-    throw new ArgumentException("Usage: dotnet run plot-performance.cs -- --output plot.png results.json ...");
+    throw new ArgumentException("Usage: dotnet run plot-perfomance.cs -- --output plot.png [--resource-baseline DIRECTORY] results.json ...");
 
 List<Sample> selected = [];
 foreach (string path in inputs)
@@ -40,7 +43,7 @@ FigureSkiaExtensions.Initialize();
 var figure = Plt.Create()
     .WithSize(1440, 1056).WithDpi(160)
     .WithTheme(Theme.Seaborn).WithBackground(Colors.White)
-    .WithTitle("CMakeWorkflow P5.A | Linux baseline medians")
+    .WithTitle("CMakeWorkflow | Linux performance baseline")
     .ConstrainedLayout();
 
 var engine = selected.Where(s => s.Kind == "engine" && s.Jobs == 4).ToArray();
@@ -74,18 +77,58 @@ Panel(6, "Durable Document Store publication", "DAG nodes", "Median ms", true, t
     DrawGroups(ax, storage, g => $"{g.Key.Cache}, {g.Key.Filesystem}", s => s.Nodes, s => s.Elapsed));
 
 var process = selected.Where(s => s.Kind == "process" && s.Topology == "Independent").ToArray();
-Panel(7, "Worker throughput by concurrency", "Configured simultaneous jobs", "Median processes/s", false, false, ax =>
-    DrawGroups(ax, process.GroupBy(s => s.Nodes).OrderBy(g => g.Key),
-        g => $"{g.Key.ToString("N0", CultureInfo.InvariantCulture)} processes", s => s.Jobs, s => s.Throughput));
-Panel(8, "Real subprocess throughput", "Total processes", "Median processes/s", true, false, ax =>
-    DrawGroups(ax, process.GroupBy(s => s.Jobs).OrderBy(g => g.Key),
-        g => $"{g.Key} jobs", s => s.Nodes, s => s.Throughput));
+if (baseline is null)
+{
+    Panel(7, "Worker throughput by concurrency", "Configured simultaneous jobs", "Median processes/s", false, false, ax =>
+        DrawGroups(ax, process.GroupBy(s => s.Nodes).OrderBy(g => g.Key),
+            g => $"{g.Key.ToString("N0", CultureInfo.InvariantCulture)} processes", s => s.Jobs, s => s.Throughput));
+    Panel(8, "Real subprocess throughput", "Total processes", "Median processes/s", true, false, ax =>
+        DrawGroups(ax, process.GroupBy(s => s.Jobs).OrderBy(g => g.Key),
+            g => $"{g.Key} jobs", s => s.Nodes, s => s.Throughput));
+}
+else
+{
+    using var rpc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(baseline, "host", "rpc.json")));
+    using var idle = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(baseline, "host", "host.json")));
+    JsonElement[] rpcRows = [.. rpc.RootElement.EnumerateArray()
+        .Where(e => e.GetProperty("operation").GetString() == "operations-list").Select(e => e.Clone())];
+    JsonElement[] memoryRows = [.. idle.RootElement.EnumerateArray()
+        .Where(e => e.GetProperty("state").GetString() == "idle-with-registered-workspaces").Select(e => e.Clone())];
+    Panel(7, "RPC operations-list throughput", "Connected clients", "Requests/s", false, false, ax =>
+        DrawBaseline(ax, rpcRows, e => e.GetProperty("throughput").GetDouble()));
+    Panel(8, "Host memory as catalog grows", "Registered workspaces", "Host RSS MiB", true, false, ax =>
+        DrawBaseline(ax, memoryRows,
+            e => e.GetProperty("snapshots").EnumerateArray().Last().GetProperty("resource").GetProperty("residentBytes").GetDouble() / 1048576));
+}
 
 var fresh = host.Where(s => s.Cache == "fresh" && s.Nodes == 10).GroupBy(s => s.Runtime)
     .OrderBy(g => g.Key, StringComparer.Ordinal).ToArray();
+string[]? labels = null;
+double[]? usage = null;
+double[]? listener = null;
+if (baseline is not null)
+{
+    using JsonDocument commands = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(baseline, "cli", "cli.json")));
+    using JsonDocument states = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(baseline, "host", "host.json")));
+    string[] runtimes = ["framework-dependent", "nativeaot"];
+    labels = ["Framework-dependent", "NativeAOT"];
+    usage = [.. runtimes.Select(runtime => Median(commands.RootElement.EnumerateArray()
+        .Where(e => e.GetProperty("runtime").GetString() == runtime && e.GetProperty("name").GetString() == "help")
+        .Select(e => e.GetProperty("sample").GetProperty("wallMs").GetDouble())))];
+    listener = [.. runtimes.Select(runtime => states.RootElement.EnumerateArray()
+        .Single(e => e.GetProperty("runtime").GetString() == runtime && e.GetProperty("state").GetString() == "endpoint-ready")
+        .GetProperty("milliseconds").GetDouble())];
+}
 figure.AddSubPlot(3, 3, 9, ax =>
 {
-    ax.WithTitle("Fresh process startup").SetYLabel("Median ms").WithGrid(g => g with { Visible = true, Alpha = .25 });
+    ax.WithTitle("Fresh process startup").SetYLabel("Milliseconds").WithGrid(g => g with { Visible = true, Alpha = .25 });
+    if (labels is not null)
+    {
+        ax.GroupedBar(labels, [new BarGroup("CLI usage", usage!), new BarGroup("Host listening", listener!)])
+            .WithLegend(l => l with { FontSize = 8 });
+        return;
+    }
+
     if (fresh.Length == 0)
     {
         ax.WithTitle("Fresh process startup — Measurement unavailable");
@@ -135,6 +178,19 @@ static bool DrawGroups<TKey>(AxesBuilder ax, IEnumerable<IGrouping<TKey, Sample>
     return any;
 }
 
+static bool DrawBaseline(AxesBuilder axis, IEnumerable<JsonElement> items, Func<JsonElement, double> metric)
+{
+    var lines = items.GroupBy(item => item.GetProperty("runtime").GetString()).ToArray();
+    foreach (var line in lines)
+    {
+        JsonElement[] points = line.OrderBy(item => item.GetProperty("count").GetInt32()).ToArray();
+        axis.Plot(points.Select(item => item.GetProperty("count").GetDouble()).ToArray(), points.Select(metric).ToArray(),
+            style => { style.Label = line.Key == "nativeaot" ? "NativeAOT" : "Framework-dependent"; style.Marker = MarkerStyle.Circle; });
+    }
+
+    return lines.Length > 0;
+}
+
 static double Median(IEnumerable<double> values)
 {
     double[] sorted = values.Order().ToArray();
@@ -149,9 +205,9 @@ static (string Commit, string Os, string Kernel, string Cpu) Machine(JsonElement
     string[] fields = ["Model name:", "CPU(s):", "Thread(s) per core:", "Core(s) per socket:", "Socket(s):"];
     var topology = cpu.RootElement.GetProperty("lscpu").EnumerateArray()
         .Where(e => fields.Contains(e.GetProperty("field").GetString()))
-        .Select(e => new[] { e.GetProperty("field").GetString(), e.GetProperty("data").GetString() });
+        .Select(e => e.GetProperty("field").GetString() + " " + e.GetProperty("data").GetString());
     return (p.GetProperty("commit").GetString()!, p.GetProperty("os").GetString()!,
-        p.GetProperty("kernel").GetString()!, JsonSerializer.Serialize(topology));
+        p.GetProperty("kernel").GetString()!, string.Join('\n', topology));
 }
 
 static double? Number(JsonElement e, string name)

@@ -525,6 +525,19 @@ if (args.Length > 0 && args[0] == "--ssh-download-tests")
     return;
 }
 
+if (args is ["--durable-artifact-scaling", string artifactCli, string artifactNodes] &&
+    int.TryParse(artifactNodes, out int artifactNodeCount) && artifactNodeCount is 1024 or 4096)
+{
+    await BinaryWorkflowWireTests.ArtifactScalingAsync(artifactCli, artifactNodeCount);
+    return;
+}
+
+if (args is ["--durable-artifact-verification-tests"])
+{
+    await DurableArtifactVerificationTests.RunAsync();
+    return;
+}
+
 if (args.Length > 0 && args[0] == "--artifact-path-tests")
 {
     await ArtifactPathBoundaryTests.RunAsync();

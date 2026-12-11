@@ -29,7 +29,7 @@ internal sealed class Engine(SyntheticDag dag)
             }
         }
 
-        return [.. dag.Ids.Select((id, index) => new ExecutionNode<int>(id, dag.Dependencies[id], false, index))
+        return [.. dag.Ids.Select((id, index) => new ExecutionNode<int>(id, dag.Dependencies[id], dag.IsExclusive(index), index))
             .Where(node => dag.Selection.Length == 0 || selected.Contains(node.Payload))];
     }
 
@@ -48,7 +48,7 @@ internal sealed class Engine(SyntheticDag dag)
             {
                 GetStatus = id => state[id],
                 Conflicts = static (_, _) => false,
-                ResourceIds = static _ => [],
+                ResourceIds = node => dag.Resource(node.Payload) is int resource ? [resource] : [],
                 MarkCanceled = node => state[node.Id] = ExecutionStatus.Canceled,
                 MarkBlocked = node => state[node.Id] = ExecutionStatus.Blocked,
                 BeforeReserve = static (_, _) => Task.CompletedTask,

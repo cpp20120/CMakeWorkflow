@@ -21,6 +21,19 @@ internal sealed record MeasurementRow(string Kind, string Metric, string Identit
 
 internal static class OptionDirectory
 {
+    internal static DirectoryInfo CreateScratch(string? parent)
+    {
+        if (parent is null)
+        {
+            return Directory.CreateTempSubdirectory("cmwf-p5-");
+        }
+
+        string path = Path.Combine(parent, "cmwf-" + Guid.NewGuid().ToString("N")[..12]);
+        return OperatingSystem.IsWindows()
+            ? Directory.CreateDirectory(path)
+            : Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
     internal static void Create(string output)
     {
         if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
@@ -47,6 +60,10 @@ internal static class Campaign
         (string Kind, SyntheticDag Dag)[] cases =
             [.. options.Cases().Select(entry => (entry.Kind, SyntheticDag.Generate(entry.Spec)))];
         OptionDirectory.Create(options.Output);
+        if (options.ScratchRoot is not null)
+        {
+            _ = Directory.CreateDirectory(options.ScratchRoot);
+        }
         object provenance = await Measurement.ProvenanceAsync(options, ct);
         await WriteJsonAsync(Path.Combine(options.Output, "provenance.json"), provenance, ct);
         List<MeasurementRow> results = [];
@@ -57,7 +74,7 @@ internal static class Campaign
             {
                 ct.ThrowIfCancellationRequested();
                 List<MeasurementRow> observed = [];
-                DirectoryInfo root = Directory.CreateTempSubdirectory("cmwf-p5-");
+                DirectoryInfo root = OptionDirectory.CreateScratch(options.ScratchRoot);
                 try
                 {
                     switch (kind)
@@ -84,7 +101,26 @@ internal static class Campaign
                             Add("remote_lifecycle", timer, dag.Spec.Nodes, remote);
                             break;
                         case "storage":
-                            await MeasureStorageAsync(dag, root.FullName, options.Cache, Add, ct);
+                            using (Process self = Process.GetCurrentProcess())
+                            {
+                                ResourceSample before = ResourceSample.Read(self);
+                                long storageStart = Stopwatch.GetTimestamp();
+                                await MeasureStorageAsync(dag, root.FullName, options.Cache, Add, ct);
+                                double elapsed = Measurement.ElapsedMs(storageStart);
+                                ResourceSample after = ResourceSample.Read(self);
+                                observed.Add(new(kind, "storage_campaign", dag.Identity, dag.Spec, dag.EdgeCount,
+                                    iteration, elapsed, null, new
+                                    {
+                                        before,
+                                        after,
+                                        processWriteSyscallBytes = after.WriteSyscallBytes - before.WriteSyscallBytes,
+                                        processReadSyscallBytes = after.ReadSyscallBytes - before.ReadSyscallBytes,
+                                        observedProcessWriteBytes = after.StorageWriteBytes - before.StorageWriteBytes,
+                                        observedProcessReadBytes = after.StorageReadBytes - before.StorageReadBytes,
+                                        retainedFileBytes = Directory.EnumerateFiles(root.FullName, "*", SearchOption.AllDirectories)
+                                            .Sum(file => new FileInfo(file).Length)
+                                    }));
+                            }
                             break;
                         default: throw new InvalidOperationException("Unknown campaign class.");
                     }
@@ -253,6 +289,15 @@ internal static class Campaign
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE measurements(value INTEGER); INSERT INTO measurements VALUES(0);";
         _ = await command.ExecuteNonQueryAsync(ct);
+        command.CommandText = "PRAGMA journal_mode";
+        string? journalMode = (string?)await command.ExecuteScalarAsync(ct);
+        command.CommandText = "PRAGMA synchronous";
+        long synchronous = (long)(await command.ExecuteScalarAsync(ct) ?? -1L);
+        if (!string.Equals(journalMode, "wal", StringComparison.OrdinalIgnoreCase) || synchronous != 2)
+        {
+            throw new InvalidDataException("SQLite storage campaign requires actual WAL and FULL durability.");
+        }
+
         for (int i = 0; i < 10; i++)
         {
             using SqliteTransaction transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
@@ -265,7 +310,7 @@ internal static class Campaign
 
             start = Stopwatch.GetTimestamp();
             await transaction.CommitAsync(ct);
-            add("sqlite_commit", start, 1, i);
+            add("sqlite_commit", start, 1, new { iteration = i, journalMode, synchronous });
         }
     }
 
@@ -389,6 +434,5 @@ internal static class Campaign
         await File.WriteAllLinesAsync(Path.Combine(output, "summary.md"), lines, ct);
         await File.WriteAllLinesAsync(Path.Combine(output, "summary.csv"), csv, ct);
     }
-
     private static double Median(double[] sorted) => (sorted[(sorted.Length - 1) / 2] + sorted[sorted.Length / 2]) / 2;
 }

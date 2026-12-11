@@ -8,5 +8,6 @@
         <PackageReference Include="BenchmarkDotNet" Version="0.15.8"/>
         <ProjectReference Include="../../src/CMakeWorkflow.Host/CMakeWorkflow.Host.csproj"/>
         <ProjectReference Include="../../src/CMakeWorkflow.Client/CMakeWorkflow.Client.csproj"/>
+        <ProjectReference Include="../../src/CMakeWorkflow.Hosting/CMakeWorkflow.Hosting.csproj"/>
     </ItemGroup>
 </Project>

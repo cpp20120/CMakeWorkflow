@@ -9,4 +9,7 @@ public sealed record AcceptedWorkflow(
     string RequestDigest,
     string ManifestSha256,
     string ManifestBaseDirectory,
-    string State);
+    string State)
+{
+    internal bool CanceledBeforeDispatch { get; init; }
+}

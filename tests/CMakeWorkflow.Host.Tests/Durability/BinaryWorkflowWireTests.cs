@@ -983,7 +983,8 @@ internal static partial class BinaryWorkflowWireTests
         }
 
         internal static async Task<Peer> StartAsync(string cli, string workspace, CancellationToken ct,
-            string? marker = null, string fault = "after-checkpoint", string? node = "b", bool traceProcessingScheduler = false)
+            string? marker = null, string fault = "after-checkpoint", string? node = "b", bool traceProcessingScheduler = false,
+            string? failure = null)
         {
             string name = "h" + Guid.NewGuid().ToString("N")[..8];
             string endpoint = OperatingSystem.IsWindows()
@@ -1000,6 +1001,12 @@ internal static partial class BinaryWorkflowWireTests
                 start.Environment["CMAKEWORKFLOW_TEST_FAULT"] = fault;
                 start.Environment["CMAKEWORKFLOW_TEST_NODE"] = node;
                 start.Environment["CMAKEWORKFLOW_TEST_MARKER"] = marker;
+            }
+
+            if (failure is not null)
+            {
+                start.Environment["CMAKEWORKFLOW_TEST_FAILURE"] = failure;
+                start.Environment["CMAKEWORKFLOW_TEST_NODE"] = node;
             }
 
             Process process = Process.Start(start) ?? throw new InvalidOperationException("Host could not start.");

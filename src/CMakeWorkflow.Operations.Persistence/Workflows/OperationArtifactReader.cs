@@ -85,35 +85,71 @@ internal static class OperationArtifactReader
 
     /// <summary>Builds a bounded catalog with complete file hashes from verified finalization evidence.</summary>
     /// <remarks>
-    /// Delegates process-domain catalogs to their adapter. Missing non-report files are skipped because nodes
-    /// may never have started. Checks size and last-write time around hashing; at most 512 catalog entries.
+    /// Delegates process-domain catalogs to their adapter. Missing optional files are skipped because nodes
+    /// may never have started; digest-bound native terminal outputs must still exist. Checks size and last-write
+    /// time around hashing; at most 512 catalog entries per page.
     /// Returns evidence observed now, not a promise that external writers cannot later change those files.
     /// </remarks>
+    internal static Task<OperationArtifactList> ListAsync(
+        WorkspaceReadPaths paths, string operationId, CancellationToken ct) =>
+        ListAsync(paths, operationId, null, ct);
+
     internal static async Task<OperationArtifactList> ListAsync(
-        WorkspaceReadPaths paths, string operationId, CancellationToken ct)
+        WorkspaceReadPaths paths, string operationId, int? candidateOffset, CancellationToken ct)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(candidateOffset.GetValueOrDefault());
         if (ProcessArtifactReader.IsProcess(paths, operationId))
         {
-            return await ProcessArtifactReader.ListAsync(paths, operationId, ct);
+            return candidateOffset.GetValueOrDefault() == 0
+                ? await ProcessArtifactReader.ListAsync(paths, operationId, ct)
+                : throw new ArgumentOutOfRangeException(nameof(candidateOffset));
         }
 
         (WorkflowReportSnapshot report, NativeReportReference? native) = await ReadReportAsync(paths, operationId, ct);
         List<OperationArtifactInfo> result = [];
+        int start = candidateOffset.GetValueOrDefault();
+        int index = 0;
+        int? nextCandidateOffset = null;
         if (native is not null)
         {
-            byte[] projection = VerifiedReportProjection(report);
-            result.Add(new("report", "report", null, "run.json", projection.LongLength,
-                report.Report.FinishedAt.GetValueOrDefault().UtcTicks, report.Revision));
-            result.Add(new("native-report", "native-report", null, "execution-report.capnp", native.StoredLength,
-                report.Report.FinishedAt.GetValueOrDefault().UtcTicks, native.Blob.Value));
+            long stamp = report.Report.FinishedAt.GetValueOrDefault().UtcTicks;
+            if (start == 0)
+            {
+                byte[] projection = VerifiedReportProjection(report);
+                result.Add(new("report", "report", null, "run.json", projection.LongLength, stamp, report.Revision));
+            }
+            if (start <= 1)
+            {
+                result.Add(new("native-report", "native-report", null, "execution-report.capnp", native.StoredLength,
+                    stamp, native.Blob.Value));
+            }
+
+            index = 2;
         }
 
         foreach (Candidate candidate in Candidates(report, native is null))
         {
             ct.ThrowIfCancellationRequested();
+            int current = index++;
+            if (current < start)
+            {
+                continue;
+            }
+            if (current - start >= MaximumCatalogEntries)
+            {
+                if (!candidateOffset.HasValue)
+                {
+                    throw new ApplicationRefusal("resource_limit", "Use paged artifact discovery for this operation.");
+                }
+
+                nextCandidateOffset = current;
+                break;
+            }
+
             string path = WithinResults(paths, report.RunDirectory, candidate.Path);
+            bool required = candidate.Id == "report" || (native is not null && IsRequiredTerminalArtifact(candidate));
             await using FileStream? file = OperationArtifactFile.OpenCatalogFile(
-                paths.WorkspaceDirectory, path, optional: candidate.Id != "report");
+                paths.WorkspaceDirectory, path, optional: !required);
             if (file is null)
             {
                 continue; // A node not dispatched has no logs.
@@ -127,20 +163,17 @@ internal static class OperationArtifactReader
             }
             if (candidate.ExpectedDigest is { } digest && !string.Equals(sha, digest, StringComparison.OrdinalIgnoreCase))
             {
-                throw new ApplicationRefusal("artifact_changed", "A saved executable no longer matches the report digest.");
+                throw new ApplicationRefusal("artifact_changed", "A saved artifact no longer matches the report digest.");
             }
 
             result.Add(new(candidate.Id, candidate.Kind, candidate.NodeId,
                 Path.GetRelativePath(report.RunDirectory, path).Replace('\\', '/'), size, stamp, sha));
-            if (result.Count > MaximumCatalogEntries)
-            {
-                throw new ApplicationRefusal("resource_limit", "Artifact catalog has too many files.");
-            }
         }
         return new(operationId, report.Revision, result)
         {
             NativeReportDocumentId = native?.Document.Value,
-            NativeReportBlobId = native?.Blob.Value
+            NativeReportBlobId = native?.Blob.Value,
+            NextCandidateOffset = nextCandidateOffset
         };
     }
 
@@ -232,39 +265,50 @@ internal static class OperationArtifactReader
         WorkflowReportSnapshot report = new(1, terminal.RunDirectory, "", terminal.Report);
         foreach (Candidate candidate in Candidates(report, includePhysicalReport: false))
         {
-            if (candidate.ExpectedDigest is not { } expected || candidate.Kind is not ("output" or "snapshot" or "trace"))
+            ct.ThrowIfCancellationRequested();
+            if (!IsRequiredTerminalArtifact(candidate))
             {
                 continue;
             }
 
             string path = WithinResults(paths, terminal.RunDirectory, candidate.Path);
             await using FileStream stream = OperationArtifactFile.OpenRead(paths.WorkspaceDirectory, path);
+            long size = stream.Length;
+            long stamp = File.GetLastWriteTimeUtc(stream.SafeFileHandle).Ticks;
             string hash = Convert.ToHexString(await SHA256.HashDataAsync(stream, ct));
-            if (!hash.Equals(expected, StringComparison.OrdinalIgnoreCase))
+            if (stream.Length != size || File.GetLastWriteTimeUtc(stream.SafeFileHandle).Ticks != stamp ||
+                !hash.Equals(candidate.ExpectedDigest, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidDataException("Required terminal artifact differs from the runner evidence.");
             }
         }
     }
 
-    private static List<Candidate> Candidates(WorkflowReportSnapshot report, bool includePhysicalReport)
+    private static bool IsRequiredTerminalArtifact(Candidate candidate) =>
+        candidate.ExpectedDigest is not null && candidate.Kind is "output" or "snapshot" or "trace";
+
+    private static IEnumerable<Candidate> Candidates(WorkflowReportSnapshot report, bool includePhysicalReport)
     {
-        List<Candidate> found = includePhysicalReport ? [new("report", "report", null, "run.json")] : [];
+        if (includePhysicalReport)
+        {
+            yield return new("report", "report", null, "run.json");
+        }
+
         foreach (NodeResult node in report.Report.Nodes)
         {
             if (!string.IsNullOrWhiteSpace(node.Stdout))
             {
-                found.Add(new("stdout:" + node.Id, "stdout", node.Id, node.Stdout));
+                yield return new("stdout:" + node.Id, "stdout", node.Id, node.Stdout);
             }
 
             if (!string.IsNullOrWhiteSpace(node.Stderr))
             {
-                found.Add(new("stderr:" + node.Id, "stderr", node.Id, node.Stderr));
+                yield return new("stderr:" + node.Id, "stderr", node.Id, node.Stderr);
             }
 
             if (node.Artifact is { Executable: { } executable } artifact && IsLexicallyWithin(report.RunDirectory, executable))
             {
-                found.Add(new("binary:" + node.Id, "binary", node.Id, executable, artifact.Sha256));
+                yield return new("binary:" + node.Id, "binary", node.Id, executable, artifact.Sha256);
             }
 
             if (node.Kind is "profile" or "profile_snapshot"
@@ -273,7 +317,7 @@ internal static class OperationArtifactReader
                 && !string.Equals(Path.GetExtension(trace), ".trace", StringComparison.OrdinalIgnoreCase))
             {
                 string? hash = node.Profile is { } profile && profile.RawTrace == trace ? profile.RawTraceSha256 : null;
-                found.Add(new("trace:" + node.Id, "trace", node.Id, trace, hash));
+                yield return new("trace:" + node.Id, "trace", node.Id, trace, hash);
             }
 
             for (int i = 0; i < node.DeclaredArtifacts.Count; i++)
@@ -283,8 +327,8 @@ internal static class OperationArtifactReader
                 // build/source-tree output is not authorized for remote download.
                 if (evidence.SnapshotPath is { } snapshot)
                 {
-                    found.Add(new($"snapshot:{node.Id}:{i}", "snapshot", node.Id, snapshot,
-                        includePhysicalReport ? null : evidence.Sha256));
+                    yield return new($"snapshot:{node.Id}:{i}", "snapshot", node.Id, snapshot,
+                        includePhysicalReport ? null : evidence.Sha256);
                 }
                 else if (evidence.Role == "output" && IsLexicallyWithin(report.RunDirectory, evidence.Path))
                 {
@@ -292,11 +336,10 @@ internal static class OperationArtifactReader
                     bool bound = !includePhysicalReport || (report.Report.SourceSnapshotId is not null &&
                         relative.StartsWith(SourceBoundArtifactLayout.OutputDirectory + Path.DirectorySeparatorChar, StringComparison.Ordinal));
                     string? digest = bound ? evidence.Sha256 : null;
-                    found.Add(new($"output:{node.Id}:{i}", "output", node.Id, evidence.Path, digest));
+                    yield return new($"output:{node.Id}:{i}", "output", node.Id, evidence.Path, digest);
                 }
             }
         }
-        return found.Count > MaximumCatalogEntries ? throw new ApplicationRefusal("resource_limit", "Too many artifact candidates.") : found;
     }
 
     private static bool IsLexicallyWithin(string runDirectory, string candidate)

@@ -2,6 +2,7 @@ using CMakeWorkflow.Execution.Persistence;
 using CMakeWorkflow.Core.Authority;
 using CMakeWorkflow.Core.Persistence;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Threading.RateLimiting;
 using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.Contracts.History;
@@ -77,7 +78,6 @@ public sealed class DurableExecutionCoordinator : IDisposable
             await TryCommitPublishedReportAsync(canonical, store, accepted, ct))
         {
             accepted = store.Get(accepted.OperationId)!;
-            ScheduleHistoryRecovery(canonical);
         }
         return ScheduleWorkflow(canonical, store, accepted, request);
     }
@@ -90,6 +90,7 @@ public sealed class DurableExecutionCoordinator : IDisposable
         }
 
         ct.ThrowIfCancellationRequested();
+        long admissionStarted = Stopwatch.GetTimestamp();
         string canonical = new WorkspaceReadPaths(workspace).WorkspaceDirectory;
         using FileStream lease = WorkspaceDeploymentLease.Open(canonical, exclusive: false);
         WorkflowLedgerPath.Fence(canonical);
@@ -98,16 +99,19 @@ public sealed class DurableExecutionCoordinator : IDisposable
         {
             _ = governor.Demand(request.Jobs, exclusive: false);
         }
+        long storeOpened = Stopwatch.GetTimestamp();
         AcceptedWorkflow accepted = await store.AcceptBinaryAsync(request, ct);
+        long admitted = Stopwatch.GetTimestamp();
+        HostRuntimeLog.PhaseTiming(logger, accepted.OperationId, "workspace_and_ledger_open", admissionStarted, storeOpened);
+        HostRuntimeLog.PhaseTiming(logger, accepted.OperationId, "binary_admission", storeOpened, admitted);
         await RecoveryFaults.HitAsync("after-binary-admission", null, ct);
         BinaryWorkflowInput input = store.ReadBinaryInput(accepted.OperationId)
             ?? throw new InvalidDataException("Missing admitted binary workflow input.");
         if (store.UsesNativeWorkflowReports && accepted.State is "dispatch_authorized" or "cancel_requested" &&
             !IsActive(accepted.WorkspaceId, accepted.OperationId) &&
-            await TryCommitPublishedReportAsync(workspace, store, accepted, ct))
+            await TryCommitPublishedReportAsync(canonical, store, accepted, ct))
         {
             accepted = store.Get(accepted.OperationId)!;
-            ScheduleHistoryRecovery(workspace);
         }
 
         WorkflowStartRequest execution = new(accepted.ClientRequestId, input.ManifestPath, input.ManifestSha256,
@@ -115,7 +119,7 @@ public sealed class DurableExecutionCoordinator : IDisposable
         {
             HistoryPolicy = request.HistoryPolicy
         };
-        return ScheduleWorkflow(workspace, store, accepted, execution);
+        return ScheduleWorkflow(canonical, store, accepted, execution);
     }
 
     private static async Task<bool> TryCommitPublishedReportAsync(string workspace, DurableAcceptanceStore store,
@@ -149,9 +153,17 @@ public sealed class DurableExecutionCoordinator : IDisposable
     {
         OperationReference reference = new(accepted.WorkspaceId, accepted.OperationId,
             accepted.ClientRequestId, "workflow", accepted.State,
-            accepted.ManifestSha256, accepted.ManifestBaseDirectory);
+            accepted.ManifestSha256, accepted.ManifestBaseDirectory)
+        {
+            CanceledBeforeDispatch = accepted.CanceledBeforeDispatch
+        };
+        bool indexHistory = request.HistoryPolicy is { Mode: not HistoryPolicyMode.Disabled };
         if (accepted.State != "accepted_not_dispatched")
         {
+            if (indexHistory && accepted.State is "succeeded" or "failed" or "canceled")
+            {
+                ScheduleHistoryRecovery(workspace, accepted.OperationId);
+            }
             return reference;
         }
 
@@ -159,11 +171,19 @@ public sealed class DurableExecutionCoordinator : IDisposable
             governor?.Demand(request.Jobs, exclusive: false) ?? 0,
             () => store.Get(accepted.OperationId)?.State == "cancel_requested", async token =>
             {
-                _ = await DurableWorkflowExecutor.ExecuteAcceptedAsync(workspace, accepted.OperationId,
-                    request, accepted, null, token, governor?.BuildParallelism, workflowLogger);
-                if (request.HistoryPolicy is { Mode: not HistoryPolicyMode.Disabled })
+                try
                 {
-                    ScheduleHistoryRecovery(workspace);
+                    _ = await DurableWorkflowExecutor.ExecuteAcceptedAsync(workspace, accepted.OperationId,
+                        request, accepted, null, token, governor?.BuildParallelism, workflowLogger);
+                }
+                finally
+                {
+                    // A failure after terminal commit must not strand the History intent.
+                    // The indexer checks the durable finalization row before claiming it.
+                    if (indexHistory)
+                    {
+                        ScheduleHistoryRecovery(workspace, accepted.OperationId);
+                    }
                 }
             });
         return reference;
@@ -203,9 +223,12 @@ public sealed class DurableExecutionCoordinator : IDisposable
         AcceptedWorkflow accepted = store.AcceptImmutable(immutable);
         OperationReference reference = new(accepted.WorkspaceId, accepted.OperationId,
             accepted.ClientRequestId, "process", accepted.State,
-            accepted.ManifestSha256, accepted.ManifestBaseDirectory);
-        if (accepted.State != "accepted_not_dispatched" &&
-            !(store.UsesNativeProcessCheckpoints && accepted.State is "dispatch_authorized" or "cancel_requested"))
+            accepted.ManifestSha256, accepted.ManifestBaseDirectory)
+        {
+            CanceledBeforeDispatch = accepted.CanceledBeforeDispatch
+        };
+        if (accepted.CanceledBeforeDispatch || (accepted.State != "accepted_not_dispatched" &&
+            !(store.UsesNativeProcessCheckpoints && accepted.State is "dispatch_authorized" or "cancel_requested")))
         {
             return reference;
         }
@@ -251,11 +274,17 @@ public sealed class DurableExecutionCoordinator : IDisposable
             governor?.Demand(1, exclusive: domain == "process") ?? 0,
             () => store.InspectRecovery(operationId).CancellationRequested, async token =>
             {
-                _ = await HostOperationComposition.ResumeAsync(domain, workspace, operationId, token,
-                    governor?.BuildParallelism, workflowLogger);
-                if (domain == "workflow")
+                try
                 {
-                    ScheduleHistoryRecovery(workspace);
+                    _ = await HostOperationComposition.ResumeAsync(domain, workspace, operationId, token,
+                        governor?.BuildParallelism, workflowLogger);
+                }
+                finally
+                {
+                    if (domain == "workflow")
+                    {
+                        ScheduleHistoryRecovery(workspace, operationId);
+                    }
                 }
             });
     }
@@ -276,6 +305,7 @@ public sealed class DurableExecutionCoordinator : IDisposable
             return;
         }
 
+        long reservationStarted = Stopwatch.GetTimestamp();
         Task<RateLimitLease>? reservation;
         try
         {
@@ -322,6 +352,7 @@ public sealed class DurableExecutionCoordinator : IDisposable
                 using IDisposable? scope = HostRuntimeLog.BeginOperation(logger, workspaceId, operationId, domain);
                 scheduled[key] = new(workspaceId, operationId, domain, permits, "executing");
                 HostRuntimeLog.Executing(logger, operationId, workspaceId, domain, permits);
+                HostRuntimeLog.PhaseTiming(logger, operationId, "reservation_to_executor", reservationStarted);
                 await execute(linked.Token);
                 _ = completion.TrySetResult();
                 HostRuntimeLog.ExecutorReturned(logger, operationId, workspaceId);
@@ -356,21 +387,37 @@ public sealed class DurableExecutionCoordinator : IDisposable
         }
     }
 
-    internal void ScheduleHistoryRecovery(string workspace)
+    internal void ScheduleHistoryRecovery(string workspace, string? operationId = null)
     {
         if (Volatile.Read(ref disposed) != 0 || shutdown.IsCancellationRequested)
         {
             return;
         }
 
-        string key = "history:" + Guid.NewGuid().ToString("N");
+        // Normal completion indexes only its own intent. Full sweeps are reserved for session initialization.
+        // Coalesce repeated operation requests; a new session still triggers its own recovery sweep.
+        string key = operationId is null ? "history:recovery:" + Guid.NewGuid().ToString("N")
+            : "history:operation:" + workspace + ":" + operationId;
         TaskCompletionSource done = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        _ = active.TryAdd(key, done.Task);
-        _ = Task.Run(async () =>
+        if (!active.TryAdd(key, done.Task))
+        {
+            return;
+        }
+        Task recovery = Task.Run(async () =>
         {
             try
             {
-                await DurableHistoryIndexer.RecoverAsync(new WorkspaceReadPaths(workspace), shutdown);
+                WorkspaceReadPaths paths = new(workspace);
+                if (operationId is null)
+                {
+                    await DurableHistoryIndexer.RecoverAsync(paths, shutdown);
+                }
+                else
+                {
+                    long started = Stopwatch.GetTimestamp();
+                    _ = await DurableHistoryIndexer.IndexAsync(paths, operationId, retry: false, shutdown);
+                    HostRuntimeLog.PhaseTiming(logger, operationId, "history_index_attempt", started);
+                }
             }
             catch (OperationCanceledException) when (shutdown.IsCancellationRequested) { }
             catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException
@@ -384,6 +431,13 @@ public sealed class DurableExecutionCoordinator : IDisposable
                 _ = done.TrySetResult();
             }
         });
+        _ = recovery.ContinueWith(task =>
+        {
+            if (task.Exception?.InnerException is { } error)
+            {
+                HostRuntimeLog.HistoryDeferred(logger, error.GetType().Name);
+            }
+        }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
     }
 
     /// <summary>Persists cancellation intent before signaling any registered worker token.</summary>

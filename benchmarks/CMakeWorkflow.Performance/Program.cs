@@ -19,6 +19,18 @@ if (args is ["--self-test", .. string[] testArgs])
 
 try
 {
+    if (args is ["--p1", .. string[] qualification])
+    {
+        await P1Campaign.RunAsync(qualification);
+        return 0;
+    }
+
+    if (args is ["--baseline", .. string[] baseline])
+    {
+        await ResourceBaseline.RunAsync(baseline);
+        return 0;
+    }
+
     Options options = Options.Parse(args);
     using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(options.Timeout));
     Console.CancelKeyPress += (_, e) =>

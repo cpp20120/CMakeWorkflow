@@ -11,7 +11,8 @@ internal sealed record ResourceSample(
     long? ResidentBytes, long? PeakWorkingSetBytes, double? UserCpuMs, double? KernelCpuMs,
     double? TotalCpuMs, int? Threads, int? OpenFileDescriptors, int? Handles,
     long? VoluntaryContextSwitches, long? InvoluntaryContextSwitches, long? StorageReadBytes,
-    long? StorageWriteBytes, int? VisibleDescendants = null, long? VisibleTreeResidentBytes = null)
+    long? StorageWriteBytes, int? VisibleDescendants = null, long? VisibleTreeResidentBytes = null,
+    long? ReadSyscallBytes = null, long? WriteSyscallBytes = null)
 {
     internal static ResourceSample Read(Process process, bool sampleTree = false)
     {
@@ -27,7 +28,7 @@ internal sealed record ResourceSample(
             Try(() => process.UserProcessorTime.TotalMilliseconds), Try(() => process.PrivilegedProcessorTime.TotalMilliseconds),
             Try(() => process.TotalProcessorTime.TotalMilliseconds), Try(() => process.Threads.Count), fds, handles,
             Value(status, "voluntary_ctxt_switches"), Value(status, "nonvoluntary_ctxt_switches"),
-            Value(io, "read_bytes"), Value(io, "write_bytes"), Descendants, Rss);
+            Value(io, "read_bytes"), Value(io, "write_bytes"), Descendants, Rss, Value(io, "rchar"), Value(io, "wchar"));
     }
 
     private static (int?, long?) ReadVisibleTree(int root)
@@ -136,7 +137,7 @@ internal sealed record ManagedSample(long AllocatedBytes, long LiveManagedBytes,
 
 internal static class Measurement
 {
-    internal const string Version = "P5.A-1";
+    internal const string Version = "P5.A-2";
 
     internal static async Task<object> ProvenanceAsync(Options options, CancellationToken ct)
     {
@@ -150,7 +151,9 @@ internal static class Measurement
         Dictionary<string, long> memory = OperatingSystem.IsLinux() ? ResourceSample.ReadCounters("/proc/meminfo") : [];
         string[] names = ["DOTNET_TieredCompilation", "DOTNET_TieredPGO", "DOTNET_ReadyToRun", "DOTNET_gcServer",
             "DOTNET_GCHeapHardLimit", "DOTNET_PROCESSOR_COUNT", "COMPlus_TieredCompilation", "COMPlus_TieredPGO",
-            "COMPlus_ReadyToRun", "COMPlus_gcServer", "DOTNET_PerfMapEnabled"];
+            "COMPlus_ReadyToRun", "COMPlus_gcServer", "DOTNET_PerfMapEnabled",
+            "CMAKEWORKFLOW_INCREMENTAL_CHECKPOINTS", "CMAKEWORKFLOW_INCREMENTAL_DISPATCH",
+            "CMAKEWORKFLOW_HOST_LOG_LEVEL", "CMAKEWORKFLOW_HOST_LOG_FORMAT"];
         string? gitDiff = await ProbeAsync("git", ["diff", "--binary", "HEAD", "--"], ct);
         string? runner = await ProbeAsync("git", ["hash-object", typeof(Measurement).Assembly.Location], ct);
         return new
@@ -160,8 +163,11 @@ internal static class Measurement
             dirty = status is null ? (bool?)null : status.Length != 0,
             runner,
             trackedDiffSha256 = gitDiff is null ? null : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(gitDiff))),
+            scratchRoot = options.ScratchRoot ?? Path.GetTempPath(),
             scratchFilesystem = OperatingSystem.IsLinux()
-                ? await ProbeAsync("findmnt", ["-n", "-o", "FSTYPE", "-T", Path.GetTempPath()], ct) : null,
+                ? await ProbeAsync("findmnt", ["-n", "-o", "FSTYPE", "-T", options.ScratchRoot ?? Path.GetTempPath()], ct) : null,
+            scratchDevice = OperatingSystem.IsLinux()
+                ? await ProbeAsync("findmnt", ["-n", "-o", "SOURCE", "-T", options.ScratchRoot ?? Path.GetTempPath()], ct) : null,
             utcTimestamp = DateTimeOffset.UtcNow,
             os = RuntimeInformation.OSDescription,
             kernel,
@@ -183,7 +189,7 @@ internal static class Measurement
             environment = names.ToDictionary(name => name, Environment.GetEnvironmentVariable, StringComparer.Ordinal),
             host = await FingerprintAsync(options.Host, ct),
             worker = await FingerprintAsync(options.Worker, ct),
-            hostConfiguration = new { options.Clients, options.Operations, transport = options.Ssh is null ? "local" : "openssh", checkpointing = "production defaults" },
+            hostConfiguration = new { options.Clients, options.Operations, options.RpcProbes, transport = options.Ssh is null ? "local" : "openssh", checkpointing = "production defaults" },
             cache = new { application = options.Cache, action = "disabled for inspect", osPageCache = "uncontrolled" },
             options.Profile,
             options.Iterations,

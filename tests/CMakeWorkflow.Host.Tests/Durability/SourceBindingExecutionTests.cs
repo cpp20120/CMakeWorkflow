@@ -1,3 +1,4 @@
+using CMakeWorkflow.Core.Authority;
 using CMakeWorkflow.Core.Persistence;
 using System.Diagnostics;
 using System.Security.Cryptography;
@@ -210,6 +211,30 @@ internal static class SourceBindingExecutionTests
                     !artifacts.Artifacts.Any(item => item.RelativePath == "manifest-artifacts/publish/result.txt"))
                 {
                     throw new UnreachableException("Mapped manifest output lost snapshot bytes or escaped the results directory.");
+                }
+
+                string retained = mapped + ".saved";
+                File.Move(mapped, retained);
+                try
+                {
+                    try
+                    {
+                        _ = await OperationArtifactReader.ListAsync(new(workspace), operation, CancellationToken.None);
+                        throw new UnreachableException("Digest-bound missing output was silently omitted from the native catalog.");
+                    }
+                    catch (FileNotFoundException) { }
+
+                    await File.WriteAllTextAsync(mapped, "corrupt output");
+                    try
+                    {
+                        _ = await OperationArtifactReader.ListAsync(new(workspace), operation, CancellationToken.None);
+                        throw new UnreachableException("Digest-bound corrupt output was exposed by the native catalog.");
+                    }
+                    catch (ApplicationRefusal error) when (error.Code == "artifact_changed") { }
+                }
+                finally
+                {
+                    File.Move(retained, mapped, overwrite: true);
                 }
             }
             using (CMakeWorkflow.History.Storage.HistoryStore history = new(Path.Combine(workspace, "history-test.sqlite")))

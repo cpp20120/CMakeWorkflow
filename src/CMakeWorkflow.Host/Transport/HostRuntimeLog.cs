@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 
 namespace CMakeWorkflow.Host.Transport;
@@ -58,4 +59,17 @@ internal static partial class HostRuntimeLog
 
     [LoggerMessage(EventId = 1107, Level = LogLevel.Warning, Message = "History recovery deferred ({ErrorType})")]
     internal static partial void HistoryDeferred(ILogger logger, string errorType);
+
+    internal static void PhaseTiming(ILogger logger, string operationId, string phase, long started, long? finished = null)
+    {
+        if (logger.IsEnabled(LogLevel.Debug))
+        {
+            double elapsed = Stopwatch.GetElapsedTime(started, finished ?? Stopwatch.GetTimestamp()).TotalMilliseconds;
+            WritePhaseTiming(logger, operationId, phase, elapsed);
+        }
+    }
+
+    [LoggerMessage(EventId = 1108, EventName = nameof(PhaseTiming), Level = LogLevel.Debug, SkipEnabledCheck = true,
+        Message = "Operation {OperationId} phase {Phase}: {ElapsedMilliseconds} ms")]
+    private static partial void WritePhaseTiming(ILogger logger, string operationId, string phase, double elapsedMilliseconds);
 }

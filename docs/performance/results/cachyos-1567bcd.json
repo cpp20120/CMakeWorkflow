@@ -1,0 +1,2887 @@
+{
+  "schemaVersion": 1,
+  "measuredProductRevision": "1567bcd8216416854c93ca70050b16f8efcd36ef",
+  "provenance": {
+    "environment": {
+      "commit": "1567bcd8216416854c93ca70050b16f8efcd36ef",
+      "os": "CachyOS",
+      "kernel": "7.3.6-3-cachyos",
+      "architecture": "X64",
+      "logicalCpuAvailable": 16,
+      "availableMemoryBytes": 12374396928,
+      "totalMemoryBytes": 32783265792,
+      "runtime": ".NET 10.0.14",
+      "sdk": "10.0.114",
+      "environment": {
+        "DOTNET_TieredCompilation": null,
+        "DOTNET_TieredPGO": null,
+        "DOTNET_ReadyToRun": null,
+        "DOTNET_gcServer": null,
+        "DOTNET_GCHeapHardLimit": null,
+        "DOTNET_PROCESSOR_COUNT": null,
+        "COMPlus_TieredCompilation": null,
+        "COMPlus_TieredPGO": null,
+        "COMPlus_ReadyToRun": null,
+        "COMPlus_gcServer": null,
+        "DOTNET_PerfMapEnabled": null
+      },
+      "build": "Release",
+      "scratchFilesystem": "tmpfs"
+    },
+    "variants": [
+      {
+        "name": "framework-dependent",
+        "path": "/home/cppshizoid/Code/CMakeWorkflow/out/resource-baseline/bin/framework/CMakeWorkflow",
+        "sha256": "14f4c9a16b7eeb93042074617b775386139a4b72e8c90e31a14fcdbc67a90cf2"
+      },
+      {
+        "name": "nativeaot",
+        "path": "/home/cppshizoid/Code/CMakeWorkflow/out/resource-baseline/bin/native/CMakeWorkflow",
+        "sha256": "185bdd0d181ddbf6135dac911270c7c38a14a719d442f0da4b275f8c0d7add3a"
+      }
+    ],
+    "filesystem": "ext4 /dev/nvme0n1p2",
+    "load": "3.75 6.25 4.11 3/3925 245037\n"
+  },
+  "units": {
+    "wallArrays": [
+      "minMs",
+      "medianMs",
+      "maxMs"
+    ],
+    "rpcTailArrays": [
+      "p50Ms",
+      "p95Ms",
+      "p99Ms",
+      "maxMs"
+    ],
+    "residentBytesPerMiB": 1048576,
+    "hostCpu": "percent of one logical CPU",
+    "storageArrays": [
+      "minMs",
+      "medianMs",
+      "maxMs",
+      "sampleCount"
+    ],
+    "benchmarkDotNetDuration": "nanoseconds per commit"
+  },
+  "rawResultsRoot": "out/resource-baseline/results",
+  "cli": {
+    "help": {
+      "framework-dependent": {
+        "wall": [
+          25.95,
+          27.28,
+          34.36
+        ],
+        "rss": 35.18,
+        "exit": 2,
+        "out": 0,
+        "err": 11217
+      },
+      "nativeaot": {
+        "wall": [
+          13.92,
+          16.27,
+          16.87
+        ],
+        "rss": 35.46,
+        "exit": 2,
+        "out": 0,
+        "err": 11217
+      }
+    },
+    "version": {
+      "framework-dependent": {
+        "wall": [
+          26.44,
+          27.72,
+          28.6
+        ],
+        "rss": 35.18,
+        "exit": 2,
+        "out": 0,
+        "err": 11217
+      },
+      "nativeaot": {
+        "wall": [
+          15.23,
+          15.82,
+          16.42
+        ],
+        "rss": 35.21,
+        "exit": 2,
+        "out": 0,
+        "err": 11217
+      }
+    },
+    "environment-plan": {
+      "framework-dependent": {
+        "wall": [
+          174.8,
+          180.21,
+          201.09
+        ],
+        "rss": 60.14,
+        "exit": 0,
+        "out": 1162,
+        "err": 0
+      },
+      "nativeaot": {
+        "wall": [
+          36.96,
+          37.46,
+          44.55
+        ],
+        "rss": 50.1,
+        "exit": 0,
+        "out": 1162,
+        "err": 0
+      }
+    },
+    "workspace-list": {
+      "framework-dependent": {
+        "wall": [
+          100.18,
+          104.09,
+          117.51
+        ],
+        "rss": 50.36,
+        "exit": 0,
+        "out": 295,
+        "err": 0
+      },
+      "nativeaot": {
+        "wall": [
+          17.38,
+          17.72,
+          25.01
+        ],
+        "rss": 44.56,
+        "exit": 0,
+        "out": 295,
+        "err": 0
+      }
+    },
+    "workflow-plan": {
+      "framework-dependent": {
+        "wall": [
+          159.28,
+          159.57,
+          175.08
+        ],
+        "rss": 57.13,
+        "exit": 0,
+        "out": 13998,
+        "err": 0
+      },
+      "nativeaot": {
+        "wall": [
+          19.76,
+          20.45,
+          29.28
+        ],
+        "rss": 49.02,
+        "exit": 0,
+        "out": 13998,
+        "err": 0
+      }
+    },
+    "history-runs": {
+      "framework-dependent": {
+        "wall": [
+          119.56,
+          123.73,
+          133.62
+        ],
+        "rss": 51.46,
+        "exit": 0,
+        "out": 1612,
+        "err": 0
+      },
+      "nativeaot": {
+        "wall": [
+          17.3,
+          18.51,
+          26.83
+        ],
+        "rss": 44.23,
+        "exit": 0,
+        "out": 1612,
+        "err": 0
+      }
+    },
+    "artifact-report": {
+      "framework-dependent": {
+        "wall": [
+          204.1,
+          211.79,
+          215.98
+        ],
+        "rss": 64.41,
+        "exit": 0,
+        "out": 69624,
+        "err": 0
+      },
+      "nativeaot": {
+        "wall": [
+          20.31,
+          23.48,
+          30.13
+        ],
+        "rss": 51.5,
+        "exit": 0,
+        "out": 69624,
+        "err": 0
+      }
+    }
+  },
+  "host": [
+    {
+      "runtime": "framework-dependent",
+      "state": "endpoint-ready",
+      "count": null,
+      "milliseconds": 163.5718,
+      "finalRssMiB": null,
+      "finalPssMiB": null,
+      "finalOpenFileDescriptors": null,
+      "finalThreads": null,
+      "windowCpuPercentOfOneLogicalCpu": null
+    },
+    {
+      "runtime": "framework-dependent",
+      "state": "zero-clients",
+      "count": null,
+      "milliseconds": null,
+      "finalRssMiB": 74.96875,
+      "finalPssMiB": 33.28125,
+      "finalOpenFileDescriptors": 181,
+      "finalThreads": 16,
+      "windowCpuPercentOfOneLogicalCpu": 0.5974557407027746
+    },
+    {
+      "runtime": "framework-dependent",
+      "state": "idle-initialized-clients",
+      "count": 1,
+      "milliseconds": null,
+      "finalRssMiB": 80.99609375,
+      "finalPssMiB": 38.640625,
+      "finalOpenFileDescriptors": 187,
+      "finalThreads": 15,
+      "windowCpuPercentOfOneLogicalCpu": 2.39071483788357
+    },
+    {
+      "runtime": "framework-dependent",
+      "state": "idle-initialized-clients",
+      "count": 4,
+      "milliseconds": null,
+      "finalRssMiB": 105.5859375,
+      "finalPssMiB": 57.873046875,
+      "finalOpenFileDescriptors": 190,
+      "finalThreads": 17,
+      "windowCpuPercentOfOneLogicalCpu": 10.750949866329856
+    },
+    {
+      "runtime": "framework-dependent",
+      "state": "idle-initialized-clients",
+      "count": 8,
+      "milliseconds": null,
+      "finalRssMiB": 121.8671875,
+      "finalPssMiB": 73.650390625,
+      "finalOpenFileDescriptors": 196,
+      "finalThreads": 22,
+      "windowCpuPercentOfOneLogicalCpu": 22.903055944796865
+    },
+    {
+      "runtime": "framework-dependent",
+      "state": "idle-initialized-clients",
+      "count": 16,
+      "milliseconds": null,
+      "finalRssMiB": 135.984375,
+      "finalPssMiB": 87.763671875,
+      "finalOpenFileDescriptors": 204,
+      "finalThreads": 25,
+      "windowCpuPercentOfOneLogicalCpu": 11.137054703263718
+    },
+    {
+      "runtime": "framework-dependent",
+      "state": "idle-with-registered-workspaces",
+      "count": 1,
+      "milliseconds": null,
+      "finalRssMiB": 163.2109375,
+      "finalPssMiB": 114.986328125,
+      "finalOpenFileDescriptors": 204,
+      "finalThreads": 34,
+      "windowCpuPercentOfOneLogicalCpu": 0.397899844829008
+    },
+    {
+      "runtime": "framework-dependent",
+      "state": "idle-with-registered-workspaces",
+      "count": 10,
+      "milliseconds": null,
+      "finalRssMiB": 159.3203125,
+      "finalPssMiB": 111.095703125,
+      "finalOpenFileDescriptors": 204,
+      "finalThreads": 34,
+      "windowCpuPercentOfOneLogicalCpu": 0
+    },
+    {
+      "runtime": "framework-dependent",
+      "state": "idle-with-registered-workspaces",
+      "count": 100,
+      "milliseconds": null,
+      "finalRssMiB": 158.69921875,
+      "finalPssMiB": 110.478515625,
+      "finalOpenFileDescriptors": 204,
+      "finalThreads": 14,
+      "windowCpuPercentOfOneLogicalCpu": 0
+    },
+    {
+      "runtime": "framework-dependent",
+      "state": "disconnected-after-rpc",
+      "count": null,
+      "milliseconds": null,
+      "finalRssMiB": 158.75,
+      "finalPssMiB": 110.533203125,
+      "finalOpenFileDescriptors": 188,
+      "finalThreads": 12,
+      "windowCpuPercentOfOneLogicalCpu": 0.14933432432918375
+    },
+    {
+      "runtime": "nativeaot",
+      "state": "endpoint-ready",
+      "count": null,
+      "milliseconds": 33.1687,
+      "finalRssMiB": null,
+      "finalPssMiB": null,
+      "finalOpenFileDescriptors": null,
+      "finalThreads": null,
+      "windowCpuPercentOfOneLogicalCpu": null
+    },
+    {
+      "runtime": "nativeaot",
+      "state": "zero-clients",
+      "count": null,
+      "milliseconds": null,
+      "finalRssMiB": 53.94140625,
+      "finalPssMiB": 51.4482421875,
+      "finalOpenFileDescriptors": 10,
+      "finalThreads": 7,
+      "windowCpuPercentOfOneLogicalCpu": 0
+    },
+    {
+      "runtime": "nativeaot",
+      "state": "idle-initialized-clients",
+      "count": 1,
+      "milliseconds": null,
+      "finalRssMiB": 56.375,
+      "finalPssMiB": 53.8818359375,
+      "finalOpenFileDescriptors": 11,
+      "finalThreads": 11,
+      "windowCpuPercentOfOneLogicalCpu": 0
+    },
+    {
+      "runtime": "nativeaot",
+      "state": "idle-initialized-clients",
+      "count": 4,
+      "milliseconds": null,
+      "finalRssMiB": 73.77734375,
+      "finalPssMiB": 66.984375,
+      "finalOpenFileDescriptors": 14,
+      "finalThreads": 13,
+      "windowCpuPercentOfOneLogicalCpu": 0
+    },
+    {
+      "runtime": "nativeaot",
+      "state": "idle-initialized-clients",
+      "count": 8,
+      "milliseconds": null,
+      "finalRssMiB": 82.8515625,
+      "finalPssMiB": 76.05859375,
+      "finalOpenFileDescriptors": 18,
+      "finalThreads": 17,
+      "windowCpuPercentOfOneLogicalCpu": 0
+    },
+    {
+      "runtime": "nativeaot",
+      "state": "idle-initialized-clients",
+      "count": 16,
+      "milliseconds": null,
+      "finalRssMiB": 92.29296875,
+      "finalPssMiB": 85.2529296875,
+      "finalOpenFileDescriptors": 26,
+      "finalThreads": 20,
+      "windowCpuPercentOfOneLogicalCpu": 0
+    },
+    {
+      "runtime": "nativeaot",
+      "state": "idle-with-registered-workspaces",
+      "count": 1,
+      "milliseconds": null,
+      "finalRssMiB": 116.66015625,
+      "finalPssMiB": 109.6201171875,
+      "finalOpenFileDescriptors": 26,
+      "finalThreads": 29,
+      "windowCpuPercentOfOneLogicalCpu": 0
+    },
+    {
+      "runtime": "nativeaot",
+      "state": "idle-with-registered-workspaces",
+      "count": 10,
+      "milliseconds": null,
+      "finalRssMiB": 116.7578125,
+      "finalPssMiB": 109.716796875,
+      "finalOpenFileDescriptors": 26,
+      "finalThreads": 29,
+      "windowCpuPercentOfOneLogicalCpu": 0
+    },
+    {
+      "runtime": "nativeaot",
+      "state": "idle-with-registered-workspaces",
+      "count": 100,
+      "milliseconds": null,
+      "finalRssMiB": 115.22265625,
+      "finalPssMiB": 108.181640625,
+      "finalOpenFileDescriptors": 26,
+      "finalThreads": 10,
+      "windowCpuPercentOfOneLogicalCpu": 0
+    },
+    {
+      "runtime": "nativeaot",
+      "state": "disconnected-after-rpc",
+      "count": null,
+      "milliseconds": null,
+      "finalRssMiB": 114.96875,
+      "finalPssMiB": 107.927734375,
+      "finalOpenFileDescriptors": 10,
+      "finalThreads": 7,
+      "windowCpuPercentOfOneLogicalCpu": 0
+    }
+  ],
+  "rpc": [
+    {
+      "runtime": "framework-dependent",
+      "operation": "operations-list",
+      "count": 1,
+      "p50": 3.2868,
+      "p95": 4.2567,
+      "p99": 6.6004,
+      "throughput": 289.35419615668184,
+      "maximum": 6.6004,
+      "requests": 50
+    },
+    {
+      "runtime": "framework-dependent",
+      "operation": "plan-256",
+      "count": 1,
+      "p50": 17.9532,
+      "p95": 21.0185,
+      "p99": 21.0185,
+      "throughput": 53.514605139141324,
+      "maximum": 21.0185,
+      "requests": 8
+    },
+    {
+      "runtime": "framework-dependent",
+      "operation": "operations-list",
+      "count": 4,
+      "p50": 2.8286,
+      "p95": 3.9587,
+      "p99": 4.6642,
+      "throughput": 1362.264192068353,
+      "maximum": 5.4953,
+      "requests": 200
+    },
+    {
+      "runtime": "framework-dependent",
+      "operation": "plan-256",
+      "count": 4,
+      "p50": 20.6916,
+      "p95": 29.4591,
+      "p99": 30.3499,
+      "throughput": 184.94095182172617,
+      "maximum": 30.3499,
+      "requests": 32
+    },
+    {
+      "runtime": "framework-dependent",
+      "operation": "operations-list",
+      "count": 8,
+      "p50": 5.2113,
+      "p95": 6.8035,
+      "p99": 8.7623,
+      "throughput": 1494.4477529857197,
+      "maximum": 10.2809,
+      "requests": 400
+    },
+    {
+      "runtime": "framework-dependent",
+      "operation": "plan-256",
+      "count": 8,
+      "p50": 13.4178,
+      "p95": 17.037,
+      "p99": 53.7854,
+      "throughput": 510.2585894858029,
+      "maximum": 53.7854,
+      "requests": 64
+    },
+    {
+      "runtime": "framework-dependent",
+      "operation": "operations-list",
+      "count": 16,
+      "p50": 12.7367,
+      "p95": 14.8425,
+      "p99": 16.7959,
+      "throughput": 1249.2438171019605,
+      "maximum": 17.8918,
+      "requests": 800
+    },
+    {
+      "runtime": "framework-dependent",
+      "operation": "plan-256",
+      "count": 16,
+      "p50": 18.8004,
+      "p95": 27.9667,
+      "p99": 34.9166,
+      "throughput": 782.8454106605196,
+      "maximum": 41.5328,
+      "requests": 128
+    },
+    {
+      "runtime": "nativeaot",
+      "operation": "operations-list",
+      "count": 1,
+      "p50": 1.7608,
+      "p95": 2.3005,
+      "p99": 7.1479,
+      "throughput": 513.8154703672342,
+      "maximum": 7.1479,
+      "requests": 50
+    },
+    {
+      "runtime": "nativeaot",
+      "operation": "plan-256",
+      "count": 1,
+      "p50": 5.6346,
+      "p95": 9.6988,
+      "p99": 9.6988,
+      "throughput": 164.53998733042098,
+      "maximum": 9.6988,
+      "requests": 8
+    },
+    {
+      "runtime": "nativeaot",
+      "operation": "operations-list",
+      "count": 4,
+      "p50": 2.6649,
+      "p95": 3.7637,
+      "p99": 4.0587,
+      "throughput": 1485.0863911880913,
+      "maximum": 4.2504,
+      "requests": 200
+    },
+    {
+      "runtime": "nativeaot",
+      "operation": "plan-256",
+      "count": 4,
+      "p50": 6.0082,
+      "p95": 10.6851,
+      "p99": 11.125,
+      "throughput": 580.5999775017509,
+      "maximum": 11.125,
+      "requests": 32
+    },
+    {
+      "runtime": "nativeaot",
+      "operation": "operations-list",
+      "count": 8,
+      "p50": 5.2668,
+      "p95": 6.6885,
+      "p99": 8.0107,
+      "throughput": 1489.8039678693979,
+      "maximum": 8.7769,
+      "requests": 400
+    },
+    {
+      "runtime": "nativeaot",
+      "operation": "plan-256",
+      "count": 8,
+      "p50": 11.3425,
+      "p95": 15.6404,
+      "p99": 16.5776,
+      "throughput": 675.856912643382,
+      "maximum": 16.5776,
+      "requests": 64
+    },
+    {
+      "runtime": "nativeaot",
+      "operation": "operations-list",
+      "count": 16,
+      "p50": 13.1408,
+      "p95": 16.7584,
+      "p99": 21.1177,
+      "throughput": 1208.4725405582267,
+      "maximum": 24.7614,
+      "requests": 800
+    },
+    {
+      "runtime": "nativeaot",
+      "operation": "plan-256",
+      "count": 16,
+      "p50": 24.7746,
+      "p95": 33.3081,
+      "p99": 35.8027,
+      "throughput": 666.3310717987347,
+      "maximum": 37.7658,
+      "requests": 128
+    }
+  ],
+  "scheduler": {
+    "1": {
+      "Independent": {
+        "plan": [
+          0.0178,
+          0.0262,
+          0.0456
+        ],
+        "scheduler": [
+          0.0182,
+          0.0261,
+          0.0441
+        ],
+        "alloc": [
+          0.00494,
+          0.00494,
+          0.00494
+        ]
+      },
+      "Chain": {
+        "plan": [
+          0.0123,
+          0.0191,
+          0.025
+        ],
+        "scheduler": [
+          0.0158,
+          0.019,
+          0.0287
+        ],
+        "alloc": [
+          0.00494,
+          0.00494,
+          0.00494
+        ]
+      },
+      "Diamond": {
+        "plan": [
+          0.0122,
+          0.0177,
+          0.0581
+        ],
+        "scheduler": [
+          0.0158,
+          0.0228,
+          0.0417
+        ],
+        "alloc": [
+          0.00494,
+          0.00494,
+          0.00494
+        ]
+      },
+      "Mixed": {
+        "plan": [
+          0.0144,
+          0.0166,
+          0.0381
+        ],
+        "scheduler": [
+          0.0196,
+          0.0206,
+          0.0316
+        ],
+        "alloc": [
+          0.00484,
+          0.00484,
+          0.00484
+        ]
+      }
+    },
+    "16": {
+      "Independent": {
+        "plan": [
+          0.0425,
+          0.0429,
+          0.0811
+        ],
+        "scheduler": [
+          0.0609,
+          0.0663,
+          0.1185
+        ],
+        "alloc": [
+          0.00935,
+          0.00935,
+          0.00935
+        ]
+      },
+      "Chain": {
+        "plan": [
+          0.05,
+          0.0591,
+          0.0962
+        ],
+        "scheduler": [
+          0.0576,
+          0.0595,
+          0.1176
+        ],
+        "alloc": [
+          0.01181,
+          0.01181,
+          0.01181
+        ]
+      },
+      "Diamond": {
+        "plan": [
+          0.058,
+          0.0786,
+          0.0832
+        ],
+        "scheduler": [
+          0.0667,
+          0.0929,
+          0.1691
+        ],
+        "alloc": [
+          0.01109,
+          0.01109,
+          0.01109
+        ]
+      },
+      "Mixed": {
+        "plan": [
+          0.056,
+          0.0676,
+          0.1078
+        ],
+        "scheduler": [
+          0.073,
+          0.0915,
+          0.102
+        ],
+        "alloc": [
+          0.0153,
+          0.0153,
+          0.0153
+        ]
+      }
+    },
+    "64": {
+      "Independent": {
+        "plan": [
+          0.0674,
+          0.0709,
+          0.1387
+        ],
+        "scheduler": [
+          0.1646,
+          0.1709,
+          0.197
+        ],
+        "alloc": [
+          0.02352,
+          0.02352,
+          0.02352
+        ]
+      },
+      "Chain": {
+        "plan": [
+          0.0882,
+          0.0903,
+          0.1117
+        ],
+        "scheduler": [
+          0.1415,
+          0.1466,
+          0.1567
+        ],
+        "alloc": [
+          0.03394,
+          0.03394,
+          0.03394
+        ]
+      },
+      "Diamond": {
+        "plan": [
+          0.0906,
+          0.0977,
+          0.1808
+        ],
+        "scheduler": [
+          0.1437,
+          0.1499,
+          0.1643
+        ],
+        "alloc": [
+          0.03089,
+          0.03089,
+          0.03089
+        ]
+      },
+      "Mixed": {
+        "plan": [
+          0.0962,
+          0.1037,
+          0.196
+        ],
+        "scheduler": [
+          0.1994,
+          0.2134,
+          0.2475
+        ],
+        "alloc": [
+          0.04604,
+          0.04604,
+          0.04604
+        ]
+      }
+    },
+    "256": {
+      "Independent": {
+        "plan": [
+          0.1382,
+          0.1418,
+          0.2775
+        ],
+        "scheduler": [
+          0.244,
+          0.249,
+          0.5076
+        ],
+        "alloc": [
+          0.0837,
+          0.0837,
+          0.0837
+        ]
+      },
+      "Chain": {
+        "plan": [
+          0.2049,
+          0.2162,
+          0.2208
+        ],
+        "scheduler": [
+          0.2279,
+          0.2421,
+          0.258
+        ],
+        "alloc": [
+          0.12434,
+          0.12434,
+          0.12434
+        ]
+      },
+      "Diamond": {
+        "plan": [
+          0.2238,
+          0.2463,
+          1.0382
+        ],
+        "scheduler": [
+          0.2679,
+          0.2804,
+          0.3848
+        ],
+        "alloc": [
+          0.11202,
+          0.11202,
+          0.11202
+        ]
+      },
+      "Mixed": {
+        "plan": [
+          0.1955,
+          0.1999,
+          0.2323
+        ],
+        "scheduler": [
+          0.2617,
+          0.2688,
+          0.3334
+        ],
+        "alloc": [
+          0.16798,
+          0.16798,
+          0.16798
+        ]
+      }
+    },
+    "1024": {
+      "Independent": {
+        "plan": [
+          0.3145,
+          0.3255,
+          1.2519
+        ],
+        "scheduler": [
+          0.4577,
+          0.4622,
+          0.468
+        ],
+        "alloc": [
+          0.32534,
+          0.32534,
+          0.32534
+        ]
+      },
+      "Chain": {
+        "plan": [
+          0.5355,
+          0.5594,
+          2.565
+        ],
+        "scheduler": [
+          0.4267,
+          0.4457,
+          0.6077
+        ],
+        "alloc": [
+          0.48206,
+          0.48206,
+          0.48206
+        ]
+      },
+      "Diamond": {
+        "plan": [
+          0.5384,
+          0.5723,
+          1.0709
+        ],
+        "scheduler": [
+          0.4051,
+          0.4143,
+          0.8544
+        ],
+        "alloc": [
+          0.43262,
+          0.43262,
+          0.43262
+        ]
+      },
+      "Mixed": {
+        "plan": [
+          0.5672,
+          0.5783,
+          1.6866
+        ],
+        "scheduler": [
+          0.6801,
+          0.6875,
+          0.694
+        ],
+        "alloc": [
+          0.66557,
+          0.66557,
+          0.66557
+        ]
+      }
+    },
+    "4096": {
+      "Independent": {
+        "plan": [
+          1.3338,
+          1.4304,
+          7.4467
+        ],
+        "scheduler": [
+          1.8998,
+          1.9181,
+          3.8926
+        ],
+        "alloc": [
+          1.33456,
+          1.33456,
+          1.34227
+        ]
+      },
+      "Chain": {
+        "plan": [
+          2.0809,
+          2.2419,
+          3.434
+        ],
+        "scheduler": [
+          4.8834,
+          6.353,
+          9.7632
+        ],
+        "alloc": [
+          1.93959,
+          1.93959,
+          1.94709
+        ]
+      },
+      "Diamond": {
+        "plan": [
+          4.8049,
+          6.81,
+          8.5277
+        ],
+        "scheduler": [
+          1.6025,
+          1.6376,
+          1.7324
+        ],
+        "alloc": [
+          1.74172,
+          1.74172,
+          1.74172
+        ]
+      },
+      "Mixed": {
+        "plan": [
+          2.6219,
+          5.1743,
+          13.6144
+        ],
+        "scheduler": [
+          3.2967,
+          3.931,
+          6.6031
+        ],
+        "alloc": [
+          2.6821,
+          2.6821,
+          2.6821
+        ]
+      }
+    }
+  },
+  "storage": {
+    "fresh-1": {
+      "encode": [
+        0.025,
+        0.0277,
+        0.0467,
+        7
+      ],
+      "canonicalize": [
+        0.0111,
+        0.0124,
+        0.0264,
+        7
+      ],
+      "hash": [
+        0.0036,
+        0.0053,
+        0.0172,
+        7
+      ],
+      "decode": [
+        0.0163,
+        0.0208,
+        0.0427,
+        7
+      ],
+      "initialize_store": [
+        1.6537,
+        16.8061,
+        17.6119,
+        7
+      ],
+      "publish_document": [
+        0.7709,
+        9.2154,
+        10.1329,
+        7
+      ],
+      "deduplicate_document": [
+        0.6703,
+        0.7755,
+        1.5348,
+        7
+      ],
+      "verified_open": [
+        0.4685,
+        0.5127,
+        0.5845,
+        7
+      ],
+      "partial_access": [
+        0.0027,
+        0.0034,
+        0.0061,
+        7
+      ],
+      "action_cache_cold_miss": [
+        1.5443,
+        1.7465,
+        9.7459,
+        7
+      ],
+      "cas_insert": [
+        0.5714,
+        0.9318,
+        1.061,
+        7
+      ],
+      "cas_deduplicate": [
+        0.3632,
+        0.4194,
+        0.5992,
+        7
+      ],
+      "action_cache_hit_and_cas_restore": [
+        0.4778,
+        0.5502,
+        8.4689,
+        7
+      ],
+      "action_cache_invalidate": [
+        0.3778,
+        0.4732,
+        0.8176,
+        7
+      ],
+      "two_document_readers_two_duplicate_writers": [
+        101.3956,
+        153.6837,
+        154.9725,
+        7
+      ],
+      "sqlite_connection_first": [
+        0.0351,
+        0.0551,
+        0.0842,
+        7
+      ],
+      "sqlite_commit": [
+        0.0081,
+        0.0094,
+        0.0307,
+        70
+      ]
+    },
+    "fresh-1024": {
+      "encode": [
+        0.216,
+        0.2298,
+        0.4436,
+        7
+      ],
+      "canonicalize": [
+        0.3774,
+        0.4139,
+        0.7283,
+        7
+      ],
+      "hash": [
+        0.0992,
+        0.1019,
+        0.2541,
+        7
+      ],
+      "decode": [
+        0.8973,
+        0.9073,
+        1.0015,
+        7
+      ],
+      "initialize_store": [
+        0.8031,
+        10.17,
+        16.0451,
+        7
+      ],
+      "publish_document": [
+        2.597,
+        3.6206,
+        7.6983,
+        7
+      ],
+      "deduplicate_document": [
+        2.251,
+        2.4025,
+        3.6763,
+        7
+      ],
+      "verified_open": [
+        1.8096,
+        1.9989,
+        2.6027,
+        7
+      ],
+      "partial_access": [
+        0.0046,
+        0.0049,
+        0.0077,
+        7
+      ],
+      "action_cache_cold_miss": [
+        1.2749,
+        1.3023,
+        9.9851,
+        7
+      ],
+      "cas_insert": [
+        0.6326,
+        0.8579,
+        0.9993,
+        7
+      ],
+      "cas_deduplicate": [
+        0.3891,
+        0.4407,
+        0.7892,
+        7
+      ],
+      "action_cache_hit_and_cas_restore": [
+        0.533,
+        0.5783,
+        0.8766,
+        7
+      ],
+      "action_cache_invalidate": [
+        0.2756,
+        0.2998,
+        0.3583,
+        7
+      ],
+      "two_document_readers_two_duplicate_writers": [
+        53.6481,
+        55.0121,
+        56.1432,
+        7
+      ],
+      "sqlite_connection_first": [
+        0.0338,
+        0.0383,
+        0.0479,
+        7
+      ],
+      "sqlite_commit": [
+        0.0059,
+        0.0063,
+        0.0132,
+        70
+      ]
+    },
+    "warm-1024": {
+      "encode": [
+        0.2271,
+        0.2413,
+        0.263,
+        7
+      ],
+      "canonicalize": [
+        0.3891,
+        0.4043,
+        0.4429,
+        7
+      ],
+      "hash": [
+        0.1004,
+        0.1041,
+        0.1114,
+        7
+      ],
+      "decode": [
+        0.8868,
+        0.9165,
+        0.9666,
+        7
+      ],
+      "initialize_store": [
+        0.7943,
+        9.572,
+        16.1651,
+        7
+      ],
+      "publish_document": [
+        2.3292,
+        2.555,
+        3.3728,
+        7
+      ],
+      "deduplicate_document": [
+        3.1552,
+        4.1806,
+        5.5059,
+        7
+      ],
+      "verified_open": [
+        1.8519,
+        2.6046,
+        3.2468,
+        7
+      ],
+      "partial_access": [
+        0.0044,
+        0.0055,
+        0.0136,
+        7
+      ],
+      "action_cache_cold_miss": [
+        1.3122,
+        1.4256,
+        1.6223,
+        7
+      ],
+      "cas_insert": [
+        0.6546,
+        0.8353,
+        1.0164,
+        7
+      ],
+      "cas_deduplicate": [
+        0.394,
+        0.4205,
+        0.7478,
+        7
+      ],
+      "action_cache_hit_and_cas_restore": [
+        0.5469,
+        0.6147,
+        1.1945,
+        7
+      ],
+      "action_cache_invalidate": [
+        0.2787,
+        0.3184,
+        0.6198,
+        7
+      ],
+      "two_document_readers_two_duplicate_writers": [
+        53.0933,
+        53.7708,
+        105.1951,
+        7
+      ],
+      "sqlite_connection_first": [
+        0.0323,
+        0.0376,
+        0.0468,
+        7
+      ],
+      "sqlite_commit": [
+        0.0061,
+        0.0065,
+        0.0145,
+        70
+      ]
+    },
+    "fresh-4096": {
+      "encode": [
+        0.932,
+        1.4153,
+        1.7702,
+        7
+      ],
+      "canonicalize": [
+        1.987,
+        2.1877,
+        2.6307,
+        7
+      ],
+      "hash": [
+        0.4076,
+        0.4132,
+        0.5839,
+        7
+      ],
+      "decode": [
+        3.6096,
+        3.9506,
+        8.6421,
+        7
+      ],
+      "initialize_store": [
+        1.0295,
+        9.5904,
+        10.0694,
+        7
+      ],
+      "publish_document": [
+        8.4434,
+        9.4308,
+        19.3523,
+        7
+      ],
+      "deduplicate_document": [
+        8.4596,
+        9.5339,
+        12.8495,
+        7
+      ],
+      "verified_open": [
+        6.5052,
+        7.062,
+        9.3854,
+        7
+      ],
+      "partial_access": [
+        0.0054,
+        0.0058,
+        0.006,
+        7
+      ],
+      "action_cache_cold_miss": [
+        1.4063,
+        1.4919,
+        9.2949,
+        7
+      ],
+      "cas_insert": [
+        1.2949,
+        1.4503,
+        3.267,
+        7
+      ],
+      "cas_deduplicate": [
+        0.7791,
+        0.8253,
+        1.323,
+        7
+      ],
+      "action_cache_hit_and_cas_restore": [
+        1.1384,
+        1.2162,
+        1.3352,
+        7
+      ],
+      "action_cache_invalidate": [
+        0.2929,
+        0.3222,
+        0.3472,
+        7
+      ],
+      "two_document_readers_two_duplicate_writers": [
+        59.5455,
+        63.5944,
+        68.0627,
+        7
+      ],
+      "sqlite_connection_first": [
+        0.0325,
+        0.0435,
+        0.075,
+        7
+      ],
+      "sqlite_commit": [
+        0.0061,
+        0.0065,
+        0.0168,
+        70
+      ]
+    }
+  },
+  "real": {
+    "configure": {
+      "direct": {
+        "wall": [
+          250.44,
+          261.26,
+          480.5
+        ],
+        "rss": 82.57,
+        "exit": 0
+      },
+      "framework-dependent": {
+        "wall": [
+          979.58,
+          1181.64,
+          2407
+        ],
+        "rss": 87.28,
+        "exit": 0
+      },
+      "nativeaot": {
+        "wall": [
+          495.13,
+          719.02,
+          761.93
+        ],
+        "rss": 82.74,
+        "exit": 0
+      }
+    },
+    "clean-build": {
+      "direct": {
+        "wall": [
+          81.8,
+          84.58,
+          93.08
+        ],
+        "rss": 89.82,
+        "exit": 0
+      },
+      "framework-dependent": {
+        "wall": [
+          772.77,
+          788.61,
+          813.53
+        ],
+        "rss": 89.82,
+        "exit": 0
+      },
+      "nativeaot": {
+        "wall": [
+          328.32,
+          336.97,
+          344.21
+        ],
+        "rss": 89.82,
+        "exit": 0
+      }
+    },
+    "incremental-build": {
+      "direct": {
+        "wall": [
+          83.05,
+          86.17,
+          100.11
+        ],
+        "rss": 89.83,
+        "exit": 0
+      },
+      "framework-dependent": {
+        "wall": [
+          781.16,
+          809.93,
+          2659.69
+        ],
+        "rss": 89.8,
+        "exit": 0
+      },
+      "nativeaot": {
+        "wall": [
+          331.41,
+          345.42,
+          353.74
+        ],
+        "rss": 89.87,
+        "exit": 0
+      }
+    },
+    "no-op-build": {
+      "direct": {
+        "wall": [
+          11.55,
+          12.3,
+          14.49
+        ],
+        "rss": 23.07,
+        "exit": 0
+      },
+      "framework-dependent": {
+        "wall": [
+          715.73,
+          759.63,
+          2692.5
+        ],
+        "rss": 85.64,
+        "exit": 0
+      },
+      "nativeaot": {
+        "wall": [
+          264.3,
+          271.62,
+          318.09
+        ],
+        "rss": 61.66,
+        "exit": 0
+      }
+    },
+    "ctest": {
+      "direct": {
+        "wall": [
+          11.54,
+          16.89,
+          21.36
+        ],
+        "rss": 26.57,
+        "exit": 0
+      },
+      "framework-dependent": {
+        "wall": [
+          898.05,
+          1130.53,
+          3028.86
+        ],
+        "rss": 89.26,
+        "exit": 0
+      },
+      "nativeaot": {
+        "wall": [
+          370.52,
+          433.13,
+          462.58
+        ],
+        "rss": 63.94,
+        "exit": 0
+      }
+    },
+    "native-invocation": {
+      "direct": {
+        "wall": [
+          2.45,
+          3.68,
+          5.7
+        ],
+        "rss": 4.18,
+        "exit": 0
+      },
+      "framework-dependent": {
+        "wall": [
+          797.99,
+          1072.26,
+          1194.03
+        ],
+        "rss": 86.21,
+        "exit": 0
+      },
+      "nativeaot": {
+        "wall": [
+          330.35,
+          382.59,
+          400.97
+        ],
+        "rss": 62.75,
+        "exit": 0
+      }
+    },
+    "benchmark-3": {
+      "direct": {
+        "wall": [
+          5.84,
+          11.42,
+          67.09
+        ],
+        "rss": 4.2,
+        "exit": 0
+      },
+      "framework-dependent": {
+        "wall": [
+          1111.76,
+          1593.69,
+          3832.65
+        ],
+        "rss": 92.34,
+        "exit": 0
+      },
+      "nativeaot": {
+        "wall": [
+          551,
+          614.98,
+          1093.06
+        ],
+        "rss": 65.9,
+        "exit": 0
+      }
+    }
+  },
+  "realCleanBuildProcessTree": [
+    {
+      "runtime": "direct",
+      "exitStatus": 0,
+      "n": 7,
+      "host": 22282240,
+      "tree": 114987008,
+      "descendants": 4
+    },
+    {
+      "runtime": "framework-dependent",
+      "exitStatus": 0,
+      "n": 65,
+      "host": 90914816,
+      "tree": 196399104,
+      "descendants": 5
+    },
+    {
+      "runtime": "nativeaot",
+      "exitStatus": 0,
+      "n": 30,
+      "host": 64679936,
+      "tree": 170098688,
+      "descendants": 5
+    }
+  ],
+  "savedTraceAnalysis": {
+    "lttng-kernel-packet.ctf": {
+      "framework-dependent": {
+        "n": 3,
+        "bytes": 146621,
+        "start": 27.1759,
+        "decode": [
+          1229.1973,
+          1251.2639,
+          1254.9742
+        ],
+        "peakRss": 138.93359375,
+        "import": [
+          1448.0148,
+          1448.3646,
+          1450.464
+        ],
+        "history": [
+          237.4811,
+          243.1571,
+          244.6355
+        ],
+        "artifact": 869324,
+        "miBs": 0.11174995294421967,
+        "allSucceeded": true
+      },
+      "nativeaot": {
+        "n": 3,
+        "bytes": 146621,
+        "start": 24.9889,
+        "decode": [
+          1240.0084,
+          1241.144,
+          1298.2413
+        ],
+        "peakRss": 139.08203125,
+        "import": [
+          1294.4221,
+          1316.5524,
+          1388.5071
+        ],
+        "history": [
+          78.8616,
+          81.6156,
+          81.7292
+        ],
+        "artifact": 869324,
+        "miBs": 0.11266112710998948,
+        "allSucceeded": true
+      }
+    },
+    "lttng-kernel-loss-packet.ctf": {
+      "framework-dependent": {
+        "n": 3,
+        "bytes": 99764,
+        "start": 27.3675,
+        "decode": [
+          1180.631,
+          1201.1105,
+          1254.0169
+        ],
+        "peakRss": 143.21484375,
+        "import": [
+          1365.1771,
+          1403.0298,
+          1441.9168
+        ],
+        "history": [
+          218.6432,
+          222.4384,
+          231.1852
+        ],
+        "artifact": 5611,
+        "miBs": 0.07921199964695431,
+        "allSucceeded": true
+      },
+      "nativeaot": {
+        "n": 3,
+        "bytes": 99764,
+        "start": 26.5522,
+        "decode": [
+          1185.1504,
+          1204.6795,
+          1208.2156
+        ],
+        "peakRss": 138.43359375,
+        "import": [
+          1270.3585,
+          1295.3873,
+          1399.7113
+        ],
+        "history": [
+          73.6355,
+          81.0913,
+          95.8596
+        ],
+        "artifact": 5611,
+        "miBs": 0.07897732509099152,
+        "allSucceeded": true
+      }
+    },
+    "perfetto-loss.pftrace": {
+      "framework-dependent": {
+        "n": 3,
+        "bytes": 1588884,
+        "start": 2.6098,
+        "decode": [
+          53.4742,
+          55.2245,
+          55.333
+        ],
+        "peakRss": 37.171875,
+        "import": [
+          201.2746,
+          204.3638,
+          206.3329
+        ],
+        "history": [
+          219.7385,
+          233.2519,
+          233.7668
+        ],
+        "artifact": 6319,
+        "miBs": 27.43850759262335,
+        "allSucceeded": true
+      },
+      "nativeaot": {
+        "n": 3,
+        "bytes": 1588884,
+        "start": 2.7877,
+        "decode": [
+          54.0053,
+          57.5909,
+          57.9615
+        ],
+        "peakRss": 37.19921875,
+        "import": [
+          92.6808,
+          93.9828,
+          94.33
+        ],
+        "history": [
+          72.3667,
+          73.7318,
+          75.2482
+        ],
+        "artifact": 6319,
+        "miBs": 26.31106411861645,
+        "allSucceeded": true
+      }
+    },
+    "perfetto-sampling.pftrace": {
+      "framework-dependent": {
+        "n": 3,
+        "bytes": 3482629,
+        "start": 2.5813,
+        "decode": [
+          103.1193,
+          103.274,
+          122.0594
+        ],
+        "peakRss": 67.64453125,
+        "import": [
+          300.5393,
+          319.4193,
+          338.9825
+        ],
+        "history": [
+          229.3976,
+          230.4815,
+          230.6944
+        ],
+        "artifact": 95619,
+        "miBs": 32.16001927756824,
+        "allSucceeded": true
+      },
+      "nativeaot": {
+        "n": 3,
+        "bytes": 3482629,
+        "start": 2.4636,
+        "decode": [
+          101.9104,
+          104.9296,
+          105.4961
+        ],
+        "peakRss": 67.8984375,
+        "import": [
+          189.4339,
+          189.4511,
+          192.3012
+        ],
+        "history": [
+          81.0319,
+          81.6896,
+          91.7616
+        ],
+        "artifact": 95619,
+        "miBs": 31.652592127212742,
+        "allSucceeded": true
+      }
+    },
+    "lttng-kernel-trace.ctf": {
+      "framework-dependent": {
+        "n": 3,
+        "bytes": 5176690,
+        "start": 25.5585,
+        "decode": [
+          6458.6248,
+          6599.909,
+          6800.8759
+        ],
+        "peakRss": 147.90625,
+        "import": [
+          6668.1267,
+          6710.4574,
+          6972.0853
+        ],
+        "history": [
+          223.1485,
+          229.6211,
+          254.0919
+        ],
+        "artifact": 88338,
+        "miBs": 0.7480218737859977,
+        "allSucceeded": true
+      },
+      "nativeaot": {
+        "n": 3,
+        "bytes": 5176690,
+        "start": 26.2357,
+        "decode": [
+          6118.7978,
+          6454.4988,
+          6471.982
+        ],
+        "peakRss": 147.54296875,
+        "import": [
+          6671.3847,
+          6809.4202,
+          6833.5891
+        ],
+        "history": [
+          77.8867,
+          78.0075,
+          82.2296
+        ],
+        "artifact": 88338,
+        "miBs": 0.7648736873259734,
+        "allSucceeded": true
+      }
+    },
+    "jankFrame.pftrace": {
+      "framework-dependent": {
+        "n": 3,
+        "bytes": 4379353,
+        "start": 2.4226,
+        "decode": [
+          94.9109,
+          105.0088,
+          108.5624
+        ],
+        "peakRss": 48.6015625,
+        "import": [
+          310.2945,
+          313.3928,
+          355.3713
+        ],
+        "history": [
+          240.4475,
+          243.8184,
+          244.8962
+        ],
+        "artifact": 6352,
+        "miBs": 39.77263313719098,
+        "allSucceeded": true
+      },
+      "nativeaot": {
+        "n": 3,
+        "bytes": 4379353,
+        "start": 2.8812,
+        "decode": [
+          95.5524,
+          98.4887,
+          104.2188
+        ],
+        "peakRss": 48.6796875,
+        "import": [
+          203.1916,
+          205.9863,
+          224.1648
+        ],
+        "history": [
+          77.5782,
+          79.1462,
+          94.8404
+        ],
+        "artifact": 6352,
+        "miBs": 42.40564124185475,
+        "allSucceeded": true
+      }
+    }
+  },
+  "nativeSoak": {
+    "count": 1000,
+    "idleRssBytes": 54841344,
+    "finalRssBytes": 98205696,
+    "finalUserCpuMs": 34700,
+    "finalKernelCpuMs": 15700,
+    "peakObservedHostRssBytes": 98263040,
+    "peakObservedDescendants": 0,
+    "samples": 4431,
+    "sampleIntervalMs": 50,
+    "ledgerBytes": 8024064,
+    "historyBytes": 2404352,
+    "executionDocumentBytesAfterShutdown": 5803757,
+    "rootBytes": 16256373,
+    "elapsedMs": 222156.7096,
+    "operationLatency": {
+      "admission": [
+        5.39,
+        360.1,
+        755.77,
+        1208.85
+      ],
+      "terminal": [
+        483.92,
+        1111.71,
+        1571.8,
+        2150.72
+      ],
+      "historyWait": [
+        1.45,
+        452.66,
+        835.84,
+        1353.35
+      ],
+      "historyQuery": [
+        4.08,
+        604.92,
+        1055.46,
+        1506.03
+      ],
+      "status": [
+        1.36,
+        301.92,
+        602.77,
+        1054.13
+      ],
+      "report": [
+        3.25,
+        604.62,
+        833.06,
+        1654.65
+      ]
+    }
+  },
+  "durableLimit": {
+    "runtime": "framework-dependent",
+    "nodes": 1024,
+    "lastEvent": "workflow_finished",
+    "lastEventStatus": "succeeded",
+    "savedFinalizations": 0,
+    "logCode": "resource_limit",
+    "message": "Too many artifact candidates.",
+    "catalogCandidateLimit": 512
+  },
+  "rounds": {
+    "cli": 7,
+    "realCommands": 7,
+    "scheduler": 7,
+    "hostPerDurableCase": 3,
+    "savedTrace": 3,
+    "perfRecord": 7,
+    "perfComparison": 4
+  },
+  "durable": {
+    "1": {
+      "framework-dependent": {
+        "startup": [
+          132.623,
+          136.8,
+          141.772
+        ],
+        "admission": [
+          6.555,
+          7.042,
+          7.539
+        ],
+        "terminal": [
+          158.597,
+          159.864,
+          200.276
+        ],
+        "runner": [
+          5.103,
+          5.428,
+          6.152
+        ],
+        "history": [
+          1.366,
+          1.907,
+          2.096
+        ],
+        "historyQuery": [
+          3.26,
+          4.399,
+          4.42
+        ],
+        "report": [
+          2.833,
+          4.048,
+          5.049
+        ],
+        "logBytes": [
+          253952,
+          253952,
+          253952
+        ],
+        "peakRssMiB": [
+          117.316,
+          118.16,
+          119.805
+        ],
+        "treeRssMiB": [
+          117.316,
+          118.16,
+          119.805
+        ],
+        "reconnect": [
+          4.4,
+          8.698,
+          10.132
+        ]
+      },
+      "nativeaot": {
+        "startup": [
+          25.804,
+          26.746,
+          27.172
+        ],
+        "admission": [
+          3.499,
+          3.53,
+          3.852
+        ],
+        "terminal": [
+          155.794,
+          328.651,
+          331.315
+        ],
+        "runner": [
+          3.293,
+          4.255,
+          5.366
+        ],
+        "history": [
+          0.975,
+          1.108,
+          1.336
+        ],
+        "historyQuery": [
+          2.44,
+          2.587,
+          2.96
+        ],
+        "report": [
+          1.931,
+          2.471,
+          2.698
+        ],
+        "logBytes": [
+          253952,
+          253952,
+          253952
+        ],
+        "peakRssMiB": [
+          74.664,
+          75.121,
+          75.398
+        ],
+        "treeRssMiB": [
+          74.664,
+          75.121,
+          75.398
+        ],
+        "reconnect": [
+          2.144,
+          2.366,
+          2.559
+        ]
+      }
+    },
+    "16": {
+      "framework-dependent": {
+        "startup": [
+          129.993,
+          134.794,
+          135.677
+        ],
+        "admission": [
+          7.423,
+          7.506,
+          7.778
+        ],
+        "terminal": [
+          159.838,
+          159.889,
+          183.751
+        ],
+        "runner": [
+          65.996,
+          69.529,
+          73.361
+        ],
+        "history": [
+          1.529,
+          1.757,
+          2.111
+        ],
+        "historyQuery": [
+          4.579,
+          4.814,
+          6.504
+        ],
+        "report": [
+          5.109,
+          6.027,
+          7.151
+        ],
+        "logBytes": [
+          348160,
+          348160,
+          348160
+        ],
+        "peakRssMiB": [
+          120.668,
+          120.938,
+          121.387
+        ],
+        "treeRssMiB": [
+          120.668,
+          120.938,
+          121.387
+        ],
+        "reconnect": [
+          4.465,
+          5.716,
+          7.397
+        ]
+      },
+      "nativeaot": {
+        "startup": [
+          24.178,
+          25.669,
+          27.427
+        ],
+        "admission": [
+          4.176,
+          4.375,
+          5.027
+        ],
+        "terminal": [
+          156.891,
+          157.297,
+          329.467
+        ],
+        "runner": [
+          48.684,
+          49.59,
+          50.922
+        ],
+        "history": [
+          0.995,
+          1.092,
+          1.177
+        ],
+        "historyQuery": [
+          2.639,
+          2.722,
+          3.592
+        ],
+        "report": [
+          2.447,
+          2.508,
+          3.381
+        ],
+        "logBytes": [
+          348160,
+          348160,
+          348160
+        ],
+        "peakRssMiB": [
+          76.16,
+          76.773,
+          77.523
+        ],
+        "treeRssMiB": [
+          76.16,
+          76.805,
+          77.523
+        ],
+        "reconnect": [
+          2.175,
+          2.799,
+          3.104
+        ]
+      }
+    },
+    "64": {
+      "framework-dependent": {
+        "startup": [
+          132.408,
+          132.417,
+          134.256
+        ],
+        "admission": [
+          8.715,
+          9.292,
+          9.754
+        ],
+        "terminal": [
+          748.633,
+          815.788,
+          827.926
+        ],
+        "runner": [
+          613.532,
+          678.761,
+          746.452
+        ],
+        "history": [
+          1.566,
+          1.573,
+          2.044
+        ],
+        "historyQuery": [
+          6.821,
+          7.611,
+          11.004
+        ],
+        "report": [
+          7.626,
+          11.315,
+          14.654
+        ],
+        "logBytes": [
+          671744,
+          671744,
+          679936
+        ],
+        "peakRssMiB": [
+          130.738,
+          134.344,
+          134.918
+        ],
+        "treeRssMiB": [
+          130.738,
+          134.344,
+          134.918
+        ],
+        "reconnect": [
+          3.972,
+          4.02,
+          5.696
+        ]
+      },
+      "nativeaot": {
+        "startup": [
+          23.218,
+          24.349,
+          28.918
+        ],
+        "admission": [
+          3.711,
+          4.817,
+          6.255
+        ],
+        "terminal": [
+          332.171,
+          531.339,
+          656.269
+        ],
+        "runner": [
+          283.56,
+          311.104,
+          449.753
+        ],
+        "history": [
+          0.897,
+          1.211,
+          12.936
+        ],
+        "historyQuery": [
+          3.752,
+          4.456,
+          6.097
+        ],
+        "report": [
+          3.401,
+          5.357,
+          5.412
+        ],
+        "logBytes": [
+          679936,
+          679936,
+          679936
+        ],
+        "peakRssMiB": [
+          88.18,
+          88.188,
+          88.352
+        ],
+        "treeRssMiB": [
+          88.18,
+          88.188,
+          88.352
+        ],
+        "reconnect": [
+          2.322,
+          2.345,
+          2.993
+        ]
+      }
+    },
+    "256": {
+      "framework-dependent": {
+        "startup": [
+          132.386,
+          133.667,
+          145
+        ],
+        "admission": [
+          8.663,
+          8.73,
+          11.204
+        ],
+        "terminal": [
+          2613.514,
+          2916.201,
+          2939.184
+        ],
+        "runner": [
+          2558.371,
+          2763.225,
+          2805.037
+        ],
+        "history": [
+          1.996,
+          2.234,
+          2.446
+        ],
+        "historyQuery": [
+          6.678,
+          7.854,
+          9.008
+        ],
+        "report": [
+          13.826,
+          14.152,
+          16.278
+        ],
+        "logBytes": [
+          1933312,
+          1937408,
+          1937408
+        ],
+        "peakRssMiB": [
+          157.125,
+          158.207,
+          162.398
+        ],
+        "treeRssMiB": [
+          157.496,
+          158.203,
+          162.398
+        ],
+        "reconnect": [
+          4.134,
+          4.762,
+          6.407
+        ]
+      },
+      "nativeaot": {
+        "startup": [
+          24.527,
+          25.424,
+          26.512
+        ],
+        "admission": [
+          5.316,
+          5.659,
+          8.619
+        ],
+        "terminal": [
+          2566.959,
+          3339.631,
+          3506.182
+        ],
+        "runner": [
+          2311.434,
+          3118.682,
+          3287.952
+        ],
+        "history": [
+          1.45,
+          1.652,
+          1.751
+        ],
+        "historyQuery": [
+          6.859,
+          9.246,
+          9.824
+        ],
+        "report": [
+          11.646,
+          12.877,
+          17.76
+        ],
+        "logBytes": [
+          1933312,
+          1937408,
+          1937408
+        ],
+        "peakRssMiB": [
+          98.945,
+          100.359,
+          102.98
+        ],
+        "treeRssMiB": [
+          98.945,
+          100.359,
+          102.98
+        ],
+        "reconnect": [
+          2.478,
+          2.479,
+          2.833
+        ]
+      }
+    }
+  },
+  "linuxPerfCapture": {
+    "direct": {
+      "ms": [
+        3018.2665,
+        3019.7858,
+        3029.6696
+      ],
+      "user": [
+        2980,
+        2990,
+        2990
+      ],
+      "kernel": [
+        0,
+        0,
+        10
+      ],
+      "rawBytes": null,
+      "rss": 1.796875
+    },
+    "record": {
+      "ms": [
+        3066.7811,
+        3073.8016,
+        3080.5479
+      ],
+      "user": [
+        2990,
+        3000,
+        3010
+      ],
+      "kernel": [
+        30,
+        40,
+        50
+      ],
+      "rawBytes": [
+        24148,
+        24228,
+        24308
+      ],
+      "rss": 19.37109375
+    }
+  },
+  "equivalentPerfReplay": {
+    "samples": {
+      "sampleCount": 4,
+      "projectionBytes": 1987,
+      "distinctDigests": [
+        "5ddab3f0825a2c62508cf73bc9ad9b803b4915df77064d9e09ebd2ca6a7288f8"
+      ],
+      "worker": {
+        "wallMedianMs": 183.90035,
+        "peakRssMiB": 52.62109375,
+        "intermediateBytes": [
+          5124,
+          5124
+        ]
+      },
+      "perf": {
+        "wallMedianMs": 24.9609,
+        "peakRssMiB": 17.28125,
+        "intermediateBytes": [
+          14594,
+          14594
+        ]
+      }
+    },
+    "switches": {
+      "sampleCount": 4,
+      "projectionBytes": 6804,
+      "distinctDigests": [
+        "c6b7cbe149aa28fc260dd5af9a3261bb8189edd11f99a859b546cab5a6877c70"
+      ],
+      "worker": {
+        "wallMedianMs": 207.96,
+        "peakRssMiB": 53.33984375,
+        "intermediateBytes": [
+          13812,
+          13812
+        ]
+      },
+      "perf": {
+        "wallMedianMs": 19.05395,
+        "peakRssMiB": 17.56640625,
+        "intermediateBytes": [
+          212701,
+          212701
+        ]
+      }
+    }
+  },
+  "checkpointMicrobenchmark": [
+    {
+      "Method": "FullCheckpointCommit",
+      "Parameters": "Nodes=100",
+      "stat": {
+        "N": 9,
+        "Mean": 263253.07118055556,
+        "StandardDeviation": 8660.845803696502,
+        "Median": 262808.5
+      },
+      "memory": 362468
+    },
+    {
+      "Method": "CommitOneDirtyNode",
+      "Parameters": "Nodes=100",
+      "stat": {
+        "N": 8,
+        "Mean": 121270.09475806452,
+        "StandardDeviation": 1051.245841736004,
+        "Median": 121153.23739919355
+      },
+      "memory": 32044
+    },
+    {
+      "Method": "FullCheckpointCommit",
+      "Parameters": "Nodes=1000",
+      "stat": {
+        "N": 9,
+        "Mean": 3365662.5625,
+        "StandardDeviation": 78265.75001286573,
+        "Median": 3332990.9583333335
+      },
+      "memory": 3527460
+    },
+    {
+      "Method": "CommitOneDirtyNode",
+      "Parameters": "Nodes=1000",
+      "stat": {
+        "N": 8,
+        "Mean": 143950.98401442307,
+        "StandardDeviation": 1444.7083136716756,
+        "Median": 143506.40961538462
+      },
+      "memory": 35740
+    },
+    {
+      "Method": "FullCheckpointCommit",
+      "Parameters": "Nodes=10000",
+      "stat": {
+        "N": 7,
+        "Mean": 30876463.35714286,
+        "StandardDeviation": 408678.0010052958,
+        "Median": 30735503
+      },
+      "memory": 35136924
+    },
+    {
+      "Method": "CommitOneDirtyNode",
+      "Parameters": "Nodes=10000",
+      "stat": {
+        "N": 8,
+        "Mean": 177361.0791568396,
+        "StandardDeviation": 1309.0167557002999,
+        "Median": 177287.58313679247
+      },
+      "memory": 40669
+    },
+    {
+      "Method": "FullCheckpointCommit",
+      "Parameters": "Nodes=16384",
+      "stat": {
+        "N": 8,
+        "Mean": 49318363.9375,
+        "StandardDeviation": 220512.9378077861,
+        "Median": 49267309.125
+      },
+      "memory": 57559024
+    },
+    {
+      "Method": "CommitOneDirtyNode",
+      "Parameters": "Nodes=16384",
+      "stat": {
+        "N": 9,
+        "Mean": 180395.89036779833,
+        "StandardDeviation": 5592.7907237188965,
+        "Median": 180695.2991898148
+      },
+      "memory": 40669
+    }
+  ],
+  "frameworkIdleRuntimeCounters": [
+    {
+      "name": "dotnet.gc.collections ({collection} / 1 sec)",
+      "tags": "gc.heap.generation=gen0",
+      "n": 18,
+      "first": 0,
+      "last": 0,
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "dotnet.gc.collections ({collection} / 1 sec)",
+      "tags": "gc.heap.generation=gen1",
+      "n": 18,
+      "first": 0,
+      "last": 0,
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "dotnet.gc.collections ({collection} / 1 sec)",
+      "tags": "gc.heap.generation=gen2",
+      "n": 18,
+      "first": 0,
+      "last": 0,
+      "min": 0,
+      "max": 0
+    },
+    {
+      "name": "dotnet.gc.heap.total_allocated (By / 1 sec)",
+      "tags": "",
+      "n": 18,
+      "first": 89536,
+      "last": 31320,
+      "min": 28952,
+      "max": 89536
+    },
+    {
+      "name": "dotnet.gc.pause.time (s / 1 sec)",
+      "tags": "",
+      "n": 18,
+      "first": 0,
+      "last": 0,
+      "min": 0,
+      "max": 0
+    }
+  ],
+  "churnAfterDispatch": [
+    {
+      "attempt": 0,
+      "connectMs": 3.0596,
+      "cancelMs": 5.5281,
+      "requested": false,
+      "state": "succeeded",
+      "elapsedMs": 376.2245
+    },
+    {
+      "attempt": 1,
+      "connectMs": 1.6166,
+      "cancelMs": 152.4175,
+      "requested": true,
+      "state": "succeeded",
+      "elapsedMs": 340.5215
+    },
+    {
+      "attempt": 2,
+      "connectMs": 1.6389,
+      "cancelMs": 302.7802,
+      "requested": false,
+      "state": "succeeded",
+      "elapsedMs": 631.6749
+    },
+    {
+      "attempt": 3,
+      "connectMs": 1.4832,
+      "cancelMs": 303.4847,
+      "requested": false,
+      "state": "succeeded",
+      "elapsedMs": 478.7859
+    },
+    {
+      "attempt": 4,
+      "connectMs": 1.5408,
+      "cancelMs": 2.0103,
+      "requested": true,
+      "state": "canceled",
+      "elapsedMs": 341.7006
+    },
+    {
+      "attempt": 5,
+      "connectMs": 1.2691,
+      "cancelMs": 452.0957,
+      "requested": false,
+      "state": "succeeded",
+      "elapsedMs": 660.0091
+    },
+    {
+      "attempt": 6,
+      "connectMs": 1.0231,
+      "cancelMs": 6.2925,
+      "requested": true,
+      "state": "canceled",
+      "elapsedMs": 210.0054
+    },
+    {
+      "attempt": 7,
+      "connectMs": 1.3386,
+      "cancelMs": 452.4002,
+      "requested": false,
+      "state": "succeeded",
+      "elapsedMs": 505.3367
+    },
+    {
+      "attempt": 8,
+      "connectMs": 1.1023,
+      "cancelMs": 302.785,
+      "requested": false,
+      "state": "succeeded",
+      "elapsedMs": 485.4581
+    },
+    {
+      "attempt": 9,
+      "connectMs": 1.2045,
+      "cancelMs": 302.5583,
+      "requested": false,
+      "state": "succeeded",
+      "elapsedMs": 505.5905
+    },
+    {
+      "attempt": 10,
+      "connectMs": 1.1121,
+      "cancelMs": 152.2556,
+      "requested": true,
+      "state": "canceled",
+      "elapsedMs": 391.6424
+    },
+    {
+      "attempt": 11,
+      "connectMs": 1.1488,
+      "cancelMs": 152.6692,
+      "requested": true,
+      "state": "canceled",
+      "elapsedMs": 366.3514
+    }
+  ],
+  "unavailable": [
+    "Windows ETW and Microsoft TraceProcessing measurements",
+    "macOS measurements",
+    "Live scheduler tracepoint capture costs for LTTng, Perfetto and system-wide perf",
+    "Controlled cold page cache",
+    "Physical write amplification",
+    "Native external Host managed heap and allocator breakdown",
+    "Private bytes of short-lived CLI commands"
+  ]
+}

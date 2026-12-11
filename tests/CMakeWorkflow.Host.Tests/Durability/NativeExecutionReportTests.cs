@@ -49,7 +49,7 @@ internal static partial class BinaryWorkflowWireTests
             ExecutionStartRequest cancellation = await RequestAsync("cancellation", "wait");
             string marker = Path.Combine(root, "faulted");
             string operation;
-            using (Peer stopped = await Peer.StartAsync(faultCli, root, ct, marker, "before-terminal-commit", node: null))
+            using (Peer stopped = await Peer.StartAsync(faultCli, root, ct, marker, "before-terminal-artifact-verification", node: null))
             using (JsonRpc connection = HostConnection.Create(await LocalTransport.ConnectAsync(stopped.Endpoint, ct)))
             {
                 IHostRpc rpc = await ConnectAsync(connection, root, ct);
@@ -58,6 +58,9 @@ internal static partial class BinaryWorkflowWireTests
                 Require((await rpc.OperationGetAsync(new(operation), ct)).State == "dispatch_authorized",
                     "Staged terminal evidence became visible before the ledger transaction.");
                 await RejectAsync(() => rpc.OperationReportAsync(new(operation), ct));
+                OperationCancelResult lateCancellation = await rpc.OperationCancelAsync(new(operation, 0), ct);
+                Require(lateCancellation.Requested && lateCancellation.State == "cancel_requested",
+                    "Late intent was not recorded while the verified terminal outcome was unpublished.");
                 using (DurableAcceptanceStore ledger = new(root, readOnly: true))
                 {
                     if (Environment.GetEnvironmentVariable("CMAKEWORKFLOW_INCREMENTAL_DISPATCH") == "1")
@@ -186,6 +189,26 @@ internal static partial class BinaryWorkflowWireTests
                 $"Unpublished report replay: expected dispatch_authorized, got {pending.State}.");
             await RequireEffectRecordsAsync(effect, "After unpublished report replay", ["ran", "ran"], ct);
             await RejectAsync(() => client.OperationReportAsync(new(unpublished), ct));
+
+            ExecutionStartRequest postCommit = (await RequestAsync("post-commit-history", "pass")) with
+            {
+                HistoryPolicy = new(HistoryPolicyMode.ExplicitDatabase, Path.Combine(root, "post-commit-history.sqlite"))
+            };
+            using (Peer faulted = await Peer.StartAsync(faultCli, root, ct, node: null, failure: "after-terminal-commit"))
+            using (JsonRpc connection = HostConnection.Create(await LocalTransport.ConnectAsync(faulted.Endpoint, ct)))
+            {
+                IHostRpc rpc = await ConnectAsync(connection, root, ct);
+                string completed = (await rpc.ExecutionStartAsync(postCommit, ct)).OperationId;
+                // The worker throws after its irreversible ledger commit. The same Host must
+                // activate the admitted History intent without another connection or redispatch.
+                await WaitForAsync(async () => (await rpc.OperationGetAsync(new(completed), ct)).State == "succeeded", ct);
+                await WaitForAsync(async () => (await rpc.HistoryIndexStatusAsync(new(completed), ct)).State == HistoryIndexState.Indexed, ct);
+                Require((await rpc.OperationReportAsync(new(completed), ct)).Report.Status == "succeeded",
+                    "Post-commit background failure lost verified execution evidence.");
+                Require((await rpc.ExecutionStartAsync(postCommit, ct)).OperationId == completed,
+                    "Post-commit retry duplicated an operation.");
+                await RequireEffectRecordsAsync(effect, "After post-commit History recovery", ["ran", "ran", "ran"], ct);
+            }
 
             if (Environment.GetEnvironmentVariable("CMWF_TEST_NATIVE_HISTORY") == "1")
             {

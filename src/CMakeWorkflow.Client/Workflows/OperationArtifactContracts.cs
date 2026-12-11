@@ -4,7 +4,11 @@ namespace CMakeWorkflow.Client.Workflows;
 // Same closed wire shape as the Host DTOs; the SDK does not depend on Host assemblies.
 /// <summary>Internal RPC request for the operation handle's finalized artifact catalog lookup.</summary>
 /// <param name="OperationId">Operation in the initialized workspace.</param>
-internal sealed record OperationArtifactListRequest(string OperationId);
+internal sealed record OperationArtifactListRequest(string OperationId)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? CandidateOffset { get; init; }
+}
 /// <summary>Internal RPC byte-range request constructed from public artifact catalog evidence.</summary>
 /// <param name="OperationId">Catalog operation ID.</param>
 /// <param name="ArtifactId">Opaque catalog artifact ID.</param>
@@ -39,6 +43,9 @@ List<OperationArtifactInfo> Artifacts)
     public string? NativeReportDocumentId { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? NativeReportBlobId { get; init; }
+    /// <summary>Pass this candidate offset to discover the next page. Null means discovery is complete.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? NextCandidateOffset { get; init; }
 }
 /// <summary>One byte range; callers must verify the assembled file against the catalog SHA-256.</summary>
 /// <param name="ArtifactId">Catalog artifact identity.</param>

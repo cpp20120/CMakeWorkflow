@@ -3,7 +3,11 @@ using System.Globalization;
 namespace CMakeWorkflow.Host.Workflows;
 
 // Binary payloads are base64-encoded by the existing JSON-RPC serializer.
-public sealed record OperationArtifactListRequest(string OperationId);
+public sealed record OperationArtifactListRequest(string OperationId)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? CandidateOffset { get; init; }
+}
 public sealed record OperationArtifactChunkRequest(
     string OperationId, string ArtifactId, long Offset, int Count,
     long ExpectedSize, long ExpectedLastWriteUtcTicks)
@@ -38,6 +42,8 @@ List<OperationArtifactInfo> Artifacts)
     public string? NativeReportDocumentId { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? NativeReportBlobId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? NextCandidateOffset { get; init; }
 }
 public sealed record OperationArtifactChunk(
     string ArtifactId, long Offset, long TotalSize, long LastWriteUtcTicks,

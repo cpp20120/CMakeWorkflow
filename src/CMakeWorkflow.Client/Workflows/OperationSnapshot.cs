@@ -19,4 +19,10 @@ public sealed record OperationSnapshot(
     string Kind,
     string State,
     string ManifestSha256,
-    string ManifestBaseDirectory);
+    string ManifestBaseDirectory)
+{
+    /// <summary>Cancellation committed while dispatch authorization was still absent. No terminal report is required.</summary>
+    public bool CanceledBeforeDispatch { get; init; }
+    /// <summary>Whether this Host observed scheduled work. Null is unavailable; false does not imply remote quiescence.</summary>
+    public bool? IsScheduledOnHost { get; init; }
+}

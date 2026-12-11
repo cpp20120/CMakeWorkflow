@@ -39,7 +39,10 @@ internal static class OperationOverviewReader
             AcceptedWorkflow accepted = store.Get(operationId) ?? throw new KeyNotFoundException("Unknown operation.");
             operation = new OperationReference(accepted.WorkspaceId, accepted.OperationId,
                 accepted.ClientRequestId, store.GetDomainKind(operationId), accepted.State,
-                accepted.ManifestSha256, accepted.ManifestBaseDirectory);
+                accepted.ManifestSha256, accepted.ManifestBaseDirectory)
+            {
+                CanceledBeforeDispatch = accepted.CanceledBeforeDispatch
+            };
             sourceId = store.GetSourceSnapshotId(operationId);
             // Get returns acceptance and terminal state in one SQLite statement.
             // A separate finalization read could observe a commit after Get returned.

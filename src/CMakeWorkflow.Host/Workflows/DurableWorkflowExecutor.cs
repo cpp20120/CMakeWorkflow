@@ -1,4 +1,5 @@
 using CMakeWorkflow.Core.Persistence;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using CMakeWorkflow.CMake.Build;
@@ -11,6 +12,7 @@ using CMakeWorkflow.CMake.Toolchains;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Profiling.Workflows;
 using CMakeWorkflow.Storage.Documents;
+using CMakeWorkflow.Host.Transport;
 
 namespace CMakeWorkflow.Host.Workflows;
 
@@ -146,6 +148,7 @@ public static class DurableWorkflowExecutor
         CancellationToken cancellationToken, int? buildParallelism = null,
         Microsoft.Extensions.Logging.ILogger? diagnosticLogger = null)
     {
+        long phaseStarted = Stopwatch.GetTimestamp();
         ArgumentNullException.ThrowIfNull(operationId);
         (_, string originalManifestPath, _, int jobs, string resultsDirectory) = request;
         cancellationToken.ThrowIfCancellationRequested();
@@ -188,6 +191,7 @@ public static class DurableWorkflowExecutor
         }
 
         string? sourceId = store.GetSourceSnapshotId(operationId);
+        Phase("executor_validation");
         WorkflowPlan plan = await LoadPlanAsync(paths, store, existing, binary, manifest, output, sourceId, cancellationToken);
         if (!string.Equals(plan.ManifestHash, existing.ManifestSha256, StringComparison.OrdinalIgnoreCase))
         {
@@ -195,6 +199,7 @@ public static class DurableWorkflowExecutor
         }
 
         DurableAcceptanceStore.RequireDispatchablePlan(plan);
+        Phase("verified_manifest_and_plan");
 
         if (Directory.Exists(output) && File.Exists(Path.Combine(output, "run.json")))
         {
@@ -208,6 +213,7 @@ public static class DurableWorkflowExecutor
         {
             WorkflowToolchainAdmission.ValidateBuildTree(tree, selected);
         }
+        Phase("toolchain_resolution");
         // Reserve before authorization so two distinct operations cannot use one
         // results tree, even if the first host dies before its runner starts.
         store.ReserveResultsDirectory(operationId, output);
@@ -223,6 +229,7 @@ public static class DurableWorkflowExecutor
             await faultBarrier("authorized", cancellationToken);
         }
 
+        Phase("dispatch_authorization");
         DurableRunnerDispatchGate gate = new(paths.WorkspaceDirectory, operationId)
         {
             PlanAuthorization = planAuthorization,
@@ -253,13 +260,25 @@ public static class DurableWorkflowExecutor
                 }
             }
         : null, buildParallelism: buildParallelism, diagnosticLogger: diagnosticLogger);
+        Phase("runner");
         // No finalization from catch/finally: a crash leaves the outcome unresolved.
         if (exitCode is 0 or 1 or 130)
         {
             await FinalizeAsync(store, existing, binary, output, exitCode, terminal);
+            Phase("terminal_publication");
         }
 
         return exitCode;
+
+        void Phase(string name)
+        {
+            long now = Stopwatch.GetTimestamp();
+            if (diagnosticLogger is not null)
+            {
+                HostRuntimeLog.PhaseTiming(diagnosticLogger, operationId, name, phaseStarted, now);
+            }
+            phaseStarted = now;
+        }
     }
 
     private static WorkflowCheckpointPersistence? CheckpointPersistence(DurableAcceptanceStore store, string operation,

@@ -18,4 +18,9 @@ internal static partial class WorkflowRunnerLog
 
     [LoggerMessage(EventId = 1204, Level = LogLevel.Error, Message = "Workflow infrastructure failed")]
     internal static partial void InfrastructureFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(EventId = 1205, Level = LogLevel.Debug,
+        Message = "Runner persistence: {CheckpointCount} checkpoints in {CheckpointMilliseconds} ms; {EventCount} event publications in {EventMilliseconds} ms")]
+    internal static partial void PersistenceTiming(ILogger logger, int checkpointCount, double checkpointMilliseconds,
+        int eventCount, double eventMilliseconds);
 }

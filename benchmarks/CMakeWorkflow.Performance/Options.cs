@@ -6,8 +6,12 @@ namespace CMakeWorkflow.Performance;
 internal sealed record Options(string Profile, string Mode, string Output, Workload Workload, int? Nodes,
     int Iterations, int Warmup, int Timeout, string? Host, string? Worker, string? HostMode, string Cache,
     int Clients, int Operations, int RssLimitMb, bool Reconnect, bool Restart, string ProfilerMode,
-    SshHostOptions? Ssh, string? RemoteBuild)
+    SshHostOptions? Ssh, string? RemoteBuild, bool Churn)
 {
+    internal string? ScratchRoot { get; init; }
+
+    internal int RpcProbes { get; init; }
+
     private static readonly string[] AllKinds = ["engine", "storage", "host", "process"];
 
     internal static Options Parse(string[] args)
@@ -29,6 +33,7 @@ internal sealed record Options(string Profile, string Mode, string Output, Workl
         string profile = Take("profile") ?? "smoke";
         string mode = Take("mode") ?? (profile == "profiling" ? "engine" : "all");
         string output = Path.GetFullPath(Take("output") ?? Path.Combine("out", "performance", Guid.NewGuid().ToString("N")));
+        string? scratchRoot = Take("scratch-root");
         int? nodes = Number("nodes");
         int jobs = Number("jobs") ?? 4;
         int seed = Number("seed") ?? 42;
@@ -38,7 +43,7 @@ internal sealed record Options(string Profile, string Mode, string Output, Workl
             Number("depth") ?? 8, Number("max-fan-in") ?? int.MaxValue, Number("max-fan-out") ?? int.MaxValue,
             Number("duration-ms") ?? 0, Number("payload") ?? 0, Number("fail-every") ?? 0,
             Number("cancel-after"), Number("artifacts") ?? 0, Number("artifact-bytes") ?? 0,
-            Number("edge-budget") ?? 2_000_000, Flag("allow-large"));
+            Number("edge-budget") ?? 2_000_000, Flag("allow-large"), Flag("resource-contention"));
         int iterations = Number("iterations") ?? (profile is "smoke" or "profiling" or "stress" ? 1 : 5);
         int warmup = Number("warmup") ?? (profile is "smoke" or "profiling" or "stress" ? 0 : 1);
         int timeout = Number("timeout") ?? (profile is "extended" or "stress" ? 1800 : 300);
@@ -51,6 +56,9 @@ internal sealed record Options(string Profile, string Mode, string Output, Workl
         int rss = Number("rss-limit-mb") ?? 0;
         bool reconnect = Flag("reconnect");
         bool restart = Flag("restart");
+        bool churn = Flag("churn");
+        string? scratch = Take("scratch");
+        int rpcProbes = Number("rpc-probes") ?? 0;
         string profilerMode = Take("profiler-mode") ?? "cpu";
 
         string? destination = Take("ssh-destination");
@@ -66,6 +74,17 @@ internal sealed record Options(string Profile, string Mode, string Output, Workl
             throw new ArgumentException("Unknown option(s): " + string.Join(", ", values.Keys));
         }
 
+        if (scratch is not null && scratchRoot is not null)
+        {
+            throw new ArgumentException("Use only one of --scratch and --scratch-root.");
+        }
+
+        scratch = scratch is null ? null : Path.GetFullPath(scratch);
+        if (scratch is not null && !Directory.Exists(scratch))
+        {
+            throw new ArgumentException("The scratch root must be an existing directory.");
+        }
+
         workload.Validate();
         return !Enum.IsDefined(topology) || profile is not ("smoke" or "standard" or "extended" or "stress" or "profiling") ||
             mode is not ("engine" or "process" or "host" or "storage" or "all" or "ssh") ||
@@ -77,13 +96,18 @@ internal sealed record Options(string Profile, string Mode, string Output, Workl
                 !ssh.Workspace.StartsWith('/') || restart || rss != 0 || clients != 1)) ||
             ((mode is "host" or "ssh" || (mode == "all" && host is not null)) && (workload.DurationMs != 0 || workload.PayloadBytes != 0 ||
                 workload.FailEvery != 0 || workload.CancelAfter.HasValue || workload.Artifacts != 0)) ||
-            cache is not ("fresh" or "warm") || clients is < 1 or > 8 || operations < clients || operations > 100 ||
+            cache is not ("fresh" or "warm") || clients is < 1 or > 16 || operations < clients || operations > 2000 ||
             jobs * clients > 64 || iterations is < 1 or > 100 || warmup is < 0 or > 20 || timeout is < 1 or > 86400 ||
-            rss < 0 || (mode == "process" && nodes > 10_000 && !workload.AllowLarge)
+            rss < 0 || (churn && mode != "host") || rpcProbes is < 0 or > 1000 ||
+            (rpcProbes > 0 && (mode != "host" || churn)) || (mode == "process" && nodes > 10_000 && !workload.AllowLarge)
             ? throw new ArgumentException("Invalid campaign configuration or missing executable/runtime mode.")
             : new(profile, mode, output, workload, nodes, iterations, warmup, timeout,
             host is null ? null : Path.GetFullPath(host), worker is null ? null : Path.GetFullPath(worker),
-            hostMode, cache, clients, operations, rss, reconnect, restart, profilerMode, ssh, remoteBuild);
+                hostMode, cache, clients, operations, rss, reconnect, restart, profilerMode, ssh, remoteBuild, churn)
+            {
+                ScratchRoot = scratchRoot is null ? scratch : Path.GetFullPath(scratchRoot),
+                RpcProbes = rpcProbes
+            };
     }
 
     internal IEnumerable<(string Kind, Workload Spec)> Cases()

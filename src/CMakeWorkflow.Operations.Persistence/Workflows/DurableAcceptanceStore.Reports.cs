@@ -86,10 +86,13 @@ public sealed partial class DurableAcceptanceStore
             binary.Document.Id.Value, authorization.Document.Value, authorization.Identity, directory, exitCode, report,
             ReadCancellationTime(accepted.OperationId));
         VerifyNativeReportBinding(accepted, terminal);
-        await OperationArtifactReader.VerifyTerminalArtifactsAsync(new WorkspaceReadPaths(workspace), terminal, ct);
         DocumentStore store = await OpenExecutionDocumentsAsync(ct);
         await RecoveryFaults.HitAsync("before-report-publication", null, ct);
         DocumentDescriptor descriptor = await store.PublishExecutionReportAsync(terminal, ReportRetention(accepted.OperationId), ct);
+        // A retained report records the runner's evidence for exact retry. Only the ledger commit exposes it
+        // as a verified outcome, and that commit must follow artifact verification on every attempt.
+        await RecoveryFaults.HitAsync("before-terminal-artifact-verification", null, ct);
+        await OperationArtifactReader.VerifyTerminalArtifactsAsync(new WorkspaceReadPaths(workspace), terminal, ct);
         await RecoveryFaults.HitAsync("before-terminal-commit", null, ct);
         CommitNativeExecution(terminal, descriptor);
         await RecoveryFaults.HitAsync("after-terminal-commit", null, ct);

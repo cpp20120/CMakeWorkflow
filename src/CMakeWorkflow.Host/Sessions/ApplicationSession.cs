@@ -391,7 +391,7 @@ public sealed partial class DoctorSession
         ReadAsync(request, (paths, ct) => LookupOperation(paths, request.OperationId, byRequestId: false, ct),
             cancellationToken);
 
-    private static Task<OperationReference> LookupOperation(WorkspaceReadPaths paths, string id, bool byRequestId,
+    private Task<OperationReference> LookupOperation(WorkspaceReadPaths paths, string id, bool byRequestId,
         CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -408,13 +408,24 @@ public sealed partial class DoctorSession
 
         _ = paths.Database(storePath);
         using DurableAcceptanceStore store = new(paths.WorkspaceDirectory, readOnly: true);
-        AcceptedWorkflow? accepted = byRequestId ? store.Find(id) : store.Get(id);
-        return accepted is null
-            ? throw new KeyNotFoundException("Unknown operation.")
-            : Task.FromResult(new OperationReference(accepted.WorkspaceId, accepted.OperationId,
+        AcceptedWorkflow accepted = (byRequestId ? store.Find(id) : store.Get(id))
+            ?? throw new KeyNotFoundException("Unknown operation.");
+        bool? scheduled = durableExecutions?.IsActive(accepted.WorkspaceId, accepted.OperationId);
+        if (scheduled == false && accepted.State is "accepted_not_dispatched" or "dispatch_authorized" or "cancel_requested"
+            && !accepted.CanceledBeforeDispatch)
+        {
+            // Re-read after observing the worker leave so a terminal commit wins over an older snapshot.
+            accepted = store.Get(accepted.OperationId) ?? throw new KeyNotFoundException("Unknown operation.");
+            scheduled = durableExecutions?.IsActive(accepted.WorkspaceId, accepted.OperationId);
+        }
+
+        return Task.FromResult(new OperationReference(accepted.WorkspaceId, accepted.OperationId,
             accepted.ClientRequestId, store.GetDomainKind(accepted.OperationId), accepted.State,
-            accepted.ManifestSha256,
-            accepted.ManifestBaseDirectory));
+            accepted.ManifestSha256, accepted.ManifestBaseDirectory)
+        {
+            CanceledBeforeDispatch = accepted.CanceledBeforeDispatch,
+            IsScheduledOnHost = scheduled
+        });
     }
 
     public Task<OperationOverview> OperationOverviewAsync(OperationGetRequest request,
@@ -427,6 +438,7 @@ public sealed partial class DoctorSession
             {
                 // Finalization can commit before the background task leaves the coordinator.
                 overview = await OperationOverviewReader.ReadAsync(paths, request.OperationId, ct);
+                scheduled = durableExecutions?.IsActive(overview.Operation.WorkspaceId, request.OperationId);
             }
             return overview with { IsScheduledOnHost = scheduled };
         }, cancellationToken);
@@ -442,7 +454,7 @@ public sealed partial class DoctorSession
 
     public Task<OperationArtifactList> OperationArtifactListAsync(OperationArtifactListRequest request,
         CancellationToken cancellationToken) =>
-        ReadAsync(request, (paths, ct) => OperationArtifactReader.ListAsync(paths, request.OperationId, ct),
+        ReadAsync(request, (paths, ct) => OperationArtifactReader.ListAsync(paths, request.OperationId, request.CandidateOffset, ct),
             cancellationToken);
 
     public Task<OperationArtifactChunk> OperationArtifactReadAsync(OperationArtifactChunkRequest request,

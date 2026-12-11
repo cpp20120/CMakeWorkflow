@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using CMakeWorkflow.CMake.Artifacts;
@@ -322,7 +323,12 @@ public static class WorkflowRunner
         using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         await using WorkflowEventJournal events = await WorkflowEventJournal.OpenAsync(
             output, eventsToStdout, resume ? report : null, appendEvent, previousEventSequence, checkpoint is { WriteProjection: false });
-        await SaveAsync(report, output, events, checkpoint);
+        bool measurePersistence = diagnosticLogger?.IsEnabled(LogLevel.Debug) == true;
+        long checkpointTicks = 0;
+        long eventTicks = 0;
+        int checkpointCount = 0;
+        int eventCount = 0;
+        await SaveTimedAsync();
         try
         {
             string[] mutationTrees = [.. plan.Nodes.Where(n => n.Definition.Kind is not ("inspect" or "profile_snapshot" or "format_check"))
@@ -395,7 +401,7 @@ public static class WorkflowRunner
                     PersistCheckpoint = async () =>
                     {
                         committedRevision = null;
-                        await SaveAsync(report, output, events, checkpoint, dirty);
+                        await SaveTimedAsync(dirty);
                         dirty.Clear();
                     },
                     ConfirmDispatch = beforeExternalDispatch is null
@@ -513,10 +519,12 @@ public static class WorkflowRunner
             report.RecoveryPhase = "interrupted";
         }
 
+        // Cancellation after the last successful node does not undo its completed execution.
         report.Status = report.Nodes.Any(n => n.Status == "outcome_unknown") ? "outcome_unknown"
+            : report.Error is null && report.Nodes.All(n => n.Status == "succeeded") ? "succeeded"
             : ct.IsCancellationRequested ? "canceled"
             : report.Nodes.Any(n => n.Status == "needs_attention") ? "needs_attention"
-            : report.Error is null && report.Nodes.All(n => n.Status == "succeeded") ? "succeeded" : "failed";
+            : "failed";
         try
         {
             report.EnvironmentAtEnd = await EnvironmentProvenance.CaptureHostAsync(CancellationToken.None);
@@ -562,12 +570,49 @@ public static class WorkflowRunner
             : report.Status == "outcome_unknown" ? 4 : 1;
         if (separateTerminalReport && exitCode is 0 or 1 or 130)
         {
-            await events.PublishAsync(report);
+            await PublishEventsTimedAsync(null);
+            LogPersistenceTiming();
             return (exitCode, report);
         }
 
-        await SaveAsync(report, output, events, checkpoint);
+        await SaveTimedAsync();
+        LogPersistenceTiming();
         return (exitCode, null);
+
+        async Task SaveTimedAsync(IEnumerable<int>? dirty = null)
+        {
+            if (!measurePersistence)
+            {
+                await SaveAsync(report, output, events, checkpoint, dirty);
+                return;
+            }
+
+            long start = Stopwatch.GetTimestamp();
+            await PersistCheckpointAsync(report, output, checkpoint, dirty, CancellationToken.None);
+            _ = Interlocked.Add(ref checkpointTicks, Stopwatch.GetTimestamp() - start);
+            _ = Interlocked.Increment(ref checkpointCount);
+            await PublishEventsTimedAsync(dirty);
+        }
+
+        async Task PublishEventsTimedAsync(IEnumerable<int>? dirty)
+        {
+            long start = Stopwatch.GetTimestamp();
+            await events.PublishAsync(report, dirty);
+            if (measurePersistence)
+            {
+                _ = Interlocked.Add(ref eventTicks, Stopwatch.GetTimestamp() - start);
+                _ = Interlocked.Increment(ref eventCount);
+            }
+        }
+
+        void LogPersistenceTiming()
+        {
+            if (measurePersistence && diagnosticLogger is not null)
+            {
+                WorkflowRunnerLog.PersistenceTiming(diagnosticLogger, checkpointCount,
+                    checkpointTicks * 1000.0 / Stopwatch.Frequency, eventCount, eventTicks * 1000.0 / Stopwatch.Frequency);
+            }
+        }
     }
 
     private static string LogStem(IReadOnlyDictionary<string, int> retriesByNode, string nodeId)

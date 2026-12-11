@@ -1234,7 +1234,10 @@ Catalog of verified finalized run files.
 Source: [src/CMakeWorkflow.Client/Workflows/OperationArtifactContracts.cs](../../src/CMakeWorkflow.Client/Workflows/OperationArtifactContracts.cs#L33)
 
 ```csharp
-public sealed record OperationArtifactList(string OperationId, string ReportSha256, System.Collections.Generic.List<CMakeWorkflow.Client.Workflows.OperationArtifactInfo> Artifacts);
+public sealed record OperationArtifactList(string OperationId, string ReportSha256, System.Collections.Generic.List<CMakeWorkflow.Client.Workflows.OperationArtifactInfo> Artifacts)
+{
+    public int? NextCandidateOffset { get; init; }
+}
 ```
 
 #### `OperationNodeView`
@@ -1324,7 +1327,11 @@ dispatch_authorized describe admission; authorized does not prove a process star
 Source: [src/CMakeWorkflow.Client/Workflows/OperationSnapshot.cs](../../src/CMakeWorkflow.Client/Workflows/OperationSnapshot.cs#L15)
 
 ```csharp
-public sealed record OperationSnapshot(string WorkspaceId, string OperationId, string ClientRequestId, string Kind, string State, string ManifestSha256, string ManifestBaseDirectory);
+public sealed record OperationSnapshot(string WorkspaceId, string OperationId, string ClientRequestId, string Kind, string State, string ManifestSha256, string ManifestBaseDirectory)
+{
+    public bool CanceledBeforeDispatch { get; init; }
+    public bool? IsScheduledOnHost { get; init; }
+}
 ```
 
 #### `PrepareTargetOptions`
@@ -1432,6 +1439,7 @@ public sealed class WorkflowOperation(CMakeWorkflow.Client.CMakeWorkflowClient c
     public System.Threading.Tasks.Task<CMakeWorkflow.Client.Workflows.OperationOverview> GetOverviewAsync(System.Threading.CancellationToken ct = default);
     public System.Threading.Tasks.Task<CMakeWorkflow.Client.Workflows.OperationReportSnapshot> GetReportAsync(System.Threading.CancellationToken ct = default);
     public System.Threading.Tasks.Task<CMakeWorkflow.Client.Workflows.OperationArtifactList> ListArtifactsAsync(System.Threading.CancellationToken ct = default);
+    public System.Threading.Tasks.Task<CMakeWorkflow.Client.Workflows.OperationArtifactList> ListArtifactPageAsync(int candidateOffset = 0, System.Threading.CancellationToken ct = default);
     public System.Threading.Tasks.Task<CMakeWorkflow.Client.Workflows.OperationArtifactChunk> ReadArtifactChunkAsync(CMakeWorkflow.Client.Workflows.OperationArtifactInfo artifact, long offset, int count = 65536, System.Threading.CancellationToken ct = default);
     public System.Threading.Tasks.Task<string> DownloadArtifactAsync(CMakeWorkflow.Client.Workflows.OperationArtifactInfo artifact, string destinationPath, System.IProgress<long>? progress = null, System.Threading.CancellationToken ct = default);
     public System.Threading.Tasks.Task<CMakeWorkflow.Client.Workflows.CancellationReceipt> RequestCancellationAsync(long expectedRevision, System.Threading.CancellationToken ct = default);

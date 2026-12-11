@@ -16,7 +16,7 @@ internal sealed record Workload(Topology Topology, int Nodes, int Seed = 42, int
     int? Edges = null, double? Density = null, int Depth = 8, int MaxFanIn = int.MaxValue,
     int MaxFanOut = int.MaxValue, int DurationMs = 0, int PayloadBytes = 0, int FailEvery = 0,
     int? CancelAfter = null, int Artifacts = 0, int ArtifactBytes = 0, int EdgeBudget = 2_000_000,
-    bool AllowLarge = false)
+    bool AllowLarge = false, bool ResourceContention = false)
 {
     internal void Validate()
     {
@@ -254,9 +254,14 @@ internal sealed class SyntheticDag
     {
         SchemaVersion = 2,
         Contexts = new(StringComparer.Ordinal) { ["build"] = new() { BuildDirectory = buildDirectory } },
-        Nodes = [.. Ids.Select(id => new WorkflowNode
+        Nodes = [.. Ids.Select((id, index) => new WorkflowNode
         {
-            Id = id, Kind = "inspect", Context = "build", DependsOn = [.. Dependencies[id]]
+            Id = id, Kind = "inspect", Context = "build", DependsOn = [.. Dependencies[id]],
+            Exclusive = IsExclusive(index),
+            Resources = Resource(index) is int resource ? [FormattableString.Invariant($"resource-{resource}")] : []
         })]
     };
+
+    internal bool IsExclusive(int index) => Spec.ResourceContention && index % 17 == 0;
+    internal int? Resource(int index) => Spec.ResourceContention && index % 5 != 0 ? index % 4 : null;
 }

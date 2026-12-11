@@ -103,6 +103,17 @@ internal static class HostResourceGovernorTests
             }
             Check(coordinator.GetStatus().Operations.Count == 0 && governor.Snapshot().QueuedPermits == 0,
                 "canceled and refused work must disappear from status");
+            // A replay of cancellation committed before authorization must not register
+            // another worker or request permits, even on a different coordinator.
+            using (DurableExecutionCoordinator restarted = new(governor, ct))
+            {
+                OperationReference replay = restarted.StartProcess(root.FullName, a);
+                Check(replay.OperationId == first.OperationId && replay.State == "cancel_requested" && replay.CanceledBeforeDispatch &&
+                    !restarted.IsActive(replay.WorkspaceId, replay.OperationId) &&
+                    governor.Snapshot().QueuedPermits == 0,
+                    "replayed pre-dispatch cancellation registered a worker");
+                await restarted.DrainAsync().WaitAsync(ct);
+            }
             OperationReference retry = coordinator.StartProcess(root.FullName, b);
             Check(retry.OperationId == bId && coordinator.IsActive(retry.WorkspaceId, bId),
                 "exact retry after queue refusal must schedule the original operation");

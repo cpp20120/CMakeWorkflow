@@ -471,7 +471,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         {
             find.Transaction = transaction;
             find.CommandText =
-                "SELECT a.operation_id,a.request_digest,a.manifest_sha256,a.manifest_base_directory,COALESCE(f.terminal_state, CASE WHEN c.operation_id IS NOT NULL THEN 'cancel_requested' ELSE a.state END) FROM accepted_workflows a LEFT JOIN operation_finalizations f ON f.operation_id=a.operation_id LEFT JOIN operation_cancellations c ON c.operation_id=a.operation_id WHERE a.request_id=$id;";
+                "SELECT a.operation_id,a.request_digest,a.manifest_sha256,a.manifest_base_directory,COALESCE(f.terminal_state, CASE WHEN c.operation_id IS NOT NULL THEN 'cancel_requested' ELSE a.state END),a.state FROM accepted_workflows a LEFT JOIN operation_finalizations f ON f.operation_id=a.operation_id LEFT JOIN operation_cancellations c ON c.operation_id=a.operation_id WHERE a.request_id=$id;";
             _ = find.Parameters.AddWithValue("$id", clientRequestId);
             using SqliteDataReader reader = find.ExecuteReader();
             if (reader.Read())
@@ -482,7 +482,10 @@ public sealed partial class DurableAcceptanceStore : IDisposable
                 }
 
                 AcceptedWorkflow existing = new(WorkspaceId, reader.GetString(0), clientRequestId,
-                    reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4));
+                    reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4))
+                {
+                    CanceledBeforeDispatch = reader.GetString(4) == "cancel_requested" && reader.GetString(5) == "accepted_not_dispatched"
+                };
                 return existing;
             }
         }
@@ -740,12 +743,15 @@ public sealed partial class DurableAcceptanceStore : IDisposable
     {
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText =
-            "SELECT a.operation_id,a.request_digest,a.manifest_sha256,a.manifest_base_directory,COALESCE(f.terminal_state, CASE WHEN c.operation_id IS NOT NULL THEN 'cancel_requested' ELSE a.state END) FROM accepted_workflows a LEFT JOIN operation_finalizations f ON f.operation_id=a.operation_id LEFT JOIN operation_cancellations c ON c.operation_id=a.operation_id WHERE a.request_id=$id;";
+            "SELECT a.operation_id,a.request_digest,a.manifest_sha256,a.manifest_base_directory,COALESCE(f.terminal_state, CASE WHEN c.operation_id IS NOT NULL THEN 'cancel_requested' ELSE a.state END),a.state FROM accepted_workflows a LEFT JOIN operation_finalizations f ON f.operation_id=a.operation_id LEFT JOIN operation_cancellations c ON c.operation_id=a.operation_id WHERE a.request_id=$id;";
         _ = command.Parameters.AddWithValue("$id", clientRequestId);
         using SqliteDataReader reader = command.ExecuteReader();
         return reader.Read()
             ? new(WorkspaceId, reader.GetString(0), clientRequestId, reader.GetString(1),
                 reader.GetString(2), reader.GetString(3), reader.GetString(4))
+            {
+                CanceledBeforeDispatch = reader.GetString(4) == "cancel_requested" && reader.GetString(5) == "accepted_not_dispatched"
+            }
             : null;
     }
 
@@ -754,12 +760,15 @@ public sealed partial class DurableAcceptanceStore : IDisposable
     {
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText =
-            "SELECT a.request_id,a.request_digest,a.manifest_sha256,a.manifest_base_directory,COALESCE(f.terminal_state, CASE WHEN c.operation_id IS NOT NULL THEN 'cancel_requested' ELSE a.state END) FROM accepted_workflows a LEFT JOIN operation_finalizations f ON f.operation_id=a.operation_id LEFT JOIN operation_cancellations c ON c.operation_id=a.operation_id WHERE a.operation_id=$id;";
+            "SELECT a.request_id,a.request_digest,a.manifest_sha256,a.manifest_base_directory,COALESCE(f.terminal_state, CASE WHEN c.operation_id IS NOT NULL THEN 'cancel_requested' ELSE a.state END),a.state FROM accepted_workflows a LEFT JOIN operation_finalizations f ON f.operation_id=a.operation_id LEFT JOIN operation_cancellations c ON c.operation_id=a.operation_id WHERE a.operation_id=$id;";
         _ = command.Parameters.AddWithValue("$id", operationId);
         using SqliteDataReader reader = command.ExecuteReader();
         return reader.Read()
             ? new(WorkspaceId, operationId, reader.GetString(0), reader.GetString(1),
                 reader.GetString(2), reader.GetString(3), reader.GetString(4))
+            {
+                CanceledBeforeDispatch = reader.GetString(4) == "cancel_requested" && reader.GetString(5) == "accepted_not_dispatched"
+            }
             : null;
     }
 

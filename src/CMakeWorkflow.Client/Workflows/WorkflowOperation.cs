@@ -45,6 +45,15 @@ public sealed class WorkflowOperation(CMakeWorkflowClient client, string operati
         return client.Proxy.ArtifactsAsync(new(OperationId), ct);
     }
 
+    /// <summary>Discovers a bounded page of finalized artifacts. Start at zero and follow the returned candidate offset.</summary>
+    /// <remarks>A page may contain fewer files than candidates examined when optional files are absent.</remarks>
+    public Task<OperationArtifactList> ListArtifactPageAsync(int candidateOffset = 0, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(candidateOffset);
+        client.RequireCapability("operations/artifacts/list");
+        return client.Proxy.ArtifactsAsync(new(OperationId) { CandidateOffset = candidateOffset }, ct);
+    }
+
     /// <summary>Reads at most 64 KiB from a catalogued finalized artifact.</summary>
     /// <remarks>
     /// Size and last-write evidence are sent to detect changes. Chunk reads alone do not validate the complete file hash.
@@ -212,6 +221,10 @@ public sealed class WorkflowOperation(CMakeWorkflowClient client, string operati
             }
 
             OperationSnapshot operation = await GetSnapshotAsync(ct);
+            if (operation.CanceledBeforeDispatch)
+            {
+                yield break;
+            }
             if (operation.State is "succeeded" or "failed" or "canceled")
             {
                 // The journal is published before durable finalization; drain once
@@ -236,14 +249,15 @@ public sealed class WorkflowOperation(CMakeWorkflowClient client, string operati
 
                 continue;
             }
+            RequireScheduled(operation);
             await Task.Delay(delay, ct);
         }
     }
 
-    /// <summary>Polls until durable state is succeeded, failed or canceled.</summary>
+    /// <summary>Polls until verified completion or durable cancellation before dispatch.</summary>
     /// <remarks>
     /// Cancellation stops polling only. Failed/canceled operation outcomes are returned as snapshots, not thrown as task cancellation.
-    /// Unresolved recovery states are not terminal and may require operator action; RPC failures propagate without retry.
+    /// An unscheduled unresolved operation requires explicit recovery. RPC failures propagate without retry.
     /// </remarks>
     /// <param name="pollInterval">Delay between reads; null uses 300 milliseconds.</param>
     /// <param name="ct">Cancels reads/delays without requesting operation cancellation.</param>
@@ -254,12 +268,22 @@ public sealed class WorkflowOperation(CMakeWorkflowClient client, string operati
         while (true)
         {
             OperationSnapshot state = await GetSnapshotAsync(ct);
-            if (state.State is "succeeded" or "failed" or "canceled")
+            if (state.CanceledBeforeDispatch || state.State is "succeeded" or "failed" or "canceled")
             {
                 return state;
             }
 
+            RequireScheduled(state);
             await Task.Delay(delay, ct);
+        }
+    }
+
+    private static void RequireScheduled(OperationSnapshot state)
+    {
+        if (state.IsScheduledOnHost == false)
+        {
+            throw new InvalidOperationException(
+                $"Operation {state.OperationId} has no verified terminal report and is not scheduled on this Host. Inspect recovery evidence before retrying.");
         }
     }
 }

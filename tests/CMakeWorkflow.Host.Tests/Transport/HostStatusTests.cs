@@ -64,7 +64,12 @@ internal static class HostStatusTests
             await Task.Delay(20, ct);
         } while (true);
         Check(!File.Exists(Path.Combine(other, "status.effect")), "Canceled queued operation dispatched.");
-        Check((await waiting.GetSnapshotAsync(ct)).State == "cancel_requested", "Queued cancellation lost durable intent.");
+        OperationSnapshot canceled = await waiting.WaitForCompletionAsync(ct: ct);
+        Check(canceled is { State: "cancel_requested", CanceledBeforeDispatch: true, IsScheduledOnHost: false },
+            "Queued cancellation did not yield an observable nondispatch outcome.");
+        Check((await waiting.GetOverviewAsync(ct)) is { IsFinalized: false, Operation.CanceledBeforeDispatch: true },
+            "Queued cancellation was incorrectly presented as a verified terminal report.");
+        Console.WriteLine("PASS QueuedCancellationCompletesWaitWithoutFabricatingReport");
         Check(provider.Contains(1100, waiting.OperationId) && provider.Contains(1103, running.OperationId) &&
             provider.Contains(1105, waiting.OperationId) && !provider.Contains(1103, waiting.OperationId),
             "Structured logging must describe reservation, execution and queued cancellation with operation identity.");

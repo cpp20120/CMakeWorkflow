@@ -34,6 +34,23 @@ internal static class Validation
         Reject<ArgumentException>(() => SyntheticDag.Generate(new(Topology.Dense, 100_000)));
         Reject<ArgumentException>(() => Options.Parse(["--jobs", "0"]));
         Reject<ArgumentException>(() => Options.Parse(["--cache", "bogus"]));
+        Reject<ArgumentException>(() => Options.Parse(["--rpc-probes", "10"]));
+        Require(LatencySummary.From([4, 1, 3, 2]) == new LatencySummary(4, 2, 4, 4, 4),
+            "nearest-rank latency summary");
+        using (BenchmarkHostEndpoint endpoint = new())
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                _ = CMakeWorkflow.Host.Transport.LocalTransport.PipeName(endpoint.Endpoint);
+            }
+            else
+            {
+                CMakeWorkflow.Host.Transport.LocalTransport.ValidateUnixEndpoint(endpoint.Endpoint);
+            }
+        }
+        Require(Options.Parse(["--scratch-root", "."]).ScratchRoot == Path.GetFullPath("."),
+            "explicit scratch root is normalized");
+        Require(Options.Parse([]).ScratchRoot is null, "default scratch behavior preserved");
         Reject<InvalidDataException>(() => Campaign.Validate([]));
         using Process self = Process.GetCurrentProcess();
         ResourceSample sample = ResourceSample.Read(self);
@@ -51,6 +68,10 @@ internal static class Validation
         DirectoryInfo root = Directory.CreateTempSubdirectory("cmwf-p5-test-");
         try
         {
+            Options scratch = Options.Parse(["--scratch", root.FullName]);
+            DirectoryInfo isolated = OptionDirectory.CreateScratch(scratch.ScratchRoot);
+            Require(isolated.Parent?.FullName == root.FullName, "scratch filesystem selection");
+            isolated.Delete();
             string output = Path.Combine(root.FullName, "run");
             OptionDirectory.Create(output);
             Reject<IOException>(() => OptionDirectory.Create(output));
