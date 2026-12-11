@@ -65,6 +65,7 @@ internal static class PerfToolkitComparison
 
     internal static async Task CheckSwitchParityAsync(string trace, string directory, string[] rows)
     {
+        CheckSwitchTextFormats();
         string script = await RunAsync("perf", ["script", "--ns", "-i", trace, .. SwitchFields], directory);
         string[] fromPerf = PerfSwitches(script);
         List<string> fromWorker = [];
@@ -76,23 +77,54 @@ internal static class PerfToolkitComparison
                 row.GetProperty("previousThreadId").GetUInt32(), row.GetProperty("nextThreadId").GetUInt32()));
         }
 
-        Require(fromPerf.Length == 285 && fromWorker.Order(StringComparer.Ordinal).SequenceEqual(fromPerf),
-            "The scheduler CPU, timestamp, or switched thread IDs differ from perf script.");
+        string[] orderedWorker = [.. fromWorker.Order(StringComparer.Ordinal)];
+        if (fromPerf.Length != 285 || !orderedWorker.SequenceEqual(fromPerf))
+        {
+            string examples = string.Join('\n', script.Split('\n')
+                .Where(line => line.Contains("sched_switch", StringComparison.Ordinal)).Take(5));
+            string workerOnly = string.Join(", ", orderedWorker.Except(fromPerf, StringComparer.Ordinal).Take(5));
+            string perfOnly = string.Join(", ", fromPerf.Except(orderedWorker, StringComparer.Ordinal).Take(5));
+            throw new UnreachableException(FormattableString.Invariant(
+                $"Scheduler parity failed: worker={orderedWorker.Length}, perf={fromPerf.Length}, expected=285. Worker-only: {workerOnly}; perf-only: {perfOnly}. First perf switch lines:\n{examples}"));
+        }
+
         Console.WriteLine("PASS PerfToolkitCookedSwitchesMatchPerfScript");
     }
 
     private static string SwitchKey(uint cpu, ulong time, uint previous, uint next) =>
         FormattableString.Invariant($"{cpu}/{time}/{previous}/{next}");
 
+    private static void CheckSwitchTextFormats()
+    {
+        const string fields = "task 2002/2002 [000] 12782.555136396: sched:sched_switch: " +
+            "prev_comm=worker prev_pid=2384 prev_prio=120 prev_state=S ==> next_comm=other next_pid=17 next_prio=120";
+        const string compact = "task 2002/2002 [000] 12782.555136396: sched:sched_switch: " +
+            "worker:2384 [120] S ==> other:17 [120]";
+        const string idle = "task 2002/2002 [001] 12782.555136397: sched:sched_switch: " +
+            "worker:2384 [120] R ==> swapper/1:0 [120]";
+        const string malformed = "task 2002/2002 [000] 12782.555136396: sched:sched_switch: " +
+            "worker:2384 [120] S ==> other:bad [120]";
+        Require(PerfSwitches(fields) is ["0/12782555136396/2384/17"] &&
+                PerfSwitches(compact) is ["0/12782555136396/2384/17"] &&
+                PerfSwitches(idle) is ["1/12782555136397/2384/0"] &&
+                PerfSwitches(malformed).Length == 0 && PerfSwitches(fields + "\n" + compact).Length == 2,
+            "The perf switch parser must preserve CPU, nanoseconds, TIDs, idle and duplicate records in both formats.");
+    }
+
     private static string[] PerfSwitches(string script)
     {
+        // libtraceevent's sched_switch plugin prints comm:TID [priority] rather
+        // than the tracepoint's original named fields. Both encode the same IDs.
         MatchCollection switches = Regex.Matches(script,
-            @"(?m)^.*\[(\d+)\]\s+(\d+\.\d+):[ \t]+sched:sched_switch:.*?prev_pid=(\d+).*?next_pid=(\d+)");
+            @"(?m)^[^\r\n]*?\[[ \t]*(?<cpu>\d+)\][ \t]+(?<time>\d+\.\d{9}):[ \t]+sched:sched_switch:[ \t]+" +
+            @"(?:[^\r\n]*?\bprev_pid=(?<previous>\d+)\b[^\r\n]*?\bnext_pid=(?<next>\d+)\b|" +
+            @"[^\r\n]*?:(?<previous>\d+)[ \t]+\[-?\d+\][ \t]+[^\r\n]*?[ \t]+==>[ \t]+" +
+            @"[^\r\n]*?:(?<next>\d+)[ \t]+\[-?\d+\][ \t]*\r?$)");
         return [.. switches.Select(match =>
-            SwitchKey(uint.Parse(match.Groups[1].ValueSpan, CultureInfo.InvariantCulture),
-                (ulong)(decimal.Parse(match.Groups[2].ValueSpan, CultureInfo.InvariantCulture) * 1_000_000_000),
-                uint.Parse(match.Groups[3].ValueSpan, CultureInfo.InvariantCulture),
-                uint.Parse(match.Groups[4].ValueSpan, CultureInfo.InvariantCulture))).Order(StringComparer.Ordinal)];
+            SwitchKey(uint.Parse(match.Groups["cpu"].ValueSpan, CultureInfo.InvariantCulture),
+                Nanoseconds(match.Groups["time"].ValueSpan),
+                uint.Parse(match.Groups["previous"].ValueSpan, CultureInfo.InvariantCulture),
+                uint.Parse(match.Groups["next"].ValueSpan, CultureInfo.InvariantCulture))).Order(StringComparer.Ordinal)];
     }
 
     private static async Task<(JsonObject Evidence, string Projection)> MeasureWorkerAsync(
