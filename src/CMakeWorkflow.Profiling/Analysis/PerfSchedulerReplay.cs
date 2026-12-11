@@ -19,8 +19,16 @@ internal sealed partial class PerfSchedulerReplay
     [GeneratedRegex(@":(?<pid>\d+)/(?<tid>\d+)\s*$")]
     private static partial Regex ExecFields();
 
-    [GeneratedRegex(@"(?:^|\s)(prev_pid|next_pid|prev_state|pid)=(\S+)")]
+    [GeneratedRegex(@"(?:^|\s)(prev_pid|next_pid|prev_state|pid|success)=(\S+)")]
     private static partial Regex SchedulerFields();
+
+    // libtraceevent's optional sched plugin renders the same payload with
+    // comm:TID [priority] and state instead of named tracepoint fields.
+    [GeneratedRegex(@"^\s*(?:[^\r\n]*?:)?(?<previous>\d+)\s+\[-?\d+\]\s+(?<state>\S+)\s+==>\s+(?:[^\r\n]*?:)?(?<next>\d+)\s+\[-?\d+\]\s*$")]
+    private static partial Regex CompactSwitch();
+
+    [GeneratedRegex(@"^\s*(?:[^\r\n]*?:)?(?<tid>\d+)\s+\[-?\d+\](?:\s+success=(?<success>[01]))?(?:\s+CPU:\d+)?\s*$")]
+    private static partial Regex CompactWakeup();
 
     [GeneratedRegex(@"(?:^|,\s*)clockid\s*=\s*(-?\d+)")]
     private static partial Regex ClockField();
@@ -87,9 +95,13 @@ internal sealed partial class PerfSchedulerReplay
                 break;
             case "sched:sched_wakeup:":
             case "sched:sched_wakeup_new:":
-                if (TryId(Field(body, "pid"), out int tid))
+                if (TryWakeupFields(body, out int tid, out bool successful))
                 {
-                    reconstruction.Wake(tid, TryId(record.Groups["cpu"].ValueSpan, out int cpu) ? cpu : null, time);
+                    reconstruction.Providers(@switch: false, wake: true);
+                    if (successful)
+                    {
+                        reconstruction.Wake(tid, TryId(record.Groups["cpu"].ValueSpan, out int cpu) ? cpu : null, time);
+                    }
                 }
                 else
                 {
@@ -119,15 +131,7 @@ internal sealed partial class PerfSchedulerReplay
 
     private void SwitchEvent(ReadOnlySpan<char> cpuField, string body, long time)
     {
-        if (!TryId(cpuField, out int cpu) || !TryId(Field(body, "prev_pid"), out int previous) ||
-            !TryId(Field(body, "next_pid"), out int next) || previous == next)
-        {
-            reconstruction.ObserveRejected();
-            return;
-        }
-
-        string previousState = Field(body, "prev_state");
-        if (previousState.Length == 0)
+        if (!TryId(cpuField, out int cpu) || !TrySwitchFields(body, out int previous, out int next, out string previousState))
         {
             reconstruction.ObserveRejected();
             return;
@@ -140,6 +144,36 @@ internal sealed partial class PerfSchedulerReplay
             _ => LinuxSchedulerReconstruction.SwitchOut.Unknown
         };
         reconstruction.Switch(cpu, previous, next, disposition, time);
+    }
+
+    internal static bool TrySwitchFields(string body, out int previous, out int next, out string previousState)
+    {
+        previousState = Field(body, "prev_state");
+        next = 0;
+        if (TryId(Field(body, "prev_pid"), out previous) && TryId(Field(body, "next_pid"), out next) &&
+            previousState.Length > 0)
+        {
+            return previous != next;
+        }
+
+        Match compact = CompactSwitch().Match(body);
+        previousState = compact.Groups["state"].Value;
+        return compact.Success && TryId(compact.Groups["previous"].ValueSpan, out previous) &&
+            TryId(compact.Groups["next"].ValueSpan, out next) && previous != next;
+    }
+
+    internal static bool TryWakeupFields(string body, out int tid, out bool successful)
+    {
+        string success = Field(body, "success");
+        successful = success != "0";
+        if (TryId(Field(body, "pid"), out tid))
+        {
+            return success is "" or "0" or "1";
+        }
+
+        Match compact = CompactWakeup().Match(body);
+        successful = compact.Groups["success"].Value != "0";
+        return compact.Success && TryId(compact.Groups["tid"].ValueSpan, out tid);
     }
 
     internal LinuxSchedulerReconstruction.Result Complete(bool externalLoss = false) => reconstruction.Complete(externalLoss);

@@ -11,15 +11,8 @@ namespace CMakeWorkflow.Profiling.Analysis;
 // system-wide scheduler trace: wakeups originating in other tasks may be absent.
 public static partial class PerfSchedulerAnalyzer
 {
-    [GeneratedRegex(@"\[\s*(?<cpu>\d+)\]\s+(?<time>\d+\.\d+):\s+sched:sched_(?<kind>switch|wakeup):\s+(?<data>.+)")]
+    [GeneratedRegex(@"\[\s*(?<cpu>\d+)\]\s+(?<time>\d+\.\d+):\s+sched:sched_(?<kind>switch|wakeup_new|wakeup):\s+(?<data>.+)")]
     private static partial Regex Header();
-
-    [GeneratedRegex(@"(?:^|\s)(?<key>prev_pid|next_pid|pid)=(?<pid>\d+)(?:\s|$)")]
-    private static partial Regex Pid();
-
-    private static string? Field(string data, string key) => Pid().Matches(data)
-        .Select(match => match.Groups["key"].Value == key ? match.Groups["pid"].Value : null)
-        .FirstOrDefault(value => value is not null);
 
     public static Task<int> ParseAsync(TextReader reader, TextWriter writer, CancellationToken ct) =>
         ParseAsync(reader, writer, replay: null, ct);
@@ -57,14 +50,9 @@ public static partial class PerfSchedulerAnalyzer
             int cpu = int.Parse(match.Groups["cpu"].Value, CultureInfo.InvariantCulture);
             string data = match.Groups["data"].Value;
 
-            async Task EventAsync(string? pid, string state)
+            async Task EventAsync(int threadId, string state)
             {
-                if (pid is null || emitted >= 10000)
-                {
-                    return;
-                }
-
-                if (!int.TryParse(pid, out int threadId))
+                if (emitted >= 10000)
                 {
                     return;
                 }
@@ -83,12 +71,15 @@ public static partial class PerfSchedulerAnalyzer
 
             if (match.Groups["kind"].Value == "switch")
             {
-                await EventAsync(Field(data, "prev_pid"), "offcpu");
-                await EventAsync(Field(data, "next_pid"), "running");
+                if (PerfSchedulerReplay.TrySwitchFields(data, out int previous, out int next, out _))
+                {
+                    await EventAsync(previous, "offcpu");
+                    await EventAsync(next, "running");
+                }
             }
-            else
+            else if (PerfSchedulerReplay.TryWakeupFields(data, out int tid, out bool successful) && successful)
             {
-                await EventAsync(Field(data, "pid"), "ready");
+                await EventAsync(tid, "ready");
             }
         }
 

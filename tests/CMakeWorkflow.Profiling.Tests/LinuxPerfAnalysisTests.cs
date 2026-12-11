@@ -13,6 +13,7 @@ internal static class LinuxPerfAnalysisTests
         SchedulerKeepsGenerationsAndMeasuresClosedPairs();
         SchedulerWithholdsLossAndMixedClocks();
         SchedulerDiscardsReusedAndCrossCpuOpenIntervals();
+        await SchedulerAcceptsCompactPluginEventsAsync();
         await BinaryFixturesPreserveLegacyStacksAndMissingWakeupsAsync(fixtures);
     }
 
@@ -107,6 +108,36 @@ internal static class LinuxPerfAnalysisTests
         Console.WriteLine("PASS " + nameof(SchedulerDiscardsReusedAndCrossCpuOpenIntervals));
     }
 
+    private static async Task SchedulerAcceptsCompactPluginEventsAsync()
+    {
+        const string compact = """
+            # event : name = sched:sched_switch, use_clockid = 1, clockid = 1
+            # event : name = sched:sched_wakeup, use_clockid = 1, clockid = 1
+            init 0 [000] 0.000000000: PERF_RECORD_FORK(42:42):(1:1)
+            work 42 [000] 0.000000010: sched:sched_switch: swapper/0:0 [120] R ==> work:42 [120]
+            work 42 [000] 0.000000020: sched:sched_switch: work:42 [120] S ==> swapper/0:0 [120]
+            wake 52 [001] 0.000000022: sched:sched_wakeup: work:42 [120] success=0 CPU:000
+            wake 52 [001] 0.000000025: sched:sched_wakeup_new: work:42 [120] CPU:000
+            work 42 [000] 0.000000030: sched:sched_switch: swapper/0:0 [120] R ==> work:42 [120]
+            work 42 [000] 0.000000040: sched:sched_switch: work:42 [120] X ==> swapper/0:0 [120]
+            """;
+        LinuxSchedulerReconstruction.Result result = Replay(compact).Complete();
+        Require(!result.Unsafe && result.RejectedRecords == 0 && result.Switches == 4 && result.Wakeups == 1 &&
+            result.Totals[(int)LinuxSchedulerReconstruction.Kind.Running] == new LinuxSchedulerReconstruction.Totals(2, 20, 10) &&
+            result.Totals[(int)LinuxSchedulerReconstruction.Kind.Blocked] == new LinuxSchedulerReconstruction.Totals(1, 5, 5) &&
+            result.Totals[(int)LinuxSchedulerReconstruction.Kind.Ready] == new LinuxSchedulerReconstruction.Totals(1, 5, 5) &&
+            result.Totals[(int)LinuxSchedulerReconstruction.Kind.WakeupLatency] == new LinuxSchedulerReconstruction.Totals(1, 5, 5),
+            "Compact sched plugin fields or failed wakeup semantics changed interval evidence.");
+        using StringReader reader = new(compact);
+        using StringWriter writer = new();
+        Require(await PerfSchedulerAnalyzer.ParseAsync(reader, writer, CancellationToken.None) == 9,
+            "The timeline did not retain both switch endpoints and the successful wakeup.");
+        Require(Replay(compact + "\nwork 42 [000] 0.000000050: sched:sched_switch: work:bad [120] S ==> idle:0 [120]")
+            .Complete() is { Unsafe: true, RejectedRecords: 1, Intervals.Length: 0 },
+            "An invalid compact record did not invalidate interval evidence.");
+        Console.WriteLine("PASS " + nameof(SchedulerAcceptsCompactPluginEventsAsync));
+    }
+
     private static async Task BinaryFixturesPreserveLegacyStacksAndMissingWakeupsAsync(string fixtures)
     {
         using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(1));
@@ -118,9 +149,11 @@ internal static class LinuxPerfAnalysisTests
             string digest = await ProfileArtifactHash.Sha256Async(upstream, ct);
             (string timeline, JsonObject summary) = await PerfSchedulerAnalyzer.AnalyzeEvidenceAsync(
                 upstream, temp.FullName, "switches", digest, false, ct);
-            Require(File.Exists(timeline) && summary["observedSwitchRecords"]?.GetValue<long>() == 285 &&
+            string[] transitions = await File.ReadAllLinesAsync(timeline, ct);
+            Require(transitions.Length == 570 && summary["observedSwitchRecords"]?.GetValue<long>() == 285 &&
                 summary["observedWakeupRecords"] is null && summary["wakeupLatency"] is null &&
-                summary["rejectedRecords"]?.GetValue<long>() == 0, "Real switch replay or missing provider semantics differ.");
+                summary["rejectedRecords"]?.GetValue<long>() == 0, "Real switch replay or missing provider semantics differ: " +
+                summary.ToJsonString() + FormattableString.Invariant($"; timeline rows={transitions.Length}"));
 
             string cpu = Path.Combine(fixtures, "cpu-fp.perf.data");
             (string stackPath, string? mappingsPath) = await PerfStackAnalyzer.AnalyzeWithModulesAsync(cpu,
