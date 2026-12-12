@@ -26,6 +26,7 @@ internal static class CliApplication
         ["history", .. string[] tail] => HistoryCommand.ExecuteAsync(tail, ct),
         ["env", .. string[] tail] => EnvironmentCommand.ExecuteAsync(tail, ct),
         ["tooling", "node", .. string[] tail] => NodeWorkspaceCommand.ToolingAsync(tail, ct),
+        ["tooling", "dotnet", .. string[] tail] => DotNetWorkspaceCommand.ToolingAsync(tail, ct),
         ["tooling", "vscode", .. string[] tail] => NodeWorkflowCommand.VsCodeAsync(tail, ct),
         ["tooling", .. string[] tail] => ToolingCommand.ExecuteAsync(tail, ct),
         ["setup", .. string[] tail] => ToolingCommand.ExecuteAsync(["setup", .. tail], ct),

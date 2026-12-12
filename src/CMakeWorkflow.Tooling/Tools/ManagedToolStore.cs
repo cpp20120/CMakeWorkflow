@@ -103,7 +103,7 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
         CheckDirectoryPath(location);
         if (Directory.Exists(location))
         {
-            await VerifyTreeAsync(location, release, ct, consumeBytes, allowLinks, maximumExpandedBytes);
+            await VerifyTreeAsync(location, release, ct, consumeBytes, allowLinks, maximumExpandedBytes, published: true);
             if (release.Id == "vcpkg-registry")
             {
                 await ManagedVcpkgCheckout.VerifyAsync(location, release.Version, ct);
@@ -292,7 +292,7 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
         if (format is ComponentArchive.ZipTree or ComponentArchive.NuGet)
         {
             using ZipArchive zip = new(input, ZipArchiveMode.Read);
-            await ExtractZipTreeAsync(zip, release, root, ct);
+            await ExtractZipTreeAsync(zip, release, root, ct, layout?.MaximumExpandedBytes);
             return;
         }
 
@@ -337,7 +337,8 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
         await ExtractTarAsync(gzip, release, root, ct, layout: layout);
     }
 
-    private static async Task ExtractZipTreeAsync(ZipArchive zip, ManagedToolRelease release, string root, CancellationToken ct)
+    private static async Task ExtractZipTreeAsync(ZipArchive zip, ManagedToolRelease release, string root, CancellationToken ct,
+        long? maximumExpandedBytes = null)
     {
         if (zip.Entries.Count > MaxEntries)
         {
@@ -346,7 +347,7 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
 
         ArchivePaths paths = new(release.Platform);
         string prefix = release.TarRoot is { Length: > 0 } value ? value + "/" : "";
-        long remaining = MaxExpandedBytes;
+        long remaining = maximumExpandedBytes ?? MaxExpandedBytes;
         foreach (ZipArchiveEntry entry in zip.Entries)
         {
             ct.ThrowIfCancellationRequested();
@@ -661,10 +662,12 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
         return total;
     }
 
-    private static async Task VerifyTreeAsync(string root, ManagedToolRelease release, CancellationToken ct, Action<long>? consumeBytes = null, bool? allowLinks = null, long? maximumExpandedBytes = null)
+    private static async Task VerifyTreeAsync(string root, ManagedToolRelease release, CancellationToken ct, Action<long>? consumeBytes = null,
+        bool? allowLinks = null, long? maximumExpandedBytes = null, bool published = false)
     {
         string actual = await TreeHashAsync(root, allowLinks ?? AllowsLinks(release), release.Id == "vcpkg-registry", ct,
-            windowsPayload: release.Platform.StartsWith("win-", StringComparison.Ordinal), consumeBytes, maximumExpandedBytes);
+            windowsPayload: release.Platform.StartsWith("win-", StringComparison.Ordinal), consumeBytes, maximumExpandedBytes,
+            ignoreEmptySdkMetadata: published && release.Id == "dotnet-sdk");
         if (actual != release.TreeSha256)
         {
             throw new InvalidDataException($"Managed {release.Id} tree failed SHA-256 verification: {root}. " +
@@ -673,10 +676,10 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
     }
 
     // The checkout Git directory is verified separately against the exact commit.
-    // This digest covers the entire installed release, including CMake modules and executable bits.
+    // This digest covers the archive payload, including CMake modules and executable bits.
     // It is pinned in the catalog independently of the archive digest.
     internal static async Task<string> TreeHashAsync(string root, bool allowLinks, bool excludeGit, CancellationToken ct, bool windowsPayload = false,
-        Action<long>? consumeBytes = null, long? maximumExpandedBytes = null)
+        Action<long>? consumeBytes = null, long? maximumExpandedBytes = null, bool ignoreEmptySdkMetadata = false)
     {
         long maximum = ExpansionLimit(maximumExpandedBytes);
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -700,6 +703,13 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
 
                 string relative = Path.GetRelativePath(root, entry.FullName).Replace(Path.DirectorySeparatorChar, '/');
                 if (excludeGit && relative == ".git")
+                {
+                    continue;
+                }
+
+                // Ordinary dotnet restore can create this directory before any workload is installed.
+                if (ignoreEmptySdkMetadata && relative == "metadata" && entry is DirectoryInfo metadata &&
+                    entry.LinkTarget is null && !metadata.EnumerateFileSystemInfos().Any())
                 {
                     continue;
                 }

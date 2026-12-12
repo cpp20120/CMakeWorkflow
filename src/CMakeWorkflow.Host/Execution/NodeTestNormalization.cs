@@ -32,9 +32,19 @@ internal static class NodeTestNormalization
                 ? throw new InvalidDataException("Invalid test discovery evidence.")
                 : JsonSerializer.SerializeToUtf8Bytes(plan, NodeWorkflowJson.Default.NodeTestDiscovery);
         }
-        if (format is NodeTestReportFormat.Lcov or NodeTestReportFormat.Istanbul)
+        if (format is NodeTestReportFormat.Lcov or NodeTestReportFormat.Istanbul or NodeTestReportFormat.Cobertura or NodeTestReportFormat.OpenCover)
         {
-            ImmutableArray<NodeCoverageEntry> coverage = format == NodeTestReportFormat.Lcov ? ReadLcov(bytes) : ReadIstanbul(bytes);
+            ImmutableArray<NodeCoverageEntry> coverage = format switch
+            {
+                NodeTestReportFormat.Lcov => ReadLcov(bytes),
+                NodeTestReportFormat.Istanbul => ReadIstanbul(bytes),
+                NodeTestReportFormat.Cobertura => ReadCobertura(bytes),
+                NodeTestReportFormat.OpenCover => ReadOpenCover(bytes),
+                NodeTestReportFormat.Discovery or NodeTestReportFormat.Structured or NodeTestReportFormat.JUnit or
+                    NodeTestReportFormat.NodeTap or NodeTestReportFormat.JestJson or NodeTestReportFormat.PlaywrightJson or
+                    NodeTestReportFormat.Trx => throw new InvalidOperationException("Test reports cannot be normalized as coverage."),
+                _ => throw new InvalidOperationException("Discovery and test reports cannot be normalized as coverage.")
+            };
             return JsonSerializer.SerializeToUtf8Bytes(new NodeCoverageEvidence(1, sha256, coverage),
                 NodeWorkflowJson.Default.NodeCoverageEvidence);
         }
@@ -46,7 +56,8 @@ internal static class NodeTestNormalization
             NodeTestReportFormat.NodeTap => Tap(bytes),
             NodeTestReportFormat.JestJson => Jest(bytes),
             NodeTestReportFormat.PlaywrightJson => Playwright(bytes),
-            NodeTestReportFormat.Lcov or NodeTestReportFormat.Istanbul or NodeTestReportFormat.Discovery =>
+            NodeTestReportFormat.Trx => Trx(bytes),
+            NodeTestReportFormat.Lcov or NodeTestReportFormat.Istanbul or NodeTestReportFormat.Cobertura or NodeTestReportFormat.OpenCover or NodeTestReportFormat.Discovery =>
                 throw new InvalidOperationException("Discovery and coverage have separate contracts."),
             _ => throw new InvalidDataException("Unsupported Node.js test report format.")
         };
@@ -97,6 +108,108 @@ internal static class NodeTestNormalization
                 DurationSeconds: Number((string?)item.Attribute("time")), Message: (string?)outcome?.Attribute("message") ?? outcome?.Value,
                 Source: (string?)item.Attribute("file"), Line: Integer((string?)item.Attribute("line")));
         })];
+    }
+
+    private static ImmutableArray<NodeTestCase> Trx(byte[] bytes)
+    {
+        XElement root = ReadXml(bytes);
+        XNamespace ns = root.Name.Namespace;
+        Dictionary<string, (string Suite, string Name)> definitions = root.Descendants(ns + "UnitTest")
+            .Where(item => (string?)item.Attribute("id") is not null)
+            .ToDictionary(item => (string)item.Attribute("id")!, item =>
+                ((string?)item.Element(ns + "TestMethod")?.Attribute("className") ?? (string?)item.Attribute("className") ?? "",
+                    (string?)item.Attribute("name") ?? (string?)item.Element(ns + "TestMethod")?.Attribute("name") ?? ""),
+                StringComparer.Ordinal);
+        Dictionary<string, int> attempts = new(StringComparer.Ordinal);
+        return [.. root.Descendants(ns + "UnitTestResult").Select(item =>
+        {
+            string id = (string?)item.Attribute("testId") ?? throw new InvalidDataException("TRX result has no testId.");
+            int attempt = attempts.GetValueOrDefault(id) + 1;
+            attempts[id] = attempt;
+            (string suite, string name) = definitions.GetValueOrDefault(id, ("", (string?)item.Attribute("testName") ?? id));
+            string outcome = (string?)item.Attribute("outcome") ?? "";
+            XElement? detail = item.Element(ns + "Output")?.Element(ns + "ErrorInfo");
+            string? message = detail is null ? null : string.Join("\n", new[] { detail.Element(ns + "Message")?.Value, detail.Element(ns + "StackTrace")?.Value }.Where(value => !string.IsNullOrWhiteSpace(value)));
+            IEnumerable<XElement> resultFiles = item.Elements(ns + "ResultFiles")
+                .Concat(item.Element(ns + "Output")?.Elements(ns + "ResultFiles") ?? []);
+            ImmutableArray<string> attachments = [.. resultFiles.Elements(ns + "ResultFile")
+                .Select(file => (string?)file.Attribute("path"))
+                .Where(path => !string.IsNullOrWhiteSpace(path) && !Path.IsPathRooted(path) &&
+                    !path.Contains(':', StringComparison.Ordinal) &&
+                    !path.Split(['/', '\\']).Any(part => part is ".." or "." or ""))
+                .Select(path => path!).Distinct(StringComparer.Ordinal)];
+            return new NodeTestCase(id, suite, name, outcome.ToUpperInvariant() switch
+            {
+                "PASSED" => NodeTestOutcome.Passed,
+                "FAILED" => NodeTestOutcome.Failed,
+                "NOTEXECUTED" or "PENDING" or "INCONCLUSIVE" => NodeTestOutcome.Skipped,
+                "ABORTED" => NodeTestOutcome.Canceled,
+                "TIMEOUT" => NodeTestOutcome.TimedOut,
+                _ => NodeTestOutcome.InfrastructureFailure
+            }, Attempt: attempt, DurationSeconds: Duration((string?)item.Attribute("duration")), Message: message) { Attachments = attachments };
+        })];
+    }
+
+    private static ImmutableArray<NodeCoverageEntry> ReadCobertura(byte[] bytes)
+    {
+        XElement root = ReadRoot(bytes, "coverage", "Expected Cobertura coverage XML.");
+        return [.. root.Descendants().Where(item => item.Name.LocalName == "line").Select(item =>
+        {
+            string source = (string?)item.Ancestors().FirstOrDefault(parent => parent.Name.LocalName == "class")?.Attribute("filename") ?? "";
+            int line = Integer((string?)item.Attribute("number")) ?? throw new InvalidDataException("Cobertura line number is invalid.");
+            long hits = Long((string?)item.Attribute("hits")) ?? throw new InvalidDataException("Cobertura hit count is invalid.");
+            return line >= 1 && hits >= 0 && source.Length > 0
+                ? new NodeCoverageEntry(source, line, hits)
+                : throw new InvalidDataException("Invalid Cobertura line coverage.");
+        })];
+    }
+
+    private static ImmutableArray<NodeCoverageEntry> ReadOpenCover(byte[] bytes)
+    {
+        XElement root = ReadRoot(bytes, "CoverageSession", "Expected OpenCover coverage XML.");
+        Dictionary<string, string> files = root.Descendants().Where(item => item.Name.LocalName == "File")
+            .Where(item => (string?)item.Attribute("uid") is not null && (string?)item.Attribute("fullPath") is not null)
+            .ToDictionary(item => (string)item.Attribute("uid")!, item => (string)item.Attribute("fullPath")!, StringComparer.Ordinal);
+        ImmutableArray<NodeCoverageEntry>.Builder entries = ImmutableArray.CreateBuilder<NodeCoverageEntry>();
+        foreach (XElement point in root.Descendants().Where(item => item.Name.LocalName == "SequencePoint"))
+        {
+            string fileId = (string?)point.Attribute("fileid") ?? "";
+            int line = Integer((string?)point.Attribute("sl")) ?? 0;
+            long hits = Long((string?)point.Attribute("vc")) ?? -1;
+            entries.Add(files.TryGetValue(fileId, out string? source) && line >= 1 && hits >= 0
+                ? new(source, line, hits)
+                : throw new InvalidDataException("Invalid OpenCover sequence point."));
+        }
+        foreach (XElement point in root.Descendants().Where(item => item.Name.LocalName == "BranchPoint"))
+        {
+            string fileId = (string?)point.Attribute("fileid") ?? "";
+            int line = Integer((string?)point.Attribute("sl")) ?? 0;
+            long hits = Long((string?)point.Attribute("vc")) ?? -1;
+            string branch = (string?)point.Attribute("offset") + ":" + (string?)point.Attribute("path");
+            entries.Add(files.TryGetValue(fileId, out string? source) && line >= 1 && hits >= 0 &&
+                point.Attribute("offset") is not null && point.Attribute("path") is not null
+                ? new(source, line, hits, branch)
+                : throw new InvalidDataException("Invalid OpenCover branch point."));
+        }
+        return entries.ToImmutable();
+    }
+
+    private static XElement ReadXml(byte[] bytes)
+    {
+        using MemoryStream input = new(bytes);
+        using XmlReader reader = XmlReader.Create(input, new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Prohibit,
+            MaxCharactersInDocument = 16 * 1024 * 1024,
+            XmlResolver = null
+        });
+        return XDocument.Load(reader).Root ?? throw new InvalidDataException("Missing XML root.");
+    }
+
+    private static XElement ReadRoot(byte[] bytes, string localName, string message)
+    {
+        XElement root = ReadXml(bytes);
+        return root.Name.LocalName == localName ? root : throw new InvalidDataException(message);
     }
 
     private static ImmutableArray<NodeTestCase> Tap(byte[] bytes)
@@ -309,6 +422,12 @@ internal static class NodeTestNormalization
         value.ValueKind == JsonValueKind.Number ? value.GetDouble() / 1000 : null;
 
     private static double? Number(string? value) => double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double result)
+        ? result : null;
+
+    private static double? Duration(string? value) => TimeSpan.TryParse(value, CultureInfo.InvariantCulture, out TimeSpan result)
+        ? result.TotalSeconds : null;
+
+    private static long? Long(string? value) => long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long result)
         ? result : null;
 
     private static int? Integer(string? value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int result)

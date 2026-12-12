@@ -1,5 +1,6 @@
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Contracts.Node;
+using CMakeWorkflow.Contracts.DotNet;
 using System.Collections.Immutable;
 using System.Text.Json.Serialization;
 
@@ -24,7 +25,8 @@ internal sealed record ProcessWorkflowManifest(int SchemaVersion, string Domain,
 internal sealed record ProcessWorkflowNode(string Id, string? Executable,
     List<string>? Arguments = null, List<string>? Dependencies = null,
     string? WorkingDirectory = null, Dictionary<string, string>? Environment = null,
-    List<string>? Resources = null, bool Exclusive = false, int? TimeoutSeconds = null, NodeExecutionSpec? Node = null);
+    List<string>? Resources = null, bool Exclusive = false, int? TimeoutSeconds = null, NodeExecutionSpec? Node = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DotNetExecutionSpec? DotNet = null);
 
 /// <summary>Mutable checkpoint evidence for one process node.</summary>
 /// <remarks>

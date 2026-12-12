@@ -113,7 +113,7 @@ internal static class ScriptCommand
         {
             if (only.Count != 0)
             {
-                throw new ArgumentException("Choose Node.js roots in the typed workflow composition before staging.");
+                throw new ArgumentException("Choose the roots in the typed process workflow composition before staging.");
             }
             prepared = await manifest.PrepareAsync(client.Workflows, results, manifestBase, ct);
             if (action == "plan")
@@ -121,7 +121,11 @@ internal static class ScriptCommand
                 await Console.Out.WriteLineAsync(System.Text.Encoding.UTF8.GetString(manifest.CopyBytes()));
                 return 0;
             }
-            start = () => client.Executions.StartNodeAsync(prepared, requestId, jobs, history, ct);
+            start = () => client.Executions.StartAsync(new("process", requestId, prepared.Manifest,
+                prepared.ManifestSha256, jobs, prepared.ResultsDirectory)
+            {
+                HistoryPolicy = history
+            }, ct);
         }
         else if (action is "run" or "run-binary")
         {

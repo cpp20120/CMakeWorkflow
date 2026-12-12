@@ -17,14 +17,19 @@ internal static class NodeArtifactPublisher
 
     internal static async Task<NodeArtifactPublication> PublishAsync(NodeExecutionSpec node,
         WorkspaceReadPaths paths, string output, string log, bool succeeded, CancellationToken cancellationToken)
+        => await PublishAsync(node.Artifacts, paths, output, log, succeeded, node.Kind == NodeOperationKind.Vsix, cancellationToken);
+
+    internal static async Task<NodeArtifactPublication> PublishAsync(
+        ImmutableArray<NodeExecutionArtifact> artifacts, WorkspaceReadPaths paths,
+        string output, string log, bool succeeded, bool verifyVsix, CancellationToken cancellationToken)
     {
         string stem = Path.GetFileNameWithoutExtension(log);
         string runInput = Path.Combine(output, stem + ".inputs");
         ImmutableArray<ProcessArtifactEvidence>.Builder evidence = ImmutableArray.CreateBuilder<ProcessArtifactEvidence>();
         List<string> errors = [];
-        for (int i = 0; i < node.Artifacts.Length; i++)
+        for (int i = 0; i < artifacts.Length; i++)
         {
-            NodeExecutionArtifact artifact = node.Artifacts[i];
+            NodeExecutionArtifact artifact = artifacts[i];
             string source = Source(artifact, paths, runInput);
             string leaf = "process-artifact-" + stem + "-" + i.ToString(CultureInfo.InvariantCulture);
             try
@@ -39,7 +44,7 @@ internal static class NodeArtifactPublisher
                 string snapshot = paths.Require(Path.Combine(output, leaf));
                 (string hash, long bytes) = await SnapshotAsync(input, snapshot, cancellationToken);
                 evidence.Add(new(artifact.Name, leaf, hash, bytes));
-                if (node.Kind == NodeOperationKind.Vsix && artifact.Path.EndsWith(".vsix", StringComparison.Ordinal))
+                if (verifyVsix && artifact.Path.EndsWith(".vsix", StringComparison.Ordinal))
                 {
                     await VerifyVsixAsync(snapshot, cancellationToken);
                 }

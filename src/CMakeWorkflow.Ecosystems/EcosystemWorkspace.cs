@@ -11,8 +11,8 @@ public sealed class EcosystemWorkspace
     private static readonly HashSet<string> ExcludedDirectories = new(StringComparer.OrdinalIgnoreCase)
     {
         ".git", ".hg", ".svn", "node_modules", ".npm", ".pnpm", ".pnpm-store", ".yarn",
-        ".cache", ".turbo", ".next", ".nuxt", ".svelte-kit", "coverage", "dist", "build",
-        "out", "obj", "bin", "CMakeFiles"
+        ".cache", ".turbo", ".next", ".nuxt", ".svelte-kit", ".cmakeworkflow", ".dotnet", ".nuget",
+        ".vs", "TestResults", "coverage", "dist", "build", "artifacts", "out", "obj", "bin", "CMakeFiles"
     };
 
     private readonly WorkspaceReadPaths paths;

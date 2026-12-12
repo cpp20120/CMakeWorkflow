@@ -1,5 +1,6 @@
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Contracts.History;
+using CMakeWorkflow.Contracts.DotNet;
 using CMakeWorkflow.Host.History;
 using System.Security.Cryptography;
 using System.Text;
@@ -74,11 +75,18 @@ internal static class ProcessWorkflowDomain
         }
 
         bool typed = manifest.Nodes.Any(node => node?.Node is not null);
+        bool dotNet = manifest.Nodes.Any(node => node?.DotNet is not null);
+        if (typed && dotNet)
+        {
+            throw new InvalidDataException("A process workflow cannot mix Node.js and .NET providers.");
+        }
         HashSet<string> ids = new(StringComparer.Ordinal);
         foreach (ProcessWorkflowNode node in manifest.Nodes)
         {
-            if (node is null || typed != (node.Node is not null) || string.IsNullOrWhiteSpace(node.Id) || node.Id.Length > 128 || !ids.Add(node.Id) ||
-                (node.Node is null && (string.IsNullOrWhiteSpace(node.Executable) || node.Executable.Length > 4096)) ||
+            if (node is null || (typed && node.Node is null) || (!typed && node.Node is not null) ||
+                (dotNet && node.DotNet is null) || (!dotNet && node.DotNet is not null) ||
+                string.IsNullOrWhiteSpace(node.Id) || node.Id.Length > 128 || !ids.Add(node.Id) ||
+                (node.Node is null && node.DotNet is null && (string.IsNullOrWhiteSpace(node.Executable) || node.Executable.Length > 4096)) ||
                 node.Arguments is { Count: > 256 } || node.Dependencies is { Count: > 128 } ||
                 node.Resources is { Count: > 128 } || node.TimeoutSeconds is < 1 or > 86400)
             {
@@ -97,6 +105,10 @@ internal static class ProcessWorkflowDomain
             {
                 NodeProcessContract.Validate(node, paths);
             }
+            if (node.DotNet is not null)
+            {
+                DotNetProcessContract.Validate(node, paths);
+            }
 
             if (paths is not null && node.WorkingDirectory is not null)
             {
@@ -112,6 +124,38 @@ internal static class ProcessWorkflowDomain
 
         Dictionary<string, int> visited = new(StringComparer.Ordinal);
         Dictionary<string, ProcessWorkflowNode> table = manifest.Nodes.ToDictionary(x => x.Id, StringComparer.Ordinal);
+        foreach (ProcessWorkflowNode node in manifest.Nodes.Where(node =>
+                     node.DotNet?.Kind == DotNetOperationKind.ExecuteNative && node.DotNet.Entry?.StartsWith("@dep/", StringComparison.Ordinal) == true))
+        {
+            string entry = node.DotNet!.Entry!;
+            List<(ProcessWorkflowNode Producer, string Artifact)> references = [];
+            foreach (string dependency in node.Dependencies ?? [])
+            {
+                if (!table.TryGetValue(dependency, out ProcessWorkflowNode? dependencyNode))
+                {
+                    continue;
+                }
+
+                string prefix = "@dep/" + dependency + "/";
+                if (!entry.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                string artifactName = entry[prefix.Length..];
+                if (artifactName.Length == 0 || artifactName.Contains('/', StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                references.Add((dependencyNode, artifactName));
+            }
+            if (references.Count != 1 || references[0].Producer.DotNet is not { } producer ||
+                !producer.Artifacts.Any(artifact => artifact.Required && artifact.Name == references[0].Artifact))
+            {
+                throw new InvalidDataException("A .NET native execution dependency must name one required artifact from a direct .NET dependency.");
+            }
+        }
         void Visit(string id)
         {
             if (visited.GetValueOrDefault(id) == 2)

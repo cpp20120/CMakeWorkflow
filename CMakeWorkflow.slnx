@@ -15,6 +15,9 @@
         <Project Path="src/CMakeWorkflow.CMake.SourceTools/CMakeWorkflow.CMake.SourceTools.csproj"/>
         <Project Path="src/CMakeWorkflow.Ecosystems/CMakeWorkflow.Ecosystems.csproj"/>
         <Project Path="src/CMakeWorkflow.Node.ProjectModel/CMakeWorkflow.Node.ProjectModel.csproj"/>
+        <Project Path="src/CMakeWorkflow.DotNet.ProjectModel/CMakeWorkflow.DotNet.ProjectModel.csproj"/>
+        <Project Path="src/CMakeWorkflow.DotNet.Tooling/CMakeWorkflow.DotNet.Tooling.csproj"/>
+        <Project Path="src/CMakeWorkflow.DotNet.MSBuildWorker/CMakeWorkflow.DotNet.MSBuildWorker.csproj"/>
         <Project Path="src/CMakeWorkflow.Node.Tooling/CMakeWorkflow.Node.Tooling.csproj"/>
         <Project Path="src/CMakeWorkflow.CMake.ProjectModel/CMakeWorkflow.CMake.ProjectModel.csproj"/>
         <Project Path="src/CMakeWorkflow.Client/CMakeWorkflow.Client.csproj"/>

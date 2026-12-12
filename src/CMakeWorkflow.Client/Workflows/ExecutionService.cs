@@ -1,6 +1,7 @@
 using System.Text.Json;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Contracts.Node;
+using CMakeWorkflow.Contracts.DotNet;
 
 namespace CMakeWorkflow.Client.Workflows;
 
@@ -15,6 +16,15 @@ public sealed class ExecutionService(CMakeWorkflowClient client)
         ArgumentNullException.ThrowIfNull(query);
         client.RequireCapability("node/inspect");
         return client.Proxy.InspectNodeProjectsAsync(query, cancellationToken);
+    }
+
+    /// <summary>Discovers .NET projects and reports whether authorized MSBuild evaluation evidence is available.</summary>
+    public Task<DotNetProjectInspection> InspectDotNetProjectsAsync(DotNetProjectQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        client.RequireCapability("dotnet/inspect");
+        return client.Proxy.InspectDotNetProjectsAsync(query, cancellationToken);
     }
 
     /// <summary>Returns a verified terminal process-domain report.</summary>

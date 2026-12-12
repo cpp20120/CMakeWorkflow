@@ -178,6 +178,12 @@ jobs:
         run: dotnet tests/CMakeWorkflow.Campaigns.Tests/bin/Release/net10.0/CMakeWorkflow.Campaigns.Tests.dll
       - name: Generic CMake integration
         run: dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll src/CMakeWorkflow/bin/Release/net10.0/${{ matrix.executable }}
+      - name: Typed .NET workflow authoring
+        run: dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll src/CMakeWorkflow/bin/Release/net10.0/${{ matrix.executable }} --dotnet-authoring
+      - name: Static discovery and evaluated .NET project graph
+        run: dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll src/CMakeWorkflow/bin/Release/net10.0/${{ matrix.executable }} --dotnet-model
+      - name: Typed process execution, persistence and report normalization
+        run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --node-execution-tests
       - name: Project SDK P0 and P1
         if: runner.os != 'Windows'
         shell: bash
@@ -201,6 +207,8 @@ jobs:
         run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll
       - name: Tool provisioning checks
         run: dotnet tests/CMakeWorkflow.Tooling.Tests/bin/Release/net10.0/CMakeWorkflow.Tooling.Tests.dll
+      - name: .NET catalog and dependency evidence
+        run: dotnet tests/CMakeWorkflow.Tooling.Tests/bin/Release/net10.0/CMakeWorkflow.Tooling.Tests.dll --dotnet-tooling
       - name: Lore source snapshot E2E (${{ matrix.rid }})
         shell: pwsh
         run: |

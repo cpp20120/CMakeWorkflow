@@ -33,6 +33,10 @@ internal static class NativeProcessInput
         {
             NativeNodeOperation.Write(wire.InitNode(), provider);
         }
+        if (node.DotNet is { } dotNet)
+        {
+            NativeDotNetOperation.Write(wire.InitDotNet(), dotNet);
+        }
         if (node.Arguments is { } arguments)
         {
             Wire.ProcessInputNode.ArgumentsListBuilder list = wire.InitArguments(arguments.Count);
@@ -115,7 +119,8 @@ internal static class NativeProcessInput
         return new(RequireText(node.DecodeId()), node.DecodeExecutable(), arguments, dependencies,
             node.DecodeDirectory(), environment, resources, node.Exclusive,
             node.TimeoutSeconds == 0 ? null : checked((int)node.TimeoutSeconds),
-            node.HasNode ? NativeNodeOperation.Read(node.Node) : null);
+            node.HasNode ? NativeNodeOperation.Read(node.Node) : null,
+            node.HasDotNet ? NativeDotNetOperation.Read(node.DotNet) : null);
     }
 
     private static string RequireText(string? value) =>

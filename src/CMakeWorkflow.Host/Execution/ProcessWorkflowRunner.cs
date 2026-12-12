@@ -194,7 +194,7 @@ internal static class ProcessWorkflowRunner
                     },
                     BeforeExecute = (node, token) => RecoveryFaults.HitAsync("process-before-spawn", node.Id, token),
                     Execute = (node, reservation, token) => ExecuteNodeAsync(node.Payload,
-                        states[node.Id], paths, output, persistence, report.ResumeCount, token, cancellationToken),
+                        states[node.Id], manifest, states, paths, output, persistence, report.ResumeCount, token, cancellationToken),
                     AfterExecute = (node, token) => RecoveryFaults.HitAsync("process-child-completed", node.Id, token),
                     Complete = (node, completed) =>
                     {
@@ -267,6 +267,8 @@ internal static class ProcessWorkflowRunner
     /// </remarks>
     /// <param name="node">Validated immutable launch definition.</param>
     /// <param name="state">Reserved report state supplying unique log names; not mutated by this worker.</param>
+    /// <param name="manifest">Validated workflow, including declared dependency edges.</param>
+    /// <param name="reports">Verified reports for completed dependencies.</param>
     /// <param name="paths">Workspace authorization policy.</param>
     /// <param name="output">Run directory for create-new log destinations.</param>
     /// <param name="stop">Scheduler stop token, linked to the per-node timeout.</param>
@@ -274,12 +276,14 @@ internal static class ProcessWorkflowRunner
     /// <param name="persistence">Optional native lifecycle sink.</param>
     /// <param name="attempt">Durable attempt number for this node.</param>
     private static async Task<ProcessNodeReport> ExecuteNodeAsync(ProcessWorkflowNode node,
-        ProcessNodeReport state, WorkspaceReadPaths paths, string output,
+        ProcessNodeReport state, ProcessWorkflowManifest manifest, IReadOnlyDictionary<string, ProcessNodeReport> reports,
+        WorkspaceReadPaths paths, string output,
         ProcessRunPersistence? persistence, int attempt, CancellationToken stop, CancellationToken requestCancellation)
     {
         bool started = false;
         bool completed = false;
         bool unknown = false;
+        ProcessStartInfo? launchInfo = null;
         void Observe(WorkflowProcessBackend.LifecycleObservation evidence)
         {
             started |= evidence.Stage == WorkflowProcessBackend.LifecycleStage.Started;
@@ -324,15 +328,22 @@ internal static class ProcessWorkflowRunner
 
         try
         {
-            ProcessStartInfo info = node.Node is null ? PrepareLiteral(node, paths) :
-                await NodeProcessAdapter.PrepareAsync(node, paths, output, state.Stdout!, deadline.Token);
+            await using FileStream? dotnetLease = node.DotNet is null ? null
+                : await AcquireDotNetLeaseAsync(paths, deadline.Token);
+
+            ProcessStartInfo info = node.DotNet is not null
+                ? await DotNetProcessAdapter.PrepareAsync(node, manifest, reports, paths, output, state.Stdout!, deadline.Token)
+                : node.Node is null ? PrepareLiteral(node, paths) :
+                    await NodeProcessAdapter.PrepareAsync(node, paths, output, state.Stdout!, deadline.Token);
+            launchInfo = info;
             info.RedirectStandardInput = true;
             info.RedirectStandardOutput = true;
             info.RedirectStandardError = true;
             await using FileStream stdout = new(paths.Require(Path.Combine(output, state.Stdout!)), FileMode.CreateNew, FileAccess.Write, FileShare.Read);
             await using FileStream stderr = new(paths.Require(Path.Combine(output, state.Stderr!)), FileMode.CreateNew, FileAccess.Write, FileShare.Read);
             deadline.Token.ThrowIfCancellationRequested();
-            NodeActionCache? cache = node.Node is { Cache: true } ? NodeActionCache.Open(node, info, paths) : null;
+            NodeActionCache? cache = node.Node is { Cache: true } ? NodeActionCache.Open(node, info, paths) :
+                node.DotNet is { Cache: true } ? NodeActionCache.OpenDotNet(node, info, paths) : null;
             bool hit = cache is not null && await cache.RestoreAsync(deadline.Token);
             if (hit)
             {
@@ -341,6 +352,11 @@ internal static class ProcessWorkflowRunner
             }
             else
             {
+                if (node.DotNet is not null)
+                {
+                    await DotNetProcessAdapter.VerifySdkResolutionAsync(node, info, deadline.Token);
+                }
+
                 WorkflowProcessBackend.Outcome execution = await WorkflowProcessBackend.RunAsync(
                     new(info, stdout, stderr, resources => result.ProcessResources = resources, persistence is null ? null : Observe),
                     null, _ => { }, ct: deadline.Token);
@@ -355,6 +371,29 @@ internal static class ProcessWorkflowRunner
             {
                 NodeArtifactPublication published = await NodeArtifactPublisher.PublishAsync(provider, paths, output, state.Stdout!,
                     result.Status == "succeeded", deadline.Token);
+                result.Artifacts = published.Evidence;
+                if (published.Error is { } error)
+                {
+                    result.Status = "failed";
+                    result.Error = result.Error is null ? error : result.Error + " " + error;
+                }
+                else if (cache is not null && result.Status == "succeeded")
+                {
+                    if (hit)
+                    {
+                        result.ActionCacheKey = cache.Key;
+                    }
+                    else
+                    {
+                        await cache.PublishAsync(paths.Require(Path.Combine(output, result.Artifacts[0].Leaf)),
+                            result.Artifacts[0].Sha256, deadline.Token);
+                    }
+                }
+            }
+            else if (node.DotNet is { } dotnetProvider)
+            {
+                NodeArtifactPublication published = await NodeArtifactPublisher.PublishAsync(dotnetProvider.Artifacts,
+                    paths, output, state.Stdout!, result.Status == "succeeded", false, deadline.Token);
                 result.Artifacts = published.Evidence;
                 if (published.Error is { } error)
                 {
@@ -389,6 +428,15 @@ internal static class ProcessWorkflowRunner
             result.Error = error.Message;
         }
 #pragma warning restore CA1031
+        finally
+        {
+            if (!unknown && launchInfo?.Environment.TryGetValue("CMWF_NATIVE_STAGING", out string? staging) == true && staging is not null)
+            {
+                try { File.Delete(paths.Require(staging)); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
 
         if (unknown || (started && !completed))
         {
@@ -418,5 +466,21 @@ internal static class ProcessWorkflowRunner
             info.Environment[key] = value;
         }
         return info;
+    }
+
+    private static async Task<FileStream> AcquireDotNetLeaseAsync(WorkspaceReadPaths paths, CancellationToken ct)
+    {
+        string directory = paths.Require(Path.Combine(paths.WorkspaceDirectory, ".cmakeworkflow", "locks"));
+        _ = Directory.CreateDirectory(directory);
+        string path = paths.Require(Path.Combine(directory, "dotnet-workspace.lock"));
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException error) when ((error.HResult & 0xffff) is 11 or 32 or 33 or 35)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(100), ct);
+            }
+        }
     }
 }

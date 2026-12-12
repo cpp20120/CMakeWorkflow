@@ -1,4 +1,3 @@
-using CMakeWorkflow.Contracts.Node;
 using CMakeWorkflow.Core.Authority;
 using CMakeWorkflow.Core.Persistence;
 using System.Security.Cryptography;
@@ -31,9 +30,19 @@ public sealed partial class DoctorSession
             ProcessWorkflowManifest typed = ProcessWorkflowDomain.ReadPlan(request.ManifestBytes.ToArray(), paths);
             foreach (ProcessWorkflowNode step in typed.Nodes)
             {
-                NodeExecutionSpec node = step.Node ?? throw new InvalidDataException("Process manifest preparation accepts typed Node.js steps.");
-                string project = paths.Require(Path.Combine(paths.WorkspaceDirectory, node.Project));
-                await NodeProcessAdapter.VerifyInputsAsync(node, project, paths, token);
+                if (step.Node is { } node)
+                {
+                    string project = paths.Require(Path.Combine(paths.WorkspaceDirectory, node.Project));
+                    await NodeProcessAdapter.VerifyInputsAsync(node, project, paths, token);
+                }
+                else if (step.DotNet is { } dotNet)
+                {
+                    await DotNetProcessAdapter.VerifyInputsAsync(dotNet, paths, token);
+                }
+                else
+                {
+                    throw new InvalidDataException("Process manifest preparation accepts typed Node.js or .NET steps.");
+                }
             }
         }
         else

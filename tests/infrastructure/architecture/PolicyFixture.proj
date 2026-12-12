@@ -4,6 +4,7 @@
     <PropertyGroup>
         <_ArchitectureModuleName>CMakeWorkflow.Client</_ArchitectureModuleName>
         <_ArchitectureModuleName Condition="'$(Scenario)' == 'developer-forbidden'">CMakeWorkflow.Developer</_ArchitectureModuleName>
+        <_ArchitectureModuleName Condition="'$(Scenario)' == 'msbuild-worker-isolation'">CMakeWorkflow.DotNet.ProjectModel</_ArchitectureModuleName>
         <_ArchitectureModuleName Condition="'$(Scenario)' == 'unknown'">CMakeWorkflow.NotRegistered</_ArchitectureModuleName>
         <_FixtureRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../src'))</_FixtureRoot>
         <_ExpectedUnexpected>0</_ExpectedUnexpected>
@@ -12,6 +13,10 @@
         <_ExpectedKnown Condition="'$(Scenario)' == 'unknown'">false</_ExpectedKnown>
         <_ExpectedAnalysisPackages>0</_ExpectedAnalysisPackages>
         <_ExpectedAnalysisPackages Condition="'$(Scenario)' == 'analysis-package-forbidden'">2</_ExpectedAnalysisPackages>
+        <_ExpectedMsBuildReferences>0</_ExpectedMsBuildReferences>
+        <_ExpectedMsBuildReferences Condition="'$(Scenario)' == 'msbuild-worker-isolation'">2</_ExpectedMsBuildReferences>
+        <_ExpectedLinkedWorkers>0</_ExpectedLinkedWorkers>
+        <_ExpectedLinkedWorkers Condition="'$(Scenario)' == 'msbuild-worker-isolation'">1</_ExpectedLinkedWorkers>
     </PropertyGroup>
     <ItemGroup Condition="'$(Scenario)' == 'allowed' or '$(Scenario)' == 'forbidden' or '$(Scenario)' == 'developer-forbidden' or '$(Scenario)' == 'lookalike'">
         <!-- Noncanonical spelling of the same path must still be allowed. -->
@@ -27,9 +32,14 @@
         <PackageReference Include="Microsoft.Windows.EventTracing.Processing.All"/>
         <PackageReference Include="microsoft.performance.toolkit.engine"/>
     </ItemGroup>
+    <ItemGroup Condition="'$(Scenario)' == 'msbuild-worker-isolation'">
+        <ProjectReference Include="$(_FixtureRoot)/CMakeWorkflow.DotNet.MSBuildWorker/CMakeWorkflow.DotNet.MSBuildWorker.csproj"/>
+        <PackageReference Include="Microsoft.Build"/>
+        <Reference Include="Microsoft.Build.Framework"/>
+    </ItemGroup>
     <Import Project="../../../eng/Architecture.Dependencies.targets"/>
     <Target Name="Verify" DependsOnTargets="_ClassifyArchitectureProjectReferences">
-        <Error Condition="'$(Scenario)' != 'allowed' and '$(Scenario)' != 'forbidden' and '$(Scenario)' != 'developer-forbidden' and '$(Scenario)' != 'lookalike' and '$(Scenario)' != 'unknown' and '$(Scenario)' != 'analysis-package-forbidden'"
+        <Error Condition="'$(Scenario)' != 'allowed' and '$(Scenario)' != 'forbidden' and '$(Scenario)' != 'developer-forbidden' and '$(Scenario)' != 'lookalike' and '$(Scenario)' != 'unknown' and '$(Scenario)' != 'analysis-package-forbidden' and '$(Scenario)' != 'msbuild-worker-isolation'"
                Text="Unknown policy fixture scenario: $(Scenario)."/>
         <Error Condition="'$(_ArchitectureModuleKnown)' != '$(_ExpectedKnown)'"
                Text="$(Scenario): module registration classification differs."/>
@@ -37,5 +47,7 @@
                Text="$(Scenario): unexpected dependency classification differs: @(_ArchitectureUnexpectedReference)."/>
         <Error Condition="'@(_ArchitectureUnexpectedAnalysisPackage->Count())' != '$(_ExpectedAnalysisPackages)'"
                Text="$(Scenario): unexpected analysis package classification differs: @(_ArchitectureUnexpectedAnalysisPackage)."/>
+        <Error Condition="'@(_ArchitectureUnexpectedMsBuildReference->Count())' != '$(_ExpectedMsBuildReferences)' or '@(_ArchitectureLinkedMsBuildWorker->Count())' != '$(_ExpectedLinkedWorkers)'"
+               Text="$(Scenario): MSBuild inspection isolation classification differs."/>
     </Target>
 </Project>

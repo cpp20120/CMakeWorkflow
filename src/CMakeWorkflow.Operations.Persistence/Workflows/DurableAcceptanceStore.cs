@@ -513,9 +513,9 @@ public sealed partial class DurableAcceptanceStore : IDisposable
                 throw new InvalidOperationException("stale_manifest");
             }
             ProcessWorkflowManifest process = ProcessWorkflowDomain.ReadPlan(snapshot, new(workspace));
-            if (request.HistoryDatabase is not null && process.Nodes[0].Node is null)
+            if (request.HistoryDatabase is not null && process.Nodes[0] is { Node: null, DotNet: null })
             {
-                throw new InvalidDataException("Process History requires a typed Node.js workflow.");
+                throw new InvalidDataException("Process History requires a typed Node.js or .NET workflow.");
             }
             processFrame = NativeProcessInput.Encode(process, Convert.ToHexString(Convert.FromHexString(expectedManifestSha256)));
         }

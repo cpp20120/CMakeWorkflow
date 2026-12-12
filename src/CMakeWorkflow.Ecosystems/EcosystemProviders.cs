@@ -26,7 +26,10 @@ public sealed class EcosystemProviders
         {
             foreach (IEcosystemProvider provider in providers)
             {
-                if (provider.Discover(workspace, directory) is { } project)
+                IEnumerable<EcosystemProject> discovered = provider is IEcosystemMultiProjectProvider multi
+                    ? multi.DiscoverProjects(workspace, directory)
+                    : provider.Discover(workspace, directory) is { } singleProject ? [singleProject] : [];
+                foreach (EcosystemProject project in discovered)
                 {
                     projects.Add(project);
                 }

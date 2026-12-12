@@ -77,9 +77,14 @@ public static class WorkflowScript
         if (document.RootElement.TryGetProperty("domain", out JsonElement domain) &&
             domain.ValueKind == JsonValueKind.String && domain.GetString() == "process")
         {
-            WorkflowManifest node = new("script", export.ManifestBytes, "process");
-            return node.ToNodeDefinition() is { SchemaVersion: 1, Nodes.Length: > 0 }
-                ? node : throw new InvalidDataException("The response does not contain a typed Node.js workflow.");
+            WorkflowManifest process = new("script", export.ManifestBytes, "process");
+            bool dotnet = document.RootElement.TryGetProperty("nodes", out JsonElement nodes) &&
+                nodes.ValueKind == JsonValueKind.Array && nodes.GetArrayLength() > 0 &&
+                nodes[0].ValueKind == JsonValueKind.Object && nodes[0].TryGetProperty("dotNet", out _);
+            bool valid = dotnet
+                ? process.ToDotNetDefinition() is { SchemaVersion: 1, Nodes.Length: > 0 }
+                : process.ToNodeDefinition() is { SchemaVersion: 1, Nodes.Length: > 0 };
+            return valid ? process : throw new InvalidDataException("The response does not contain a typed process workflow.");
         }
         WorkflowManifest manifest = new("script", export.ManifestBytes);
         return manifest.ToDefinition() is { SchemaVersion: 1 or 2, Contexts: not null, Nodes.Count: > 0 }

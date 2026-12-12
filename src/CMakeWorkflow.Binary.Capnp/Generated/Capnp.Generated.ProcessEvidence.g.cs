@@ -4,6 +4,254 @@ using System;
 using Capnp.Managed;
 namespace Capnp.Generated.ProcessEvidence;
 
+public static partial class DotNetOperation
+{
+    public const ulong SchemaId = 0xB466C06400429C64UL;
+    public static StructLayout Layout => new(2, 16);
+    public static Reader ReadRoot(MessageReader message) => new(message.Root.AsStruct());
+    public static Builder InitRoot(MessageBuilder message) => new(message.InitRoot(Layout));
+    public readonly ref struct PackageSourcesListReader
+    {
+        private readonly ListReader wire;
+        public PackageSourcesListReader(ListReader wire) => this.wire = wire;
+        public int Count => wire.Count;
+        public ReadOnlySpan<byte> this[int index] => wire.GetPointer(index).AsText();
+        public string? Decode(int index) => wire.GetPointer(index).DecodeText();
+        public bool Has(int index) => !wire.GetPointer(index).IsNull;
+        public Enumerator GetEnumerator() => new(this);
+        public ref struct Enumerator
+        {
+            private readonly PackageSourcesListReader list;
+            private int index;
+            internal Enumerator(PackageSourcesListReader list) { this.list = list; index = -1; }
+            public bool MoveNext() => ++index < list.Count;
+            public ReadOnlySpan<byte> Current => list[index];
+        }
+    }
+    public readonly ref struct PackageSourcesListBuilder
+    {
+        private readonly ListBuilder wire;
+        public PackageSourcesListBuilder(ListBuilder wire) => this.wire = wire;
+        public int Count => wire.Count;
+        public void Set(int index, string? value) => wire.GetPointer(index).SetText(value);
+        public void Clear(int index) => wire.GetPointer(index).Clear();
+    }
+    public readonly ref struct GlobalPropertiesListReader
+    {
+        private readonly ListReader wire;
+        public GlobalPropertiesListReader(ListReader wire) => this.wire = wire;
+        public int Count => wire.Count;
+        public global::Capnp.Generated.ProcessEvidence.EnvironmentEntry.Reader this[int index] => new global::Capnp.Generated.ProcessEvidence.EnvironmentEntry.Reader(wire.GetStruct(index));
+        public Enumerator GetEnumerator() => new(this);
+        public ref struct Enumerator
+        {
+            private readonly GlobalPropertiesListReader list;
+            private int index;
+            internal Enumerator(GlobalPropertiesListReader list) { this.list = list; index = -1; }
+            public bool MoveNext() => ++index < list.Count;
+            public global::Capnp.Generated.ProcessEvidence.EnvironmentEntry.Reader Current => list[index];
+        }
+    }
+    public readonly ref struct GlobalPropertiesListBuilder
+    {
+        private readonly ListBuilder wire;
+        public GlobalPropertiesListBuilder(ListBuilder wire) => this.wire = wire;
+        public int Count => wire.Count;
+        public global::Capnp.Generated.ProcessEvidence.EnvironmentEntry.Builder this[int index] => new(wire.GetStruct(index));
+    }
+    public readonly ref struct TargetsListReader
+    {
+        private readonly ListReader wire;
+        public TargetsListReader(ListReader wire) => this.wire = wire;
+        public int Count => wire.Count;
+        public ReadOnlySpan<byte> this[int index] => wire.GetPointer(index).AsText();
+        public string? Decode(int index) => wire.GetPointer(index).DecodeText();
+        public bool Has(int index) => !wire.GetPointer(index).IsNull;
+        public Enumerator GetEnumerator() => new(this);
+        public ref struct Enumerator
+        {
+            private readonly TargetsListReader list;
+            private int index;
+            internal Enumerator(TargetsListReader list) { this.list = list; index = -1; }
+            public bool MoveNext() => ++index < list.Count;
+            public ReadOnlySpan<byte> Current => list[index];
+        }
+    }
+    public readonly ref struct TargetsListBuilder
+    {
+        private readonly ListBuilder wire;
+        public TargetsListBuilder(ListBuilder wire) => this.wire = wire;
+        public int Count => wire.Count;
+        public void Set(int index, string? value) => wire.GetPointer(index).SetText(value);
+        public void Clear(int index) => wire.GetPointer(index).Clear();
+    }
+    public readonly ref struct InputsListReader
+    {
+        private readonly ListReader wire;
+        public InputsListReader(ListReader wire) => this.wire = wire;
+        public int Count => wire.Count;
+        public global::Capnp.Generated.ProcessEvidence.NodeInput.Reader this[int index] => new global::Capnp.Generated.ProcessEvidence.NodeInput.Reader(wire.GetStruct(index));
+        public Enumerator GetEnumerator() => new(this);
+        public ref struct Enumerator
+        {
+            private readonly InputsListReader list;
+            private int index;
+            internal Enumerator(InputsListReader list) { this.list = list; index = -1; }
+            public bool MoveNext() => ++index < list.Count;
+            public global::Capnp.Generated.ProcessEvidence.NodeInput.Reader Current => list[index];
+        }
+    }
+    public readonly ref struct InputsListBuilder
+    {
+        private readonly ListBuilder wire;
+        public InputsListBuilder(ListBuilder wire) => this.wire = wire;
+        public int Count => wire.Count;
+        public global::Capnp.Generated.ProcessEvidence.NodeInput.Builder this[int index] => new(wire.GetStruct(index));
+    }
+    public readonly ref struct ArtifactsListReader
+    {
+        private readonly ListReader wire;
+        public ArtifactsListReader(ListReader wire) => this.wire = wire;
+        public int Count => wire.Count;
+        public global::Capnp.Generated.ProcessEvidence.NodeArtifact.Reader this[int index] => new global::Capnp.Generated.ProcessEvidence.NodeArtifact.Reader(wire.GetStruct(index));
+        public Enumerator GetEnumerator() => new(this);
+        public ref struct Enumerator
+        {
+            private readonly ArtifactsListReader list;
+            private int index;
+            internal Enumerator(ArtifactsListReader list) { this.list = list; index = -1; }
+            public bool MoveNext() => ++index < list.Count;
+            public global::Capnp.Generated.ProcessEvidence.NodeArtifact.Reader Current => list[index];
+        }
+    }
+    public readonly ref struct ArtifactsListBuilder
+    {
+        private readonly ListBuilder wire;
+        public ArtifactsListBuilder(ListBuilder wire) => this.wire = wire;
+        public int Count => wire.Count;
+        public global::Capnp.Generated.ProcessEvidence.NodeArtifact.Builder this[int index] => new(wire.GetStruct(index));
+    }
+    public readonly ref struct Reader
+    {
+        private readonly StructReader wire;
+        public Reader(StructReader wire) => this.wire = wire;
+        public bool HasProject => !(wire.GetPointer(0)).IsNull;
+        public ReadOnlySpan<byte> ProjectUtf8 => (wire.GetPointer(0)).AsText();
+        public string? DecodeProject() => (wire.GetPointer(0)).DecodeText();
+        public bool HasToolchainLock => !(wire.GetPointer(1)).IsNull;
+        public ReadOnlySpan<byte> ToolchainLockUtf8 => (wire.GetPointer(1)).AsText();
+        public string? DecodeToolchainLock() => (wire.GetPointer(1)).DecodeText();
+        public ushort Kind => unchecked((ushort)wire.ReadScalar(0, 16, 0x0UL));
+        public bool HasConfiguration => !(wire.GetPointer(2)).IsNull;
+        public ReadOnlySpan<byte> ConfigurationUtf8 => (wire.GetPointer(2)).AsText();
+        public string? DecodeConfiguration() => (wire.GetPointer(2)).DecodeText();
+        public bool HasPlatform => !(wire.GetPointer(3)).IsNull;
+        public ReadOnlySpan<byte> PlatformUtf8 => (wire.GetPointer(3)).AsText();
+        public string? DecodePlatform() => (wire.GetPointer(3)).DecodeText();
+        public bool HasFramework => !(wire.GetPointer(4)).IsNull;
+        public ReadOnlySpan<byte> FrameworkUtf8 => (wire.GetPointer(4)).AsText();
+        public string? DecodeFramework() => (wire.GetPointer(4)).DecodeText();
+        public bool HasRuntimeIdentifier => !(wire.GetPointer(5)).IsNull;
+        public ReadOnlySpan<byte> RuntimeIdentifierUtf8 => (wire.GetPointer(5)).AsText();
+        public string? DecodeRuntimeIdentifier() => (wire.GetPointer(5)).DecodeText();
+        public ushort SelfContained => unchecked((ushort)wire.ReadScalar(16, 16, 0x0UL));
+        public bool NativeAot => wire.ReadScalar(32, 1, 0x0UL) != 0;
+        public bool Trimmed => wire.ReadScalar(33, 1, 0x0UL) != 0;
+        public bool ReadyToRun => wire.ReadScalar(34, 1, 0x0UL) != 0;
+        public bool SingleFile => wire.ReadScalar(35, 1, 0x0UL) != 0;
+        public bool NoRestore => wire.ReadScalar(36, 1, 0x0UL) != 0;
+        public bool LockedRestore => wire.ReadScalar(37, 1, 0x0UL) != 0;
+        public bool ForceEvaluate => wire.ReadScalar(38, 1, 0x0UL) != 0;
+        public bool StaticGraphRestore => wire.ReadScalar(39, 1, 0x0UL) != 0;
+        public bool Offline => wire.ReadScalar(40, 1, 0x0UL) != 0;
+        public uint MaxCpuCount => unchecked((uint)wire.ReadScalar(64, 32, 0x0UL));
+        public bool HasEntry => !(wire.GetPointer(6)).IsNull;
+        public ReadOnlySpan<byte> EntryUtf8 => (wire.GetPointer(6)).AsText();
+        public string? DecodeEntry() => (wire.GetPointer(6)).DecodeText();
+        public bool HasOutputDirectory => !(wire.GetPointer(7)).IsNull;
+        public ReadOnlySpan<byte> OutputDirectoryUtf8 => (wire.GetPointer(7)).AsText();
+        public string? DecodeOutputDirectory() => (wire.GetPointer(7)).DecodeText();
+        public bool HasNuGetConfig => !(wire.GetPointer(8)).IsNull;
+        public ReadOnlySpan<byte> NuGetConfigUtf8 => (wire.GetPointer(8)).AsText();
+        public string? DecodeNuGetConfig() => (wire.GetPointer(8)).DecodeText();
+        public bool HasPackageSources => !(wire.GetPointer(9)).IsNull;
+        public PackageSourcesListReader PackageSources => new PackageSourcesListReader((wire.GetPointer(9)).AsList(ListElementSize.PointerWord));
+        public bool HasGlobalProperties => !(wire.GetPointer(10)).IsNull;
+        public GlobalPropertiesListReader GlobalProperties => new GlobalPropertiesListReader((wire.GetPointer(10)).AsList(ListElementSize.Composite));
+        public bool HasTargets => !(wire.GetPointer(11)).IsNull;
+        public TargetsListReader Targets => new TargetsListReader((wire.GetPointer(11)).AsList(ListElementSize.PointerWord));
+        public bool HasInputs => !(wire.GetPointer(12)).IsNull;
+        public InputsListReader Inputs => new InputsListReader((wire.GetPointer(12)).AsList(ListElementSize.Composite));
+        public bool HasArtifacts => !(wire.GetPointer(13)).IsNull;
+        public ArtifactsListReader Artifacts => new ArtifactsListReader((wire.GetPointer(13)).AsList(ListElementSize.Composite));
+        public ushort TestRunner => unchecked((ushort)wire.ReadScalar(48, 16, 0x0UL));
+        public bool HasTestFilter => !(wire.GetPointer(14)).IsNull;
+        public ReadOnlySpan<byte> TestFilterUtf8 => (wire.GetPointer(14)).AsText();
+        public string? DecodeTestFilter() => (wire.GetPointer(14)).DecodeText();
+        public bool ListTests => wire.ReadScalar(41, 1, 0x0UL) != 0;
+        public bool HasBinlog => !(wire.GetPointer(15)).IsNull;
+        public ReadOnlySpan<byte> BinlogUtf8 => (wire.GetPointer(15)).AsText();
+        public string? DecodeBinlog() => (wire.GetPointer(15)).DecodeText();
+        public ushort Profile => unchecked((ushort)wire.ReadScalar(96, 16, 0x0UL));
+        public bool Cache => wire.ReadScalar(42, 1, 0x0UL) != 0;
+        public bool NoBuild => wire.ReadScalar(43, 1, 0x0UL) != 0;
+    }
+    public readonly ref struct Builder
+    {
+        private readonly StructBuilder wire;
+        public Builder(StructBuilder wire) => this.wire = wire;
+        public void SetProject(string? value) { wire.GetPointer(0).SetText(value); }
+        public void ClearProject() { wire.GetPointer(0).Clear(); }
+        public void SetToolchainLock(string? value) { wire.GetPointer(1).SetText(value); }
+        public void ClearToolchainLock() { wire.GetPointer(1).Clear(); }
+        public void SetKind(ushort value) { wire.SetScalar(0, 16, unchecked((ulong)value), 0x0UL); }
+        public void SetConfiguration(string? value) { wire.GetPointer(2).SetText(value); }
+        public void ClearConfiguration() { wire.GetPointer(2).Clear(); }
+        public void SetPlatform(string? value) { wire.GetPointer(3).SetText(value); }
+        public void ClearPlatform() { wire.GetPointer(3).Clear(); }
+        public void SetFramework(string? value) { wire.GetPointer(4).SetText(value); }
+        public void ClearFramework() { wire.GetPointer(4).Clear(); }
+        public void SetRuntimeIdentifier(string? value) { wire.GetPointer(5).SetText(value); }
+        public void ClearRuntimeIdentifier() { wire.GetPointer(5).Clear(); }
+        public void SetSelfContained(ushort value) { wire.SetScalar(16, 16, unchecked((ulong)value), 0x0UL); }
+        public void SetNativeAot(bool value) { wire.SetScalar(32, 1, value ? 1UL : 0UL, 0x0UL); }
+        public void SetTrimmed(bool value) { wire.SetScalar(33, 1, value ? 1UL : 0UL, 0x0UL); }
+        public void SetReadyToRun(bool value) { wire.SetScalar(34, 1, value ? 1UL : 0UL, 0x0UL); }
+        public void SetSingleFile(bool value) { wire.SetScalar(35, 1, value ? 1UL : 0UL, 0x0UL); }
+        public void SetNoRestore(bool value) { wire.SetScalar(36, 1, value ? 1UL : 0UL, 0x0UL); }
+        public void SetLockedRestore(bool value) { wire.SetScalar(37, 1, value ? 1UL : 0UL, 0x0UL); }
+        public void SetForceEvaluate(bool value) { wire.SetScalar(38, 1, value ? 1UL : 0UL, 0x0UL); }
+        public void SetStaticGraphRestore(bool value) { wire.SetScalar(39, 1, value ? 1UL : 0UL, 0x0UL); }
+        public void SetOffline(bool value) { wire.SetScalar(40, 1, value ? 1UL : 0UL, 0x0UL); }
+        public void SetMaxCpuCount(uint value) { wire.SetScalar(64, 32, unchecked((ulong)value), 0x0UL); }
+        public void SetEntry(string? value) { wire.GetPointer(6).SetText(value); }
+        public void ClearEntry() { wire.GetPointer(6).Clear(); }
+        public void SetOutputDirectory(string? value) { wire.GetPointer(7).SetText(value); }
+        public void ClearOutputDirectory() { wire.GetPointer(7).Clear(); }
+        public void SetNuGetConfig(string? value) { wire.GetPointer(8).SetText(value); }
+        public void ClearNuGetConfig() { wire.GetPointer(8).Clear(); }
+        public PackageSourcesListBuilder InitPackageSources(int count) { return new(wire.GetPointer(9).InitList(ListElementSize.PointerWord, count)); }
+        public void ClearPackageSources() { wire.GetPointer(9).Clear(); }
+        public GlobalPropertiesListBuilder InitGlobalProperties(int count) { return new(wire.GetPointer(10).InitStructList(count, global::Capnp.Generated.ProcessEvidence.EnvironmentEntry.Layout)); }
+        public void ClearGlobalProperties() { wire.GetPointer(10).Clear(); }
+        public TargetsListBuilder InitTargets(int count) { return new(wire.GetPointer(11).InitList(ListElementSize.PointerWord, count)); }
+        public void ClearTargets() { wire.GetPointer(11).Clear(); }
+        public InputsListBuilder InitInputs(int count) { return new(wire.GetPointer(12).InitStructList(count, global::Capnp.Generated.ProcessEvidence.NodeInput.Layout)); }
+        public void ClearInputs() { wire.GetPointer(12).Clear(); }
+        public ArtifactsListBuilder InitArtifacts(int count) { return new(wire.GetPointer(13).InitStructList(count, global::Capnp.Generated.ProcessEvidence.NodeArtifact.Layout)); }
+        public void ClearArtifacts() { wire.GetPointer(13).Clear(); }
+        public void SetTestRunner(ushort value) { wire.SetScalar(48, 16, unchecked((ulong)value), 0x0UL); }
+        public void SetTestFilter(string? value) { wire.GetPointer(14).SetText(value); }
+        public void ClearTestFilter() { wire.GetPointer(14).Clear(); }
+        public void SetListTests(bool value) { wire.SetScalar(41, 1, value ? 1UL : 0UL, 0x0UL); }
+        public void SetBinlog(string? value) { wire.GetPointer(15).SetText(value); }
+        public void ClearBinlog() { wire.GetPointer(15).Clear(); }
+        public void SetProfile(ushort value) { wire.SetScalar(96, 16, unchecked((ulong)value), 0x0UL); }
+        public void SetCache(bool value) { wire.SetScalar(42, 1, value ? 1UL : 0UL, 0x0UL); }
+        public void SetNoBuild(bool value) { wire.SetScalar(43, 1, value ? 1UL : 0UL, 0x0UL); }
+    }
+}
+
 public static partial class EnvironmentEntry
 {
     public const ulong SchemaId = 0x8D39364B34667305UL;
@@ -391,7 +639,7 @@ public static partial class ProcessInput
 public static partial class ProcessInputNode
 {
     public const ulong SchemaId = 0x992CDDC7241C8E68UL;
-    public static StructLayout Layout => new(1, 8);
+    public static StructLayout Layout => new(1, 9);
     public static Reader ReadRoot(MessageReader message) => new(message.Root.AsStruct());
     public static Builder InitRoot(MessageBuilder message) => new(message.InitRoot(Layout));
     public readonly ref struct ArgumentsListReader
@@ -520,6 +768,8 @@ public static partial class ProcessInputNode
         public uint TimeoutSeconds => unchecked((uint)wire.ReadScalar(32, 32, 0x0UL));
         public bool HasNode => !(wire.GetPointer(7)).IsNull;
         public global::Capnp.Generated.ProcessEvidence.NodeOperation.Reader Node => new global::Capnp.Generated.ProcessEvidence.NodeOperation.Reader((wire.GetPointer(7)).AsStruct());
+        public bool HasDotNet => !(wire.GetPointer(8)).IsNull;
+        public global::Capnp.Generated.ProcessEvidence.DotNetOperation.Reader DotNet => new global::Capnp.Generated.ProcessEvidence.DotNetOperation.Reader((wire.GetPointer(8)).AsStruct());
     }
     public readonly ref struct Builder
     {
@@ -543,6 +793,8 @@ public static partial class ProcessInputNode
         public void SetTimeoutSeconds(uint value) { wire.SetScalar(32, 32, unchecked((ulong)value), 0x0UL); }
         public global::Capnp.Generated.ProcessEvidence.NodeOperation.Builder InitNode() { return new(wire.GetPointer(7).InitStruct(global::Capnp.Generated.ProcessEvidence.NodeOperation.Layout)); }
         public void ClearNode() { wire.GetPointer(7).Clear(); }
+        public global::Capnp.Generated.ProcessEvidence.DotNetOperation.Builder InitDotNet() { return new(wire.GetPointer(8).InitStruct(global::Capnp.Generated.ProcessEvidence.DotNetOperation.Layout)); }
+        public void ClearDotNet() { wire.GetPointer(8).Clear(); }
     }
 }
 

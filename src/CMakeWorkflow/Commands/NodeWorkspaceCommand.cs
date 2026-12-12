@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using CMakeWorkflow.CMake.Build;
+using CMakeWorkflow.DotNet.ProjectModel;
 using CMakeWorkflow.Ecosystems;
 using CMakeWorkflow.Node.ProjectModel;
 using CMakeWorkflow.Node.Tooling;
@@ -12,7 +13,7 @@ namespace CMakeWorkflow.Commands;
 internal static partial class NodeWorkspaceCommand
 {
     private static readonly NodeEcosystemProvider Node = new();
-    private static readonly EcosystemProviders Providers = new(new CMakeEcosystemProvider(), Node);
+    private static readonly EcosystemProviders Providers = new(new CMakeEcosystemProvider(), Node, new DotNetEcosystemProvider());
 
     internal static async Task<int> ProjectsAsync(WorkspaceCatalog catalog, string[] args, CancellationToken cancellationToken)
     {
@@ -25,6 +26,10 @@ internal static partial class NodeWorkspaceCommand
         if (tail.Length == 0)
         {
             return Write(Providers.Discover(scope, cancellationToken), NodeWorkspaceJson.Default.EcosystemDiscovery);
+        }
+        if (tail is ["dotnet", .. string[] dotNetOptions])
+        {
+            return await DotNetWorkspaceCommand.ProjectsAsync(catalog, id, scope, dotNetOptions, cancellationToken);
         }
         if (tail is not ["node", .. string[] options])
         {
@@ -91,13 +96,16 @@ internal static partial class NodeWorkspaceCommand
         return Write(installation, NodeWorkspaceJson.Default.NodeToolchainInstallation);
     }
 
-    private static EcosystemWorkspace Scope(WorkspaceCatalog catalog, string id, string root)
+    internal static EcosystemWorkspace Scope(WorkspaceCatalog catalog, string id, string root)
     {
         WorkspaceDescriptor descriptor = catalog.Inspect(new(WorkspaceIdentity.Parse(id)));
         return new(descriptor.Id.Value, root);
     }
 
-    private static NodeToolchainService Tools(WorkspaceCatalog catalog, string id, bool writable = false)
+    private static NodeToolchainService Tools(WorkspaceCatalog catalog, string id, bool writable = false) =>
+        new(ManagedToolStorePath(catalog, id, writable));
+
+    internal static string? ManagedToolStorePath(WorkspaceCatalog catalog, string id, bool writable = false)
     {
         WorkspaceId workspace = new(WorkspaceIdentity.Parse(id));
         if (writable && catalog.InspectLifecycle(workspace) is not { State: WorkspaceLifecycleState.Active, PendingOperation: null })
@@ -115,7 +123,7 @@ internal static partial class NodeWorkspaceCommand
         {
             WorkspaceStorageProbe.Require(bindings[0].Domain);
         }
-        return new(bindings.Length == 1 ? bindings[0].Domain.Location : null);
+        return bindings.Length == 1 ? bindings[0].Domain.Location : null;
     }
 
     private static int Write<T>(T result, JsonTypeInfo<T> type, int exitCode = 0)

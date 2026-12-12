@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsAotCompatible>true</IsAotCompatible>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../CMakeWorkflow.Ecosystems/CMakeWorkflow.Ecosystems.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.DotNet.MSBuildWorker/CMakeWorkflow.DotNet.MSBuildWorker.csproj" ReferenceOutputAssembly="false"/>
+    </ItemGroup>
+    <Target Name="_ResolveDotNetWorkerContent" BeforeTargets="AssignTargetPaths">
+        <MSBuild Projects="$(MSBuildThisFileDirectory)../CMakeWorkflow.DotNet.MSBuildWorker/CMakeWorkflow.DotNet.MSBuildWorker.csproj"
+                 Targets="GetTargetPath" Properties="Configuration=$(Configuration);TargetFramework=net10.0;RuntimeIdentifier=$(RuntimeIdentifier)">
+            <Output TaskParameter="TargetOutputs" ItemName="_DotNetWorkerAssembly"/>
+        </MSBuild>
+        <ItemGroup>
+            <_DotNetWorkerFile Include="@(_DotNetWorkerAssembly)"/>
+            <_DotNetWorkerFile Include="@(_DotNetWorkerAssembly->'%(RootDir)%(Directory)CMakeWorkflow.DotNet.MSBuildWorker.deps.json')"/>
+            <_DotNetWorkerFile Include="@(_DotNetWorkerAssembly->'%(RootDir)%(Directory)CMakeWorkflow.DotNet.MSBuildWorker.runtimeconfig.json')"/>
+            <_DotNetWorkerFile Include="@(_DotNetWorkerAssembly->'%(RootDir)%(Directory)CMakeWorkflow.Contracts.dll')"/>
+            <None Include="@(_DotNetWorkerFile)">
+                <Link>dotnet-worker/%(Filename)%(Extension)</Link>
+                <TargetPath>dotnet-worker/%(Filename)%(Extension)</TargetPath>
+                <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+                <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+            </None>
+        </ItemGroup>
+    </Target>
+</Project>

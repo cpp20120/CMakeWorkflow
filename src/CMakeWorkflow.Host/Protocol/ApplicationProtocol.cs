@@ -1,4 +1,5 @@
 using CMakeWorkflow.Contracts.Node;
+using CMakeWorkflow.Contracts.DotNet;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.CMake.Build;
@@ -30,6 +31,9 @@ public partial interface IHostRpc
 
     [JsonRpcMethod("node/inspect")]
     Task<NodeProjectInspection> InspectNodeProjectsAsync(NodeProjectQuery request, CancellationToken cancellationToken);
+
+    [JsonRpcMethod("dotnet/inspect")]
+    Task<DotNetProjectInspection> InspectDotNetProjectsAsync(DotNetProjectQuery request, CancellationToken cancellationToken);
 
     [JsonRpcMethod("execution/report")]
     Task<System.Text.Json.JsonElement> ExecutionReportAsync(OperationGetRequest request,

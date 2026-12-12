@@ -1,5 +1,6 @@
 using System.Text.Json;
 using CMakeWorkflow.Contracts.Workflows;
+using CMakeWorkflow.Contracts.DotNet;
 
 namespace CMakeWorkflow.Scripting;
 
@@ -14,6 +15,29 @@ public sealed partial class Workflow
     }
 
     public string Name { get; }
+
+    /// <summary>Declares a .NET operation with an explicit SDK lock and typed project settings.</summary>
+    public DotNetOperationRef DotNet(DotNetWorkflowStep step, IEnumerable<DotNetOperationRef>? after = null)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        ArgumentNullException.ThrowIfNull(step.DotNet);
+        Identifier(step.Id, nameof(step));
+        DotNetOperationRef[] references = after is null ? [] : [.. after.Distinct()];
+        foreach (DotNetOperationRef dependency in references)
+        {
+            RequireOwned(dependency);
+        }
+
+        return new(this, step with { Dependencies = [.. references.Select(dependency => dependency.Id)] }, references);
+    }
+
+    /// <summary>Freezes .NET workflow roots and their prerequisites into the process-domain manifest.</summary>
+    public WorkflowManifest ComposeDotNet(IEnumerable<DotNetOperationRef> roots)
+    {
+        ArgumentNullException.ThrowIfNull(roots);
+        DotNetWorkflowDefinition definition = new([.. Closure(roots).Cast<DotNetOperationRef>().Select(node => node.Step)]);
+        return new(Name, JsonSerializer.SerializeToUtf8Bytes(definition, DotNetWorkflowJson.Default.DotNetWorkflowDefinition), "process");
+    }
 
     /// <summary>The optional default source path is interpreted relative to the manifest on the Host.</summary>
     public static Workflow Define(string name, string? sourceDirectory = null)

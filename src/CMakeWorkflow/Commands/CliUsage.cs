@@ -82,6 +82,15 @@ internal static class CliUsage
         "       CMakeWorkflow workflow node run ROOT MANIFEST RESULTS REQUEST [--jobs N]\n" +
         "       CMakeWorkflow workflow node <report|cancel|artifacts> ROOT OPERATION [ARTIFACT TARGET]\n" +
         "       CMakeWorkflow workflow node tests failed EVIDENCE | compare BEFORE AFTER\n" +
+        "       CMakeWorkflow workspace [--catalog DIR] projects ID ROOT dotnet [PROJECT] [--lock SHA256 --evaluate]\n" +
+        "       CMakeWorkflow workflow dotnet inspect ROOT [PROJECT] [--lock SHA256 --evaluate] | plan ROOT MANIFEST\n" +
+        "       CMakeWorkflow workflow dotnet run ROOT MANIFEST RESULTS REQUEST [--jobs N]\n" +
+        "       CMakeWorkflow workflow dotnet <report|cancel|artifacts> ROOT OPERATION [ARTIFACT TARGET]\n" +
+        "       CMakeWorkflow workflow dotnet binlog ROOT BINLOG --lock SHA256\n" +
+        "       CMakeWorkflow workflow dotnet dependencies ROOT ASSETS [--lockfile LOCKFILE]\n" +
+        "       CMakeWorkflow tooling dotnet [--catalog DIR] <plan|setup> ID ROOT PROJECT [--sdk-version VERSION]\n" +
+        "              [--runtime microsoft-net|aspnetcore|windows-desktop [--runtime-version VERSION]]\n" +
+        "       CMakeWorkflow tooling dotnet [--catalog DIR] verify ID --lock SHA256 --offline [--inventory] [--json]\n" +
         "       CMakeWorkflow tooling vscode <plan|setup> CHANNEL [--yes --selection-sha SHA256]\n" +
         "       CMakeWorkflow tooling vscode verify SHA256 --offline\n" +
         "       CMakeWorkflow tooling node [--catalog DIR] <plan|setup> ID ROOT PROJECT [--lock SHA256]\n" +

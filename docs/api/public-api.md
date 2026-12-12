@@ -60,6 +60,19 @@ The versioned Node.js CLI covers Workspace discovery, typed package inspection a
 installation and verification. Use the [Node.js CLI reference](../en/toolchains/nodejs.md). The CLR provider interfaces
 and implementation records are listed in the [ecosystem provider API inventory](implementation-api.md#ecosystem-provider-apis).
 
+## .NET and MSBuild workflows
+
+| API | Contract |
+| --- | --- |
+| `ExecutionService.InspectDotNetProjectsAsync(DotNetProjectQuery, CancellationToken)` | Queries static project inventory or requests explicitly authorized MSBuild evaluation using an admitted SDK lock. The `dotnet/inspect` capability returns structured diagnostics and omits captured child console streams. |
+| `ExecutionService.StartAsync(ExecutionStartOptions, CancellationToken)` | Submits a prepared .NET manifest in the existing `process` domain. The operation handle exposes status, cancellation, recovery, events and artifact reads. |
+| `DotNetProjectQuery`, `DotNetProjectInspection`, `DotNetProjectSummary` | Select a project and evaluation dimensions, and describe evaluated properties, items and diagnostics. |
+| `DotNetWorkflowDefinition`, `DotNetWorkflowStep`, `DotNetExecutionSpec` | Author schema-1 process workflows with SDK locks, .NET operations, input fingerprints, declared outputs and scheduling constraints. |
+| `DotNetWorkflowJson` | Source-generated serialization metadata for the typed .NET workflow. |
+| `DotNetBinlogInspection`, `DotNetBinlogEvent` | Describe the structured event stream emitted by the isolated MSBuild binary log reader. |
+
+See the [.NET workflow guide](../en/toolchains/dotnet-workflows.md) and [implementation API inventory](implementation-api.md#ecosystem-provider-apis).
+
 ## Internal wire DTOs
 
 `OperationArtifactListRequest` and `OperationArtifactChunkRequest` in Client are internal wire shapes used by
@@ -1195,6 +1208,7 @@ Source: [src/CMakeWorkflow.Client/Workflows/ExecutionService.cs](../../src/CMake
 ```csharp
 public sealed class ExecutionService(CMakeWorkflow.Client.CMakeWorkflowClient client)
 {
+    public System.Threading.Tasks.Task<CMakeWorkflow.Contracts.DotNet.DotNetProjectInspection> InspectDotNetProjectsAsync(CMakeWorkflow.Contracts.DotNet.DotNetProjectQuery query, System.Threading.CancellationToken cancellationToken = default);
     public System.Threading.Tasks.Task<System.Text.Json.JsonElement> GetReportAsync(string operationId, System.Threading.CancellationToken cancellationToken = default);
     public System.Threading.Tasks.Task<CMakeWorkflow.Client.Workflows.WorkflowOperation> StartAsync(CMakeWorkflow.Client.Workflows.ExecutionStartOptions options, System.Threading.CancellationToken cancellationToken = default);
 }

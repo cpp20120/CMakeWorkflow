@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using CMakeWorkflow.Client.Workflows;
+using CMakeWorkflow.Contracts.DotNet;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Contracts.Node;
 
@@ -33,6 +34,9 @@ public sealed class WorkflowManifest
 
     public NodeWorkflowDefinition ToNodeDefinition() =>
         JsonSerializer.Deserialize(bytes, NodeWorkflowJson.Default.NodeWorkflowDefinition)!;
+
+    public DotNetWorkflowDefinition ToDotNetDefinition() =>
+        JsonSerializer.Deserialize(bytes, DotNetWorkflowJson.Default.DotNetWorkflowDefinition)!;
 
     /// <summary>Publishes the exact bytes in an existing local directory and returns the local file path.</summary>
     /// <remarks>
