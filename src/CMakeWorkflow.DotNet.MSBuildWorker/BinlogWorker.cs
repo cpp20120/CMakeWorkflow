@@ -23,7 +23,7 @@ internal static class BinlogWorker
                 throw new InvalidDataException("MSBuild binary log must exist and be at most 512 MiB.");
             }
 
-            List<BinlogEvent> events = [];
+            List<DotNetBinlogEvent> events = [];
             int responseBytes = 0;
             BinaryLogReplayEventSource source = new();
             source.AnyEventRaised += (_, args) =>
@@ -38,13 +38,12 @@ internal static class BinlogWorker
                 {
                     throw new InvalidDataException("MSBuild binary log inspection exceeds the 32 MiB response limit.");
                 }
-                events.Add(new(args.GetType().Name, args.Timestamp, args.BuildEventContext?.NodeId,
+                events.Add(new DotNetBinlogEvent(args.GetType().Name, args.Timestamp, args.BuildEventContext?.NodeId,
                     args.BuildEventContext?.ProjectContextId, args.BuildEventContext?.TargetId,
                     args.BuildEventContext?.TaskId, Truncate(message), args is BuildWarningEventArgs or BuildErrorEventArgs));
             };
             source.Replay(path);
-            DotNetBinlogInspection inspection = new(1, file.Length, [.. events.Select(item => new DotNetBinlogEvent(
-                item.Kind, item.Timestamp, item.NodeId, item.ProjectContextId, item.TargetId, item.TaskId, item.Message, item.Diagnostic))]);
+            DotNetBinlogInspection inspection = new(1, file.Length, [.. events]);
             byte[] response = JsonSerializer.SerializeToUtf8Bytes(inspection,
                 DotNetWorkflowJson.Default.DotNetBinlogInspection);
             if (response.Length > MaximumResponseBytes)
@@ -64,7 +63,5 @@ internal static class BinlogWorker
     private static string Truncate(string? value) => string.IsNullOrEmpty(value) ? string.Empty :
         value.Length <= MaximumText ? value : value[..MaximumText];
 
-    private sealed record BinlogEvent(string Kind, DateTime Timestamp, int? NodeId, int? ProjectContextId,
-        int? TargetId, int? TaskId, string Message, bool Diagnostic);
     private sealed record BinlogDiagnostic(string Code, string Message);
 }
