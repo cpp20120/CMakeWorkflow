@@ -311,8 +311,8 @@ internal static class DotNetProjectModelTests
             project.SolutionFile == "Build.sln" && project.ProjectFile == "Entry.csproj");
         DotNetSolutionProject optional = debug.SolutionProjects.Single(project =>
             project.SolutionFile == "Build.sln" && project.ProjectFile == "Optional.csproj");
-        Check(entry.ConfigurationMappings["Debug|x64"] == "Release|Any CPU" &&
-              optional.ConfigurationMappings["Debug|x64"] == "Debug|Any CPU" &&
+        Check(entry.ConfigurationMappings["Debug|x64"] == "Release|AnyCPU" &&
+              optional.ConfigurationMappings["Debug|x64"] == "Debug|AnyCPU" &&
               optional.ExcludedBuildConfigurations.SequenceEqual(["Debug|x64"]) && debug.Projects.Length == 1 &&
               debug.Projects[0].ProjectPath == "Entry.csproj" && debug.Projects[0].Configuration == "Release" &&
               debug.Projects[0].EvaluatedProperties["Platform"].Replace(" ", "", StringComparison.Ordinal) == "AnyCPU",
