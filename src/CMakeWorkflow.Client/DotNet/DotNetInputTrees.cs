@@ -15,7 +15,8 @@ public static class DotNetInputTrees
     {
         ArgumentNullException.ThrowIfNull(directory);
         string digest = await DotNetSourceTree.ComputeAsync(workspace, directory, static file => new FileStream(file,
-            FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan),
+                FileMode.Open, FileAccess.Read, FileShare.Read, 65536,
+                FileOptions.Asynchronous | FileOptions.SequentialScan),
             cancellationToken);
         return new("@tree/" + directory, digest);
     }

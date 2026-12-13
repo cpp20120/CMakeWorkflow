@@ -30,7 +30,7 @@ internal static class DotNetToolchainTests
                 else
                 {
                     Check(runtimeSelection.Diagnostics.IsEmpty && runtimeSelection.Runtime == kind &&
-                        runtimeSelection.RuntimeVersion == "10.0.16", $"admitted runtime catalog selection: {kind}");
+                          runtimeSelection.RuntimeVersion == "10.0.16", $"admitted runtime catalog selection: {kind}");
                 }
             }
 
@@ -57,11 +57,15 @@ internal static class DotNetToolchainTests
         string payload = ManagedToolStore.Location(store, release);
         _ = Directory.CreateDirectory(payload);
         await File.WriteAllTextAsync(Path.Combine(payload, "sdk-content"), "pinned", cancellationToken);
-        release = release with { TreeSha256 = await ManagedToolStore.TreeHashAsync(payload, false, false, cancellationToken) };
+        release = release with
+        {
+            TreeSha256 = await ManagedToolStore.TreeHashAsync(payload, false, false, cancellationToken)
+        };
 
         string metadata = Path.Combine(payload, "metadata");
         _ = Directory.CreateDirectory(metadata);
-        Check(await ManagedToolStore.IsInstalledAsync(store, release, cancellationToken), "empty SDK metadata from restore is allowed");
+        Check(await ManagedToolStore.IsInstalledAsync(store, release, cancellationToken),
+            "empty SDK metadata from restore is allowed");
         await File.WriteAllTextAsync(Path.Combine(metadata, "unexpected"), "unverified", cancellationToken);
         try
         {
@@ -85,7 +89,8 @@ internal static class DotNetToolchainTests
         string workspace = Directory.GetCurrentDirectory();
         string? configuredStore = System.Environment.GetEnvironmentVariable("CMWF_LIVE_DOTNET_STORE");
         DirectoryInfo? temporaryStore = configuredStore is null
-            ? Directory.CreateTempSubdirectory("cmwf-dotnet-tooling-live-") : null;
+            ? Directory.CreateTempSubdirectory("cmwf-dotnet-tooling-live-")
+            : null;
         string store = configuredStore ?? temporaryStore!.FullName;
         try
         {
@@ -127,9 +132,11 @@ internal static class DotNetToolchainTests
 
         DotNetSdkInventory inventory = await DotNetSdkInventory.ReadAsync(verified, cancellationToken);
         Check(inventory.LockSha256 == installed.LockSha256 && !inventory.WorkloadManifests.IsEmpty &&
-            inventory.WorkloadManifests.All(manifest => manifest.Sha256.Length == 64) &&
-            inventory.Packs.Any(pack => pack is { Id: "Microsoft.NETCore.App.Ref", Kind: DotNetInstalledPackKind.Targeting }) &&
-            inventory.Packs.Any(pack => pack is { Id: "Microsoft.NETCore.App.Host.linux-x64", Kind: DotNetInstalledPackKind.Host }),
+              inventory.WorkloadManifests.All(manifest => manifest.Sha256.Length == 64) &&
+              inventory.Packs.Any(pack => pack is
+              { Id: "Microsoft.NETCore.App.Ref", Kind: DotNetInstalledPackKind.Targeting }) &&
+              inventory.Packs.Any(pack => pack is
+              { Id: "Microsoft.NETCore.App.Host.linux-x64", Kind: DotNetInstalledPackKind.Host }),
             "official SDK manifest and pack inventory");
         await Console.Out.WriteLineAsync($"Live .NET provision, verify, and SDK inventory passed. Store is {store}");
         return 0;
@@ -145,7 +152,7 @@ internal static class DotNetToolchainTests
         await WriteAsync("metadata/workloads/10.0.400/InstalledWorkloads/z-fixture", "");
         await WriteAsync("metadata/workloads/10.0.400/InstalledWorkloads/a-fixture", "");
         await WriteAsync("sdk-manifests/10.0.100/microsoft.fixture/10.0.16/WorkloadManifest.json", "{}");
-        await WriteAsync("sdk-manifests/10.0.400/microsoft.legacy/WorkloadManifest.json", """{"version":"10.0.3"}""");
+        await WriteAsync("sdk-manifests/10.0.400/microsoft.legacy/WorkloadManifest.json", /*lang=json,strict*/ """{"version":"10.0.3"}""");
         await WriteAsync("sdk-manifests/10.0.400/workloadsets/10.0.405/base.workloadset.json", "{}");
         await WriteAsync("sdk-manifests/10.0.400/workloadsets/10.0.405/readme.txt", "");
         await WriteAsync("packs/Microsoft.NETCore.App.Ref/10.0.16/data/FrameworkList.xml", "");
@@ -158,16 +165,19 @@ internal static class DotNetToolchainTests
         Check(inventory.LockSha256 == installation.LockSha256 && inventory.SdkVersion == installation.SdkVersion,
             "SDK inventory retains admitted lock and SDK identity");
         Check(inventory.Workloads.Select(workload => workload.Id).SequenceEqual(["a-fixture", "z-fixture"]) &&
-            inventory.Workloads.All(workload => workload.SdkFeatureBand == "10.0.400"), "ordinal workload markers and feature band");
+              inventory.Workloads.All(workload => workload.SdkFeatureBand == "10.0.400"),
+            "ordinal workload markers and feature band");
         string emptyJsonSha = Convert.ToHexStringLower(SHA256.HashData("{}"u8));
         Check(inventory.WorkloadManifests.Select(manifest => manifest.Version).SequenceEqual(["10.0.16", "10.0.3"]) &&
-            inventory.WorkloadManifests[0].Sha256 == emptyJsonSha &&
-            inventory.WorkloadManifests[1].RelativePath == "sdk-manifests/10.0.400/microsoft.legacy/WorkloadManifest.json",
+              inventory.WorkloadManifests[0].Sha256 == emptyJsonSha &&
+              inventory.WorkloadManifests[1].RelativePath ==
+              "sdk-manifests/10.0.400/microsoft.legacy/WorkloadManifest.json",
             "versioned and legacy workload manifest evidence");
         Check(inventory.WorkloadSetFiles is [{ Version: "10.0.405", Sha256: var setSha }] && setSha == emptyJsonSha,
             "SDK workload set document evidence");
         Check(inventory.Packs.Select(pack => pack.Kind).SequenceEqual([
-            DotNetInstalledPackKind.Host, DotNetInstalledPackKind.Targeting, DotNetInstalledPackKind.Runtime]),
+                DotNetInstalledPackKind.Host, DotNetInstalledPackKind.Targeting, DotNetInstalledPackKind.Runtime
+            ]),
             "deterministic host, targeting, and runtime pack classification");
 
         try
@@ -197,11 +207,13 @@ internal static class DotNetToolchainTests
             }
         }
 
-        string oversized = Path.Combine(root, "sdk-manifests", "10.0.400", "workloadsets", "10.0.405", "oversized.workloadset.json");
+        string oversized = Path.Combine(root, "sdk-manifests", "10.0.400", "workloadsets", "10.0.405",
+            "oversized.workloadset.json");
         using (FileStream file = File.Create(oversized))
         {
             file.SetLength((4 * 1024 * 1024) + 1);
         }
+
         try
         {
             _ = await DotNetSdkInventory.ReadAsync(installation, cancellationToken);

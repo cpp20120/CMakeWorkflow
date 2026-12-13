@@ -16,7 +16,8 @@ public partial interface IHostRpc
     Task<HostDaemonStatus> HostStatusAsync(HostStatusRequest request, CancellationToken ct);
 
     [JsonRpcMethod("experiment/dependencies")]
-    Task<ExperimentDependencyResult> ExperimentDependenciesAsync(ExperimentDependencyRequest request, CancellationToken ct);
+    Task<ExperimentDependencyResult> ExperimentDependenciesAsync(ExperimentDependencyRequest request,
+        CancellationToken ct);
 
     [JsonRpcMethod("experiment/resources")]
     Task<ExperimentHostResources> GetExperimentResourcesAsync(ExperimentResourceRequest request, CancellationToken ct);

@@ -39,6 +39,7 @@ public sealed partial class WorkflowCommandDispatcher
             {
                 throw new InvalidDataException("Fresh ordered command execution requires an empty journal.");
             }
+
             journal = new OrderedCommandJournal(this.output);
             journal.Initialize();
         }
@@ -72,8 +73,11 @@ public sealed partial class WorkflowCommandDispatcher
         {
             throw new InvalidDataException("Native ordered command journal or its in-memory view changed.");
         }
-        OrderedCommandJournal.Intent? intent = journal is null ? null : OrderedCommandJournal.Prepare(label,
-            executable, argv, output, timeoutSeconds, declaredOutput, environment, captureLogs: true);
+
+        OrderedCommandJournal.Intent? intent = journal is null
+            ? null
+            : OrderedCommandJournal.Prepare(label,
+                executable, argv, output, timeoutSeconds, declaredOutput, environment, captureLogs: true);
         string stdoutPath = Path.Combine(output, "logs", label + ".stdout");
         string stderrPath = Path.Combine(output, "logs", label + ".stderr");
 
@@ -95,11 +99,12 @@ public sealed partial class WorkflowCommandDispatcher
                         $"Cannot resume '{label}': previous invocation failed. Use a fresh output directory.");
                 }
 
-                if (intent is not null && (previous["working_directory"]?.GetValue<string>() != intent.WorkingDirectory ||
-                    previous["timeout_seconds"]?.GetValue<int>() != intent.TimeoutSeconds ||
-                    previous["declared_output"]?.GetValue<string>() != intent.DeclaredOutput ||
-                    previous["environment_sha256"]?.GetValue<string>() != intent.EnvironmentSha256 ||
-                    previous["capture_logs"]?.GetValue<bool>() != true))
+                if (intent is not null &&
+                    (previous["working_directory"]?.GetValue<string>() != intent.WorkingDirectory ||
+                     previous["timeout_seconds"]?.GetValue<int>() != intent.TimeoutSeconds ||
+                     previous["declared_output"]?.GetValue<string>() != intent.DeclaredOutput ||
+                     previous["environment_sha256"]?.GetValue<string>() != intent.EnvironmentSha256 ||
+                     previous["capture_logs"]?.GetValue<bool>() != true))
                 {
                     throw new InvalidDataException($"Cannot resume '{label}': native command identity changed.");
                 }
@@ -158,6 +163,7 @@ public sealed partial class WorkflowCommandDispatcher
             journal.Append(intent!, commands.Count);
             await journal.RefreshProjectionAsync(commands);
         }
+
         // Dispatch must not precede durable admission. On a crash this entry is
         // intentionally outcome-unknown, never silently replayable.
         Notify(new WorkflowDispatchEvent("started", label, TimeSpan.Zero));
@@ -188,7 +194,7 @@ public sealed partial class WorkflowCommandDispatcher
             entry["timed_out"] = false;
             return exitCode != 0
                 ? throw new IOException($"{label} failed ({exitCode}): "
-                                      + (stdout + stderr)[^Math.Min(3000, stdout.Length + stderr.Length)..])
+                                        + (stdout + stderr)[^Math.Min(3000, stdout.Length + stderr.Length)..])
                 : stdout;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested && deadline.IsCancellationRequested)
@@ -208,13 +214,15 @@ public sealed partial class WorkflowCommandDispatcher
             else
             {
                 journal.Complete(intent!, new OrderedCommandJournal.Outcome(
-                    entry["returncode"]?.GetValue<int>(), entry["timed_out"]?.GetValue<bool>(),
-                    entry["elapsed_seconds"]!.GetValue<double>(), entry["stdout_sha256"]?.GetValue<string>(),
-                    entry["stderr_sha256"]?.GetValue<string>(), entry["external_output_sha256"]?.GetValue<string>(),
-                    Resources: entry["processResources"]?.Deserialize(Serialization.WorkflowJson.Default.ProcessResourceUsage)),
+                        entry["returncode"]?.GetValue<int>(), entry["timed_out"]?.GetValue<bool>(),
+                        entry["elapsed_seconds"]!.GetValue<double>(), entry["stdout_sha256"]?.GetValue<string>(),
+                        entry["stderr_sha256"]?.GetValue<string>(), entry["external_output_sha256"]?.GetValue<string>(),
+                        Resources: entry["processResources"]
+                            ?.Deserialize(Serialization.WorkflowJson.Default.ProcessResourceUsage)),
                     commands.Count);
                 await journal.RefreshProjectionAsync(commands);
             }
+
             Notify(new WorkflowDispatchEvent(
                 entry["returncode"]?.GetValue<int>() == 0 && entry["timed_out"]?.GetValue<bool>() != true
                     ? "succeeded"

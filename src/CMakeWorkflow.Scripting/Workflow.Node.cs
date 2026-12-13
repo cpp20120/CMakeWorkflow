@@ -25,6 +25,7 @@ public sealed partial class Workflow
     {
         ArgumentNullException.ThrowIfNull(roots);
         NodeWorkflowDefinition manifest = new([.. Closure(roots).Cast<NodeOperationRef>().Select(node => node.Step)]);
-        return new(Name, JsonSerializer.SerializeToUtf8Bytes(manifest, NodeWorkflowJson.Default.NodeWorkflowDefinition), "process");
+        return new(Name, JsonSerializer.SerializeToUtf8Bytes(manifest, NodeWorkflowJson.Default.NodeWorkflowDefinition),
+            "process");
     }
 }

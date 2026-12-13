@@ -55,7 +55,8 @@ public static class BenchmarkWorkflowBuilder
             throw new ArgumentException("Benchmark timeoutSeconds must be positive and at most one day.");
         }
 
-        if (recipe.Arguments is null || recipe.Arguments.Any(a => a is null || a.Contains('\0', StringComparison.Ordinal)))
+        if (recipe.Arguments is null ||
+            recipe.Arguments.Any(a => a is null || a.Contains('\0', StringComparison.Ordinal)))
         {
             throw new ArgumentException("Benchmark arguments must be an array of strings without NUL characters.");
         }
@@ -70,7 +71,8 @@ public static class BenchmarkWorkflowBuilder
                         || recipe.ConfigurePreset.StartsWith('-')
                         || recipe.ConfigurePreset.Contains('\0', StringComparison.Ordinal)))
         {
-            throw new ArgumentException("Managed benchmark requires an absolute sourceDirectory and a literal configurePreset.");
+            throw new ArgumentException(
+                "Managed benchmark requires an absolute sourceDirectory and a literal configurePreset.");
         }
 
         List<WorkflowNode> nodes = new(recipe.Repeats + (managed ? 2 : 1));
@@ -78,6 +80,7 @@ public static class BenchmarkWorkflowBuilder
         {
             nodes.Add(new() { Id = "configure", Kind = "configure", Context = "benchmark" });
         }
+
         BenchmarkWorkflowNodes.Add(nodes, recipe.Target, recipe.Repeats, recipe.Arguments, recipe.TimeoutSeconds,
             recipe.Metrics, managed);
 

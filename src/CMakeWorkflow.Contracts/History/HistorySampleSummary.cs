@@ -1,7 +1,12 @@
 namespace CMakeWorkflow.Contracts.History;
 
 /// <summary>Descriptive statistics including population standard deviation.</summary>
-public sealed record HistorySampleSummary(int Count, double Median, double Min, double Max, double Mean,
+public sealed record HistorySampleSummary(
+    int Count,
+    double Median,
+    double Min,
+    double Max,
+    double Mean,
     double StandardDeviation)
 {
     /// <summary>Returns null for an empty sequence. Rejects non-finite samples and unrepresentable summaries.</summary>
@@ -13,6 +18,7 @@ public sealed record HistorySampleSummary(int Count, double Median, double Min, 
         {
             return null;
         }
+
         if (sorted.Any(value => !double.IsFinite(value)))
         {
             throw new ArgumentException("A history sample must be finite.", nameof(samples));
@@ -24,6 +30,7 @@ public sealed record HistorySampleSummary(int Count, double Median, double Min, 
         double deviation = Math.Sqrt(sorted.Sum(value => (value - mean) * (value - mean)) / sorted.Length);
         return double.IsFinite(mean) && double.IsFinite(deviation)
             ? new(sorted.Length, median, sorted[0], sorted[^1], mean, deviation)
-            : throw new ArgumentException("The history sample summary exceeds the supported numeric range.", nameof(samples));
+            : throw new ArgumentException("The history sample summary exceeds the supported numeric range.",
+                nameof(samples));
     }
 }

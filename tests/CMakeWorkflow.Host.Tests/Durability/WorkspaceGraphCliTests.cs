@@ -26,8 +26,10 @@ internal static partial class BinaryWorkflowWireTests
             WorkspaceCatalog catalog = new(Path.Combine(root, "catalog"));
             TenantId tenant = new(Guid.NewGuid());
             PrincipalId owner = new(Guid.NewGuid());
-            WorkspaceId first = (await catalog.CreateAsync(Guid.NewGuid(), tenant, owner, "producer", ct)).Descriptor.Id;
-            WorkspaceId second = (await catalog.CreateAsync(Guid.NewGuid(), tenant, owner, "consumer", ct)).Descriptor.Id;
+            WorkspaceId first = (await catalog.CreateAsync(Guid.NewGuid(), tenant, owner, "producer", ct)).Descriptor
+                .Id;
+            WorkspaceId second = (await catalog.CreateAsync(Guid.NewGuid(), tenant, owner, "consumer", ct)).Descriptor
+                .Id;
             string shared = Path.Combine(root, "documents");
             DocumentStore store = await DocumentStore.OpenProductionStoreAsync(shared, ct);
             WorkflowDocument workflow = new()
@@ -39,8 +41,10 @@ internal static partial class BinaryWorkflowWireTests
             DocumentDescriptor document = await store.PublishAsync(workflow, ct);
             await store.SetReferenceAsync("shared-workflow", document.Id, ct);
             await store.PinAsync("independent-shared-pin", document.Id, ct);
-            WorkspaceStorageDomain domain = new(new(Guid.NewGuid()), WorkspaceStorageKind.DocumentStore, shared, "document-catalog-2",
-                WorkspaceStorageCapabilities.Documents, tenant, owner, WorkspaceStorageMode.Shared, "explicit-test-sharing");
+            WorkspaceStorageDomain domain = new(new(Guid.NewGuid()), WorkspaceStorageKind.DocumentStore, shared,
+                "document-catalog-2",
+                WorkspaceStorageCapabilities.Documents, tenant, owner, WorkspaceStorageMode.Shared,
+                "explicit-test-sharing");
             _ = await catalog.RegisterAsync(Guid.NewGuid(), first, new(1), new(Guid.NewGuid()), domain, ct);
             _ = await catalog.RegisterAsync(Guid.NewGuid(), second, new(1), new(Guid.NewGuid()), domain, ct);
 
@@ -52,12 +56,16 @@ internal static partial class BinaryWorkflowWireTests
                 {
                     SchemaVersion = 1,
                     Name = "graph-fixture",
-                    Stages = [new() { Id = "build", Kind = "workflow", Workflow = new() { Manifest = "workflow.json" } }]
+                    Stages =
+                    [
+                        new() { Id = "build", Kind = "workflow", Workflow = new() { Manifest = "workflow.json" } }
+                    ]
                 };
                 pipeline = ledger.Accept("graph-fixture", manifest).OperationId;
             }
 
-            WorkspaceStorageDomain pipelineDomain = new(new(Guid.NewGuid()), WorkspaceStorageKind.Pipeline, pipelinePath, "pipeline-5",
+            WorkspaceStorageDomain pipelineDomain = new(new(Guid.NewGuid()), WorkspaceStorageKind.Pipeline,
+                pipelinePath, "pipeline-5",
                 WorkspaceStorageCapabilities.Controller, tenant, owner, WorkspaceStorageMode.Dedicated, null);
             _ = await catalog.RegisterAsync(Guid.NewGuid(), first, new(2), new(Guid.NewGuid()), pipelineDomain, ct);
             _ = await catalog.RegisterAsync(Guid.NewGuid(), first, new(3), new(Guid.NewGuid()), pipelineDomain with
@@ -74,7 +82,9 @@ internal static partial class BinaryWorkflowWireTests
             {
                 _ = historyStore;
             }
-            WorkspaceStorageDomain historyDomain = new(new(Guid.NewGuid()), WorkspaceStorageKind.History, history, "history-8",
+
+            WorkspaceStorageDomain historyDomain = new(new(Guid.NewGuid()), WorkspaceStorageKind.History, history,
+                "history-8",
                 WorkspaceStorageCapabilities.Provenance, tenant, owner, WorkspaceStorageMode.Dedicated, null);
             _ = await catalog.RegisterAsync(Guid.NewGuid(), first, new(4), new(Guid.NewGuid()), historyDomain, ct);
 
@@ -83,17 +93,23 @@ internal static partial class BinaryWorkflowWireTests
             string output = Path.Combine(root, "action-output");
             await File.WriteAllBytesAsync(output, content, ct);
             ArtifactStoreFiles actions = new(Path.Combine(root, "actions"));
-            using (ArtifactStoreFiles.StoreLease initialized = await actions.OpenLeaseAsync(create: true, ct, requireIndexedActions: true))
+            using (ArtifactStoreFiles.StoreLease initialized =
+                   await actions.OpenLeaseAsync(create: true, ct, requireIndexedActions: true))
             {
                 _ = initialized;
             }
-            await new CasActions(actions).PublishAsync(Sha256("workspace-graph-action"u8.ToArray()), output, digest, ct);
-            WorkspaceStorageDomain cacheDomain = new(new(Guid.NewGuid()), WorkspaceStorageKind.DocumentStore, actions.Root, "document-catalog-3",
-                WorkspaceStorageCapabilities.Documents | WorkspaceStorageCapabilities.IndexedContent | WorkspaceStorageCapabilities.ActionCache, tenant, owner, WorkspaceStorageMode.Dedicated, null);
+
+            await new CasActions(actions).PublishAsync(Sha256("workspace-graph-action"u8.ToArray()), output, digest,
+                ct);
+            WorkspaceStorageDomain cacheDomain = new(new(Guid.NewGuid()), WorkspaceStorageKind.DocumentStore,
+                actions.Root, "document-catalog-3",
+                WorkspaceStorageCapabilities.Documents | WorkspaceStorageCapabilities.IndexedContent |
+                WorkspaceStorageCapabilities.ActionCache, tenant, owner, WorkspaceStorageMode.Dedicated, null);
             _ = await catalog.RegisterAsync(Guid.NewGuid(), first, new(5), new(Guid.NewGuid()), cacheDomain, ct);
 
             ArtifactStoreFiles corpus = new(Path.Combine(root, "corpus"));
-            using (ArtifactStoreFiles.StoreLease initialized = await corpus.OpenLeaseAsync(create: true, ct, requireIndexedActions: true))
+            using (ArtifactStoreFiles.StoreLease initialized =
+                   await corpus.OpenLeaseAsync(create: true, ct, requireIndexedActions: true))
             using (CasReferenceIndex index = new(corpus))
             {
                 _ = initialized;
@@ -104,32 +120,40 @@ internal static partial class BinaryWorkflowWireTests
                     [digest] = content.Length
                 }, ct);
             }
+
             _ = await catalog.RegisterAsync(Guid.NewGuid(), first, new(6), new(Guid.NewGuid()), cacheDomain with
             {
                 Id = new(Guid.NewGuid()),
                 Location = corpus.Root,
-                Capabilities = WorkspaceStorageCapabilities.Documents | WorkspaceStorageCapabilities.IndexedContent | WorkspaceStorageCapabilities.Corpus
+                Capabilities = WorkspaceStorageCapabilities.Documents | WorkspaceStorageCapabilities.IndexedContent |
+                               WorkspaceStorageCapabilities.Corpus
             }, ct);
 
             string path = Path.Combine(shared, "blobs", document.Blob.Value);
             byte[] before = await File.ReadAllBytesAsync(path, ct);
             byte[] catalogBefore = await File.ReadAllBytesAsync(Path.Combine(shared, "documents.sqlite"), ct);
-            using JsonDocument firstGraph = JsonDocument.Parse(await RunAsync(first, true, "graph", "verify", "--offline"));
-            using JsonDocument secondGraph = JsonDocument.Parse(await RunAsync(second, true, "graph", "verify", "--offline"));
+            using JsonDocument firstGraph =
+                JsonDocument.Parse(await RunAsync(first, true, "graph", "verify", "--offline"));
+            using JsonDocument secondGraph =
+                JsonDocument.Parse(await RunAsync(second, true, "graph", "verify", "--offline"));
             JsonElement firstResult = firstGraph.RootElement.GetProperty("graph");
             JsonElement secondResult = secondGraph.RootElement.GetProperty("graph");
 
-            Require(firstResult.GetProperty("complete").GetBoolean() && secondResult.GetProperty("complete").GetBoolean(),
+            Require(
+                firstResult.GetProperty("complete").GetBoolean() && secondResult.GetProperty("complete").GetBoolean(),
                 "An offline graph with available providers was incomplete: " + firstResult);
             Require(HasReference(firstResult, "pipeline-manifest", "Resolved") &&
-                firstResult.GetProperty("resources").EnumerateArray().Any(item => item.GetProperty("nativeId").GetString() == pipeline),
+                    firstResult.GetProperty("resources").EnumerateArray()
+                        .Any(item => item.GetProperty("nativeId").GetString() == pipeline),
                 "Pipeline manifest reference did not traverse into its registered Document Store.");
-            Require(HasReference(firstResult, "action-output", "Resolved") && HasReference(firstResult, "indexed-corpus-payload", "Resolved"),
+            Require(
+                HasReference(firstResult, "action-output", "Resolved") &&
+                HasReference(firstResult, "indexed-corpus-payload", "Resolved"),
                 "Native CAS and corpus retention roots were not traversed.");
             Require(HasReference(firstResult, "document-stored-bytes", "Resolved") &&
-                HasReference(secondResult, "document-stored-bytes", "Resolved") &&
-                secondResult.GetProperty("ownership").EnumerateArray().All(
-                    claim => claim.GetProperty("resource").GetProperty("kind").GetString() != "Document"),
+                    HasReference(secondResult, "document-stored-bytes", "Resolved") &&
+                    secondResult.GetProperty("ownership").EnumerateArray().All(claim =>
+                        claim.GetProperty("resource").GetProperty("kind").GetString() != "Document"),
                 "Shared resource acquired implicit Workspace ownership.");
 
             using JsonDocument selected = JsonDocument.Parse(await RunAsync(second, true, "graph", "references",
@@ -141,52 +165,67 @@ internal static partial class BinaryWorkflowWireTests
                 "--offline", "--workspace", first.Value.ToString("D")));
             JsonElement sharedResult = sharedInventory.RootElement;
             Require(sharedResult.GetProperty("generation").GetProperty("schemaVersion").GetInt32() == 1 &&
-                sharedResult.GetProperty("scope").GetProperty("workspaces").GetArrayLength() == 2 &&
-                sharedResult.GetProperty("scope").GetProperty("hasOpenSharedAuthority").GetBoolean() &&
-                !sharedResult.GetProperty("analysis").GetProperty("complete").GetBoolean(),
+                    sharedResult.GetProperty("scope").GetProperty("workspaces").GetArrayLength() == 2 &&
+                    sharedResult.GetProperty("scope").GetProperty("hasOpenSharedAuthority").GetBoolean() &&
+                    !sharedResult.GetProperty("analysis").GetProperty("complete").GetBoolean(),
                 "Selecting every local shared binding let the inspection claim a closed authority: " + sharedResult);
-            _ = await RunAsync(first, true, "retention", "inspect", "--offline", "--workspace", second.Value.ToString("D"),
+            _ = await RunAsync(first, true, "retention", "inspect", "--offline", "--workspace",
+                second.Value.ToString("D"),
                 "--expected-generation", sharedResult.GetProperty("generation").GetProperty("sha256").GetString()!);
-            using JsonDocument coverage = JsonDocument.Parse(await RunAsync(second, true, "graph", "coverage", "--offline"));
+            using JsonDocument coverage =
+                JsonDocument.Parse(await RunAsync(second, true, "graph", "coverage", "--offline"));
             Require(coverage.RootElement.GetProperty("coverage").EnumerateArray().Any(item =>
-                item.GetProperty("referencesComplete").GetBoolean() && item.GetProperty("rootsComplete").GetBoolean()),
+                    item.GetProperty("referencesComplete").GetBoolean() &&
+                    item.GetProperty("rootsComplete").GetBoolean()),
                 "Coverage command omitted explicit provider certificates.");
             using JsonDocument explanation = JsonDocument.Parse(await RunAsync(second, true, "retention", "explain",
-                domain.Id.Value.ToString("D"), "Blob", document.Blob.Value, "--offline", "--workspace", first.Value.ToString("D")));
+                domain.Id.Value.ToString("D"), "Blob", document.Blob.Value, "--offline", "--workspace",
+                first.Value.ToString("D")));
             JsonElement explained = explanation.RootElement.GetProperty("analysis").GetProperty("explanation");
             Require(explained.GetProperty("classification").GetString() == "Retained" &&
-                explained.GetProperty("explanations").GetArrayLength() == 2,
+                    explained.GetProperty("explanations").GetArrayLength() == 2,
                 "Shared blob lost its independent reference and pin witnesses: " + explained);
-            using JsonDocument missingPeer = JsonDocument.Parse(await RunAsync(second, true, "retention", "inspect", "--offline"));
+            using JsonDocument missingPeer =
+                JsonDocument.Parse(await RunAsync(second, true, "retention", "inspect", "--offline"));
             Require(missingPeer.RootElement.GetProperty("scope").GetProperty("boundaryGaps").GetArrayLength() > 0,
                 "An omitted registered shared binding was not reported.");
 
             using (FileStream held = DeploymentStorageLease.Open(shared))
-            using (JsonDocument blocked = JsonDocument.Parse(await RunAsync(second, false, "graph", "verify", "--offline")))
+            using (JsonDocument blocked =
+                   JsonDocument.Parse(await RunAsync(second, false, "graph", "verify", "--offline")))
             {
                 JsonElement graph = blocked.RootElement.GetProperty("graph");
-                Require(!graph.GetProperty("complete").GetBoolean() && graph.GetProperty("consistency").GetString() == "BestEffort" &&
-                    graph.GetProperty("providers").EnumerateArray().Any(provider => provider.GetProperty("coverage").GetString() == "Unavailable"),
+                Require(!graph.GetProperty("complete").GetBoolean() &&
+                        graph.GetProperty("consistency").GetString() == "BestEffort" &&
+                        graph.GetProperty("providers").EnumerateArray().Any(provider =>
+                            provider.GetProperty("coverage").GetString() == "Unavailable"),
                     "A writer lease failed to fence cross-store offline inspection.");
-                using JsonDocument retentionBlocked = JsonDocument.Parse(await RunAsync(second, false, "retention", "verify", "--offline"));
+                using JsonDocument retentionBlocked =
+                    JsonDocument.Parse(await RunAsync(second, false, "retention", "verify", "--offline"));
                 Require(retentionBlocked.RootElement.GetProperty("generation").ValueKind == JsonValueKind.Null &&
-                    retentionBlocked.RootElement.GetProperty("consistency").GetString() == "BestEffort",
+                        retentionBlocked.RootElement.GetProperty("consistency").GetString() == "BestEffort",
                     "The writer lease permitted a retention generation.");
             }
+
             byte[] after = await File.ReadAllBytesAsync(path, ct);
             byte[] catalogAfter = await File.ReadAllBytesAsync(Path.Combine(shared, "documents.sqlite"), ct);
             Require(before.AsSpan().SequenceEqual(after) && catalogBefore.AsSpan().SequenceEqual(catalogAfter),
                 "Read-only graph inspection changed document evidence.");
             await File.WriteAllBytesAsync(path, new byte[before.Length], ct);
-            using JsonDocument corrupt = JsonDocument.Parse(await RunAsync(second, false, "retention", "verify", "--offline"));
-            Require(corrupt.RootElement.GetProperty("coverage").EnumerateArray().Any(
-                item => item.GetProperty("coverage").GetString() == "Corrupt"), "Inventory accepted corrupted document bytes.");
+            using JsonDocument corrupt =
+                JsonDocument.Parse(await RunAsync(second, false, "retention", "verify", "--offline"));
+            Require(
+                corrupt.RootElement.GetProperty("coverage").EnumerateArray()
+                    .Any(item => item.GetProperty("coverage").GetString() == "Corrupt"),
+                "Inventory accepted corrupted document bytes.");
             File.Delete(path);
-            using JsonDocument dangling = JsonDocument.Parse(await RunAsync(second, false, "graph", "verify", "--offline"));
+            using JsonDocument dangling =
+                JsonDocument.Parse(await RunAsync(second, false, "graph", "verify", "--offline"));
             Require(HasReference(dangling.RootElement.GetProperty("graph"), "document-stored-bytes", "MissingRequired"),
                 "Graph verify did not diagnose a missing required blob.");
 
-            WorkspaceId isolated = (await catalog.CreateAsync(Guid.NewGuid(), tenant, owner, "isolated", ct)).Descriptor.Id;
+            WorkspaceId isolated = (await catalog.CreateAsync(Guid.NewGuid(), tenant, owner, "isolated", ct)).Descriptor
+                .Id;
             string dedicated = Path.Combine(root, "dedicated");
             DocumentStore isolatedStore = await DocumentStore.OpenProductionStoreAsync(dedicated, ct);
             DocumentDescriptor unused = await isolatedStore.PublishAsync(workflow, ct);
@@ -198,10 +237,11 @@ internal static partial class BinaryWorkflowWireTests
                 ShareContract = null
             };
             _ = await catalog.RegisterAsync(Guid.NewGuid(), isolated, new(1), new(Guid.NewGuid()), isolatedDomain, ct);
-            using JsonDocument verified = JsonDocument.Parse(await RunAsync(isolated, true, "retention", "verify", "--offline"));
+            using JsonDocument verified =
+                JsonDocument.Parse(await RunAsync(isolated, true, "retention", "verify", "--offline"));
             string generation = verified.RootElement.GetProperty("generation").GetProperty("sha256").GetString()!;
-            Require(verified.RootElement.GetProperty("analysis").GetProperty("resources").EnumerateArray().Any(
-                item => item.GetProperty("resource").GetProperty("nativeId").GetString() == unused.Id.Value &&
+            Require(verified.RootElement.GetProperty("analysis").GetProperty("resources").EnumerateArray().Any(item =>
+                    item.GetProperty("resource").GetProperty("nativeId").GetString() == unused.Id.Value &&
                     item.GetProperty("classification").GetString() == "UnreachableInVerifiedScope"),
                 "A complete dedicated scope did not classify its unreferenced document.");
             _ = await RunAsync(isolated, true, "retention", "verify", "--offline", "--expected-generation", generation);
@@ -215,10 +255,11 @@ internal static partial class BinaryWorkflowWireTests
                 Schema = "host-id-v1",
                 Capabilities = WorkspaceStorageCapabilities.Provenance
             }, ct);
-            using JsonDocument stale = JsonDocument.Parse(await RunAsync(isolated, false, "retention", "verify", "--offline",
+            using JsonDocument stale = JsonDocument.Parse(await RunAsync(isolated, false, "retention", "verify",
+                "--offline",
                 "--expected-generation", generation));
             Require(!stale.RootElement.GetProperty("analysis").GetProperty("complete").GetBoolean() &&
-                stale.RootElement.GetProperty("generation").GetProperty("sha256").GetString() != generation,
+                    stale.RootElement.GetProperty("generation").GetProperty("sha256").GetString() != generation,
                 "A new catalog revision accepted the old observation generation.");
 
             string sourceDirectory = Directory.CreateDirectory(Path.Combine(root, "source")).FullName;
@@ -234,8 +275,10 @@ internal static partial class BinaryWorkflowWireTests
                 Capabilities = WorkspaceStorageCapabilities.Provenance
             }, ct);
 
-            string campaignPath = CampaignEvidenceDocuments.TrialStorePath(Path.Combine(root, "active-campaign"), Guid.NewGuid().ToString("N"));
-            byte[] corpusFrame = FuzzCorpusInventory.Encode(new Dictionary<string, string>(StringComparer.Ordinal) { ["seed"] = digest });
+            string campaignPath = CampaignEvidenceDocuments.TrialStorePath(Path.Combine(root, "active-campaign"),
+                Guid.NewGuid().ToString("N"));
+            byte[] corpusFrame = FuzzCorpusInventory.Encode(new Dictionary<string, string>(StringComparer.Ordinal)
+            { ["seed"] = digest });
             DocumentDescriptor admittedCorpus = await CampaignEvidenceDocuments.PublishAsync(campaignPath, corpusFrame,
                 DocumentCodec.FuzzCorpusCapnp, "active-trial-corpus", null, ct);
             _ = await catalog.RegisterAsync(Guid.NewGuid(), isolated, new(4), new(Guid.NewGuid()), isolatedDomain with
@@ -253,44 +296,55 @@ internal static partial class BinaryWorkflowWireTests
                 ProcessStartInfo start = StartInfo(cli, ["tooling", "lock", "--write"]);
                 start.Environment["CMAKEWORKFLOW_TOOL_STORE"] = tooling;
                 _ = await CaptureAsync(start, success: true);
-                _ = await catalog.RegisterAsync(Guid.NewGuid(), isolated, new(5), new(Guid.NewGuid()), isolatedDomain with
-                {
-                    Id = new(Guid.NewGuid()),
-                    Kind = WorkspaceStorageKind.ManagedTooling,
-                    Location = tooling,
-                    Schema = "managed-tool-lock-v1",
-                    Capabilities = WorkspaceStorageCapabilities.Provenance
-                }, ct);
+                _ = await catalog.RegisterAsync(Guid.NewGuid(), isolated, new(5), new(Guid.NewGuid()),
+                    isolatedDomain with
+                    {
+                        Id = new(Guid.NewGuid()),
+                        Kind = WorkspaceStorageKind.ManagedTooling,
+                        Location = tooling,
+                        Schema = "managed-tool-lock-v1",
+                        Capabilities = WorkspaceStorageCapabilities.Provenance
+                    }, ct);
             }
 
-            using JsonDocument nativePartial = JsonDocument.Parse(await RunAsync(isolated, true, "retention", "inspect", "--offline"));
+            using JsonDocument nativePartial =
+                JsonDocument.Parse(await RunAsync(isolated, true, "retention", "inspect", "--offline"));
             JsonElement nativeRoots = nativePartial.RootElement.GetProperty("roots");
             Require(nativeRoots.EnumerateArray().Any(item => IsRoot(item, "SourceSnapshot") &&
-                    item.GetProperty("root").GetProperty("evidence").GetProperty("nativeId").GetString() == snapshot) &&
-                nativeRoots.EnumerateArray().Any(item => IsRoot(item, "UnresolvedObligation")) &&
-                (!OperatingSystem.IsLinux() || nativeRoots.EnumerateArray().Any(item => IsRoot(item, "ToolingEvidence"))) &&
-                nativePartial.RootElement.GetProperty("analysis").GetProperty("resources").EnumerateArray().Any(
-                    item => item.GetProperty("resource").GetProperty("nativeId").GetString() == admittedCorpus.Id.Value &&
-                        item.GetProperty("classification").GetString() == "Retained") &&
-                !nativePartial.RootElement.GetProperty("analysis").GetProperty("complete").GetBoolean(),
+                                                             item.GetProperty("root").GetProperty("evidence")
+                                                                 .GetProperty("nativeId").GetString() == snapshot) &&
+                    nativeRoots.EnumerateArray().Any(item => IsRoot(item, "UnresolvedObligation")) &&
+                    (!OperatingSystem.IsLinux() ||
+                     nativeRoots.EnumerateArray().Any(item => IsRoot(item, "ToolingEvidence"))) &&
+                    nativePartial.RootElement.GetProperty("analysis").GetProperty("resources").EnumerateArray()
+                        .Any(item =>
+                            item.GetProperty("resource").GetProperty("nativeId").GetString() ==
+                            admittedCorpus.Id.Value &&
+                            item.GetProperty("classification").GetString() == "Retained") &&
+                    !nativePartial.RootElement.GetProperty("analysis").GetProperty("complete").GetBoolean(),
                 "Lore, Tooling or incomplete campaign authority was incorrectly classified: " +
-                    nativePartial.RootElement.GetProperty("analysis").GetProperty("diagnostics"));
+                nativePartial.RootElement.GetProperty("analysis").GetProperty("diagnostics"));
 
-            async Task<string> RunAsync(WorkspaceId workspace, bool success, string group, string action, params string[] tail)
+            async Task<string> RunAsync(WorkspaceId workspace, bool success, string group, string action,
+                params string[] tail)
             {
-                ProcessStartInfo start = StartInfo(cli, ["workspace", "--catalog", catalog.DirectoryPath, group, action,
-                    workspace.Value.ToString("D"), .. tail]);
+                ProcessStartInfo start = StartInfo(cli, [
+                    "workspace", "--catalog", catalog.DirectoryPath, group, action,
+                    workspace.Value.ToString("D"), .. tail
+                ]);
                 return await CaptureAsync(start, success);
             }
 
             async Task<string> CaptureAsync(ProcessStartInfo start, bool success)
             {
-                using Process process = Process.Start(start) ?? throw new InvalidOperationException("Could not start graph CLI.");
+                using Process process = Process.Start(start) ??
+                                        throw new InvalidOperationException("Could not start graph CLI.");
                 Task<string> stdout = process.StandardOutput.ReadToEndAsync(ct);
                 Task<string> stderr = process.StandardError.ReadToEndAsync(ct);
                 await process.WaitForExitAsync(ct);
                 string output = await stdout;
-                Require(process.ExitCode == 0 == success, "Graph exit code disagrees with expectation. " + await stderr + output);
+                Require(process.ExitCode == 0 == success,
+                    "Graph exit code disagrees with expectation. " + await stderr + output);
                 return output;
             }
         }
@@ -298,7 +352,9 @@ internal static partial class BinaryWorkflowWireTests
         {
             temp.Delete(recursive: true);
         }
-        Console.WriteLine("Production reference and retention inspection, independent shared roots, generation matching and corruption refusal passed.");
+
+        Console.WriteLine(
+            "Production reference and retention inspection, independent shared roots, generation matching and corruption refusal passed.");
     }
 
     private static bool HasReference(JsonElement graph, string family, string resolution) =>
@@ -306,5 +362,6 @@ internal static partial class BinaryWorkflowWireTests
             item.GetProperty("reference").GetProperty("family").GetString() == family &&
             item.GetProperty("resolution").GetString() == resolution);
 
-    private static bool IsRoot(JsonElement item, string kind) => item.GetProperty("root").GetProperty("kind").GetString() == kind;
+    private static bool IsRoot(JsonElement item, string kind) =>
+        item.GetProperty("root").GetProperty("kind").GetString() == kind;
 }

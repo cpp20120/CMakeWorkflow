@@ -62,29 +62,42 @@ public sealed partial class CMakeWorkflowClient : IAsyncDisposable
 
     /// <summary>Identity and advertised capabilities returned by initialization.</summary>
     public HostIdentity Host { get; }
+
     /// <summary>Manifest planning, preflight and durable workflow admission on this connection.</summary>
     public WorkflowService Workflows { get; }
+
     public ExperimentService Experiments { get; }
+
     /// <summary>Domain-qualified durable execution admission on this connection.</summary>
     public ExecutionService Executions { get; }
+
     /// <summary>Workspace operation lookup and handles bound to this client lifetime.</summary>
     public OperationService Operations { get; }
+
     /// <summary>Profile preparation, replay and analysis on the Host.</summary>
     public ProfileService Profiles { get; }
+
     /// <summary>Benchmark recipe preparation on the Host.</summary>
     public BenchmarkService Benchmarks { get; }
+
     /// <summary>Typed recipe preparation on the Host.</summary>
     public RecipeService Recipes { get; }
+
     /// <summary>Target resolution and preparation on the Host.</summary>
     public TargetService Targets { get; }
+
     /// <summary>Host campaign operations.</summary>
     public CampaignService Campaigns { get; }
+
     /// <summary>Host history queries and imports.</summary>
     public HistoryService History { get; }
+
     /// <summary>Host-local toolchain discovery and resolution.</summary>
     public ToolchainService Toolchains { get; }
+
     /// <summary>Host provisioning services associated with this connection.</summary>
     public HostProvisioningService Provisioning { get; }
+
     public WorkspaceService Workspaces { get; }
 
     /// <summary>Connects once to an existing local Host and initializes its workspace.</summary>
@@ -128,10 +141,12 @@ public sealed partial class CMakeWorkflowClient : IAsyncDisposable
             ? null
             : Path.Combine(Path.GetTempPath(), "cmw-sdk-" + Guid.NewGuid().ToString("N"));
         // Unix domain sockets have a bounded pathname even when TMPDIR is valid for ordinary files.
-        if (dir is not null && options.Endpoint is null && Encoding.UTF8.GetByteCount(Path.Combine(dir, "host.sock")) > 100)
+        if (dir is not null && options.Endpoint is null &&
+            Encoding.UTF8.GetByteCount(Path.Combine(dir, "host.sock")) > 100)
         {
             dir = Path.Combine("/tmp", Path.GetFileName(dir));
         }
+
         if (dir is not null)
         {
             _ = Directory.CreateDirectory(dir);
@@ -242,7 +257,6 @@ public sealed partial class CMakeWorkflowClient : IAsyncDisposable
         Process? process, string? directory, CancellationToken ct, Stream? output = null,
         IRemoteSshConnection? ssh = null)
     {
-
 #pragma warning disable CA2000 // Ownership transfers to the returned object or connection task; surrounding using/catch/finally paths release failures.
         SystemTextJsonFormatter formatter = new()
         {
@@ -305,8 +319,13 @@ public sealed partial class CMakeWorkflowClient : IAsyncDisposable
             if (ssh is not null && initialization is not null)
             {
                 // Observe the failed handshake after the transport is shut down.
-                try { _ = await initialization; }
-                catch (Exception error) when (error is not OutOfMemoryException) { }
+                try
+                {
+                    _ = await initialization;
+                }
+                catch (Exception error) when (error is not OutOfMemoryException)
+                {
+                }
             }
 
             cleanup.ThrowIfAny("RPC initialization and cleanup reported multiple failures.");

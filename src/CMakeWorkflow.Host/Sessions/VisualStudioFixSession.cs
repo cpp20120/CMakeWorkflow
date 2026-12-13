@@ -12,7 +12,7 @@ public sealed partial class DoctorSession
     private async Task<FixPlan> PlanVisualStudioFixAsync(PlanFixRequest request, CancellationToken cancellationToken)
     {
         VisualStudioSetupRequest visualStudio = request.VisualStudio
-            ?? throw new ArgumentException("Missing Visual Studio setup request.");
+                                                ?? throw new ArgumentException("Missing Visual Studio setup request.");
         if (request.Profiles is not { Length: 0 } || request.InstallDirectory is not null ||
             request.RunDirectory is not null || request.PackageManager != PackageManagerKind.Auto ||
             !request.AllowFallback)
@@ -56,6 +56,7 @@ public sealed partial class DoctorSession
         CancellationToken ct)
     {
         int sequence = 0;
+
         async Task Notify(string stage, string? message = null)
         {
             if (disconnected.IsCancellationRequested)
@@ -110,7 +111,9 @@ public sealed partial class DoctorSession
                 else if (!current.ApprovalSha256.Equals(saved.Snapshot, StringComparison.OrdinalIgnoreCase))
                 {
                     result = new(1, "plan_changed", null, null,
-                        ["Visual Studio components or setup arguments changed after review. No installation was attempted."],
+                        [
+                            "Visual Studio components or setup arguments changed after review. No installation was attempted."
+                        ],
                         VisualStudioVerification: current);
                 }
                 else
@@ -128,7 +131,8 @@ public sealed partial class DoctorSession
                     catch (OperationCanceledException)
                     {
                         canceled = true;
-                        diagnostics.Add("Installation canceled or disconnected. Partial changes may remain; no automatic retry.");
+                        diagnostics.Add(
+                            "Installation canceled or disconnected. Partial changes may remain; no automatic retry.");
                     }
                     catch (Exception error) when (error is not OutOfMemoryException)
                     {

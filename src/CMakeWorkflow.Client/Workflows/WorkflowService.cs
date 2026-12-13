@@ -23,6 +23,7 @@ public sealed class WorkflowService(CMakeWorkflowClient client)
         {
             client.RequireCapability("experiment/binary-v1");
         }
+
         return RpcRefusals.TranslateAsync(() => client.Proxy.StageExperimentAsync(request, ct));
     }
 
@@ -47,10 +48,11 @@ public sealed class WorkflowService(CMakeWorkflowClient client)
         {
             throw new InvalidDataException("Manifest SHA-256 differs from its declared digest.");
         }
+
         WorkflowManifestPreparationReceipt receipt = await RpcRefusals.TranslateAsync(() =>
             client.Proxy.PrepareManifestAsync(new(manifestBase, hostResultsDirectory, digest, bytes), ct));
         return receipt.SchemaVersion == 1 && receipt.ManifestSha256 == digest &&
-            !string.IsNullOrWhiteSpace(receipt.Manifest) && !string.IsNullOrWhiteSpace(receipt.ResultsDirectory)
+               !string.IsNullOrWhiteSpace(receipt.Manifest) && !string.IsNullOrWhiteSpace(receipt.ResultsDirectory)
             ? new(receipt.SchemaVersion, receipt.Manifest, receipt.ManifestSha256, receipt.ResultsDirectory)
             : throw new InvalidDataException("Invalid Host manifest preparation receipt.");
     }
@@ -70,13 +72,14 @@ public sealed class WorkflowService(CMakeWorkflowClient client)
 
         byte[] bytes = frame.ToArray();
         string digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
-        WorkflowManifestPreparation request = new(manifestBase, hostResultsDirectory, digest, ReadOnlyMemory<byte>.Empty);
-        WorkflowManifestPreparationReceipt? receipt = await RpcRefusals.TranslateAsync(
-            () => client.Proxy.PrepareBinaryManifestAsync(request, ct));
+        WorkflowManifestPreparation request = new(manifestBase, hostResultsDirectory, digest,
+            ReadOnlyMemory<byte>.Empty);
+        WorkflowManifestPreparationReceipt? receipt =
+            await RpcRefusals.TranslateAsync(() => client.Proxy.PrepareBinaryManifestAsync(request, ct));
         receipt ??= await RpcRefusals.TranslateAsync(() => client.Proxy.PrepareBinaryManifestAsync(
             request with { ManifestBytes = bytes }, ct));
         return receipt is { SchemaVersion: 1 } && receipt.ManifestSha256 == digest &&
-            !string.IsNullOrWhiteSpace(receipt.Manifest) && !string.IsNullOrWhiteSpace(receipt.ResultsDirectory)
+               !string.IsNullOrWhiteSpace(receipt.Manifest) && !string.IsNullOrWhiteSpace(receipt.ResultsDirectory)
             ? new(receipt.SchemaVersion, receipt.Manifest, receipt.ManifestSha256, receipt.ResultsDirectory)
             : throw new InvalidDataException("Invalid Host binary preparation receipt.");
     }

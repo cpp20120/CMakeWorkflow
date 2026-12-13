@@ -25,8 +25,9 @@ internal static class ExperimentStoreMaintenance
     {
         byte[] projection = JsonSerializer.SerializeToUtf8Bytes(terminal.Report, WorkflowJson.Default.WorkflowReport);
         return terminal.OperationId == child && terminal.Report.SourceSnapshotId == plan.SourceSnapshotId &&
-            string.Equals(terminal.Report.ManifestHash, plan.ManifestSha256, StringComparison.OrdinalIgnoreCase) &&
-            projection.Length == size && string.Equals(ExperimentPlan.Hash(projection), hash, StringComparison.OrdinalIgnoreCase)
+               string.Equals(terminal.Report.ManifestHash, plan.ManifestSha256, StringComparison.OrdinalIgnoreCase) &&
+               projection.Length == size && string.Equals(ExperimentPlan.Hash(projection), hash,
+                   StringComparison.OrdinalIgnoreCase)
             ? projection
             : throw new InvalidDataException("Native experiment report differs from its finalized child evidence.");
     }
@@ -40,6 +41,7 @@ internal static class ExperimentStoreMaintenance
             {
                 continue;
             }
+
             ExperimentPlan plan = await ReadPlanAsync(directory, id, ct);
             string database = Path.Combine(directory, "pipeline.db");
             if (File.Exists(database))
@@ -55,10 +57,12 @@ internal static class ExperimentStoreMaintenance
                         using DocumentSession session = await documents.OpenAsync(new(report.Id), ct: ct);
                         VerifyReportDescriptor(session.Descriptor, report);
                         _ = ProjectVerifiedReport(plan, evidence.Operation, evidence.ReportHash,
-                            evidence.Artifacts.Single(item => item.Path == "run.json").Size, session.MaterializeExecutionReport());
+                            evidence.Artifacts.Single(item => item.Path == "run.json").Size,
+                            session.MaterializeExecutionReport());
                     }
                 }
             }
+
             string reports = ReportStorePath(directory);
             if (Directory.Exists(reports))
             {
@@ -70,7 +74,8 @@ internal static class ExperimentStoreMaintenance
     internal static Task<ExperimentPlan> ReadPlanAsync(string directory, string id, CancellationToken ct)
     {
         string native = Path.Combine(directory, NativeExperimentController.PlanFile);
-        return File.Exists(native) ? NativeExperimentController.ReadAsync(native, id, ct)
+        return File.Exists(native)
+            ? NativeExperimentController.ReadAsync(native, id, ct)
             : ExperimentPlan.ReadAsync(Path.Combine(directory, "plan.json"), id, ct);
     }
 

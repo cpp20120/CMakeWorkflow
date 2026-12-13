@@ -17,7 +17,8 @@ internal static class ActionCachePersistenceMeasurements
         {
             ArtifactStoreFiles legacy = new(Path.Combine(root, "legacy"));
             ArtifactStoreFiles indexed = new(Path.Combine(root, "indexed"));
-            await using (ArtifactStoreFiles.StoreLease lease = await indexed.OpenLeaseAsync(create: true, ct, requireIndexedActions: true))
+            await using (ArtifactStoreFiles.StoreLease lease =
+                         await indexed.OpenLeaseAsync(create: true, ct, requireIndexedActions: true))
             {
                 using CasReferenceIndex index = new(indexed, initialize: true);
             }
@@ -36,6 +37,7 @@ internal static class ActionCachePersistenceMeasurements
                     JsonSerializer.SerializeToUtf8Bytes(
                         new CasActionResult(1, key, digest, bytes.Length), CasActionJson.Default.CasActionResult), ct);
             }
+
             long start = Stopwatch.GetTimestamp();
             if (await indexWriter.ImportLegacyAsync(legacy, static () => Task.CompletedTask, ct) != 1)
             {

@@ -21,7 +21,8 @@ public static partial class PerfStackAnalyzer
     public static Task<StackEvidence> ParseAsync(TextReader reader, CancellationToken ct) =>
         ParseAsync(reader, modules: null, ct);
 
-    private static async Task<StackEvidence> ParseAsync(TextReader reader, PerfModuleEvidence? modules, CancellationToken ct)
+    private static async Task<StackEvidence> ParseAsync(TextReader reader, PerfModuleEvidence? modules,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(reader);
         StackEvidence result = new();
@@ -38,7 +39,7 @@ public static partial class PerfStackAnalyzer
             string name = frame.Groups[2].Value.Trim();
             string dso = Path.GetFileName(frame.Groups[3].Value.Trim());
             bool unresolved = name.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
-                             || name is "[unknown]" or "??";
+                              || name is "[unknown]" or "??";
             if (frames.Count < 256)
             {
                 frames.Add(unresolved
@@ -129,7 +130,8 @@ public static partial class PerfStackAnalyzer
     {
         PerfModuleEvidence? modules = digest is null || !OperatingSystem.IsLinux() ? null : new();
         string stacks = await AnalyzeAsync(trace, directory, captureId, modules, symbols, ct);
-        string? modulePath = modules is null ? null
+        string? modulePath = modules is null
+            ? null
             : await modules.PublishAsync(trace, directory, captureId, digest!, symbols, ct);
         return (stacks, modulePath);
     }
@@ -167,7 +169,8 @@ public static partial class PerfStackAnalyzer
             start.ArgumentList.Add(arg);
         }
 
-        StackEvidence evidence = await PerfScript.RunAsync(start, (reader, token) => ParseAsync(reader, modules, token), ct);
+        StackEvidence evidence =
+            await PerfScript.RunAsync(start, (reader, token) => ParseAsync(reader, modules, token), ct);
 
         if (evidence.AnalysisStatus == "unsupported_format")
         {

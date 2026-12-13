@@ -30,7 +30,8 @@ public sealed class PipelineChildCoordinator(PipelineLedger ledger, IWorkflowChi
         PipelineRunSnapshot reserved = ledger.ReserveWorkflow(pipelineOperationId, stageId, before.Revision, launch);
         PipelineStageSnapshot intent = Stage(reserved, stageId);
         PipelineChildLaunch pinned = ledger.GetChildLaunch(pipelineOperationId, stageId)
-            ?? throw new InvalidDataException("Committed workflow reservation has no pinned Host launch.");
+                                     ?? throw new InvalidDataException(
+                                         "Committed workflow reservation has no pinned Host launch.");
         // No catch/retry: any exception leaves the durable intent for read-only recovery.
         WorkflowChildIdentity child = await host.StartAsync(pinned, intent.ChildRequestId!, cancellationToken);
         RequireChild(child, intent.ChildRequestId!, pinned);
@@ -60,7 +61,8 @@ public sealed class PipelineChildCoordinator(PipelineLedger ledger, IWorkflowChi
         }
 
         PipelineChildLaunch launch = ledger.GetChildLaunch(pipelineOperationId, stageId)
-            ?? throw new InvalidOperationException("Legacy unpinned dispatch cannot be automatically reconciled.");
+                                     ?? throw new InvalidOperationException(
+                                         "Legacy unpinned dispatch cannot be automatically reconciled.");
         RequireWorkspace(launch);
         if (string.IsNullOrWhiteSpace(stage.ChildRequestId))
         {
@@ -98,7 +100,8 @@ public sealed class PipelineChildCoordinator(PipelineLedger ledger, IWorkflowChi
             throw new InvalidDataException("Host declared finalization without a valid terminal report hash.");
         }
 
-        string evidence = $"child-report:{progress.Identity.OperationId}:sha256:{progress.ReportSha256.ToUpperInvariant()}";
+        string evidence =
+            $"child-report:{progress.Identity.OperationId}:sha256:{progress.ReportSha256.ToUpperInvariant()}";
         return ledger.RecordOutcome(pipelineOperationId, stageId, before.Revision,
             progress.State == "succeeded", evidence);
     }

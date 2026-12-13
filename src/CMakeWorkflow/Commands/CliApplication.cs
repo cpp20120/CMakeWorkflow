@@ -21,7 +21,8 @@ internal static class CliApplication
         ["script", .. string[] tail] => ScriptCommand.ExecuteAsync(tail, ct),
         ["remote", .. string[] tail] => RemoteCommand.ExecuteAsync(tail, ct),
         ["cas", .. string[] tail] => ArtifactCasCommand.ExecuteAsync(tail, ct),
-        ["host", .. string[] tail] => HostCommand.ExecuteAsync(tail, tail is ["serve", ..] ? WorkspaceAdminRpc.FromEnvironment() : null, ct),
+        ["host", .. string[] tail] => HostCommand.ExecuteAsync(tail,
+            tail is ["serve", ..] ? WorkspaceAdminRpc.FromEnvironment() : null, ct),
         ["history", .. string[] tail, "--html", string output] => HistoryHtmlAsync(tail, output, ct),
         ["history", .. string[] tail] => HistoryCommand.ExecuteAsync(tail, ct),
         ["env", .. string[] tail] => EnvironmentCommand.ExecuteAsync(tail, ct),
@@ -33,7 +34,11 @@ internal static class CliApplication
         ["dagflow", "profile", .. string[] tail] => ProfileCliCommand.ExecuteAsync(tail, ct),
         ["profile", string subcommand, .. string[] tail] when !subcommand.StartsWith('-') && subcommand != "help" =>
             ProfileCliCommand.ExecuteAsync([subcommand, .. tail], ct),
-        ["new" or "restore" or "inspect" or "doctor" or "configure" or "build" or "test" or "run" or "benchmark" or "profile" or "pack", .. string[] tail] =>
+        [
+                "new" or "restore" or "inspect" or "doctor" or "configure" or "build" or "test" or "run" or "benchmark"
+                or "profile" or "pack",
+                .. string[] tail
+            ] =>
             DeveloperCommand.ExecuteAsync(args[0], tail, ct),
         ["dagflow", .. string[] tail] => CampaignCommand.ExecuteAsync(tail, ct),
         ["mutation" or "weak-memory" or "fuzz", ..] => CampaignCommand.ExecuteAsync(args, ct),
@@ -53,7 +58,8 @@ internal static class CliApplication
 
     private static async Task<int> InspectContextAsync(string directory, CancellationToken ct)
     {
-        ObservedBuildContext observed = await CMakeInspection.InspectAsync(BuildTreeOwnership.CanonicalPath(directory), ct);
+        ObservedBuildContext observed =
+            await CMakeInspection.InspectAsync(BuildTreeOwnership.CanonicalPath(directory), ct);
         Console.WriteLine(JsonSerializer.Serialize(observed, WorkflowJson.Default.ObservedBuildContext));
         return 0;
     }

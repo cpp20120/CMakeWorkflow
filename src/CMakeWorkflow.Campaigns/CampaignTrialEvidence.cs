@@ -11,7 +11,11 @@ namespace CMakeWorkflow.CMake.Execution;
 
 // One connection/request owns dispatch. A completed nonzero exit is an observed
 // trial outcome, not permission to repeat an uncertain command.
-internal sealed class CampaignTrialEvidence(string directory, string id, string definitionDigest, Action<string>? pathGuard)
+internal sealed class CampaignTrialEvidence(
+    string directory,
+    string id,
+    string definitionDigest,
+    Action<string>? pathGuard)
 {
     private readonly OrderedCommandJournal journal = new(directory);
     private IReadOnlyList<OrderedCommandJournal.Entry> retained = [];
@@ -28,21 +32,27 @@ internal sealed class CampaignTrialEvidence(string directory, string id, string 
 
     internal static string TrialDirectory(string output, string trial)
     {
-        return !Guid.TryParseExact(trial, "N", out Guid identity) || identity == Guid.Empty || identity.ToString("N") != trial
+        return !Guid.TryParseExact(trial, "N", out Guid identity) || identity == Guid.Empty ||
+               identity.ToString("N") != trial
             ? throw new InvalidDataException("Invalid campaign trial identity.")
             : Path.Combine(Path.GetFullPath(output), CampaignTerminalEvidence.DirectoryName, trial);
     }
 
-    internal sealed record Snapshot(string Directory, string Id, IReadOnlyDictionary<string, string?> Admission,
+    internal sealed record Snapshot(
+        string Directory,
+        string Id,
+        IReadOnlyDictionary<string, string?> Admission,
         IReadOnlyList<OrderedCommandJournal.Entry> Commands)
     {
         internal bool CanResume => Admission.GetValueOrDefault("recoveryVersion") == "1";
+
         internal DateTimeOffset Started => DateTimeOffset.ParseExact(Admission["startedUtc"]!, "O",
             CultureInfo.InvariantCulture);
 
         internal CampaignTrialEvidence Reopen(Action<string>? guard) =>
             !CanResume || Commands.Any(x => x.Outcome is null)
-                ? throw new InvalidDataException("The selected trial lacks verified recovery inputs or has an unresolved intent.")
+                ? throw new InvalidDataException(
+                    "The selected trial lacks verified recovery inputs or has an unresolved intent.")
                 : new(Directory, Id, OrderedCommandJournal.HashFields(Admission), guard)
                 {
                     retained = Commands,
@@ -50,7 +60,8 @@ internal sealed class CampaignTrialEvidence(string directory, string id, string 
                 };
     }
 
-    internal static async Task<Snapshot> InspectAsync(string output, string trial, Action<string>? guard, CancellationToken ct)
+    internal static async Task<Snapshot> InspectAsync(string output, string trial, Action<string>? guard,
+        CancellationToken ct)
     {
         string directory = TrialDirectory(output, trial);
         Require(directory, guard);
@@ -61,13 +72,15 @@ internal sealed class CampaignTrialEvidence(string directory, string id, string 
         {
             throw new InvalidDataException("Invalid admitted campaign report name.");
         }
+
         bool recoverable = admission.GetValueOrDefault("recoveryVersion") == "1";
         if (recoverable && (!DateTimeOffset.TryParseExact(admission.GetValueOrDefault("startedUtc"), "O",
-                CultureInfo.InvariantCulture, DateTimeStyles.None, out _) ||
-            admission.GetValueOrDefault("trial") != trial))
+                                CultureInfo.InvariantCulture, DateTimeStyles.None, out _) ||
+                            admission.GetValueOrDefault("trial") != trial))
         {
             throw new InvalidDataException("Campaign trial admission identity changed.");
         }
+
         await VerifyLogsAsync(directory, commands, guard, recoverable, ct);
         return new(directory, trial, admission, commands);
     }
@@ -85,11 +98,15 @@ internal sealed class CampaignTrialEvidence(string directory, string id, string 
         string root = Path.Combine(output, CampaignTerminalEvidence.DirectoryName);
         string id = (trialId ?? Guid.NewGuid()).ToString("N");
         string directory = TrialDirectory(output, id);
-        foreach (string path in new[] { root, directory, Path.Combine(directory, "logs"),
-                     Path.Combine(directory, OrderedCommandJournal.NamespaceName) })
+        foreach (string path in new[]
+                 {
+                     root, directory, Path.Combine(directory, "logs"),
+                     Path.Combine(directory, OrderedCommandJournal.NamespaceName)
+                 })
         {
             Require(path, guard);
         }
+
         Dictionary<string, string?> definition = new(options, StringComparer.Ordinal)
         {
             ["campaign"] = campaign,
@@ -100,6 +117,7 @@ internal sealed class CampaignTrialEvidence(string directory, string id, string 
         {
             definition.Add("trial", id);
         }
+
         _ = Directory.CreateDirectory(Path.Combine(directory, "logs"));
         CampaignTrialEvidence evidence = new(directory, id, OrderedCommandJournal.HashFields(definition), guard)
         {
@@ -136,12 +154,15 @@ internal sealed class CampaignTrialEvidence(string directory, string id, string 
         {
             executable = ResolveExecutable(executable, workingDirectory);
         }
+
         string? executableSha = Path.IsPathFullyQualified(executable) && File.Exists(executable)
-            ? await CommandExecution.Sha256Async(executable, ct) : null;
+            ? await CommandExecution.Sha256Async(executable, ct)
+            : null;
         if (outputs.TryGetValue(executable, out string? expectedExecutable) && executableSha != expectedExecutable)
         {
             throw new InvalidDataException($"Campaign executable differs from its committed build: {executable}");
         }
+
         foreach (string input in argv)
         {
             if (outputs.TryGetValue(input, out string? expectedInput))
@@ -153,9 +174,12 @@ internal sealed class CampaignTrialEvidence(string directory, string id, string 
                 }
             }
         }
-        OrderedCommandJournal.Intent intent = new(label, DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+
+        OrderedCommandJournal.Intent intent = new(label,
+            DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
             [executable, .. argv], Path.GetFullPath(workingDirectory), checked((int)Math.Ceiling(timeout.TotalSeconds)),
-            declaredOutput, OrderedCommandJournal.HashFields(environment ?? new Dictionary<string, string?>()), true, executableSha);
+            declaredOutput, OrderedCommandJournal.HashFields(environment ?? new Dictionary<string, string?>()), true,
+            executableSha);
         if (Cursor < retained.Count)
         {
             OrderedCommandJournal.Entry entry = retained[Cursor++];
@@ -163,8 +187,10 @@ internal sealed class CampaignTrialEvidence(string directory, string id, string 
                 !entry.Intent.Argv.SequenceEqual(intent.Argv, StringComparer.Ordinal) ||
                 entry.Outcome is not { ReturnCode: int exitCode, TimedOut: bool timedOut } outcome)
             {
-                throw new InvalidDataException($"Committed campaign command '{label}' differs from the admitted execution.");
+                throw new InvalidDataException(
+                    $"Committed campaign command '{label}' differs from the admitted execution.");
             }
+
             if (declaredOutput is not null && exitCode == 0 && !timedOut)
             {
                 Require(declaredOutput, pathGuard);
@@ -173,8 +199,10 @@ internal sealed class CampaignTrialEvidence(string directory, string id, string 
                 {
                     throw new InvalidDataException($"Retained output for '{label}' changed: {declaredOutput}");
                 }
+
                 outputs[declaredOutput] = expected;
             }
+
             string savedOut = await ReadLogAsync(directory, label, ".stdout", outcome.StdoutSha256, pathGuard, ct);
             string savedErr = await ReadLogAsync(directory, label, ".stderr", outcome.StderrSha256, pathGuard, ct);
             elapsed.Add(outcome.ElapsedSeconds);
@@ -185,10 +213,12 @@ internal sealed class CampaignTrialEvidence(string directory, string id, string 
         {
             await RecoveryFaults.HitAsync("campaign-before-intent", label, ct);
         }
+
         if (declaredOutput is not null)
         {
             Require(declaredOutput, pathGuard);
         }
+
         journal.Append(intent, Cursor, definitionDigest);
         HasPendingIntent = true;
         Cursor++;
@@ -196,13 +226,16 @@ internal sealed class CampaignTrialEvidence(string directory, string id, string 
         {
             await RecoveryFaults.HitAsync("campaign-after-intent", label, ct);
         }
+
         Stopwatch timer = Stopwatch.StartNew();
-        CommandResult result = await CommandExecution.RunAsync(executable, argv, workingDirectory, timeout, environment, ct);
+        CommandResult result =
+            await CommandExecution.RunAsync(executable, argv, workingDirectory, timeout, environment, ct);
         timer.Stop();
         if (recoveryEnabled)
         {
             await RecoveryFaults.HitAsync("campaign-before-outcome", label, ct);
         }
+
         string stdout = result.Stdout ?? result.Output;
         string stderr = result.Stderr ?? "";
         string? outputSha = null;
@@ -214,21 +247,25 @@ internal sealed class CampaignTrialEvidence(string directory, string id, string 
             DurableByteWriter.SyncDeploymentDirectory(Path.GetDirectoryName(declaredOutput)!);
             outputSha = await CommandExecution.Sha256Async(declaredOutput, CancellationToken.None);
         }
+
         await WriteLogAsync(label, ".stdout", stdout);
         await WriteLogAsync(label, ".stderr", stderr);
         string? observation = observe is null ? null : await observe(label, result);
         journal.Complete(intent, new(result.ExitCode, result.TimedOut, timer.Elapsed.TotalSeconds,
-            OrderedCommandJournal.Hash(stdout), OrderedCommandJournal.Hash(stderr), outputSha, observation), Cursor, definitionDigest);
+                OrderedCommandJournal.Hash(stdout), OrderedCommandJournal.Hash(stderr), outputSha, observation), Cursor,
+            definitionDigest);
         elapsed.Add(timer.Elapsed.TotalSeconds);
         if (declaredOutput is not null && outputSha is not null)
         {
             outputs[declaredOutput] = outputSha;
         }
+
         HasPendingIntent = false;
         if (recoveryEnabled)
         {
             await RecoveryFaults.HitAsync("campaign-after-outcome", label, ct);
         }
+
         return result;
     }
 
@@ -244,15 +281,19 @@ internal sealed class CampaignTrialEvidence(string directory, string id, string 
 
     internal static string ResolveExecutable(string executable, string workingDirectory)
     {
-        if (Path.IsPathRooted(executable) || executable.Contains(Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
+        if (Path.IsPathRooted(executable) ||
+            executable.Contains(Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
             executable.Contains(Path.AltDirectorySeparatorChar, StringComparison.Ordinal))
         {
             string path = Path.GetFullPath(executable, workingDirectory);
             return File.Exists(path) ? path : throw new InvalidDataException($"Campaign executable is missing: {path}");
         }
+
         IEnumerable<string> directories = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator,
             StringSplitOptions.RemoveEmptyEntries);
-        string[] names = OperatingSystem.IsWindows() && !Path.HasExtension(executable) ? [executable + ".exe", executable] : [executable];
+        string[] names = OperatingSystem.IsWindows() && !Path.HasExtension(executable)
+            ? [executable + ".exe", executable]
+            : [executable];
         foreach (string entry in directories)
         {
             string parent = Path.GetFullPath(entry.Trim('"'), workingDirectory);
@@ -260,12 +301,15 @@ internal sealed class CampaignTrialEvidence(string directory, string id, string 
             {
                 string path = Path.Combine(parent, name);
                 if (File.Exists(path) && (OperatingSystem.IsWindows() ||
-                    (File.GetUnixFileMode(path) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0))
+                                          (File.GetUnixFileMode(path) & (UnixFileMode.UserExecute |
+                                                                         UnixFileMode.GroupExecute |
+                                                                         UnixFileMode.OtherExecute)) != 0))
                 {
                     return path;
                 }
             }
         }
+
         throw new InvalidDataException($"Campaign executable was not found on PATH: {executable}");
     }
 
@@ -283,6 +327,7 @@ internal sealed class CampaignTrialEvidence(string directory, string id, string 
         return terminal with { TrialJournal = id, TrialEvidenceSha256 = digest };
     }
 
-    internal static Task VerifyAsync(string output, CampaignTerminalEvidence terminal, Action<string>? guard, CancellationToken ct) =>
+    internal static Task VerifyAsync(string output, CampaignTerminalEvidence terminal, Action<string>? guard,
+        CancellationToken ct) =>
         CampaignTrialVerifier.VerifyAsync(output, terminal, guard, ct);
 }

@@ -19,7 +19,8 @@ public static class QueueMutationCampaign
 
     public static Task<int> RunAsync(string sourceRoot, string compiler, string seed,
         int cases, int steps, int timeoutSeconds, string reportPath, CancellationToken ct) =>
-        CampaignService.MutationAsync(new(sourceRoot, "queue", compiler, seed, cases, steps, timeoutSeconds, reportPath), ct);
+        CampaignService.MutationAsync(
+            new(sourceRoot, "queue", compiler, seed, cases, steps, timeoutSeconds, reportPath), ct);
 
     internal static string CatalogSha256()
     {
@@ -35,6 +36,7 @@ public static class QueueMutationCampaign
                 writer.Write(after);
             }
         }
+
         return MutationNativeRun.Hash(bytes.ToArray());
     }
 
@@ -47,6 +49,7 @@ public static class QueueMutationCampaign
         {
             throw new InvalidDataException("Queue mutation inputs differ from their admitted definition.");
         }
+
         string sourceRoot = definition.SourceDirectory;
         string compiler = definition.Compiler;
         string seed = definition.Seed;
@@ -93,6 +96,7 @@ public static class QueueMutationCampaign
                 return 2;
             }
         }
+
         int killed = observations.Results.Count(x => x.Name != "baseline" && x.Status == "KILLED(assertion)");
         return observations.Results[0].Status == "PASS" && killed == Mutants.Length ? 0 : 1;
     }

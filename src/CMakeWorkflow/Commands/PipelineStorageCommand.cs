@@ -17,7 +17,8 @@ internal static class PipelineStorageCommand
                     fault => RecoveryFaults.HitAsync(fault, null, ct).GetAwaiter().GetResult(), ct);
                 break;
             default:
-                throw new ArgumentException("Use pipeline storage plan LEDGER PLAN or pipeline storage apply LEDGER PLAN SHA256 BACKUP --offline.");
+                throw new ArgumentException(
+                    "Use pipeline storage plan LEDGER PLAN or pipeline storage apply LEDGER PLAN SHA256 BACKUP --offline.");
         }
 
         return 0;

@@ -4,9 +4,20 @@ using Wire = Capnp.Generated.FuzzResult;
 
 namespace CMakeWorkflow.Campaigns.FuzzCorpus;
 
-internal sealed record FuzzDefinition(string BuildDirectory, string SourceDirectory, string Layer, string Backend,
-    string? RequestedBackend, string SourceCorpus, bool ExplicitCorpus, string? Configuration, string Target,
-    int DurationSeconds, int InputTimeoutSeconds, int MaxLength, bool ReplayOnly)
+internal sealed record FuzzDefinition(
+    string BuildDirectory,
+    string SourceDirectory,
+    string Layer,
+    string Backend,
+    string? RequestedBackend,
+    string SourceCorpus,
+    bool ExplicitCorpus,
+    string? Configuration,
+    string Target,
+    int DurationSeconds,
+    int InputTimeoutSeconds,
+    int MaxLength,
+    bool ReplayOnly)
 {
     internal byte[] Encode()
     {
@@ -45,7 +56,8 @@ internal sealed record FuzzDefinition(string BuildDirectory, string SourceDirect
             root.DecodeLayer() ?? "", root.DecodeBackend() ?? "", root.DecodeRequestedBackend(),
             root.DecodeSourceCorpus() ?? "", root.ExplicitCorpus, root.DecodeConfiguration(), root.DecodeTarget() ?? "",
             root.DurationSeconds, root.InputTimeoutSeconds, root.MaxLength, root.ReplayOnly);
-        return root.Version == 1 && frame.SequenceEqual(definition.Encode()) ? definition
+        return root.Version == 1 && frame.SequenceEqual(definition.Encode())
+            ? definition
             : throw new InvalidDataException("Noncanonical fuzz definition.");
     }
 }

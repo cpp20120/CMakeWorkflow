@@ -16,7 +16,8 @@ internal sealed class NormalizedTraceEvidence(string backend, string captureId, 
     {
         string status = Status(quality);
         return value is null || status is "unavailable" or "failed"
-            ? new(name, unit, null, status == "failed" ? "failed" : "unavailable") : new(name, unit, value, status);
+            ? new(name, unit, null, status == "failed" ? "failed" : "unavailable")
+            : new(name, unit, value, status);
     }
 
     internal void Add(string domain, string method, string scope, string? clock, string status,
@@ -33,7 +34,7 @@ internal sealed class NormalizedTraceEvidence(string backend, string captureId, 
                 ["status"] = metric.Status
             });
             if (status is "observed" or "complete" && metric.Status is "observed" or "complete"
-                && metric.Value is decimal value)
+                                                   && metric.Value is decimal value)
             {
                 measurements.Add(new(backend + "." + metric.Name, metric.Unit, (double)value, captureId, method));
             }

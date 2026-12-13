@@ -128,7 +128,8 @@ internal static class DurableCancellationWireTests
             Check(finalization is not null && finalization.State == terminal.State &&
                   (terminal.State == "succeeded" ? finalization.ExitCode == 0 : finalization.ExitCode == 130),
                 "Cancellation/finalization race has inconsistent terminal report.");
-            OperationCancelResult again = await client.OperationCancelAsync(new(accepted.OperationId, decision.Revision), ct);
+            OperationCancelResult again =
+                await client.OperationCancelAsync(new(accepted.OperationId, decision.Revision), ct);
             Check(!again.Requested && again.State == terminal.State,
                 "Cancellation changed a terminal result.");
             Check(race.Lines().Count(line => line == "started") == 1,
@@ -195,7 +196,11 @@ internal static class DurableCancellationWireTests
                     using FileStream stream = new(Marker, FileMode.Open, FileAccess.Read,
                         FileShare.ReadWrite | FileShare.Delete);
                     using StreamReader reader = new(stream);
-                    return [.. reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimEnd('\r'))];
+                    return
+                    [
+                        .. reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                            .Select(line => line.TrimEnd('\r'))
+                    ];
                 }
                 catch (FileNotFoundException)
                 {
@@ -224,7 +229,8 @@ internal static class DurableCancellationWireTests
                 "file(APPEND \"${CMAKE_CURRENT_LIST_DIR}/effects.txt\" \"finished\\n\")\n", CancellationToken.None);
             await File.WriteAllTextAsync(Path.Combine(source, "CMakeLists.txt"),
                 "cmake_minimum_required(VERSION 3.26)\nproject(cancel_wire NONE)\n" +
-                "add_custom_target(effect COMMAND \"${CMAKE_COMMAND}\" -P \"${CMAKE_CURRENT_SOURCE_DIR}/effect.cmake\")\n", CancellationToken.None);
+                "add_custom_target(effect COMMAND \"${CMAKE_COMMAND}\" -P \"${CMAKE_CURRENT_SOURCE_DIR}/effect.cmake\")\n",
+                CancellationToken.None);
             string query = Path.Combine(build, ".cmake", "api", "v1", "query");
             _ = Directory.CreateDirectory(query);
             await File.WriteAllTextAsync(Path.Combine(query, "codemodel-v2"), "", CancellationToken.None);
@@ -239,14 +245,16 @@ internal static class DurableCancellationWireTests
                 start.ArgumentList.Add(arg);
             }
 
-            using (Process process = Process.Start(start) ?? throw new UnreachableException("Cannot configure cancellation fixture."))
+            using (Process process = Process.Start(start) ??
+                                     throw new UnreachableException("Cannot configure cancellation fixture."))
             {
                 Task<string> stdout = process.StandardOutput.ReadToEndAsync(ct);
                 Task<string> stderr = process.StandardError.ReadToEndAsync(ct);
                 await process.WaitForExitAsync(ct);
                 if (process.ExitCode != 0)
                 {
-                    throw new UnreachableException("Cancellation fixture configuration failed: " + await stdout + await stderr);
+                    throw new UnreachableException("Cancellation fixture configuration failed: " + await stdout +
+                                                   await stderr);
                 }
 
                 _ = await Task.WhenAll(stdout, stderr);

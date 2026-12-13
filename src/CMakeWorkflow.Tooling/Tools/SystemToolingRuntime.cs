@@ -21,7 +21,8 @@ public sealed class SystemToolingRuntime(string? workingDirectory = null) : IToo
         string[] suffixes = Platform == ToolPlatform.Windows
             ? ["", ".exe", ".cmd", ".bat"]
             : [""];
-        IEnumerable<string> directories = new[] { installDirectory }.Concat((System.Environment.GetEnvironmentVariable("PATH") ?? "")
+        IEnumerable<string> directories = new[] { installDirectory }.Concat(
+            (System.Environment.GetEnvironmentVariable("PATH") ?? "")
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries));
         foreach (string? directory in directories)
         {
@@ -81,7 +82,8 @@ public sealed class SystemToolingRuntime(string? workingDirectory = null) : IToo
         return await RunAsync(start, timeout, ct);
     }
 
-    internal static async Task<ToolCommandResult> RunAsync(ProcessStartInfo start, TimeSpan timeout, CancellationToken ct)
+    internal static async Task<ToolCommandResult> RunAsync(ProcessStartInfo start, TimeSpan timeout,
+        CancellationToken ct)
     {
         using Process process = Process.Start(start) ?? throw new IOException($"Could not start {start.FileName}.");
         Task<string> output = process.StandardOutput.ReadToEndAsync(ct);

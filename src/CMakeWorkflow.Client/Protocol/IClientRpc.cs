@@ -28,7 +28,8 @@ internal partial interface IClientRpc
     Task<HostDaemonStatus> HostStatusAsync(HostStatusRequest request, CancellationToken ct);
 
     [JsonRpcMethod("experiment/dependencies")]
-    Task<ExperimentDependencyResult> ExperimentDependenciesAsync(ExperimentDependencyRequest request, CancellationToken ct);
+    Task<ExperimentDependencyResult> ExperimentDependenciesAsync(ExperimentDependencyRequest request,
+        CancellationToken ct);
 
     [JsonRpcMethod("experiment/resources")]
     Task<ExperimentHostResources> GetExperimentResourcesAsync(ExperimentResourceRequest request, CancellationToken ct);
@@ -174,10 +175,12 @@ internal partial interface IClientRpc
     Task<OperationSnapshot> StartAsync(StartWorkflowOptions request, CancellationToken ct);
 
     [JsonRpcMethod("workflow/prepareBinaryManifest")]
-    Task<WorkflowManifestPreparationReceipt?> PrepareBinaryManifestAsync(WorkflowManifestPreparation request, CancellationToken ct);
+    Task<WorkflowManifestPreparationReceipt?> PrepareBinaryManifestAsync(WorkflowManifestPreparation request,
+        CancellationToken ct);
 
     [JsonRpcMethod("workflow/prepareManifest")]
-    Task<WorkflowManifestPreparationReceipt> PrepareManifestAsync(WorkflowManifestPreparation request, CancellationToken ct);
+    Task<WorkflowManifestPreparationReceipt> PrepareManifestAsync(WorkflowManifestPreparation request,
+        CancellationToken ct);
 
     [JsonRpcMethod("workflow/preflight")]
     Task<WorkflowPreflightResult> PreflightAsync(WorkflowPreflightOptions request, CancellationToken ct);

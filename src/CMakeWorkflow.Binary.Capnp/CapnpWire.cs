@@ -6,6 +6,7 @@ namespace CMakeWorkflow.Binary.Capnp;
 public static class CapnpWire
 {
     internal const int MaxCollection = 16_384;
+
     internal static MessageLimits Limits { get; } = MessageLimits.Default with
     {
         MaxMessageBytes = 16 * 1024 * 1024,
@@ -32,9 +33,11 @@ public static class CapnpWire
 
     public static byte[] Frame(ReadOnlySpan<byte> segment) => FrameCodec.Write(new MessageReader(segment, Limits));
 
-    public static string HashCanonical(ReadOnlySpan<byte> canonicalSegment) => CanonicalMessage.HashSegment(canonicalSegment);
+    public static string HashCanonical(ReadOnlySpan<byte> canonicalSegment) =>
+        CanonicalMessage.HashSegment(canonicalSegment);
 
-    public static byte[] Canonicalize(ReadOnlySpan<byte> segment) => CanonicalMessage.CreateSegment(new(segment, Limits));
+    public static byte[] Canonicalize(ReadOnlySpan<byte> segment) =>
+        CanonicalMessage.CreateSegment(new(segment, Limits));
 
     public static void Validate(ReadOnlySpan<byte> segment) => CanonicalMessage.Validate(new(segment, Limits));
 }

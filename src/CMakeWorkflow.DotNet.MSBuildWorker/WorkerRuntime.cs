@@ -15,8 +15,16 @@ internal static class WorkerRuntime
     private const int MaximumResponseBytes = 64 * 1024 * 1024;
     private const int MaximumEntryProjects = 2048;
     private const int MaximumGraphProjects = 8192;
+
     private static readonly string[] Properties =
-        ["MSBuildProjectFullPath", "MSBuildProjectName", "MSBuildProjectExtension", "MSBuildProjectDirectory", "MSBuildProjectExtensionsPath", "MSBuildProjectSdk", "TargetFramework", "TargetFrameworks", "RuntimeIdentifier", "RuntimeIdentifiers", "Configuration", "Platform", "OutputType", "AssemblyName", "OutputPath", "BaseOutputPath", "IntermediateOutputPath", "BaseIntermediateOutputPath", "PublishDir", "PublishAot", "PublishTrimmed", "PublishSingleFile", "IsTestProject", "TargetFrameworkIdentifier", "TargetFrameworkVersion", "MSBuildAllProjects", "NuGetLockFilePath", "DirectoryPackagesPropsPath"];
+    [
+        "MSBuildProjectFullPath", "MSBuildProjectName", "MSBuildProjectExtension", "MSBuildProjectDirectory",
+        "MSBuildProjectExtensionsPath", "MSBuildProjectSdk", "TargetFramework", "TargetFrameworks", "RuntimeIdentifier",
+        "RuntimeIdentifiers", "Configuration", "Platform", "OutputType", "AssemblyName", "OutputPath", "BaseOutputPath",
+        "IntermediateOutputPath", "BaseIntermediateOutputPath", "PublishDir", "PublishAot", "PublishTrimmed",
+        "PublishSingleFile", "IsTestProject", "TargetFrameworkIdentifier", "TargetFrameworkVersion",
+        "MSBuildAllProjects", "NuGetLockFilePath", "DirectoryPackagesPropsPath"
+    ];
 
     internal static int Run(string requestPath, string sdkDirectory, TextWriter output, TextWriter error)
     {
@@ -29,8 +37,9 @@ internal static class WorkerRuntime
             }
 
             DotNetMsBuildWorkerRequest request = JsonSerializer.Deserialize<DotNetMsBuildWorkerRequest>(requestStream)
-                ?? throw new InvalidDataException("MSBuild worker request was empty.");
-            if (request.EntryProjects.Length > MaximumEntryProjects || request.SolutionPaths.Length > MaximumEntryProjects)
+                                                 ?? throw new InvalidDataException("MSBuild worker request was empty.");
+            if (request.EntryProjects.Length > MaximumEntryProjects ||
+                request.SolutionPaths.Length > MaximumEntryProjects)
             {
                 throw new InvalidDataException("MSBuild worker requires a bounded list of projects and solutions.");
             }
@@ -54,12 +63,18 @@ internal static class WorkerRuntime
         }
     }
 
-    private static DotNetMsBuildWorkerResponse Inspect(DotNetMsBuildWorkerRequest request, WorkerWorkspace workspace, string sdkDirectory)
+    private static DotNetMsBuildWorkerResponse Inspect(DotNetMsBuildWorkerRequest request, WorkerWorkspace workspace,
+        string sdkDirectory)
     {
-        ImmutableArray<DotNetProjectDiagnostic>.Builder diagnostics = ImmutableArray.CreateBuilder<DotNetProjectDiagnostic>();
+        ImmutableArray<DotNetProjectDiagnostic>.Builder diagnostics =
+            ImmutableArray.CreateBuilder<DotNetProjectDiagnostic>();
         ImmutableArray<DotNetSolutionProject>.Builder members = ImmutableArray.CreateBuilder<DotNetSolutionProject>();
         HashSet<string> invalidSolutions = new(workspace.PathComparer);
-        string[] entries = [.. request.EntryProjects.Select(workspace.RequireFile).Distinct(workspace.PathComparer).Order(StringComparer.Ordinal)];
+        string[] entries =
+        [
+            .. request.EntryProjects.Select(workspace.RequireFile).Distinct(workspace.PathComparer)
+                .Order(StringComparer.Ordinal)
+        ];
         foreach (string solution in request.SolutionPaths.Concat(entries.Where(WorkerSolutions.IsSolution))
                      .Distinct(workspace.PathComparer).Order(StringComparer.Ordinal))
         {
@@ -76,11 +91,14 @@ internal static class WorkerRuntime
         {
             try
             {
-                (projects, edges) = EvaluateGraph(workspace, entries, request.GlobalProperties, sdkDirectory, diagnostics);
+                (projects, edges) =
+                    EvaluateGraph(workspace, entries, request.GlobalProperties, sdkDirectory, diagnostics);
             }
             catch (Exception exception) when (IsEvaluationError(exception))
             {
-                IEnumerable<Exception> causes = exception is AggregateException aggregate ? aggregate.Flatten().InnerExceptions : [exception];
+                IEnumerable<Exception> causes = exception is AggregateException aggregate
+                    ? aggregate.Flatten().InnerExceptions
+                    : [exception];
                 foreach (Exception cause in causes.OrderBy(cause => cause.Message, StringComparer.Ordinal))
                 {
                     diagnostics.Add(new("graph-evaluation-failed", string.Empty, Bound(cause.Message), IsError: true));
@@ -90,17 +108,25 @@ internal static class WorkerRuntime
             }
         }
 
-        return new(projects, edges, [.. diagnostics.Distinct().OrderBy(item => item.Path, StringComparer.Ordinal)
-            .ThenBy(item => item.Code, StringComparer.Ordinal).ThenBy(item => item.Message, StringComparer.Ordinal)])
+        return new(projects, edges, [
+            .. diagnostics.Distinct().OrderBy(item => item.Path, StringComparer.Ordinal)
+                .ThenBy(item => item.Code, StringComparer.Ordinal).ThenBy(item => item.Message, StringComparer.Ordinal)
+        ])
         {
             EvaluationCompleted = complete,
-            SolutionProjects = [.. members.OrderBy(item => item.SolutionFile, StringComparer.Ordinal).ThenBy(item => item.ProjectFile, StringComparer.Ordinal)]
+            SolutionProjects =
+            [
+                .. members.OrderBy(item => item.SolutionFile, StringComparer.Ordinal)
+                    .ThenBy(item => item.ProjectFile, StringComparer.Ordinal)
+            ]
         };
     }
 
-    private static (ImmutableArray<DotNetProjectSummary> Projects, ImmutableArray<DotNetProjectGraphEdge> Edges) EvaluateGraph(
-        WorkerWorkspace workspace, string[] entries, ImmutableDictionary<string, string> globalProperties, string sdkDirectory,
-        ImmutableArray<DotNetProjectDiagnostic>.Builder diagnostics)
+    private static (ImmutableArray<DotNetProjectSummary> Projects, ImmutableArray<DotNetProjectGraphEdge> Edges)
+        EvaluateGraph(
+            WorkerWorkspace workspace, string[] entries, ImmutableDictionary<string, string> globalProperties,
+            string sdkDirectory,
+            ImmutableArray<DotNetProjectDiagnostic>.Builder diagnostics)
     {
         Dictionary<string, string> globals = globalProperties.ToDictionary(StringComparer.OrdinalIgnoreCase);
         using ProjectCollection collection = new(globals);
@@ -122,7 +148,8 @@ internal static class WorkerRuntime
             identities.Add(instance, identity);
             if (!uniqueIdentities.Add(identity))
             {
-                throw new InvalidDataException("MSBuild returned distinct graph instances with the same canonical project identity.");
+                throw new InvalidDataException(
+                    "MSBuild returned distinct graph instances with the same canonical project identity.");
             }
 
             string relativePath = workspace.Relative(instance.FullPath);
@@ -131,25 +158,34 @@ internal static class WorkerRuntime
                 diagnostics.Add(new("unconfined-project-import", relativePath, warning));
             }
 
-            ImmutableDictionary<string, string>.Builder evaluated = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
+            ImmutableDictionary<string, string>.Builder evaluated =
+                ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
             foreach (string property in Properties)
             {
                 evaluated[property] = instance.GetPropertyValue(property);
             }
 
             evaluated["MSBuildProjectSdk"] = details.Sdk;
-            bool outerBuild = instance.GetPropertyValue("TargetFramework").Length == 0 && instance.GetPropertyValue("TargetFrameworks").Length > 0;
+            bool outerBuild = instance.GetPropertyValue("TargetFramework").Length == 0 &&
+                              instance.GetPropertyValue("TargetFrameworks").Length > 0;
             projects.Add(new(identity, relativePath, instance.GetPropertyValue("Configuration"), nodeGlobals,
                 evaluated.ToImmutable(), GetItems(instance, "ProjectReference"), GetItems(instance, "PackageReference"),
-                GetItems(instance, "FrameworkReference"), GetItems(instance, "RuntimeReference"), details.Imports, [], outerBuild));
+                GetItems(instance, "FrameworkReference"), GetItems(instance, "RuntimeReference"), details.Imports, [],
+                outerBuild));
         }
 
-        ImmutableArray<DotNetProjectGraphEdge> edges = [.. graph.ProjectNodes.SelectMany(node => node.ProjectReferences.Select(reference =>
-                new DotNetProjectGraphEdge(identities[node.ProjectInstance], identities[reference.ProjectInstance], "ProjectReference")))
-            .Distinct().OrderBy(edge => edge.From, StringComparer.Ordinal).ThenBy(edge => edge.To, StringComparer.Ordinal)];
+        ImmutableArray<DotNetProjectGraphEdge> edges =
+        [
+            .. graph.ProjectNodes.SelectMany(node => node.ProjectReferences.Select(reference =>
+                    new DotNetProjectGraphEdge(identities[node.ProjectInstance], identities[reference.ProjectInstance],
+                        "ProjectReference")))
+                .Distinct().OrderBy(edge => edge.From, StringComparer.Ordinal)
+                .ThenBy(edge => edge.To, StringComparer.Ordinal)
+        ];
         return ([.. projects.OrderBy(project => project.Identity, StringComparer.Ordinal)], edges);
 
-        ProjectInstance CreateInstance(string projectPath, IDictionary<string, string> properties, ProjectCollection projectCollection)
+        ProjectInstance CreateInstance(string projectPath, IDictionary<string, string> properties,
+            ProjectCollection projectCollection)
         {
             if (Interlocked.Increment(ref evaluatedProjects) > MaximumGraphProjects)
             {
@@ -159,8 +195,9 @@ internal static class WorkerRuntime
             string fullPath = workspace.RequireFile(projectPath);
             if (!WorkerSolutions.IsDotNetProject(fullPath))
             {
-                throw new InvalidDataException("MSBuild graph includes an unsupported project: " + workspace.Relative(fullPath) +
-                    ". Select a .NET project or a solution filter containing supported projects.");
+                throw new InvalidDataException("MSBuild graph includes an unsupported project: " +
+                                               workspace.Relative(fullPath) +
+                                               ". Select a .NET project or a solution filter containing supported projects.");
             }
 
             Project evaluated = new(fullPath, properties, null, projectCollection);
@@ -176,41 +213,55 @@ internal static class WorkerRuntime
                     {
                         imports.Add(workspace.Relative(workspace.RequireFile(path)));
                     }
-                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                                                          or InvalidDataException)
                     {
-                        _ = warnings.Add("MSBuild read a Workspace import that could not be verified as a regular, unlinked file.");
+                        _ = warnings.Add(
+                            "MSBuild read a Workspace import that could not be verified as a regular, unlinked file.");
                     }
                 }
                 else if (!IsUnderSdk(path, sdkRoot))
                 {
-                    _ = warnings.Add("MSBuild read an import outside the Workspace and admitted SDK. Its provenance is unavailable.");
+                    _ = warnings.Add(
+                        "MSBuild read an import outside the Workspace and admitted SDK. Its provenance is unavailable.");
                 }
             }
 
             InstanceEvidence details = new(evaluated.Xml.Sdk ?? string.Empty,
-                [.. imports.Distinct(workspace.PathComparer).Order(StringComparer.Ordinal)], [.. warnings.Order(StringComparer.Ordinal)]);
-            return evidence.TryAdd(instance, details) ? instance :
-                throw new InvalidDataException("MSBuild reused a graph instance across evaluator callbacks.");
+                [.. imports.Distinct(workspace.PathComparer).Order(StringComparer.Ordinal)],
+                [.. warnings.Order(StringComparer.Ordinal)]);
+            return evidence.TryAdd(instance, details)
+                ? instance
+                : throw new InvalidDataException("MSBuild reused a graph instance across evaluator callbacks.");
         }
     }
 
-    private static ImmutableArray<DotNetProjectItem> GetItems(ProjectInstance instance, string itemType) => [.. instance.GetItems(itemType)
-        .Select(item => new DotNetProjectItem(item.EvaluatedInclude,
-            item.Metadata.ToImmutableDictionary(metadata => metadata.Name, metadata => metadata.EvaluatedValue, StringComparer.Ordinal)))
-        .OrderBy(item => item.Include, StringComparer.Ordinal)];
+    private static ImmutableArray<DotNetProjectItem> GetItems(ProjectInstance instance, string itemType) =>
+    [
+        .. instance.GetItems(itemType)
+            .Select(item => new DotNetProjectItem(item.EvaluatedInclude,
+                item.Metadata.ToImmutableDictionary(metadata => metadata.Name, metadata => metadata.EvaluatedValue,
+                    StringComparer.Ordinal)))
+            .OrderBy(item => item.Include, StringComparer.Ordinal)
+    ];
 
     private static bool IsUnderSdk(string path, string sdkRoot)
     {
         string relative = Path.GetRelativePath(sdkRoot, path);
         return !Path.IsPathRooted(relative) && !relative.Equals("..", StringComparison.Ordinal) &&
-            !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+               !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
     }
 
-    private static bool IsEvaluationError(Exception exception) => exception is IOException or UnauthorizedAccessException or InvalidDataException or
-        JsonException or ArgumentException or InvalidOperationException or AggregateException or InvalidProjectFileException or
+    private static bool IsEvaluationError(Exception exception) => exception is IOException
+        or UnauthorizedAccessException or InvalidDataException or
+        JsonException or ArgumentException or InvalidOperationException or AggregateException
+        or InvalidProjectFileException or
         System.Xml.XmlException or CircularDependencyException;
 
     internal static string Bound(string value) => value.Length <= 4096 ? value : value[..4096];
 
-    private sealed record InstanceEvidence(string Sdk, ImmutableArray<string> Imports, ImmutableArray<string> ImportWarnings);
+    private sealed record InstanceEvidence(
+        string Sdk,
+        ImmutableArray<string> Imports,
+        ImmutableArray<string> ImportWarnings);
 }

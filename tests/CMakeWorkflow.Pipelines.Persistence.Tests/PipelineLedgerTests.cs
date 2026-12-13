@@ -8,13 +8,15 @@ internal static class PipelineLedgerTests
 {
     internal static void Run()
     {
-        string root = Path.Combine(Path.GetTempPath(), "cmwf-pipeline-ledger-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
+        string root = Path.Combine(Path.GetTempPath(),
+            "cmwf-pipeline-ledger-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
         // Match PipelineMigrationTests: macOS /var is an alias for /private/var.
         // Resolve the trusted temporary root, not arbitrary document store paths.
         if (OperatingSystem.IsMacOS() && root.StartsWith("/var/", StringComparison.Ordinal))
         {
             root = "/private" + root;
         }
+
         _ = Directory.CreateDirectory(root);
         string db = Path.Combine(root, "pipeline.sqlite");
         try
@@ -153,7 +155,8 @@ internal static class PipelineLedgerTests
         PipelineRunSnapshot reserved = first.ReserveWorkflow(accepted.OperationId, "debug", accepted.Revision);
         Refused(() => concurrent.ReserveWorkflow(accepted.OperationId, "debug", accepted.Revision),
             "Two independent connections both reserved from stale revision");
-        PipelineRunSnapshot bound = concurrent.BindChild(accepted.OperationId, "debug", reserved.Revision, "child-op-1");
+        PipelineRunSnapshot bound =
+            concurrent.BindChild(accepted.OperationId, "debug", reserved.Revision, "child-op-1");
         Check(bound.Stages[0].ChildRequestId == reserved.Stages[0].ChildRequestId &&
               bound.Stages[0].ChildOperationId == "child-op-1" &&
               bound.Stages[0].Status == PipelineStageStates.WaitingExternal,
@@ -210,8 +213,10 @@ internal static class PipelineLedgerTests
         string hash = Convert.ToHexString(SHA256.HashData(report));
         ExperimentReportDocument document = new(new string('a', 64), new string('b', 64), 128);
         ExperimentEvidence evidence = new(operation, hash, "Indexed", ReadOnlyMemory<byte>.Empty,
-            [new("report", "report", null, "run.json", report.Length, 1, hash),
-             new("native-report", "native-report", null, "execution-report.capnp", document.Size, 1, document.Blob)], document);
+        [
+            new("report", "report", null, "run.json", report.Length, 1, hash),
+            new("native-report", "native-report", null, "execution-report.capnp", document.Size, 1, document.Blob)
+        ], document);
         using (PipelineLedger ledger = new(path))
         {
             PipelineRunSnapshot accepted = ledger.Accept(id, Document());
@@ -223,12 +228,14 @@ internal static class PipelineLedgerTests
             ledger.RecordExperimentEvidence(id, evidence);
             ledger.RecordExperimentEvidence(id, evidence);
         }
+
         using (PipelineLedger reopened = new(path))
         {
             ExperimentEvidence? restored = reopened.ReadExperimentEvidence(id);
             Check(restored is not null && restored.Report.IsEmpty && restored.Document == document &&
-                restored.Artifacts.SequenceEqual(evidence.Artifacts), "Native result did not survive reopen");
+                  restored.Artifacts.SequenceEqual(evidence.Artifacts), "Native result did not survive reopen");
         }
+
         using (SqliteConnection connection = new($"Data Source={path};Pooling=False"))
         {
             connection.Open();
@@ -242,23 +249,24 @@ internal static class PipelineLedgerTests
 
             // Restore the equivalent schema-3 representation, using its original bytes and digest.
             cmd.CommandText = """
-                DROP TABLE experiment_result_documents;
-                UPDATE experiment_results SET report=$report;
-                PRAGMA user_version=3;
-                PRAGMA application_id=0;
-                """;
+                              DROP TABLE experiment_result_documents;
+                              UPDATE experiment_results SET report=$report;
+                              PRAGMA user_version=3;
+                              PRAGMA application_id=0;
+                              """;
             _ = cmd.Parameters.AddWithValue("$report", report);
             _ = cmd.ExecuteNonQuery();
             using (PipelineLedger historical = PipelineLedger.OpenReadOnly(path))
             {
                 ExperimentEvidence? restored = historical.ReadExperimentEvidence(id);
                 Check(restored is { Document: null } && restored.Report.Span.SequenceEqual(report) &&
-                    restored.ReportHash == hash, "Historical report bytes or identity changed");
+                      restored.ReportHash == hash, "Historical report bytes or identity changed");
             }
 
             cmd.CommandText = "DELETE FROM experiment_result_artifacts;";
             _ = cmd.ExecuteNonQuery();
         }
+
         using PipelineLedger incomplete = PipelineLedger.OpenReadOnly(path);
         ExpectInvalidExperimentEvidence(incomplete, id, "Incomplete native result catalog was accepted");
     }
@@ -266,8 +274,15 @@ internal static class PipelineLedgerTests
     private static void ExpectInvalidExperimentEvidence(PipelineLedger ledger, string id, string failure)
     {
         bool refused = false;
-        try { _ = ledger.ReadExperimentEvidence(id); }
-        catch (InvalidDataException) { refused = true; }
+        try
+        {
+            _ = ledger.ReadExperimentEvidence(id);
+        }
+        catch (InvalidDataException)
+        {
+            refused = true;
+        }
+
         Check(refused, failure);
     }
 

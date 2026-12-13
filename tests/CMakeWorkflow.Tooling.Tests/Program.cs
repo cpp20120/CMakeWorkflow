@@ -128,7 +128,8 @@ try
     const string policy4 = "/sys/devices/system/cpu/cpufreq/policy4/scaling_governor";
     shared.Values[policy0] = "powersave";
     shared.Values[policy4] = "powersave";
-    IReadOnlyList<HostSettingChange> sharedPlan = HostSettingsProvisioner.Plan(new HostRequirements(1, ["native"], CpuGovernor: "performance"),
+    IReadOnlyList<HostSettingChange> sharedPlan = HostSettingsProvisioner.Plan(
+        new HostRequirements(1, ["native"], CpuGovernor: "performance"),
         shared, [policy0, policy4]);
     Check(sharedPlan.Count == 2, "one write per cpufreq policy");
     HostSettingsProvisioner.Apply(sharedPlan, shared, default);
@@ -163,22 +164,26 @@ try
     Check(partial.Writes == 1 && partial.Values["/proc/sys/kernel/perf_event_paranoid"] == "1" &&
           partial.Values[policy0] == "powersave", "partial host change is not rolled back or hidden");
     // Windows development capabilities: toolchain and SDK are explicitly required, ETW access is not inferred from WPR.
-    FakeWindowsDevelopmentProbe fakeWindowsTools = new() { Msvc = @"C:\vs\cl.exe", Sdk = @"C:\kits\10", Wpr = @"C:\wpr.exe" };
+    FakeWindowsDevelopmentProbe fakeWindowsTools = new()
+    { Msvc = @"C:\vs\cl.exe", Sdk = @"C:\kits\10", Wpr = @"C:\wpr.exe" };
     HostRequirements windowsToolRequirements = new(1, ["native"], RequireWindowsMsvc: true,
         RequireWindowsSdk: true, RequireWindowsWpr: true);
-    IReadOnlyList<HostFinding> windowsToolFindings = await WindowsDevelopmentDoctor.InspectAsync(windowsToolRequirements, fakeWindowsTools, CancellationToken.None);
+    IReadOnlyList<HostFinding> windowsToolFindings =
+        await WindowsDevelopmentDoctor.InspectAsync(windowsToolRequirements, fakeWindowsTools, CancellationToken.None);
     Check(windowsToolFindings.Count == 4 && windowsToolFindings.Count(x => x.Status == "ready") == 3 &&
           windowsToolFindings.Single(x => x.Id == "windows_etw_permissions").Status == "unverified",
         "WPR discovery must not assert ETW permissions");
     fakeWindowsTools.Sdk = null;
-    Check((await WindowsDevelopmentDoctor.InspectAsync(windowsToolRequirements, fakeWindowsTools, CancellationToken.None))
+    Check((await WindowsDevelopmentDoctor.InspectAsync(windowsToolRequirements, fakeWindowsTools,
+            CancellationToken.None))
         .Single(x => x.Id == "windows_sdk").Status == "missing", "missing Windows SDK not reported");
     fakeWindowsTools.Sdk = @"C:\kits\10";
     // Fake Windows-only capability assessment is valid on Linux too.
     string winToolReqFile = Path.Combine(root, "windows-dev-requirements.json");
     await File.WriteAllTextAsync(winToolReqFile,
         /*lang=json,strict*/
-        """{"schemaVersion":1,"toolProfiles":["native"],"requireWindowsMsvc":true,"requireWindowsSdk":true,"requireWindowsWpr":true}""", CancellationToken.None);
+        """{"schemaVersion":1,"toolProfiles":["native"],"requireWindowsMsvc":true,"requireWindowsSdk":true,"requireWindowsWpr":true}""",
+        CancellationToken.None);
     FakeRuntime winToolRuntime = new();
     winToolRuntime.Add("cmake", "cmake version 4.4.4");
     winToolRuntime.Add("ctest", "ctest version 4.4.4");
@@ -203,13 +208,15 @@ try
     FakeHostSettings windowsBackend = new();
     windowsBackend.Values[WindowsHostSettingsProvisioner.SchemePath] = balanced;
     HostRequirements windowsRequirements = new(1, ["native"], WindowsPowerScheme: highPerformance);
-    IReadOnlyList<HostSettingChange> windowsSettings = WindowsHostSettingsProvisioner.Plan(windowsRequirements, windowsBackend);
+    IReadOnlyList<HostSettingChange> windowsSettings =
+        WindowsHostSettingsProvisioner.Plan(windowsRequirements, windowsBackend);
     Check(windowsSettings.Count == 1 && windowsSettings[0].Before == balanced &&
           windowsSettings[0].After == highPerformance && windowsBackend.Writes == 0, "Windows plan must be read only");
     string windowsRequirementsFile = Path.Combine(root, "windows-power-acceptance.json");
     await File.WriteAllTextAsync(windowsRequirementsFile,
         /*lang=json,strict*/
-        """{"schemaVersion":1,"toolProfiles":["native"],"windowsPowerScheme":"8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"}""", CancellationToken.None);
+        """{"schemaVersion":1,"toolProfiles":["native"],"windowsPowerScheme":"8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"}""",
+        CancellationToken.None);
     FakeRuntime windowsRuntime = new();
     windowsRuntime.Add("cmake", "cmake version 4.4.4");
     windowsRuntime.Add("ctest", "ctest version 4.4.4");
@@ -273,7 +280,8 @@ try
     string acceptancePath = Path.Combine(root, "environment-acceptance.json");
     await File.WriteAllTextAsync(acceptancePath,
         /*lang=json,strict*/
-        """{"schemaVersion":1,"toolProfiles":["native"],"maxPerfEventParanoid":1,"cpuGovernor":"performance"}""", CancellationToken.None);
+        """{"schemaVersion":1,"toolProfiles":["native"],"maxPerfEventParanoid":1,"cpuGovernor":"performance"}""",
+        CancellationToken.None);
     FakeRuntime acceptanceRuntime = new();
     acceptanceRuntime.Add("cmake", "cmake version 4.4.4");
     acceptanceRuntime.Add("ctest", "ctest version 4.4.4");
@@ -316,14 +324,16 @@ try
     Check(denied && acceptanceBackend.Writes == 0, "stale approval changed system state");
     acceptanceBackend.Values[policy0] = "powersave";
     string acceptanceAudit = Path.Combine(root, "acceptance-audit");
-    HostPreparationResult applied = await HostPreparation.ApplyAsync(accepted, acceptanceService, PackageManagerKind.None,
+    HostPreparationResult applied = await HostPreparation.ApplyAsync(accepted, acceptanceService,
+        PackageManagerKind.None,
         null, default, allowSystemChanges: true, backend: acceptanceBackend,
         cpuPaths: acceptancePaths, auditDirectory: acceptanceAudit);
     Check(applied.Ready && applied.Checked.Findings.All(f => f.Status == "ready") &&
           acceptanceBackend.Writes == 2, "Apply did not recheck backend state");
     string[] auditLines = await File.ReadAllLinesAsync(applied.AuditPath!, CancellationToken.None);
     Check(auditLines.Length == 3 && auditLines[0].Contains("applying", StringComparison.Ordinal) &&
-          auditLines[1].Contains("applied", StringComparison.Ordinal) && auditLines[2].Contains("verified", StringComparison.Ordinal),
+          auditLines[1].Contains("applied", StringComparison.Ordinal) &&
+          auditLines[2].Contains("verified", StringComparison.Ordinal),
         "successful environment audit stages missing");
     // Independent partial-apply scenario must retain the first write and record failure.
     acceptanceBackend.Values["/proc/sys/kernel/perf_event_paranoid"] = "2";
@@ -345,7 +355,8 @@ try
 
     Check(partialFailed && acceptanceBackend.Values["/proc/sys/kernel/perf_event_paranoid"] == "1" &&
           acceptanceBackend.Values[policy0] == "powersave" &&
-          (await File.ReadAllLinesAsync(applied.AuditPath!, CancellationToken.None)).Last().Contains("partial_or_failed", StringComparison.Ordinal),
+          (await File.ReadAllLinesAsync(applied.AuditPath!, CancellationToken.None)).Last()
+          .Contains("partial_or_failed", StringComparison.Ordinal),
         "partial Apply was not preserved and audited");
     acceptanceBackend.FailOnWrite = null;
     Console.WriteLine("Environment acceptance checks passed: approval, drift, audit and recheck.");

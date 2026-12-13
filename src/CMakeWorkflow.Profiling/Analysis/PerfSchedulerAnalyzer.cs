@@ -11,7 +11,8 @@ namespace CMakeWorkflow.Profiling.Analysis;
 // system-wide scheduler trace: wakeups originating in other tasks may be absent.
 public static partial class PerfSchedulerAnalyzer
 {
-    [GeneratedRegex(@"\[\s*(?<cpu>\d+)\]\s+(?<time>\d+\.\d+):\s+sched:sched_(?<kind>switch|wakeup_new|wakeup):\s+(?<data>.+)")]
+    [GeneratedRegex(
+        @"\[\s*(?<cpu>\d+)\]\s+(?<time>\d+\.\d+):\s+sched:sched_(?<kind>switch|wakeup_new|wakeup):\s+(?<data>.+)")]
     private static partial Regex Header();
 
     public static Task<int> ParseAsync(TextReader reader, TextWriter writer, CancellationToken ct) =>
@@ -89,7 +90,8 @@ public static partial class PerfSchedulerAnalyzer
     public static Task<string> AnalyzeAsync(string raw, string directory, string captureId, CancellationToken ct) =>
         AnalyzeAsync(raw, directory, captureId, replay: null, ct);
 
-    internal static async Task<(string Timeline, JsonObject Analysis)> AnalyzeEvidenceAsync(string raw, string directory,
+    internal static async Task<(string Timeline, JsonObject Analysis)> AnalyzeEvidenceAsync(string raw,
+        string directory,
         string captureId, string digest, bool externalLoss, CancellationToken ct)
     {
         PerfSchedulerReplay replay = new();
@@ -104,7 +106,8 @@ public static partial class PerfSchedulerAnalyzer
         return (timeline, analysis);
     }
 
-    private static async Task<string> AnalyzeAsync(string raw, string directory, string captureId, PerfSchedulerReplay? replay,
+    private static async Task<string> AnalyzeAsync(string raw, string directory, string captureId,
+        PerfSchedulerReplay? replay,
         CancellationToken ct)
     {
         string file = Path.Combine(directory, "traces", "normalized", captureId + ".timeline.jsonl");
@@ -139,6 +142,7 @@ public static partial class PerfSchedulerAnalyzer
             {
                 _ = await PerfScript.RunAsync(start, (reader, token) => ParseAsync(reader, writer, replay, token), ct);
             }
+
             ct.ThrowIfCancellationRequested();
             File.Move(temp, file, overwrite: true);
             return file;

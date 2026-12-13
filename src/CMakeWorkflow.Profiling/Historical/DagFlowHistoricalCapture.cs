@@ -59,7 +59,7 @@ public static partial class DagFlowHistoricalCapture
         }
 
         string root = Path.GetFullPath(options.SourceDirectory);
-        string output = CMakeWorkflow.CMake.Build.BuildTreeOwnership.CanonicalPath(options.OutputDirectory);
+        string output = CMake.Build.BuildTreeOwnership.CanonicalPath(options.OutputDirectory);
         string source = Path.Combine(output, "source");
         string manifestPath = Path.Combine(output, "manifest.json");
         _ = Directory.CreateDirectory(output);
@@ -68,26 +68,31 @@ public static partial class DagFlowHistoricalCapture
             FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         bool hasNumerical = Path.Exists(Path.Combine(output, HistoricalNumericalStore.NamespaceName));
         bool nativeJournal = options.Resume && OrderedCommandJournal.Exists(output) &&
-            new OrderedCommandJournal(output, historicalAuthority: true).IsHistoricalWriter();
-        bool nativeCapture = options.Resume ? nativeJournal || (hasNumerical && !File.Exists(manifestPath)) : !legacySeedChild;
+                             new OrderedCommandJournal(output, historicalAuthority: true).IsHistoricalWriter();
+        bool nativeCapture = options.Resume
+            ? nativeJournal || (hasNumerical && !File.Exists(manifestPath))
+            : !legacySeedChild;
         if ((!options.Resume || !nativeCapture) && !File.Exists(Path.Combine(root, "bench/stress_harness.cpp")))
         {
             throw new ArgumentException("Source is not a DagFlow stress-harness tree.");
         }
+
         if (!options.Resume && (File.Exists(manifestPath) || Directory.Exists(source) || hasNumerical ||
-            OrderedCommandJournal.Exists(output) || File.Exists(Path.Combine(output, "historical-completion.json"))))
+                                OrderedCommandJournal.Exists(output) ||
+                                File.Exists(Path.Combine(output, "historical-completion.json"))))
         {
             throw new IOException("Output already contains a measurement; choose a fresh directory or --resume.");
         }
+
         if (options.Resume && !nativeCapture && !File.Exists(manifestPath))
         {
             throw new InvalidDataException("Cannot resume without the original supported historical admission.");
         }
 
         string cpus = (await File.ReadAllLinesAsync("/proc/self/status", ct))
-                       .FirstOrDefault(x => x.StartsWith("Cpus_allowed_list:", StringComparison.Ordinal))?
-                       .Split(':', 2)[1].Trim()
-                   ?? throw new IOException("Host CPU allowance unavailable.");
+                      .FirstOrDefault(x => x.StartsWith("Cpus_allowed_list:", StringComparison.Ordinal))?
+                      .Split(':', 2)[1].Trim()
+                      ?? throw new IOException("Host CPU allowance unavailable.");
         if (!nativeCapture)
         {
             await ProbePerfAsync(root, cpus, ct);
@@ -105,22 +110,27 @@ public static partial class DagFlowHistoricalCapture
             File.Copy(Path.Combine(root, "CMakeLists.txt"), Path.Combine(source, "CMakeLists.txt"));
         }
 
-        Dictionary<string, string> environment = new(StringComparer.Ordinal) { ["LC_ALL"] = "C", ["DEBUGINFOD_URLS"] = "" };
+        Dictionary<string, string> environment = new(StringComparer.Ordinal)
+        { ["LC_ALL"] = "C", ["DEBUGINFOD_URLS"] = "" };
         JsonObject? resumedManifest = options.Resume && !nativeCapture
             ? JsonNode.Parse(await File.ReadAllTextAsync(manifestPath, ct))?.AsObject()
               ?? throw new InvalidDataException("Invalid historical manifest.")
             : null;
         int? journalVersion = resumedManifest?["native_command_journal_version"]?.GetValue<int>();
-        if (journalVersion is not (null or 1) || (options.Resume && !nativeCapture && journalVersion is null && OrderedCommandJournal.Exists(output)))
+        if (journalVersion is not (null or 1) || (options.Resume && !nativeCapture && journalVersion is null &&
+                                                  OrderedCommandJournal.Exists(output)))
         {
             throw new InvalidDataException("Unsupported or missing historical native command journal version.");
         }
+
         JsonArray commands = options.Resume && !nativeCapture
             ? await OrderedCommandJournal.LoadProjectionAsync(output, journalVersion == 1, ct, writable: true)
             : [];
 
-        using HistoricalProgress progress = new(options.TimingTrials, options.StatTrials, options.Resume, includeProbe: nativeCapture);
-        WorkflowCommandDispatcher? dispatcher = nativeCapture ? null : new(output, commands, options.Resume, environment, progress.Observe);
+        using HistoricalProgress progress = new(options.TimingTrials, options.StatTrials, options.Resume,
+            includeProbe: nativeCapture);
+        WorkflowCommandDispatcher? dispatcher =
+            nativeCapture ? null : new(output, commands, options.Resume, environment, progress.Observe);
         WorkflowCommandDispatcher.Historical? nativeDispatcher = null;
         Dictionary<string, string> builtDigests = new(StringComparer.Ordinal);
 
@@ -160,20 +170,25 @@ public static partial class DagFlowHistoricalCapture
             {
                 return await dispatcher!.RunAsync(label, executable, argv, declared, timeoutSeconds, ct);
             }
+
             string? binary = executable == "cmake" && argv is ["--build", string build, ..]
-                ? Path.Combine(build, "dagflow-stress-bench") : null;
-            OrderedCommandJournal.Entry committed = await nativeDispatcher.RunAsync(label, executable, argv, binary ?? declared,
+                ? Path.Combine(build, "dagflow-stress-bench")
+                : null;
+            OrderedCommandJournal.Entry committed = await nativeDispatcher.RunAsync(label, executable, argv,
+                binary ?? declared,
                 timeoutSeconds, null, allowDispatch: true, ct);
             string stdout = await nativeDispatcher.ReadStdoutAsync(committed, ct);
             if (binary is not null)
             {
                 builtDigests.Add(binary, committed.Outcome!.OutputSha256!);
             }
+
             return stdout;
         }
 
         Task<string> BinaryDigest(string path, CancellationToken token) => nativeCapture
-            ? Task.FromResult(builtDigests[path]) : CommandExecution.Sha256Async(path, token);
+            ? Task.FromResult(builtDigests[path])
+            : CommandExecution.Sha256Async(path, token);
 
         JsonObject sourceHashes = [];
         foreach (string? file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories)
@@ -213,9 +228,10 @@ public static partial class DagFlowHistoricalCapture
             ["build"] = "static DagFlow, dynamic mimalloc; O3 -g -DNDEBUG; lld for both",
             ["source_sha256"] = sourceHashes.DeepClone(),
             ["ordering"] = options.ShuffleAlgorithm == "python-legacy" &&
-                HistoricalSchedule.Seeds(options).Single() == 20260930 &&
-                options.ScheduleStrategy == "random-interleaved" && options.ShuffleScope == "block"
-                ? "Python random.Random(20260930) shuffle schedule" : "Saved historical schedule/v1"
+                           HistoricalSchedule.Seeds(options).Single() == 20260930 &&
+                           options.ScheduleStrategy == "random-interleaved" && options.ShuffleScope == "block"
+                ? "Python random.Random(20260930) shuffle schedule"
+                : "Saved historical schedule/v1"
         };
         if (options.Resume && !nativeCapture)
         {
@@ -229,7 +245,7 @@ public static partial class DagFlowHistoricalCapture
             }
 
             foreach (JsonNode? binary in manifest["binaries"]?.AsObject().Select(x => x.Value)
-                                   ?? [])
+                                         ?? [])
             {
                 if (await CommandExecution.Sha256Async(binary!["path"]!.GetValue<string>(), ct)
                     != binary["sha256"]!.GetValue<string>())
@@ -244,6 +260,7 @@ public static partial class DagFlowHistoricalCapture
         {
             throw new InvalidDataException("Seed experiments require an identical frozen source/workload set.");
         }
+
         HistoricalNumericalStore? numerical = null;
         DocumentDescriptor? admissionDescriptor = null;
         HistoricalAdmissionEvidence? captureAdmission = null;
@@ -263,8 +280,10 @@ public static partial class DagFlowHistoricalCapture
                 await HistoricalNumericalStore.ReadAuthorityAsync(output, null, ct);
             numerical = reopened;
             schedule = numerical.Schedule;
-            (DocumentDescriptor retainedAdmission, HistoricalAdmissionEvidence evidence) = await numerical.ReadAdmissionAsync(ct)
-                ?? throw new InvalidDataException("Native historical admission is missing. Preserve the run and use a fresh output directory.");
+            (DocumentDescriptor retainedAdmission, HistoricalAdmissionEvidence evidence) =
+                await numerical.ReadAdmissionAsync(ct)
+                ?? throw new InvalidDataException(
+                    "Native historical admission is missing. Preserve the run and use a fresh output directory.");
             admissionDescriptor = retainedAdmission;
             captureAdmission = evidence;
             manifest["started_utc"] = Instant(evidence.StartedUtcTicks);
@@ -273,6 +292,7 @@ public static partial class DagFlowHistoricalCapture
             {
                 throw new InvalidDataException("Cannot resume changed historical admission or source snapshot.");
             }
+
             HistoricalSchedule.VerifyNative(schedule, options, sourceIdentity, cpus, []);
             if (terminal is not null)
             {
@@ -291,8 +311,10 @@ public static partial class DagFlowHistoricalCapture
         {
             if (manifest["native_schedule_version"] is not null)
             {
-                throw new InvalidDataException("Historical ordered command journal lacks its typed schedule reference.");
+                throw new InvalidDataException(
+                    "Historical ordered command journal lacks its typed schedule reference.");
             }
+
             JsonObject saved = await HistoricalSchedule.LoadAsync(options, sourceIdentity, manifest, commands, ct);
             string digest = manifest["schedule_sha256"]!.GetValue<string>();
             journal?.VerifySchedule(digest);
@@ -310,17 +332,23 @@ public static partial class DagFlowHistoricalCapture
             {
                 await HistoricalSchedule.SaveAsync(Path.Combine(output, "schedule.json"), projection, ct);
             }
+
             manifest["schedule_sha256"] = digest;
         }
+
         HistoricalSchedule.VerifyNative(schedule, options, sourceIdentity, cpus, commands);
         if (binding is not null)
         {
             manifest["native_schedule_version"] = 1;
         }
+
         manifest["schedule_file"] = "schedule.json";
         manifest["scheduling"] = HistoricalSchedule.ProjectScheduling(schedule, options);
-        Task SaveManifest() => nativeCapture ? Task.CompletedTask : DurableByteWriter.WriteAsync(manifestPath,
-            Encoding.UTF8.GetBytes(manifest.ToJsonString() + "\n"), ct);
+
+        Task SaveManifest() => nativeCapture
+            ? Task.CompletedTask
+            : DurableByteWriter.WriteAsync(manifestPath,
+                Encoding.UTF8.GetBytes(manifest.ToJsonString() + "\n"), ct);
 
         if (nativeCapture)
         {
@@ -331,7 +359,7 @@ public static partial class DagFlowHistoricalCapture
             {
                 progress.Observe(item);
                 if (item.Type == "started" && (item.Label.StartsWith("time-", StringComparison.Ordinal) ||
-                    item.Label.StartsWith("stat-", StringComparison.Ordinal)))
+                                               item.Label.StartsWith("stat-", StringComparison.Ordinal)))
                 {
                     fault?.Invoke(HistoricalCaptureBoundary.MeasurementIntentCommitted);
                 }
@@ -340,13 +368,17 @@ public static partial class DagFlowHistoricalCapture
             {
                 await VerifyPublishedPrefixAsync(numerical, nativeDispatcher, ct);
             }
-            _ = await Run("perf-probe", "perf", ["record", "-o", Path.Combine(output, "logs", "perf-probe.data"),
-                "-e", "cycles:u", "-c", "10000", "--call-graph", "dwarf,16384", "--", "taskset", "-c", cpus, "true"], 10);
+
+            _ = await Run("perf-probe", "perf", [
+                "record", "-o", Path.Combine(output, "logs", "perf-probe.data"),
+                "-e", "cycles:u", "-c", "10000", "--call-graph", "dwarf,16384", "--", "taskset", "-c", cpus, "true"
+            ], 10);
         }
         else
         {
             await SaveManifest();
         }
+
         string cpuEvidence = await Run("cpu", "lscpu", []);
         string compilerEvidence = await Run("compiler", "clang++", ["--version"]);
         string perfEvidence = await Run("perf-version", "perf", ["version", "--build-options"]);
@@ -356,6 +388,7 @@ public static partial class DagFlowHistoricalCapture
             manifest["compiler"] = compilerEvidence;
             manifest["perf"] = perfEvidence;
         }
+
         await SaveManifest();
         Dictionary<string, string> binaries = new(StringComparer.Ordinal);
         foreach (string profile in Variants)
@@ -399,6 +432,7 @@ public static partial class DagFlowHistoricalCapture
         await SaveManifest();
         List<JsonObject> timings = [];
         List<JsonObject> counters = [];
+
         string[] Invocation(string profile, int workers, string scenario) =>
         [
             "-c", cpus, binaries[profile], "--workers", workers.ToString(CultureInfo.InvariantCulture),
@@ -407,7 +441,8 @@ public static partial class DagFlowHistoricalCapture
 
         if (numerical is not null)
         {
-            await PublishMeasurementsAsync(numerical, nativeDispatcher!, output, Invocation, manifest["binaries"]!.AsObject(), fault, ct);
+            await PublishMeasurementsAsync(numerical, nativeDispatcher!, output, Invocation,
+                manifest["binaries"]!.AsObject(), fault, ct);
             (timings, counters) = await ReadMeasurementsAsync(numerical, ct);
         }
         else
@@ -424,7 +459,8 @@ public static partial class DagFlowHistoricalCapture
                 JsonObject row;
                 if (kind == "time")
                 {
-                    string stdout = await Run(label, "taskset", Invocation(profile, workers, scenario), schedule.TimeoutSeconds);
+                    string stdout = await Run(label, "taskset", Invocation(profile, workers, scenario),
+                        schedule.TimeoutSeconds);
                     row = ParseTiming(stdout, scenario);
                 }
                 else
@@ -437,6 +473,7 @@ public static partial class DagFlowHistoricalCapture
                     (JsonObject counts, JsonObject running) = ParseStat(await File.ReadAllTextAsync(csv, ct));
                     row = new JsonObject { ["counts"] = counts, ["running_pct"] = running };
                 }
+
                 HistoricalNumericalProjection.AddPlacement(row, schedule, ordinal);
                 if (kind == "time")
                 {
@@ -472,24 +509,24 @@ public static partial class DagFlowHistoricalCapture
                     _ = await Run("periodic-record-" + label, "perf",
                         new[]
                         {
-                    "record", "-o", data, "-e", "cycles:u", "-c",
-                    period.ToString(CultureInfo.InvariantCulture), "--call-graph", "dwarf,16384",
-                    "--", "taskset"
+                            "record", "-o", data, "-e", "cycles:u", "-c",
+                            period.ToString(CultureInfo.InvariantCulture), "--call-graph", "dwarf,16384",
+                            "--", "taskset"
                         }.Concat(Invocation(profile, workers, scenario)));
                     string flat = await Run("periodic-flat-" + label, "perf",
-            [
-                "report", "-i", data, "--stdio", "--no-children", "--sort", "symbol,dso",
-                "--percent-limit", "0.5"
-            ]);
+                    [
+                        "report", "-i", data, "--stdio", "--no-children", "--sort", "symbol,dso",
+                        "--percent-limit", "0.5"
+                    ]);
                     await File.WriteAllTextAsync(Path.Combine(directory, "hotspots.txt"), flat, ct);
                     string graph = await Run("periodic-callgraph-" + label, "perf",
-            [
-                "report", "-i", data, "--stdio", "--children", "--call-graph",
-                "graph,0.5,caller", "--percent-limit", "0.5"
-            ]);
+                    [
+                        "report", "-i", data, "--stdio", "--children", "--call-graph",
+                        "graph,0.5,caller", "--percent-limit", "0.5"
+                    ]);
                     await File.WriteAllTextAsync(Path.Combine(directory, "callgraph.txt"), graph, ct);
                     string script = await Run("periodic-flame-" + label, "perf",
-                ["script", "-i", data, "-F", "comm,pid,tid,time,period,event,ip,sym,dso"]);
+                        ["script", "-i", data, "-F", "comm,pid,tid,time,period,event,ip,sym,dso"]);
                     await SaveFlamegraphAsync(script, Path.Combine(directory, "flamegraph.json"), ct);
                 }
             }
@@ -497,13 +534,15 @@ public static partial class DagFlowHistoricalCapture
 
         await SaveManifest();
         JsonArray summary = Summarize(timings, counters);
-        await CaptureFramePointers(output, source, cpus, summary, manifest, Run, SaveManifest, BinaryDigest, periods, ct);
+        await CaptureFramePointers(output, source, cpus, summary, manifest, Run, SaveManifest, BinaryDigest, periods,
+            ct);
         if (numerical is not null)
         {
             nativeDispatcher!.RequireEnd();
             DocumentDescriptor sealedMeasurements = await numerical.SealAsync(ct);
             fault?.Invoke(HistoricalCaptureBoundary.MeasurementsSealed);
-            HistoricalResultEvidence evidence = CaptureResult(output, manifest, periods, admissionDescriptor!, sealedMeasurements);
+            HistoricalResultEvidence evidence =
+                CaptureResult(output, manifest, periods, admissionDescriptor!, sealedMeasurements);
             _ = await numerical.PublishResultAsync(evidence, ct);
             long finish = DateTimeOffset.UtcNow.UtcTicks;
             _ = await numerical.PublishCompletionAsync(finish, ct);
@@ -529,25 +568,31 @@ public static partial class DagFlowHistoricalCapture
             {
                 hashes[name] = await CommandExecution.Sha256Async(Path.Combine(output, name), ct);
             }
+
             JsonObject completion = new() { ["schemaVersion"] = 1, ["status"] = "succeeded", ["sha256"] = hashes };
             if (manifest["native_command_journal_version"]?.GetValue<int>() == 1)
             {
                 OrderedCommandJournal native = new(output);
                 JsonArray committed = native.ReadProjection();
-                if (committed.Count == 0 || committed.Any(x => x?["returncode"]?.GetValue<int>() != 0 || x?["timed_out"]?.GetValue<bool>() != false))
+                if (committed.Count == 0 || committed.Any(x =>
+                        x?["returncode"]?.GetValue<int>() != 0 || x?["timed_out"]?.GetValue<bool>() != false))
                 {
                     throw new InvalidDataException("Historical capture has unresolved native command evidence.");
                 }
+
                 completion["schemaVersion"] = binding is null ? 2 : 3;
                 if (binding is not null)
                 {
                     completion["schedule_native_sha256"] = binding.Blob;
                 }
+
                 completion["commands_native_sha256"] = OrderedCommandJournal.Hash(committed.ToJsonString());
                 await native.WriteProjectionAsync(committed);
             }
+
             await HistoricalSchedule.SaveAsync(Path.Combine(output, "historical-completion.json"), completion, ct);
         }
+
         progress.Phase("Historical capture complete");
         return result;
     }
@@ -607,8 +652,8 @@ public static partial class DagFlowHistoricalCapture
         return sorted.Length == 0
             ? throw new InvalidDataException("Missing measurement rows.")
             : sorted.Length % 2 == 1
-            ? sorted[sorted.Length / 2]
-            : (sorted[(sorted.Length / 2) - 1] + sorted[sorted.Length / 2]) / 2;
+                ? sorted[sorted.Length / 2]
+                : (sorted[(sorted.Length / 2) - 1] + sorted[sorted.Length / 2]) / 2;
     }
 
     /// <summary>Converts a scenario timing line into the archived experiment units.</summary>
@@ -656,22 +701,28 @@ public static partial class DagFlowHistoricalCapture
                     }
 
                     row["ipc"] = Median(stats.Select(x => x["counts"]!["instructions:u"]!.GetValue<double>()
-                                                  / x["counts"]!["cycles:u"]!.GetValue<double>()));
+                                                          / x["counts"]!["cycles:u"]!.GetValue<double>()));
                     row["branch_miss_pct"] = Median(stats.Select(x => 100 *
-                                                                      x["counts"]!["branch-misses:u"]!.GetValue<double>()
-                                                                      / x["counts"]!["branches:u"]!.GetValue<double>()));
+                                                                      x["counts"]!["branch-misses:u"]!
+                                                                          .GetValue<double>()
+                                                                      / x["counts"]!["branches:u"]!
+                                                                          .GetValue<double>()));
                     row["cache_miss_pct"] = Median(stats.Select(x => 100 *
                                                                      x["counts"]!["cache-misses:u"]!.GetValue<double>()
-                                                                     / x["counts"]!["cache-references:u"]!.GetValue<double>()));
+                                                                     / x["counts"]!["cache-references:u"]!
+                                                                         .GetValue<double>()));
                     row["min_counter_running_pct"] = stats.SelectMany(x => x["running_pct"]!.AsObject())
                         .Select(x => x.Value!.GetValue<double>()).DefaultIfEmpty(0).Min();
                     if (profile == "o3-lto")
                     {
                         Dictionary<int, double> before = timings.Where(x => RowIs(x, "o3", workers, scenario))
                             .ToDictionary(x => x["trial"]!.GetValue<int>(), x => x["time_us"]!.GetValue<double>());
-                        double[] changes = [.. selected.Select(x => 100 *
-                                                   ((x["time_us"]!.GetValue<double>() /
-                                                       before[x["trial"]!.GetValue<int>()]) - 1))];
+                        double[] changes =
+                        [
+                            .. selected.Select(x => 100 *
+                                                    ((x["time_us"]!.GetValue<double>() /
+                                                      before[x["trial"]!.GetValue<int>()]) - 1))
+                        ];
                         row["paired_time_change_pct"] = Median(changes);
                         row["min_paired_change_pct"] = changes.Min();
                         row["max_paired_change_pct"] = changes.Max();
@@ -687,7 +738,8 @@ public static partial class DagFlowHistoricalCapture
 
     private static async Task WriteCsv(string path, JsonArray rows, CancellationToken ct)
     {
-        string[] columns = [.. rows.SelectMany(x => x!.AsObject().Select(pair => pair.Key)).Distinct(StringComparer.Ordinal)];
+        string[] columns =
+            [.. rows.SelectMany(x => x!.AsObject().Select(pair => pair.Key)).Distinct(StringComparer.Ordinal)];
         static string Escape(string value) => "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
         StringBuilder csv = new(string.Join(",", columns.Select(Escape)) + "\n");
         foreach (JsonNode? row in rows)
@@ -755,7 +807,8 @@ public static partial class DagFlowHistoricalCapture
                 foreach (string scenario in Scenarios)
                 {
                     string label = profile + "-" + workers + "-" + scenario;
-                    JsonObject row = summary.Select(x => x!.AsObject()).Single(x => RowIs(x, profile, workers, scenario));
+                    JsonObject row = summary.Select(x => x!.AsObject())
+                        .Single(x => RowIs(x, profile, workers, scenario));
                     int period = Math.Max(10000, (int)(row["cycles:u"]!.GetValue<double>() / 1500));
                     periods.Add(new(label, true, (uint)period));
                     string directory = Path.Combine(output, "profiles-fp", label);
@@ -765,24 +818,24 @@ public static partial class DagFlowHistoricalCapture
                     _ = await run("fp-record-" + label, "taskset",
                     [
                         "-c", cpus, "perf", "record", "-o", data, "-e", "cycles:u", "-c",
-                period.ToString(CultureInfo.InvariantCulture),
-                "--call-graph", "fp", "--", binary, "--workers",
-                workers.ToString(CultureInfo.InvariantCulture), "--scenario", scenario
+                        period.ToString(CultureInfo.InvariantCulture),
+                        "--call-graph", "fp", "--", binary, "--workers",
+                        workers.ToString(CultureInfo.InvariantCulture), "--scenario", scenario
                     ], 300);
                     string flat = await run("fp-hotspots-" + label, "perf",
-            [
-                "report", "-i", data, "--stdio", "--percent-limit", "0.5",
-                "--no-children", "--sort", "symbol,dso"
-            ], 300);
+                    [
+                        "report", "-i", data, "--stdio", "--percent-limit", "0.5",
+                        "--no-children", "--sort", "symbol,dso"
+                    ], 300);
                     await File.WriteAllTextAsync(Path.Combine(directory, "hotspots.txt"), flat, ct);
                     string graph = await run("fp-callgraph-" + label, "perf",
-            [
-                "report", "-i", data, "--stdio", "--percent-limit", "0.5",
-                "--children", "--call-graph", "graph,0.5,caller"
-            ], 300);
+                    [
+                        "report", "-i", data, "--stdio", "--percent-limit", "0.5",
+                        "--children", "--call-graph", "graph,0.5,caller"
+                    ], 300);
                     await File.WriteAllTextAsync(Path.Combine(directory, "callgraph.txt"), graph, ct);
                     string script = await run("fp-flame-" + label, "perf",
-                ["script", "-i", data, "-F", "comm,pid,tid,time,period,event,ip,sym,dso"], 300);
+                        ["script", "-i", data, "-F", "comm,pid,tid,time,period,event,ip,sym,dso"], 300);
                     await SaveFlamegraphAsync(script, Path.Combine(directory, "flamegraph.json"), ct);
                 }
             }

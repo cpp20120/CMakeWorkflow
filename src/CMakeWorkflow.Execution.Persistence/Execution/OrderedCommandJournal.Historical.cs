@@ -14,15 +14,16 @@ internal sealed partial class OrderedCommandJournal
     private static readonly string HistoricalEvents = string.Join(',', Enum.GetValues<HistoricalCounterKind>()
         .Select(HistoricalCounter.EventName));
 
-    private static readonly string HistoricalEnvironment = EnvironmentHash(new Dictionary<string, string>(StringComparer.Ordinal)
-    { ["LC_ALL"] = "C", ["DEBUGINFOD_URLS"] = "" });
+    private static readonly string HistoricalEnvironment = EnvironmentHash(
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        { ["LC_ALL"] = "C", ["DEBUGINFOD_URLS"] = "" });
 
     internal HistoricalScheduleReference ReadHistoricalAdmissionSchedule()
     {
         using SqliteConnection db = Open(SqliteOpenMode.ReadOnly, admitHistorical: true);
         using SqliteTransaction tx = BeginHistoricalRead(db);
         return FindHistoricalSchedule(db, tx)
-            ?? throw new InvalidDataException("Historical authority requires a retained schedule.");
+               ?? throw new InvalidDataException("Historical authority requires a retained schedule.");
     }
 
     internal void EnableHistoricalAuthority(HistoricalScheduleReference binding)
@@ -33,6 +34,7 @@ internal sealed partial class OrderedCommandJournal
         {
             throw new InvalidDataException("Historical journal schedule changed during authority admission.");
         }
+
         using SqliteCommand sql = db.CreateCommand();
         sql.Transaction = tx;
         sql.CommandText = "PRAGMA user_version;";
@@ -40,10 +42,12 @@ internal sealed partial class OrderedCommandJournal
         {
             return;
         }
+
         if (Read(db, tx).Count != 0)
         {
             throw new InvalidDataException("Historical authority cannot adopt a journal that has dispatched commands.");
         }
+
         sql.CommandText = "PRAGMA user_version=2;";
         _ = sql.ExecuteNonQuery();
         tx.Commit();
@@ -55,19 +59,20 @@ internal sealed partial class OrderedCommandJournal
         {
             throw new InvalidOperationException("Historical conversion requires an isolated staged journal.");
         }
+
         using SqliteConnection db = Open(SqliteOpenMode.ReadWrite, admitHistorical: true);
         using SqliteTransaction tx = db.BeginTransaction();
         using SqliteCommand sql = db.CreateCommand();
         sql.Transaction = tx;
         sql.CommandText = """
-            CREATE TABLE historical_migration(id INTEGER PRIMARY KEY CHECK(id=1),document TEXT NOT NULL,blob TEXT NOT NULL) STRICT;
-            INSERT INTO historical_migration VALUES(1,$document,$blob);
-            CREATE TRIGGER historical_migration_update BEFORE UPDATE ON historical_migration
-            BEGIN SELECT RAISE(ABORT,'Historical migration is immutable'); END;
-            CREATE TRIGGER historical_migration_delete BEFORE DELETE ON historical_migration
-            BEGIN SELECT RAISE(ABORT,'Historical migration is immutable'); END;
-            PRAGMA user_version=2;
-            """;
+                          CREATE TABLE historical_migration(id INTEGER PRIMARY KEY CHECK(id=1),document TEXT NOT NULL,blob TEXT NOT NULL) STRICT;
+                          INSERT INTO historical_migration VALUES(1,$document,$blob);
+                          CREATE TRIGGER historical_migration_update BEFORE UPDATE ON historical_migration
+                          BEGIN SELECT RAISE(ABORT,'Historical migration is immutable'); END;
+                          CREATE TRIGGER historical_migration_delete BEFORE DELETE ON historical_migration
+                          BEGIN SELECT RAISE(ABORT,'Historical migration is immutable'); END;
+                          PRAGMA user_version=2;
+                          """;
         Bind(sql, "$document", receipt.Document);
         Bind(sql, "$blob", receipt.Blob);
         _ = sql.ExecuteNonQuery();
@@ -85,9 +90,11 @@ internal sealed partial class OrderedCommandJournal
         {
             return null;
         }
+
         sql.CommandText = "SELECT document,blob FROM historical_migration WHERE id=1;";
         using SqliteDataReader row = sql.ExecuteReader();
-        return row.Read() ? new(row.GetString(0), row.GetString(1))
+        return row.Read()
+            ? new(row.GetString(0), row.GetString(1))
             : throw new InvalidDataException("Historical migration receipt is missing.");
     }
 
@@ -106,37 +113,41 @@ internal sealed partial class OrderedCommandJournal
         return Read(db, tx).AsReadOnly();
     }
 
-    private void RequireHistoricalTail(SqliteConnection db, SqliteTransaction tx, int count, string? digest, bool completed)
+    private void RequireHistoricalTail(SqliteConnection db, SqliteTransaction tx, int count, string? digest,
+        bool completed)
     {
         if (!historicalAuthority)
         {
             throw new InvalidOperationException("Indexed historical commands require journal version 2.");
         }
+
         using SqliteCommand sql = db.CreateCommand();
         sql.Transaction = tx;
         sql.CommandText = """
-            SELECT 1 FROM metadata
-            WHERE id=1 AND directory=$directory AND command_count=$count
-              AND $count=COALESCE((SELECT max(seq) FROM commands),0)
-              AND (($count=0 AND $digest IS NULL) OR EXISTS (
-                SELECT 1 FROM commands WHERE seq=$count AND digest=$digest AND completed=$completed
-                  AND ($completed=0 OR (return_code=0 AND timed_out=0))
-              ));
-            """;
+                          SELECT 1 FROM metadata
+                          WHERE id=1 AND directory=$directory AND command_count=$count
+                            AND $count=COALESCE((SELECT max(seq) FROM commands),0)
+                            AND (($count=0 AND $digest IS NULL) OR EXISTS (
+                              SELECT 1 FROM commands WHERE seq=$count AND digest=$digest AND completed=$completed
+                                AND ($completed=0 OR (return_code=0 AND timed_out=0))
+                            ));
+                          """;
         Bind(sql, "$directory", output);
         Bind(sql, "$count", count);
         Bind(sql, "$digest", digest);
         Bind(sql, "$completed", completed ? 1 : 0);
         if (sql.ExecuteScalar() is not 1L)
         {
-            throw new InvalidDataException("Historical command journal changed or has an unresolved outcome. Preserve the run for reconciliation.");
+            throw new InvalidDataException(
+                "Historical command journal changed or has an unresolved outcome. Preserve the run for reconciliation.");
         }
     }
 
     internal Task<byte[]?> VerifyHistoricalDispatchAsync(Entry entry, HistoricalScheduleEvidence? schedule, int ordinal,
         CancellationToken ct)
     {
-        return schedule is null || (ordinal >= 0 && ordinal < schedule.Entries.Count && MatchesMeasurement(entry.Intent, schedule, ordinal))
+        return schedule is null || (ordinal >= 0 && ordinal < schedule.Entries.Count &&
+                                    MatchesMeasurement(entry.Intent, schedule, ordinal))
             ? VerifyRetainedOutcomeAsync(entry, schedule?.Entries[ordinal].Kind, ct)
             : throw new InvalidDataException("Committed historical command differs from its scheduled measurement.");
     }
@@ -147,7 +158,8 @@ internal sealed partial class OrderedCommandJournal
     // seal reference, so an interruption can leave a frozen journal without a
     // seal. The same verified journal can then finish publication.
     internal async Task<HistoricalEvidence> VerifyHistoricalAsync(HistoricalScheduleReference binding,
-        HistoricalScheduleEvidence schedule, IReadOnlyList<HistoricalNumericalObservation> observations, bool freeze, CancellationToken ct, Action<string>? guard = null)
+        HistoricalScheduleEvidence schedule, IReadOnlyList<HistoricalNumericalObservation> observations, bool freeze,
+        CancellationToken ct, Action<string>? guard = null)
     {
         using SqliteConnection db = Open(freeze ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadOnly, guard);
         using SqliteTransaction tx = freeze
@@ -177,8 +189,9 @@ internal sealed partial class OrderedCommandJournal
         {
             ct.ThrowIfCancellationRequested();
             bool measurement = ordinals.TryGetValue(entry.Intent.Label, out int ordinal);
-            byte[]? raw = await VerifyRetainedOutcomeAsync(entry, measurement ? schedule.Entries[ordinal].Kind : null, ct, guard)
-                .ConfigureAwait(false);
+            byte[]? raw =
+                await VerifyRetainedOutcomeAsync(entry, measurement ? schedule.Entries[ordinal].Kind : null, ct, guard)
+                    .ConfigureAwait(false);
             if (measurement)
             {
                 string profile = schedule.Entries[ordinal].Profile;
@@ -187,7 +200,8 @@ internal sealed partial class OrderedCommandJournal
                     !HistoricalRawNumericalEvidence.Matches(observations[ordinal],
                         HistoricalRawNumericalEvidence.ParseObservation(ordinal, schedule, raw)))
                 {
-                    throw new InvalidDataException("Numerical evidence differs from its ordered historical command outcome.");
+                    throw new InvalidDataException(
+                        "Numerical evidence differs from its ordered historical command outcome.");
                 }
             }
             else if (entry.Intent.Label.StartsWith("time-", StringComparison.Ordinal) ||
@@ -196,7 +210,8 @@ internal sealed partial class OrderedCommandJournal
                 throw new InvalidDataException("The historical journal contains an unscheduled measurement.");
             }
 
-            if (entry.Intent.Label.EndsWith("-build", StringComparison.Ordinal) && entry.Intent.DeclaredOutput is not null)
+            if (entry.Intent.Label.EndsWith("-build", StringComparison.Ordinal) &&
+                entry.Intent.DeclaredOutput is not null)
             {
                 string profile = entry.Intent.Label[..^"-build".Length];
                 string binary = Path.Combine(output, "build", profile, "dagflow-stress-bench");
@@ -226,20 +241,28 @@ internal sealed partial class OrderedCommandJournal
     {
         HistoricalScheduleItem item = schedule.Entries[ordinal];
         string binary = Path.Combine(output, "build", item.Profile, "dagflow-stress-bench");
-        string[] invocation = ["taskset", "-c", schedule.CpuSet, binary, "--workers",
-            item.Workers.ToString(CultureInfo.InvariantCulture), "--scenario", item.Scenario];
+        string[] invocation =
+        [
+            "taskset", "-c", schedule.CpuSet, binary, "--workers",
+            item.Workers.ToString(CultureInfo.InvariantCulture), "--scenario", item.Scenario
+        ];
         string? csv = item.Kind == "stat" ? Path.Combine(output, item.Label + ".csv") : null;
-        string[] argv = csv is null ? invocation : ["perf", "stat", "-x", ";", "-o", csv, "-e", HistoricalEvents, "--", .. invocation];
-        return intent.Label == item.Label && intent.WorkingDirectory == output && intent.TimeoutSeconds == schedule.TimeoutSeconds &&
-            intent.EnvironmentSha256 == HistoricalEnvironment && intent.DeclaredOutput == csv &&
-            intent.Argv.SequenceEqual(argv, StringComparer.Ordinal);
+        string[] argv = csv is null
+            ? invocation
+            : ["perf", "stat", "-x", ";", "-o", csv, "-e", HistoricalEvents, "--", .. invocation];
+        return intent.Label == item.Label && intent.WorkingDirectory == output &&
+               intent.TimeoutSeconds == schedule.TimeoutSeconds &&
+               intent.EnvironmentSha256 == HistoricalEnvironment && intent.DeclaredOutput == csv &&
+               intent.Argv.SequenceEqual(argv, StringComparer.Ordinal);
     }
 
-    private async Task<byte[]?> VerifyRetainedOutcomeAsync(Entry entry, string? measurementKind, CancellationToken ct, Action<string>? guard = null)
+    private async Task<byte[]?> VerifyRetainedOutcomeAsync(Entry entry, string? measurementKind, CancellationToken ct,
+        Action<string>? guard = null)
     {
         Intent intent = entry.Intent;
         if (entry.Outcome is not { ReturnCode: 0, TimedOut: false } outcome || !intent.CaptureLogs ||
-            string.IsNullOrWhiteSpace(intent.Label) || intent.Label is "." or ".." || intent.Label.IndexOfAny(['/', '\\', '\0']) >= 0)
+            string.IsNullOrWhiteSpace(intent.Label) || intent.Label is "." or ".." ||
+            intent.Label.IndexOfAny(['/', '\\', '\0']) >= 0)
         {
             throw new InvalidDataException("Historical journal contains an unsuccessful or unresolved command.");
         }
@@ -251,22 +274,26 @@ internal sealed partial class OrderedCommandJournal
         byte[]? declared = null;
         if (intent.DeclaredOutput is { } path)
         {
-            declared = await VerifyHistoricalFileAsync(path, outcome.OutputSha256, retain: measurementKind == "stat", guard, ct)
+            declared = await VerifyHistoricalFileAsync(path, outcome.OutputSha256, retain: measurementKind == "stat",
+                    guard, ct)
                 .ConfigureAwait(false);
         }
         else if (outcome.OutputSha256 is not null || measurementKind == "stat")
         {
             throw new InvalidDataException("Historical command outcome has invalid declared output evidence.");
         }
+
         return measurementKind == "stat" ? declared : stdout;
     }
 
-    internal async Task<string> ReadVerifiedHistoricalStdoutAsync(Entry entry, Action<string>? guard, CancellationToken ct)
+    internal async Task<string> ReadVerifiedHistoricalStdoutAsync(Entry entry, Action<string>? guard,
+        CancellationToken ct)
     {
         if (entry.Outcome is not { ReturnCode: 0, TimedOut: false, StdoutSha256: { } digest })
         {
             throw new InvalidDataException("A verified historical report requires a committed command outcome.");
         }
+
         string path = Path.Combine(output, "logs", entry.Intent.Label + ".stdout");
         CheckHistoricalFile(path, digest, guard);
         await using FileStream file = new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096,
@@ -275,12 +302,14 @@ internal sealed partial class OrderedCommandJournal
         {
             throw new InvalidDataException("Historical report stdout differs from its outcome digest.");
         }
+
         file.Position = 0;
         using StreamReader reader = new(file, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
         return await reader.ReadToEndAsync(ct).ConfigureAwait(false);
     }
 
-    private async Task<byte[]?> VerifyHistoricalFileAsync(string path, string? digest, bool retain, Action<string>? guard, CancellationToken ct)
+    private async Task<byte[]?> VerifyHistoricalFileAsync(string path, string? digest, bool retain,
+        Action<string>? guard, CancellationToken ct)
     {
         CheckHistoricalFile(path, digest, guard);
         await using FileStream file = new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096,
@@ -293,16 +322,20 @@ internal sealed partial class OrderedCommandJournal
             {
                 throw new InvalidDataException("Historical measurement output exceeds the raw observation limit.");
             }
+
             bytes = new byte[(int)file.Length];
             await file.ReadExactlyAsync(bytes, ct).ConfigureAwait(false);
-            hash = file.Length == bytes.Length ? SHA256.HashData(bytes)
+            hash = file.Length == bytes.Length
+                ? SHA256.HashData(bytes)
                 : throw new InvalidDataException("Historical measurement output changed while reading.");
         }
         else
         {
             hash = await SHA256.HashDataAsync(file, ct).ConfigureAwait(false);
         }
-        return Convert.ToHexStringLower(hash) == digest ? bytes
+
+        return Convert.ToHexStringLower(hash) == digest
+            ? bytes
             : throw new InvalidDataException("Retained historical command artifact differs from its outcome digest.");
     }
 
@@ -336,6 +369,7 @@ internal sealed partial class OrderedCommandJournal
             {
                 throw new InvalidDataException("Frozen historical journal identity changed.");
             }
+
             return;
         }
 
@@ -345,44 +379,44 @@ internal sealed partial class OrderedCommandJournal
         }
 
         sql.CommandText = """
-            CREATE TABLE historical_terminal (id INTEGER PRIMARY KEY CHECK(id=1), digest TEXT NOT NULL CHECK(length(digest)=64)) STRICT;
-            INSERT INTO historical_terminal VALUES(1,$digest);
-            """;
+                          CREATE TABLE historical_terminal (id INTEGER PRIMARY KEY CHECK(id=1), digest TEXT NOT NULL CHECK(length(digest)=64)) STRICT;
+                          INSERT INTO historical_terminal VALUES(1,$digest);
+                          """;
         Bind(sql, "$digest", digest);
         _ = sql.ExecuteNonQuery();
         sql.Parameters.Clear();
         sql.CommandText = """
-            CREATE TRIGGER historical_fence_historical_terminal_insert BEFORE INSERT ON historical_terminal
-            BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
-            CREATE TRIGGER historical_fence_historical_terminal_update BEFORE UPDATE ON historical_terminal
-            BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
-            CREATE TRIGGER historical_fence_historical_terminal_delete BEFORE DELETE ON historical_terminal
-            BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
-            CREATE TRIGGER historical_fence_historical_schedule_insert BEFORE INSERT ON historical_schedule
-            BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
-            CREATE TRIGGER historical_fence_historical_schedule_update BEFORE UPDATE ON historical_schedule
-            BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
-            CREATE TRIGGER historical_fence_historical_schedule_delete BEFORE DELETE ON historical_schedule
-            BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
-            CREATE TRIGGER historical_fence_metadata_insert BEFORE INSERT ON metadata
-            BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
-            CREATE TRIGGER historical_fence_metadata_update BEFORE UPDATE ON metadata
-            BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
-            CREATE TRIGGER historical_fence_metadata_delete BEFORE DELETE ON metadata
-            BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
-            CREATE TRIGGER historical_fence_commands_insert BEFORE INSERT ON commands
-            BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
-            CREATE TRIGGER historical_fence_commands_update BEFORE UPDATE ON commands
-            BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
-            CREATE TRIGGER historical_fence_commands_delete BEFORE DELETE ON commands
-            BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
-            CREATE TRIGGER historical_fence_arguments_insert BEFORE INSERT ON arguments
-            BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
-            CREATE TRIGGER historical_fence_arguments_update BEFORE UPDATE ON arguments
-            BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
-            CREATE TRIGGER historical_fence_arguments_delete BEFORE DELETE ON arguments
-            BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
-            """;
+                          CREATE TRIGGER historical_fence_historical_terminal_insert BEFORE INSERT ON historical_terminal
+                          BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
+                          CREATE TRIGGER historical_fence_historical_terminal_update BEFORE UPDATE ON historical_terminal
+                          BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
+                          CREATE TRIGGER historical_fence_historical_terminal_delete BEFORE DELETE ON historical_terminal
+                          BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
+                          CREATE TRIGGER historical_fence_historical_schedule_insert BEFORE INSERT ON historical_schedule
+                          BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
+                          CREATE TRIGGER historical_fence_historical_schedule_update BEFORE UPDATE ON historical_schedule
+                          BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
+                          CREATE TRIGGER historical_fence_historical_schedule_delete BEFORE DELETE ON historical_schedule
+                          BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
+                          CREATE TRIGGER historical_fence_metadata_insert BEFORE INSERT ON metadata
+                          BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
+                          CREATE TRIGGER historical_fence_metadata_update BEFORE UPDATE ON metadata
+                          BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
+                          CREATE TRIGGER historical_fence_metadata_delete BEFORE DELETE ON metadata
+                          BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
+                          CREATE TRIGGER historical_fence_commands_insert BEFORE INSERT ON commands
+                          BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
+                          CREATE TRIGGER historical_fence_commands_update BEFORE UPDATE ON commands
+                          BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
+                          CREATE TRIGGER historical_fence_commands_delete BEFORE DELETE ON commands
+                          BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
+                          CREATE TRIGGER historical_fence_arguments_insert BEFORE INSERT ON arguments
+                          BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
+                          CREATE TRIGGER historical_fence_arguments_update BEFORE UPDATE ON arguments
+                          BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
+                          CREATE TRIGGER historical_fence_arguments_delete BEFORE DELETE ON arguments
+                          BEGIN SELECT RAISE(ABORT,'Historical command journal is frozen'); END;
+                          """;
         _ = sql.ExecuteNonQuery();
         ct.ThrowIfCancellationRequested();
         tx.Commit();

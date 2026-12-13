@@ -20,7 +20,8 @@ internal static class DotNetWorkflowLiveTests
             ? "/private" + temp.Path
             : temp.Path;
         string catalog = Path.Combine(workspace, "catalog");
-        string tools = Environment.GetEnvironmentVariable("CMWF_LIVE_DOTNET_STORE") ?? Path.Combine(workspace, "tool-store");
+        string tools = Environment.GetEnvironmentVariable("CMWF_LIVE_DOTNET_STORE") ??
+                       Path.Combine(workspace, "tool-store");
         string cas = Path.Combine(workspace, "cas");
         Dictionary<string, string> env = new(StringComparer.Ordinal)
         {
@@ -35,41 +36,58 @@ internal static class DotNetWorkflowLiveTests
         {
             _ = Directory.CreateDirectory(directory);
         }
-        string[] fixtures = ["console", "aot", "package", "solution", "solution/App", "solution/Library", "multitarget", "web", "tests", "faults"];
+
+        string[] fixtures =
+        [
+            "console", "aot", "package", "solution", "solution/App", "solution/Library", "multitarget", "web", "tests",
+            "faults"
+        ];
         foreach (string fixture in fixtures)
         {
             CopyFixture("dotnet/" + fixture, Path.Combine(workspace, fixture));
         }
+
         string operationId = "";
 
         try
         {
-            JsonObject created = JsonNode.Parse(Command(Cli, ["workspace", "create", "dotnet-live", "--tenant", Guid.NewGuid().ToString("D"),
-                "--owner", Guid.NewGuid().ToString("D"), "--operation", Guid.NewGuid().ToString("D")], environment: env).StandardOutput)!.AsObject();
+            JsonObject created = JsonNode.Parse(Command(Cli, [
+                "workspace", "create", "dotnet-live", "--tenant", Guid.NewGuid().ToString("D"),
+                "--owner", Guid.NewGuid().ToString("D"), "--operation", Guid.NewGuid().ToString("D")
+            ], environment: env).StandardOutput)!.AsObject();
             string id = S(created["workspace"]?["id"]);
-            JsonObject selection = JsonNode.Parse(Command(Cli, ["tooling", "dotnet", "plan", id, workspace, "console", "--sdk-version", "10.0.405", "--json"],
+            JsonObject selection = JsonNode.Parse(Command(Cli,
+                ["tooling", "dotnet", "plan", id, workspace, "console", "--sdk-version", "10.0.405", "--json"],
                 timeoutSeconds: 700, environment: env).StandardOutput)!.AsObject();
             string approval = S(selection["selectionSha256"]);
             Check(approval.Length == 64, "SDK resolution did not produce an exact selection digest.");
-            JsonObject installation = JsonNode.Parse(Command(Cli, ["tooling", "dotnet", "setup", id, workspace, "console", "--sdk-version", "10.0.405",
-                "--yes", "--selection-sha", approval, "--json"], timeoutSeconds: 900, environment: env).StandardOutput)!.AsObject();
+            JsonObject installation = JsonNode.Parse(Command(Cli, [
+                "tooling", "dotnet", "setup", id, workspace, "console", "--sdk-version", "10.0.405",
+                "--yes", "--selection-sha", approval, "--json"
+            ], timeoutSeconds: 900, environment: env).StandardOutput)!.AsObject();
             string lockSha = S(installation["lockSha256"]);
             Check(lockSha.Length == 64, "SDK provisioning did not produce a lock digest.");
 
             string manifest = Compose("console", lockSha);
 
             JsonObject report = Execute(manifest, "dotnet-console");
-            Check(S(report["status"]) == "succeeded" && report["nodes"]!.AsArray().All(node => S(node?["status"]) == "succeeded"),
+            Check(
+                S(report["status"]) == "succeeded" &&
+                report["nodes"]!.AsArray().All(node => S(node?["status"]) == "succeeded"),
                 "Console restore/build/run/publish workflow did not succeed.");
-            JsonObject artifacts = JsonNode.Parse(Command(Cli, ["workflow", "dotnet", "artifacts", workspace, operationId], environment: env).StandardOutput)!.AsObject();
+            JsonObject artifacts =
+                JsonNode.Parse(Command(Cli, ["workflow", "dotnet", "artifacts", workspace, operationId],
+                    environment: env).StandardOutput)!.AsObject();
             const string publishArtifact = "output:publish:app";
             Check(artifacts["artifacts"]!.AsArray().Any(item => S(item?["artifactId"]) == publishArtifact),
                 "The operation catalog did not include the declared publish artifact.");
             string downloaded = Path.Combine(workspace, "verified-publish");
-            _ = Command(Cli, ["workflow", "dotnet", "artifacts", workspace, operationId, publishArtifact, downloaded], environment: env);
+            _ = Command(Cli, ["workflow", "dotnet", "artifacts", workspace, operationId, publishArtifact, downloaded],
+                environment: env);
             Check(new FileInfo(downloaded).Length > 0, "Verified publish output was not downloaded.");
             string leaf = S(Item(report, "publish")["artifacts"]![0]!["leaf"]);
-            Check(leaf == Path.GetFileName(leaf) && leaf.Length > 0, "The publish report has no confined artifact leaf.");
+            Check(leaf == Path.GetFileName(leaf) && leaf.Length > 0,
+                "The publish report has no confined artifact leaf.");
             string snapshot = Path.Combine(workspace, "run-dotnet-console", leaf);
             byte[] original = File.ReadAllBytes(snapshot);
             byte[] modified = (byte[])original.Clone();
@@ -78,10 +96,12 @@ internal static class DotNetWorkflowLiveTests
             try
             {
                 File.WriteAllBytes(snapshot, modified);
-                CommandResult tampering = Command(Cli, ["workflow", "dotnet", "artifacts", workspace, operationId, publishArtifact, rejected],
+                CommandResult tampering = Command(Cli,
+                    ["workflow", "dotnet", "artifacts", workspace, operationId, publishArtifact, rejected],
                     expected: 1, environment: env);
-                Check(!File.Exists(rejected) && (tampering.StandardError.Contains("SHA-256", StringComparison.OrdinalIgnoreCase) ||
-                    tampering.StandardError.Contains("digest", StringComparison.OrdinalIgnoreCase)),
+                Check(!File.Exists(rejected) &&
+                      (tampering.StandardError.Contains("SHA-256", StringComparison.OrdinalIgnoreCase) ||
+                       tampering.StandardError.Contains("digest", StringComparison.OrdinalIgnoreCase)),
                     "Same-length artifact tampering did not produce an integrity refusal. " + tampering.Output);
             }
             finally
@@ -89,20 +109,27 @@ internal static class DotNetWorkflowLiveTests
                 File.WriteAllBytes(snapshot, original);
             }
 
-            JsonObject inspection = JsonNode.Parse(Command(Cli, ["workflow", "dotnet", "inspect", workspace,
-                "console/Hello.csproj", "--lock", lockSha, "--evaluate"], timeoutSeconds: 180, environment: env).StandardOutput)!.AsObject();
+            JsonObject inspection = JsonNode.Parse(Command(Cli, [
+                "workflow", "dotnet", "inspect", workspace,
+                "console/Hello.csproj", "--lock", lockSha, "--evaluate"
+            ], timeoutSeconds: 180, environment: env).StandardOutput)!.AsObject();
             Check(inspection["evaluationCompleted"]?.GetValue<bool>() == true &&
-                inspection["projects"]!.AsArray().Any(project => S(project?["projectPath"]) == "console/Hello.csproj"),
+                  inspection["projects"]!.AsArray()
+                      .Any(project => S(project?["projectPath"]) == "console/Hello.csproj"),
                 "The Host did not evaluate the standalone project using the admitted SDK.");
-            JsonObject dependencies = JsonNode.Parse(Command(Cli, ["workflow", "dotnet", "dependencies", workspace,
-                "console/obj/project.assets.json"], environment: env).StandardOutput)!.AsObject();
-            Check(S(dependencies["fingerprintSha256"]).Length == 64, "The restore evidence did not include a dependency fingerprint.");
+            JsonObject dependencies = JsonNode.Parse(Command(Cli, [
+                "workflow", "dotnet", "dependencies", workspace,
+                "console/obj/project.assets.json"
+            ], environment: env).StandardOutput)!.AsObject();
+            Check(S(dependencies["fingerprintSha256"]).Length == 64,
+                "The restore evidence did not include a dependency fingerprint.");
             string history = Path.Combine(workspace, ".cmakeworkflow", "history.sqlite");
             JsonArray runs = JsonNode.Parse(Command(Cli, ["history", "runs", "--db", history, "--json"],
                 environment: env).StandardOutput)!.AsArray();
             Check(runs.Any(run => S(run?["workflow"]) == "dotnet" && S(run?["status"]) == "succeeded"),
                 "The .NET workflow is missing from existing History.");
-            _ = Command(Cli, ["tooling", "dotnet", "verify", id, "--lock", lockSha, "--offline", "--json"], timeoutSeconds: 180, environment: env);
+            _ = Command(Cli, ["tooling", "dotnet", "verify", id, "--lock", lockSha, "--offline", "--json"],
+                timeoutSeconds: 180, environment: env);
             Pass(".NET console workflow, evaluation, NuGet evidence, artifact retrieval and History");
             VerifyEmbeddedCancellationAsync(lockSha).GetAwaiter().GetResult();
             string publishDirectory = Path.Combine(workspace, "publish");
@@ -110,8 +137,10 @@ internal static class DotNetWorkflowLiveTests
             {
                 Directory.Delete(publishDirectory, recursive: true);
             }
+
             JsonObject definition = JsonNode.Parse(File.ReadAllText(manifest))!.AsObject();
-            JsonObject publishStep = definition["nodes"]!.AsArray().Select(node => node!.AsObject()).Single(node => S(node["id"]) == "publish");
+            JsonObject publishStep = definition["nodes"]!.AsArray().Select(node => node!.AsObject())
+                .Single(node => S(node["id"]) == "publish");
             publishStep["dotNet"]!["artifacts"]![0]!["path"] = "@run/missing-required-output";
             string faultManifest = Path.Combine(workspace, "missing-output.json");
             File.WriteAllText(faultManifest, definition.ToJsonString());
@@ -119,14 +148,17 @@ internal static class DotNetWorkflowLiveTests
             JsonObject failedPublish = Item(failed, "publish");
             Check(S(failed["status"]) == "failed" && S(failedPublish["status"]) == "failed" &&
                   failedPublish["exitCode"]?.GetValue<int>() == 0 && failedPublish["artifacts"]!.AsArray().Count == 0 &&
-                  S(failedPublish["error"]).Contains("artifact or report validation failed: app:", StringComparison.Ordinal),
-                "A missing required publish output did not fail after a successful process exit. " + failed.ToJsonString());
+                  S(failedPublish["error"])
+                      .Contains("artifact or report validation failed: app:", StringComparison.Ordinal),
+                "A missing required publish output did not fail after a successful process exit. " +
+                failed.ToJsonString());
             Pass(".NET required-artifact failure");
 
             string nativeManifest = Compose("aot", lockSha, RuntimeInformation.RuntimeIdentifier);
             JsonObject native = Execute(nativeManifest, "dotnet-nativeaot");
             Check(S(native["status"]) == "succeeded" &&
-                native["nodes"]!.AsArray().Any(node => S(node?["id"]) == "variant-0-run" && S(node?["status"]) == "succeeded"),
+                  native["nodes"]!.AsArray().Any(node =>
+                      S(node?["id"]) == "variant-0-run" && S(node?["status"]) == "succeeded"),
                 "The NativeAOT workflow did not publish and execute the verified binary.");
             Pass(".NET NativeAOT publish and verified binary execution");
             VerifyPackageCache(lockSha);
@@ -139,11 +171,13 @@ internal static class DotNetWorkflowLiveTests
         }
         catch
         {
-            foreach (string log in Directory.EnumerateFiles(workspace, "*.log", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+            foreach (string log in Directory.EnumerateFiles(workspace, "*.log", SearchOption.AllDirectories)
+                         .Order(StringComparer.Ordinal))
             {
                 Console.Error.WriteLine($"=== {log} ===");
                 Console.Error.WriteLine(File.ReadAllText(log));
             }
+
             throw;
         }
 
@@ -173,11 +207,16 @@ internal static class DotNetWorkflowLiveTests
             {
                 RuntimeIdentifier = RuntimeInformation.RuntimeIdentifier,
                 Configuration = "Release",
-                Inputs = [Fingerprint(project), Fingerprint("faults/Directory.Build.targets"), Fingerprint("faults/Program.cs")]
+                Inputs =
+                [
+                    Fingerprint(project), Fingerprint("faults/Directory.Build.targets"),
+                    Fingerprint("faults/Program.cs")
+                ]
             };
             await VerifyMsBuildBoundaryAsync("restore", restore, "Restore");
             _ = Execute(WriteWorkflow("fault-prepare-native", new("restore", restore)), "dotnet-fault-prepare-native");
-            await VerifyMsBuildBoundaryAsync("compile", restore with { Kind = DotNetOperationKind.Build, NoRestore = true }, "CoreCompile");
+            await VerifyMsBuildBoundaryAsync("compile",
+                restore with { Kind = DotNetOperationKind.Build, NoRestore = true }, "CoreCompile");
 
             string marker = Path.Combine(workspace, "cancel-test-started");
             const string testProject = "tests/Tests.csproj";
@@ -191,7 +230,8 @@ internal static class DotNetWorkflowLiveTests
             };
             await VerifyCancellationAsync("test", new("test", test)
             {
-                Environment = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal).Add("CMWF_INPUT_FAULT_MARKER", marker)
+                Environment = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal)
+                    .Add("CMWF_INPUT_FAULT_MARKER", marker)
             }, marker);
 
             await VerifyMsBuildBoundaryAsync("nativeaot-publish", restore with
@@ -229,14 +269,17 @@ internal static class DotNetWorkflowLiveTests
 
             string crashManifest = WriteWorkflow("crash", new("crash", execute) { Arguments = ["crash"] });
             JsonObject crash = Execute(crashManifest, "dotnet-crash", expected: 1);
-            Check(Status(crash, "crash") == "failed" && Item(crash, "crash")["exitCode"]?.GetValue<int>() is not (null or 0),
+            Check(
+                Status(crash, "crash") == "failed" &&
+                Item(crash, "crash")["exitCode"]?.GetValue<int>() is not (null or 0),
                 "The .NET assembly crash did not produce a failed process outcome. " + crash.ToJsonString());
 
             string lockMarker = Path.Combine(workspace, "invalid-lock-started");
-            string invalidLock = WriteWorkflow("invalid-lock", new("invalid-lock", execute with { ToolchainLock = new string('f', 64) })
-            {
-                Arguments = ["wait", lockMarker]
-            });
+            string invalidLock = WriteWorkflow("invalid-lock",
+                new("invalid-lock", execute with { ToolchainLock = new string('f', 64) })
+                {
+                    Arguments = ["wait", lockMarker]
+                });
             JsonObject refused = Execute(invalidLock, "dotnet-invalid-lock", expected: 1);
             Check(!File.Exists(lockMarker) && Status(refused, "invalid-lock") == "failed" &&
                   S(Item(refused, "invalid-lock")["error"]).Contains("lock", StringComparison.OrdinalIgnoreCase),
@@ -264,17 +307,22 @@ internal static class DotNetWorkflowLiveTests
                 RedirectStandardOutput = true,
                 RedirectStandardError = true
             };
-            foreach (string argument in new[] { "workflow", "dotnet", "run", workspace, manifest,
-                         Path.Combine(workspace, "run-dotnet-cancel-" + name), "dotnet-cancel-" + name })
+            foreach (string argument in new[]
+                     {
+                         "workflow", "dotnet", "run", workspace, manifest,
+                         Path.Combine(workspace, "run-dotnet-cancel-" + name), "dotnet-cancel-" + name
+                     })
             {
                 start.ArgumentList.Add(argument);
             }
+
             foreach ((string key, string value) in env)
             {
                 start.Environment[key] = value;
             }
 
-            using Process process = Process.Start(start) ?? throw new UnreachableException("Could not start the workflow CLI.");
+            using Process process = Process.Start(start) ??
+                                    throw new UnreachableException("Could not start the workflow CLI.");
             using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(3));
             Task<string> stdout = process.StandardOutput.ReadToEndAsync(deadline.Token);
             try
@@ -292,8 +340,9 @@ internal static class DotNetWorkflowLiveTests
                 {
                     if (process.HasExited)
                     {
-                        throw new UnreachableException("The .NET " + name + " operation exited before its fault boundary. " +
-                            await stdout + await stderr);
+                        throw new UnreachableException("The .NET " + name +
+                                                       " operation exited before its fault boundary. " +
+                                                       await stdout + await stderr);
                     }
 
                     await Task.Delay(50, deadline.Token);
@@ -306,11 +355,15 @@ internal static class DotNetWorkflowLiveTests
                 string result = await stdout;
                 string diagnostic = await stderr;
                 JsonObject report = J(result);
-                Check(process.ExitCode == 130 && S(report["status"]) == "canceled" && Status(report, step.Id) == "canceled",
+                Check(
+                    process.ExitCode == 130 && S(report["status"]) == "canceled" &&
+                    Status(report, step.Id) == "canceled",
                     "Cancellation did not finalize the .NET " + name + " step. " + result + diagnostic);
                 if (dependent is not null)
                 {
-                    Check(!File.Exists(dependentMarker) && string.IsNullOrEmpty(S(Item(report, dependent.Id)["startedAt"])),
+                    Check(
+                        !File.Exists(dependentMarker) &&
+                        string.IsNullOrEmpty(S(Item(report, dependent.Id)["startedAt"])),
                         "The canceled workflow dispatched the dependent .NET step.");
                 }
 
@@ -342,7 +395,7 @@ internal static class DotNetWorkflowLiveTests
             JsonObject failedTest = failure["nodes"]!.AsArray().Select(node => node!.AsObject())
                 .Single(node => S(node["id"]) == "variant-0");
             Check(S(failedTest["status"]) == "failed" &&
-                failedTest["artifacts"]!.AsArray().Any(artifact => S(artifact?["name"]) == "tests.normalized"),
+                  failedTest["artifacts"]!.AsArray().Any(artifact => S(artifact?["name"]) == "tests.normalized"),
                 "The failed test run did not retain normalized evidence.");
             Pass(".NET failed-test evidence");
         }
@@ -363,18 +416,23 @@ internal static class DotNetWorkflowLiveTests
                 OutputDirectory = "@run/packages",
                 GlobalProperties = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal)
                     .Add("Deterministic", "true").Add("ContinuousIntegrationBuild", "true"),
-                Inputs = [Fingerprint(project), Fingerprint(source), Fingerprint("package/packages.lock.json"),
-                    Fingerprint("package/obj/project.assets.json"), Fingerprint("package/bin/Release/net10.0/Package.dll")],
+                Inputs =
+                [
+                    Fingerprint(project), Fingerprint(source), Fingerprint("package/packages.lock.json"),
+                    Fingerprint("package/obj/project.assets.json"),
+                    Fingerprint("package/bin/Release/net10.0/Package.dll")
+                ],
                 Artifacts = [new("package", "@run/packages/CMakeWorkflow.Fixture.Package.1.0.0.nupkg")]
             };
             string manifest = Path.Combine(workspace, "package-cache.json");
             File.WriteAllBytes(manifest, JsonSerializer.SerializeToUtf8Bytes(
-                new DotNetWorkflowDefinition([new("pack", pack)]), DotNetWorkflowJson.Default.DotNetWorkflowDefinition));
+                new DotNetWorkflowDefinition([new("pack", pack)]),
+                DotNetWorkflowJson.Default.DotNetWorkflowDefinition));
 
             JsonNode? first = Execute(manifest, "dotnet-cache-miss")["nodes"]![0];
             JsonNode? second = Execute(manifest, "dotnet-cache-hit")["nodes"]![0];
             Check(first?["actionCacheKey"] is null && S(second?["actionCacheKey"]).Length == 64 &&
-                S(first?["artifacts"]?[0]?["sha256"]) == S(second?["artifacts"]?[0]?["sha256"]),
+                  S(first?["artifacts"]?[0]?["sha256"]) == S(second?["artifacts"]?[0]?["sha256"]),
                 "The Action Cache did not restore the package with its original artifact digest.");
             File.AppendAllText(Path.Combine(workspace, source), "\n// Acceptance source drift.\n");
             JsonObject drift = Execute(manifest, "dotnet-cache-source-drift", expected: 1);
@@ -389,24 +447,30 @@ internal static class DotNetWorkflowLiveTests
         string Compose(string scenario, string lockSha, params string[] arguments)
         {
             string script = Path.Combine(Root, "examples", "scripting", "dotnet", "workflow.cs");
-            CommandResult generated = Command(Cli, ["script", "compose", script, "--output-dir", workspace,
-                "--timeout-seconds", "900", "--", scenario, workspace, lockSha, .. arguments],
+            CommandResult generated = Command(Cli, [
+                    "script", "compose", script, "--output-dir", workspace,
+                    "--timeout-seconds", "900", "--", scenario, workspace, lockSha, .. arguments
+                ],
                 timeoutSeconds: 960, environment: env, workingDirectory: Root);
             string receipt = generated.StandardOutput.Split('\n').Select(line => line.Trim())
                 .Single(line => line.StartsWith("SHA-256 ", StringComparison.Ordinal));
             int separator = receipt.IndexOf("  ", StringComparison.Ordinal);
             Check(separator > 0, "Script composition did not report a manifest path.");
             string manifest = receipt[(separator + 2)..];
-            _ = Command(Cli, ["workflow", "dotnet", "plan", workspace, manifest], timeoutSeconds: 180, environment: env);
+            _ = Command(Cli, ["workflow", "dotnet", "plan", workspace, manifest], timeoutSeconds: 180,
+                environment: env);
             return manifest;
         }
 
         JsonObject Execute(string workflow, string request, int expected = 0)
         {
             string output = Path.Combine(workspace, "run-" + request);
-            CommandResult execution = Command(Cli, ["workflow", "dotnet", "run", workspace, workflow, output, request, "--jobs", "2"],
+            CommandResult execution = Command(Cli,
+                ["workflow", "dotnet", "run", workspace, workflow, output, request, "--jobs", "2"],
                 expected: expected, timeoutSeconds: 900, environment: env);
-            operationId = execution.StandardError.Split('\n').Select(line => line.Trim()).Single(line => line.StartsWith("Operation ", StringComparison.Ordinal))["Operation ".Length..];
+            operationId =
+                execution.StandardError.Split('\n').Select(line => line.Trim())
+                    .Single(line => line.StartsWith("Operation ", StringComparison.Ordinal))["Operation ".Length..];
             return JsonNode.Parse(execution.StandardOutput)!.AsObject();
         }
     }

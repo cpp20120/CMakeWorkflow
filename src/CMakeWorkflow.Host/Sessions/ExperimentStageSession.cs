@@ -40,6 +40,7 @@ public sealed partial class DoctorSession
             {
                 return output.Length;
             }
+
             output.Position = request.Offset;
             await output.WriteAsync(request.Data, token);
             await output.FlushAsync(token);
@@ -58,9 +59,10 @@ public sealed partial class DoctorSession
         bool binary = request.BinaryManifest.HasValue;
         if (!IsStageHash(request.ExperimentId) || !IsStageHash(request.SourceSnapshotId) ||
             !IsStageHash(request.ManifestSha256) ||
-            (binary ? request.Manifest is not { Length: 0 } || request.Bundle is null ||
-                       request.BinaryManifest is not { Length: >= 16 and <= WorkflowManifestPreparation.MaximumBytes }
-                    : request.Manifest is not { Length: > 0 and <= ExperimentStageRequest.MaximumManifestCharacters }) ||
+            (binary
+                ? request.Manifest is not { Length: 0 } || request.Bundle is null ||
+                  request.BinaryManifest is not { Length: >= 16 and <= WorkflowManifestPreparation.MaximumBytes }
+                : request.Manifest is not { Length: > 0 and <= ExperimentStageRequest.MaximumManifestCharacters }) ||
             (request.Bundle is null
                 ? request.Files is not { Count: > 0 and <= ExperimentStageRequest.MaximumFiles }
                 : request.Files is not { Count: 0 } || !IsStageHash(request.Bundle.Sha256) ||
@@ -75,6 +77,7 @@ public sealed partial class DoctorSession
         {
             throw new InvalidDataException("Experiment manifest SHA-256 mismatch.");
         }
+
         WorkflowDocument? workflow = null;
         bool allowManifestArtifacts = false;
         if (binary)
@@ -84,6 +87,7 @@ public sealed partial class DoctorSession
             {
                 throw new InvalidOperationException("native_experiment_requires_fresh_execution_workspace");
             }
+
             allowManifestArtifacts = ledger.AllowsSourceManifestArtifacts;
             workflow = VerifyFrame(manifestBytes, request.ManifestSha256);
             _ = WorkflowPlanner.ValidateGraph(workflow, []);
@@ -92,20 +96,24 @@ public sealed partial class DoctorSession
                 if (context.Toolchain is { EnvironmentProfileId: "linux-managed-clang" } tooling)
                 {
                     string identity = tooling.EnvironmentLockSha256
-                        ?? throw new InvalidDataException("The native experiment has no approved managed environment lock.");
+                                      ?? throw new InvalidDataException(
+                                          "The native experiment has no approved managed environment lock.");
                     ToolchainEnvironmentLock locked = await ManagedEnvironmentLocks.ReadBinaryAsync(identity, token);
                     if (locked.Generator != tooling.Generator || locked.Host.Architecture != tooling.HostArchitecture ||
                         locked.Target.Architecture != tooling.TargetArchitecture)
                     {
-                        throw new InvalidDataException("The approved managed environment differs from the native experiment.");
+                        throw new InvalidDataException(
+                            "The approved managed environment differs from the native experiment.");
                     }
                 }
             }
         }
 
         Dictionary<string, byte[]>? inline = request.Bundle is null ? DecodeFiles(request.Files) : null;
-        if (inline is not null && LoreSnapshotStore.GetSnapshotId([.. inline.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair =>
-                new SnapshotFile(pair.Key, Convert.ToHexString(SHA256.HashData(pair.Value)), pair.Value.LongLength))]) !=
+        if (inline is not null && LoreSnapshotStore.GetSnapshotId([
+                .. inline.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair =>
+                    new SnapshotFile(pair.Key, Convert.ToHexString(SHA256.HashData(pair.Value)), pair.Value.LongLength))
+            ]) !=
             request.SourceSnapshotId)
         {
             throw new InvalidDataException("Experiment source snapshot SHA-256 mismatch.");
@@ -142,8 +150,13 @@ public sealed partial class DoctorSession
                 await File.WriteAllTextAsync(Path.Combine(staging, "source.sha256"), captured, token);
                 await File.WriteAllBytesAsync(Path.Combine(staging, manifestName), manifestBytes, token);
                 token.ThrowIfCancellationRequested();
-                try { Directory.Move(staging, stage); }
-                catch (IOException) when (Directory.Exists(stage)) { }
+                try
+                {
+                    Directory.Move(staging, stage);
+                }
+                catch (IOException) when (Directory.Exists(stage))
+                {
+                }
             }
             finally
             {
@@ -174,6 +187,7 @@ public sealed partial class DoctorSession
                 _ = SourceBoundArtifactLayout.Validate(workflow, manifest, originalSource, snapshot);
             }
         }
+
         return new ExperimentStageReceipt(manifest, request.ManifestSha256, request.SourceSnapshotId);
     }, ct);
 
@@ -197,6 +211,7 @@ public sealed partial class DoctorSession
             await using FileStream output = CreateSourceFile(destination, relative);
             await output.WriteAsync(bytes, ct);
         }
+
         return files.Keys;
     }
 
@@ -209,14 +224,17 @@ public sealed partial class DoctorSession
         {
             throw new InvalidDataException("Experiment source upload is incomplete.");
         }
+
         if (Convert.ToHexString(await SHA256.HashDataAsync(input, ct)) != bundle.Sha256)
         {
             input.SetLength(0);
             throw new InvalidDataException("Experiment source upload SHA-256 mismatch. Retry the approved upload.");
         }
+
         await VerifyZipDirectoryAsync(input, bundle.FileCount, ct);
         input.Position = 0;
-        await using ZipArchive zip = await ZipArchive.CreateAsync(input, ZipArchiveMode.Read, leaveOpen: true, entryNameEncoding: null, cancellationToken: ct);
+        await using ZipArchive zip = await ZipArchive.CreateAsync(input, ZipArchiveMode.Read, leaveOpen: true,
+            entryNameEncoding: null, cancellationToken: ct);
         if (zip.Entries.Count != bundle.FileCount)
         {
             throw new InvalidDataException("Experiment ZIP entry count does not match the plan.");
@@ -230,12 +248,14 @@ public sealed partial class DoctorSession
             string relative = entry.FullName;
             SourcePathPolicy.Validate(relative);
             if (relative.Length > 1024 || !files.Add(relative) ||
-                entry.ExternalAttributes is not (ExperimentSourceBundle.RegularFile or ExperimentSourceBundle.ExecutableFile) ||
+                entry.ExternalAttributes is not (ExperimentSourceBundle.RegularFile
+                    or ExperimentSourceBundle.ExecutableFile) ||
                 entry.Length is < 0 or > ExperimentSourceBundle.MaximumFileBytes ||
                 entry.Length > ExperimentSourceBundle.MaximumSourceBytes - total)
             {
                 throw new InvalidDataException($"Invalid, duplicate or oversized ZIP entry: {relative}");
             }
+
             total += entry.Length;
             await using FileStream output = CreateSourceFile(destination, relative);
             await using Stream contents = await entry.OpenAsync(ct);
@@ -245,7 +265,9 @@ public sealed partial class DoctorSession
                 File.SetUnixFileMode(output.Name, File.GetUnixFileMode(output.Name) | UnixFileMode.UserExecute);
             }
         }
-        return files.AsEnumerable().Contains("CMakeLists.txt", StringComparer.Ordinal) ? files
+
+        return files.AsEnumerable().Contains("CMakeLists.txt", StringComparer.Ordinal)
+            ? files
             : throw new InvalidDataException("Experiment source requires CMakeLists.txt at its root.");
     }
 
@@ -258,6 +280,7 @@ public sealed partial class DoctorSession
         {
             throw new InvalidDataException("Missing ZIP directory.");
         }
+
         long endOffset = input.Length - endRecordSize;
         input.Position = endOffset;
         byte[] end = new byte[endRecordSize];
@@ -272,6 +295,7 @@ public sealed partial class DoctorSession
         {
             throw new InvalidDataException("Invalid experiment ZIP directory.");
         }
+
         input.Position = start;
         byte[] entry = new byte[46];
         for (int i = 0; i < fileCount; i++)
@@ -280,6 +304,7 @@ public sealed partial class DoctorSession
             {
                 throw new InvalidDataException("Truncated experiment ZIP directory.");
             }
+
             await input.ReadExactlyAsync(entry, ct);
             int name = BinaryPrimitives.ReadUInt16LittleEndian(entry.AsSpan(28));
             int extra = BinaryPrimitives.ReadUInt16LittleEndian(entry.AsSpan(30));
@@ -289,8 +314,10 @@ public sealed partial class DoctorSession
             {
                 throw new InvalidDataException("Invalid experiment ZIP entry metadata.");
             }
+
             input.Position += name + extra;
         }
+
         if (input.Position != endOffset)
         {
             throw new InvalidDataException("Unexpected entries in the experiment ZIP directory.");
@@ -309,8 +336,10 @@ public sealed partial class DoctorSession
             {
                 throw new InvalidDataException("ZIP entry exceeds its declared size.");
             }
+
             await output.WriteAsync(buffer.AsMemory(0, count), ct);
         }
+
         if (copied != size)
         {
             throw new InvalidDataException("ZIP entry is shorter than its declared size.");
@@ -324,6 +353,7 @@ public sealed partial class DoctorSession
         {
             throw new InvalidDataException("Source file escapes the staging directory.");
         }
+
         _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         return new(file, FileMode.CreateNew, FileAccess.Write, FileShare.None);
     }
@@ -342,8 +372,15 @@ public sealed partial class DoctorSession
 
             SourcePathPolicy.Validate(file.Path);
             byte[] bytes;
-            try { bytes = Convert.FromBase64String(file.Base64); }
-            catch (FormatException error) { throw new InvalidDataException("Invalid source encoding.", error); }
+            try
+            {
+                bytes = Convert.FromBase64String(file.Base64);
+            }
+            catch (FormatException error)
+            {
+                throw new InvalidDataException("Invalid source encoding.", error);
+            }
+
             total += bytes.Length;
             if (total > ExperimentStageRequest.MaximumSourceBytes || !result.TryAdd(file.Path, bytes))
             {
@@ -351,7 +388,8 @@ public sealed partial class DoctorSession
             }
         }
 
-        return result.Keys.Contains("CMakeLists.txt", StringComparer.Ordinal) ? result
+        return result.Keys.Contains("CMakeLists.txt", StringComparer.Ordinal)
+            ? result
             : throw new InvalidDataException("Experiment source requires CMakeLists.txt at its root.");
     }
 
@@ -361,7 +399,8 @@ public sealed partial class DoctorSession
     private static string RequireStagePath(WorkspaceReadPaths paths, string absolute)
     {
         string authorized = paths.Require(absolute);
-        return authorized == absolute ? authorized
+        return authorized == absolute
+            ? authorized
             : throw new ApplicationRefusal("path_not_allowed", "Experiment paths cannot be redirected.");
     }
 }

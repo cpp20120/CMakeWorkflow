@@ -172,7 +172,6 @@ internal static class ProgressE2E
             {
                 _ = await operation.WaitAsync(TimeSpan.FromSeconds(5));
             }
-
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
             catch
             {
@@ -183,7 +182,8 @@ internal static class ProgressE2E
 
             if (File.Exists(pidPath))
             {
-                foreach (string text in (await File.ReadAllTextAsync(pidPath, CancellationToken.None)).Split((char[]?)null,
+                foreach (string text in (await File.ReadAllTextAsync(pidPath, CancellationToken.None)).Split(
+                             (char[]?)null,
                              StringSplitOptions.RemoveEmptyEntries))
                 {
                     if (int.TryParse(text, out int pid) && IsRunning(pid))

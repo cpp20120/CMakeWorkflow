@@ -19,7 +19,9 @@ internal static class HistoricalNumericalBenchmark
         {
             foreach (int trials in new[] { 1, 10, 1000 })
             {
-                string run = Directory.CreateDirectory(Path.Combine(temp.FullName, trials.ToString(CultureInfo.InvariantCulture))).FullName;
+                string run = Directory
+                    .CreateDirectory(Path.Combine(temp.FullName, trials.ToString(CultureInfo.InvariantCulture)))
+                    .FullName;
                 await MeasureAsync(run, trials);
             }
         }
@@ -102,10 +104,12 @@ internal static class HistoricalNumericalBenchmark
                     read++;
                 }
             }
+
             HistoricalNumericalTests.Check(read == rows.Length, "JSONL full read missed observations.");
         });
         await MeasureOperationAsync("native-full", async () =>
-            HistoricalNumericalTests.Check(await store.IsCompleteAsync(default), "Native full read missed observations."));
+            HistoricalNumericalTests.Check(await store.IsCompleteAsync(default),
+                "Native full read missed observations."));
 
         await MeasureOperationAsync("jsonl-point-20", async () =>
         {
@@ -116,8 +120,12 @@ internal static class HistoricalNumericalBenchmark
                 await foreach (string line in File.ReadLinesAsync(file))
                 {
                     found = JsonNode.Parse(line)!["schedule_order"]!.GetValue<int>();
-                    if (found == target) { break; }
+                    if (found == target)
+                    {
+                        break;
+                    }
                 }
+
                 HistoricalNumericalTests.Check(found == target, "JSONL point read missed the ordinal.");
             }
         });
@@ -125,11 +133,13 @@ internal static class HistoricalNumericalBenchmark
         {
             for (int repetition = 0; repetition < 20; repetition++)
             {
-                HistoricalNumericalTests.Check(await store.FindAsync(target, schedule.Entries[target].Kind, default) is not null,
+                HistoricalNumericalTests.Check(
+                    await store.FindAsync(target, schedule.Entries[target].Kind, default) is not null,
                     "Native point read missed the ordinal.");
             }
         });
-        long retained = Directory.EnumerateFiles(Path.Combine(run, "historical.numerical"), "*", SearchOption.AllDirectories)
+        long retained = Directory
+            .EnumerateFiles(Path.Combine(run, "historical.numerical"), "*", SearchOption.AllDirectories)
             .Sum(path => new FileInfo(path).Length);
         using Process process = Process.GetCurrentProcess();
         Console.WriteLine(FormattableString.Invariant(

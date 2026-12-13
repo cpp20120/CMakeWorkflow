@@ -46,8 +46,10 @@ public static class WorkflowRunner
         (await RunWithEventJournalAsync(plan, jobs, output, ct, extension, eventsToStdout, resume,
             beforeExternalDispatch, toolchains, sourceSnapshotId)).ExitCode;
 
-    internal static async Task<(int ExitCode, WorkflowReport? TerminalReport)> RunWithEventJournalAsync(WorkflowPlan plan, int jobs, string output,
-        CancellationToken ct, IWorkflowOperationExecutor? extension = null, bool eventsToStdout = false, bool resume = false,
+    internal static async Task<(int ExitCode, WorkflowReport? TerminalReport)> RunWithEventJournalAsync(
+        WorkflowPlan plan, int jobs, string output,
+        CancellationToken ct, IWorkflowOperationExecutor? extension = null, bool eventsToStdout = false,
+        bool resume = false,
         Func<string, CancellationToken, Task>? beforeExternalDispatch = null,
         IReadOnlyDictionary<string, WorkflowToolchainRuntime>? toolchains = null, string? sourceSnapshotId = null,
         Action<WorkflowEvent>? appendEvent = null, long previousEventSequence = 0, bool separateTerminalReport = false,
@@ -78,9 +80,13 @@ public static class WorkflowRunner
         {
             throw new InvalidOperationException("Selected toolchain was not materialized before workflow admission.");
         }
+
         Dictionary<string, CompilerCacheProfile> cacheProfiles = await CompilerCacheProfile.ResolveAsync(plan, ct);
+
         CompilerCacheProfile? CacheProfile(PlannedNode node) => node.CompilerCacheProfile is { } name
-            ? cacheProfiles.GetValueOrDefault(name) : null;
+            ? cacheProfiles.GetValueOrDefault(name)
+            : null;
+
         // The run lease spans validation, the recovery checkpoint, execution and final persistence.
         // No second runner may inspect/commit the same persisted run concurrently.
         _ = Directory.CreateDirectory(output);
@@ -90,7 +96,8 @@ public static class WorkflowRunner
         // Otherwise another cooperating runner can change the tree in between.
         using BuildTreeOwnership? resumedOwnership = resume
             ? await BuildTreeOwnership.AcquireAsync(
-                plan.Nodes.Where(n => n.Definition.Kind is not ("inspect" or "profile_snapshot" or "format_check")).Select(n => n.Target.BuildDirectory), ct)
+                plan.Nodes.Where(n => n.Definition.Kind is not ("inspect" or "profile_snapshot" or "format_check"))
+                    .Select(n => n.Target.BuildDirectory), ct)
             : null;
         WorkflowReport report = new()
         {
@@ -98,26 +105,31 @@ public static class WorkflowRunner
             ManifestHash = plan.ManifestHash,
             SourceSnapshotId = sourceSnapshotId,
             Toolchains = WorkflowToolchainAdmission.Identities(toolchains),
-            Nodes = [.. plan.Nodes.Select(n => new NodeResult
-            {
-                Id = n.Definition.Id,
-                Kind = n.Definition.Kind,
-                BenchmarkTrial = n.Definition.BenchmarkTrial,
-                Dependencies = [.. n.Dependencies],
-                BuildDirectory = n.Target.BuildDirectory,
-                Configuration = n.Target.Configuration,
-                Target = n.Target.Target,
-                WorkingDirectory = n.WorkingDirectory,
-                CompilerCacheFingerprint = CacheProfile(n)?.Fingerprint,
-                RequestedContext = n.Requested
-            })]
+            Nodes =
+            [
+                .. plan.Nodes.Select(n => new NodeResult
+                {
+                    Id = n.Definition.Id,
+                    Kind = n.Definition.Kind,
+                    BenchmarkTrial = n.Definition.BenchmarkTrial,
+                    Dependencies = [.. n.Dependencies],
+                    BuildDirectory = n.Target.BuildDirectory,
+                    Configuration = n.Target.Configuration,
+                    Target = n.Target.Target,
+                    WorkingDirectory = n.WorkingDirectory,
+                    CompilerCacheFingerprint = CacheProfile(n)?.Fingerprint,
+                    RequestedContext = n.Requested
+                })
+            ]
         };
         if (resume)
         {
             string file = Path.Combine(output, "run.json");
-            WorkflowReport saved = checkpoint is not null ? checkpoint.Load()
-                : JsonSerializer.Deserialize(await File.ReadAllBytesAsync(file, ct), Serialization.WorkflowJson.Default.WorkflowReport)
-                    ?? throw new InvalidDataException("Invalid resume report.");
+            WorkflowReport saved = checkpoint is not null
+                ? checkpoint.Load()
+                : JsonSerializer.Deserialize(await File.ReadAllBytesAsync(file, ct),
+                      Serialization.WorkflowJson.Default.WorkflowReport)
+                  ?? throw new InvalidDataException("Invalid resume report.");
             if (saved.SchemaVersion != 1 || saved.Status is not ("needs_attention" or "running") ||
                 saved.ManifestHash != plan.ManifestHash ||
                 !string.Equals(saved.SourceSnapshotId, sourceSnapshotId, StringComparison.Ordinal) ||
@@ -137,7 +149,8 @@ public static class WorkflowRunner
                                                 BuildTreeOwnership.CanonicalPath(n.BuildDirectory),
                                                 BuildTreeOwnership.CanonicalPath(report.Nodes[i].BuildDirectory)) ||
                                             (n.RequestedContext is { } requested
-                                                ? requested.Configuration != report.Nodes[i].RequestedContext?.Configuration
+                                                ? requested.Configuration !=
+                                                  report.Nodes[i].RequestedContext?.Configuration
                                                 : n.Configuration != report.Nodes[i].Configuration) ||
                                             !n.Dependencies.SequenceEqual(report.Nodes[i].Dependencies)).Any())
             {
@@ -172,22 +185,29 @@ public static class WorkflowRunner
                 {
                     WorkflowRunnerLog.RecoveryRefused(diagnosticLogger, saved.Error);
                 }
+
                 return (4, null);
             }
 
             if (saved.Nodes.Any(node => node.Kind == "format_check" && node.Status == "succeeded") &&
                 saved.Nodes.Any(node => node.Status is "pending" or "needs_attention"))
             {
-                throw new InvalidDataException("Resume cannot reuse a completed formatting check against live sources. Start a new workflow run.");
+                throw new InvalidDataException(
+                    "Resume cannot reuse a completed formatting check against live sources. Start a new workflow run.");
             }
 
             // Compare the latest successful observation for each physical tree;
             // earlier configure/build nodes may legitimately observe older generations.
-            foreach (IGrouping<string, NodeResult> tree in saved.Nodes.Where(n => n.Status == "succeeded" && n.Kind is not ("inspect" or "profile_snapshot" or "format_check"))
+            foreach (IGrouping<string, NodeResult> tree in saved.Nodes.Where(n =>
+                             n.Status == "succeeded" &&
+                             n.Kind is not ("inspect" or "profile_snapshot" or "format_check"))
                          .GroupBy(n => n.BuildDirectory, WorkflowPlanner.PathComparer))
             {
-                NodeResult? last = tree.LastOrDefault(n => n.ObservationAfter is not null || n.ObservedContext is not null);
-                ObservedBuildContext expected = (last?.ObservationAfter ?? last?.ObservedContext) ?? throw new InvalidDataException($"Missing tree observation for '{tree.Key}'.");
+                NodeResult? last =
+                    tree.LastOrDefault(n => n.ObservationAfter is not null || n.ObservedContext is not null);
+                ObservedBuildContext expected = (last?.ObservationAfter ?? last?.ObservedContext) ??
+                                                throw new InvalidDataException(
+                                                    $"Missing tree observation for '{tree.Key}'.");
                 ObservedBuildContext observed = await CMakeInspection.InspectAsync(tree.Key, ct);
                 if (GenerationObservation.From(expected) != GenerationObservation.From(observed) ||
                     expected.SourceDirectory != observed.SourceDirectory ||
@@ -219,9 +239,10 @@ public static class WorkflowRunner
                     {
                         boundArtifacts?.RequireUnredirected(snapshotPath);
                     }
+
                     if (await WorkflowArtifacts.HashAsync(evidence.Path, ct) != evidence.Sha256
                         || (evidence.SnapshotPath is { } snapshot
-                        && await WorkflowArtifacts.HashAsync(snapshot, ct) != evidence.Sha256))
+                            && await WorkflowArtifacts.HashAsync(snapshot, ct) != evidence.Sha256))
                     {
                         throw new InvalidDataException(
                             $"Declared artifact changed since node '{node.Id}'; resume refused.");
@@ -261,7 +282,8 @@ public static class WorkflowRunner
         {
             if (diagnosticLogger is null)
             {
-                await Console.Error.WriteLineAsync($"[CMakeWorkflow] Environment provenance unavailable: {error.Message}");
+                await Console.Error.WriteLineAsync(
+                    $"[CMakeWorkflow] Environment provenance unavailable: {error.Message}");
             }
             else
             {
@@ -272,7 +294,8 @@ public static class WorkflowRunner
         {
             if (diagnosticLogger is null)
             {
-                await Console.Error.WriteLineAsync($"[CMakeWorkflow] Environment provenance unavailable: {error.Message}");
+                await Console.Error.WriteLineAsync(
+                    $"[CMakeWorkflow] Environment provenance unavailable: {error.Message}");
             }
             else
             {
@@ -292,7 +315,8 @@ public static class WorkflowRunner
         HashSet<string> snapshotSources = plan.Nodes
             .Where(n => n.Definition.Kind is "run" or "profile" && n.Definition.From is not null)
             .Select(n => n.Definition.From!).ToHashSet(StringComparer.Ordinal);
-        Dictionary<string, BuildContextSession> sessions = plan.Nodes.Where(n => n.Definition.Kind is not ("profile_snapshot" or "format_check"))
+        Dictionary<string, BuildContextSession> sessions = plan.Nodes
+            .Where(n => n.Definition.Kind is not ("profile_snapshot" or "format_check"))
             .Select(n => n.Target.BuildDirectory).Distinct(WorkflowPlanner.PathComparer)
             .ToDictionary(p => p, _ => new BuildContextSession(), WorkflowPlanner.PathComparer);
         if (resume)
@@ -322,7 +346,8 @@ public static class WorkflowRunner
         BuildTreeOwnership? ownership = null;
         using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         await using WorkflowEventJournal events = await WorkflowEventJournal.OpenAsync(
-            output, eventsToStdout, resume ? report : null, appendEvent, previousEventSequence, checkpoint is { WriteProjection: false });
+            output, eventsToStdout, resume ? report : null, appendEvent, previousEventSequence,
+            checkpoint is { WriteProjection: false });
         bool measurePersistence = diagnosticLogger?.IsEnabled(LogLevel.Debug) == true;
         long checkpointTicks = 0;
         long eventTicks = 0;
@@ -331,8 +356,11 @@ public static class WorkflowRunner
         await SaveTimedAsync();
         try
         {
-            string[] mutationTrees = [.. plan.Nodes.Where(n => n.Definition.Kind is not ("inspect" or "profile_snapshot" or "format_check"))
-                .Select(n => n.Target.BuildDirectory)];
+            string[] mutationTrees =
+            [
+                .. plan.Nodes.Where(n => n.Definition.Kind is not ("inspect" or "profile_snapshot" or "format_check"))
+                    .Select(n => n.Target.BuildDirectory)
+            ];
             if (mutationTrees.Length != 0 && !resume)
             {
                 ownership = await BuildTreeOwnership.AcquireAsync(mutationTrees, stop.Token);
@@ -360,7 +388,8 @@ public static class WorkflowRunner
                     Conflicts = static (_, _) => false,
                     ResourceIds = item => item.Payload.Definition.Resources.Select(resource =>
                         resourceCatalog.Intern("named", resource, StringComparer.Ordinal)).Prepend(
-                        resourceCatalog.Intern("build-tree", item.Payload.Target.BuildDirectory, WorkflowPlanner.PathComparer)),
+                        resourceCatalog.Intern("build-tree", item.Payload.Target.BuildDirectory,
+                            WorkflowPlanner.PathComparer)),
                     MarkCanceled = item =>
                     {
                         NodeResult state = states[item.Id];
@@ -394,6 +423,7 @@ public static class WorkflowRunner
                         {
                             WorkflowRunnerLog.NodeStarting(diagnosticLogger, item.Id);
                         }
+
                         // Preserve the existing snapshot policy: only builds with
                         // a selected dependent run or profile hash the executable.
                         return node.Definition.Kind == "build" && snapshotSources.Contains(item.Id);
@@ -405,19 +435,24 @@ public static class WorkflowRunner
                         dirty.Clear();
                     },
                     ConfirmDispatch = beforeExternalDispatch is null
-                        ? null : token => beforeExternalDispatch(output, token),
-                    ConfirmDispatchBatch = beforeExternalDispatchBatch is null ? null : (ids, token) =>
-                    {
-                        IncrementalCheckpointRows.Revision revision = committedRevision ??
-                            throw new InvalidOperationException("Dispatch batch has no committed revision.");
-                        WorkflowDispatchNode[] selected = new WorkflowDispatchNode[ids.Count];
-                        for (int i = 0; i < selected.Length; i++)
+                        ? null
+                        : token => beforeExternalDispatch(output, token),
+                    ConfirmDispatchBatch = beforeExternalDispatchBatch is null
+                        ? null
+                        : (ids, token) =>
                         {
-                            selected[i] = new(ids[i], reportIndex[ids[i]]);
-                        }
+                            IncrementalCheckpointRows.Revision revision = committedRevision ??
+                                                                          throw new InvalidOperationException(
+                                                                              "Dispatch batch has no committed revision.");
+                            WorkflowDispatchNode[] selected = new WorkflowDispatchNode[ids.Count];
+                            for (int i = 0; i < selected.Length; i++)
+                            {
+                                selected[i] = new(ids[i], reportIndex[ids[i]]);
+                            }
 
-                        return beforeExternalDispatchBatch(output, new(revision, Array.AsReadOnly(selected)), token);
-                    },
+                            return beforeExternalDispatchBatch(output, new(revision, Array.AsReadOnly(selected)),
+                                token);
+                        },
                     BeforeExecute = (item, token) => RecoveryFaults.HitAsync("after-checkpoint", item.Id, token),
                     Execute = async (item, snapshot, token) =>
                     {
@@ -428,7 +463,8 @@ public static class WorkflowRunner
                         NodeResult result = await CMakeWorkflowNodeExecutor.ExecuteAsync(node,
                             node.Definition.From is { } source ? states[source] : null,
                             snapshot, node.Definition.Kind is "profile_snapshot" or "format_check"
-                                ? new BuildContextSession() : sessions[node.Target.BuildDirectory],
+                                ? new BuildContextSession()
+                                : sessions[node.Target.BuildDirectory],
                             output, LogStem(retriesByNode, item.Id), extension,
                             toolchains.GetValueOrDefault(node.Target.BuildDirectory), CacheProfile(node),
                             plan.File, sources, ct: token, buildParallelism: buildParallelism);
@@ -475,7 +511,6 @@ public static class WorkflowRunner
                 node.Status = "canceled";
             }
         }
-
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
         catch (Exception error)
         {
@@ -488,6 +523,7 @@ public static class WorkflowRunner
             {
                 WorkflowRunnerLog.InfrastructureFailed(diagnosticLogger, error);
             }
+
             foreach (NodeResult? node in report.Nodes.Where(n => n.Status == "pending"))
             {
                 node.Status = "blocked";
@@ -529,7 +565,8 @@ public static class WorkflowRunner
         {
             report.EnvironmentAtEnd = await EnvironmentProvenance.CaptureHostAsync(CancellationToken.None);
             List<BuildEnvironment> environments = [];
-            foreach ((string directory, string? configuration) in report.Nodes.Where(n => n.Kind is not ("profile_snapshot" or "format_check"))
+            foreach ((string directory, string? configuration) in report.Nodes
+                         .Where(n => n.Kind is not ("profile_snapshot" or "format_check"))
                          .Select(n => (n.BuildDirectory, n.Configuration))
                          .Where(x => !string.IsNullOrWhiteSpace(x.BuildDirectory)).Distinct())
             {
@@ -539,13 +576,15 @@ public static class WorkflowRunner
                     environments.Add(environment);
                 }
             }
+
             report.BuildEnvironments = environments;
         }
         catch (IOException error)
         {
             if (diagnosticLogger is null)
             {
-                await Console.Error.WriteLineAsync($"[CMakeWorkflow] Environment provenance unavailable: {error.Message}");
+                await Console.Error.WriteLineAsync(
+                    $"[CMakeWorkflow] Environment provenance unavailable: {error.Message}");
             }
             else
             {
@@ -556,7 +595,8 @@ public static class WorkflowRunner
         {
             if (diagnosticLogger is null)
             {
-                await Console.Error.WriteLineAsync($"[CMakeWorkflow] Environment provenance unavailable: {error.Message}");
+                await Console.Error.WriteLineAsync(
+                    $"[CMakeWorkflow] Environment provenance unavailable: {error.Message}");
             }
             else
             {
@@ -610,7 +650,8 @@ public static class WorkflowRunner
             if (measurePersistence && diagnosticLogger is not null)
             {
                 WorkflowRunnerLog.PersistenceTiming(diagnosticLogger, checkpointCount,
-                    checkpointTicks * 1000.0 / Stopwatch.Frequency, eventCount, eventTicks * 1000.0 / Stopwatch.Frequency);
+                    checkpointTicks * 1000.0 / Stopwatch.Frequency, eventCount,
+                    eventTicks * 1000.0 / Stopwatch.Frequency);
             }
         }
     }
@@ -647,6 +688,7 @@ public static class WorkflowRunner
         }
 
         return checkpoint.WriteProjection && (!checkpoint.WriteProjectionAtBoundariesOnly || dirty is null)
-            ? WorkflowCheckpoint.SaveAsync(report, output, ct, standaloneProjection: true) : Task.CompletedTask;
+            ? WorkflowCheckpoint.SaveAsync(report, output, ct, standaloneProjection: true)
+            : Task.CompletedTask;
     }
 }

@@ -61,6 +61,7 @@ internal static class DurableArtifactVerificationTests
         {
             report.Nodes.Add(new() { Id = FormattableString.Invariant($"node-{i}"), Stdout = "optional.log" });
         }
+
         NodeResult node = new() { Id = "producer" };
         node.DeclaredArtifacts.Add(new("result", artifact, digest, "output"));
         report.Nodes.Add(node);

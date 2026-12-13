@@ -30,6 +30,5 @@ public static class ProfileArtifactHash
 
 
         return Convert.ToHexStringLower(tree.GetHashAndReset());
-
     }
 }

@@ -61,7 +61,9 @@ internal sealed class SshTestPrograms : IDisposable
                 throw new UnreachableException("SSH process was not reaped.");
             }
         }
-        catch (ArgumentException) { }
+        catch (ArgumentException)
+        {
+        }
     }
 
     // An orphaned grandchild cannot be reaped by the SSH transport. It must

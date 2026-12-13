@@ -26,7 +26,8 @@ public sealed class VerifiedCMakeInstaller(HttpClient? client = null) : ICMakeIn
             Architecture.Arm => throw new PlatformNotSupportedException("CMake fallback supports x64 and arm64."),
             Architecture.Wasm => throw new PlatformNotSupportedException("CMake fallback supports x64 and arm64."),
             Architecture.S390x => throw new PlatformNotSupportedException("CMake fallback supports x64 and arm64."),
-            Architecture.LoongArch64 => throw new PlatformNotSupportedException("CMake fallback supports x64 and arm64."),
+            Architecture.LoongArch64 => throw new PlatformNotSupportedException(
+                "CMake fallback supports x64 and arm64."),
             Architecture.Armv6 => throw new PlatformNotSupportedException("CMake fallback supports x64 and arm64."),
             Architecture.Ppc64le => throw new PlatformNotSupportedException("CMake fallback supports x64 and arm64."),
             Architecture.RiscV64 => throw new PlatformNotSupportedException("CMake fallback supports x64 and arm64."),
@@ -39,7 +40,7 @@ public sealed class VerifiedCMakeInstaller(HttpClient? client = null) : ICMakeIn
         using JsonDocument release = await JsonDocument.ParseAsync(releaseBody, cancellationToken: ct);
         JsonElement root = release.RootElement;
         string tag = root.GetProperty("tag_name").GetString()
-                  ?? throw new InvalidDataException("CMake release has no tag.");
+                     ?? throw new InvalidDataException("CMake release has no tag.");
         string version = tag.TrimStart('v');
         if (!Version.TryParse(version, out Version? parsed) || parsed < new Version(3, 26))
         {
@@ -151,7 +152,8 @@ public sealed class VerifiedCMakeInstaller(HttpClient? client = null) : ICMakeIn
         }
     }
 
-    internal async Task DownloadVerifiedAsync(Uri uri, string digest, string archive, CancellationToken cancellationToken)
+    internal async Task DownloadVerifiedAsync(Uri uri, string digest, string archive,
+        CancellationToken cancellationToken)
     {
         using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromMinutes(10));
@@ -165,12 +167,14 @@ public sealed class VerifiedCMakeInstaller(HttpClient? client = null) : ICMakeIn
             }
             else
             {
-                using HttpResponseMessage response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct);
+                using HttpResponseMessage response =
+                    await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct);
                 _ = response.EnsureSuccessStatusCode();
                 if (response.RequestMessage?.RequestUri is { Scheme: not "https" })
                 {
                     throw new InvalidDataException("A verified download requires HTTPS.");
                 }
+
                 await using Stream input = await response.Content.ReadAsStreamAsync(ct);
                 await CopyDownloadAsync(input, archive, ct);
             }

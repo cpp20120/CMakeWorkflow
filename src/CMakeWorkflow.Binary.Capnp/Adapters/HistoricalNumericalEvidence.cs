@@ -9,13 +9,20 @@ public sealed record HistoricalTiming(double TimeUs, double MaxUs, double? MinUs
     internal int Presence => (MinUs.HasValue ? 1 : 0) | (P99Us.HasValue ? 2 : 0) | (MtasksS.HasValue ? 4 : 0);
 
     internal bool IsValid => Presence is 2 or 5 && double.IsFinite(TimeUs) && double.IsFinite(MaxUs) &&
-        double.IsFinite(MinUs ?? 0) && double.IsFinite(P99Us ?? 0) && double.IsFinite(MtasksS ?? 0);
+                             double.IsFinite(MinUs ?? 0) && double.IsFinite(P99Us ?? 0) &&
+                             double.IsFinite(MtasksS ?? 0);
 }
 
 /// <summary>Fixed perf event identities in canonical storage order.</summary>
 public enum HistoricalCounterKind
 {
-    Cycles, Instructions, Branches, BranchMisses, CacheReferences, CacheMisses, PageFaults
+    Cycles,
+    Instructions,
+    Branches,
+    BranchMisses,
+    CacheReferences,
+    CacheMisses,
+    PageFaults
 }
 
 /// <summary>Perf's reported, possibly scaled count, and optional running percentage.</summary>
@@ -35,7 +42,10 @@ public sealed record HistoricalCounter(HistoricalCounterKind Kind, double Value,
 }
 
 /// <summary>One ordinal and the SHA-256 of its raw stdout or perf CSV observation.</summary>
-public sealed record HistoricalNumericalObservation(int Ordinal, string RawSha256, HistoricalTiming? Timing,
+public sealed record HistoricalNumericalObservation(
+    int Ordinal,
+    string RawSha256,
+    HistoricalTiming? Timing,
     IReadOnlyList<HistoricalCounter>? Counters)
 {
     /// <summary>Checks measurement kind and timing shape against the admitted ordinal.</summary>
@@ -46,17 +56,22 @@ public sealed record HistoricalNumericalObservation(int Ordinal, string RawSha25
         {
             throw new InvalidDataException("Historical numerical ordinal is outside the schedule.");
         }
+
         HistoricalScheduleItem entry = schedule.Entries[Ordinal];
-        if (Timing is null ? entry.Kind != "stat" :
-            entry.Kind != "time" || Timing.P99Us.HasValue != (entry.Scenario == "idle-burst"))
+        if (Timing is null
+                ? entry.Kind != "stat"
+                : entry.Kind != "time" || Timing.P99Us.HasValue != (entry.Scenario == "idle-burst"))
         {
-            throw new InvalidDataException("Historical numerical observation differs from its scheduled kind or timing shape.");
+            throw new InvalidDataException(
+                "Historical numerical observation differs from its scheduled kind or timing shape.");
         }
     }
 }
 
 /// <summary>Canonical bounded batch bound to one retained schedule document and its framed blob.</summary>
-public sealed record HistoricalNumericalBatch(string ScheduleDocument, string ScheduleBlob,
+public sealed record HistoricalNumericalBatch(
+    string ScheduleDocument,
+    string ScheduleBlob,
     IReadOnlyList<HistoricalNumericalObservation> Observations)
 {
     public const int MaxObservations = 128;
@@ -68,6 +83,7 @@ public sealed record HistoricalNumericalBatch(string ScheduleDocument, string Sc
         {
             throw new InvalidDataException("Invalid historical numerical batch identity or length.");
         }
+
         MessageBuilder message = new(CapnpWire.ViewLimits);
         Wire.Batch.Builder root = Wire.Batch.InitRoot(message);
         root.SetVersion(1);
@@ -83,6 +99,7 @@ public sealed record HistoricalNumericalBatch(string ScheduleDocument, string Sc
             {
                 throw new InvalidDataException("Invalid or unordered historical numerical observation.");
             }
+
             previous = observation.Ordinal;
             Wire.Observation.Builder row = list[i];
             row.SetOrdinal((uint)observation.Ordinal);
@@ -106,10 +123,12 @@ public sealed record HistoricalNumericalBatch(string ScheduleDocument, string Sc
                 throw new InvalidDataException("Invalid timing shape or incomplete historical counter set.");
             }
         }
+
         return CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
     }
 
-    private static void WriteCounters(Wire.Observation.CountersListBuilder list, IReadOnlyList<HistoricalCounter> counters)
+    private static void WriteCounters(Wire.Observation.CountersListBuilder list,
+        IReadOnlyList<HistoricalCounter> counters)
     {
         HistoricalCounter[] sorted = [.. counters.OrderBy(counter => counter.Kind)];
         for (int i = 0; i < sorted.Length; i++)
@@ -119,6 +138,7 @@ public sealed record HistoricalNumericalBatch(string ScheduleDocument, string Sc
             {
                 throw new InvalidDataException("Invalid or duplicate historical perf counter.");
             }
+
             Wire.Counter.Builder row = list[i];
             row.SetKind((Wire.CounterKind)i);
             row.SetValue(counter.Value);
@@ -134,10 +154,13 @@ public sealed record HistoricalNumericalBatch(string ScheduleDocument, string Sc
         {
             throw new InvalidDataException("Unsupported historical numerical batch.");
         }
+
         List<HistoricalNumericalObservation> observations = new(root.Observations.Count);
         foreach (Wire.Observation.Reader row in root.Observations)
         {
-            int ordinal = row.Ordinal < 48_000 ? (int)row.Ordinal : throw new InvalidDataException("Invalid historical ordinal.");
+            int ordinal = row.Ordinal < 48_000
+                ? (int)row.Ordinal
+                : throw new InvalidDataException("Invalid historical ordinal.");
             string raw = row.DecodeRawSha256() ?? "";
             switch (row.Which)
             {
@@ -152,12 +175,14 @@ public sealed record HistoricalNumericalBatch(string ScheduleDocument, string Sc
                     {
                         throw new InvalidDataException("Incomplete historical counter set.");
                     }
+
                     List<HistoricalCounter> counters = new(CounterCount);
                     foreach (Wire.Counter.Reader counter in row.Counters)
                     {
                         counters.Add(new((HistoricalCounterKind)counter.Kind, counter.Value,
                             counter.HasRunningPct ? counter.RunningPct : null));
                     }
+
                     observations.Add(new(ordinal, raw, null, counters.AsReadOnly()));
                     break;
                 default:
@@ -167,7 +192,9 @@ public sealed record HistoricalNumericalBatch(string ScheduleDocument, string Sc
 
         HistoricalNumericalBatch batch = new(root.DecodeScheduleDocument() ?? "", root.DecodeScheduleBlob() ?? "",
             observations.AsReadOnly());
-        return frame.SequenceEqual(batch.Encode()) ? batch : throw new InvalidDataException("Noncanonical historical numerical batch.");
+        return frame.SequenceEqual(batch.Encode())
+            ? batch
+            : throw new InvalidDataException("Noncanonical historical numerical batch.");
     }
 
     private static double? Optional(int mask, int flag, double value) => (mask & flag) != 0 ? value : null;

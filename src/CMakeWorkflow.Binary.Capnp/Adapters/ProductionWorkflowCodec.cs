@@ -22,9 +22,11 @@ public static partial class ProductionWorkflowCodec
         {
             WritePreparation(root.InitPreparation(), preparation);
         }
+
         Binding.Manifest.ContextsListBuilder contexts = root.InitContexts(document.Contexts.Count);
         int contextIndex = 0;
-        foreach ((string name, WorkflowContext context) in document.Contexts.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        foreach ((string name, WorkflowContext context) in document.Contexts.OrderBy(pair => pair.Key,
+                     StringComparer.Ordinal))
         {
             WriteContext(contexts[contextIndex++], name, context);
         }

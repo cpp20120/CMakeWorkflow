@@ -29,7 +29,8 @@ public static class OperationEventReplay
         using DurableAcceptanceStore store = new(paths.WorkspaceDirectory, readOnly: true);
         DurableAcceptanceStore.RecoveryInspection inspection = store.InspectRecovery(request.OperationId);
         if (store.UsesNativeWorkflowEvents && (store.ReadBinaryInput(request.OperationId) is not null ||
-            (store.UsesNativeProcessCheckpoints && store.GetDomainKind(request.OperationId) == "process")))
+                                               (store.UsesNativeProcessCheckpoints &&
+                                                store.GetDomainKind(request.OperationId) == "process")))
         {
             return await store.ReadWorkflowEventsAsync(request, ct);
         }
@@ -43,8 +44,8 @@ public static class OperationEventReplay
         return !File.Exists(journalPath)
             ? new(request.OperationId, request.AfterSequence, request.AfterSequence, false, [])
             : new FileInfo(journalPath).Length > 32 * 1024 * 1024
-            ? throw new InvalidDataException("Event journal exceeds the 32 MiB read limit.")
-            : await ReadJournalAsync(journalPath, request.OperationId, request.AfterSequence, request.Limit, ct);
+                ? throw new InvalidDataException("Event journal exceeds the 32 MiB read limit.")
+                : await ReadJournalAsync(journalPath, request.OperationId, request.AfterSequence, request.Limit, ct);
     }
 
     /// <summary>Reads increasing sequences after an exclusive cursor without mutating the journal.</summary>

@@ -57,6 +57,7 @@ public sealed class ProfileService(CMakeWorkflowClient client)
         {
             client.RequireCapability("workflow/nativePreparation-v1");
         }
+
         return client.Proxy.ProfileReplayPrepareAsync(options, ct);
     }
 

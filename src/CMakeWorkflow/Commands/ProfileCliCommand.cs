@@ -55,7 +55,8 @@ internal static class ProfileCliCommand
             }
             catch (Exception reportError) when (CliErrors.IsExpected(reportError))
             {
-                await Console.Error.WriteLineAsync($"[CMakeWorkflow] Could not export partial replay: {reportError.Message}");
+                await Console.Error.WriteLineAsync(
+                    $"[CMakeWorkflow] Could not export partial replay: {reportError.Message}");
             }
 
             throw;

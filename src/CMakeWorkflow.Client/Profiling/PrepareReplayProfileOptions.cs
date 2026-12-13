@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+
 namespace CMakeWorkflow.Client.Profiling;
 
 /// <summary>Prepare a checked immutable replay DAG, without starting profilers.</summary>

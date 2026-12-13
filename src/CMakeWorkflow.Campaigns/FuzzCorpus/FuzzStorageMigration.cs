@@ -52,6 +52,7 @@ internal static class FuzzStorageMigration
         {
             throw new InvalidDataException("Fuzz migration plan exceeds its length limit.");
         }
+
         byte[] plan = await File.ReadAllBytesAsync(planPath, ct);
         if (!string.Equals(Hash(plan), digest, StringComparison.OrdinalIgnoreCase))
         {
@@ -60,11 +61,13 @@ internal static class FuzzStorageMigration
 
         using FileStream lease = File.Open(Guard(Path.Combine(legacyRoot, ".lock")), FileMode.OpenOrCreate,
             FileAccess.ReadWrite, FileShare.None);
-        CampaignTerminalEvidence current = CampaignTerminalEvidence.Decode(await File.ReadAllBytesAsync(markerPath, ct));
+        CampaignTerminalEvidence
+            current = CampaignTerminalEvidence.Decode(await File.ReadAllBytesAsync(markerPath, ct));
         if (current.ResultDocumentId is not null)
         {
             Source archived = await ReadSourceAsync(run, backup, ct);
-            if (!plan.AsSpan().SequenceEqual(archived.Plan(run)) || current.HistoricalTerminalSha256 != Hash(archived.Marker))
+            if (!plan.AsSpan().SequenceEqual(archived.Plan(run)) ||
+                current.HistoricalTerminalSha256 != Hash(archived.Marker))
             {
                 throw new InvalidDataException("Fuzz migration backup or receipt differs from the approved original.");
             }
@@ -76,13 +79,16 @@ internal static class FuzzStorageMigration
             {
                 throw new InvalidDataException("Fuzz records changed since migration approval.");
             }
+
             FuzzRunReport report = await VerifySourceAsync(run, source, ct);
             await BackupAsync(run, backup, source, plan, ct);
             if (source.Inventory is not null)
             {
                 await FuzzRunCampaign.StageCorpusAsync(run, report, DecodeInventory(source), null, ct);
             }
-            Storage.Documents.DocumentDescriptor result = await FuzzRunDocuments.PublishResultAsync(run, report, null, ct);
+
+            Storage.Documents.DocumentDescriptor result =
+                await FuzzRunDocuments.PublishResultAsync(run, report, null, ct);
             CampaignTerminalEvidence migrated = current with
             {
                 ResultDocumentId = result.Id.Value,
@@ -97,6 +103,7 @@ internal static class FuzzStorageMigration
             await DurableByteWriter.WriteAsync(markerPath, migrated.Encode(), ct);
             await fault("fuzz-migration-after-commit");
         }
+
         FuzzRunReport reopened = await FuzzRunCampaign.ReadReportAsync(run, null, ct);
         if (reopened.NativeCorpusDocumentId is not null)
         {
@@ -112,6 +119,7 @@ internal static class FuzzStorageMigration
         {
             throw new InvalidDataException("Historical fuzz migration requires digest-bound completion evidence.");
         }
+
         byte[] marker = await File.ReadAllBytesAsync(markerPath, ct);
         CampaignTerminalEvidence terminal = CampaignTerminalEvidence.Decode(marker);
         if (terminal.Campaign != "fuzz" || terminal.Report != "report.json" || terminal.ResultDocumentId is not null)
@@ -124,8 +132,9 @@ internal static class FuzzStorageMigration
         {
             throw new InvalidDataException("Historical fuzz report digest mismatch.");
         }
+
         FuzzRunReport model = JsonSerializer.Deserialize(report, FuzzJson.Default.FuzzRunReport)
-            ?? throw new InvalidDataException("Invalid historical fuzz report.");
+                              ?? throw new InvalidDataException("Invalid historical fuzz report.");
         string? inventoryDigest = terminal.FinalCorpusInventorySha256 ?? model.FinalCorpusSha256;
         if (inventoryDigest is null)
         {
@@ -135,7 +144,8 @@ internal static class FuzzStorageMigration
         string name = terminal.FinalCorpusInventorySha256 is null ? "final-corpus.json" : FuzzCorpusInventory.FinalFile;
         string directory = backup ?? (terminal.FinalCorpusInventorySha256 is null ? run : native);
         byte[] inventory = await File.ReadAllBytesAsync(Guard(Path.Combine(directory, name)), ct);
-        return Hash(inventory) == inventoryDigest ? new(marker, report, name, inventory)
+        return Hash(inventory) == inventoryDigest
+            ? new(marker, report, name, inventory)
             : throw new InvalidDataException("Historical corpus inventory digest mismatch.");
     }
 
@@ -150,6 +160,7 @@ internal static class FuzzStorageMigration
                 throw new InvalidDataException("Historical inventory and final corpus count disagree.");
             }
         }
+
         return report;
     }
 
@@ -169,6 +180,7 @@ internal static class FuzzStorageMigration
                 throw new InvalidDataException("Duplicate historical corpus item.");
             }
         }
+
         _ = FuzzCorpusInventory.Encode(entries);
         return entries;
     }
@@ -181,11 +193,13 @@ internal static class FuzzStorageMigration
             _ = Directory.CreateDirectory(staging);
             try
             {
-                await DurableByteWriter.WriteAsync(Path.Combine(staging, CampaignTerminalEvidence.FileName), source.Marker, ct);
+                await DurableByteWriter.WriteAsync(Path.Combine(staging, CampaignTerminalEvidence.FileName),
+                    source.Marker, ct);
                 await DurableByteWriter.WriteAsync(Path.Combine(staging, "report.json"), source.Report, ct);
                 if (source.InventoryName is not null)
                 {
-                    await DurableByteWriter.WriteAsync(Path.Combine(staging, source.InventoryName), source.Inventory!, ct);
+                    await DurableByteWriter.WriteAsync(Path.Combine(staging, source.InventoryName), source.Inventory!,
+                        ct);
                 }
 
                 Directory.Move(staging, backup);
@@ -199,6 +213,7 @@ internal static class FuzzStorageMigration
                 }
             }
         }
+
         Source archived = await ReadSourceAsync(run, backup, ct);
         if (!plan.AsSpan().SequenceEqual(archived.Plan(run)))
         {

@@ -16,7 +16,8 @@ public sealed class ResourceGraphWriter
     private bool referencesComplete;
     private bool rootsComplete;
 
-    internal ResourceGraphWriter(GraphObservations observations, IResourceReferenceProvider provider, CancellationToken cancellationToken)
+    internal ResourceGraphWriter(GraphObservations observations, IResourceReferenceProvider provider,
+        CancellationToken cancellationToken)
     {
         this.observations = observations;
         this.provider = provider;
@@ -34,6 +35,7 @@ public sealed class ResourceGraphWriter
         {
             throw new GraphLimitException("Resource enumeration limit reached.");
         }
+
         _ = observations.Nodes.Add(resource);
         _ = supportedKinds.Add(resource.Kind);
     }
@@ -47,24 +49,29 @@ public sealed class ResourceGraphWriter
         {
             throw new InvalidDataException("A bound reference target requires a valid domain.");
         }
+
         DescribeReferenceFamily(reference.Family);
         if (reference.Target.AuthorityHint is { } hint)
         {
             _ = WorkspaceIdentity.RequireText(hint, 1024);
         }
+
         if (!observations.Nodes.Contains(reference.Source))
         {
             throw new InvalidDataException("Provider emitted an outgoing reference before its source.");
         }
+
         if (observations.ReferenceCount == observations.Options.MaxReferences)
         {
             throw new GraphLimitException("Reference enumeration limit reached.");
         }
+
         if (!observations.Edges.TryGetValue(reference.Source, out List<ResourceReference>? edges))
         {
             edges = [];
             observations.Edges.Add(reference.Source, edges);
         }
+
         edges.Add(reference);
         observations.ReferenceCount++;
     }
@@ -74,15 +81,18 @@ public sealed class ResourceGraphWriter
         ArgumentNullException.ThrowIfNull(ownership);
         RequireSource(ownership.Resource);
         _ = WorkspaceIdentity.Encode(ownership.Workspace.Value);
-        if (ownership.Authority != provider.Id || ownership.Mode is not (ResourceOwnershipMode.Exclusive or ResourceOwnershipMode.Shared) ||
+        if (ownership.Authority != provider.Id ||
+            ownership.Mode is not (ResourceOwnershipMode.Exclusive or ResourceOwnershipMode.Shared) ||
             !observations.Nodes.Contains(ownership.Resource))
         {
             throw new InvalidDataException("Invalid resource ownership declaration.");
         }
+
         if (observations.Ownership.Count == observations.Options.MaxReferences)
         {
             throw new GraphLimitException("Ownership enumeration limit reached.");
         }
+
         observations.Ownership.Add(ownership);
     }
 
@@ -94,6 +104,7 @@ public sealed class ResourceGraphWriter
         {
             throw new GraphLimitException("Payload read budget reached.");
         }
+
         observations.BytesRead += bytes;
     }
 
@@ -104,6 +115,7 @@ public sealed class ResourceGraphWriter
         {
             throw new ArgumentOutOfRangeException(nameof(kind));
         }
+
         _ = supportedKinds.Add(kind);
     }
 
@@ -115,6 +127,7 @@ public sealed class ResourceGraphWriter
         {
             throw new GraphLimitException("Reference family limit reached.");
         }
+
         _ = referenceFamilies.Add(family);
     }
 
@@ -134,33 +147,40 @@ public sealed class ResourceGraphWriter
         {
             throw new InvalidDataException("A bound retention target requires a valid domain.");
         }
+
         if (root.Target.AuthorityHint is { } hint)
         {
             _ = WorkspaceIdentity.RequireText(hint, 1024);
         }
+
         if (root.Authority != provider.Id || !observations.Nodes.Contains(root.Evidence) ||
             root.Kind == RetentionRootKind.None || !Enum.IsDefined(root.Kind) || !Enum.IsDefined(root.Protection))
         {
             throw new InvalidDataException("Invalid retention root authority or evidence.");
         }
+
         if (root.Workspace is { Value: var workspace } && workspace == Guid.Empty)
         {
             throw new InvalidDataException("A scoped retention root requires a valid Workspace.");
         }
+
         if (root.NativeHold is { } hold)
         {
             ResourceGraphResolver.RequireIdentity(hold.Kind, hold.NativeId);
-            if (hold.Domain != root.Target.Domain || hold.Kind != ResourceKind.DocumentRetention || root.Target.Kind != ResourceKind.Document)
+            if (hold.Domain != root.Target.Domain || hold.Kind != ResourceKind.DocumentRetention ||
+                root.Target.Kind != ResourceKind.Document)
             {
                 throw new InvalidDataException("A native hold must bind a document in its own Document Store.");
             }
         }
+
         _ = WorkspaceIdentity.RequireText(root.Reason, 256);
         _ = WorkspaceIdentity.RequireText(root.Lifecycle, 128);
         if (observations.Roots.Count >= observations.Options.MaxReferences)
         {
             throw new GraphLimitException("Retention root limit reached.");
         }
+
         observations.Roots.Add(root);
         observations.RootCollection += Stopwatch.GetElapsedTime(started);
     }
@@ -169,7 +189,8 @@ public sealed class ResourceGraphWriter
     {
         ArgumentNullException.ThrowIfNull(fact);
         RequireSource(fact.Resource);
-        if (!observations.Nodes.Contains(fact.Resource) || fact.Family == RetentionFamily.None || !Enum.IsDefined(fact.Family) ||
+        if (!observations.Nodes.Contains(fact.Resource) || fact.Family == RetentionFamily.None ||
+            !Enum.IsDefined(fact.Family) ||
             (!observations.Facts.TryAdd(fact.Resource, fact) && observations.Facts[fact.Resource] != fact))
         {
             throw new InvalidDataException("Invalid or conflicting native retention lifecycle evidence.");
@@ -189,6 +210,7 @@ public sealed class ResourceGraphWriter
         {
             throw new ArgumentOutOfRangeException(nameof(coverage));
         }
+
         _ = WorkspaceIdentity.RequireText(family, 128);
         _ = WorkspaceIdentity.RequireText(detail, 4096);
         worstGap = (ReferenceCoverage)Math.Max((int)worstGap, (int)coverage);
@@ -207,10 +229,17 @@ public sealed class ResourceGraphWriter
         ReportGap(family, coverage, detail);
     }
 
-    internal ReferenceProviderCoverage Coverage(bool inventory) => new(provider.Id, provider.Domain, provider.Schema, provider.ConsistencyBoundary,
-        gaps.Count == 0 ? referencesComplete && (!inventory || (rootsComplete && supportedKinds.IsSubsetOf(completeKinds))) ? ReferenceCoverage.Complete : ReferenceCoverage.Partial : worstGap,
-        [.. completeKinds.Order()], [.. gaps.OrderBy(static gap => gap.Family, StringComparer.Ordinal).ThenBy(static gap => gap.Coverage)
-            .ThenBy(static gap => gap.Detail, StringComparer.Ordinal)])
+    internal ReferenceProviderCoverage Coverage(bool inventory) => new(provider.Id, provider.Domain, provider.Schema,
+        provider.ConsistencyBoundary,
+        gaps.Count == 0
+            ? referencesComplete && (!inventory || (rootsComplete && supportedKinds.IsSubsetOf(completeKinds)))
+                ? ReferenceCoverage.Complete
+                : ReferenceCoverage.Partial
+            : worstGap,
+        [.. completeKinds.Order()], [
+            .. gaps.OrderBy(static gap => gap.Family, StringComparer.Ordinal).ThenBy(static gap => gap.Coverage)
+                .ThenBy(static gap => gap.Detail, StringComparer.Ordinal)
+        ])
     {
         SupportedResourceKinds = [.. supportedKinds.Order()],
         ReferenceFamilies = [.. referenceFamilies.Order(StringComparer.Ordinal)],
@@ -225,6 +254,7 @@ public sealed class ResourceGraphWriter
         {
             throw new InvalidDataException("Provider emitted a resource in a different authority domain.");
         }
+
         ResourceGraphResolver.RequireIdentity(resource.Kind, resource.NativeId);
     }
 }
@@ -247,7 +277,15 @@ internal sealed class GraphObservations(ResourceGraphOptions options, bool inven
 /// <summary>Stops a provider when an inspection budget is exhausted.</summary>
 public sealed class GraphLimitException : Exception
 {
-    public GraphLimitException() { }
-    public GraphLimitException(string message) : base(message) { }
-    public GraphLimitException(string message, Exception innerException) : base(message, innerException) { }
+    public GraphLimitException()
+    {
+    }
+
+    public GraphLimitException(string message) : base(message)
+    {
+    }
+
+    public GraphLimitException(string message, Exception innerException) : base(message, innerException)
+    {
+    }
 }

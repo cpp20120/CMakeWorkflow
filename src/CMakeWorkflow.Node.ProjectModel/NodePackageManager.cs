@@ -1,3 +1,8 @@
 namespace CMakeWorkflow.Node.ProjectModel;
 
-public enum NodePackageManager { Npm, Pnpm, Yarn }
+public enum NodePackageManager
+{
+    Npm,
+    Pnpm,
+    Yarn
+}

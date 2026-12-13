@@ -23,11 +23,13 @@ internal sealed class NuGetCredentialRedactingStream : Stream
     public override bool CanSeek => false;
     public override bool CanWrite => destination.CanWrite;
     public override long Length => throw new NotSupportedException();
+
     public override long Position
     {
         get => throw new NotSupportedException();
         set => throw new NotSupportedException();
     }
+
     public override void Flush() => destination.Flush();
     public override Task FlushAsync(CancellationToken cancellationToken) => destination.FlushAsync(cancellationToken);
     public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
@@ -51,13 +53,15 @@ internal sealed class NuGetCredentialRedactingStream : Stream
         base.Dispose(disposing);
     }
 
-    private async ValueTask ForwardAsync(ReadOnlyMemory<byte> buffer, bool complete, CancellationToken cancellationToken)
+    private async ValueTask ForwardAsync(ReadOnlyMemory<byte> buffer, bool complete,
+        CancellationToken cancellationToken)
     {
         int count = checked(pendingCount + buffer.Length);
         if (count == 0)
         {
             return;
         }
+
         byte[] source = ArrayPool<byte>.Shared.Rent(count);
         try
         {
@@ -99,11 +103,13 @@ internal sealed class NuGetCredentialRedactingStream : Stream
                 cursor++;
                 continue;
             }
+
             output.Write(bytes[written..cursor]);
             output.Write(Replacement);
             cursor += length;
             written = cursor;
         }
+
         output.Write(bytes[written..cursor]);
         return cursor;
     }
@@ -120,6 +126,7 @@ internal sealed class NuGetCredentialRedactingStream : Stream
                 }
             }
         }
+
         return 0;
     }
 }

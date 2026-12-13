@@ -25,7 +25,8 @@ public static class SourceStorePaths
             Environment.SpecialFolderOption.DoNotVerify);
         if (string.IsNullOrWhiteSpace(data) || !Path.IsPathFullyQualified(data))
         {
-            throw new InvalidOperationException("A stable per-user application-data directory is required for source snapshots.");
+            throw new InvalidOperationException(
+                "A stable per-user application-data directory is required for source snapshots.");
         }
 
         string identity = Path.GetFullPath(canonicalWorkspace);
@@ -33,6 +34,7 @@ public static class SourceStorePaths
         {
             identity = identity.ToUpperInvariant();
         }
+
         string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
         return Path.Combine(data, "CMakeWorkflow", "source-snapshots", key);
     }

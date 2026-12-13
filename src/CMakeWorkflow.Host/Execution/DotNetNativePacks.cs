@@ -15,9 +15,13 @@ internal static class DotNetNativePacks
     private const int MaximumEntries = 8192;
     private const long MaximumArchiveBytes = 256L * 1024 * 1024;
     private const long MaximumExpandedBytes = 512L * 1024 * 1024;
-    private static readonly StringComparer Paths = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
-    internal static async Task<DotNetNativeRestoreIdentity> VerifyAsync(DotNetExecutionSpec spec, WorkspaceReadPaths paths,
+    private static readonly StringComparer Paths = OperatingSystem.IsWindows()
+        ? StringComparer.OrdinalIgnoreCase
+        : StringComparer.Ordinal;
+
+    internal static async Task<DotNetNativeRestoreIdentity> VerifyAsync(DotNetExecutionSpec spec,
+        WorkspaceReadPaths paths,
         string rid, CancellationToken cancellationToken)
     {
         string project = paths.Require(Path.Combine(paths.WorkspaceDirectory, spec.Project));
@@ -32,22 +36,25 @@ internal static class DotNetNativePacks
         using JsonDocument document = JsonDocument.Parse(assets);
         JsonElement root = document.RootElement;
         JsonElement restore = root.GetProperty("project").GetProperty("restore");
-        JsonProperty[] folders = root.GetProperty("packageFolders").EnumerateObject().Take(2).ToArray();
+        JsonProperty[] folders = [.. root.GetProperty("packageFolders").EnumerateObject().Take(2)];
         if (!SamePath(restore.GetProperty("projectPath").GetString(), project) ||
             !SamePath(restore.GetProperty("packagesPath").GetString(), packages) ||
             folders.Length != 1 || !SamePath(folders[0].Name, packages))
         {
-            throw new InvalidDataException("The NativeAOT restore assets must bind the project and the isolated Workspace package store.");
+            throw new InvalidDataException(
+                "The NativeAOT restore assets must bind the project and the isolated Workspace package store.");
         }
 
         JsonElement targets = root.GetProperty("targets");
-        JsonProperty[] matching = root.GetProperty("project").GetProperty("frameworks").EnumerateObject()
+        JsonProperty[] matching = [.. root.GetProperty("project").GetProperty("frameworks").EnumerateObject()
             .Where(item => (spec.Framework is null || item.NameEquals(spec.Framework) ||
-                           (item.Value.TryGetProperty("targetAlias", out JsonElement alias) && alias.GetString() == spec.Framework)) &&
-                           targets.TryGetProperty(item.Name + "/" + rid, out _)).Take(2).ToArray();
+                            (item.Value.TryGetProperty("targetAlias", out JsonElement alias) &&
+                             alias.GetString() == spec.Framework)) &&
+                           targets.TryGetProperty(item.Name + "/" + rid, out _)).Take(2)];
         if (matching.Length != 1)
         {
-            throw new InvalidDataException("Restore the NativeAOT project for the explicit framework and RuntimeIdentifier before publishing.");
+            throw new InvalidDataException(
+                "Restore the NativeAOT project for the explicit framework and RuntimeIdentifier before publishing.");
         }
 
         JsonProperty framework = matching[0];
@@ -56,10 +63,14 @@ internal static class DotNetNativePacks
         string compiler = "Microsoft.DotNet.ILCompiler";
         string nativeCompiler = "runtime." + rid + ".Microsoft.DotNet.ILCompiler";
         string nativeRuntime = "Microsoft.NETCore.App.Runtime.NativeAOT." + rid;
-        ImmutableArray<DotNetNativePackIdentity> packs = [
-            await VerifyPackAsync(paths, packages, FromTarget(target, libraries, compiler), ["build", "tools"], cancellationToken),
-            await VerifyPackAsync(paths, packages, FromTarget(target, libraries, nativeCompiler), ["native", "tools"], cancellationToken),
-            await VerifyPackAsync(paths, packages, FromDownloads(framework.Value, nativeRuntime), ["data", "runtimes"], cancellationToken)
+        ImmutableArray<DotNetNativePackIdentity> packs =
+        [
+            await VerifyPackAsync(paths, packages, FromTarget(target, libraries, compiler), ["build", "tools"],
+                cancellationToken),
+            await VerifyPackAsync(paths, packages, FromTarget(target, libraries, nativeCompiler), ["native", "tools"],
+                cancellationToken),
+            await VerifyPackAsync(paths, packages, FromDownloads(framework.Value, nativeRuntime), ["data", "runtimes"],
+                cancellationToken)
         ];
         return new(framework.Name, Convert.ToHexStringLower(SHA256.HashData(assets)), packs);
     }
@@ -67,15 +78,15 @@ internal static class DotNetNativePacks
     private static PackSelection FromTarget(JsonElement target, JsonElement libraries, string id)
     {
         string prefix = id + "/";
-        JsonProperty[] matches = target.EnumerateObject().Where(item => item.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            .Take(2).ToArray();
-        if (matches.Length != 1 || !libraries.TryGetProperty(matches[0].Name, out JsonElement package) ||
-            package.GetProperty("type").GetString() != "package" || package.GetProperty("sha512").GetString() is not { } hash)
-        {
-            throw new InvalidDataException("The selected NativeAOT restore target is missing required pack " + id + ".");
-        }
-
-        return new(id, RequireVersion(matches[0].Name[prefix.Length..]), hash);
+        JsonProperty[] matches = [.. target.EnumerateObject()
+            .Where(item => item.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .Take(2)];
+        return matches.Length != 1 || !libraries.TryGetProperty(matches[0].Name, out JsonElement package) ||
+            package.GetProperty("type").GetString() != "package" ||
+            package.GetProperty("sha512").GetString() is not { } hash
+            ? throw new InvalidDataException("The selected NativeAOT restore target is missing required pack " + id +
+                                           ".")
+            : (PackSelection)new(id, RequireVersion(matches[0].Name[prefix.Length..]), hash);
     }
 
     private static PackSelection FromDownloads(JsonElement framework, string id)
@@ -85,17 +96,18 @@ internal static class DotNetNativePacks
             throw new InvalidDataException("The restore assets do not identify downloaded NativeAOT runtime packs.");
         }
 
-        JsonElement[] matches = downloads.EnumerateArray().Where(item => string.Equals(item.GetProperty("name").GetString(), id,
-            StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
-        string range = matches.Length == 1 ? matches[0].GetProperty("version").GetString() ?? string.Empty : string.Empty;
+        JsonElement[] matches = [.. downloads.EnumerateArray().Where(item => string.Equals(
+            item.GetProperty("name").GetString(), id,
+            StringComparison.OrdinalIgnoreCase)).Take(2)];
+        string range = matches.Length == 1
+            ? matches[0].GetProperty("version").GetString() ?? string.Empty
+            : string.Empty;
         string[] versions = range.StartsWith('[') && range.EndsWith(']')
-            ? range[1..^1].Split(',', StringSplitOptions.TrimEntries) : [];
-        if (versions.Length != 2 || versions[0] != versions[1])
-        {
-            throw new InvalidDataException("The restore assets do not select an exact version of " + id + ".");
-        }
-
-        return new(id, RequireVersion(versions[0]), null);
+            ? range[1..^1].Split(',', StringSplitOptions.TrimEntries)
+            : [];
+        return versions.Length != 2 || versions[0] != versions[1]
+            ? throw new InvalidDataException("The restore assets do not select an exact version of " + id + ".")
+            : new(id, RequireVersion(versions[0]), null);
     }
 
     private static async Task<DotNetNativePackIdentity> VerifyPackAsync(WorkspaceReadPaths paths, string packages,
@@ -105,25 +117,30 @@ internal static class DotNetNativePacks
         string version = pack.Version.ToLowerInvariant();
         string folder = Path.Combine(packages, id, version);
         string archivePath = Path.Combine(folder, id + "." + version + ".nupkg");
-        byte[] metadata = await ReadSmallAsync(paths, Path.Combine(folder, ".nupkg.metadata"), 16 * 1024, cancellationToken);
+        byte[] metadata =
+            await ReadSmallAsync(paths, Path.Combine(folder, ".nupkg.metadata"), 16 * 1024, cancellationToken);
         using JsonDocument details = JsonDocument.Parse(metadata);
         string? contentHash = details.RootElement.GetProperty("contentHash").GetString();
         if (contentHash is null || (pack.AssetsContentHash is not null && contentHash != pack.AssetsContentHash))
         {
-            throw new InvalidDataException("The NuGet content hash disagrees with restore evidence for " + pack.Id + ".");
+            throw new InvalidDataException(
+                "The NuGet content hash disagrees with restore evidence for " + pack.Id + ".");
         }
 
         using FileStream archive = OperationArtifactFile.OpenRead(paths.WorkspaceDirectory, archivePath);
         if (archive.Length > MaximumArchiveBytes)
         {
-            throw new InvalidDataException("A NativeAOT prerequisite package exceeds the archive verification size limit.");
+            throw new InvalidDataException(
+                "A NativeAOT prerequisite package exceeds the archive verification size limit.");
         }
 
         string archiveHash = Convert.ToBase64String(await SHA512.HashDataAsync(archive, cancellationToken));
-        string expectedArchive = Encoding.ASCII.GetString(await ReadSmallAsync(paths, archivePath + ".sha512", 256, cancellationToken)).Trim();
+        string expectedArchive = Encoding.ASCII
+            .GetString(await ReadSmallAsync(paths, archivePath + ".sha512", 256, cancellationToken)).Trim();
         if (archiveHash != expectedArchive)
         {
-            throw new InvalidDataException("The NativeAOT package archive disagrees with its NuGet download digest for " + pack.Id + ".");
+            throw new InvalidDataException(
+                "The NativeAOT package archive disagrees with its NuGet download digest for " + pack.Id + ".");
         }
 
         archive.Position = 0;
@@ -136,11 +153,15 @@ internal static class DotNetNativePacks
         HashSet<string> expectedFiles = new(Paths);
         long expanded = 0;
         foreach (ZipArchiveEntry entry in payload.Entries.Where(item => item.Name.Length > 0 &&
-                     payloadDirectories.Any(directory => item.FullName.StartsWith(directory + "/", StringComparison.Ordinal))))
+                                                                        payloadDirectories.Any(directory =>
+                                                                            item.FullName.StartsWith(directory + "/",
+                                                                                StringComparison.Ordinal))))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (entry.FullName.Split('/').Any(piece => piece is "" or "." or ".." || piece.Contains('\\', StringComparison.Ordinal) ||
-                    piece.Contains(':', StringComparison.Ordinal)) || ((entry.ExternalAttributes >> 16) & 0xf000) is not (0 or 0x8000) ||
+            if (entry.FullName.Split('/').Any(piece =>
+                    piece is "" or "." or ".." || piece.Contains('\\', StringComparison.Ordinal) ||
+                    piece.Contains(':', StringComparison.Ordinal)) ||
+                ((entry.ExternalAttributes >> 16) & 0xf000) is not (0 or 0x8000) ||
                 entry.Length > MaximumExpandedBytes - expanded || !expectedFiles.Add(entry.FullName))
             {
                 throw new InvalidDataException("Invalid or oversized NativeAOT package payload for " + pack.Id + ".");
@@ -148,11 +169,14 @@ internal static class DotNetNativePacks
 
             expanded += entry.Length;
             await using Stream compressed = entry.Open();
-            using FileStream installed = OperationArtifactFile.OpenRead(paths.WorkspaceDirectory, Path.Combine(folder, entry.FullName));
+            using FileStream installed =
+                OperationArtifactFile.OpenRead(paths.WorkspaceDirectory, Path.Combine(folder, entry.FullName));
             if (installed.Length != entry.Length || !CryptographicOperations.FixedTimeEquals(
-                    await SHA256.HashDataAsync(installed, cancellationToken), await HashEntryAsync(compressed, entry.Length, cancellationToken)))
+                    await SHA256.HashDataAsync(installed, cancellationToken),
+                    await HashEntryAsync(compressed, entry.Length, cancellationToken)))
             {
-                throw new InvalidDataException("Expanded NativeAOT pack files differ from the restored archive for " + pack.Id + ".");
+                throw new InvalidDataException("Expanded NativeAOT pack files differ from the restored archive for " +
+                                               pack.Id + ".");
             }
         }
 
@@ -173,7 +197,8 @@ internal static class DotNetNativePacks
         return new(pack.Id, pack.Version, pack.AssetsContentHash, contentHash, archiveHash);
     }
 
-    private static void VerifyExpandedDirectory(string folder, string directory, HashSet<string> expectedFiles, int depth,
+    private static void VerifyExpandedDirectory(string folder, string directory, HashSet<string> expectedFiles,
+        int depth,
         CancellationToken cancellationToken)
     {
         if (depth > 32 || (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
@@ -189,18 +214,21 @@ internal static class DotNetNativePacks
             {
                 throw new InvalidDataException("The expanded NativeAOT pack cannot contain links.");
             }
+
             if ((attributes & FileAttributes.Directory) != 0)
             {
                 VerifyExpandedDirectory(folder, entry, expectedFiles, depth + 1, cancellationToken);
             }
-            else if (!expectedFiles.Contains(Path.GetRelativePath(folder, entry).Replace(Path.DirectorySeparatorChar, '/')))
+            else if (!expectedFiles.Contains(Path.GetRelativePath(folder, entry)
+                         .Replace(Path.DirectorySeparatorChar, '/')))
             {
                 throw new InvalidDataException("The expanded NativeAOT pack contains files absent from its archive.");
             }
         }
     }
 
-    private static async Task<byte[]> HashEntryAsync(Stream input, long expectedBytes, CancellationToken cancellationToken)
+    private static async Task<byte[]> HashEntryAsync(Stream input, long expectedBytes,
+        CancellationToken cancellationToken)
     {
         byte[] buffer = ArrayPool<byte>.Shared.Rent(65536);
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -219,7 +247,9 @@ internal static class DotNetNativePacks
                 hash.AppendData(buffer.AsSpan(0, count));
             }
 
-            return total == expectedBytes ? hash.GetHashAndReset() : throw new InvalidDataException("A NativeAOT pack entry is truncated.");
+            return total == expectedBytes
+                ? hash.GetHashAndReset()
+                : throw new InvalidDataException("A NativeAOT pack entry is truncated.");
         }
         finally
         {
@@ -227,7 +257,8 @@ internal static class DotNetNativePacks
         }
     }
 
-    private static async Task<byte[]> ReadSmallAsync(WorkspaceReadPaths paths, string path, int maximumBytes, CancellationToken cancellationToken)
+    private static async Task<byte[]> ReadSmallAsync(WorkspaceReadPaths paths, string path, int maximumBytes,
+        CancellationToken cancellationToken)
     {
         using FileStream file = OperationArtifactFile.OpenRead(paths.WorkspaceDirectory, path);
         if (file.Length > maximumBytes)
@@ -237,19 +268,34 @@ internal static class DotNetNativePacks
 
         byte[] bytes = new byte[(int)file.Length];
         await file.ReadExactlyAsync(bytes, cancellationToken);
-        return file.ReadByte() == -1 ? bytes : throw new InvalidDataException("NativeAOT prerequisite metadata changed while reading it.");
+        return file.ReadByte() == -1
+            ? bytes
+            : throw new InvalidDataException("NativeAOT prerequisite metadata changed while reading it.");
     }
 
-    private static string RequireVersion(string version) => version.Length is > 0 and <= 128 && char.IsAsciiDigit(version[0]) &&
-        version.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-')
-        ? version : throw new InvalidDataException("Invalid version in NativeAOT restore evidence.");
+    private static string RequireVersion(string version) => version.Length is > 0 and <= 128 &&
+                                                            char.IsAsciiDigit(version[0]) &&
+                                                            version.All(character =>
+                                                                char.IsAsciiLetterOrDigit(character) ||
+                                                                character is '.' or '-')
+        ? version
+        : throw new InvalidDataException("Invalid version in NativeAOT restore evidence.");
 
-    private static bool SamePath(string? candidate, string expected) => candidate is not null && Path.IsPathFullyQualified(candidate) &&
+    private static bool SamePath(string? candidate, string expected) =>
+        candidate is not null && Path.IsPathFullyQualified(candidate) &&
         Paths.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(candidate)), expected);
 
     private sealed record PackSelection(string Id, string Version, string? AssetsContentHash);
 }
 
-internal sealed record DotNetNativePackIdentity(string PackageId, string Version, string? AssetsContentHash,
-    string NuGetContentHash, string ArchiveSha512);
-internal sealed record DotNetNativeRestoreIdentity(string Framework, string AssetsSha256, ImmutableArray<DotNetNativePackIdentity> Packs);
+internal sealed record DotNetNativePackIdentity(
+    string PackageId,
+    string Version,
+    string? AssetsContentHash,
+    string NuGetContentHash,
+    string ArchiveSha512);
+
+internal sealed record DotNetNativeRestoreIdentity(
+    string Framework,
+    string AssetsSha256,
+    ImmutableArray<DotNetNativePackIdentity> Packs);

@@ -89,7 +89,8 @@ public static class HistoryDetector
                     if (left.Count < MinimumSamples || right.Count < MinimumSamples)
                     {
                         status = "insufficient";
-                        reason = paired ? $"At least {MinimumSamples} complete pairs are required."
+                        reason = paired
+                            ? $"At least {MinimumSamples} complete pairs are required."
                             : $"At least {MinimumSamples} individual samples per run are required.";
                     }
                     else if (left.Select(x => x.SampleIndex).Distinct().Count() != left.Count
@@ -104,12 +105,13 @@ public static class HistoryDetector
                         reason = "The two sides must have identical sample-index sets for paired detection.";
                     }
                     else if (paired && baseline.Run.Id == candidate.Run.Id
-                        && left.Concat(right).Any(x => x.BenchmarkTrial?.ExecutionOrder == "sequential"))
+                                    && left.Concat(right).Any(x => x.BenchmarkTrial?.ExecutionOrder == "sequential"))
                     {
                         status = "unverified";
                         reason = "The recorded matrix used sequential variant scheduling.";
                     }
-                    else if (difference.Baseline is not { Median: not 0 } baselineStats || (!paired && difference.PercentChange is null))
+                    else if (difference.Baseline is not { Median: not 0 } baselineStats ||
+                             (!paired && difference.PercentChange is null))
                     {
                         status = "unverified";
                         reason = "A zero baseline median cannot support a percentage effect threshold.";
@@ -160,9 +162,12 @@ public static class HistoryDetector
 
         // Holm correction controls family-wise false positives across all
         // tested variant/scenario rows in this command invocation.
-        (HistoryDetection row, int index)[] tested = [.. results.Select((row, index) => (row, index))
-            .Where(x => x.row.PValue is not null)
-            .OrderBy(x => x.row.PValue).ThenBy(x => x.index)];
+        (HistoryDetection row, int index)[] tested =
+        [
+            .. results.Select((row, index) => (row, index))
+                .Where(x => x.row.PValue is not null)
+                .OrderBy(x => x.row.PValue).ThenBy(x => x.index)
+        ];
         double adjustedFloor = 0.0;
         for (int i = 0; i < tested.Length; i++)
         {
@@ -176,7 +181,8 @@ public static class HistoryDetector
                 AdjustedPValue = adjustedFloor,
                 Status = regression ? "regression" : "inconclusive",
                 Reason = regression
-                    ? (paired ? "Paired sign-flip test" : "One-sided permutation test") + " and practical effect threshold both passed. "
+                    ? (paired ? "Paired sign-flip test" : "One-sided permutation test") +
+                      " and practical effect threshold both passed. "
                       + "Independence, thermal drift and background load remain unverified."
                     : "Evidence has not met both the adjusted p-value and minimum effect requirements."
             };
@@ -224,10 +230,12 @@ public static class HistoryDetector
     private static ILookup<(string Metric, string? Variant, string? Scenario), HistoryMeasurement> IndexSamples(
         HistoryDetail run, string metric, string? variant, string? scenario) =>
         run.Measurements.Where(x => x.Metric == metric && (variant is null || x.Variant == variant)
-            && (scenario is null || x.Scenario == scenario)).ToLookup(x => (x.Metric, x.Variant, x.Scenario));
+                                                       && (scenario is null || x.Scenario == scenario))
+            .ToLookup(x => (x.Metric, x.Variant, x.Scenario));
 
     private static List<HistoryMeasurement> Samples(
-        ILookup<(string Metric, string? Variant, string? Scenario), HistoryMeasurement> samples, HistoryDifference key) =>
+        ILookup<(string Metric, string? Variant, string? Scenario), HistoryMeasurement> samples,
+        HistoryDifference key) =>
         [.. samples[(key.Metric, key.Variant, key.Scenario)].OrderBy(x => x.SampleIndex)];
 
     private static int Seed(string baseline, string candidate, HistoryDifference key)
@@ -315,7 +323,6 @@ public static class HistoryDetector
 
             for (int i = shuffled.Length - 1; i > 0; i--)
             {
-
                 int swap = PermutationIndex(random, i + 1);
 
                 (shuffled[i], shuffled[swap]) = (shuffled[swap], shuffled[i]);

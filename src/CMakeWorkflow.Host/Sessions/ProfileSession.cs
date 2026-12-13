@@ -44,10 +44,13 @@ public sealed partial class DoctorSession
         string output = paths.Require(request.ResultsDirectory);
 
         string manifest = paths.Require(Path.Combine(output,
-                    "profile-workflow-" + CanonicalRequestId(request.RequestId) + ".json"));
+            "profile-workflow-" + CanonicalRequestId(request.RequestId) + ".json"));
 
-        ProfileVariant[] variants = [.. request.Variants.Select(v => new ProfileVariant(v.Name,
-            paths.Require(v.BuildDirectory)))];
+        ProfileVariant[] variants =
+        [
+            .. request.Variants.Select(v => new ProfileVariant(v.Name,
+                paths.Require(v.BuildDirectory)))
+        ];
         string? source = request.SourceDirectory is null ? null : paths.Require(request.SourceDirectory);
         if (request.ConfigurePreset is not null && source is null)
         {
@@ -82,7 +85,7 @@ public sealed partial class DoctorSession
         _ = Directory.CreateDirectory(bindingDirectory);
 
         string binding = paths.Require(Path.Combine(bindingDirectory,
-                    CanonicalRequestId(request.RequestId) + ".json"));
+            CanonicalRequestId(request.RequestId) + ".json"));
 
         ProfilePreparation preparation = new(1, manifest, hash, output);
         byte[] bindingBytes = JsonSerializer.SerializeToUtf8Bytes(preparation, HostJson.Default.ProfilePreparation);

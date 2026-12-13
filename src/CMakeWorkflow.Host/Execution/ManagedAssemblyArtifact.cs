@@ -55,16 +55,19 @@ internal static class ManagedAssemblyArtifact
                     }
 
                     DateTime stamp = File.GetLastWriteTimeUtc(input.SafeFileHandle);
-                    ZipArchiveEntry entry = archive.CreateEntry(ArchiveFiles + relative, CompressionLevel.NoCompression);
+                    ZipArchiveEntry entry =
+                        archive.CreateEntry(ArchiveFiles + relative, CompressionLevel.NoCompression);
                     entry.LastWriteTime = ArchiveTimestamp;
-                    entry.ExternalAttributes = OperatingSystem.IsWindows() ? 0 :
-                        (int)(File.GetUnixFileMode(input.SafeFileHandle) & UnixFileMode.UserExecute) << 16;
+                    entry.ExternalAttributes = OperatingSystem.IsWindows()
+                        ? 0
+                        : (int)(File.GetUnixFileMode(input.SafeFileHandle) & UnixFileMode.UserExecute) << 16;
 
                     await using Stream compressed = await entry.OpenAsync(cancellationToken);
                     await CopyExactlyAsync(input, compressed, length, cancellationToken);
                     if (input.Length != length || File.GetLastWriteTimeUtc(input.SafeFileHandle) != stamp)
                     {
-                        throw new InvalidDataException("A managed artifact runtime file changed while being published: " + relative);
+                        throw new InvalidDataException(
+                            "A managed artifact runtime file changed while being published: " + relative);
                     }
                 }
             }
@@ -85,7 +88,8 @@ internal static class ManagedAssemblyArtifact
         }
     }
 
-    internal static async Task<string> MaterializeAsync(WorkspaceReadPaths paths, string snapshot, ProcessArtifactEvidence evidence,
+    internal static async Task<string> MaterializeAsync(WorkspaceReadPaths paths, string snapshot,
+        ProcessArtifactEvidence evidence,
         string assemblyName, string destination, CancellationToken cancellationToken)
     {
         if (Path.Exists(destination))
@@ -93,14 +97,10 @@ internal static class ManagedAssemblyArtifact
             throw new InvalidDataException("Managed artifact staging directory already exists.");
         }
 
-        if (OperatingSystem.IsWindows())
-        {
-            _ = Directory.CreateDirectory(destination);
-        }
-        else
-        {
-            _ = Directory.CreateDirectory(destination, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
+        _ = OperatingSystem.IsWindows()
+            ? Directory.CreateDirectory(destination)
+            : Directory.CreateDirectory(destination,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         try
         {
@@ -113,7 +113,7 @@ internal static class ManagedAssemblyArtifact
             }
 
             await using (FileStream copy = new(stagingArchive, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
-                BufferSize, FileOptions.Asynchronous | FileOptions.DeleteOnClose))
+                             BufferSize, FileOptions.Asynchronous | FileOptions.DeleteOnClose))
             {
                 await CopyExactlyAsync(source, copy, evidence.Length, cancellationToken);
                 copy.Position = 0;
@@ -139,9 +139,16 @@ internal static class ManagedAssemblyArtifact
 
     internal static void TryDeleteDirectory(string path)
     {
-        try { Directory.Delete(path, recursive: true); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        try
+        {
+            Directory.Delete(path, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
     }
 
     private static SortedDictionary<string, string> CollectFiles(string root, CancellationToken cancellationToken)
@@ -165,7 +172,8 @@ internal static class ManagedAssemblyArtifact
                 if (path.Length > 1024 || item.Attributes.HasFlag(FileAttributes.ReparsePoint) ||
                     !identities.Add(path) || identities.Count > MaximumEntries)
                 {
-                    throw new InvalidDataException("Managed artifact runtime tree contains an unsafe entry or exceeds its entry limit.");
+                    throw new InvalidDataException(
+                        "Managed artifact runtime tree contains an unsafe entry or exceeds its entry limit.");
                 }
 
                 if (item is DirectoryInfo descendant)
@@ -205,7 +213,7 @@ internal static class ManagedAssemblyArtifact
 
             if (!name.StartsWith(ArchiveFiles, StringComparison.Ordinal) || name.Length > ArchiveFiles.Length + 1024 ||
                 entry.Length > MaximumContentBytes - total || entry.Length != entry.CompressedLength ||
-                (entry.ExternalAttributes >> 16 & 0xF000) != 0)
+                ((entry.ExternalAttributes >> 16) & 0xF000) != 0)
             {
                 throw new InvalidDataException("Managed artifact contains an unsupported archive entry.");
             }
@@ -224,9 +232,10 @@ internal static class ManagedAssemblyArtifact
             await using FileStream output = new(file, FileMode.CreateNew, FileAccess.Write, FileShare.None,
                 BufferSize, FileOptions.Asynchronous);
             await CopyExactlyAsync(content, output, entry.Length, cancellationToken);
-            if (!OperatingSystem.IsWindows() && (entry.ExternalAttributes >> 16 & (int)UnixFileMode.UserExecute) != 0)
+            if (!OperatingSystem.IsWindows() && ((entry.ExternalAttributes >> 16) & (int)UnixFileMode.UserExecute) != 0)
             {
-                File.SetUnixFileMode(output.SafeFileHandle, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                File.SetUnixFileMode(output.SafeFileHandle,
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             }
         }
 
@@ -240,7 +249,8 @@ internal static class ManagedAssemblyArtifact
             !files.Contains(stem + ".deps.json", StringComparer.Ordinal) ||
             !files.Contains(stem + ".runtimeconfig.json", StringComparer.Ordinal))
         {
-            throw new InvalidDataException("Managed artifact requires its assembly, dependency manifest and runtime configuration.");
+            throw new InvalidDataException(
+                "Managed artifact requires its assembly, dependency manifest and runtime configuration.");
         }
     }
 
@@ -252,10 +262,12 @@ internal static class ManagedAssemblyArtifact
         {
             throw new InvalidDataException("Managed assembly artifact does not contain a CLR application entry point.");
         }
+
         input.Position = 0;
     }
 
-    private static async Task CopyExactlyAsync(Stream input, Stream output, long length, CancellationToken cancellationToken)
+    private static async Task CopyExactlyAsync(Stream input, Stream output, long length,
+        CancellationToken cancellationToken)
     {
         byte[] buffer = new byte[BufferSize];
         int read;
@@ -265,6 +277,7 @@ internal static class ManagedAssemblyArtifact
             {
                 throw new InvalidDataException("Managed artifact file exceeded its declared size.");
             }
+
             length -= read;
             await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
         }
@@ -277,8 +290,15 @@ internal static class ManagedAssemblyArtifact
 
     private static void TryDeleteFile(string path)
     {
-        try { File.Delete(path); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        try
+        {
+            File.Delete(path);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
     }
 }

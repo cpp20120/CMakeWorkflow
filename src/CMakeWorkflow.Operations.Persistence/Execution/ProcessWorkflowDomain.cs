@@ -43,6 +43,7 @@ internal static class ProcessWorkflowDomain
         {
             identity += "\nhistory:" + mode + "\n" + database;
         }
+
         string digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
         return new(request.ClientRequestId, request.Manifest, request.ManifestSha256,
             request.ResultsDirectory, digest, "process", HistoryDatabase: database, HistoryMode: mode);
@@ -64,7 +65,7 @@ internal static class ProcessWorkflowDomain
         return snapshot.Length > 2 * 1024 * 1024
             ? throw new InvalidDataException("Process manifest exceeds 2 MiB.")
             : JsonSerializer.Deserialize(snapshot, ProcessWorkflowJson.Default.ProcessWorkflowManifest)
-                ?? throw new InvalidDataException("Invalid process execution manifest.");
+              ?? throw new InvalidDataException("Invalid process execution manifest.");
     }
 
     internal static ProcessWorkflowManifest ValidatePlan(ProcessWorkflowManifest manifest, WorkspaceReadPaths? paths)
@@ -81,13 +82,15 @@ internal static class ProcessWorkflowDomain
         {
             throw new InvalidDataException("A process workflow cannot mix Node.js and .NET providers.");
         }
+
         HashSet<string> ids = new(StringComparer.Ordinal);
         foreach (ProcessWorkflowNode node in manifest.Nodes)
         {
             if (node is null || (typed && node.Node is null) || (!typed && node.Node is not null) ||
                 (dotNet && node.DotNet is null) || (!dotNet && node.DotNet is not null) ||
                 string.IsNullOrWhiteSpace(node.Id) || node.Id.Length > 128 || !ids.Add(node.Id) ||
-                (node.Node is null && node.DotNet is null && (string.IsNullOrWhiteSpace(node.Executable) || node.Executable.Length > 4096)) ||
+                (node.Node is null && node.DotNet is null &&
+                 (string.IsNullOrWhiteSpace(node.Executable) || node.Executable.Length > 4096)) ||
                 node.Arguments is { Count: > 256 } || node.Dependencies is { Count: > 128 } ||
                 node.Resources is { Count: > 128 } || node.TimeoutSeconds is < 1 or > 86400)
             {
@@ -106,6 +109,7 @@ internal static class ProcessWorkflowDomain
             {
                 NodeProcessContract.Validate(node, paths);
             }
+
             if (node.DotNet is not null)
             {
                 DotNetProcessContract.Validate(node, paths);
@@ -114,7 +118,8 @@ internal static class ProcessWorkflowDomain
             if (paths is not null && node.WorkingDirectory is not null)
             {
                 string wd = Path.IsPathFullyQualified(node.WorkingDirectory)
-                    ? node.WorkingDirectory : Path.Combine(paths.WorkspaceDirectory, node.WorkingDirectory);
+                    ? node.WorkingDirectory
+                    : Path.Combine(paths.WorkspaceDirectory, node.WorkingDirectory);
                 _ = paths.Require(wd);
                 if (!Directory.Exists(wd))
                 {
@@ -130,18 +135,23 @@ internal static class ProcessWorkflowDomain
         {
             string[] reference = node.DotNet!.Entry!.Split('/');
             if (reference.Length != 3 || node.Dependencies?.Contains(reference[1], StringComparer.Ordinal) != true ||
-                !table.TryGetValue(reference[1], out ProcessWorkflowNode? dependency) || dependency.DotNet is not { } producer)
+                !table.TryGetValue(reference[1], out ProcessWorkflowNode? dependency) ||
+                dependency.DotNet is not { } producer)
             {
-                throw new InvalidDataException("A .NET execution dependency must name a required artifact from a direct .NET dependency.");
+                throw new InvalidDataException(
+                    "A .NET execution dependency must name a required artifact from a direct .NET dependency.");
             }
 
-            NodeExecutionArtifact? artifact = producer.Artifacts.SingleOrDefault(item => item.Required && item.Name == reference[2]);
+            NodeExecutionArtifact? artifact =
+                producer.Artifacts.SingleOrDefault(item => item.Required && item.Name == reference[2]);
             if (artifact is null || DotNetProcessContract.IsManagedAssemblyArtifact(artifact) !=
                 (node.DotNet.Kind == DotNetOperationKind.ExecuteAssembly))
             {
-                throw new InvalidDataException("A .NET execution dependency must name a required artifact that matches the consumer's executable type.");
+                throw new InvalidDataException(
+                    "A .NET execution dependency must name a required artifact that matches the consumer's executable type.");
             }
         }
+
         void Visit(string id)
         {
             if (visited.GetValueOrDefault(id) == 2)
@@ -164,8 +174,10 @@ internal static class ProcessWorkflowDomain
 
                 Visit(dep);
             }
+
             visited[id] = 2;
         }
+
         foreach (ProcessWorkflowNode node in manifest.Nodes)
         {
             Visit(node.Id);
@@ -185,6 +197,7 @@ internal sealed class ProcessCheckpointEvidenceCodec : IOperationCheckpointEvide
     internal static ProcessCheckpointEvidenceCodec Instance { get; } = new(false);
     internal static ProcessCheckpointEvidenceCodec Native { get; } = new(true);
     private readonly bool native;
+
     private ProcessCheckpointEvidenceCodec(bool native)
     {
         this.native = native;
@@ -201,8 +214,9 @@ internal sealed class ProcessCheckpointEvidenceCodec : IOperationCheckpointEvide
     /// </remarks>
     internal static ProcessOperationReport Parse(byte[] bytes)
     {
-        ProcessOperationReport report = JsonSerializer.Deserialize(bytes, ProcessWorkflowJson.Default.ProcessOperationReport)
-                     ?? throw new InvalidDataException("Invalid process operation checkpoint.");
+        ProcessOperationReport report =
+            JsonSerializer.Deserialize(bytes, ProcessWorkflowJson.Default.ProcessOperationReport)
+            ?? throw new InvalidDataException("Invalid process operation checkpoint.");
         return Validate(report);
     }
 
@@ -228,31 +242,40 @@ internal sealed class ProcessCheckpointEvidenceCodec : IOperationCheckpointEvide
             }
 
             if ((node.Status == "succeeded" && (node.ExitCode != 0 || node.StartedAt is null ||
-                    node.FinishedAt is null || node.Stdout is null || node.Stderr is null)) ||
+                                                node.FinishedAt is null || node.Stdout is null ||
+                                                node.Stderr is null)) ||
                 (node.Status == "running" && (node.StartedAt is null || node.Stdout is null || node.Stderr is null)))
             {
                 throw new InvalidDataException("Inconsistent process checkpoint result.");
             }
         }
+
         foreach (ProcessNodeReport node in report.Nodes)
         {
             if (!node.Artifacts.IsDefaultOrEmpty &&
-                (node.Artifacts.Length > 66 || node.Artifacts.Select(item => item.Name).Distinct(StringComparer.Ordinal).Count() != node.Artifacts.Length ||
+                (node.Artifacts.Length > 66 ||
+                 node.Artifacts.Select(item => item.Name).Distinct(StringComparer.Ordinal).Count() !=
+                 node.Artifacts.Length ||
                  node.Artifacts.Any(item => item.Length < 0 || item.Sha256 is not { Length: 64 } ||
-                     !item.Sha256.All(Uri.IsHexDigit) || !item.Leaf.StartsWith("process-artifact-", StringComparison.Ordinal) ||
-                     item.Leaf != Path.GetFileName(item.Leaf) || string.IsNullOrWhiteSpace(item.Name))))
+                                            !item.Sha256.All(Uri.IsHexDigit) ||
+                                            !item.Leaf.StartsWith("process-artifact-", StringComparison.Ordinal) ||
+                                            item.Leaf != Path.GetFileName(item.Leaf) ||
+                                            string.IsNullOrWhiteSpace(item.Name))))
             {
                 throw new InvalidDataException("Invalid process artifact evidence.");
             }
+
             if (node.ActionCacheKey is { } key &&
                 (node.Status != "succeeded" || key.Length != 64 || !key.All(char.IsAsciiHexDigitLower) ||
-                    node.Artifacts is not [{ }] || node.ProcessResources is not null))
+                 node.Artifacts is not [{ }] || node.ProcessResources is not null))
             {
                 throw new InvalidDataException("Invalid process Action Cache evidence.");
             }
+
             if (node.Dependencies is { } dependencies && (dependencies.Count > 128 ||
-                dependencies.Distinct(StringComparer.Ordinal).Count() != dependencies.Count ||
-                dependencies.Any(d => !ids.Contains(d) || d == node.Id)))
+                                                          dependencies.Distinct(StringComparer.Ordinal).Count() !=
+                                                          dependencies.Count ||
+                                                          dependencies.Any(d => !ids.Contains(d) || d == node.Id)))
             {
                 throw new InvalidDataException("Invalid process checkpoint dependency IDs.");
             }
@@ -270,7 +293,7 @@ internal sealed class ProcessCheckpointEvidenceCodec : IOperationCheckpointEvide
     // Only consume a report already structurally validated by Parse/Decode.
     internal static OperationCheckpointEvidence DispatchEvidence(ProcessOperationReport report) =>
         report.Domain != "process" || report.SchemaVersion != 1 || report.Status != "running" ||
-            !report.Nodes.Any(n => n.Status == "running")
+        !report.Nodes.Any(n => n.Status == "running")
             ? throw new InvalidDataException("Process checkpoint has no admitted dispatch.")
             : new(report.SnapshotSha256);
 
@@ -309,6 +332,7 @@ internal sealed class ProcessCheckpointEvidenceCodec : IOperationCheckpointEvide
         {
             ValidateRecovery(report, Parse(audit.PreviousCheckpoint), Parse(audit.DispatchCheckpoint));
         }
+
         return new(report.SnapshotSha256, ResumeSourceCheckpointSha256:
             Convert.ToHexString(SHA256.HashData(audit.DispatchCheckpoint)));
     }
@@ -322,8 +346,9 @@ internal sealed class ProcessCheckpointEvidenceCodec : IOperationCheckpointEvide
         node.Status is "pending" or "blocked" or "needs_attention";
 
     private static bool NeverAdmitted(ProcessNodeReport node) => Eligible(node) &&
-        node.StartedAt is null && node.FinishedAt is null && node.ExitCode is null &&
-        node.Stdout is null && node.Stderr is null;
+                                                                 node.StartedAt is null && node.FinishedAt is null &&
+                                                                 node.ExitCode is null &&
+                                                                 node.Stdout is null && node.Stderr is null;
 
     /// <summary>Checks that recovery preserves results and only admits nodes with no previous dispatch evidence.</summary>
     /// <remarks>
@@ -357,11 +382,12 @@ internal sealed class ProcessCheckpointEvidenceCodec : IOperationCheckpointEvide
                 node.Status is "running" or "outcome_unknown" ||
                 (Eligible(node) && (!NeverAdmitted(node) || !NeverAdmitted(bound.Nodes[i]))) ||
                 (bound.Nodes[i].Status is "succeeded" or "failed" or "canceled" &&
-                !Equal(node, bound.Nodes[i])))
+                 !Equal(node, bound.Nodes[i])))
             {
                 throw new InvalidOperationException("process_recovery_unresolved_or_previously_dispatched");
             }
         }
+
         bool Equal(ProcessNodeReport lhs, ProcessNodeReport rhs) => native
             ? NativeProcessCheckpointCodec.EqualNodes(lhs, rhs)
             : JsonSerializer.SerializeToUtf8Bytes(lhs, ProcessWorkflowJson.Default.ProcessNodeReport)
@@ -377,10 +403,10 @@ internal sealed class ProcessCheckpointEvidenceCodec : IOperationCheckpointEvide
     {
         ProcessOperationReport report = Read(checkpointBytes);
         return report.Domain != "process" || report.SchemaVersion != 1 || report.FinishedAt is null ||
-            report.Status is not ("succeeded" or "failed" or "canceled") ||
-            report.Nodes.Any(n => n.Status is "pending" or "running" or "outcome_unknown") ||
-            (report.Status == "succeeded" && report.Nodes.Any(n => n.Status != "succeeded")) ||
-            (report.Status == "succeeded" ? 0 : report.Status == "canceled" ? 130 : 1) != exitCode
+               report.Status is not ("succeeded" or "failed" or "canceled") ||
+               report.Nodes.Any(n => n.Status is "pending" or "running" or "outcome_unknown") ||
+               (report.Status == "succeeded" && report.Nodes.Any(n => n.Status != "succeeded")) ||
+               (report.Status == "succeeded" ? 0 : report.Status == "canceled" ? 130 : 1) != exitCode
             ? throw new InvalidOperationException("process_operation_report_not_terminal")
             : new(report.SnapshotSha256, report.Status, report.ResumeCount);
     }

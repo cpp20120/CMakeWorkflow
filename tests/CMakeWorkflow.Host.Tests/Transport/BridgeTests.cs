@@ -40,7 +40,8 @@ internal static class BridgeTests
                 throw new UnreachableException("Bridge failed: " + await errors);
             }
 
-            await using CMakeWorkflowClient reconnected = await CMakeWorkflowClient.ConnectAsync(new(host.Endpoint, host.Root), ct);
+            await using CMakeWorkflowClient reconnected =
+                await CMakeWorkflowClient.ConnectAsync(new(host.Endpoint, host.Root), ct);
             if (reconnected.Host.ProcessId != Environment.ProcessId)
             {
                 throw new UnreachableException("Bridge stopped Host.");
@@ -56,7 +57,8 @@ internal static class BridgeTests
             await child.WaitForExitAsync(CancellationToken.None);
         }
 
-        Console.WriteLine("Bridge: bidirectional bytes, EOF, cancellation, endpoint validation, sequential RPCs and Host survival passed.");
+        Console.WriteLine(
+            "Bridge: bidirectional bytes, EOF, cancellation, endpoint validation, sequential RPCs and Host survival passed.");
     }
 
     public static async Task RunUnitAsync()
@@ -71,14 +73,21 @@ internal static class BridgeTests
             await StdioBridge.RunAsync("invalid endpoint", Stream.Null, Stream.Null, ct);
             throw new UnreachableException("Malformed endpoint accepted.");
         }
-        catch (ArgumentException) { }
+        catch (ArgumentException)
+        {
+        }
+
         try
         {
             _ = await HostCommand.ExecuteAsync(["bridge", "--endpoint", "unused"], ct);
             throw new UnreachableException("Missing --stdio accepted.");
         }
-        catch (ArgumentException) { }
-        Console.WriteLine("Bridge unit checks passed: binary transfer, client EOF, Host EOF, cancellation, invalid endpoint/options.");
+        catch (ArgumentException)
+        {
+        }
+
+        Console.WriteLine(
+            "Bridge unit checks passed: binary transfer, client EOF, Host EOF, cancellation, invalid endpoint/options.");
     }
 
     private static async Task CopyAsync(bool cancel, bool hostEof, CancellationToken ct)
@@ -91,9 +100,9 @@ internal static class BridgeTests
         using (host)
         using (CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(ct))
         {
-
             async Task ForwardUntilStoppedAsync() =>
                 await StdioBridge.ForwardAsync(bridgeInput, bridgeInput, bridgeHost, stop.Token);
+
             Task forwarding = ForwardUntilStoppedAsync();
             try
             {
@@ -136,7 +145,9 @@ internal static class BridgeTests
                         throw new UnreachableException("Cancellation was not propagated.");
                     }
                 }
-                catch (OperationCanceledException) when (cancel && !ct.IsCancellationRequested) { }
+                catch (OperationCanceledException) when (cancel && !ct.IsCancellationRequested)
+                {
+                }
             }
             finally
             {
@@ -146,7 +157,9 @@ internal static class BridgeTests
                     await forwarding.WaitAsync(TimeSpan.FromSeconds(8), CancellationToken.None);
                     await forwarding; // Join before disposing any captured stream.
                 }
-                catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+                catch (OperationCanceledException) when (stop.IsCancellationRequested)
+                {
+                }
             }
         }
     }
@@ -160,7 +173,8 @@ internal static class BridgeTests
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        foreach (string? arg in new[] { typeof(BridgeTests).Assembly.Location, "--bridge-worker", "--stdio", "--endpoint", endpoint })
+        foreach (string? arg in new[]
+                     { typeof(BridgeTests).Assembly.Location, "--bridge-worker", "--stdio", "--endpoint", endpoint })
         {
             start.ArgumentList.Add(arg);
         }

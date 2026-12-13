@@ -72,7 +72,8 @@ public sealed class EtwTraceAnalyzer(IProfileProcess? process = null)
             targetProcessId, targetStartedAt, targetFinishedAt, ct);
     }
 
-    private static async Task<EtwAnalysisResult> ParseEventsAsync(string dump, string? sampledEvents, string outputDirectory,
+    private static async Task<EtwAnalysisResult> ParseEventsAsync(string dump, string? sampledEvents,
+        string outputDirectory,
         string captureId, string executable, int? targetProcessId,
         DateTimeOffset? targetStartedAt, DateTimeOffset? targetFinishedAt, CancellationToken ct)
     {
@@ -140,28 +141,37 @@ public sealed class EtwTraceAnalyzer(IProfileProcess? process = null)
                     ? parsed
                     : null;
                 Dictionary<string, string> data = Child(record, "EventData")?.Elements()
-                               .Where(x => x.Name.LocalName == "Data")
-                               .GroupBy(x => Attr(x, "Name") ?? "", StringComparer.OrdinalIgnoreCase)
-                               .ToDictionary(x => x.Key, x => x.First().Value.Trim(),
-                                   StringComparer.OrdinalIgnoreCase)
-                           ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                                                      .Where(x => x.Name.LocalName == "Data")
+                                                      .GroupBy(x => Attr(x, "Name") ?? "",
+                                                          StringComparer.OrdinalIgnoreCase)
+                                                      .ToDictionary(x => x.Key, x => x.First().Value.Trim(),
+                                                          StringComparer.OrdinalIgnoreCase)
+                                                  ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 XElement? rendering = Child(record, "RenderingInfo");
                 string eventName = Child(rendering, "EventName")?.Value.Trim() ?? "";
                 string opcode = Child(rendering, "Opcode")?.Value.Trim()
-                             ?? Child(system, "Opcode")?.Value.Trim() ?? "";
+                                ?? Child(system, "Opcode")?.Value.Trim() ?? "";
                 string normalizedName = new([.. eventName.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant)]);
                 string? systemOpcode = Child(system, "Opcode")?.Value.Trim();
 
-                bool isCpuSample = normalizedName is "sampledprofile" or "sampleprofile" || (normalizedName == "perfinfo" && (systemOpcode == "46" || opcode.Equals("SampleProf", StringComparison.OrdinalIgnoreCase)));
-                bool isReadyThread = normalizedName is "readythread" or "threadready" || (normalizedName == "thread" && (systemOpcode == "50" || opcode.Equals("ReadyThread", StringComparison.OrdinalIgnoreCase)));
+                bool isCpuSample = normalizedName is "sampledprofile" or "sampleprofile" ||
+                                   (normalizedName == "perfinfo" && (systemOpcode == "46" ||
+                                                                     opcode.Equals("SampleProf",
+                                                                         StringComparison.OrdinalIgnoreCase)));
+                bool isReadyThread = normalizedName is "readythread" or "threadready" || (normalizedName == "thread" &&
+                    (systemOpcode == "50" || opcode.Equals("ReadyThread", StringComparison.OrdinalIgnoreCase)));
                 // tracerpt can export classic kernel CSwitch v5 as BinaryEventData
                 // with neither RenderingInfo nor EventData. Opcode alone is ambiguous.
-                string? eventGuid = Child(Child(record, "ExtendedTracingInfo"), "EventGuid")?.Value.Trim().Trim('{', '}');
+                string? eventGuid = Child(Child(record, "ExtendedTracingInfo"), "EventGuid")?.Value.Trim()
+                    .Trim('{', '}');
                 bool isClassicContextSwitch = systemOpcode == "36"
-                    && string.Equals(eventGuid, ClassicThreadGuid, StringComparison.OrdinalIgnoreCase);
+                                              && string.Equals(eventGuid, ClassicThreadGuid,
+                                                  StringComparison.OrdinalIgnoreCase);
                 bool isContextSwitch = normalizedName is "cswitch" or "contextswitch"
-                    || (normalizedName == "thread" && (systemOpcode == "36" || opcode.Equals("CSwitch", StringComparison.OrdinalIgnoreCase)))
-                    || isClassicContextSwitch;
+                                       || (normalizedName == "thread" && (systemOpcode == "36" ||
+                                                                          opcode.Equals("CSwitch",
+                                                                              StringComparison.OrdinalIgnoreCase)))
+                                       || isClassicContextSwitch;
 
                 int? payloadPid = Value(data, "ProcessId", "ProcessID", "PID");
                 int? payloadTid = Value(data, "TThreadId", "ThreadId", "ThreadID", "TID");
@@ -203,10 +213,10 @@ public sealed class EtwTraceAnalyzer(IProfileProcess? process = null)
 
                 int? eventPid = payloadPid ?? headerPid;
                 bool belongsToTarget = eventPid == targetPid
-                                      || (headerTid is { } knownTid &&
-                                          threadProcess.GetValueOrDefault(knownTid) == targetPid)
-                                      || (payloadTid is { } payloadThread &&
-                                          threadProcess.GetValueOrDefault(payloadThread) == targetPid);
+                                       || (headerTid is { } knownTid &&
+                                           threadProcess.GetValueOrDefault(knownTid) == targetPid)
+                                       || (payloadTid is { } payloadThread &&
+                                           threadProcess.GetValueOrDefault(payloadThread) == targetPid);
                 if (isCpuSample)
                 {
                     if (!belongsToTarget || (!fromTraceEvent && sampledEvents is not null))
@@ -222,18 +232,21 @@ public sealed class EtwTraceAnalyzer(IProfileProcess? process = null)
                     }
 
                     string? stack = record.Descendants().FirstOrDefault(x =>
-                                    x.Name.LocalName is "StackTrace" or "Stack")?.Value.Trim()
-                                ?? data.GetValueOrDefault("StackTrace")
-                                ?? data.GetValueOrDefault("Stack");
+                                        x.Name.LocalName is "StackTrace" or "Stack")?.Value.Trim()
+                                    ?? data.GetValueOrDefault("StackTrace")
+                                    ?? data.GetValueOrDefault("Stack");
                     if (!string.IsNullOrEmpty(stack))
                     {
                         rawStacks++;
                         // StackEvidence preserves distinct chains and treats raw addresses as unresolved.
-                        string[] frames = [.. stack.Split(['\n', ';'], StringSplitOptions.RemoveEmptyEntries
-                                                              | StringSplitOptions.TrimEntries)
-                            .SelectMany(x => x.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
-                                ? x.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                                : [x])];
+                        string[] frames =
+                        [
+                            .. stack.Split(['\n', ';'], StringSplitOptions.RemoveEmptyEntries
+                                                        | StringSplitOptions.TrimEntries)
+                                .SelectMany(x => x.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+                                    ? x.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                                    : [x])
+                        ];
                         stacks.Add(frames);
                     }
                     else
@@ -256,7 +269,8 @@ public sealed class EtwTraceAnalyzer(IProfileProcess? process = null)
                 else if (isContextSwitch)
                 {
                     (int? binaryNext, int? binaryPrevious) = isClassicContextSwitch
-                        ? DecodeClassicCswitchV5(record) : (null, null);
+                        ? DecodeClassicCswitchV5(record)
+                        : (null, null);
                     int? next = Value(data, "NewThreadId", "NewThreadID") ?? binaryNext;
                     int? previous = Value(data, "OldThreadId", "OldThreadID") ?? binaryPrevious;
                     if (next is { } nextTid && threadProcess.GetValueOrDefault(nextTid) == targetPid)
@@ -371,9 +385,11 @@ public sealed class EtwTraceAnalyzer(IProfileProcess? process = null)
             { WriteIndented = true, TypeInfoResolver = ProfileJson.Default }) + "\n", ct);
         string variant = captureId.StartsWith("scheduler_", StringComparison.Ordinal)
             ? captureId["scheduler_".Length..] + ".scheduler"
-            : captureId.StartsWith("capture_", StringComparison.Ordinal) ? captureId["capture_".Length..] + ".cpu" : captureId;
+            : captureId.StartsWith("capture_", StringComparison.Ordinal)
+                ? captureId["capture_".Length..] + ".cpu"
+                : captureId;
         string method = "ETW tracerpt target PID/time window " +
-            (targetProcessId is null ? "unresolved" : "target PID and time window");
+                        (targetProcessId is null ? "unresolved" : "target PID and time window");
         List<WorkflowProfileMeasurement> measurements =
         [
             new("targetCpuSamples", "samples", cpuSamples, variant, method),
@@ -521,17 +537,17 @@ public sealed class EtwTraceAnalyzer(IProfileProcess? process = null)
 
         value = value.Trim();
         return value.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
-            && int.TryParse(value[2..], NumberStyles.HexNumber,
-                CultureInfo.InvariantCulture, out int hex)
+               && int.TryParse(value[2..], NumberStyles.HexNumber,
+                   CultureInfo.InvariantCulture, out int hex)
             ? hex
             : int.TryParse(value, NumberStyles.Integer,
-            CultureInfo.InvariantCulture, out int decimalValue)
-            ? decimalValue
-            : null;
+                CultureInfo.InvariantCulture, out int decimalValue)
+                ? decimalValue
+                : null;
     }
 
     private static bool WithinWindow(DateTimeOffset? timestamp,
         DateTimeOffset? start, DateTimeOffset? end) =>
         timestamp is null || ((start is null || timestamp >= start.Value.AddMilliseconds(-50))
-        && (end is null || timestamp <= end.Value.AddMilliseconds(50)));
+                              && (end is null || timestamp <= end.Value.AddMilliseconds(50)));
 }

@@ -15,8 +15,13 @@ namespace CMakeWorkflow.Client.Workflows;
 /// <param name="ManifestSha256">Expected SHA-256 of exact manifest bytes, as 64 hexadecimal characters.</param>
 /// <param name="Jobs">Maximum concurrently admitted workflow nodes; at least 1.</param>
 /// <param name="ResultsDirectory">Absolute Host results directory in the workspace; durable ownership is retained across interruption.</param>
-public sealed record ExecutionStartOptions(string Domain, string ClientRequestId,
-    string Manifest, string ManifestSha256, int Jobs, string ResultsDirectory)
+public sealed record ExecutionStartOptions(
+    string Domain,
+    string ClientRequestId,
+    string Manifest,
+    string ManifestSha256,
+    int Jobs,
+    string ResultsDirectory)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Only { get; init; }

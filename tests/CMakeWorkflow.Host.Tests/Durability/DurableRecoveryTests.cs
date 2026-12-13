@@ -19,7 +19,7 @@ internal static class DurableRecoveryTests
         string workspace = Path.Combine(parent, "recovery-workspace");
         _ = Directory.CreateDirectory(workspace);
         string manifest = Path.Combine(workspace, "workflow.json");
-        byte[] bytes = Encoding.UTF8.GetBytes(/*lang=json,strict*/ "{\"schemaVersion\":1}");
+        byte[] bytes = Encoding.UTF8.GetBytes( /*lang=json,strict*/ "{\"schemaVersion\":1}");
         File.WriteAllBytes(manifest, bytes);
         string sha = Convert.ToHexString(SHA256.HashData(bytes));
         string op;
@@ -42,9 +42,11 @@ internal static class DurableRecoveryTests
             DurableAcceptanceStore.RecoveryInspection inspection = store.InspectRecovery(op);
             Check(inspection.AcceptanceState == "dispatch_authorized" && inspection.Decision is null,
                 "inspection without runner checkpoint");
-            DurableAcceptanceStore.RecoveryInspection decided = store.Reconcile(op, 0, "outcome_unknown", "Host died after authorization");
+            DurableAcceptanceStore.RecoveryInspection decided =
+                store.Reconcile(op, 0, "outcome_unknown", "Host died after authorization");
             Check(decided.Revision == 1 && decided.Decision == "outcome_unknown", "durable decision");
-            DurableAcceptanceStore.RecoveryInspection again = store.Reconcile(op, 1, "outcome_unknown", "Host died after authorization");
+            DurableAcceptanceStore.RecoveryInspection again = store.Reconcile(op, 1, "outcome_unknown",
+                "Host died after authorization");
             Check(again.Revision == 1, "idempotent reconciliation");
             try
             {

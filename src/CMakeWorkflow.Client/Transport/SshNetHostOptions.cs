@@ -5,8 +5,12 @@ namespace CMakeWorkflow.Client.Transport;
 /// The caller must pin the server host key and provide a private-key file.
 /// </summary>
 public sealed record SshNetHostOptions(
-    string Host, string Username, string PrivateKeyPath, string HostKeySha256,
-    string Endpoint, string Workspace)
+    string Host,
+    string Username,
+    string PrivateKeyPath,
+    string HostKeySha256,
+    string Endpoint,
+    string Workspace)
 {
     public int Port { get; init; } = 22;
     public string RemoteExecutable { get; init; } = "cmakeworkflow";

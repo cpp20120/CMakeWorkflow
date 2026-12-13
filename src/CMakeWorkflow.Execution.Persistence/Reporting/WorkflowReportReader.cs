@@ -29,15 +29,15 @@ public static class WorkflowReportReader
     public static WorkflowReportSnapshot ReportFromBytes(string directory, byte[] bytes)
     {
         WorkflowReport report = JsonSerializer.Deserialize(bytes, Serialization.WorkflowJson.Default.WorkflowReport)
-                     ?? throw new InvalidDataException("run.json contains an empty report.");
+                                ?? throw new InvalidDataException("run.json contains an empty report.");
         return report.SchemaVersion != 1
             ? throw new InvalidDataException($"Unsupported report schemaVersion: {report.SchemaVersion}.")
             : report.Nodes is null || string.IsNullOrWhiteSpace(report.Workflow) ||
-            string.IsNullOrWhiteSpace(report.Status)
-            || report.Nodes.Any(n =>
-                n is null || string.IsNullOrWhiteSpace(n.Id) || string.IsNullOrWhiteSpace(n.Status))
-            || report.Nodes.Select(n => n.Id).Distinct(StringComparer.Ordinal).Count() != report.Nodes.Count
-            ? throw new InvalidDataException("run.json is missing workflow identity, status or valid node entries.")
-            : new(1, directory, Convert.ToHexString(SHA256.HashData(bytes)), report);
+              string.IsNullOrWhiteSpace(report.Status)
+              || report.Nodes.Any(n =>
+                  n is null || string.IsNullOrWhiteSpace(n.Id) || string.IsNullOrWhiteSpace(n.Status))
+              || report.Nodes.Select(n => n.Id).Distinct(StringComparer.Ordinal).Count() != report.Nodes.Count
+                ? throw new InvalidDataException("run.json is missing workflow identity, status or valid node entries.")
+                : new(1, directory, Convert.ToHexString(SHA256.HashData(bytes)), report);
     }
 }

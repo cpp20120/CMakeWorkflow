@@ -17,7 +17,8 @@ internal static partial class DeploymentMaintenance
     private const string PayloadDirectory = "workspace";
     private const string LeasePath = WorkspaceDeploymentLease.RelativePath;
 
-    internal static async Task<DeploymentManifest> PlanAsync(string workspace, string plan, bool includeExternal, CancellationToken ct)
+    internal static async Task<DeploymentManifest> PlanAsync(string workspace, string plan, bool includeExternal,
+        CancellationToken ct)
     {
         workspace = ExistingWorkspace(workspace);
         plan = ExternalDestination(workspace, plan);
@@ -28,6 +29,7 @@ internal static partial class DeploymentMaintenance
         {
             throw new InvalidOperationException("Upgrade requires a native epoch 9 through 12 workspace.");
         }
+
         DeploymentManifest manifest = await CaptureAsync(workspace, targetEpoch, includeExternal, ct);
         using ExternalLeases external = new(manifest, plan);
         await RequireExternalInventoriesAsync(manifest, ct);
@@ -59,6 +61,7 @@ internal static partial class DeploymentMaintenance
         {
             throw new InvalidDataException("The approved frame is not a supported upgrade plan.");
         }
+
         ushort targetEpoch = plan.UpgradeTargetEpoch;
 
         using FileStream lease = WorkspaceDeploymentLease.Open(workspace, exclusive: true);
@@ -79,6 +82,7 @@ internal static partial class DeploymentMaintenance
                 File.Delete(journal);
             }
         }
+
         using (DurableAcceptanceStore ledger = new(workspace, readOnly: true))
         {
             if (ledger.NativeFormatEpoch == targetEpoch)
@@ -87,9 +91,11 @@ internal static partial class DeploymentMaintenance
                 {
                     throw new InvalidOperationException("The destination epoch has a different upgrade approval.");
                 }
+
                 using ExternalLeases committedExternal = new(plan, backup);
                 _ = await VerifyBackupAsync(backup, approval, ct);
-                await ledger.VerifyDeploymentAsync(ct, plan.ExternalRoots.Count == 0 ? null : plan.Roots.History, plan.ExternalRoots.Count != 0);
+                await ledger.VerifyDeploymentAsync(ct, plan.ExternalRoots.Count == 0 ? null : plan.Roots.History,
+                    plan.ExternalRoots.Count != 0);
                 return "Approved upgrade already committed.";
             }
         }
@@ -97,25 +103,31 @@ internal static partial class DeploymentMaintenance
         DeploymentManifest current = await CaptureAsync(workspace, targetEpoch, plan.ExternalRoots.Count != 0, ct);
         if (!frame.AsSpan().SequenceEqual(current.Encode()))
         {
-            throw new InvalidOperationException("Approved upgrade plan is stale. Inspect and plan the stopped deployment again.");
+            throw new InvalidOperationException(
+                "Approved upgrade plan is stale. Inspect and plan the stopped deployment again.");
         }
 
         using ExternalLeases external = new(current, backup);
         await RequireExternalInventoriesAsync(current, ct);
         await PublishBackupAsync(current, frame, backup, ct);
         await RequireInventoryAsync(workspace, current, ct);
-        await DurableAcceptanceStore.UpgradeDeploymentEpochAsync(workspace, plan.WorkspaceId, Digest(frame), targetEpoch, ct);
+        await DurableAcceptanceStore.UpgradeDeploymentEpochAsync(workspace, plan.WorkspaceId, Digest(frame),
+            targetEpoch, ct);
         await RecoveryFaults.HitAsync("deployment-upgrade-after-commit", null, ct);
         using DurableAcceptanceStore upgraded = new(workspace, readOnly: true);
-        if (upgraded.NativeFormatEpoch != targetEpoch || upgraded.ReadDeploymentUpgradeApproval(targetEpoch) != Digest(frame))
+        if (upgraded.NativeFormatEpoch != targetEpoch ||
+            upgraded.ReadDeploymentUpgradeApproval(targetEpoch) != Digest(frame))
         {
             throw new InvalidDataException("Committed deployment upgrade receipt failed verification.");
         }
-        await upgraded.VerifyDeploymentAsync(ct, current.ExternalRoots.Count == 0 ? null : current.Roots.History, current.ExternalRoots.Count != 0);
+
+        await upgraded.VerifyDeploymentAsync(ct, current.ExternalRoots.Count == 0 ? null : current.Roots.History,
+            current.ExternalRoots.Count != 0);
         return FormattableString.Invariant($"Approved upgrade committed at epoch {targetEpoch}.");
     }
 
-    internal static async Task<DeploymentManifest> BackupAsync(string workspace, string backup, bool includeExternal, CancellationToken ct)
+    internal static async Task<DeploymentManifest> BackupAsync(string workspace, string backup, bool includeExternal,
+        CancellationToken ct)
     {
         workspace = ExistingWorkspace(workspace);
         backup = ExternalDestination(workspace, backup);
@@ -134,7 +146,8 @@ internal static partial class DeploymentMaintenance
         return manifest;
     }
 
-    internal static async Task<string> RestoreAsync(string workspace, string backup, string approval, CancellationToken ct)
+    internal static async Task<string> RestoreAsync(string workspace, string backup, string approval,
+        CancellationToken ct)
     {
         workspace = CanonicalPath(workspace);
         backup = ExternalDestination(workspace, backup);
@@ -145,6 +158,7 @@ internal static partial class DeploymentMaintenance
             await RestoreExternalAsync(manifest, backup, approval, ct);
             return "Verified multi-store deployment restored at its original paths.";
         }
+
         DeploymentStorageLease.RequireAvailable(workspace);
         if (Directory.Exists(workspace))
         {
@@ -153,6 +167,7 @@ internal static partial class DeploymentMaintenance
             ConfirmDirectoryPublication(workspace);
             return "The original workspace already contains the verified backup.";
         }
+
         if (Path.Exists(workspace))
         {
             throw new InvalidOperationException("Restore requires the original workspace path to be vacant.");
@@ -177,15 +192,18 @@ internal static partial class DeploymentMaintenance
         }
     }
 
-    private static async Task<DeploymentManifest> CaptureAsync(string workspace, ushort upgradeTarget, bool includeExternal, CancellationToken ct,
+    private static async Task<DeploymentManifest> CaptureAsync(string workspace, ushort upgradeTarget,
+        bool includeExternal, CancellationToken ct,
         bool adoptionSnapshot = false, bool fencedInventory = false)
     {
         WorkflowStorageFormats formats = await WorkflowStorageFormats.InspectAsync(workspace, ct);
-        if (formats.OperationLedgerFormat is not ("binary-9" or "binary-10" or "binary-11" or "binary-12" or "binary-13") ||
+        if (formats.OperationLedgerFormat is not ("binary-9" or "binary-10" or "binary-11" or "binary-12" or "binary-13"
+                ) ||
             (upgradeTarget != 0 && upgradeTarget != DeploymentManifest.NextEpoch(formats.OperationLedgerFormat)))
         {
             throw new InvalidOperationException("Unsupported deployment layout or upgrade target.");
         }
+
         DeploymentRoots roots = DiscoverRoots(formats.SourceStore, formats.ToolStore);
         IReadOnlyList<DeploymentStorageRoot> external = includeExternal
             ? await CaptureExternalRootsAsync(workspace, roots, ct, adoptionSnapshot)
@@ -194,6 +212,7 @@ internal static partial class DeploymentMaintenance
         {
             RequireLocalRoots(workspace, roots);
         }
+
         using DurableAcceptanceStore ledger = new(workspace, readOnly: true);
         if (fencedInventory)
         {
@@ -207,11 +226,13 @@ internal static partial class DeploymentMaintenance
             {
                 _ = await new ArtifactCas(roots.ActionCache).CollectAsync(apply: false, verifyPayloads: true, ct);
             }
+
             if (includeExternal)
             {
                 await VerifyCompanionStoresAsync(roots, ct);
             }
         }
+
         List<DeploymentEntry> entries = await InventoryAsync(workspace, ct);
         return new DeploymentManifest(workspace, ledger.WorkspaceId, formats.OperationLedgerFormat,
             (ushort)(formats.DocumentCatalogVersion ?? 0), upgradeTarget, !OperatingSystem.IsWindows(),
@@ -249,7 +270,7 @@ internal static partial class DeploymentMaintenance
     {
         string relative = Path.GetRelativePath(parent, path);
         return !Path.IsPathRooted(relative) && relative != ".." &&
-            !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+               !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
     }
 
     private static DeploymentRoots DiscoverRoots(string source, string tooling)
@@ -260,22 +281,28 @@ internal static partial class DeploymentMaintenance
             ? Path.Combine(Path.GetFullPath(stateDirectory), "host-id")
             : Path.Combine(data, "CMakeWorkflow", "host-id");
         string actions = Environment.GetEnvironmentVariable("CMAKEWORKFLOW_ARTIFACT_CAS") ?? "";
-        return new(source, tooling, HistoryStore.DefaultDatabasePath, ExperimentStoreMaintenance.ExperimentStore(), actions, state);
+        return new(source, tooling, HistoryStore.DefaultDatabasePath, ExperimentStoreMaintenance.ExperimentStore(),
+            actions, state);
     }
 
     private static void RequireLocalRoots(string workspace, DeploymentRoots roots)
     {
-        foreach (string root in new[] { roots.Source, roots.Tooling, roots.History, roots.Experiment, roots.ActionCache,
-                     roots.EnvironmentState })
+        foreach (string root in new[]
+                 {
+                     roots.Source, roots.Tooling, roots.History, roots.Experiment, roots.ActionCache,
+                     roots.EnvironmentState
+                 })
         {
             if (root.Length == 0)
             {
                 continue;
             }
+
             if (!Path.IsPathFullyQualified(root))
             {
                 throw new InvalidOperationException("Deployment storage root must be absolute: " + root);
             }
+
             if (!Within(workspace, CanonicalPath(root)) && HasStorageEntry(root))
             {
                 throw new InvalidOperationException("External storage root requires separate coordination: " + root);
@@ -283,7 +310,8 @@ internal static partial class DeploymentMaintenance
         }
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Globalization", "CA1308:Normalize strings to uppercase", Justification = "The persisted runtime identifier uses lowercase RID spelling.")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Globalization", "CA1308:Normalize strings to uppercase",
+        Justification = "The persisted runtime identifier uses lowercase RID spelling.")]
     private static string RuntimePlatform()
     {
         string system = OperatingSystem.IsLinux() ? "linux" :
@@ -312,14 +340,17 @@ internal static partial class DeploymentMaintenance
             manifest.UnixModes == OperatingSystem.IsWindows() ||
             manifest.RuntimeId != RuntimePlatform())
         {
-            throw new InvalidDataException("Backup requires the original deployment path and matching runtime platform.");
+            throw new InvalidDataException(
+                "Backup requires the original deployment path and matching runtime platform.");
         }
+
         string tooling = Tooling.Tools.ManagedToolStore.GetRoot();
         DeploymentRoots roots = DiscoverRoots(Sources.SourceStorePaths.ForWorkspace(workspace), tooling);
         if (manifest.Roots != roots)
         {
             throw new InvalidDataException("Configured deployment roots differ from the approved manifest.");
         }
+
         if (manifest.ExternalRoots.Count == 0)
         {
             RequireLocalRoots(workspace, roots);
@@ -330,7 +361,8 @@ internal static partial class DeploymentMaintenance
         }
     }
 
-    private static async Task PublishBackupAsync(DeploymentManifest manifest, byte[] frame, string backup, CancellationToken ct)
+    private static async Task PublishBackupAsync(DeploymentManifest manifest, byte[] frame, string backup,
+        CancellationToken ct)
     {
         string approval = Digest(frame);
         if (Directory.Exists(backup))
@@ -379,23 +411,27 @@ internal static partial class DeploymentMaintenance
         DurableByteWriter.SyncDeploymentFile(manifest);
     }
 
-    private static async Task<DeploymentManifest> VerifyBackupAsync(string backup, string approval, CancellationToken ct)
+    private static async Task<DeploymentManifest> VerifyBackupAsync(string backup, string approval,
+        CancellationToken ct)
     {
         if (!Directory.Exists(backup) || !File.Exists(Path.Combine(backup, ManifestFile)))
         {
             throw new InvalidDataException("Backup has no committed deployment manifest and payload.");
         }
+
         (DeploymentManifest manifest, _) = await ReadManifestAsync(Path.Combine(backup, ManifestFile), approval, ct);
         if (Directory.EnumerateFileSystemEntries(backup).Count() != (manifest.ExternalRoots.Count == 0 ? 2 : 3))
         {
             throw new InvalidDataException("Unexpected entries in deployment backup.");
         }
+
         await VerifySnapshotAsync(Path.Combine(backup, PayloadDirectory), manifest, ct);
         await VerifyExternalPayloadsAsync(manifest, backup, ct);
         return manifest;
     }
 
-    private static async Task<(DeploymentManifest Manifest, byte[] Frame)> ReadManifestAsync(string file, string approval,
+    private static async Task<(DeploymentManifest Manifest, byte[] Frame)> ReadManifestAsync(string file,
+        string approval,
         CancellationToken ct)
     {
         using FileStream stream = OpenFile(Path.GetDirectoryName(file)!, file);
@@ -403,6 +439,7 @@ internal static partial class DeploymentMaintenance
         {
             throw new InvalidDataException("Invalid deployment manifest length.");
         }
+
         byte[] frame = new byte[(int)stream.Length];
         await stream.ReadExactlyAsync(frame, ct);
         return stream.ReadByte() == -1 && string.Equals(Digest(frame), approval, StringComparison.Ordinal)
@@ -425,7 +462,8 @@ internal static partial class DeploymentMaintenance
         }
     }
 
-    private static async Task<List<DeploymentEntry>> InventoryAsync(string root, CancellationToken ct, bool allowLinks = false)
+    private static async Task<List<DeploymentEntry>> InventoryAsync(string root, CancellationToken ct,
+        bool allowLinks = false)
     {
         List<DeploymentEntry> entries = [];
         Stack<string> pending = new();
@@ -438,18 +476,23 @@ internal static partial class DeploymentMaintenance
             {
                 continue;
             }
+
             FileAttributes attributes = File.GetAttributes(path);
-            if ((attributes & FileAttributes.ReparsePoint) != 0 && allowLinks && !OperatingSystem.IsWindows() && path != root)
+            if ((attributes & FileAttributes.ReparsePoint) != 0 && allowLinks && !OperatingSystem.IsWindows() &&
+                path != root)
             {
                 string? link = new FileInfo(path).LinkTarget;
                 if (link is null || Path.IsPathRooted(link) ||
                     !Within(root, BuildTreeOwnership.CanonicalPath(Path.Combine(Path.GetDirectoryName(path)!, link))))
                 {
-                    throw new InvalidDataException("Deployment symbolic link is redirected outside its owned root: " + path);
+                    throw new InvalidDataException("Deployment symbolic link is redirected outside its owned root: " +
+                                                   path);
                 }
+
                 entries.Add(new(relative, false, 0, "", 0, link));
                 continue;
             }
+
             if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0 ||
                 relative.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
                 relative.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) ||
@@ -457,7 +500,9 @@ internal static partial class DeploymentMaintenance
             {
                 throw new InvalidDataException("Deployment contains a redirected or uncheckpointed entry: " + path);
             }
-            if (entries.Count >= (allowLinks ? DeploymentManifest.MaximumExternalEntries : DeploymentManifest.MaximumEntries))
+
+            if (entries.Count >=
+                (allowLinks ? DeploymentManifest.MaximumExternalEntries : DeploymentManifest.MaximumEntries))
             {
                 throw new InvalidDataException("Deployment exceeds the manifest entry limit.");
             }
@@ -470,8 +515,10 @@ internal static partial class DeploymentMaintenance
                 {
                     throw new InvalidDataException("Deployment contains unsupported Unix permission bits: " + path);
                 }
+
                 mode = (ushort)unixMode;
             }
+
             if ((attributes & FileAttributes.Directory) != 0)
             {
                 entries.Add(new(relative, true, 0, "", mode));
@@ -489,14 +536,17 @@ internal static partial class DeploymentMaintenance
                 {
                     throw new InvalidDataException("Deployment file changed while reading: " + path);
                 }
+
                 entries.Add(new(relative, false, length, digest, mode));
             }
         }
+
         entries.Sort(static (left, right) => string.CompareOrdinal(left.Path, right.Path));
         return entries;
     }
 
-    private static async Task CopyTreeAsync(string source, string destination, IReadOnlyList<DeploymentEntry> entries, CancellationToken ct)
+    private static async Task CopyTreeAsync(string source, string destination, IReadOnlyList<DeploymentEntry> entries,
+        CancellationToken ct)
     {
         foreach (DeploymentEntry entry in entries)
         {
@@ -506,6 +556,7 @@ internal static partial class DeploymentMaintenance
             {
                 throw new InvalidDataException("Deployment manifest path escapes the workspace.");
             }
+
             if (entry.Directory)
             {
                 _ = Directory.CreateDirectory(output);
@@ -517,6 +568,7 @@ internal static partial class DeploymentMaintenance
                 _ = File.CreateSymbolicLink(output, link);
                 continue;
             }
+
             string input = Path.Combine(source, relative);
             await CopyFileAsync(source, input, output, entry.Mode, ct);
         }
@@ -552,7 +604,8 @@ internal static partial class DeploymentMaintenance
         string path = Path.Combine(parent, ".cmwf-deployment-" + Guid.NewGuid().ToString("N") + ".stage");
         _ = OperatingSystem.IsWindows()
             ? Directory.CreateDirectory(path)
-            : Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            : Directory.CreateDirectory(path,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         return path;
     }
 
@@ -569,5 +622,4 @@ internal static partial class DeploymentMaintenance
     }
 
     private static string Digest(ReadOnlySpan<byte> frame) => Convert.ToHexStringLower(SHA256.HashData(frame));
-
 }

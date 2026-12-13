@@ -64,7 +64,8 @@ public static partial class ProductionWorkflowCodec
             Binding.Toolchain.Reader wire = entry.Toolchain;
             value.Toolchain = new(wire.DecodeCmakeCandidateId(), wire.DecodeNinjaCandidateId(),
                 wire.DecodeCompilerCandidateId(), wire.DecodeSdkCandidateId(), wire.DecodeEnvironmentProfileId(),
-                Required(wire.DecodeGenerator()), Required(wire.DecodeHostArchitecture()), Required(wire.DecodeTargetArchitecture()))
+                Required(wire.DecodeGenerator()), Required(wire.DecodeHostArchitecture()),
+                Required(wire.DecodeTargetArchitecture()))
             {
                 EnvironmentLockSha256 = wire.DecodeEnvironmentLockSha256(),
                 VcpkgProjectSha256 = wire.DecodeVcpkgProjectSha256()
@@ -100,7 +101,8 @@ public static partial class ProductionWorkflowCodec
                 Binding.Operation.ProfileSnapshot => "profile_snapshot",
                 Binding.Operation.FormatCheck => "format_check",
                 Binding.Operation.Ctest => "ctest",
-                Binding.Operation.Unspecified => throw new InvalidDataException("Missing production workflow operation."),
+                Binding.Operation.Unspecified => throw new InvalidDataException(
+                    "Missing production workflow operation."),
                 _ => throw new InvalidDataException("Unknown production workflow operation.")
             },
             Context = entry.DecodeContext(),

@@ -53,15 +53,18 @@ internal static class ProvisioningTests
             "dependencies plan before consumers");
         Check(plan.Entries[1].Candidate.Provider == primary.Id, "highest compatible provider priority");
         Check(!Directory.Exists(Path.Combine(root, primary.Id.Value)), "planning performed a write");
-        ProvisioningPlan explicitPlan = await engine.PlanAsync(Request(requirement with { Provider = alternate.Id }), cancellationToken);
+        ProvisioningPlan explicitPlan =
+            await engine.PlanAsync(Request(requirement with { Provider = alternate.Id }), cancellationToken);
         Check(explicitPlan.Entries[1].Candidate.Provider == alternate.Id, "explicit provider selection");
 
-        ProvisioningPlan reordered = await new ProvisioningEngine(host, [primary, alternate], catalog.Reverse(), resources)
-            .PlanAsync(request, cancellationToken);
+        ProvisioningPlan reordered =
+            await new ProvisioningEngine(host, [primary, alternate], catalog.Reverse(), resources)
+                .PlanAsync(request, cancellationToken);
         string approval = ProvisioningEngine.ApprovalSha256(plan);
         Check(approval == ProvisioningEngine.ApprovalSha256(reordered), "stable across catalog ordering");
         ProvisioningPlan replay = JsonSerializer.Deserialize(
-            JsonSerializer.SerializeToUtf8Bytes(plan, ProvisioningJson.Default.ProvisioningPlan), ProvisioningJson.Default.ProvisioningPlan)!;
+            JsonSerializer.SerializeToUtf8Bytes(plan, ProvisioningJson.Default.ProvisioningPlan),
+            ProvisioningJson.Default.ProvisioningPlan)!;
         Check(approval == ProvisioningEngine.ApprovalSha256(replay), "AOT JSON plan round trip preserves approval");
         ProvisioningPlan forged = replay with
         {
@@ -71,14 +74,16 @@ internal static class ProvisioningTests
             })
         };
         await RejectAsync(() => engine.ApplyAsync(forged, approval, cancellationToken));
-        await RejectAsync(() => engine.ApplyAsync(forged, ProvisioningEngine.ApprovalSha256(forged), cancellationToken));
+        await RejectAsync(() =>
+            engine.ApplyAsync(forged, ProvisioningEngine.ApprovalSha256(forged), cancellationToken));
         await RejectAsync(() => engine.ApplyAsync(replay with
         {
             Request = request with { Recipe = request.Recipe with { Revision = "v2" } }
         }, approval, cancellationToken));
         await RejectAsync(() => new ProvisioningEngine(host, [alternate, primary], [other, runtime], resources)
             .ApplyAsync(replay, approval, cancellationToken));
-        await RejectAsync(() => engine.PlanAsync(Request(requirement, requirement with { Version = "2.0" }), cancellationToken));
+        await RejectAsync(() =>
+            engine.PlanAsync(Request(requirement, requirement with { Version = "2.0" }), cancellationToken));
         await RejectAsync(() => engine.PlanAsync(Request(requirement with
         {
             RequiredVerification = ["unavailable verification check"]
@@ -92,11 +97,15 @@ internal static class ProvisioningTests
         ProcessStartInfo child = new("fixture");
         applied.Binding!.ApplyTo(child);
         Check(child.Environment["SYNTHETIC_SDK_ROOT"] == primary.Location(sdk) &&
-            System.Environment.GetEnvironmentVariable("SYNTHETIC_SDK_ROOT") is null, "binding touches only child process state");
-        Check(applied.Binding.Instances.Select(instance => instance.Component).SequenceEqual([runtime.Component, sdk.Component]),
+              System.Environment.GetEnvironmentVariable("SYNTHETIC_SDK_ROOT") is null,
+            "binding touches only child process state");
+        Check(
+            applied.Binding.Instances.Select(instance => instance.Component)
+                .SequenceEqual([runtime.Component, sdk.Component]),
             "binding preserves instance provenance");
 
-        ImmutableArray<ProvisioningOutcome> reconciled = await engine.ReconcileAsync(replay, approval, cancellationToken);
+        ImmutableArray<ProvisioningOutcome> reconciled =
+            await engine.ReconcileAsync(replay, approval, cancellationToken);
         Check(reconciled.All(outcome => outcome.Observation.State == ProvisioningState.AlreadySatisfied),
             "reconciliation checks the originally selected instances");
     }
@@ -111,8 +120,10 @@ internal static class ProvisioningTests
             "capability discovery distinguishes read-only providers");
         await RejectAsync(() => inventory.PlanAsync(Request(new ProvisioningRequirement(unavailable.Component,
             RequiredCapabilities: ProvisioningCapabilities.Install)), cancellationToken));
-        ProvisioningPlan plan = await inventory.PlanAsync(Request(new ProvisioningRequirement(unavailable.Component)), cancellationToken);
-        ProvisioningResult result = await inventory.ApplyAsync(plan, ProvisioningEngine.ApprovalSha256(plan), cancellationToken);
+        ProvisioningPlan plan = await inventory.PlanAsync(Request(new ProvisioningRequirement(unavailable.Component)),
+            cancellationToken);
+        ProvisioningResult result =
+            await inventory.ApplyAsync(plan, ProvisioningEngine.ApprovalSha256(plan), cancellationToken);
         Check(result.Outcomes.Single().Observation.State == ProvisioningState.Unsupported && readOnly.Applies == 0,
             "missing installation capability is explicit");
 
@@ -121,17 +132,23 @@ internal static class ProvisioningTests
         ProvisioningEngine engine = new(host, [damaged], [sdk], root);
         plan = await engine.PlanAsync(Request(new ProvisioningRequirement(sdk.Component)), cancellationToken);
         result = await engine.ApplyAsync(plan, ProvisioningEngine.ApprovalSha256(plan), cancellationToken);
-        Check(result.Binding is null && result.Outcomes.Single().Observation.State == ProvisioningState.VerificationFailed,
+        Check(
+            result.Binding is null &&
+            result.Outcomes.Single().Observation.State == ProvisioningState.VerificationFailed,
             "failed evidence check blocks binding");
 
         ProvisioningInstance instance = new(sdk.Component, damaged.Id, root, sdk.Version, []);
         Check(ProvisioningBinding.Compose(ToolPlatform.Linux,
-            [new(ProvisioningContributionKind.Variable, "SDK_ROOT", "/first"),
-                new(ProvisioningContributionKind.Variable, "sdk_root", "/second")], [instance]).Contributions.Length == 2,
+            [
+                new(ProvisioningContributionKind.Variable, "SDK_ROOT", "/first"),
+                new(ProvisioningContributionKind.Variable, "sdk_root", "/second")
+            ], [instance]).Contributions.Length == 2,
             "Unix environment variable names are case-sensitive");
         await RejectAsync(() => Task.FromResult(ProvisioningBinding.Compose(ToolPlatform.Windows,
-            [new(ProvisioningContributionKind.Variable, "SDK_ROOT", "first"),
-                new(ProvisioningContributionKind.Variable, "sdk_root", "second")], [instance])));
+        [
+            new(ProvisioningContributionKind.Variable, "SDK_ROOT", "first"),
+            new(ProvisioningContributionKind.Variable, "sdk_root", "second")
+        ], [instance])));
     }
 
     private static async Task ReconcileAndExcludeAsync(string root, CancellationToken cancellationToken)
@@ -141,7 +158,8 @@ internal static class ProvisioningTests
         SyntheticSdk uncertain = new("external", root) { IsExternal = true, Interrupt = true };
         ProvisioningCandidate sdk = Candidate("external-sdk", uncertain.Id, host);
         ProvisioningEngine first = new(host, [uncertain], [sdk], resourceDirectory);
-        ProvisioningPlan plan = await first.PlanAsync(Request(new ProvisioningRequirement(sdk.Component)), cancellationToken);
+        ProvisioningPlan plan =
+            await first.PlanAsync(Request(new ProvisioningRequirement(sdk.Component)), cancellationToken);
         string approval = ProvisioningEngine.ApprovalSha256(plan);
         ProvisioningResult result = await first.ApplyAsync(plan, approval, cancellationToken);
         Check(result.Outcomes.Single().Observation.State == ProvisioningState.UnknownExternalOutcome,
@@ -149,17 +167,21 @@ internal static class ProvisioningTests
 
         ProvisioningEngine reopened = new(host, [uncertain], [sdk], resourceDirectory);
         Check((await reopened.ReconcileAsync(plan, approval, cancellationToken)).Single().Observation.State ==
-            ProvisioningState.UnknownExternalOutcome, "missing external evidence remains unresolved");
+              ProvisioningState.UnknownExternalOutcome, "missing external evidence remains unresolved");
         result = await reopened.ApplyAsync(plan, approval, cancellationToken);
-        Check(result.Outcomes.Single().Observation.State == ProvisioningState.RequiresUserAction && uncertain.Applies == 1,
+        Check(
+            result.Outcomes.Single().Observation.State == ProvisioningState.RequiresUserAction &&
+            uncertain.Applies == 1,
             "reopening the engine cannot replay an uncertain effect");
-        ProvisioningEngine differentResources = new(host, [uncertain], [sdk], Path.Combine(root, "another resource directory"));
+        ProvisioningEngine differentResources =
+            new(host, [uncertain], [sdk], Path.Combine(root, "another resource directory"));
         await RejectAsync(() => differentResources.ApplyAsync(plan, approval, cancellationToken));
 
         SyntheticSdk managed = new("atomic", root) { Interrupt = true };
         ProvisioningCandidate atomic = Candidate("atomic-sdk", managed.Id, host);
         ProvisioningEngine atomicEngine = new(host, [managed], [atomic], resourceDirectory);
-        ProvisioningPlan atomicPlan = await atomicEngine.PlanAsync(Request(new ProvisioningRequirement(atomic.Component)), cancellationToken);
+        ProvisioningPlan atomicPlan =
+            await atomicEngine.PlanAsync(Request(new ProvisioningRequirement(atomic.Component)), cancellationToken);
         string atomicApproval = ProvisioningEngine.ApprovalSha256(atomicPlan);
         Check((await atomicEngine.ApplyAsync(atomicPlan, atomicApproval, cancellationToken)).Outcomes.Single()
             .Observation.State == ProvisioningState.Interrupted, "interrupted atomic publication");
@@ -170,8 +192,10 @@ internal static class ProvisioningTests
             "retry of an unchanged, unpublished atomic action");
 
         using CancellationTokenSource blocked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        using ProvisioningResources firstLease = await ProvisioningResources.AcquireAsync(resourceDirectory, ["shared-installer"], cancellationToken);
-        Task<ProvisioningResources> secondLease = ProvisioningResources.AcquireAsync(resourceDirectory, ["shared-installer"], blocked.Token);
+        using ProvisioningResources firstLease =
+            await ProvisioningResources.AcquireAsync(resourceDirectory, ["shared-installer"], cancellationToken);
+        Task<ProvisioningResources> secondLease =
+            ProvisioningResources.AcquireAsync(resourceDirectory, ["shared-installer"], blocked.Token);
         Check(!secondLease.IsCompleted, "second owner cannot enter the same provisioning resource");
         await blocked.CancelAsync();
         try
@@ -196,21 +220,32 @@ internal static class ProvisioningTests
         }, cancellationToken));
         await RejectAsync(() => service.ExecuteAsync(legacy with
         {
-            Steps = [.. legacy.Steps.Select(step => step.Method == "package"
-                ? step with { Arguments = ["install", "unreviewed"] } : step)]
+            Steps =
+            [
+                .. legacy.Steps.Select(step => step.Method == "package"
+                    ? step with { Arguments = ["install", "unreviewed"] }
+                    : step)
+            ]
         }, cancellationToken));
         Check(runtime.Calls.All(call => call.Args is ["--version"]), "legacy plans cannot inject package actions");
 
-        ProvisioningEngine engine = service.CreateProvisioningEngine(manager: PackageManagerKind.Apt, resourceDirectory: root);
-        ProvisioningPlan plan = await engine.PlanAsync(Request(new ProvisioningRequirement(new("cmake"), Provider: new("apt"))),
+        ProvisioningEngine engine =
+            service.CreateProvisioningEngine(manager: PackageManagerKind.Apt, resourceDirectory: root);
+        ProvisioningPlan plan = await engine.PlanAsync(
+            Request(new ProvisioningRequirement(new("cmake"), Provider: new("apt"))),
             cancellationToken);
-        Check(plan.Entries.Single().Action?.Preparation?.Arguments is ["update"], "APT index refresh appears in the reviewed plan");
-        Check((await engine.ApplyAsync(plan, ProvisioningEngine.ApprovalSha256(plan), cancellationToken)).Binding is not null,
+        Check(plan.Entries.Single().Action?.Preparation?.Arguments is ["update"],
+            "APT index refresh appears in the reviewed plan");
+        Check(
+            (await engine.ApplyAsync(plan, ProvisioningEngine.ApprovalSha256(plan), cancellationToken))
+            .Binding is not null,
             "built-in package adapter uses the shared lifecycle");
     }
 
-    private static ProvisioningCandidate Candidate(string component, ProvisioningProviderId provider, ProvisioningHost host) =>
-        new(new(component), provider, component, "1.0", host, null, [], [new("revision", "fixture-v1")], ["SDK marker content"]);
+    private static ProvisioningCandidate Candidate(string component, ProvisioningProviderId provider,
+        ProvisioningHost host) =>
+        new(new(component), provider, component, "1.0", host, null, [], [new("revision", "fixture-v1")],
+            ["SDK marker content"]);
 
     private static ProvisioningRequest Request(params ProvisioningRequirement[] requirements) =>
         new(Guid.NewGuid(), new("external-sdk", "v1"), [.. requirements]);
@@ -238,32 +273,42 @@ internal static class ProvisioningTests
     private sealed class SyntheticSdk(string name, string root) : IProvisioningProvider
     {
         public ProvisioningProviderId Id { get; } = new(name);
+
         public ProvisioningCapabilities Support { get; init; } =
             ProvisioningCapabilities.Install | ProvisioningCapabilities.Bind | ProvisioningCapabilities.Reconcile;
+
         public ProvisioningCapabilities Capabilities => Support;
         public int Applies { get; private set; }
         public bool IsExternal { get; init; }
         public bool PublishCorrupt { get; init; }
         public bool Interrupt { get; set; }
-        internal string Location(ProvisioningCandidate candidate) => Path.Combine(root, Id.Value, candidate.Component.Value);
 
-        public async Task<ProvisioningObservation> InspectAsync(ProvisioningCandidate candidate, CancellationToken cancellationToken)
+        internal string Location(ProvisioningCandidate candidate) =>
+            Path.Combine(root, Id.Value, candidate.Component.Value);
+
+        public async Task<ProvisioningObservation> InspectAsync(ProvisioningCandidate candidate,
+            CancellationToken cancellationToken)
         {
             string marker = Path.Combine(Location(candidate), "sdk.info");
             return File.Exists(marker)
                 ? (await File.ReadAllTextAsync(marker, cancellationToken) == candidate.Version
-                    ? new(ProvisioningState.AlreadySatisfied, new(candidate.Component, Id, Location(candidate), candidate.Version,
+                    ? new(ProvisioningState.AlreadySatisfied, new(candidate.Component, Id, Location(candidate),
+                        candidate.Version,
                         [new("marker", marker)]))
-                    : new(ProvisioningState.VerificationFailed, Diagnostic: "SDK marker content differs from the release."))
+                    : new(ProvisioningState.VerificationFailed,
+                        Diagnostic: "SDK marker content differs from the release."))
                 : new(ProvisioningState.Incomplete);
         }
 
-        public Task<ProvisioningAction?> PlanAsync(ProvisioningCandidate candidate, CancellationToken cancellationToken) =>
+        public Task<ProvisioningAction?>
+            PlanAsync(ProvisioningCandidate candidate, CancellationToken cancellationToken) =>
             Task.FromResult<ProvisioningAction?>(new(ProvisioningMechanism.Configuration, "install-sdk", null, [],
                 candidate.Inputs, ["publish SDK metadata"], ProvisioningPrivilege.CurrentUser, ["shared-installer"],
-                Location(candidate), IsExternal ? ProvisioningRecovery.InspectOnly : ProvisioningRecovery.AtomicPublication));
+                Location(candidate),
+                IsExternal ? ProvisioningRecovery.InspectOnly : ProvisioningRecovery.AtomicPublication));
 
-        public async Task<ProvisioningObservation> ApplyAsync(ProvisioningCandidate candidate, ProvisioningAction action,
+        public async Task<ProvisioningObservation> ApplyAsync(ProvisioningCandidate candidate,
+            ProvisioningAction action,
             CancellationToken cancellationToken)
         {
             Applies++;
@@ -281,7 +326,8 @@ internal static class ProvisioningTests
             return new(ProvisioningState.Installed);
         }
 
-        public async Task<ProvisioningObservation> ReconcileAsync(ProvisioningCandidate candidate, ProvisioningAction action,
+        public async Task<ProvisioningObservation> ReconcileAsync(ProvisioningCandidate candidate,
+            ProvisioningAction action,
             CancellationToken cancellationToken)
         {
             ProvisioningObservation observation = await InspectAsync(candidate, cancellationToken);
@@ -290,11 +336,15 @@ internal static class ProvisioningTests
                 : observation;
         }
 
-        public Task<ImmutableArray<ProvisioningContribution>> BindAsync(ProvisioningCandidate candidate, ProvisioningInstance instance,
+        public Task<ImmutableArray<ProvisioningContribution>> BindAsync(ProvisioningCandidate candidate,
+            ProvisioningInstance instance,
             CancellationToken cancellationToken) =>
             Task.FromResult<ImmutableArray<ProvisioningContribution>>(candidate.Component.Value == "sample-sdk"
-                ? [new(ProvisioningContributionKind.SdkRoot, "sample-sdk", instance.InstanceId),
-                    new(ProvisioningContributionKind.Variable, "SYNTHETIC_SDK_ROOT", instance.InstanceId)]
+                ?
+                [
+                    new(ProvisioningContributionKind.SdkRoot, "sample-sdk", instance.InstanceId),
+                    new(ProvisioningContributionKind.Variable, "SYNTHETIC_SDK_ROOT", instance.InstanceId)
+                ]
                 : []);
     }
 }

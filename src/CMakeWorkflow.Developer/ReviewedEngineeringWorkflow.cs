@@ -23,12 +23,15 @@ public static class ReviewedEngineeringWorkflow
 
         DeveloperOperationPlan current = await DeveloperLifecycle.ReviewOperationAgainAsync(request, reviewed, ct);
         return current.ManifestSha256 == reviewed.ManifestSha256
-            ? manifest : throw new InvalidDataException("Engineering evidence changed. Review the new operation plan.");
+            ? manifest
+            : throw new InvalidDataException("Engineering evidence changed. Review the new operation plan.");
     }
 
     /// <summary>Delivers the reviewed manifest without staging source or changing tool/evidence state.</summary>
-    public static async Task<PreparedWorkflow> PrepareAsync(CMakeWorkflowClient client, DeveloperOperationRequest request,
-        DeveloperOperationPlan reviewed, string resultsDirectory, string manifestBase = ".", CancellationToken ct = default)
+    public static async Task<PreparedWorkflow> PrepareAsync(CMakeWorkflowClient client,
+        DeveloperOperationRequest request,
+        DeveloperOperationPlan reviewed, string resultsDirectory, string manifestBase = ".",
+        CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(client);
         WorkflowManifest manifest = await MaterializeAsync(request, reviewed, ct);

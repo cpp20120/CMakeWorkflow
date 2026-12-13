@@ -11,7 +11,8 @@ namespace CMakeWorkflow.Client.Experiments;
 public sealed class ExperimentService(CMakeWorkflowClient client)
 {
     /// <summary>Inspects CPU capacity and optionally resolves the installed managed Clang toolchain.</summary>
-    public Task<ExperimentHostResources> InspectResourcesAsync(bool managedClang = false, CancellationToken ct = default)
+    public Task<ExperimentHostResources> InspectResourcesAsync(bool managedClang = false,
+        CancellationToken ct = default)
     {
         client.RequireCapability("experiment/resources");
         return RpcRefusals.TranslateAsync(() => client.Proxy.GetExperimentResourcesAsync(new(managedClang), ct));
@@ -28,10 +29,12 @@ public sealed class ExperimentService(CMakeWorkflowClient client)
             ExperimentHostResources expected = placement.Resources;
             ExperimentHostResources current = await InspectResourcesAsync(
                 expected.ManagedToolchainFingerprint is not null, deadline.Token);
-            if (current.Architecture != expected.Architecture || current.AvailableProcessors < placement.MinProcessors ||
+            if (current.Architecture != expected.Architecture ||
+                current.AvailableProcessors < placement.MinProcessors ||
                 current.ManagedToolchainFingerprint != expected.ManagedToolchainFingerprint)
             {
-                throw new InvalidOperationException($"Host {placement.Name} no longer meets the approved resource requirements. Create a new plan.");
+                throw new InvalidOperationException(
+                    $"Host {placement.Name} no longer meets the approved resource requirements. Create a new plan.");
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -60,10 +63,12 @@ public sealed class ExperimentService(CMakeWorkflowClient client)
         {
             throw new InvalidOperationException("This experiment does not opt into vcpkg.");
         }
+
         if (plan.Placement is not null)
         {
             await VerifyPlacementAsync(plan.Placement, ct);
         }
+
         _ = await StageAsync(plan.Stage, plan.ArchivePath, ct);
         return await DependenciesAsync(plan, approvalSha256, false, ct);
     }
@@ -83,18 +88,22 @@ public sealed class ExperimentService(CMakeWorkflowClient client)
         {
             client.RequireCapability("experiment/binary-v1");
         }
+
         string expected = plan.DependencyPlanSha256 ??
-            throw new InvalidOperationException("This experiment does not opt into vcpkg.");
-        ExperimentDependencyResult result = await RpcRefusals.TranslateAsync(() => client.Proxy.ExperimentDependenciesAsync(
-            new(plan.Id, plan.Commit, plan.SourceSnapshotId, plan.ManifestSha256, expected, approval, verify)
-            { Binary = plan.BinaryWorkflow }, ct));
+                          throw new InvalidOperationException("This experiment does not opt into vcpkg.");
+        ExperimentDependencyResult result = await RpcRefusals.TranslateAsync(() =>
+            client.Proxy.ExperimentDependenciesAsync(
+                new(plan.Id, plan.Commit, plan.SourceSnapshotId, plan.ManifestSha256, expected, approval, verify)
+                { Binary = plan.BinaryWorkflow }, ct));
         bool installed = verify || approval is not null;
         bool validPlan = plan.BinaryWorkflow
             ? result.BinaryPlan is { } frame && ExperimentPlan.NativeDependencyIdentity(frame.Span) == expected &&
-                (!installed || (result.ReceiptIdentity is { Length: 64 } receipt && receipt.All(char.IsAsciiHexDigitLower)))
+              (!installed ||
+               (result.ReceiptIdentity is { Length: 64 } receipt && receipt.All(char.IsAsciiHexDigitLower)))
             : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(result.Plan))) == expected;
         return result.PlanSha256 == expected && validPlan && (!installed || result.InstalledTreeSha256 is not null)
-            ? result : throw new InvalidDataException("Host dependency evidence differs from the experiment plan.");
+            ? result
+            : throw new InvalidDataException("Host dependency evidence differs from the experiment plan.");
     }
 
     /// <summary>Stages and explicitly authorizes execution of the prepared plan on the connected Host.</summary>
@@ -106,12 +115,14 @@ public sealed class ExperimentService(CMakeWorkflowClient client)
         {
             await VerifyPlacementAsync(plan.Placement, ct);
         }
+
         string manifest = plan.Workspace + $"/.cmakeworkflow/experiments/{plan.Id}/{plan.ManifestName}";
         ExperimentStageReceipt staged = await StageAsync(plan.Stage, plan.ArchivePath, ct);
         if (plan.DependencyPlanSha256 is not null)
         {
             await VerifyDependenciesAsync(plan, ct);
         }
+
         if (staged != new ExperimentStageReceipt(manifest, plan.ManifestSha256, plan.SourceSnapshotId))
         {
             throw new InvalidDataException("Host staged identity does not match the approved plan.");
@@ -159,15 +170,19 @@ public sealed class ExperimentService(CMakeWorkflowClient client)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(archivePath);
-        ExperimentSourceBundle bundle = request.Bundle ?? throw new ArgumentException("Source bundle metadata is required.", nameof(request));
+        ExperimentSourceBundle bundle = request.Bundle ??
+                                        throw new ArgumentException("Source bundle metadata is required.",
+                                            nameof(request));
         client.RequireCapability("experiment/sourceChunk");
         if (request.BinaryManifest.HasValue)
         {
             client.RequireCapability("experiment/binary-v1");
         }
+
         await using FileStream archive = await OpenVerifiedArchiveAsync(bundle, archivePath, ct);
 
-        ExperimentSourceChunk chunk = new(request.ExperimentId, bundle.Sha256, bundle.Size, 0, ReadOnlyMemory<byte>.Empty);
+        ExperimentSourceChunk chunk = new(request.ExperimentId, bundle.Sha256, bundle.Size, 0,
+            ReadOnlyMemory<byte>.Empty);
         long offset = await WriteChunkAsync(chunk, ct);
         while (offset >= 0 && offset < bundle.Size)
         {
@@ -179,8 +194,10 @@ public sealed class ExperimentService(CMakeWorkflowClient client)
             {
                 throw new InvalidDataException("Host source upload did not advance.");
             }
+
             offset = next;
         }
+
         return offset == bundle.Size
             ? await client.Workflows.StageExperimentAsync(request, ct)
             : throw new InvalidDataException("Host returned an invalid source upload offset.");
@@ -192,9 +209,11 @@ public sealed class ExperimentService(CMakeWorkflowClient client)
         FileStream archive = File.OpenRead(archivePath);
         try
         {
-            return bundle.Size is > 0 and <= ExperimentSourceBundle.MaximumArchiveBytes && archive.Length == bundle.Size &&
+            return bundle.Size is > 0 and <= ExperimentSourceBundle.MaximumArchiveBytes &&
+                   archive.Length == bundle.Size &&
                    Convert.ToHexString(await SHA256.HashDataAsync(archive, ct)) == bundle.Sha256
-                ? archive : throw new InvalidDataException("Local source archive does not match the approved plan.");
+                ? archive
+                : throw new InvalidDataException("Local source archive does not match the approved plan.");
         }
         catch
         {

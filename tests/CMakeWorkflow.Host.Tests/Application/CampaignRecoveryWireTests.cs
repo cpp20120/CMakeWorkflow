@@ -21,10 +21,12 @@ internal static class CampaignRecoveryWireTests
         await File.WriteAllTextAsync(header, "// Compiler-failure fixture.", ct);
         string run = Path.Combine(host.Root, "campaign");
         string report = Path.Combine(run, "report.json");
-        await using (CMakeWorkflowClient first = await CMakeWorkflowClient.ConnectAsync(new(host.Endpoint, host.Root), ct))
+        await using (CMakeWorkflowClient first =
+                     await CMakeWorkflowClient.ConnectAsync(new(host.Endpoint, host.Root), ct))
         {
             CampaignResult failure = await first.Campaigns.MutationAsync(
-                new(source, ReportPath: report, Suite: "queue", Compiler: "cmake", Seed: "123", Cases: 8, Steps: 8, TimeoutSeconds: 10), ct);
+                new(source, ReportPath: report, Suite: "queue", Compiler: "cmake", Seed: "123", Cases: 8, Steps: 8,
+                    TimeoutSeconds: 10), ct);
             Check(failure.ExitCode == 2, "Expected observed compile failure.");
         }
 
@@ -33,18 +35,21 @@ internal static class CampaignRecoveryWireTests
         string authority = Path.Combine(root, CampaignTerminalEvidence.FileName);
         byte[] before = await File.ReadAllBytesAsync(authority, ct);
         File.Delete(report);
-        await using CMakeWorkflowClient second = await CMakeWorkflowClient.ConnectAsync(new(host.Endpoint, host.Root), ct);
+        await using CMakeWorkflowClient second =
+            await CMakeWorkflowClient.ConnectAsync(new(host.Endpoint, host.Root), ct);
         CampaignRecoveryRequest request = new(run, trial);
         CampaignRecoveryStatus inspected = await second.Campaigns.InspectAsync(request, ct);
         Check(inspected.State == CampaignRecoveryState.Terminal && inspected.TerminalStatus == "failed" &&
-            inspected.TrialId == trial && !File.Exists(report), "Inspect changed the failed trial or wrote its projection.");
+              inspected.TrialId == trial && !File.Exists(report),
+            "Inspect changed the failed trial or wrote its projection.");
         CampaignRecoveryStatus restored = await second.Campaigns.ResumeAsync(request, ct);
         byte[] current = await File.ReadAllBytesAsync(authority, ct);
         Check(restored.State == CampaignRecoveryState.Terminal && restored.TerminalStatus == "failed" &&
-            File.Exists(report) && before.SequenceEqual(current), "Resume changed terminal evidence.");
+              File.Exists(report) && before.SequenceEqual(current), "Resume changed terminal evidence.");
         string absent = Path.Combine(host.Root, "missing");
         CampaignRecoveryStatus refused = await second.Campaigns.ResumeAsync(new(absent, trial), ct);
-        Check(refused.State == CampaignRecoveryState.InvalidEvidence && !Directory.Exists(absent), "Resume created a fresh trial.");
+        Check(refused.State == CampaignRecoveryState.InvalidEvidence && !Directory.Exists(absent),
+            "Resume created a fresh trial.");
         Console.WriteLine("Campaign recovery SDK and Host wire checks passed.");
     }
 

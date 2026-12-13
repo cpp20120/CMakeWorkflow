@@ -39,6 +39,7 @@ public sealed class HistoryService(CMakeWorkflowClient client)
             {
                 return status;
             }
+
             await Task.Delay(delay, ct);
         }
     }
@@ -68,8 +69,10 @@ public sealed class HistoryService(CMakeWorkflowClient client)
             {
                 throw new InvalidDataException($"Operation measurement limit {limit} exceeded; narrow the query.");
             }
+
             measurements.AddRange(rows);
         }
+
         OperationHistoryRuns current = await GetOperationRunsAsync(operationId, ct);
         return current.DatabasePath == receipt.DatabasePath && current.Runs.SequenceEqual(receipt.Runs)
             ? measurements.AsReadOnly()
@@ -124,6 +127,7 @@ public sealed class HistoryService(CMakeWorkflowClient client)
             {
                 yield break;
             }
+
             query = query with { Cursor = next };
         }
     }
@@ -174,6 +178,7 @@ public sealed class HistoryService(CMakeWorkflowClient client)
         {
             client.RequireCapability("history/selectedCompare");
         }
+
         client.RequireCapability("history/compare");
         return RpcRefusals.TranslateAsync(() => client.Proxy.HistoryCompareAsync(query, ct));
     }

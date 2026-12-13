@@ -11,33 +11,36 @@ public sealed partial class DoctorSession
 {
     private static readonly string[] ProfileTraceSidecarSuffixes =
     [
-    ".perf-report.txt",
-    ".toc.xml",
-    ".manifest.json",
-    ".events.xml"
-];
+        ".perf-report.txt",
+        ".toc.xml",
+        ".manifest.json",
+        ".events.xml"
+    ];
+
     private static readonly string[] ProfileSummarySidecarSuffixes =
     [
-    ".json",
-    ".stacks.json",
-    ".timeline.jsonl",
-    ".etw.json",
-    ".etw-samples.jsonl",
-    ".perf-toolkit-samples.jsonl",
-    ".perf-toolkit-stacks.json",
-    ".perf-toolkit-schedule.jsonl",
-    ".perf-scheduler.json",
-    ".perf-modules.json",
-    ".ctf-events.json",
-    ".ctf-scheduler.json",
-    ".perfetto-evidence.json"
-];
+        ".json",
+        ".stacks.json",
+        ".timeline.jsonl",
+        ".etw.json",
+        ".etw-samples.jsonl",
+        ".perf-toolkit-samples.jsonl",
+        ".perf-toolkit-stacks.json",
+        ".perf-toolkit-schedule.jsonl",
+        ".perf-scheduler.json",
+        ".perf-modules.json",
+        ".ctf-events.json",
+        ".ctf-scheduler.json",
+        ".perfetto-evidence.json"
+    ];
+
     private static readonly string[] ProfileRootReportNames =
     [
-    "analysis.json",
-    "comparison.json",
-    "counter-comparison.json"
-];
+        "analysis.json",
+        "comparison.json",
+        "counter-comparison.json"
+    ];
+
     // Saved-trace analysis can be repeated; it is never treated as a durable
     // benchmark run or as new uninstrumented timing samples.
     public Task<ProfileAnalysis> ProfileAnalyzeAsync(ProfileAnalyzeRequest request,
@@ -59,6 +62,7 @@ public sealed partial class DoctorSession
         {
             throw new ApplicationRefusal("invalid_data", "Expected 1..256 capture result files.");
         }
+
         // ProfileAnalyzer uses capture identifiers for output paths; validate
         // names and linked paths before invoking external analysis tools.
         foreach (string capture in captures)
@@ -97,8 +101,10 @@ public sealed partial class DoctorSession
             ? throw new InvalidDataException("Profiler analysis did not produce analysis.json.")
             : new ProfileAnalysis(1, root, analysis);
     }
+
     private static string? ReadCaptureText(JsonElement item, string name) =>
         item.ValueKind == JsonValueKind.Object && item.TryGetProperty(name, out JsonElement value) &&
-        value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-
+        value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
 }

@@ -4,7 +4,8 @@ using CMakeWorkflow.Sources;
 
 if (args.Length == 0)
 {
-    await Console.Error.WriteLineAsync("Usage: store-path <canonical-workspace> | capture-git <store> <repo-root> [--include-untracked] | capture-files <store> <source> <path>... | inspect <store> <id> | restore <store> <id> <destination> | self-test");
+    await Console.Error.WriteLineAsync(
+        "Usage: store-path <canonical-workspace> | capture-git <store> <repo-root> [--include-untracked] | capture-files <store> <source> <path>... | inspect <store> <id> | restore <store> <id> <destination> | self-test");
     return 2;
 }
 
@@ -22,8 +23,9 @@ try
                 {
                     throw new ArgumentException("Unknown capture-git flag.");
                 }
+
                 GitSourceCapture result = await new SourceCaptureService(
-                    new LoreSnapshotStore(args[1]), new GitSourceSelector())
+                        new LoreSnapshotStore(args[1]), new GitSourceSelector())
                     .CaptureGitAsync(args[2], includeUntracked);
                 Console.WriteLine(JsonSerializer.Serialize(result));
                 break;
@@ -40,11 +42,13 @@ try
             break;
         case "self-test" when args.Length == 1:
             await SelfTestAsync();
-            Console.WriteLine("Source P2/P3: Lore capture, persistence, restore, Git staged/unstaged/deleted/ignored/untracked, safety passed.");
+            Console.WriteLine(
+                "Source P2/P3: Lore capture, persistence, restore, Git staged/unstaged/deleted/ignored/untracked, safety passed.");
             break;
         default:
             throw new ArgumentException("Invalid command or arguments.");
     }
+
     return 0;
 }
 #pragma warning disable CA1031 // CLI boundary must turn any failure into nonzero exit.
@@ -91,8 +95,11 @@ static async Task SelfTestAsync()
                 _ = await git.SelectAsync(source, ct: canceled.Token);
                 throw new UnreachableException("Canceled Git selection succeeded.");
             }
-            catch (OperationCanceledException error) when (error.CancellationToken == canceled.Token) { }
+            catch (OperationCanceledException error) when (error.CancellationToken == canceled.Token)
+            {
+            }
         }
+
         GitSourceSelection selected = await git.SelectAsync(source);
         Check(selected.HeadCommit is { Length: 40 }, "HEAD should be present.");
         Check(selected.Files.Contains("main.cpp", StringComparer.Ordinal), "Modified tracked file missing.");
@@ -117,7 +124,8 @@ static async Task SelfTestAsync()
         Check(selectedUntracked != first, "Untracked opt-in should change identity.");
 
         await File.WriteAllTextAsync(Path.Combine(source, "main.cpp"), "int main(){return 3;}\n");
-        string second = (await new SourceCaptureService(new LoreSnapshotStore(store), git).CaptureGitAsync(source)).SnapshotId;
+        string second = (await new SourceCaptureService(new LoreSnapshotStore(store), git).CaptureGitAsync(source))
+            .SnapshotId;
         Check(first != second, "Changed working tree must change snapshot ID.");
         LoreSnapshotStore reopened = new(store);
         string one = Path.Combine(tmp, "first");
@@ -130,8 +138,11 @@ static async Task SelfTestAsync()
                 await reopened.MaterializeAsync(first, one, canceled.Token);
                 throw new UnreachableException("Canceled materialization succeeded.");
             }
-            catch (OperationCanceledException error) when (error.CancellationToken == canceled.Token) { }
+            catch (OperationCanceledException error) when (error.CancellationToken == canceled.Token)
+            {
+            }
         }
+
         Check(!Directory.Exists(one), "Canceled materialization published a source tree.");
         await reopened.MaterializeAsync(first, one);
         await reopened.MaterializeAsync(second, two);
@@ -186,7 +197,8 @@ static async Task SelfTestAsync()
         string historicalManifest = Path.Combine(manifests, first + ".json");
         string historicalBindings = Path.Combine(manifests, first + ".lore.json");
         byte[] historicalManifestBytes = SnapshotIdentity.Serialize(logical.Files);
-        byte[] historicalBindingBytes = JsonSerializer.SerializeToUtf8Bytes(physical, SourceSnapshotJson.Default.LoreBindings);
+        byte[] historicalBindingBytes =
+            JsonSerializer.SerializeToUtf8Bytes(physical, SourceSnapshotJson.Default.LoreBindings);
         await File.WriteAllBytesAsync(historicalManifest, historicalManifestBytes);
         await File.WriteAllBytesAsync(historicalBindings, historicalBindingBytes);
         File.Delete(native);
@@ -205,27 +217,31 @@ static async Task SelfTestAsync()
             "Native recapture changed evidence.");
 
         Check(historicalManifestBytes.SequenceEqual(recapturedManifest) &&
-            historicalBindingBytes.SequenceEqual(recapturedBindings),
+              historicalBindingBytes.SequenceEqual(recapturedBindings),
             "Recapture modified historical metadata.");
 
         // Even a valid historical pair cannot hide a corrupt native frame.
         await File.WriteAllBytesAsync(native, [.. frame, 0]);
-        await ExpectFailureAsync(() => reopened.InspectAsync(first), "native corruption with historical fallback present");
-        await ExpectFailureAsync(() => reopened.VerifyAsync(first, CancellationToken.None), "corrupt native verification");
+        await ExpectFailureAsync(() => reopened.InspectAsync(first),
+            "native corruption with historical fallback present");
+        await ExpectFailureAsync(() => reopened.VerifyAsync(first, CancellationToken.None),
+            "corrupt native verification");
         await ExpectFailureAsync(() => reopened.CaptureAsync(one, [.. logical.Files.Select(file => file.Path)]),
             "capture must not overwrite corrupt native metadata");
         await File.WriteAllBytesAsync(native, frame);
         SnapshotFile[] changed = [.. logical.Files];
         changed[0] = changed[0] with { Size = changed[0].Size + 1 };
         await File.WriteAllBytesAsync(native, NativeLoreSnapshot.Encode(logical with { Files = changed }, physical));
-        await ExpectFailureAsync(() => reopened.InspectAsync(first), "canonical native manifest with wrong logical identity");
+        await ExpectFailureAsync(() => reopened.InspectAsync(first),
+            "canonical native manifest with wrong logical identity");
         // A syntactically valid locator is not sufficient: its bytes must match logical evidence.
         LorePointer[] wrong = [.. physical.Files];
         int asset = Array.FindIndex(wrong, pointer => pointer.Path == "asset.bin");
         int main = Array.FindIndex(wrong, pointer => pointer.Path == "main.cpp");
         wrong[asset] = wrong[asset] with { LoreHash = wrong[main].LoreHash, LoreContext = wrong[main].LoreContext };
         await File.WriteAllBytesAsync(native, NativeLoreSnapshot.Encode(logical, physical with { Files = wrong }));
-        await ExpectFailureAsync(() => reopened.VerifyAsync(first, CancellationToken.None), "native locator points to different bytes");
+        await ExpectFailureAsync(() => reopened.VerifyAsync(first, CancellationToken.None),
+            "native locator points to different bytes");
         await File.WriteAllBytesAsync(native, frame);
         _ = await reopened.VerifyAsync(first, CancellationToken.None);
     }
@@ -266,8 +282,9 @@ static void RunGit(string root, params string[] arguments)
     {
         start.ArgumentList.Add(argument);
     }
+
     using Process process = Process.Start(start)
-        ?? throw new IOException("Failed to start git.");
+                            ?? throw new IOException("Failed to start git.");
     Task<string> stdout = process.StandardOutput.ReadToEndAsync();
     Task<string> stderr = process.StandardError.ReadToEndAsync();
     process.WaitForExit();
@@ -294,7 +311,9 @@ static async Task ExpectFailureAsync(Func<Task> action, string name)
         await action();
         throw new UnreachableException("Expected refusal: " + name);
     }
-    catch (Exception error) when (error is InvalidDataException or IOException or ArgumentException) { }
+    catch (Exception error) when (error is InvalidDataException or IOException or ArgumentException)
+    {
+    }
 }
 
 static void ExpectFailure(Action action, string name)
@@ -307,5 +326,6 @@ static void ExpectFailure(Action action, string name)
     {
         return;
     }
+
     throw new InvalidOperationException($"Expected failure: {name}");
 }

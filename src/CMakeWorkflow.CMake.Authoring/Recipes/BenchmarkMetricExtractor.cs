@@ -24,21 +24,25 @@ internal static class BenchmarkMetricExtractor
         foreach (BenchmarkMetricField? field in metrics.Fields)
         {
             if (field is null || !IsPath(field.Path)
-                || !IsIdentifier(field.Name) || field.Name is "process_wall_time" or "peak_rss_bytes" or "cpu_time" or "artifact_result_bytes"
-                || !names.Add(field.Name)
-                || field.Unit is not { Length: >= 1 and <= 32 } || field.Unit.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
-                || field.Direction is not ("lower-is-better" or "higher-is-better"))
+                              || !IsIdentifier(field.Name) || field.Name is "process_wall_time" or "peak_rss_bytes"
+                                  or "cpu_time" or "artifact_result_bytes"
+                              || !names.Add(field.Name)
+                              || field.Unit is not { Length: >= 1 and <= 32 } ||
+                              field.Unit.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
+                              || field.Direction is not ("lower-is-better" or "higher-is-better"))
             {
-                throw new ArgumentException("metrics.fields requires a dotted property path, a unique non-reserved name, a unit and direction lower-is-better or higher-is-better.");
+                throw new ArgumentException(
+                    "metrics.fields requires a dotted property path, a unique non-reserved name, a unit and direction lower-is-better or higher-is-better.");
             }
         }
     }
 
     private static bool IsPath(string? value) => value is { Length: >= 1 and <= 256 }
-        && value.Split('.').All(IsIdentifier);
+                                                 && value.Split('.').All(IsIdentifier);
 
     private static bool IsIdentifier(string? value) => value is { Length: >= 1 and <= 64 }
-        && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
+                                                       && value.All(c =>
+                                                           char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
 
     internal static async Task<IReadOnlyList<BenchmarkMetricSample>> ReadAsync(
         BenchmarkMetrics metrics, string stdout, CancellationToken ct)
@@ -75,7 +79,8 @@ internal static class BenchmarkMetricExtractor
             }
         }
 
-        return element.ValueKind == JsonValueKind.Number && element.TryGetDouble(out double value) && double.IsFinite(value)
+        return element.ValueKind == JsonValueKind.Number && element.TryGetDouble(out double value) &&
+               double.IsFinite(value)
             ? value
             : throw new InvalidDataException($"Benchmark metric path '{path}' must contain a finite JSON number.");
     }

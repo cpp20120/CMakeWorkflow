@@ -10,15 +10,17 @@ public static class HostPreparation
 {
     public static HostRequirements ReadRequirements(string path)
     {
-        HostRequirements value = JsonSerializer.Deserialize(File.ReadAllText(path), HostPreparationJson.Default.HostRequirements)
-                    ?? throw new InvalidDataException("Environment requirements are empty.");
+        HostRequirements value =
+            JsonSerializer.Deserialize(File.ReadAllText(path), HostPreparationJson.Default.HostRequirements)
+            ?? throw new InvalidDataException("Environment requirements are empty.");
         return value.SchemaVersion != 1 || value.ToolProfiles is not { Length: > 0 } ||
-            value.ToolProfiles.Any(string.IsNullOrWhiteSpace) ||
-            value.MaxPerfEventParanoid is < -1 or > 4 ||
-            (value.CpuGovernor is not null && value.CpuGovernor is not ("performance" or "powersave" or "schedutil")) ||
-            (value.WindowsPowerScheme is not null && !Guid.TryParseExact(value.WindowsPowerScheme, "D", out _)) ||
-            (value.WindowsPowerScheme is not null &&
-            (value.MaxPerfEventParanoid is not null || value.CpuGovernor is not null))
+               value.ToolProfiles.Any(string.IsNullOrWhiteSpace) ||
+               value.MaxPerfEventParanoid is < -1 or > 4 ||
+               (value.CpuGovernor is not null &&
+                value.CpuGovernor is not ("performance" or "powersave" or "schedutil")) ||
+               (value.WindowsPowerScheme is not null && !Guid.TryParseExact(value.WindowsPowerScheme, "D", out _)) ||
+               (value.WindowsPowerScheme is not null &&
+                (value.MaxPerfEventParanoid is not null || value.CpuGovernor is not null))
             ? throw new InvalidDataException("Unsupported or invalid environment requirements.")
             : value;
     }
@@ -59,10 +61,13 @@ public static class HostPreparation
 
         string[] policies = requirements.CpuGovernor is null
             ? []
-            : [.. (cpuPaths ?? (OperatingSystem.IsLinux()
-                ? HostSettingsProvisioner.EnumerateCpuPaths()
-                : throw new PlatformNotSupportedException("Linux cpufreq policies unavailable.")))
-            .Order(StringComparer.Ordinal)];
+            :
+            [
+                .. (cpuPaths ?? (OperatingSystem.IsLinux()
+                    ? HostSettingsProvisioner.EnumerateCpuPaths()
+                    : throw new PlatformNotSupportedException("Linux cpufreq policies unavailable.")))
+                .Order(StringComparer.Ordinal)
+            ];
         if (policies.Length != policies.Distinct(StringComparer.Ordinal).Count())
         {
             throw new InvalidDataException("Duplicate CPU policies in host topology.");
@@ -76,11 +81,11 @@ public static class HostPreparation
                 : Array.Empty<HostSettingChange>();
         string requirementsHash = Convert.ToHexString(SHA256.HashData(content));
         string planMaterial = requirementsHash + "\n" +
-                           JsonSerializer.Serialize(toolPlan, ToolingJson.Default.ToolingPlan) + "\n" +
-                           JsonSerializer.Serialize(findings, HostPreparationJson.Default.ListHostFinding) + "\n" +
-                           JsonSerializer.Serialize(systemChanges,
-                               HostPreparationJson.Default.IReadOnlyListHostSettingChange) + "\n" +
-                           JsonSerializer.Serialize(policies, HostPreparationJson.Default.StringArray);
+                              JsonSerializer.Serialize(toolPlan, ToolingJson.Default.ToolingPlan) + "\n" +
+                              JsonSerializer.Serialize(findings, HostPreparationJson.Default.ListHostFinding) + "\n" +
+                              JsonSerializer.Serialize(systemChanges,
+                                  HostPreparationJson.Default.IReadOnlyListHostSettingChange) + "\n" +
+                              JsonSerializer.Serialize(policies, HostPreparationJson.Default.StringArray);
         string approvalHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(planMaterial)));
         return new(1, requirementsHash, fullPath,
             toolPlan, findings, toolPlan.Ready && findings.All(f => f.Status == "ready"), approvalHash, systemChanges,
@@ -105,8 +110,13 @@ public static class HostPreparation
 
         if (requirements.CpuGovernor is string expected)
         {
-            IReadOnlyList<string> policies = cpuPaths ?? (OperatingSystem.IsLinux() ? HostSettingsProvisioner.EnumerateCpuPaths() : []);
-            string?[] values = [.. policies.Select(path => backend is null ? ReadLinuxSetting(path) : backend.Read(path)).Distinct(StringComparer.Ordinal)];
+            IReadOnlyList<string> policies =
+                cpuPaths ?? (OperatingSystem.IsLinux() ? HostSettingsProvisioner.EnumerateCpuPaths() : []);
+            string?[] values =
+            [
+                .. policies.Select(path => backend is null ? ReadLinuxSetting(path) : backend.Read(path))
+                    .Distinct(StringComparer.Ordinal)
+            ];
             string? observed = values.Length == 0 ? null : string.Join(",", values);
             findings.Add(new("cpu_governor", values.Length > 0 && values.All(v => v == expected) ? "ready" : "drift",
                 observed,
@@ -153,7 +163,8 @@ public static class HostPreparation
         ArgumentNullException.ThrowIfNull(approved);
         ArgumentNullException.ThrowIfNull(service);
         // Recompute before any mutation; neither requirements nor planned commands may drift.
-        HostPreparationPlan current = await InspectAsync(approved.Source, service, packageManager, installDirectory, ct, backend,
+        HostPreparationPlan current = await InspectAsync(approved.Source, service, packageManager, installDirectory, ct,
+            backend,
             cpuPaths, windowsProbe);
         if (current.ApprovalSha256 != approved.ApprovalSha256 ||
             current.RequirementsSha256 != approved.RequirementsSha256 ||
@@ -207,7 +218,8 @@ public static class HostPreparation
             }
         }
 
-        HostPreparationPlan checkedPlan = await InspectAsync(approved.Source, service, packageManager, installDirectory, ct, backend,
+        HostPreparationPlan checkedPlan = await InspectAsync(approved.Source, service, packageManager, installDirectory,
+            ct, backend,
             cpuPaths, windowsProbe);
         if (systemChanges.Count > 0)
         {

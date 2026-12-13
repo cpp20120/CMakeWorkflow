@@ -22,7 +22,7 @@ public static class ManagedLinuxSdk
         }
 
         string actual = ReadGlibcVersion() ??
-            throw new PlatformNotSupportedException("Managed Clang and its SDK require a glibc host.");
+                        throw new PlatformNotSupportedException("Managed Clang and its SDK require a glibc host.");
 
         if (!Version.TryParse(actual, out Version? version) || version < MinimumGlibc)
         {
@@ -64,7 +64,8 @@ public static class ManagedLinuxSdk
         {
             if (!File.Exists(Path.Combine(sysroot, file)))
             {
-                throw new InvalidDataException($"The pinned Linux SDK is missing {file}. Reapply the linux-clang tooling profile.");
+                throw new InvalidDataException(
+                    $"The pinned Linux SDK is missing {file}. Reapply the linux-clang tooling profile.");
             }
         }
     }
@@ -97,11 +98,14 @@ public static class ManagedLinuxSdk
             ["LC_ALL"] = "C"
         };
         ToolCommandResult linked = await runtime.RunAsync(Path.Combine(llvm, "bin", "clang++"),
-            ["--no-default-config", "--target=" + TargetTriple, "--sysroot=" + sysroot,
-                "--gcc-install-dir=" + GccRuntime(sysroot), "--ld-path=" + Path.Combine(llvm, "bin", "ld.lld"),
-                "-Wl,-t", source, "-o", program], TimeSpan.FromSeconds(45), environment, ct);
+        [
+            "--no-default-config", "--target=" + TargetTriple, "--sysroot=" + sysroot,
+            "--gcc-install-dir=" + GccRuntime(sysroot), "--ld-path=" + Path.Combine(llvm, "bin", "ld.lld"),
+            "-Wl,-t", source, "-o", program
+        ], TimeSpan.FromSeconds(45), environment, ct);
 
-        string[] inputs = linked.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string[] inputs =
+            linked.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (linked.ExitCode != 0 || !inputs.Any(p => p.EndsWith("/Scrt1.o", StringComparison.Ordinal)) ||
             !inputs.Any(p => p.EndsWith("/libc.so.6", StringComparison.Ordinal)) ||
             !inputs.Any(p => p.EndsWith("/libstdc++.so", StringComparison.Ordinal)) ||
@@ -109,14 +113,16 @@ public static class ManagedLinuxSdk
                             !p.StartsWith(directory + "/", StringComparison.Ordinal) &&
                             !p.StartsWith(llvm + "/", StringComparison.Ordinal)))
         {
-            throw new InvalidDataException("Clang/LLD failed the pinned SDK compile-and-link check: " + linked.Error.Trim());
+            throw new InvalidDataException("Clang/LLD failed the pinned SDK compile-and-link check: " +
+                                           linked.Error.Trim());
         }
 
         ToolCommandResult executed = await runtime.RunAsync(program, [], TimeSpan.FromSeconds(15), environment, ct);
         if (executed.ExitCode != 0 || executed.Output != "cmakeworkflow-sdk")
         {
-            throw new InvalidDataException($"The SDK-linked executable requires a compatible host runtime ({Runtime}): " +
-                                           executed.Error.Trim());
+            throw new InvalidDataException(
+                $"The SDK-linked executable requires a compatible host runtime ({Runtime}): " +
+                executed.Error.Trim());
         }
     }
 }

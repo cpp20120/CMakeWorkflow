@@ -9,7 +9,10 @@ using CMakeWorkflow.Tooling.Tools;
 namespace CMakeWorkflow.Host.Sessions;
 
 // One instance per connection. Never changes process-wide cwd or environment.
-[method: SuppressMessage("Design", "CA1068", Justification = "disconnected is the connection lifetime captured by the session, not a per-call cancellation token; the constructor also requires Fix coordination and notification callbacks.")]
+[method:
+    SuppressMessage("Design", "CA1068",
+        Justification =
+            "disconnected is the connection lifetime captured by the session, not a per-call cancellation token; the constructor also requires Fix coordination and notification callbacks.")]
 public sealed partial class DoctorSession(
     Func<string, ToolingService> createTooling,
     Func<DoctorProgress, Task> progress,
@@ -77,14 +80,19 @@ public sealed partial class DoctorSession(
         {
             capabilities = [.. capabilities, "host/status"];
         }
+
         if (WorkspaceAdministration is not null)
         {
             capabilities = [.. capabilities, .. WorkspaceCapabilities];
         }
+
         if (OperatingSystem.IsLinux())
         {
-            capabilities = [.. capabilities, "experiment/stage", "experiment/sourceChunk", "experiment/resources",
-                "experiment/dependencies", "experiment/binary-v1"];
+            capabilities =
+            [
+                .. capabilities, "experiment/stage", "experiment/sourceChunk", "experiment/resources",
+                "experiment/dependencies", "experiment/binary-v1"
+            ];
         }
 
         if (OperatingSystem.IsWindows())
@@ -123,7 +131,8 @@ public sealed partial class DoctorSession(
             throw new ArgumentException("installDirectory must be absolute.");
         }
 
-        using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, disconnected);
+        using CancellationTokenSource lifetime =
+            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, disconnected);
         // Bound each connection to one probe at a time; separate clients remain independent.
         await gate.WaitAsync(lifetime.Token);
         try

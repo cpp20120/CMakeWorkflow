@@ -101,7 +101,8 @@ internal static class DurableByteWriter
         else
         {
             File.Move(temporary, destination);
-            for (string? parent = Path.GetDirectoryName(destination); parent is not null;
+            for (string? parent = Path.GetDirectoryName(destination);
+                 parent is not null;
                  parent = Path.GetDirectoryName(parent))
             {
                 SyncDirectory(parent);
@@ -109,7 +110,8 @@ internal static class DurableByteWriter
 
             if (OperatingSystem.IsMacOS())
             {
-                using FileStream committed = File.Open(destination, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+                using FileStream committed =
+                    File.Open(destination, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
                 FullSync(committed);
             }
         }
@@ -125,6 +127,7 @@ internal static class DurableByteWriter
             {
                 throw NativeError("Deployment directory publication");
             }
+
             return;
         }
 

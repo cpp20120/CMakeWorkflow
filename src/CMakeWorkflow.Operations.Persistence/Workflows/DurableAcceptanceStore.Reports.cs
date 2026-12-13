@@ -17,14 +17,14 @@ public sealed partial class DurableAcceptanceStore
 {
     private const string NativeWorkflowReportSchema = """
 
-        CREATE TABLE workflow_terminal_reports (
-            operation_id TEXT PRIMARY KEY REFERENCES operation_finalizations(operation_id),
-            document_id TEXT NOT NULL CHECK(length(document_id)=64),
-            blob_id TEXT NOT NULL CHECK(length(blob_id)=64),
-            schema_version INTEGER NOT NULL CHECK(schema_version=1),
-            stored_length INTEGER NOT NULL CHECK(stored_length BETWEEN 16 AND 16777224)
-        ) STRICT, WITHOUT ROWID;
-        """;
+                                                      CREATE TABLE workflow_terminal_reports (
+                                                          operation_id TEXT PRIMARY KEY REFERENCES operation_finalizations(operation_id),
+                                                          document_id TEXT NOT NULL CHECK(length(document_id)=64),
+                                                          blob_id TEXT NOT NULL CHECK(length(blob_id)=64),
+                                                          schema_version INTEGER NOT NULL CHECK(schema_version=1),
+                                                          stored_length INTEGER NOT NULL CHECK(stored_length BETWEEN 16 AND 16777224)
+                                                      ) STRICT, WITHOUT ROWID;
+                                                      """;
 
     internal NativeReportReference? ReadNativeReportReference(string operation, SqliteTransaction? tx = null)
     {
@@ -35,7 +35,8 @@ public sealed partial class DurableAcceptanceStore
 
         using SqliteCommand sql = connection.CreateCommand();
         sql.Transaction = tx;
-        sql.CommandText = "SELECT document_id,blob_id,schema_version,stored_length FROM workflow_terminal_reports WHERE operation_id=$operation;";
+        sql.CommandText =
+            "SELECT document_id,blob_id,schema_version,stored_length FROM workflow_terminal_reports WHERE operation_id=$operation;";
         _ = sql.Parameters.AddWithValue("$operation", operation);
         using SqliteDataReader row = sql.ExecuteReader();
         return row.Read() ? new(new(row.GetString(0)), new(row.GetString(1)), row.GetInt32(2), row.GetInt64(3)) : null;
@@ -46,16 +47,16 @@ public sealed partial class DurableAcceptanceStore
     {
         using SqliteCommand sql = connection.CreateCommand();
         sql.CommandText = """
-            SELECT operation_id FROM operation_finalizations
-            WHERE run_directory=$directory AND terminal_state='succeeded';
-            """;
+                          SELECT operation_id FROM operation_finalizations
+                          WHERE run_directory=$directory AND terminal_state='succeeded';
+                          """;
         _ = sql.Parameters.AddWithValue("$directory", directory);
         string operation = (string?)await sql.ExecuteScalarAsync(ct)
-            ?? throw new InvalidDataException("Replay source has no succeeded native finalization.");
+                           ?? throw new InvalidDataException("Replay source has no succeeded native finalization.");
         AcceptedWorkflow accepted = Get(operation)
-            ?? throw new InvalidDataException("Missing replay source operation.");
+                                    ?? throw new InvalidDataException("Missing replay source operation.");
         NativeReportReference reference = ReadNativeReportReference(operation)
-            ?? throw new InvalidDataException("Missing native replay source report.");
+                                          ?? throw new InvalidDataException("Missing native replay source report.");
         NativeExecutionReport report = await ReadNativeReportAsync(accepted, reference, ct);
         return WorkflowPlanner.PathComparer.Equals(report.RunDirectory, directory)
             ? (report, reference.Document)
@@ -67,9 +68,9 @@ public sealed partial class DurableAcceptanceStore
         using SqliteCommand sql = connection.CreateCommand();
         sql.Transaction = tx;
         sql.CommandText = """
-            INSERT INTO workflow_terminal_reports(operation_id,document_id,blob_id,schema_version,stored_length)
-            VALUES($operation,$document,$blob,$version,$length);
-            """;
+                          INSERT INTO workflow_terminal_reports(operation_id,document_id,blob_id,schema_version,stored_length)
+                          VALUES($operation,$document,$blob,$version,$length);
+                          """;
         _ = sql.Parameters.AddWithValue("$operation", operation);
         _ = sql.Parameters.AddWithValue("$document", reference.Document.Value);
         _ = sql.Parameters.AddWithValue("$blob", reference.Blob.Value);
@@ -88,7 +89,8 @@ public sealed partial class DurableAcceptanceStore
         VerifyNativeReportBinding(accepted, terminal);
         DocumentStore store = await OpenExecutionDocumentsAsync(ct);
         await RecoveryFaults.HitAsync("before-report-publication", null, ct);
-        DocumentDescriptor descriptor = await store.PublishExecutionReportAsync(terminal, ReportRetention(accepted.OperationId), ct);
+        DocumentDescriptor descriptor =
+            await store.PublishExecutionReportAsync(terminal, ReportRetention(accepted.OperationId), ct);
         // A retained report records the runner's evidence for exact retry. Only the ledger commit exposes it
         // as a verified outcome, and that commit must follow artifact verification on every attempt.
         await RecoveryFaults.HitAsync("before-terminal-artifact-verification", null, ct);
@@ -124,7 +126,8 @@ public sealed partial class DurableAcceptanceStore
         return await store.ResolveReferenceAsync(ReportRetention(operation), ct) is not null;
     }
 
-    internal async Task<NativeExecutionReport> ReadNativeReportAsync(AcceptedWorkflow accepted, NativeReportReference reference,
+    internal async Task<NativeExecutionReport> ReadNativeReportAsync(AcceptedWorkflow accepted,
+        NativeReportReference reference,
         CancellationToken ct)
     {
         using DocumentSession session = await OpenNativeReportDocumentAsync(reference, ct);
@@ -133,12 +136,14 @@ public sealed partial class DurableAcceptanceStore
         return report;
     }
 
-    internal async Task<DocumentSession> OpenNativeReportDocumentAsync(NativeReportReference reference, CancellationToken ct)
+    internal async Task<DocumentSession> OpenNativeReportDocumentAsync(NativeReportReference reference,
+        CancellationToken ct)
     {
         DocumentStore store = DocumentStore.OpenExistingReportStore(WorkflowLedgerPath.Documents(workspace));
         DocumentSession session = await store.OpenAsync(reference.Document, ct: ct);
         if (session.Descriptor.Blob != reference.Blob || session.Descriptor.SchemaVersion != reference.SchemaVersion ||
-            session.Descriptor.StoredLength != reference.StoredLength || session.Descriptor.Codec != DocumentCodec.ExecutionReportCapnp)
+            session.Descriptor.StoredLength != reference.StoredLength ||
+            session.Descriptor.Codec != DocumentCodec.ExecutionReportCapnp)
         {
             session.Dispose();
             throw new InvalidDataException("Terminal report differs from its committed reference.");
@@ -163,10 +168,13 @@ public sealed partial class DurableAcceptanceStore
     {
         StoredPlanAuthorization authorization = ReadPlanAuthorization(accepted.OperationId, null);
         BinaryWorkflowInput binary = ReadBinaryInput(accepted.OperationId)
-            ?? throw new InvalidDataException("Terminal report has no accepted binary workflow.");
+                                     ?? throw new InvalidDataException(
+                                         "Terminal report has no accepted binary workflow.");
         if (terminal.WorkspaceId != accepted.WorkspaceId || terminal.OperationId != accepted.OperationId ||
-            terminal.RequestDigest != accepted.RequestDigest || terminal.WorkflowDocumentId != binary.Document.Id.Value ||
-            terminal.DispatchIdentity != authorization.Identity || terminal.PlanDocumentId != authorization.Document.Value ||
+            terminal.RequestDigest != accepted.RequestDigest ||
+            terminal.WorkflowDocumentId != binary.Document.Id.Value ||
+            terminal.DispatchIdentity != authorization.Identity ||
+            terminal.PlanDocumentId != authorization.Document.Value ||
             !PathComparer.Equals(terminal.RunDirectory, binary.ResultsDirectory) ||
             !string.Equals(terminal.Report.ManifestHash, accepted.ManifestSha256, StringComparison.OrdinalIgnoreCase) ||
             terminal.Report.SourceSnapshotId != GetSourceSnapshotId(accepted.OperationId) ||
@@ -183,7 +191,8 @@ public sealed partial class DurableAcceptanceStore
         sql.CommandText = "SELECT requested_at FROM operation_cancellations WHERE operation_id=$operation;";
         _ = sql.Parameters.AddWithValue("$operation", operation);
         return sql.ExecuteScalar() is string timestamp
-            ? DateTimeOffset.ParseExact(timestamp, "O", CultureInfo.InvariantCulture) : null;
+            ? DateTimeOffset.ParseExact(timestamp, "O", CultureInfo.InvariantCulture)
+            : null;
     }
 
     private static string ReportRetention(string operation) => "execution-report/" + operation;

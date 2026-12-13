@@ -30,6 +30,7 @@ public sealed partial class DoctorSession
         {
             throw new FileNotFoundException("Requirements not found.", full);
         }
+
         // Avoid opening attacker-controlled symlinks escaping the workspace.
         for (DirectoryInfo? current = new FileInfo(full).Directory;
              current is not null &&
@@ -42,14 +43,17 @@ public sealed partial class DoctorSession
             }
         }
 
-        return new FileInfo(full).LinkTarget is not null ? throw new ArgumentException("Symlinked requirements files are forbidden.") : full;
+        return new FileInfo(full).LinkTarget is not null
+            ? throw new ArgumentException("Symlinked requirements files are forbidden.")
+            : full;
     }
 
     public async Task<HostPreparationPlan> EnvironmentPlanAsync(EnvironmentPlanRequest request,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, disconnected);
+        using CancellationTokenSource lifetime =
+            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, disconnected);
         await gate.WaitAsync(lifetime.Token);
         try
         {
@@ -66,19 +70,22 @@ public sealed partial class DoctorSession
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, disconnected);
+        using CancellationTokenSource lifetime =
+            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, disconnected);
         await gate.WaitAsync(lifetime.Token);
         try
         {
             string path = GetEnvironmentRequirementsPath(request.RequirementsPath);
-            using IDisposable fixLease = fixes.TryAcquire() ?? throw new InvalidOperationException("Provisioning busy.");
+            using IDisposable fixLease =
+                fixes.TryAcquire() ?? throw new InvalidOperationException("Provisioning busy.");
             ToolingService service = createTooling(workspace!);
-            HostPreparationPlan plan = await HostPreparation.InspectAsync(path, service, PackageManagerKind.Auto, null, lifetime.Token);
+            HostPreparationPlan plan =
+                await HostPreparation.InspectAsync(path, service, PackageManagerKind.Auto, null, lifetime.Token);
             return string.IsNullOrEmpty(request.ApprovalSha256) ||
-                !string.Equals(request.ApprovalSha256, plan.ApprovalSha256, StringComparison.OrdinalIgnoreCase)
+                   !string.Equals(request.ApprovalSha256, plan.ApprovalSha256, StringComparison.OrdinalIgnoreCase)
                 ? throw new InvalidOperationException("Plan changed; review environment/plan again.")
                 : await HostPreparation.ApplyAsync(plan, service, PackageManagerKind.Auto, null,
-                lifetime.Token, request.AllowSystemChanges, auditDirectory: workspace);
+                    lifetime.Token, request.AllowSystemChanges, auditDirectory: workspace);
         }
         finally
         {

@@ -45,10 +45,11 @@ internal static partial class ProcessWorkflowCommand
         BinaryWorkflowSubmission.InitializeWorkspace(root);
         await using LocalDeveloperHost host = await LocalDeveloperHost.OpenAsync(root, cancellationToken);
         string hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
-        WorkflowOperation operation = await host.Client.Executions.StartAsync(new("process", requestId, manifest, hash, jobs, output)
-        {
-            HistoryPolicy = new(HistoryPolicyMode.Default)
-        }, cancellationToken);
+        WorkflowOperation operation = await host.Client.Executions.StartAsync(
+            new("process", requestId, manifest, hash, jobs, output)
+            {
+                HistoryPolicy = new(HistoryPolicyMode.Default)
+            }, cancellationToken);
         await Console.Error.WriteLineAsync("Operation " + operation.OperationId);
         OperationOverview observed;
         try
@@ -67,6 +68,7 @@ internal static partial class ProcessWorkflowCommand
             await Console.Out.WriteLineAsync(result.GetRawText());
             _ = await host.ObserveHistoryAsync(operation.OperationId, TimeSpan.FromSeconds(10), cancellationToken);
         }
+
         return observed.Operation.State switch { "succeeded" => 0, "failed" => 1, "canceled" => 130, _ => 4 };
     }
 
@@ -79,13 +81,17 @@ internal static partial class ProcessWorkflowCommand
             await Console.Out.WriteLineAsync(report.GetRawText());
             return 0;
         }
+
         if (args is ["cancel", string cancelRoot, string target])
         {
             await using LocalDeveloperHost host = await LocalDeveloperHost.OpenAsync(cancelRoot, cancellationToken);
-            CancellationReceipt receipt = await RequestCancellationAsync(host.Client.Operations.GetHandle(target), cancellationToken);
-            await Console.Out.WriteLineAsync(JsonSerializer.Serialize(receipt, ProcessWorkflowCliJson.Default.CancellationReceipt));
+            CancellationReceipt receipt =
+                await RequestCancellationAsync(host.Client.Operations.GetHandle(target), cancellationToken);
+            await Console.Out.WriteLineAsync(JsonSerializer.Serialize(receipt,
+                ProcessWorkflowCliJson.Default.CancellationReceipt));
             return 0;
         }
+
         if (args is ["artifacts", string artifactRoot, string artifactOperation, .. string[] tail])
         {
             await using LocalDeveloperHost host = await LocalDeveloperHost.OpenAsync(artifactRoot, cancellationToken);
@@ -93,14 +99,16 @@ internal static partial class ProcessWorkflowCommand
             OperationArtifactList artifacts = await handle.ListArtifactsAsync(cancellationToken);
             if (tail.Length == 0)
             {
-                await Console.Out.WriteLineAsync(JsonSerializer.Serialize(artifacts, ProcessWorkflowCliJson.Default.OperationArtifactList));
+                await Console.Out.WriteLineAsync(JsonSerializer.Serialize(artifacts,
+                    ProcessWorkflowCliJson.Default.OperationArtifactList));
                 return 0;
             }
 
             if (tail is [string artifactId, string targetPath])
             {
                 OperationArtifactInfo artifact = artifacts.Artifacts.Single(item => item.ArtifactId == artifactId);
-                await Console.Out.WriteLineAsync(await handle.DownloadArtifactAsync(artifact, targetPath, ct: cancellationToken));
+                await Console.Out.WriteLineAsync(
+                    await handle.DownloadArtifactAsync(artifact, targetPath, ct: cancellationToken));
                 return 0;
             }
         }

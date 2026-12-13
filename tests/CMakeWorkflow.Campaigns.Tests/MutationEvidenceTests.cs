@@ -27,7 +27,7 @@ internal static class MutationEvidenceTests
         byte[] encoded = result.Encode();
         MutationResultEvidence decoded = MutationResultEvidence.Decode(encoded);
         Check(encoded.AsSpan().SequenceEqual(decoded.Encode()) && decoded.Mutants.Single().Seconds == 0.125 &&
-            decoded.Mutants.Single().Output == "property failed:\n", "Mutation result roundtrip lost observations.");
+              decoded.Mutants.Single().Output == "property failed:\n", "Mutation result roundtrip lost observations.");
         Reject(() => (definition with { Suite = "queue" }).Encode());
         Reject(() => (definition with { TimeoutSeconds = 0 }).Encode());
         Reject(() => (result with { Mutants = [result.Mutants[0], result.Mutants[0]] }).Encode());
@@ -60,11 +60,14 @@ internal static class MutationEvidenceTests
         MutationDefinitionEvidence definition = Definition(run);
         CampaignTerminalEvidence first = await FreshAsync();
         byte[] originalProjection = await File.ReadAllBytesAsync(reportPath, ct);
-        Check(MutationNativeRun.Hash(originalProjection) == first.ReportSha256, "Mutation public report differs from terminal hash.");
+        Check(MutationNativeRun.Hash(originalProjection) == first.ReportSha256,
+            "Mutation public report differs from terminal hash.");
         File.Delete(reportPath);
         await CampaignTrialEvidence.VerifyAsync(run, first, null, ct);
-        (MutationDefinitionEvidence input, MutationResultEvidence output) = await MutationNativeDocuments.ReadAsync(run, first, null, ct);
-        Check(input == definition && output.Mutants.Single().Status == "KILLED(property)", "Native mutation needs its JSON projection.");
+        (MutationDefinitionEvidence input, MutationResultEvidence output) =
+            await MutationNativeDocuments.ReadAsync(run, first, null, ct);
+        Check(input == definition && output.Mutants.Single().Status == "KILLED(property)",
+            "Native mutation needs its JSON projection.");
         string blob = MutationNativeDocuments.BlobPath(run, first.TrialJournal!, first.ResultBlobId!);
         byte[] resultBytes = await File.ReadAllBytesAsync(blob, ct);
         byte[] changed = [.. resultBytes];
@@ -79,7 +82,8 @@ internal static class MutationEvidenceTests
 
         string legacy = Directory.CreateDirectory(Path.Combine(root, "legacy-mutation")).FullName;
         string legacyReport = Path.Combine(legacy, "report.json");
-        string legacyMarker = Path.Combine(legacy, CampaignTerminalEvidence.DirectoryName, CampaignTerminalEvidence.FileName);
+        string legacyMarker = Path.Combine(legacy, CampaignTerminalEvidence.DirectoryName,
+            CampaignTerminalEvidence.FileName);
         MutationDefinitionEvidence legacyDefinition = Definition(legacy) with { CatalogSha256 = null };
         MutationObservations observed = Observations();
         CampaignTrialEvidence historical = CampaignTrialEvidence.Begin(legacy, "mutation", legacyReport,
@@ -96,7 +100,8 @@ internal static class MutationEvidenceTests
         await ObserveAsync(historical, legacy, ct);
         byte[] projection = observed.Project(legacyDefinition);
         await File.WriteAllBytesAsync(legacyReport, projection, ct);
-        CampaignTerminalEvidence old = await historical.SealAsync(new("mutation", "report.json", MutationNativeRun.Hash(projection),
+        CampaignTerminalEvidence old = await historical.SealAsync(new("mutation", "report.json",
+            MutationNativeRun.Hash(projection),
             DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "succeeded"));
         byte[] oldBytes = old.Encode();
         await File.WriteAllBytesAsync(legacyMarker, oldBytes, ct);
@@ -109,9 +114,11 @@ internal static class MutationEvidenceTests
         byte[] beforeCommit = await File.ReadAllBytesAsync(legacyMarker, ct);
         Check(oldBytes.AsSpan().SequenceEqual(beforeCommit), "Precommit interruption changed authority.");
         await InterruptAsync("mutation-migration-after-commit");
-        CampaignTerminalEvidence migrated = CampaignTerminalEvidence.Decode(await File.ReadAllBytesAsync(legacyMarker, ct));
-        Check(migrated.HistoricalTerminalSha256 == MutationNativeRun.Hash(oldBytes) && migrated.TrialJournal == old.TrialJournal &&
-            migrated.TrialEvidenceSha256 == old.TrialEvidenceSha256 && migrated.ReportSha256 == old.ReportSha256,
+        CampaignTerminalEvidence migrated =
+            CampaignTerminalEvidence.Decode(await File.ReadAllBytesAsync(legacyMarker, ct));
+        Check(migrated.HistoricalTerminalSha256 == MutationNativeRun.Hash(oldBytes) &&
+              migrated.TrialJournal == old.TrialJournal &&
+              migrated.TrialEvidenceSha256 == old.TrialEvidenceSha256 && migrated.ReportSha256 == old.ReportSha256,
             "Mutation migration changed historical identities.");
         File.Delete(legacyReport);
         await MutationStorageMigration.ApplyAsync(legacy, plan, approval, backup, static _ => Task.CompletedTask, ct);
@@ -145,13 +152,15 @@ internal static class MutationEvidenceTests
             {
                 return;
             }
+
             throw new InvalidOperationException("Mutation migration missed fault boundary: " + point);
         }
     }
 
     private static async Task ObserveAsync(CampaignTrialEvidence trials, string run, CancellationToken ct)
     {
-        CommandResult observed = await trials.RunAsync("cmake", ["-E", "echo", "observed"], run, TimeSpan.FromSeconds(30), null, ct);
+        CommandResult observed =
+            await trials.RunAsync("cmake", ["-E", "echo", "observed"], run, TimeSpan.FromSeconds(30), null, ct);
         Check(observed.ExitCode == 0, "Mutation trial fixture did not execute.");
     }
 
@@ -165,6 +174,7 @@ internal static class MutationEvidenceTests
         {
             return;
         }
+
         throw new InvalidOperationException("Invalid mutation codec input accepted.");
     }
 
@@ -178,6 +188,7 @@ internal static class MutationEvidenceTests
         {
             return;
         }
+
         throw new InvalidOperationException("Invalid mutation evidence accepted.");
     }
 

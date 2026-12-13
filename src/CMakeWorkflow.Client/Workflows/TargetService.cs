@@ -17,7 +17,8 @@ public sealed class TargetService(CMakeWorkflowClient client)
         string? configuration = null, CancellationToken ct = default)
     {
         client.RequireCapability("target/resolve");
-        return RpcRefusals.TranslateAsync(() => client.Proxy.ResolveTargetAsync(new(buildDirectory, target, configuration), ct));
+        return RpcRefusals.TranslateAsync(() =>
+            client.Proxy.ResolveTargetAsync(new(buildDirectory, target, configuration), ct));
     }
 
     /// <summary>Persists a target workflow manifest for subsequent explicit preflight/start.</summary>
@@ -35,6 +36,7 @@ public sealed class TargetService(CMakeWorkflowClient client)
         {
             client.RequireCapability("workflow/nativePreparation-v1");
         }
+
         return client.Proxy.TargetPrepareAsync(options, ct);
     }
 }

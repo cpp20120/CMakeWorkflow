@@ -12,12 +12,15 @@ internal sealed class TransportTestHost : IAsyncDisposable
     public string Root { get; } = Path.Combine(Path.GetTempPath(), "cmwr-" + Guid.NewGuid().ToString("N")[..10]);
     public string Endpoint { get; }
 
-    public TransportTestHost(bool managedLifetime = false, HostResourceOptions? resources = null, ILoggerFactory? loggerFactory = null)
+    public TransportTestHost(bool managedLifetime = false, HostResourceOptions? resources = null,
+        ILoggerFactory? loggerFactory = null)
     {
         if (managedLifetime && (resources is not null || loggerFactory is not null))
         {
-            throw new ArgumentException("Managed lifetime owns its resource and logging configuration.", nameof(managedLifetime));
+            throw new ArgumentException("Managed lifetime owns its resource and logging configuration.",
+                nameof(managedLifetime));
         }
+
         _ = Directory.CreateDirectory(Root);
         if (!OperatingSystem.IsWindows())
         {
@@ -28,7 +31,7 @@ internal sealed class TransportTestHost : IAsyncDisposable
             ? @"\\.\pipe\cmakeworkflow-" + Guid.NewGuid().ToString("N")
             : Path.Combine(Root, "host.sock");
         server = managedLifetime
-            ? CMakeWorkflow.Host.HostCommand.ExecuteAsync(["serve", "--endpoint", Endpoint], lifetime.Token)
+            ? HostCommand.ExecuteAsync(["serve", "--endpoint", Endpoint], lifetime.Token)
             : HostServer.RunAsync(Endpoint, null, lifetime.Token, resources, loggerFactory);
     }
 
@@ -43,7 +46,8 @@ internal sealed class TransportTestHost : IAsyncDisposable
 
             try
             {
-                await using CMakeWorkflowClient client = await CMakeWorkflowClient.ConnectAsync(new(Endpoint, Root), ct);
+                await using CMakeWorkflowClient
+                    client = await CMakeWorkflowClient.ConnectAsync(new(Endpoint, Root), ct);
                 return;
             }
             catch (System.Net.Sockets.SocketException)
@@ -56,7 +60,10 @@ internal sealed class TransportTestHost : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await lifetime.CancelAsync();
-        try { await server.WaitAsync(TimeSpan.FromSeconds(10)); }
+        try
+        {
+            await server.WaitAsync(TimeSpan.FromSeconds(10));
+        }
         finally
         {
             lifetime.Dispose();

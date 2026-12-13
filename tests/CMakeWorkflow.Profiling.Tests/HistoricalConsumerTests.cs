@@ -16,7 +16,8 @@ internal static class HistoricalConsumerTests
         await CheckConsumersAsync(root, native, ct);
         await CheckSeriesAsync(source, root, ct);
         await CheckMigrationAsync(source, root, ct);
-        Console.WriteLine("Historical native consumers passed discovery, explicit import, rendering, seed series and offline migration.");
+        Console.WriteLine(
+            "Historical native consumers passed discovery, explicit import, rendering, seed series and offline migration.");
     }
 
     private static async Task CheckConsumersAsync(string root, string native, CancellationToken ct)
@@ -30,30 +31,34 @@ internal static class HistoricalConsumerTests
         HistoryRun original = history.Runs(10, null, null, null, null, null, ct: ct).Single();
         List<HistoryMeasurement> rows = history.Metrics(original.Id, null, null, null, ct: ct);
         Check(rows.Count > 144 && rows.Any(row => row is { Metric: "time_us", Unit: "us", Value: 40 }) &&
-            rows.Any(row => row is { Metric: "mtasks_s", Unit: "Mtasks/s", Value: 3 }), "Native History changed values or units.");
+              rows.Any(row => row is { Metric: "mtasks_s", Unit: "Mtasks/s", Value: 3 }),
+            "Native History changed values or units.");
         Check(!File.Exists(Path.Combine(native, "manifest.json")), "Native History regenerated projections.");
         Check((await history.ImportAsync(HistoricalNumericalStore.CatalogPath(native), false, ct: ct))
-            .Contains("unchanged 1", StringComparison.Ordinal), "Explicit native marker import changed History identity.");
+            .Contains("unchanged 1", StringComparison.Ordinal),
+            "Explicit native marker import changed History identity.");
         Check(await DagFlowHistoricalReport.RenderAsync(native, ct) == 0 &&
-            await File.ReadAllTextAsync(Path.Combine(native, "summary.json"), ct) == summary && File.Exists(rendered),
+              await File.ReadAllTextAsync(Path.Combine(native, "summary.json"), ct) == summary && File.Exists(rendered),
             "Native rendering depended on metadata or flamegraph projections.");
 
         string legacy = Path.Combine(native, HistoricalNumericalStore.LegacyMarkerName);
-        await File.WriteAllTextAsync(legacy, "{\"schemaVersion\":3,\"status\":\"succeeded\"}", ct);
+        await File.WriteAllTextAsync(legacy, /*lang=json,strict*/ "{\"schemaVersion\":3,\"status\":\"succeeded\"}", ct);
         await RejectAsync(() => history.ImportAsync(native, false, ct: ct));
         await RejectAsync(() => DagFlowHistoricalReport.RenderAsync(native, ct));
         File.Delete(legacy);
 
         (HistoricalNumericalStore store, VerifiedHistoricalCompletion? completed) =
             await HistoricalNumericalStore.ReadAuthorityAsync(native, null, ct);
-        string blob = Path.Combine(native, HistoricalNumericalStore.NamespaceName, "blobs", completed!.Descriptor.Blob.Value);
+        string blob = Path.Combine(native, HistoricalNumericalStore.NamespaceName, "blobs",
+            completed!.Descriptor.Blob.Value);
         byte[] retained = await File.ReadAllBytesAsync(blob, ct);
         await File.WriteAllBytesAsync(blob, retained[..^1], ct);
         await RejectAsync(() => history.ImportAsync(native, false, ct: ct));
         await RejectAsync(() => DagFlowHistoricalReport.RenderAsync(native, ct));
         await File.WriteAllBytesAsync(blob, retained, ct);
         Check((await store.ReadCompletionAsync(ct))?.Descriptor == completed.Descriptor &&
-            history.Metrics(original.Id, null, null, null, ct: ct).SequenceEqual(rows), "Rejected native corruption changed the History index.");
+              history.Metrics(original.Id, null, null, null, ct: ct).SequenceEqual(rows),
+            "Rejected native corruption changed the History index.");
     }
 
     private static async Task CheckSeriesAsync(string source, string root, CancellationToken ct)
@@ -73,7 +78,8 @@ internal static class HistoricalConsumerTests
             "The native parent could not resume without child projections.");
         using HistoryStore history = new(Path.Combine(root, "series-history.sqlite"));
         _ = await history.ImportAsync(run, true, ct: ct);
-        Check(history.Runs(10, null, null, null, null, null, ct: ct).Count == 2, "Native series discovery pooled or skipped children.");
+        Check(history.Runs(10, null, null, null, null, null, ct: ct).Count == 2,
+            "Native series discovery pooled or skipped children.");
 
         string hidden = second + ".saved";
         Directory.Move(second, hidden);
@@ -86,15 +92,19 @@ internal static class HistoricalConsumerTests
         {
             Directory.Move(hidden, second);
         }
-        await RejectAsync(() => DagFlowHistoricalCapture.RunAsync(options with { Resume = true, Seeds = [1337, 42] }, ct));
-        Check(history.Runs(10, null, null, null, null, null, ct: ct).Count == 2, "Rejected series evidence changed History.");
+
+        await RejectAsync(() =>
+            DagFlowHistoricalCapture.RunAsync(options with { Resume = true, Seeds = [1337, 42] }, ct));
+        Check(history.Runs(10, null, null, null, null, null, ct: ct).Count == 2,
+            "Rejected series evidence changed History.");
     }
 
     private static async Task CheckMigrationAsync(string source, string root, CancellationToken ct)
     {
         string run = Path.Combine(root, "legacy-migration");
         DagFlowHistoricalOptions legacy = new(source, run, 1, 1, 1);
-        Check(await DagFlowHistoricalCapture.RunCoreAsync(legacy, null, ct, legacySeedChild: true) == 0, "Legacy fixture capture failed.");
+        Check(await DagFlowHistoricalCapture.RunCoreAsync(legacy, null, ct, legacySeedChild: true) == 0,
+            "Legacy fixture capture failed.");
         using HistoryStore history = new(Path.Combine(root, "migration-history.sqlite"));
         _ = await history.ImportAsync(run, false, ct: ct);
         HistoryRun before = history.Runs(10, null, null, null, null, null, ct: ct).Single();
@@ -102,7 +112,8 @@ internal static class HistoricalConsumerTests
         string plan = Path.Combine(root, "production.plan");
         string backup = Path.Combine(root, "production.backup");
         string approval = await HistoricalProductionMigration.PlanAsync(run, plan, ct);
-        Check(HistoricalProductionMigration.IsPlan(plan), "The CLI would route the approved plan to a different migration.");
+        Check(HistoricalProductionMigration.IsPlan(plan),
+            "The CLI would route the approved plan to a different migration.");
         await RejectAsync(() => HistoricalProductionMigration.ApplyAsync(run, plan, new('0', 64), backup, NoFault, ct));
         string marker = Path.Combine(run, HistoricalNumericalStore.LegacyMarkerName);
         byte[] archivedMarker = await File.ReadAllBytesAsync(marker, ct);
@@ -112,7 +123,7 @@ internal static class HistoricalConsumerTests
 
         await InterruptMigrationAsync(run, plan, approval, backup, "historical-native-before-commit", ct);
         Check(!HistoricalNumericalStore.IsNativeRun(run) &&
-            (await history.ImportAsync(run, false, ct: ct)).Contains("unchanged 1", StringComparison.Ordinal),
+              (await history.ImportAsync(run, false, ct: ct)).Contains("unchanged 1", StringComparison.Ordinal),
             "Pre-commit interruption changed legacy authority.");
         string backupMarker = Path.Combine(backup, HistoricalNumericalStore.LegacyMarkerName);
         await File.AppendAllTextAsync(backupMarker, " ", ct);
@@ -130,9 +141,10 @@ internal static class HistoricalConsumerTests
         (HistoricalNumericalStore store, VerifiedHistoricalCompletion? terminal) =
             await HistoricalNumericalStore.ReadAuthorityAsync(run, null, ct);
         Check(terminal?.Migration?.SourceHash == before.SourceHash &&
-            (await File.ReadAllBytesAsync(backupMarker, ct)).AsSpan().SequenceEqual(archivedMarker),
+              (await File.ReadAllBytesAsync(backupMarker, ct)).AsSpan().SequenceEqual(archivedMarker),
             "Migration replaced the exact legacy identity or backup bytes.");
-        DocumentStore nativeStore = DocumentStore.OpenHistoricalAuthorityStore(Path.Combine(run, HistoricalNumericalStore.NamespaceName), null);
+        DocumentStore nativeStore =
+            DocumentStore.OpenHistoricalAuthorityStore(Path.Combine(run, HistoricalNumericalStore.NamespaceName), null);
         _ = await nativeStore.CollectAsync(ct);
         DeleteProjections(run);
         File.Delete(marker);
@@ -140,16 +152,21 @@ internal static class HistoricalConsumerTests
         HistoryRun after = history.Runs(10, null, null, null, null, null, ct: ct).Single();
         List<HistoryMeasurement> afterRows = history.Metrics(after.Id, null, null, null, ct: ct);
         Check(after.Id == before.Id && after.SourceHash == before.SourceHash && beforeRows.SequenceEqual(afterRows) &&
-            (await store.ReadCompletionAsync(ct))?.Descriptor == terminal!.Descriptor,
+              (await store.ReadCompletionAsync(ct))?.Descriptor == terminal!.Descriptor,
             "Migration changed legacy History identity, metrics or retained authority.");
-        Check(await DagFlowHistoricalReport.RenderAsync(run, ct) == 0, "Migrated run could not render without projections.");
+        Check(await DagFlowHistoricalReport.RenderAsync(run, ct) == 0,
+            "Migrated run could not render without projections.");
         Check((await history.ImportAsync(run, false, ct: ct)).Contains("unchanged 1", StringComparison.Ordinal),
             "Repeated native import was not idempotent.");
     }
 
     private static void DeleteProjections(string path)
     {
-        foreach (string name in new[] { "manifest.json", "schedule.json", "summary.json", "timings.jsonl", "counters.jsonl", "commands.json" })
+        foreach (string name in new[]
+                 {
+                     "manifest.json", "schedule.json", "summary.json", "timings.jsonl", "counters.jsonl",
+                     "commands.json"
+                 })
         {
             File.Delete(Path.Combine(path, name));
         }
@@ -179,6 +196,7 @@ internal static class HistoricalConsumerTests
         {
             args = [Path.Combine(AppContext.BaseDirectory, "CMakeWorkflow.Profiling.Tests.dll"), .. args];
         }
+
         return CampaignFaultFixture.InterruptAsync(launcher, run, args, point, ct);
     }
 
@@ -191,7 +209,9 @@ internal static class HistoricalConsumerTests
             await action();
             throw new UnreachableException("Invalid historical consumer evidence was accepted.");
         }
-        catch (InvalidDataException) { }
+        catch (InvalidDataException)
+        {
+        }
     }
 
     private static void Check(bool success, string message)

@@ -15,7 +15,8 @@ internal static class WorkerMain
         if (args is not ["--msbuild-bin", string sdkDirectory, string mode, string input] ||
             mode is not ("--request-file" or "--binlog" or "--binlog-metadata"))
         {
-            Console.Error.WriteLine("Expected --msbuild-bin <admitted SDK MSBuild directory> and --request-file, --binlog or --binlog-metadata. Alternatively use --eventpipe <trace>.");
+            Console.Error.WriteLine(
+                "Expected --msbuild-bin <admitted SDK MSBuild directory> and --request-file, --binlog or --binlog-metadata. Alternatively use --eventpipe <trace>.");
             return 64;
         }
 
@@ -28,15 +29,17 @@ internal static class WorkerMain
 
         RegisterMsBuildResolver(msbuildBin);
 
-        return mode == "--request-file" ? WorkerRuntime.Run(input, msbuildBin, Console.Out, Console.Error) :
-            BinlogWorker.Run(input, mode == "--binlog", Console.Out, Console.Error);
+        return mode == "--request-file"
+            ? WorkerRuntime.Run(input, msbuildBin, Console.Out, Console.Error)
+            : BinlogWorker.Run(input, mode == "--binlog", Console.Out, Console.Error);
     }
 
     private static void RegisterMsBuildResolver(string msbuildBin)
     {
         AssemblyLoadContext.Default.Resolving += (_, name) =>
         {
-            if (name.Name is not { Length: > 0 } simpleName || !string.Equals(simpleName, Path.GetFileName(simpleName), StringComparison.Ordinal) ||
+            if (name.Name is not { Length: > 0 } simpleName ||
+                !string.Equals(simpleName, Path.GetFileName(simpleName), StringComparison.Ordinal) ||
                 simpleName.AsSpan().ContainsAny('/', '\\', ':'))
             {
                 return null;
@@ -44,7 +47,8 @@ internal static class WorkerMain
 
             string candidate = Path.Combine(msbuildBin, simpleName + ".dll");
             return File.Exists(candidate) && (File.GetAttributes(candidate) & FileAttributes.ReparsePoint) == 0
-                ? AssemblyLoadContext.Default.LoadFromAssemblyPath(candidate) : null;
+                ? AssemblyLoadContext.Default.LoadFromAssemblyPath(candidate)
+                : null;
         };
     }
 }

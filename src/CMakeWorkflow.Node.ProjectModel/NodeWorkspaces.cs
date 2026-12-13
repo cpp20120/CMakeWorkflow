@@ -18,17 +18,23 @@ internal static class NodeWorkspaces
         {
             try
             {
-                byte[] bytes = await workspace.ReadAsync(config, NodeManifestReader.MaximumManifestBytes, cancellationToken);
+                byte[] bytes =
+                    await workspace.ReadAsync(config, NodeManifestReader.MaximumManifestBytes, cancellationToken);
                 YamlMappingNode yaml = NodeYaml.Read(bytes, cancellationToken);
                 patterns = NodeYaml.Get(yaml, "packages") switch
                 {
                     null => ["**"],
-                    YamlSequenceNode list => [.. list.Children.Select(item => item is YamlScalarNode { Value: { } value }
-                        ? value : throw new InvalidDataException("Expected a pnpm package glob string."))],
+                    YamlSequenceNode list =>
+                    [
+                        .. list.Children.Select(item => item is YamlScalarNode { Value: { } value }
+                            ? value
+                            : throw new InvalidDataException("Expected a pnpm package glob string."))
+                    ],
                     _ => throw new InvalidDataException("Expected a pnpm packages list.")
                 };
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or YamlException or DecoderFallbackException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException
+                                              or YamlException or DecoderFallbackException)
             {
                 diagnostics.Add(new("invalid-pnpm-workspace", workspace.Relative(config), error.Message));
                 return null;
@@ -47,10 +53,12 @@ internal static class NodeWorkspaces
             string glob = exclude ? pattern[1..] : pattern;
             glob = glob.StartsWith("./", StringComparison.Ordinal) ? glob[2..] : glob;
             glob = glob.TrimEnd('/');
-            if (glob.Length is 0 or > 1024 || Path.IsPathRooted(glob) || glob.Split('/').Any(part => part is "." or ".." or "") ||
+            if (glob.Length is 0 or > 1024 || Path.IsPathRooted(glob) ||
+                glob.Split('/').Any(part => part is "." or ".." or "") ||
                 glob.IndexOfAny(['\\', ':', '[', ']', '{', '}', '(', ')', '?', '!']) >= 0)
             {
-                diagnostics.Add(new("unsupported-workspace-pattern", project.Manifest, "Unsupported or unconfined workspace pattern: " + pattern));
+                diagnostics.Add(new("unsupported-workspace-pattern", project.Manifest,
+                    "Unsupported or unconfined workspace pattern: " + pattern));
                 continue;
             }
 
@@ -60,9 +68,12 @@ internal static class NodeWorkspaces
         return matcher;
     }
 
-    internal static EcosystemProjectId? FindRoot(string directory, IReadOnlyDictionary<string, (EcosystemProjectId Id, Matcher Matcher)> roots)
+    internal static EcosystemProjectId? FindRoot(string directory,
+        IReadOnlyDictionary<string, (EcosystemProjectId Id, Matcher Matcher)> roots)
     {
-        for (int separator = directory.LastIndexOf('/'); separator >= 0; separator = directory.LastIndexOf('/', separator - 1))
+        for (int separator = directory.LastIndexOf('/');
+             separator >= 0;
+             separator = directory.LastIndexOf('/', separator - 1))
         {
             if (roots.TryGetValue(directory[..separator], out (EcosystemProjectId Id, Matcher Matcher) root) &&
                 root.Matcher.Match(directory[(separator + 1)..]).HasMatches)
@@ -72,6 +83,8 @@ internal static class NodeWorkspaces
         }
 
         return directory != "." && roots.TryGetValue(".", out (EcosystemProjectId Id, Matcher Matcher) top) &&
-            top.Matcher.Match(directory).HasMatches ? top.Id : null;
+               top.Matcher.Match(directory).HasMatches
+            ? top.Id
+            : null;
     }
 }

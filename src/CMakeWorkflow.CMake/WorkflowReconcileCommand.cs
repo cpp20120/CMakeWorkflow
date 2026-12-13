@@ -73,7 +73,8 @@ public static class WorkflowReconcileCommand
         await using FileStream lease = new(Path.Combine(directory, ".workflow-run.lock"),
             FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         using StandaloneWorkflowEvidence? native = StandaloneWorkflowEvidence.Exists(directory)
-            ? StandaloneWorkflowEvidence.Open(directory, writable: true) : null;
+            ? StandaloneWorkflowEvidence.Open(directory, writable: true)
+            : null;
         StandaloneWorkflowEvidence.Input? input = native?.ReadInput();
         WorkflowReportSnapshot checkpoint = input is null
             ? await WorkflowQueries.ReportAsync(directory, ct)
@@ -167,7 +168,8 @@ public static class WorkflowReconcileCommand
             node.SessionAfter = session.State(planned.Requested, observed);
             if (node.Kind == "build")
             {
-                CMakeTargetRef target = CMakeInspection.Resolve(BuildContextSession.ResolutionRequest(planned.Requested), observed,
+                CMakeTargetRef target = CMakeInspection.Resolve(
+                    BuildContextSession.ResolutionRequest(planned.Requested), observed,
                     node.Target);
                 NativeTargetObservation item = CMakeInspection.RequireTarget(observed, target);
                 // An operator attestation is distinct from an observed backend exit code.
@@ -209,10 +211,12 @@ public static class WorkflowReconcileCommand
         {
             native!.Save(input, report);
         }
+
         await WorkflowCheckpoint.SaveAsync(report, directory, ct, standaloneProjection: input is not null);
         if (json)
         {
-            await Console.Out.WriteLineAsync(JsonSerializer.Serialize(report, Serialization.WorkflowJson.Default.WorkflowReport));
+            await Console.Out.WriteLineAsync(JsonSerializer.Serialize(report,
+                Serialization.WorkflowJson.Default.WorkflowReport));
         }
         else
         {

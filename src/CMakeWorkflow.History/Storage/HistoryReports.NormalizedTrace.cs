@@ -12,8 +12,10 @@ internal static partial class HistoryReports
         Version(evidence, "traceEvidence", 1);
         string raw = Path.GetFullPath(Path.Combine(directory, imported.Trace));
         StringComparison comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (Str(evidence, "captureId") != id || Path.GetFileName(id) != id || Str(evidence, "backend") != imported.Backend
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        if (Str(evidence, "captureId") != id || Path.GetFileName(id) != id ||
+            Str(evidence, "backend") != imported.Backend
             || Str(evidence, "rawTraceSha256") != imported.Digest
             || !raw.StartsWith(Path.TrimEndingDirectorySeparator(directory) + Path.DirectorySeparatorChar, comparison)
             || Str(evidence, "rawTrace") is not { } link

@@ -20,8 +20,11 @@ internal static class SshLostReplyPeer
             (byte[]? Header, byte[]? Body) = await ReadFrameAsync(input, ct);
             using JsonDocument json = JsonDocument.Parse(Body);
             string? method = json.RootElement.GetProperty("method").GetString();
-            SshTransportTests.Check(request == 0 ? method == "initialize" :
-                method is "experiment/sourceChunk" or "experiment/stage" or "experiment/dependencies" or "workflow/prepareManifest" or "workflow/preflight" or "workflow/start",
+            SshTransportTests.Check(
+                request == 0
+                    ? method == "initialize"
+                    : method is "experiment/sourceChunk" or "experiment/stage" or "experiment/dependencies"
+                        or "workflow/prepareManifest" or "workflow/preflight" or "workflow/start",
                 "Unexpected RPC in lost-reply fixture.");
             await host.WriteAsync(Header, ct);
             if (interruptPrepare && method == "workflow/prepareManifest")
@@ -31,6 +34,7 @@ internal static class SshLostReplyPeer
                 await File.WriteAllTextAsync(marker, "prepare interrupted", ct);
                 return;
             }
+
             await host.WriteAsync(Body, ct);
             await host.FlushAsync(ct);
             (byte[] Header, byte[] Body) response = await ReadFrameAsync(host, ct);
@@ -44,16 +48,19 @@ internal static class SshLostReplyPeer
                 await File.WriteAllTextAsync(marker + ".upload", "chunk saved", ct);
                 return;
             }
+
             if (method == "workflow/start")
             {
                 // Record proof of acceptance, but never deliver its operation ID to the client.
                 await File.WriteAllTextAsync(marker, result.GetProperty("operationId").GetString(), ct);
                 return;
             }
+
             await output.WriteAsync(response.Header, ct);
             await output.WriteAsync(response.Body, ct);
             await output.FlushAsync(ct);
         }
+
         throw new InvalidDataException("No workflow/start passed through the lost-reply fixture.");
     }
 
@@ -75,8 +82,10 @@ internal static class SshLostReplyPeer
                 break;
             }
         }
+
         int length = int.Parse(Encoding.ASCII.GetString([.. header]).Split("\r\n")
-            .Single(line => line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)).Split(':')[1], System.Globalization.CultureInfo.CurrentCulture);
+                .Single(line => line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)).Split(':')[1],
+            System.Globalization.CultureInfo.CurrentCulture);
         if (length is < 1 or > 1024 * 1024)
         {
             throw new InvalidDataException("Test frame too large.");

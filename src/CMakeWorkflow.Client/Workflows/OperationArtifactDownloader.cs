@@ -48,6 +48,7 @@ internal static class OperationArtifactDownloader
         {
             throw new IOException("Download state path is a directory.");
         }
+
         // Do not follow a pre-existing local symlink to an unrelated file when
         // truncating the uncommitted tail or replacing a checkpoint.
         foreach (string? path in new[] { partial, checkpointFile })
@@ -62,14 +63,18 @@ internal static class OperationArtifactDownloader
         bool hasCheckpoint = File.Exists(checkpointFile);
         if (hasPartial != hasCheckpoint)
         {
-            throw new InvalidDataException("Orphaned download state; remove the .cmwf.part and .meta files explicitly.");
+            throw new InvalidDataException(
+                "Orphaned download state; remove the .cmwf.part and .meta files explicitly.");
         }
 
         if (!hasPartial)
         {
             // Both files are exclusively SDK-owned; do not truncate an existing partial.
             await using (FileStream created = new(partial, FileMode.CreateNew, FileAccess.ReadWrite,
-                             FileShare.None, ChunkBytes, FileOptions.Asynchronous)) { }
+                             FileShare.None, ChunkBytes, FileOptions.Asynchronous))
+            {
+            }
+
             try
             {
                 await SaveCheckpointAsync(checkpointFile, identity, 0, EmptyHash, ct);
@@ -96,12 +101,13 @@ internal static class OperationArtifactDownloader
         try
         {
             await using FileStream output = new(partial, FileMode.Open, FileAccess.ReadWrite,
-                             FileShare.None, ChunkBytes, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                FileShare.None, ChunkBytes, FileOptions.Asynchronous | FileOptions.SequentialScan);
             using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             if (output.Length < previous.Offset)
             {
                 throw new InvalidDataException("Download partial is shorter than its committed checkpoint.");
             }
+
             // A crash can leave uncommitted bytes after the last durable checkpoint.
             if (output.Length > previous.Offset)
             {
@@ -123,6 +129,7 @@ internal static class OperationArtifactDownloader
                 hash.AppendData(buffer.AsSpan(0, read));
                 verified += read;
             }
+
             if (!string.Equals(Convert.ToHexString(hash.GetCurrentHash()), previous.PrefixSha256,
                     StringComparison.OrdinalIgnoreCase))
             {
@@ -188,8 +195,8 @@ internal static class OperationArtifactDownloader
     private static string Identity(string operationId, OperationArtifactInfo artifact)
     {
         string input = $"{operationId}\0{artifact.ArtifactId}\0{artifact.Size.ToString(CultureInfo.InvariantCulture)}" +
-                    $"\0{artifact.LastWriteUtcTicks.ToString(CultureInfo.InvariantCulture)}" +
-                    $"\0{artifact.Sha256.ToUpperInvariant()}";
+                       $"\0{artifact.LastWriteUtcTicks.ToString(CultureInfo.InvariantCulture)}" +
+                       $"\0{artifact.Sha256.ToUpperInvariant()}";
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input)));
     }
 
@@ -200,8 +207,8 @@ internal static class OperationArtifactDownloader
         // Fixed four-line format: no serializer metadata or dynamic RPC types.
         string[] lines = await File.ReadAllLinesAsync(path, ct);
         return lines.Length != 4 || lines[0] != CheckpointVersion ||
-            lines[1].Length != 64 || !lines[1].All(Uri.IsHexDigit) ||
-            !long.TryParse(lines[2], NumberStyles.None, CultureInfo.InvariantCulture, out long offset)
+               lines[1].Length != 64 || !lines[1].All(Uri.IsHexDigit) ||
+               !long.TryParse(lines[2], NumberStyles.None, CultureInfo.InvariantCulture, out long offset)
             ? throw new InvalidDataException("Malformed local artifact download checkpoint.")
             : new(lines[1], offset, lines[3]);
     }
@@ -222,8 +229,8 @@ internal static class OperationArtifactDownloader
                 // Flush managed buffers, then synchronize the OS file buffers to storage.
                 await file.FlushAsync(ct);
                 RandomAccess.FlushToDisk(file.SafeFileHandle);
-
             }
+
             File.Move(staging, path, overwrite: true);
         }
         finally

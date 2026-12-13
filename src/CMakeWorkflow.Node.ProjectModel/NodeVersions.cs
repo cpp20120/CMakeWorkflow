@@ -14,8 +14,10 @@ public static class NodeVersions
         string value = expression.Trim();
         return TryExact(value, out SemVersion? version)
             ? new(NodeVersionKind.Exact, version.ToString(), source)
-            : new(value.Length > 0 && SemVersionRange.TryParseNpm(value, out _) ? NodeVersionKind.Range :
-                NodeVersionKind.Unsupported, value, source);
+            : new(
+                value.Length > 0 && SemVersionRange.TryParseNpm(value, out _)
+                    ? NodeVersionKind.Range
+                    : NodeVersionKind.Unsupported, value, source);
     }
 
     public static bool Matches(NodeVersionRequirement requirement, string candidate)
@@ -25,9 +27,9 @@ public static class NodeVersions
         {
             NodeVersionKind.Unspecified => true,
             NodeVersionKind.Exact => TryExact(requirement.Expression, out SemVersion? exact) &&
-                version.Equals(exact),
+                                     version.Equals(exact),
             NodeVersionKind.Range => SemVersionRange.TryParseNpm(requirement.Expression!, out SemVersionRange? range) &&
-                range.Contains(version),
+                                     range.Contains(version),
             NodeVersionKind.Unsupported => false,
             _ => false
         };
@@ -42,7 +44,8 @@ public static class NodeVersions
         NodeVersionRequirement? exact = requirements.FirstOrDefault(item => item.Kind == NodeVersionKind.Exact);
         if (exact is not null)
         {
-            return requirements.Any(item => item.Kind != NodeVersionKind.Unsupported && !Matches(item, exact.Expression!));
+            return requirements.Any(item =>
+                item.Kind != NodeVersionKind.Unsupported && !Matches(item, exact.Expression!));
         }
 
         // Intersect precedence bounds to detect definite contradictions. Actual candidate
@@ -67,8 +70,10 @@ public static class NodeVersions
             {
                 return true;
             }
+
             overlap = next;
         }
+
         return false;
     }
 
@@ -88,10 +93,13 @@ public static class NodeVersions
             bool includeEnd = endComparison == 0 ? IncludeEnd && other.IncludeEnd :
                 endComparison < 0 ? IncludeEnd : other.IncludeEnd;
             int order = end is null ? -1 : SemVersion.ComparePrecedence(start, end);
-            return order < 0 || (order == 0 && includeStart && includeEnd) ? new(start, includeStart, end, includeEnd) : null;
+            return order < 0 || (order == 0 && includeStart && includeEnd)
+                ? new(start, includeStart, end, includeEnd)
+                : null;
         }
     }
 
-    private static bool TryExact(string? value, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SemVersion? version) =>
+    private static bool TryExact(string? value,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SemVersion? version) =>
         SemVersion.TryParse(value, SemVersionStyles.AllowLowerV, out version);
 }

@@ -17,7 +17,8 @@ internal sealed class ArtifactStoreFiles(string directory)
 
     internal string Blob(string digest) => Path.Combine(Blobs, NormalizeDigest(digest));
 
-    internal async Task<StoreLease> OpenLeaseAsync(bool create, CancellationToken ct, bool requireDocumentFormat = false,
+    internal async Task<StoreLease> OpenLeaseAsync(bool create, CancellationToken ct,
+        bool requireDocumentFormat = false,
         bool requireIndexedActions = false, bool preferIndexedActions = false)
     {
         string lockPath = Path.Combine(Root, ".lock");
@@ -30,6 +31,7 @@ internal sealed class ArtifactStoreFiles(string directory)
             {
                 _ = Directory.CreateDirectory(Root);
             }
+
             lease = await AcquireAsync(lockPath, mode, ct);
             string marker = Path.Combine(Root, ".cas-format");
             if (create && !File.Exists(marker))
@@ -55,9 +57,11 @@ internal sealed class ArtifactStoreFiles(string directory)
             {
                 throw new InvalidDataException("Indexed Action Cache initialization requires a fresh CAS directory.");
             }
+
             if (requireDocumentFormat && format is not (DocumentFormat or IndexedFormat))
             {
-                throw new InvalidDataException("The document catalog requires a CAS initialized with document format v2.");
+                throw new InvalidDataException(
+                    "The document catalog requires a CAS initialized with document format v2.");
             }
 
             if (create)
@@ -76,6 +80,7 @@ internal sealed class ArtifactStoreFiles(string directory)
             {
                 await lease.DisposeAsync();
             }
+
             await deployment.DisposeAsync();
             throw;
         }
@@ -94,7 +99,8 @@ internal sealed class ArtifactStoreFiles(string directory)
     {
         if (resume)
         {
-            if (new FileInfo(intent).Length != IndexedFormat.Length || await File.ReadAllTextAsync(intent, ct) != IndexedFormat)
+            if (new FileInfo(intent).Length != IndexedFormat.Length ||
+                await File.ReadAllTextAsync(intent, ct) != IndexedFormat)
             {
                 throw new InvalidDataException("Invalid indexed CAS initialization receipt.");
             }
@@ -104,13 +110,18 @@ internal sealed class ArtifactStoreFiles(string directory)
                 RequireUnredirected(path);
                 string name = Path.GetFileName(path);
                 if (name is ".lock" or ".cas-format.tmp" or ".cas-indexed-init" or ".cas-indexed-init.tmp" or
-                    DocumentCatalogName or "documents.sqlite-wal" or "documents.sqlite-shm" or "documents.sqlite-journal")
+                    DocumentCatalogName or "documents.sqlite-wal" or "documents.sqlite-shm"
+                    or "documents.sqlite-journal")
                 {
                     continue;
                 }
+
                 if (name is not ("blobs" or "operations" or "staging" or "actions") || !Directory.Exists(path) ||
                     Directory.EnumerateFileSystemEntries(path).Any(entry => name != "actions" ||
-                        Path.GetFileName(entry) is not ("index.sqlite" or "index.sqlite-wal" or "index.sqlite-shm" or "index.sqlite-journal")))
+                                                                            Path.GetFileName(entry) is not (
+                                                                                "index.sqlite" or "index.sqlite-wal"
+                                                                                or "index.sqlite-shm"
+                                                                                or "index.sqlite-journal")))
                 {
                     throw new InvalidDataException("Unexpected files in an interrupted indexed CAS initializer.");
                 }
@@ -136,7 +147,8 @@ internal sealed class ArtifactStoreFiles(string directory)
     internal static void RequireUnredirected(string path)
     {
         FileInfo info = new(path);
-        if (info.LinkTarget is not null || (Path.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0))
+        if (info.LinkTarget is not null ||
+            (Path.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0))
         {
             throw new InvalidDataException("Artifact CAS initialization path cannot be redirected: " + path);
         }
@@ -146,14 +158,26 @@ internal sealed class ArtifactStoreFiles(string directory)
     {
         public void Dispose()
         {
-            try { store.Dispose(); }
-            finally { deployment.Dispose(); }
+            try
+            {
+                store.Dispose();
+            }
+            finally
+            {
+                deployment.Dispose();
+            }
         }
 
         public async ValueTask DisposeAsync()
         {
-            try { await store.DisposeAsync(); }
-            finally { await deployment.DisposeAsync(); }
+            try
+            {
+                await store.DisposeAsync();
+            }
+            finally
+            {
+                await deployment.DisposeAsync();
+            }
         }
     }
 
@@ -210,7 +234,8 @@ internal sealed class ArtifactStoreFiles(string directory)
         string output = Path.GetFullPath(destination);
         string relative = Path.GetRelativePath(Root, output);
         if (!Path.IsPathRooted(relative) && relative != ".."
-            && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                                         && !relative.StartsWith(".." + Path.DirectorySeparatorChar,
+                                             StringComparison.Ordinal))
         {
             throw new ArgumentException("The fetch destination must be outside the CAS.");
         }

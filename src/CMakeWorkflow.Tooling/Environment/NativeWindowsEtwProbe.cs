@@ -108,7 +108,8 @@ public sealed class NativeWindowsEtwProbe : IWindowsEtwProbe
                 started = true;
                 // Admission only: this proves that the OS accepted the requested session settings,
                 // not that a consumer can retrieve events or that providers emitted samples.
-                result = new(capability, "available", null, "ETW accepted the trace session; event delivery not verified.");
+                result = new(capability, "available", null,
+                    "ETW accepted the trace session; event delivery not verified.");
             }
         }
         finally

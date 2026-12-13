@@ -133,6 +133,7 @@ internal static class DurableWorkflowWireTests
             {
                 File.Delete(manifest);
             }
+
             OperationReference terminalRetry = await client.WorkflowStartAsync(request, ct);
             Check(found.State == "succeeded" && terminalRetry.State == "succeeded"
                                              && terminalRetry.OperationId == operationId,
@@ -152,7 +153,8 @@ internal static class DurableWorkflowWireTests
             if (native)
             {
                 Check(store.NativeFormatEpoch == 11 && store.ReadBinaryInput(operationId) is { } input &&
-                      string.Equals(input.JsonSourceSha256, request.ManifestSha256, StringComparison.OrdinalIgnoreCase) &&
+                      string.Equals(input.JsonSourceSha256, request.ManifestSha256,
+                          StringComparison.OrdinalIgnoreCase) &&
                       input.Document.Blob.Value != input.JsonSourceSha256,
                     "JSON ingress did not commit separate native authority.");
             }
@@ -176,6 +178,7 @@ internal static class DurableWorkflowWireTests
                 {
                     refused = true;
                 }
+
                 Check(refused, "Exact JSON retry accepted missing native authority.");
             }
             finally
@@ -205,6 +208,7 @@ internal static class DurableWorkflowWireTests
             _ = Directory.CreateSymbolicLink(alias, paths.WorkspaceDirectory);
             requestedDatabase = Path.Combine(alias, "history.sqlite");
         }
+
         HistoryPolicy policy = new(HistoryPolicyMode.ExplicitDatabase, requestedDatabase);
         WorkflowStartRequest request = new("history-crash", manifest, digest, 1, Path.Combine(workspace, "history-run"))
         {
@@ -231,7 +235,9 @@ internal static class DurableWorkflowWireTests
                     _ = store.Accept(conflict);
                     throw new UnreachableException("Changed history request was accepted.");
                 }
-                catch (InvalidOperationException error) when (error.Message == "request_id_conflict") { }
+                catch (InvalidOperationException error) when (error.Message == "request_id_conflict")
+                {
+                }
             }
         }
 
@@ -270,6 +276,7 @@ internal static class DurableWorkflowWireTests
         {
             unfinished = store.SeedHistorical(workspace, interrupted);
         }
+
         try
         {
             _ = await DurableWorkflowExecutor.ExecuteAcceptedAsync(workspace, unfinished.OperationId, interrupted,
@@ -278,7 +285,9 @@ internal static class DurableWorkflowWireTests
                     : Task.CompletedTask, ct);
             throw new UnreachableException("Missing pre-finalization fault.");
         }
-        catch (IOException error) when (error.Message == "injected pre-finalization fault") { }
+        catch (IOException error) when (error.Message == "injected pre-finalization fault")
+        {
+        }
 
         // Interrupt after the History transaction commits, before ledger acknowledgement.
         try
@@ -287,11 +296,15 @@ internal static class DurableWorkflowWireTests
                 () => throw new IOException("injected post-commit fault"), ct);
             throw new UnreachableException("Missing post-commit fault.");
         }
-        catch (IOException error) when (error.Message == "injected post-commit fault") { }
+        catch (IOException error) when (error.Message == "injected post-commit fault")
+        {
+        }
+
         using (HistoryStore history = new(database, readOnly: true))
         {
             Check(history.Runs(10, null, null, null, null, null, ct: ct).Count == 1, "History commit was lost.");
         }
+
         using (DurableAcceptanceStore store = new(workspace, readOnly: true))
         {
             Check(store.GetHistoryIndexStatus(accepted.OperationId).State == HistoryIndexState.Indexing,
@@ -312,6 +325,7 @@ internal static class DurableWorkflowWireTests
             command.CommandText = "ALTER TABLE workflow_history_intents DROP COLUMN attempt_id;";
             _ = await command.ExecuteNonQueryAsync(ct);
         }
+
         using (DurableAcceptanceStore reader = new(workspace, readOnly: true))
         {
             Check(reader.GetHistoryIndexStatus(accepted.OperationId).State == HistoryIndexState.Indexing,
@@ -328,6 +342,7 @@ internal static class DurableWorkflowWireTests
         {
             waiting = store.SeedHistorical(workspace, pending);
         }
+
         _ = await DurableWorkflowExecutor.ExecuteAcceptedAsync(workspace, waiting.OperationId, pending,
             waiting, null, ct);
 
@@ -349,10 +364,10 @@ internal static class DurableWorkflowWireTests
             await connection.OpenAsync(ct);
             await using SqliteCommand trigger = connection.CreateCommand();
             trigger.CommandText = """
-                CREATE TRIGGER reject_history_activation
-                BEFORE UPDATE ON workflow_history_intents
-                BEGIN SELECT RAISE(ABORT, 'injected history activation fault'); END;
-                """;
+                                  CREATE TRIGGER reject_history_activation
+                                  BEFORE UPDATE ON workflow_history_intents
+                                  BEGIN SELECT RAISE(ABORT, 'injected history activation fault'); END;
+                                  """;
             _ = await trigger.ExecuteNonQueryAsync(ct);
             try
             {
@@ -360,11 +375,15 @@ internal static class DurableWorkflowWireTests
                     atomicAccepted, null, ct);
                 throw new UnreachableException("Missing history activation fault.");
             }
-            catch (SqliteException error) when (error.Message.Contains("injected history activation fault", StringComparison.Ordinal)) { }
+            catch (SqliteException error) when (error.Message.Contains("injected history activation fault",
+                                                    StringComparison.Ordinal))
+            {
+            }
 
             using DurableAcceptanceStore ledger = new(workspace);
             Check(ledger.GetFinalization(atomicAccepted.OperationId) is null &&
-                  ledger.GetHistoryIndexStatus(atomicAccepted.OperationId).State == HistoryIndexState.AwaitingFinalization &&
+                  ledger.GetHistoryIndexStatus(atomicAccepted.OperationId).State ==
+                  HistoryIndexState.AwaitingFinalization &&
                   !ledger.PendingHistoryOperations().Contains(atomicAccepted.OperationId),
                 "A failed activation committed terminal state or made history runnable.");
             trigger.CommandText = "DROP TRIGGER reject_history_activation;";
@@ -381,9 +400,9 @@ internal static class DurableWorkflowWireTests
         using (DurableAcceptanceStore takeover = new(workspace))
         {
             string oldAttempt = old.ClaimHistoryIndex(atomicAccepted.OperationId, retry: false)
-                ?? throw new UnreachableException("Missing initial claim.");
+                                ?? throw new UnreachableException("Missing initial claim.");
             string newAttempt = takeover.ClaimHistoryIndex(atomicAccepted.OperationId, retry: false)
-                ?? throw new UnreachableException("Missing recovery claim.");
+                                ?? throw new UnreachableException("Missing recovery claim.");
             Check(oldAttempt != newAttempt &&
                   !old.CompleteHistoryIndex(atomicAccepted.OperationId, oldAttempt) &&
                   !old.CompleteHistoryIndex(atomicAccepted.OperationId, oldAttempt, "stale_failure") &&
@@ -404,9 +423,14 @@ internal static class DurableWorkflowWireTests
                     Convert.ToHexString(SHA256.HashData(finalReport)), paths.Read, ct);
                 throw new UnreachableException("The history parser accepted a replaced report.");
             }
-            catch (InvalidDataException error) when (error.Message == "Workflow report differs from durable finalization.") { }
+            catch (InvalidDataException error) when (error.Message ==
+                                                     "Workflow report differs from durable finalization.")
+            {
+            }
         }
-        HistoryIndexStatus changed = await DurableHistoryIndexer.IndexAsync(paths, atomicAccepted.OperationId, false, ct);
+
+        HistoryIndexStatus changed =
+            await DurableHistoryIndexer.IndexAsync(paths, atomicAccepted.OperationId, false, ct);
         Check(changed.State == HistoryIndexState.Failed && changed.DiagnosticCode == "report_changed",
             "History did not explicitly refuse a modified final report.");
         using (HistoryStore history = new(database, readOnly: true))
@@ -420,7 +444,8 @@ internal static class DurableWorkflowWireTests
         // can also race with recovery and must share its indexing lease.
         await using TransportTestHost restarted = new();
         await restarted.ReadyAsync(ct);
-        await using CMakeWorkflowClient sdk = await CMakeWorkflowClient.ConnectAsync(new(restarted.Endpoint, workspace), ct);
+        await using CMakeWorkflowClient sdk =
+            await CMakeWorkflowClient.ConnectAsync(new(restarted.Endpoint, workspace), ct);
         await using CMakeWorkflowClient second = await CMakeWorkflowClient.ConnectAsync(new(endpoint, workspace), ct);
         _ = await Task.WhenAll(sdk.History.RetryIndexAsync(accepted.OperationId, ct),
             second.History.RetryIndexAsync(accepted.OperationId, ct));
@@ -428,14 +453,17 @@ internal static class DurableWorkflowWireTests
         OperationHistoryRuns receipt = await sdk.History.GetOperationRunsAsync(accepted.OperationId, ct);
         OperationHistoryRuns secondReceipt = await second.History.GetOperationRunsAsync(accepted.OperationId, ct);
         Check(indexed.State == HistoryIndexState.Indexed && receipt.Runs.Count == 1 &&
-            secondReceipt.Runs.SequenceEqual(receipt.Runs) && receipt.DatabasePath == database,
+              secondReceipt.Runs.SequenceEqual(receipt.Runs) && receipt.DatabasePath == database,
             "History receipts did not survive restart and reconnect.");
-        Check((await sdk.History.QueryOperationAsync(accepted.OperationId, environment: "absent-environment", ct: ct)).Count == 0,
+        Check(
+            (await sdk.History.QueryOperationAsync(accepted.OperationId, environment: "absent-environment", ct: ct))
+            .Count == 0,
             "History did not apply the environment filter.");
         while ((await sdk.History.GetIndexStatusAsync(waiting.OperationId, ct)).State != HistoryIndexState.Indexed)
         {
             await Task.Delay(30, ct);
         }
+
         Check(indexed.DatabasePath == database &&
               (await sdk.History.RunsAsync(new(database), ct)).Count == 2 &&
               (await File.ReadAllLinesAsync(marker, ct)).Count(line => line == "started") == dispatches,
@@ -458,15 +486,20 @@ internal static class DurableWorkflowWireTests
                 _ = await sdk.History.WaitForIndexAsync(unfinished.OperationId, ct: observer.Token);
                 throw new UnreachableException("Waiting for an unfinished operation unexpectedly completed.");
             }
-            catch (OperationCanceledException) when (observer.IsCancellationRequested && !ct.IsCancellationRequested) { }
+            catch (OperationCanceledException) when (observer.IsCancellationRequested && !ct.IsCancellationRequested)
+            {
+            }
         }
+
         await File.AppendAllTextAsync(reportPath, " ", ct);
         try
         {
             _ = await sdk.History.GetOperationRunsAsync(atomicAccepted.OperationId, ct);
             throw new UnreachableException("History lookup accepted a substituted report.");
         }
-        catch (CMakeWorkflowRpcRefusalException error) when (error.Code == "report_changed") { }
+        catch (CMakeWorkflowRpcRefusalException error) when (error.Code == "report_changed")
+        {
+        }
         finally
         {
             await File.WriteAllBytesAsync(reportPath, finalReport, ct);
@@ -493,7 +526,10 @@ internal static class DurableWorkflowWireTests
             }, ct);
             throw new UnreachableException("New legacy History admission was accepted.");
         }
-        catch (CMakeWorkflowRpcRefusalException error) when (error.Code == "native_admission_requires_epoch_11") { }
+        catch (CMakeWorkflowRpcRefusalException error) when (error.Code == "native_admission_requires_epoch_11")
+        {
+        }
+
         using (DurableAcceptanceStore store = new(workspace))
         {
             Check(store.Find("history-failure") is null, "Refused admission persisted an operation.");
@@ -504,6 +540,7 @@ internal static class DurableWorkflowWireTests
                 HistoryPolicy = new(HistoryPolicyMode.ExplicitDatabase, badDatabase)
             });
         }
+
         WorkflowOperation bad = await sdk.Workflows.StartAsync(new("history-failure", manifest, digest, 1,
             Path.Combine(workspace, "failed-history-run"))
         {
@@ -521,6 +558,7 @@ internal static class DurableWorkflowWireTests
 
             await Task.Delay(30, ct);
         } while (true);
+
         Check(failed.DiagnosticCode == "history_database_error" &&
               (await sdk.Operations.GetAsync(bad.OperationId, ct)).State == "succeeded",
             "Indexing failure changed the successful workflow outcome.");
@@ -538,12 +576,15 @@ internal static class DurableWorkflowWireTests
             }, ct);
             throw new UnreachableException("External History database path was accepted.");
         }
-        catch (CMakeWorkflowRpcRefusalException error) when (error.Code == "path_not_allowed") { }
+        catch (CMakeWorkflowRpcRefusalException error) when (error.Code == "path_not_allowed")
+        {
+        }
 
         if (!OperatingSystem.IsWindows())
         {
             string escapedSidecar = Path.Combine(workspace, "sidecar.sqlite");
-            _ = File.CreateSymbolicLink(escapedSidecar + "-journal", Path.Combine(Path.GetDirectoryName(workspace)!, "outside.sqlite"));
+            _ = File.CreateSymbolicLink(escapedSidecar + "-journal",
+                Path.Combine(Path.GetDirectoryName(workspace)!, "outside.sqlite"));
             try
             {
                 _ = await sdk.Workflows.PreflightAsync(new WorkflowPreflightOptions(
@@ -553,7 +594,9 @@ internal static class DurableWorkflowWireTests
                 }, ct);
                 throw new UnreachableException("External History sidecar was accepted.");
             }
-            catch (CMakeWorkflowRpcRefusalException error) when (error.Code == "path_not_allowed") { }
+            catch (CMakeWorkflowRpcRefusalException error) when (error.Code == "path_not_allowed")
+            {
+            }
         }
 
         JsonNode failure = JsonNode.Parse(originalManifest)!;
@@ -564,25 +607,31 @@ internal static class DurableWorkflowWireTests
         using (DurableAcceptanceStore store = new(workspace))
         {
             _ = store.SeedHistorical(workspace, new WorkflowStartRequest("history-of-failed-workflow",
-                failureManifest, Convert.ToHexString(SHA256.HashData(failureBytes)), 1, Path.Combine(workspace, "failed-run"))
+                failureManifest, Convert.ToHexString(SHA256.HashData(failureBytes)), 1,
+                Path.Combine(workspace, "failed-run"))
             {
                 HistoryPolicy = policy
             });
         }
+
         WorkflowOperation failedWorkflow = await sdk.Workflows.StartAsync(new("history-of-failed-workflow",
-            failureManifest, Convert.ToHexString(SHA256.HashData(failureBytes)), 1, Path.Combine(workspace, "failed-run"))
+            failureManifest, Convert.ToHexString(SHA256.HashData(failureBytes)), 1,
+            Path.Combine(workspace, "failed-run"))
         {
             HistoryPolicy = policy
         }, ct);
-        while ((await sdk.History.GetIndexStatusAsync(failedWorkflow.OperationId, ct)).State != HistoryIndexState.Indexed)
+        while ((await sdk.History.GetIndexStatusAsync(failedWorkflow.OperationId, ct)).State !=
+               HistoryIndexState.Indexed)
         {
             await Task.Delay(30, ct);
         }
+
         Check((await sdk.Operations.GetAsync(failedWorkflow.OperationId, ct)).State == "failed" &&
               (await sdk.History.RunsAsync(new(database, Status: "failed"), ct)).Count == 1,
             "A valid failed finalization was not indexed with its original outcome.");
 
-        Console.WriteLine("Durable History checks passed: identity, finalization, interrupted acknowledgement, concurrent recovery, isolated failure and retry.");
+        Console.WriteLine(
+            "Durable History checks passed: identity, finalization, interrupted acknowledgement, concurrent recovery, isolated failure and retry.");
     }
 
     private static async Task<string[]> ReadMarkerAsync(string path, CancellationToken ct)

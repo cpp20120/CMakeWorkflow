@@ -30,12 +30,20 @@ internal static class PerfScript
                     process.Kill(entireProcessTree: true);
                 }
             }
-            catch (InvalidOperationException) when (process.HasExited) { }
+            catch (InvalidOperationException) when (process.HasExited)
+            {
+            }
 
             await stop.CancelAsync();
             await process.WaitForExitAsync(CancellationToken.None);
-            try { _ = await stderr; }
-            catch (Exception error) when (error is IOException or OperationCanceledException) { }
+            try
+            {
+                _ = await stderr;
+            }
+            catch (Exception error) when (error is IOException or OperationCanceledException)
+            {
+            }
+
             throw;
         }
     }

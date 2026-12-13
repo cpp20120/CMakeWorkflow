@@ -20,9 +20,11 @@ internal static class LinuxPerfLiveTests
             string directory = temp.FullName;
             string trace = Path.Combine(directory, "live.perf.data");
             string output = await RunAsync("perf",
-                ["record", "-a", "--clockid", "mono", "-e", "sched:sched_switch", "-e", "sched:sched_wakeup",
-                    "-e", "sched:sched_wakeup_new", "-o", trace, "--", Environment.ProcessPath!,
-                    typeof(LinuxPerfLiveTests).Assembly.Location, "--linux-perf-scheduler-workload"], directory, ct);
+            [
+                "record", "-a", "--clockid", "mono", "-e", "sched:sched_switch", "-e", "sched:sched_wakeup",
+                "-e", "sched:sched_wakeup_new", "-o", trace, "--", Environment.ProcessPath!,
+                typeof(LinuxPerfLiveTests).Assembly.Location, "--linux-perf-scheduler-workload"
+            ], directory, ct);
             const string marker = "CMW_LINUX_SCHEDULER_PID=";
             string pidLine = output.Split('\n').Single(line => line.StartsWith(marker, StringComparison.Ordinal));
             int pid = int.Parse(pidLine.AsSpan(marker.Length).Trim(), CultureInfo.InvariantCulture);
@@ -31,13 +33,18 @@ internal static class LinuxPerfLiveTests
             using JsonDocument evidence = await ReadArtifactAsync(directory, "schedulerAnalysis", "artifact", ct);
             JsonElement root = evidence.RootElement;
             Require(root.GetProperty("rawTraceSha256").GetString() == digest &&
-                root.GetProperty("observedSwitchRecords").GetInt64() > 0 &&
-                root.GetProperty("observedWakeupRecords").GetInt64() > 0 &&
-                !root.GetProperty("durationsWithheld").GetBoolean(), "Live scheduler records were missing or unsafe.");
-            HashSet<string?> workload = [.. root.GetProperty("intervals").EnumerateArray()
-                .Where(row => row.GetProperty("processId").GetInt32() == pid &&
-                    row.GetProperty("endNanoseconds").GetInt64() > row.GetProperty("startNanoseconds").GetInt64())
-                .Select(row => row.GetProperty("kind").GetString())];
+                    root.GetProperty("observedSwitchRecords").GetInt64() > 0 &&
+                    root.GetProperty("observedWakeupRecords").GetInt64() > 0 &&
+                    !root.GetProperty("durationsWithheld").GetBoolean(),
+                "Live scheduler records were missing or unsafe.");
+            HashSet<string?> workload =
+            [
+                .. root.GetProperty("intervals").EnumerateArray()
+                    .Where(row => row.GetProperty("processId").GetInt32() == pid &&
+                                  row.GetProperty("endNanoseconds").GetInt64() >
+                                  row.GetProperty("startNanoseconds").GetInt64())
+                    .Select(row => row.GetProperty("kind").GetString())
+            ];
             Require(workload.IsSupersetOf(["Running", "Ready", "Blocked", "WakeupLatency"]),
                 "The live workload did not yield all four positive interval types.");
             Console.WriteLine("PASS LinuxPerfLiveReconstructsWorkloadIntervals");
@@ -91,8 +98,10 @@ internal static class LinuxPerfLiveTests
             File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserExecute);
             string trace = Path.Combine(directory, "live.perf.data");
             _ = await RunAsync("perf",
-                ["record", "-e", "cpu-clock:u", "--user-callchains", "--call-graph", "dwarf,8192",
-                    "--no-buildid-cache", "-F", "49", "-o", trace, "--", executable], directory, ct);
+            [
+                "record", "-e", "cpu-clock:u", "--user-callchains", "--call-graph", "dwarf,8192",
+                "--no-buildid-cache", "-F", "49", "-o", trace, "--", executable
+            ], directory, ct);
             string digest = await SaveCaptureAsync(directory, trace, "cpu", ct);
             string symbols = Path.Combine(directory, "symbols");
             string mirror = Path.Combine(symbols, executable.TrimStart(Path.DirectorySeparatorChar));
@@ -108,7 +117,7 @@ internal static class LinuxPerfLiveTests
             int total = stacks.RootElement.GetProperty("samples").GetInt32();
             byte[] buildId = Convert.FromHexString(map.GetProperty("buildId").GetString()!);
             Require(!File.Exists(executable) && total > 0 && HasWorkloadSymbol(stacks.RootElement)
-                && modules.RootElement.GetProperty("rawTraceSha256").GetString() == digest,
+                    && modules.RootElement.GetProperty("rawTraceSha256").GetString() == digest,
                 "The isolated symbol root did not resolve the recorded workload.");
 
             IEnumerable<string> dependencies = modules.RootElement.GetProperty("mappings").EnumerateArray()
@@ -126,21 +135,23 @@ internal static class LinuxPerfLiveTests
             _ = await RunAsync(cli, arguments, directory, ct);
             using JsonDocument unwound = await ReadArtifactAsync(directory, "stacks", member: null, ct);
             Require(HasWorkloadSymbol(unwound.RootElement) &&
-                unwound.RootElement.GetProperty("stacks").EnumerateArray().Any(row =>
-                    row.GetProperty("frames").GetArrayLength() > 1 &&
-                    row.GetProperty("frames").EnumerateArray().Any(frame =>
-                        frame.GetString() == "main @ offline-workload")),
+                    unwound.RootElement.GetProperty("stacks").EnumerateArray().Any(row =>
+                        row.GetProperty("frames").GetArrayLength() > 1 &&
+                        row.GetProperty("frames").EnumerateArray().Any(frame =>
+                            frame.GetString() == "main @ offline-workload")),
                 "Perf did not unwind a workload callchain with the matching dependency ELF files.");
             byte[] elf = await File.ReadAllBytesAsync(mirror, ct);
             int note = elf.AsSpan().IndexOf(buildId);
-            Require(note >= 0 && elf.AsSpan(note + buildId.Length).IndexOf(buildId) < 0, "Could not isolate the ELF Build ID.");
+            Require(note >= 0 && elf.AsSpan(note + buildId.Length).IndexOf(buildId) < 0,
+                "Could not isolate the ELF Build ID.");
             elf[note] ^= 0x80;
             File.SetUnixFileMode(mirror, UnixFileMode.UserRead | UnixFileMode.UserWrite);
             await File.WriteAllBytesAsync(mirror, elf, ct);
             _ = await RunAsync(cli, arguments, directory, ct);
             using JsonDocument mismatch = await ReadArtifactAsync(directory, "stacks", member: null, ct);
             Require(mismatch.RootElement.GetProperty("samples").GetInt32() == total &&
-                !HasWorkloadSymbol(mismatch.RootElement) && await ProfileArtifactHash.Sha256Async(trace, ct) == digest,
+                    !HasWorkloadSymbol(mismatch.RootElement) &&
+                    await ProfileArtifactHash.Sha256Async(trace, ct) == digest,
                 "A mismatched ELF Build ID resolved symbols or changed raw evidence.");
             Console.WriteLine("PASS LinuxPerfOfflineElfAndDwarfRejectWrongBuildId");
         }
@@ -153,7 +164,8 @@ internal static class LinuxPerfLiveTests
     private static bool HasWorkloadSymbol(JsonElement stacks) => stacks.GetProperty("hotFunctions").EnumerateArray()
         .Any(frame => frame.GetProperty("frame").GetString() == "main @ offline-workload");
 
-    private static async Task<string> SaveCaptureAsync(string directory, string trace, string mode, CancellationToken ct)
+    private static async Task<string> SaveCaptureAsync(string directory, string trace, string mode,
+        CancellationToken ct)
     {
         string digest = await ProfileArtifactHash.Sha256Async(trace, ct);
         JsonObject capture = new()
@@ -173,13 +185,15 @@ internal static class LinuxPerfLiveTests
     private static async Task<JsonDocument> ReadArtifactAsync(string directory, string field, string? member,
         CancellationToken ct)
     {
-        using JsonDocument summary = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "analysis.json"), ct));
+        using JsonDocument summary =
+            JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "analysis.json"), ct));
         JsonElement link = summary.RootElement[0].GetProperty(field);
         return JsonDocument.Parse(await File.ReadAllTextAsync(
             Path.Combine(directory, (member is null ? link : link.GetProperty(member)).GetString()!), ct));
     }
 
-    private static async Task<string> RunAsync(string executable, string[] arguments, string directory, CancellationToken ct)
+    private static async Task<string> RunAsync(string executable, string[] arguments, string directory,
+        CancellationToken ct)
     {
         CommandResult command = await new ProfileProcess().RunAsync(executable, arguments, directory,
             TimeSpan.FromMinutes(1), null, ct);

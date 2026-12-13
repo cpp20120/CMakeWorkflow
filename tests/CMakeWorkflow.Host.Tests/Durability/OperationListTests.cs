@@ -16,8 +16,15 @@ internal static class OperationListTests
 
     private static void Reject(Action action)
     {
-        try { action(); }
-        catch (ArgumentException) { return; }
+        try
+        {
+            action();
+        }
+        catch (ArgumentException)
+        {
+            return;
+        }
+
         throw new System.Diagnostics.UnreachableException("Operation list: invalid cursor or query was accepted");
     }
 
@@ -25,7 +32,7 @@ internal static class OperationListTests
     {
         string workspace = Directory.CreateDirectory(Path.Combine(parent, "operation-list")).FullName;
         string manifest = Path.Combine(workspace, "input.json");
-        byte[] bytes = Encoding.UTF8.GetBytes(/*lang=json,strict*/ "{\"operation\":\"compile\"}");
+        byte[] bytes = Encoding.UTF8.GetBytes( /*lang=json,strict*/ "{\"operation\":\"compile\"}");
         File.WriteAllBytes(manifest, bytes);
         string sha = Convert.ToHexString(SHA256.HashData(bytes));
         List<string> ids = [];
@@ -38,6 +45,7 @@ internal static class OperationListTests
                     i % 2 == 1 ? "process" : "workflow");
                 ids.Add(store.SeedHistorical(workspace, request).OperationId);
             }
+
             _ = store.AuthorizeDispatch(ids[2]);
         }
 
@@ -67,8 +75,10 @@ internal static class OperationListTests
         using (DurableAcceptanceStore writer = new(workspace))
         {
             string digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("newest")));
-            _ = writer.SeedHistorical(workspace, new DurableImmutableRequest("newest", manifest, sha, workspace, digest, "process"));
+            _ = writer.SeedHistorical(workspace,
+                new DurableImmutableRequest("newest", manifest, sha, workspace, digest, "process"));
         }
+
         string database = Path.Combine(workspace, ".cmakeworkflow", "operations.sqlite");
         byte[] before = SHA256.HashData(File.ReadAllBytes(database));
         using (DurableAcceptanceStore reader = new(workspace, readOnly: true))
@@ -83,6 +93,7 @@ internal static class OperationListTests
             Check(reader.ListOperations(new(Limit: 2)).Items[0].ClientRequestId == "newest",
                 "new cursor did not observe latest admission");
         }
+
         Check(SHA256.HashData(File.ReadAllBytes(database)).SequenceEqual(before),
             "read-only list modified SQLite bytes");
         string foreign = Directory.CreateDirectory(Path.Combine(parent, "foreign-list")).FullName;
@@ -91,6 +102,7 @@ internal static class OperationListTests
             Reject(() => store.ListOperations(new(Cursor: cursor)));
         }
 
-        Console.WriteLine("Operation list checks passed: domain/state filters, cursor isolation, stable admission window, read-only restart.");
+        Console.WriteLine(
+            "Operation list checks passed: domain/state filters, cursor isolation, stable admission window, read-only restart.");
     }
 }

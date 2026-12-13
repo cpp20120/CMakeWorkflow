@@ -8,8 +8,13 @@ namespace CMakeWorkflow.Profiling.Analysis;
 
 internal sealed class TraceProcessingAnalyzer(IProfileProcess process, string reader)
 {
-    internal sealed record Target(string CaptureId, string Executable, int ProcessId,
-        DateTimeOffset Started, DateTimeOffset Finished, bool Scheduler = false);
+    internal sealed record Target(
+        string CaptureId,
+        string Executable,
+        int ProcessId,
+        DateTimeOffset Started,
+        DateTimeOffset Finished,
+        bool Scheduler = false);
 
     internal static string InstalledReader => Path.Combine(AppContext.BaseDirectory, "etw-stack-reader",
         "CMakeWorkflow.EtwStackReader.exe");
@@ -32,7 +37,9 @@ internal sealed class TraceProcessingAnalyzer(IProfileProcess process, string re
         }
 
         RequireSuccess(capabilities, "capability discovery");
-        string capability = target.Scheduler ? TraceProcessingScheduleProtocol.Capability : TraceProcessingProtocol.Capability;
+        string capability = target.Scheduler
+            ? TraceProcessingScheduleProtocol.Capability
+            : TraceProcessingProtocol.Capability;
         if (!(capabilities.Stdout ?? capabilities.Output).Split('\n', StringSplitOptions.TrimEntries)
             .Contains(capability, StringComparer.Ordinal))
         {
@@ -52,11 +59,13 @@ internal sealed class TraceProcessingAnalyzer(IProfileProcess process, string re
         {
             string response = Path.Combine(staging.FullName, "response.bin");
             CommandResult result = await process.RunAsync(reader,
-                [target.Scheduler ? TraceProcessingScheduleProtocol.Command : TraceProcessingProtocol.Command,
+                [
+                    target.Scheduler ? TraceProcessingScheduleProtocol.Command : TraceProcessingProtocol.Command,
                     Path.GetFullPath(trace), response,
                     target.ProcessId.ToString(CultureInfo.InvariantCulture),
                     target.Started.UtcTicks.ToString(CultureInfo.InvariantCulture),
-                    target.Finished.UtcTicks.ToString(CultureInfo.InvariantCulture)],
+                    target.Finished.UtcTicks.ToString(CultureInfo.InvariantCulture)
+                ],
                 workerDirectory, TimeSpan.FromMinutes(15), null, ct);
             RequireSuccess(result, "ETL processing");
             return await ProjectAsync(response, directory, trace, actualDigest, target, ct);
@@ -76,7 +85,8 @@ internal sealed class TraceProcessingAnalyzer(IProfileProcess process, string re
 
         if (result.ExitCode != 0)
         {
-            throw new InvalidOperationException($"TraceProcessing worker failed during {operation} (exit {result.ExitCode}): {result.Output.Trim()}");
+            throw new InvalidOperationException(
+                $"TraceProcessing worker failed during {operation} (exit {result.ExitCode}): {result.Output.Trim()}");
         }
     }
 
@@ -109,7 +119,8 @@ internal sealed class TraceProcessingAnalyzer(IProfileProcess process, string re
             }
 
             scheduling = target.Scheduler
-                ? TraceProcessingScheduleProtocol.Read(reader, new(target.Started.UtcTicks, target.Finished.UtcTicks)) : null;
+                ? TraceProcessingScheduleProtocol.Read(reader, new(target.Started.UtcTicks, target.Finished.UtcTicks))
+                : null;
             if (reader.BaseStream.Position != reader.BaseStream.Length)
             {
                 throw new InvalidDataException("Unexpected trailing data in TraceProcessing response.");
@@ -175,7 +186,8 @@ internal sealed class TraceProcessingAnalyzer(IProfileProcess process, string re
         Target target, TraceProcessingProtocol.Header header, int total, int recorded, string summaryPath,
         string samplesPath, StackEvidence stacks, TraceProcessingSchedule.Result? scheduling, CancellationToken ct)
     {
-        string method = scheduling is null ? "Microsoft TraceProcessing ETW CPU samples within the target lifetime and capture window"
+        string method = scheduling is null
+            ? "Microsoft TraceProcessing ETW CPU samples within the target lifetime and capture window"
             : TraceProcessingScheduleEvidence.Method;
         bool available = header.Status == TraceProcessingProtocol.Availability.Available;
         bool incomplete = (header.LostEvents > 0) || (header.LostBuffers > 0) || (header.SampleGaps > 0) ||
@@ -195,7 +207,9 @@ internal sealed class TraceProcessingAnalyzer(IProfileProcess process, string re
             ["source"] = "Microsoft TraceProcessing",
             ["cpuSampleSource"] = "Microsoft TraceProcessing",
             ["engineVersion"] = TraceProcessingProtocol.EngineVersion,
-            ["workerCapability"] = scheduling is null ? TraceProcessingProtocol.Capability : TraceProcessingScheduleProtocol.Capability,
+            ["workerCapability"] = scheduling is null
+                ? TraceProcessingProtocol.Capability
+                : TraceProcessingScheduleProtocol.Capability,
             ["rawTrace"] = Path.GetRelativePath(directory, trace),
             ["rawTraceSha256"] = digest,
             ["analysisStatus"] = status,
@@ -225,16 +239,21 @@ internal sealed class TraceProcessingAnalyzer(IProfileProcess process, string re
         };
         string variant = target.CaptureId.StartsWith("scheduler_", StringComparison.Ordinal)
             ? target.CaptureId["scheduler_".Length..] + ".scheduler"
-            : target.CaptureId.StartsWith("capture_", StringComparison.Ordinal) ? target.CaptureId["capture_".Length..] + ".cpu"
-            : target.CaptureId;
-        List<WorkflowProfileMeasurement> measurements = available ? [new("targetCpuSamples", "samples", total, variant, method)] : [];
+            : target.CaptureId.StartsWith("capture_", StringComparison.Ordinal)
+                ? target.CaptureId["capture_".Length..] + ".cpu"
+                : target.CaptureId;
+        List<WorkflowProfileMeasurement> measurements =
+            available ? [new("targetCpuSamples", "samples", total, variant, method)] : [];
         string? timeline = null;
         if (scheduling is not null)
         {
             TraceProcessingScheduleEvidence evidence = new(header, scheduling, target);
             evidence.AddSummary(summary, measurements, variant);
-            status = measurements.Count == 0 ? "unavailable" : status == "complete" && evidence.Status == "complete"
-                ? "complete" : "partial";
+            status = measurements.Count == 0
+                ? "unavailable"
+                : status == "complete" && evidence.Status == "complete"
+                    ? "complete"
+                    : "partial";
             summary["analysisStatus"] = status;
             timeline = Path.Combine(Path.GetDirectoryName(summaryPath)!, target.CaptureId + ".timeline.jsonl");
             await evidence.WriteTimelineAsync(timeline, ct);
@@ -249,8 +268,9 @@ internal sealed class TraceProcessingAnalyzer(IProfileProcess process, string re
         };
     }
 
-    private static string? FormatUtc(long ticks) => ticks == -1 ? null :
-        new DateTimeOffset(ticks, TimeSpan.Zero).ToString("O", CultureInfo.InvariantCulture);
+    private static string? FormatUtc(long ticks) => ticks == -1
+        ? null
+        : new DateTimeOffset(ticks, TimeSpan.Zero).ToString("O", CultureInfo.InvariantCulture);
 
     private static string FormatAddress(long address) => FormattableString.Invariant($"0x{address:x}");
 

@@ -31,7 +31,7 @@ public sealed class ExecutionService(CMakeWorkflowClient client)
     /// <remarks>
     /// Unavailable until durable finalization. Canceling this read does not affect execution.
     /// </remarks>
-    public Task<System.Text.Json.JsonElement> GetReportAsync(string operationId,
+    public Task<JsonElement> GetReportAsync(string operationId,
         CancellationToken cancellationToken = default)
     {
         client.RequireCapability("execution/report");
@@ -44,7 +44,7 @@ public sealed class ExecutionService(CMakeWorkflowClient client)
     {
         JsonElement verified = await GetReportAsync(operationId, cancellationToken);
         return verified.Deserialize(NodeWorkflowJson.Default.NodeWorkflowOutcome)
-            ?? throw new InvalidDataException("The Host did not return a process outcome.");
+               ?? throw new InvalidDataException("The Host did not return a process outcome.");
     }
 
     /// <summary>Submits a prepared typed Node.js workflow into the durable process domain.</summary>

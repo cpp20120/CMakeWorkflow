@@ -23,23 +23,27 @@ internal static class HistoricalExperiments
 
     private static async Task<int> RunNativeAsync(DagFlowHistoricalOptions options, CancellationToken ct)
     {
-        string output = CMakeWorkflow.CMake.Build.BuildTreeOwnership.CanonicalPath(options.OutputDirectory);
+        string output = CMake.Build.BuildTreeOwnership.CanonicalPath(options.OutputDirectory);
         _ = Directory.CreateDirectory(output);
         await using FileStream lease = new(Path.Combine(output, ".historical-capture.lock"),
             FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        if (!options.Resume && (HistoricalSeriesStore.Exists(output) || HistoricalNumericalStore.IsHistoricalCandidate(output) ||
-            Directory.Exists(Path.Combine(output, "source"))))
+        if (!options.Resume && (HistoricalSeriesStore.Exists(output) ||
+                                HistoricalNumericalStore.IsHistoricalCandidate(output) ||
+                                Directory.Exists(Path.Combine(output, "source"))))
         {
             throw new IOException("Output already contains historical evidence; use a fresh directory or --resume.");
         }
+
         HistoricalSeriesAdmission requested = new(Path.GetFullPath(options.SourceDirectory), options.ShuffleAlgorithm,
             options.ScheduleStrategy, options.ShuffleScope, options.TimingTrials, options.StatTrials, options.Jobs,
             HistoricalSchedule.Seeds(options));
-        HistoricalSeriesStore parent = await HistoricalSeriesStore.OpenAsync(output, options.Resume ? null : requested, null, ct);
+        HistoricalSeriesStore parent =
+            await HistoricalSeriesStore.OpenAsync(output, options.Resume ? null : requested, null, ct);
         if (!parent.Admission.Encode().AsSpan().SequenceEqual(requested.Encode()))
         {
             throw new InvalidDataException("Historical series options differ from admission.");
         }
+
         if (await parent.IsCompleteAsync(ct))
         {
             return 0;
@@ -65,11 +69,15 @@ internal static class HistoricalExperiments
                 {
                     return code;
                 }
+
                 completed = await parent.VerifyChildAsync(i, source, ct)
-                    ?? throw new InvalidDataException("Historical series child returned without native completion.");
+                            ?? throw new InvalidDataException(
+                                "Historical series child returned without native completion.");
             }
+
             source ??= completed.Admission.SourceIdentity;
         }
+
         await parent.CompleteAsync(ct);
         return 0;
     }
@@ -97,7 +105,7 @@ internal static class HistoricalExperiments
         if (options.Resume)
         {
             index = JsonNode.Parse(await File.ReadAllTextAsync(indexPath, ct))?.AsObject()
-                ?? throw new InvalidDataException("Invalid seed experiment index.");
+                    ?? throw new InvalidDataException("Invalid seed experiment index.");
             if (index["schemaVersion"]?.GetValue<int>() != 1 || !JsonNode.DeepEquals(index["identity"], identity))
             {
                 throw new InvalidDataException("Seed experiment parameters changed.");
@@ -105,10 +113,12 @@ internal static class HistoricalExperiments
         }
         else
         {
-            if (File.Exists(indexPath) || File.Exists(Path.Combine(output, "manifest.json")) || Directory.Exists(Path.Combine(output, "source")))
+            if (File.Exists(indexPath) || File.Exists(Path.Combine(output, "manifest.json")) ||
+                Directory.Exists(Path.Combine(output, "source")))
             {
                 throw new IOException("Output already contains an experiment; use a fresh directory or --resume.");
             }
+
             index = new JsonObject
             {
                 ["schemaVersion"] = 1,
@@ -122,32 +132,49 @@ internal static class HistoricalExperiments
                 {
                     ["experiment"] = i,
                     ["seed"] = seeds[i],
-                    ["directory"] = "seed-" + i.ToString("D3", CultureInfo.InvariantCulture) + "-" + seeds[i].ToString(CultureInfo.InvariantCulture)
+                    ["directory"] = "seed-" + i.ToString("D3", CultureInfo.InvariantCulture) + "-" +
+                                    seeds[i].ToString(CultureInfo.InvariantCulture)
                 });
             }
+
             await HistoricalSchedule.SaveAsync(indexPath, index, ct);
         }
-        JsonArray experiments = index["experiments"]?.AsArray() ?? throw new InvalidDataException("Missing seed experiments.");
-        if (experiments.Count != seeds.Length) { throw new InvalidDataException("Incomplete seed index."); }
+
+        JsonArray experiments = index["experiments"]?.AsArray() ??
+                                throw new InvalidDataException("Missing seed experiments.");
+        if (experiments.Count != seeds.Length)
+        {
+            throw new InvalidDataException("Incomplete seed index.");
+        }
+
         for (int i = 0; i < seeds.Length; i++)
         {
             ct.ThrowIfCancellationRequested();
-            string name = "seed-" + i.ToString("D3", CultureInfo.InvariantCulture) + "-" + seeds[i].ToString(CultureInfo.InvariantCulture);
+            string name = "seed-" + i.ToString("D3", CultureInfo.InvariantCulture) + "-" +
+                          seeds[i].ToString(CultureInfo.InvariantCulture);
             JsonNode entry = experiments[i] ?? throw new InvalidDataException("Null seed experiment.");
             if (entry["seed"]?.GetValue<uint>() != seeds[i] || entry["experiment"]?.GetValue<int>() != i ||
                 entry["directory"]?.GetValue<string>() != name)
             {
                 throw new InvalidDataException("Seed experiment identity changed.");
             }
+
             string directory = Path.Combine(output, name);
             bool resume = options.Resume && File.Exists(Path.Combine(directory, "manifest.json"));
-            if (options.Resume && !resume && (Directory.Exists(Path.Combine(directory, "source")) || File.Exists(Path.Combine(directory, "commands.json")) || OrderedCommandJournal.Exists(directory)))
+            if (options.Resume && !resume && (Directory.Exists(Path.Combine(directory, "source")) ||
+                                              File.Exists(Path.Combine(directory, "commands.json")) ||
+                                              OrderedCommandJournal.Exists(directory)))
             {
-                throw new InvalidDataException("Seed experiment has effects without a manifest; use a fresh output directory.");
+                throw new InvalidDataException(
+                    "Seed experiment has effects without a manifest; use a fresh output directory.");
             }
-            await Console.Error.WriteLineAsync($"[CMakeWorkflow] Seed experiment {i + 1}/{seeds.Length}: {seeds[i]} ({directory})");
-            string frozenSource = i == 0 ? options.SourceDirectory : Path.Combine(output,
-                "seed-000-" + seeds[0].ToString(CultureInfo.InvariantCulture), "source");
+
+            await Console.Error.WriteLineAsync(
+                $"[CMakeWorkflow] Seed experiment {i + 1}/{seeds.Length}: {seeds[i]} ({directory})");
+            string frozenSource = i == 0
+                ? options.SourceDirectory
+                : Path.Combine(output,
+                    "seed-000-" + seeds[0].ToString(CultureInfo.InvariantCulture), "source");
             int code = await DagFlowHistoricalCapture.RunCoreAsync(options with
             {
                 SourceDirectory = frozenSource,
@@ -155,16 +182,23 @@ internal static class HistoricalExperiments
                 Seeds = new[] { seeds[i] },
                 Resume = resume
             }, index["sourceIdentity"]?.GetValue<string>(), ct, legacySeedChild: true);
-            if (code != 0) { return code; }
-            JsonObject childManifest = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "manifest.json"), ct))!.AsObject();
+            if (code != 0)
+            {
+                return code;
+            }
+
+            JsonObject childManifest =
+                JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "manifest.json"), ct))!.AsObject();
             string sourceIdentity = childManifest["scheduling"]!["identity"]!["sourceIdentity"]!.GetValue<string>();
             if (index["sourceIdentity"] is { } original && original.GetValue<string>() != sourceIdentity)
             {
                 throw new InvalidDataException("Seed experiment source identity changed.");
             }
+
             index["sourceIdentity"] = sourceIdentity;
             await HistoricalSchedule.SaveAsync(indexPath, index, ct);
         }
+
         return 0;
     }
 }

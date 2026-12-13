@@ -7,10 +7,14 @@ namespace CMakeWorkflow.Pipelines.Coordinator;
 
 /// <summary>Adapter from the pipeline coordinator to an already initialized, persistent CMakeWorkflow Host.</summary>
 /// <remarks>The client connection is borrowed. Caller owns reconnection and shutdown.</remarks>
-public sealed class ClientWorkflowChildHost(CMakeWorkflowClient client, string? sourceSnapshotId,
+public sealed class ClientWorkflowChildHost(
+    CMakeWorkflowClient client,
+    string? sourceSnapshotId,
     HistoryPolicy? historyPolicy) : IWorkflowChildHost
 {
-    public ClientWorkflowChildHost(CMakeWorkflowClient client) : this(client, null, null) { }
+    public ClientWorkflowChildHost(CMakeWorkflowClient client) : this(client, null, null)
+    {
+    }
 
     private readonly CMakeWorkflowClient client = client ?? throw new ArgumentNullException(nameof(client));
 
@@ -24,7 +28,8 @@ public sealed class ClientWorkflowChildHost(CMakeWorkflowClient client, string? 
         if (VerifiedBinaryWorkflow is { } prepared)
         {
             if (prepared.SchemaVersion != 1 || prepared.Manifest != launch.Manifest ||
-                prepared.ResultsDirectory != launch.ResultsDirectory || prepared.ManifestSha256 != launch.ManifestSha256)
+                prepared.ResultsDirectory != launch.ResultsDirectory ||
+                prepared.ManifestSha256 != launch.ManifestSha256)
             {
                 throw new InvalidOperationException("host_binary_stage_not_equivalent");
             }
@@ -42,7 +47,8 @@ public sealed class ClientWorkflowChildHost(CMakeWorkflowClient client, string? 
         {
             string details = string.Join(Environment.NewLine, result.Nodes.SelectMany(node =>
                 node.Diagnostics.Select(diagnostic => $"{node.Id} {diagnostic.Severity}: {diagnostic.Message}")));
-            throw new InvalidOperationException("Host workflow preflight rejected the graph." + Environment.NewLine + details);
+            throw new InvalidOperationException("Host workflow preflight rejected the graph." + Environment.NewLine +
+                                                details);
         }
 
         if (result.SchemaVersion != 1 ||
@@ -67,12 +73,12 @@ public sealed class ClientWorkflowChildHost(CMakeWorkflowClient client, string? 
                 HistoryPolicy = historyPolicy
             }, cancellationToken)
             : await client.Workflows.StartAsync(
-            new StartWorkflowOptions(childRequestId, launch.Manifest, launch.ManifestSha256,
-                launch.Jobs, launch.ResultsDirectory)
-            {
-                SourceSnapshotId = sourceSnapshotId,
-                HistoryPolicy = historyPolicy
-            }, cancellationToken);
+                new StartWorkflowOptions(childRequestId, launch.Manifest, launch.ManifestSha256,
+                    launch.Jobs, launch.ResultsDirectory)
+                {
+                    SourceSnapshotId = sourceSnapshotId,
+                    HistoryPolicy = historyPolicy
+                }, cancellationToken);
         OperationSnapshot snapshot = await accepted.GetSnapshotAsync(cancellationToken);
         return ToIdentity(snapshot);
     }
@@ -91,9 +97,10 @@ public sealed class ClientWorkflowChildHost(CMakeWorkflowClient client, string? 
         ArgumentException.ThrowIfNullOrWhiteSpace(childOperationId);
         OperationOverview overview = await client.Operations.GetOverviewAsync(childOperationId, cancellationToken);
         return overview.IsFinalized && sourceSnapshotId is not null &&
-            !string.Equals(sourceSnapshotId, overview.SourceSnapshotId, StringComparison.OrdinalIgnoreCase)
+               !string.Equals(sourceSnapshotId, overview.SourceSnapshotId, StringComparison.OrdinalIgnoreCase)
             ? throw new InvalidDataException("Host child source snapshot does not match the approved identity.")
-            : new(ToIdentity(overview.Operation), overview.Operation.State, overview.IsFinalized, overview.ReportSha256);
+            : new(ToIdentity(overview.Operation), overview.Operation.State, overview.IsFinalized,
+                overview.ReportSha256);
     }
 
     private static WorkflowChildIdentity ToIdentity(OperationSnapshot snapshot) =>

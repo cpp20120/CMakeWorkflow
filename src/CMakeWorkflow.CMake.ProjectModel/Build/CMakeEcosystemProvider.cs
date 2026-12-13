@@ -6,9 +6,12 @@ namespace CMakeWorkflow.CMake.Build;
 public sealed class CMakeEcosystemProvider : IEcosystemProvider
 {
     public EcosystemId Id => EcosystemId.CMake;
+
     public EcosystemCapabilities Capabilities => EcosystemCapabilities.Discovery | EcosystemCapabilities.Inspection |
-        EcosystemCapabilities.ToolchainRequirements | EcosystemCapabilities.ManagedProvisioning |
-        EcosystemCapabilities.EnvironmentBinding | EcosystemCapabilities.TypedExecution;
+                                                 EcosystemCapabilities.ToolchainRequirements |
+                                                 EcosystemCapabilities.ManagedProvisioning |
+                                                 EcosystemCapabilities.EnvironmentBinding |
+                                                 EcosystemCapabilities.TypedExecution;
 
     public EcosystemProject? Discover(EcosystemWorkspace workspace, string directory)
     {

@@ -3,9 +3,19 @@ using CMakeWorkflow.Contracts.Workflows;
 
 namespace CMakeWorkflow.CMake.Quality;
 
-public enum FormatMode { Check, Apply, Diff }
+public enum FormatMode
+{
+    Check,
+    Apply,
+    Diff
+}
 
-public enum FormatSelection { Project, Changed, Staged }
+public enum FormatSelection
+{
+    Project,
+    Changed,
+    Staged
+}
 
 public sealed record FormatRequest(string ProjectDirectory)
 {
@@ -22,4 +32,3 @@ public sealed record FormatRequest(string ProjectDirectory)
     public int BatchSize { get; init; } = 128;
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(5);
 }
-

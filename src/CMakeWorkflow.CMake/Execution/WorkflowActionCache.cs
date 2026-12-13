@@ -12,7 +12,8 @@ internal sealed class WorkflowActionCache(CasActions actions, string key, string
 {
     internal string Key => key;
 
-    internal Task<bool> TryRestoreAsync(CancellationToken ct) => actions.TryRestoreAsync(key, output, ct, requireWritableOnMiss: true);
+    internal Task<bool> TryRestoreAsync(CancellationToken ct) =>
+        actions.TryRestoreAsync(key, output, ct, requireWritableOnMiss: true);
 
     internal Task PublishAsync(string digest, CancellationToken ct) => actions.PublishAsync(key, output, digest, ct);
 
@@ -28,11 +29,13 @@ internal sealed class WorkflowActionCache(CasActions actions, string key, string
         string host = EnvironmentProvenance.HostId()
                       ?? throw new InvalidOperationException("An action cache requires a stable Host identity.");
         Dictionary<string, string> environment = new(OperatingSystem.IsWindows()
-            ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal);
         foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
         {
             environment[(string)entry.Key] = (string)entry.Value!;
         }
+
         foreach ((string name, string value) in overrides)
         {
             environment[name] = value;
@@ -47,6 +50,7 @@ internal sealed class WorkflowActionCache(CasActions actions, string key, string
         {
             writer.Write(sourceSnapshotId);
         }
+
         writer.Write(host);
         writer.Write(result.Executable!);
         writer.Write(result.ExecutableSha256!);
@@ -76,6 +80,7 @@ internal sealed class WorkflowActionCache(CasActions actions, string key, string
 
         writer.Flush();
         string key = Convert.ToHexStringLower(SHA256.HashData(bytes.GetBuffer().AsSpan(0, checked((int)bytes.Length))));
-        return new(new CasActions(new ArtifactStoreFiles(directory), sourceSnapshotId is null ? 1 : 2), key, destination);
+        return new(new CasActions(new ArtifactStoreFiles(directory), sourceSnapshotId is null ? 1 : 2), key,
+            destination);
     }
 }

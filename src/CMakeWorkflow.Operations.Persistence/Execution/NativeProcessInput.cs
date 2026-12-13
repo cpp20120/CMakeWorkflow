@@ -19,6 +19,7 @@ internal static class NativeProcessInput
         {
             WriteNode(nodes[i], manifest.Nodes[i]);
         }
+
         return CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
     }
 
@@ -33,10 +34,12 @@ internal static class NativeProcessInput
         {
             NativeNodeOperation.Write(wire.InitNode(), provider);
         }
+
         if (node.DotNet is { } dotNet)
         {
             NativeDotNetOperation.Write(wire.InitDotNet(), dotNet);
         }
+
         if (node.Arguments is { } arguments)
         {
             Wire.ProcessInputNode.ArgumentsListBuilder list = wire.InitArguments(arguments.Count);
@@ -45,6 +48,7 @@ internal static class NativeProcessInput
                 list.Set(i, arguments[i]);
             }
         }
+
         if (node.Dependencies is { } dependencies)
         {
             Wire.ProcessInputNode.DependenciesListBuilder list = wire.InitDependencies(dependencies.Count);
@@ -53,6 +57,7 @@ internal static class NativeProcessInput
                 list.Set(i, dependencies[i]);
             }
         }
+
         if (node.Resources is { } resources)
         {
             Wire.ProcessInputNode.ResourcesListBuilder list = wire.InitResources(resources.Count);
@@ -61,6 +66,7 @@ internal static class NativeProcessInput
                 list.Set(i, resources[i]);
             }
         }
+
         if (node.Environment is { } environment)
         {
             Wire.ProcessInputNode.EnvironmentListBuilder entries = wire.InitEnvironment(environment.Count);
@@ -81,14 +87,17 @@ internal static class NativeProcessInput
         {
             throw new InvalidDataException("Native process input does not match its admission.");
         }
+
         List<ProcessWorkflowNode> nodes = [];
         foreach (Wire.ProcessInputNode.Reader node in root.Nodes)
         {
             nodes.Add(ReadNode(node));
         }
+
         ProcessWorkflowManifest manifest = new(1, "process", nodes);
         return frame.AsSpan().SequenceEqual(Encode(manifest, sourceSha))
-            ? manifest : throw new InvalidDataException("Noncanonical native process input.");
+            ? manifest
+            : throw new InvalidDataException("Noncanonical native process input.");
     }
 
     private static ProcessWorkflowNode ReadNode(Wire.ProcessInputNode.Reader node)
@@ -98,16 +107,19 @@ internal static class NativeProcessInput
         {
             arguments!.Add(RequireText(node.Arguments.Decode(i)));
         }
+
         List<string>? dependencies = node.HasDependencies ? [] : null;
         for (int i = 0; i < node.Dependencies.Count; i++)
         {
             dependencies!.Add(RequireText(node.Dependencies.Decode(i)));
         }
+
         List<string>? resources = node.HasResources ? [] : null;
         for (int i = 0; i < node.Resources.Count; i++)
         {
             resources!.Add(RequireText(node.Resources.Decode(i)));
         }
+
         Dictionary<string, string>? environment = node.HasEnvironment ? new(StringComparer.Ordinal) : null;
         foreach (Wire.EnvironmentEntry.Reader item in node.Environment)
         {
@@ -116,6 +128,7 @@ internal static class NativeProcessInput
                 throw new InvalidDataException("Duplicate native process environment key.");
             }
         }
+
         return new(RequireText(node.DecodeId()), node.DecodeExecutable(), arguments, dependencies,
             node.DecodeDirectory(), environment, resources, node.Exclusive,
             node.TimeoutSeconds == 0 ? null : checked((int)node.TimeoutSeconds),

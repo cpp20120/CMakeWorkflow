@@ -40,22 +40,29 @@ internal static class NuGetCredentialSecurityTests
             launch.Environment[NuGetRestoreHostCredentials.BindingFileVariable] = hostBinding;
             NuGetRestoreHostCredentials.StripInheritedCredentials(launch);
             Check(!launch.Environment.ContainsKey(CredentialVariable) &&
-                !launch.Environment.ContainsKey(NuGetRestoreHostCredentials.BindingFileVariable),
+                  !launch.Environment.ContainsKey(NuGetRestoreHostCredentials.BindingFileVariable),
                 "A .NET child would inherit Host-owned NuGet bindings.");
 
             string temporary;
-            using (NuGetRestoreHostCredentials binding = await NuGetRestoreHostCredentials.BindAsync(spec, paths, launch, hostBinding, ct))
+            using (NuGetRestoreHostCredentials binding =
+                   await NuGetRestoreHostCredentials.BindAsync(spec, paths, launch, hostBinding, ct))
             {
                 temporary = launch.ArgumentList[1];
-                Check(temporary != config && await File.ReadAllTextAsync(temporary, ct) == await File.ReadAllTextAsync(config, ct),
+                Check(
+                    temporary != config && await File.ReadAllTextAsync(temporary, ct) ==
+                    await File.ReadAllTextAsync(config, ct),
                     "Restore did not use an isolated copy of the exact fingerprinted config.");
-                Check(launch.Environment[CredentialVariable] == $"Username={Username};Password={Password};ValidAuthenticationTypes=basic" &&
-                    launch.ArgumentList.All(argument => !argument.Contains(Password, StringComparison.Ordinal)) &&
-                    launch.ArgumentList.All(argument => !argument.Contains(Username, StringComparison.Ordinal)),
+                Check(launch.Environment[CredentialVariable] ==
+                      $"Username={Username};Password={Password};ValidAuthenticationTypes=basic" &&
+                      launch.ArgumentList.All(argument => !argument.Contains(Password, StringComparison.Ordinal)) &&
+                      launch.ArgumentList.All(argument => !argument.Contains(Username, StringComparison.Ordinal)),
                     "The private-feed binding did not stay confined to the child environment.");
                 await VerifyRedactionAsync(binding, ct);
             }
-            Check(!File.Exists(temporary) && !launch.Environment.ContainsKey(CredentialVariable) && File.Exists(hostBinding),
+
+            Check(
+                !File.Exists(temporary) && !launch.Environment.ContainsKey(CredentialVariable) &&
+                File.Exists(hostBinding),
                 "Restore credential cleanup left child credentials or removed the Host source.");
 
             await ExpectRefusedAsync(spec, paths, config, null, ct);
@@ -83,7 +90,8 @@ internal static class NuGetCredentialSecurityTests
             spec = await WriteConfigAsync(config, "https://example.invalid/%AB%CD", ct);
             await WriteBindingAsync(hostBinding, "https://example.invalid/%AB%CD", ct);
             await ExpectRefusedAsync(spec, paths, config, hostBinding, ct);
-            Console.WriteLine("PASS NuGet credential source authorization, secure file opening, split-stream redaction and cleanup");
+            Console.WriteLine(
+                "PASS NuGet credential source authorization, secure file opening, split-stream redaction and cleanup");
         }
         finally
         {
@@ -107,11 +115,14 @@ internal static class NuGetCredentialSecurityTests
             {
                 await redactor.WriteAsync(encoded.AsMemory(position, 1), ct);
             }
+
             await redactor.CompleteAsync(ct);
             byte[] bytes = output.ToArray();
-            Check(bytes.AsSpan().IndexOf(encoding.GetBytes(Username)) < 0 && bytes.AsSpan().IndexOf(encoding.GetBytes(Password)) < 0 &&
-                bytes.AsSpan().IndexOf(encoding.GetBytes(basic)) < 0 && bytes.AsSpan().IndexOf(encoding.GetBytes(escaped)) < 0 &&
-                bytes.AsSpan().IndexOf("[redacted]"u8) >= 0,
+            Check(bytes.AsSpan().IndexOf(encoding.GetBytes(Username)) < 0 &&
+                  bytes.AsSpan().IndexOf(encoding.GetBytes(Password)) < 0 &&
+                  bytes.AsSpan().IndexOf(encoding.GetBytes(basic)) < 0 &&
+                  bytes.AsSpan().IndexOf(encoding.GetBytes(escaped)) < 0 &&
+                  bytes.AsSpan().IndexOf("[redacted]"u8) >= 0,
                 "The restore byte stream leaked a credential split across writes.");
         }
 
@@ -120,19 +131,24 @@ internal static class NuGetCredentialSecurityTests
         {
             await redactor.WriteAsync(Encoding.UTF8.GetBytes(Password[..^1]), ct);
         }
+
         Check(interrupted.Length == 0, "Retiring a canceled restore stream published an incomplete credential.");
     }
 
-    private static async Task<DotNetExecutionSpec> WriteConfigAsync(string configPath, string endpoint, CancellationToken ct)
+    private static async Task<DotNetExecutionSpec> WriteConfigAsync(string configPath, string endpoint,
+        CancellationToken ct)
     {
         await File.WriteAllTextAsync(configPath, $"""
-            <configuration><packageSources><clear /><add key="{Source}" value="{endpoint}" /></packageSources></configuration>
-            """, ct);
+                                                  <configuration><packageSources><clear /><add key="{Source}" value="{endpoint}" /></packageSources></configuration>
+                                                  """, ct);
         string config = Path.GetFileName(configPath);
         return new("Source.csproj", new string('a', 64), DotNetOperationKind.Restore)
         {
             NuGetConfig = config,
-            Inputs = [new(config, Convert.ToHexStringLower(SHA256.HashData(await File.ReadAllBytesAsync(configPath, ct))))],
+            Inputs =
+            [
+                new(config, Convert.ToHexStringLower(SHA256.HashData(await File.ReadAllBytesAsync(configPath, ct))))
+            ],
             RestoreCredentials = [new(Source, "fixture")]
         };
     }
@@ -141,7 +157,8 @@ internal static class NuGetCredentialSecurityTests
     {
         await File.WriteAllBytesAsync(path, JsonSerializer.SerializeToUtf8Bytes(new
         {
-            fixture = new { source = endpoint, username = Username, password = Password, validAuthenticationTypes = "basic" }
+            fixture = new
+            { source = endpoint, username = Username, password = Password, validAuthenticationTypes = "basic" }
         }), ct);
         SetPrivacy(path, allowOtherReaders: false);
     }
@@ -155,7 +172,7 @@ internal static class NuGetCredentialSecurityTests
         else
         {
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite |
-                (allowOtherReaders ? UnixFileMode.GroupRead : 0));
+                                       (allowOtherReaders ? UnixFileMode.GroupRead : 0));
         }
     }
 
@@ -169,12 +186,15 @@ internal static class NuGetCredentialSecurityTests
         security.AddAccessRule(new(identity.User!, FileSystemRights.FullControl, AccessControlType.Allow));
         if (allowOtherReaders)
         {
-            security.AddAccessRule(new(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), FileSystemRights.Read, AccessControlType.Allow));
+            security.AddAccessRule(new(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null),
+                FileSystemRights.Read, AccessControlType.Allow));
         }
+
         new FileInfo(path).SetAccessControl(security);
     }
 
-    private static ProcessStartInfo Launch(string config) => new("dotnet") { ArgumentList = { "--configfile", config } };
+    private static ProcessStartInfo Launch(string config) =>
+        new("dotnet") { ArgumentList = { "--configfile", config } };
 
     private static async Task ExpectRefusedAsync(DotNetExecutionSpec spec, WorkspaceReadPaths paths, string config,
         string? bindings, CancellationToken ct)
@@ -182,13 +202,15 @@ internal static class NuGetCredentialSecurityTests
         ProcessStartInfo launch = Launch(config);
         try
         {
-            using NuGetRestoreHostCredentials unexpected = await NuGetRestoreHostCredentials.BindAsync(spec, paths, launch, bindings, ct);
+            using NuGetRestoreHostCredentials unexpected =
+                await NuGetRestoreHostCredentials.BindAsync(spec, paths, launch, bindings, ct);
             throw new UnreachableException("A rejected NuGet binding was admitted.");
         }
         catch (Exception error) when (error is IOException or InvalidDataException or ApplicationRefusal)
         {
             Check(!launch.Environment.ContainsKey(CredentialVariable) && launch.ArgumentList[1] == config &&
-                !error.Message.Contains(Username, StringComparison.Ordinal) && !error.Message.Contains(Password, StringComparison.Ordinal),
+                  !error.Message.Contains(Username, StringComparison.Ordinal) &&
+                  !error.Message.Contains(Password, StringComparison.Ordinal),
                 "Failed restore admission left credentials or included their values in an error.");
         }
     }

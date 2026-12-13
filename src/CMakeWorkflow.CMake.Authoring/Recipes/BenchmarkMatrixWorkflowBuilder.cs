@@ -78,7 +78,8 @@ public static class BenchmarkMatrixWorkflowBuilder
             }
 
             RecipeRules.Id(axis.Name, "axis name");
-            if (axis.Role is not (null or "workers" or "shards" or "arrival-rate" or "matrix-x" or "matrix-y" or "sweep" or "facet")
+            if (axis.Role is not (null or "workers" or "shards" or "arrival-rate" or "matrix-x" or "matrix-y" or "sweep"
+                    or "facet")
                 || (axis.Role is { } role && role is not ("sweep" or "facet") && !primaryRoles.Add(role)))
             {
                 throw new ArgumentException($"{axis.Name}: invalid or duplicate benchmark axis role.");
@@ -130,9 +131,15 @@ public static class BenchmarkMatrixWorkflowBuilder
             argumentSets = next;
         }
 
-        BenchmarkTrial[] trials = [.. argumentSets.Select(args => new BenchmarkTrial(
-            recipe.Variants[0].Name, recipe.ExecutionOrder,
-            [.. recipe.Axes.Select((axis, i) => new BenchmarkAxisCoordinate(axis.Name, axis.Flag, args[(i * 2) + 1], axis.Role))]))];
+        BenchmarkTrial[] trials =
+        [
+            .. argumentSets.Select(args => new BenchmarkTrial(
+                recipe.Variants[0].Name, recipe.ExecutionOrder,
+                [
+                    .. recipe.Axes.Select((axis, i) =>
+                        new BenchmarkAxisCoordinate(axis.Name, axis.Flag, args[(i * 2) + 1], axis.Role))
+                ]))
+        ];
         Dictionary<string, WorkflowContext> contexts = new(StringComparer.Ordinal);
         List<WorkflowNode> nodes = new((int)nodesCount);
         foreach (BuildVariantV1 variant in recipe.Variants)

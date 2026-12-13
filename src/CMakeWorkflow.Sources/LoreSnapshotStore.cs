@@ -16,6 +16,7 @@ namespace CMakeWorkflow.Sources;
 // Physical addressing is deliberately outside the content-addressed manifest.
 // A different storage backend must not change SnapshotId.
 internal sealed record LorePointer(string Path, string LoreHash, string LoreContext);
+
 internal sealed record LoreBindings(int SchemaVersion, string SnapshotId, LorePointer[] Files);
 
 public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
@@ -24,7 +25,9 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
     private const int MaxFileBytes = 128 * 1024 * 1024; // LoreVcs 0.10.0 Put takes byte[].
     private static readonly byte[] Partition = "CMWF-SNAPSHOT-V1"u8.ToArray(); // 16 bytes
     private static readonly byte[] Context = "CMWF-SOURCE-0001"u8.ToArray(); // 16 bytes
-    private readonly string _storeRoot = Path.GetFullPath(storeRoot ?? throw new ArgumentNullException(nameof(storeRoot)));
+
+    private readonly string _storeRoot =
+        Path.GetFullPath(storeRoot ?? throw new ArgumentNullException(nameof(storeRoot)));
 
     /// <summary>Computes the canonical snapshot identity from ordinally sorted file evidence.</summary>
     public static string GetSnapshotId(IReadOnlyList<SnapshotFile> files) => SnapshotIdentity.GetId(files);
@@ -45,14 +48,17 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
         // Capturing a repository into its own source tree can recursively ingest the
         // snapshot store when untracked files are opted in. Require out-of-tree storage.
         StringComparison pathComparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
         string rootPrefix = Path.EndsInDirectorySeparator(source)
-            ? source : source + Path.DirectorySeparatorChar;
+            ? source
+            : source + Path.DirectorySeparatorChar;
         if (_storeRoot.Equals(Path.TrimEndingDirectorySeparator(source), pathComparison) ||
             _storeRoot.StartsWith(rootPrefix, pathComparison))
         {
             throw new InvalidDataException("Snapshot store must reside outside the captured source tree.");
         }
+
         SortedSet<string> selected = new(StringComparer.Ordinal);
         HashSet<string> portableNames = new(StringComparer.OrdinalIgnoreCase);
         foreach (string relative in relativeFiles)
@@ -69,7 +75,8 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
         LorePointer[] pointers;
         // Closing the Lore handle before manifest publication is intentional:
         // the manifest must never become visible before its blobs have been flushed.
-        await using (StorageSession lore = await StorageSession.OpenAsync(Path.Combine(_storeRoot, "lore"), initialize: true))
+        await using (StorageSession lore =
+                     await StorageSession.OpenAsync(Path.Combine(_storeRoot, "lore"), initialize: true))
         {
             List<SnapshotFile> list = new(selected.Count);
             List<LorePointer> locations = new(selected.Count);
@@ -80,22 +87,27 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
                 FileInfo before = new(full);
                 if (before.Length > MaxFileBytes)
                 {
-                    throw new InvalidDataException($"File exceeds current Lore adapter limit ({MaxFileBytes} bytes): {relative}");
+                    throw new InvalidDataException(
+                        $"File exceeds current Lore adapter limit ({MaxFileBytes} bytes): {relative}");
                 }
+
                 byte[] bytes = await File.ReadAllBytesAsync(full, ct);
                 FileInfo after = new(full);
-                if (before.Length != after.Length || before.LastWriteTimeUtc != after.LastWriteTimeUtc || bytes.Length != after.Length)
+                if (before.Length != after.Length || before.LastWriteTimeUtc != after.LastWriteTimeUtc ||
+                    bytes.Length != after.Length)
                 {
                     throw new IOException($"File changed during capture: {relative}");
                 }
 
                 string sha256 = Sha256(bytes);
                 LoreAddress address = await lore.PutAsync(bytes);
-                list.Add(new SnapshotFile(relative, sha256, bytes.LongLength) { Executable = SnapshotFile.IsExecutable(full) });
+                list.Add(new SnapshotFile(relative, sha256, bytes.LongLength)
+                { Executable = SnapshotFile.IsExecutable(full) });
                 locations.Add(new LorePointer(relative,
                     Convert.ToHexString(address.Hash.Data),
                     Convert.ToHexString(address.Context.Data)));
             }
+
             entries = [.. list];
             pointers = [.. locations];
         }
@@ -116,6 +128,7 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
             {
                 _ = await ReadHistoricalManifestAsync(snapshotId, ct);
             }
+
             if (historicalManifest || MetadataExists(Path.Combine(manifests, snapshotId + ".lore.json")))
             {
                 LoreBindings historicalBindings = await ReadBindingsAsync(snapshotId, manifest, ct);
@@ -125,6 +138,7 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
                 }
             }
         }
+
         ct.ThrowIfCancellationRequested();
         await PublishImmutableAsync(native, NativeLoreSnapshot.Encode(manifest, bindings), ct);
         return snapshotId;
@@ -139,6 +153,7 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
         {
             return (await ReadNativeAsync(snapshotId, ct)).Manifest;
         }
+
         return await ReadHistoricalManifestAsync(snapshotId, ct);
     }
 
@@ -150,18 +165,21 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
         {
             throw new InvalidDataException("Manifest hash does not match snapshot ID.");
         }
+
         SnapshotManifest manifest = JsonSerializer.Deserialize(data, SnapshotEvidenceJson.Default.SnapshotManifest)
-            ?? throw new InvalidDataException("Invalid snapshot manifest.");
+                                    ?? throw new InvalidDataException("Invalid snapshot manifest.");
         if (manifest.SchemaVersion != SchemaVersion || manifest.Files is null)
         {
             throw new InvalidDataException("Unsupported snapshot manifest schema.");
         }
+
         ValidateManifest(manifest);
         if (!JsonSerializer.SerializeToUtf8Bytes(manifest, SnapshotEvidenceJson.Default.SnapshotManifest)
                 .AsSpan().SequenceEqual(data))
         {
             throw new InvalidDataException("Noncanonical snapshot manifest encoding.");
         }
+
         return manifest;
     }
 
@@ -176,11 +194,13 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
             {
                 throw new InvalidDataException("Snapshot paths are duplicated or not canonically sorted.");
             }
+
             ValidateHash(file.Sha256, 64);
             if (file.Size is < 0 or > MaxFileBytes)
             {
                 throw new InvalidDataException("Invalid file length in snapshot.");
             }
+
             previous = file.Path;
         }
     }
@@ -196,6 +216,7 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
             {
                 throw new InvalidDataException("Lore snapshot metadata is not a regular file.");
             }
+
             return true;
         }
         catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException)
@@ -204,7 +225,8 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
         }
     }
 
-    private async Task<(SnapshotManifest Manifest, LoreBindings Bindings)> ReadNativeAsync(string snapshotId, CancellationToken ct)
+    private async Task<(SnapshotManifest Manifest, LoreBindings Bindings)> ReadNativeAsync(string snapshotId,
+        CancellationToken ct)
     {
         byte[] frame = await NativeLoreSnapshot.ReadBoundedAsync(NativePath(snapshotId), ct);
         (SnapshotManifest manifest, LoreBindings bindings) = NativeLoreSnapshot.Decode(frame);
@@ -214,10 +236,12 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
         {
             throw new InvalidDataException("Native manifest hash does not match snapshot ID.");
         }
+
         return (manifest, bindings);
     }
 
-    private async Task<(SnapshotManifest Manifest, LoreBindings Bindings)> ReadSnapshotAsync(string snapshotId, CancellationToken ct)
+    private async Task<(SnapshotManifest Manifest, LoreBindings Bindings)> ReadSnapshotAsync(string snapshotId,
+        CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(snapshotId);
         ValidateHash(snapshotId, 64);
@@ -225,6 +249,7 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
         {
             return await ReadNativeAsync(snapshotId, ct);
         }
+
         SnapshotManifest manifest = await ReadHistoricalManifestAsync(snapshotId, ct);
         LoreBindings bindings = await ReadBindingsAsync(snapshotId, manifest, ct);
         return (manifest, bindings);
@@ -236,7 +261,8 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
     {
         ct.ThrowIfCancellationRequested();
         (SnapshotManifest manifest, LoreBindings bindings) = await ReadSnapshotAsync(snapshotId, ct);
-        await using (StorageSession lore = await StorageSession.OpenAsync(Path.Combine(_storeRoot, "lore"), initialize: false))
+        await using (StorageSession lore =
+                     await StorageSession.OpenAsync(Path.Combine(_storeRoot, "lore"), initialize: false))
         {
             for (int i = 0; i < manifest.Files.Count; i++)
             {
@@ -244,6 +270,7 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
                 _ = await ReadVerifiedBlobAsync(lore, manifest.Files[i], bindings.Files[i]);
             }
         }
+
         ct.ThrowIfCancellationRequested();
         return manifest;
     }
@@ -253,7 +280,8 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
     {
         ValidateHash(snapshotId, 64);
         (SnapshotManifest manifest, LoreBindings bindings) = await ReadSnapshotAsync(snapshotId, ct);
-        await using StorageSession lore = await StorageSession.OpenAsync(Path.Combine(_storeRoot, "lore"), initialize: false);
+        await using StorageSession lore =
+            await StorageSession.OpenAsync(Path.Combine(_storeRoot, "lore"), initialize: false);
         for (int i = 0; i < manifest.Files.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
@@ -273,13 +301,15 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
         {
             throw new IOException("The destination must not already exist.");
         }
+
         string parent = Path.GetDirectoryName(final) ?? throw new IOException("Invalid destination.");
         _ = Directory.CreateDirectory(parent);
         string stage = Path.Combine(parent, ".cmwf-source-" + Guid.NewGuid().ToString("N"));
         _ = Directory.CreateDirectory(stage);
         try
         {
-            await using (StorageSession lore = await StorageSession.OpenAsync(Path.Combine(_storeRoot, "lore"), initialize: false))
+            await using (StorageSession lore =
+                         await StorageSession.OpenAsync(Path.Combine(_storeRoot, "lore"), initialize: false))
             {
                 for (int i = 0; i < manifest.Files.Count; i++)
                 {
@@ -292,6 +322,7 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
                     entry.ApplyMode(path);
                 }
             }
+
             ct.ThrowIfCancellationRequested();
             Directory.Move(stage, final); // same-filesystem publication of complete tree
         }
@@ -304,7 +335,8 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
         }
     }
 
-    private static async Task<byte[]> ReadVerifiedBlobAsync(StorageSession lore, SnapshotFile entry, LorePointer pointer)
+    private static async Task<byte[]> ReadVerifiedBlobAsync(StorageSession lore, SnapshotFile entry,
+        LorePointer pointer)
     {
         byte[] bytes = await lore.GetAsync(new LoreAddress
         {
@@ -319,17 +351,19 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
         return bytes;
     }
 
-    private async Task<LoreBindings> ReadBindingsAsync(string snapshotId, SnapshotManifest manifest, CancellationToken ct)
+    private async Task<LoreBindings> ReadBindingsAsync(string snapshotId, SnapshotManifest manifest,
+        CancellationToken ct)
     {
         byte[] raw = await File.ReadAllBytesAsync(Path.Combine(_storeRoot, "manifests", snapshotId + ".lore.json"), ct);
         LoreBindings binding = JsonSerializer.Deserialize(raw, SourceSnapshotJson.Default.LoreBindings)
-            ?? throw new InvalidDataException("Invalid Lore bindings.");
+                               ?? throw new InvalidDataException("Invalid Lore bindings.");
         ValidateBindings(snapshotId, manifest, binding);
         if (!JsonSerializer.SerializeToUtf8Bytes(binding, SourceSnapshotJson.Default.LoreBindings)
                 .AsSpan().SequenceEqual(raw))
         {
             throw new InvalidDataException("Noncanonical Lore bindings.");
         }
+
         return binding;
     }
 
@@ -340,6 +374,7 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
         {
             throw new InvalidDataException("Lore bindings do not match the manifest.");
         }
+
         for (int i = 0; i < binding.Files.Length; i++)
         {
             LorePointer entry = binding.Files[i];
@@ -347,6 +382,7 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
             {
                 throw new InvalidDataException("Lore binding path mismatch.");
             }
+
             ValidateHash(entry.LoreHash, 64);
             ValidateHash(entry.LoreContext, 32);
         }
@@ -360,8 +396,10 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
             {
                 throw new InvalidDataException("Immutable snapshot metadata changed.");
             }
+
             return;
         }
+
         string temp = Path.Combine(Path.GetDirectoryName(target)!, "." + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
@@ -396,6 +434,7 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
         {
             throw new InvalidDataException("Source root must not be a symlink.");
         }
+
         string[] parts = relative.Split('/');
         foreach (string part in parts)
         {
@@ -405,10 +444,12 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
                 throw new InvalidDataException($"Symlink/reparse point in source path: {relative}");
             }
         }
+
         if ((File.GetAttributes(current) & FileAttributes.Directory) != 0)
         {
             throw new InvalidDataException($"Not a regular file: {relative}");
         }
+
         return current;
     }
 
@@ -452,14 +493,17 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
                     throw new InvalidDataException(
                         "Lore metadata is missing but storage or snapshot metadata already exists; refusing to replace it.");
                 }
+
                 _ = Directory.CreateDirectory(root);
                 using LoreRepositoryCreateArgs create = new() { RepositoryUrl = "cmwf-snapshots" };
                 _ = await Lore.RepositoryCreate(global, create).WaitAsync();
             }
+
             if (!Directory.Exists(dotLore))
             {
                 throw new InvalidDataException("Lore snapshot storage is not initialized (missing .lore).");
             }
+
             using LoreStorageOpenArgs args = new() { RepositoryPath = root, InMemory = false };
             ulong handle = 0;
             _ = await Lore.StorageOpen(global, args)
@@ -475,6 +519,7 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
             {
                 throw new IOException("Lore did not return a storage handle.");
             }
+
             return new StorageSession(global, handle);
         }
 
@@ -483,22 +528,29 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
             using LoreStoragePutArgs args = new()
             {
                 Handle = new LoreStore(_handle),
-                Items = [new LoreStoragePutItem
-                {
-                    Id = 1UL,
-                    Partition = new LorePartition(Partition),
-                    Context = new LoreContext(Context),
-                    Data = bytes,
-                    RemoteWrite = false
-                }]
+                Items =
+                [
+                    new LoreStoragePutItem
+                    {
+                        Id = 1UL,
+                        Partition = new LorePartition(Partition),
+                        Context = new LoreContext(Context),
+                        Data = bytes,
+                        RemoteWrite = false
+                    }
+                ]
             };
-            LoreStoragePutItemCompleteEventData[] events = [.. (await Lore.StoragePut(_global, args)
-                .FilterByType([LoreEventTag.STORAGE_PUT_ITEM_COMPLETE]).CollectAsync())
-                .OfType<LoreStoragePutItemCompleteEventData>()];
+            LoreStoragePutItemCompleteEventData[] events =
+            [
+                .. (await Lore.StoragePut(_global, args)
+                    .FilterByType([LoreEventTag.STORAGE_PUT_ITEM_COMPLETE]).CollectAsync())
+                .OfType<LoreStoragePutItemCompleteEventData>()
+            ];
             if (events.Length != 1 || events[0].ErrorCode != (int)LoreErrorCode.NONE)
             {
                 throw new IOException("Lore StoragePut failed.");
             }
+
             return events[0].Address;
         }
 
@@ -507,22 +559,29 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
             using LoreStorageGetArgs args = new()
             {
                 Handle = new LoreStore(_handle),
-                Items = [new LoreStorageGetItem
-                {
-                    Id = 1UL,
-                    Partition = new LorePartition(Partition),
-                    Address = address,
-                    Streaming = false
-                }]
+                Items =
+                [
+                    new LoreStorageGetItem
+                    {
+                        Id = 1UL,
+                        Partition = new LorePartition(Partition),
+                        Address = address,
+                        Streaming = false
+                    }
+                ]
             };
-            List<LoreEvent> events = [.. await Lore.StorageGet(_global, args)
-                .FilterByType([LoreEventTag.STORAGE_GET_DATA, LoreEventTag.STORAGE_GET_ITEM_COMPLETE])
-                .CollectAsync()];
+            List<LoreEvent> events =
+            [
+                .. await Lore.StorageGet(_global, args)
+                    .FilterByType([LoreEventTag.STORAGE_GET_DATA, LoreEventTag.STORAGE_GET_ITEM_COMPLETE])
+                    .CollectAsync()
+            ];
             LoreStorageGetItemCompleteEventData[] completed = [.. events.OfType<LoreStorageGetItemCompleteEventData>()];
             if (completed.Length != 1 || completed[0].ErrorCode != (int)LoreErrorCode.NONE)
             {
                 throw new IOException("Lore StorageGet failed or content was evicted.");
             }
+
             using MemoryStream buffer = new();
             foreach (LoreStorageGetDataEventData chunk in events.OfType<LoreStorageGetDataEventData>())
             {
@@ -530,8 +589,10 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
                 {
                     throw new InvalidDataException("Out-of-order Lore fragment data.");
                 }
+
                 buffer.Write(chunk.Bytes);
             }
+
             return buffer.ToArray();
         }
 
@@ -541,6 +602,7 @@ public sealed class LoreSnapshotStore(string storeRoot) : ISourceSnapshotStore
             {
                 return;
             }
+
             using LoreStorageCloseArgs args = new() { Handle = new LoreStore(_handle) };
             _ = await Lore.StorageClose(_global, args).WaitAsync();
             _closed = true;

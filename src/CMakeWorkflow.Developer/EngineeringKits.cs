@@ -6,17 +6,26 @@ using CMakeWorkflow.Tooling.Tools;
 
 namespace CMakeWorkflow.Developer;
 
-public enum KitSelectionOrigin { Explicit, Active }
+public enum KitSelectionOrigin
+{
+    Explicit,
+    Active
+}
 
 public sealed record SelectedEngineeringKit(string Id, KitSelectionOrigin Origin);
 
-public sealed record EngineeringKitPlan(EngineeringKitDefinition Definition, string DefinitionSha256,
-    EngineeringKitLock Environment, ProjectLockPlan Lock, bool Approved)
+public sealed record EngineeringKitPlan(
+    EngineeringKitDefinition Definition,
+    string DefinitionSha256,
+    EngineeringKitLock Environment,
+    ProjectLockPlan Lock,
+    bool Approved)
 {
     public string? EnvironmentApprovalCommand { get; init; }
 }
 
 internal sealed record ProjectKitCatalog(int SchemaVersion, IReadOnlyList<EngineeringKitDefinition> Kits);
+
 internal sealed record ActiveKitSelection(int SchemaVersion, string Id);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = true,
@@ -48,14 +57,15 @@ public static partial class DeveloperLifecycle
     {
         Dictionary<string, EngineeringKitDefinition> kits = new(StringComparer.Ordinal);
         foreach (EngineeringKitDefinition definition in new[]
-        {
-            BuiltIn("linux-clang", "Managed Linux Clang", KitProvider.ManagedClang, "Ninja"),
-            BuiltIn("linux-clang-multi", "Managed Linux Clang Multi-Config", KitProvider.ManagedClang, "Ninja Multi-Config"),
-            BuiltIn("linux-gcc", "Linux system GCC", KitProvider.AmbientGcc, "Ninja"),
-            BuiltIn("linux-system-clang", "Linux system Clang", KitProvider.AmbientClang, "Ninja"),
-            BuiltIn("windows-msvc", "Windows MSVC", KitProvider.Msvc, "Ninja"),
-            BuiltIn("macos-appleclang", "macOS AppleClang", KitProvider.AppleClang, "Ninja")
-        })
+                 {
+                     BuiltIn("linux-clang", "Managed Linux Clang", KitProvider.ManagedClang, "Ninja"),
+                     BuiltIn("linux-clang-multi", "Managed Linux Clang Multi-Config", KitProvider.ManagedClang,
+                         "Ninja Multi-Config"),
+                     BuiltIn("linux-gcc", "Linux system GCC", KitProvider.AmbientGcc, "Ninja"),
+                     BuiltIn("linux-system-clang", "Linux system Clang", KitProvider.AmbientClang, "Ninja"),
+                     BuiltIn("windows-msvc", "Windows MSVC", KitProvider.Msvc, "Ninja"),
+                     BuiltIn("macos-appleclang", "macOS AppleClang", KitProvider.AppleClang, "Ninja")
+                 })
         {
             kits.Add(definition.Id, definition);
         }
@@ -65,12 +75,14 @@ public static partial class DeveloperLifecycle
             string path = BuildVariantConfiguration.CheckedPath(Path.GetFullPath(projectDirectory), "cmwf.kits.json");
             if (File.Exists(path))
             {
-                ProjectKitCatalog? catalog = JsonSerializer.Deserialize(await BuildVariantConfiguration.ReadBoundedAsync(path, ct),
+                ProjectKitCatalog? catalog = JsonSerializer.Deserialize(
+                    await BuildVariantConfiguration.ReadBoundedAsync(path, ct),
                     ProjectKitJson.Default.ProjectKitCatalog);
                 if (catalog is not { SchemaVersion: 1, Kits.Count: <= 32 })
                 {
                     throw new InvalidDataException("invalid-kit-catalog: expected schema 1 and at most 32 Kits.");
                 }
+
                 foreach (EngineeringKitDefinition definition in catalog.Kits)
                 {
                     ValidateDefinition(definition);
@@ -111,7 +123,8 @@ public static partial class DeveloperLifecycle
 
         ActiveKitSelection? state = JsonSerializer.Deserialize(bytes, ProjectKitJson.Default.ActiveKitSelection);
         return state is { SchemaVersion: 1, Id: { } id } && ValidKitId(id)
-            ? new(id, KitSelectionOrigin.Active) : throw new InvalidDataException("invalid-active-kit");
+            ? new(id, KitSelectionOrigin.Active)
+            : throw new InvalidDataException("invalid-active-kit");
     }
 
     public static async Task SelectKitAsync(string directory, string id, CancellationToken ct = default)
@@ -124,7 +137,8 @@ public static partial class DeveloperLifecycle
         string staging = path + "." + Guid.NewGuid().ToString("N");
         try
         {
-            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new ActiveKitSelection(1, id), ProjectKitJson.Default.ActiveKitSelection);
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new ActiveKitSelection(1, id),
+                ProjectKitJson.Default.ActiveKitSelection);
             await File.WriteAllBytesAsync(staging, bytes, ct);
             ct.ThrowIfCancellationRequested();
             File.Move(staging, path, overwrite: true);
@@ -146,7 +160,8 @@ public static partial class DeveloperLifecycle
         }
     }
 
-    public static async Task<EngineeringKitPlan> PlanKitAsync(string directory, string id, CancellationToken ct = default)
+    public static async Task<EngineeringKitPlan> PlanKitAsync(string directory, string id,
+        CancellationToken ct = default)
     {
         string root = Path.GetFullPath(directory);
         using JsonDocument sdk = JsonDocument.Parse(await ProjectSdkResolution.ReadVerifiedAsync(root, ct));
@@ -162,19 +177,24 @@ public static partial class DeveloperLifecycle
         {
             throw new InvalidDataException("stale-kit-approval: review the current Kit plan first.");
         }
+
         await ProjectConfiguration.PublishEvidenceAsync(root, plan.Lock.Path, plan.Lock.Json.ToArray(), ct);
         _ = await EngineeringKitEvidence.ReadAsync(root, plan.Lock.Sha256, ct);
         return plan with { Approved = true };
     }
 
-    public static async Task<EngineeringKitPlan> VerifyKitAsync(string directory, string id, CancellationToken ct = default) =>
+    public static async Task<EngineeringKitPlan> VerifyKitAsync(string directory, string id,
+        CancellationToken ct = default) =>
         RequireKitApproval(await PlanKitAsync(directory, id, ct));
 
     private static EngineeringKitPlan RequireKitApproval(EngineeringKitPlan plan) =>
-        plan.Approved ? plan :
-            throw new InvalidDataException($"kit-lock-unavailable: run kit lock {plan.Definition.Id} --plan-sha {plan.Lock.Sha256}.");
+        plan.Approved
+            ? plan
+            : throw new InvalidDataException(
+                $"kit-lock-unavailable: run kit lock {plan.Definition.Id} --plan-sha {plan.Lock.Sha256}.");
 
-    internal static async Task<EngineeringKitPlan> PlanKitCoreAsync(string root, string id, JsonElement sdk, CancellationToken ct)
+    internal static async Task<EngineeringKitPlan> PlanKitCoreAsync(string root, string id, JsonElement sdk,
+        CancellationToken ct)
     {
         EngineeringKitDefinition definition = await GetKitAsync(id, root, ct);
         VariantEnvironment pin = BuildVariantConfiguration.SdkEnvironment(sdk.GetProperty("effective"));
@@ -185,14 +205,17 @@ public static partial class DeveloperLifecycle
         byte[] bytes = EngineeringKitEvidence.Serialize(kit);
         string digest = BuildVariantConfiguration.Hash(bytes);
         ProjectLockPlan evidence = new(digest, EngineeringKitEvidence.PathFor(digest), bytes);
-        byte[] definitionBytes = JsonSerializer.SerializeToUtf8Bytes(definition, KitEvidenceJson.Default.EngineeringKitDefinition);
-        return new(definition, BuildVariantConfiguration.Hash(definitionBytes), kit, evidence, await HasLockAsync(root, evidence, ct))
+        byte[] definitionBytes =
+            JsonSerializer.SerializeToUtf8Bytes(definition, KitEvidenceJson.Default.EngineeringKitDefinition);
+        return new(definition, BuildVariantConfiguration.Hash(definitionBytes), kit, evidence,
+            await HasLockAsync(root, evidence, ct))
         {
             EnvironmentApprovalCommand = command
         };
     }
 
-    private static (string? Digest, string? Command) ResolveKitEnvironment(EngineeringKitDefinition definition, VariantEnvironment pin)
+    private static (string? Digest, string? Command) ResolveKitEnvironment(EngineeringKitDefinition definition,
+        VariantEnvironment pin)
     {
         if (definition.Provider != KitProvider.ManagedClang)
         {
@@ -214,8 +237,11 @@ public static partial class DeveloperLifecycle
         }
 
         string hash = BinaryEnvironmentLock.Identity(BinaryEnvironmentLock.Encode(environment));
-        string versions = string.Concat(definition.Components.Select(component => " --version " + component.Id + "=" + component.Version));
-        return (hash, $"tooling lock --profile linux-clang --generator \"{definition.CMake.Generator}\"{versions} --approve-sha {hash}");
+        string versions =
+            string.Concat(definition.Components.Select(component =>
+                " --version " + component.Id + "=" + component.Version));
+        return (hash,
+            $"tooling lock --profile linux-clang --generator \"{definition.CMake.Generator}\"{versions} --approve-sha {hash}");
     }
 
     private static EngineeringKitDefinition BuiltIn(string id, string name, KitProvider provider, string generator)
@@ -224,19 +250,24 @@ public static partial class DeveloperLifecycle
         return new(1, id, name, "cmake", provider, new(os, architecture), new(os, architecture, abi), new(generator));
     }
 
-    private static bool ValidKitId(string value) => value.Length is > 0 and <= 48 && char.IsAsciiLetterLower(value[0]) &&
+    private static bool ValidKitId(string value) =>
+        value.Length is > 0 and <= 48 && char.IsAsciiLetterLower(value[0]) &&
         value.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
 
     private static void ValidateDefinition(EngineeringKitDefinition definition)
     {
-        if (definition is not { SchemaVersion: 1, Id: { } id, DisplayName.Length: > 0 and <= 100, Components.Count: <= 4 } ||
+        if (definition is not
+            { SchemaVersion: 1, Id: { } id, DisplayName.Length: > 0 and <= 100, Components.Count: <= 4 } ||
             !ValidKitId(id) || (definition.Provider != KitProvider.ManagedClang && definition.Components.Count != 0) ||
-            definition.Components.Any(component => component is not { Id.Length: > 0 and <= 32, Version.Length: > 0 and <= 80 } ||
+            definition.Components.Any(component =>
+                component is not { Id.Length: > 0 and <= 32, Version.Length: > 0 and <= 80 } ||
                 !component.Version.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_')))
         {
             throw new InvalidDataException("invalid-kit-definition");
         }
+
         EngineeringKitEvidence.Validate(new(1, definition.Provider, definition.ExecutionHost, definition.Target,
-            definition.Backend, definition.CMake, definition.Provider == KitProvider.ManagedClang ? new string('0', 64) : null));
+            definition.Backend, definition.CMake,
+            definition.Provider == KitProvider.ManagedClang ? new string('0', 64) : null));
     }
 }

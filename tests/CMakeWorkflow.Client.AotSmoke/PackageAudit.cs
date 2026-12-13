@@ -176,7 +176,6 @@ internal static class PackageAudit
                 "PASS NuGet audit: Client + Contracts DLLs; StreamJsonRpc and SSH.NET dependencies; both package SHA512 match consumer; no source projects.");
             return 0;
         }
-
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
         catch (Exception error)
         {
@@ -184,6 +183,5 @@ internal static class PackageAudit
             return 1;
         }
 #pragma warning restore CA1031
-
     }
 }

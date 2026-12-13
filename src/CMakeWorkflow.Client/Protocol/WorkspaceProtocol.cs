@@ -15,19 +15,24 @@ internal partial interface IClientRpc
     Task<WorkspaceCapabilityView> WorkspaceCapabilitiesAsync(WorkspaceIdRequest request, CancellationToken ct);
 
     [JsonRpcMethod("workspace/archive/plan")]
-    Task<WorkspaceLifecyclePlanView> WorkspacePlanArchiveAsync(WorkspaceArchivePlanRequest request, CancellationToken ct);
+    Task<WorkspaceLifecyclePlanView> WorkspacePlanArchiveAsync(WorkspaceArchivePlanRequest request,
+        CancellationToken ct);
 
     [JsonRpcMethod("workspace/lifecycle/plan")]
-    Task<WorkspaceLifecyclePlanView> WorkspacePlanTransitionAsync(WorkspaceTransitionPlanRequest request, CancellationToken ct);
+    Task<WorkspaceLifecyclePlanView> WorkspacePlanTransitionAsync(WorkspaceTransitionPlanRequest request,
+        CancellationToken ct);
 
     [JsonRpcMethod("workspace/archive/verify")]
-    Task<WorkspaceArchiveVerificationView> WorkspaceVerifyArchiveAsync(WorkspaceArchiveVerifyRequest request, CancellationToken ct);
+    Task<WorkspaceArchiveVerificationView> WorkspaceVerifyArchiveAsync(WorkspaceArchiveVerifyRequest request,
+        CancellationToken ct);
 
     [JsonRpcMethod("workspace/lifecycle/apply")]
-    Task<WorkspaceLifecycleReceiptView> WorkspaceApplyAsync(WorkspaceLifecycleApplyRequest request, CancellationToken ct);
+    Task<WorkspaceLifecycleReceiptView> WorkspaceApplyAsync(WorkspaceLifecycleApplyRequest request,
+        CancellationToken ct);
 
     [JsonRpcMethod("workspace/restore/resume")]
-    Task<WorkspaceLifecycleReceiptView> WorkspaceResumeRestoreAsync(WorkspaceRestoreResumeRequest request, CancellationToken ct);
+    Task<WorkspaceLifecycleReceiptView> WorkspaceResumeRestoreAsync(WorkspaceRestoreResumeRequest request,
+        CancellationToken ct);
 
     [JsonRpcMethod("workspace/lifecycle/receipt")]
     Task<WorkspaceLifecycleReceiptView> WorkspaceReceiptAsync(WorkspaceOperationRequest request, CancellationToken ct);

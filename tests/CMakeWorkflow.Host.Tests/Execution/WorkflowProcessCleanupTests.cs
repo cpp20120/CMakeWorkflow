@@ -6,8 +6,10 @@ namespace CMakeWorkflow.Host.Tests.Execution;
 internal static class WorkflowProcessCleanupTests
 {
     private static readonly string AssemblyPath = typeof(WorkflowProcessCleanupTests).Assembly.Location;
+
     private static readonly string DotNet = Environment.ProcessPath
-                                            ?? throw new InvalidOperationException("The .NET host path is unavailable.");
+                                            ?? throw new InvalidOperationException(
+                                                "The .NET host path is unavailable.");
 
     public static async Task RunAsync(string root, string scenario)
     {
@@ -82,7 +84,10 @@ internal static class WorkflowProcessCleanupTests
                 error => error is OperationCanceledException,
                 error => error is InvalidOperationException { Message: "duration observer failure" });
         }
-        finally { await StopFixture(fixture, cancellation, execution); }
+        finally
+        {
+            await StopFixture(fixture, cancellation, execution);
+        }
     }
 
     private static async Task HeartbeatObserverFailure(string root)
@@ -108,7 +113,10 @@ internal static class WorkflowProcessCleanupTests
                 error => error is InvalidOperationException { Message: "heartbeat observer failure" },
                 error => error is InvalidOperationException { Message: "duration observer failure" });
         }
-        finally { await StopFixture(fixture, cancellation, execution); }
+        finally
+        {
+            await StopFixture(fixture, cancellation, execution);
+        }
     }
 
     private static async Task BlockingDurationObserver(string root)
@@ -174,7 +182,10 @@ internal static class WorkflowProcessCleanupTests
                 throw new UnreachableException("Output stream destinations were not created.");
             }
         }
-        finally { await StopFixture(fixture, cancellation, execution); }
+        finally
+        {
+            await StopFixture(fixture, cancellation, execution);
+        }
     }
 
     private static async Task SinkFailureOverlapsCancellation(string root)
@@ -182,9 +193,11 @@ internal static class WorkflowProcessCleanupTests
         Fixture fixture = CreateFixture(root, "sink", flood: true);
         using CancellationTokenSource cancellation = new();
         using CancellationOverlapSink sink = new();
+
         // The test retains ownership of sink. The asynchronous consumer is always joined before disposal.
         async Task<WorkflowProcessBackend.Outcome> ExecuteWithSinkAsync() =>
             await Run(fixture, null, _ => { }, sink, cancellation: cancellation.Token);
+
         Task<WorkflowProcessBackend.Outcome> execution = ExecuteWithSinkAsync();
 
         try
@@ -207,10 +220,19 @@ internal static class WorkflowProcessCleanupTests
             await StopFixture(fixture, cancellation, execution);
             // The caller owns sink: join its only consumer before Dispose.
             // The scenario asserts the failure before reaching this cleanup path.
-            try { _ = await execution; }
-            catch (IOException) { }
-            catch (OperationCanceledException) { }
-            catch (AggregateException) { }
+            try
+            {
+                _ = await execution;
+            }
+            catch (IOException)
+            {
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (AggregateException)
+            {
+            }
         }
     }
 
@@ -219,8 +241,10 @@ internal static class WorkflowProcessCleanupTests
         Fixture fixture = CreateFixture(root, "sink-live", flood: true);
         using ThrowingSink sink = new();
         using CancellationTokenSource cancellation = new();
+
         async Task<WorkflowProcessBackend.Outcome> ExecuteWithSinkAsync() =>
             await Run(fixture, null, _ => { }, sink, cancellation: cancellation.Token);
+
         Task<WorkflowProcessBackend.Outcome> execution = ExecuteWithSinkAsync();
 
         try
@@ -242,10 +266,19 @@ internal static class WorkflowProcessCleanupTests
             await StopFixture(fixture, cancellation, execution);
             // The caller owns sink: join its only consumer before Dispose.
             // The scenario asserts the failure before reaching this cleanup path.
-            try { _ = await execution; }
-            catch (IOException) { }
-            catch (OperationCanceledException) { }
-            catch (AggregateException) { }
+            try
+            {
+                _ = await execution;
+            }
+            catch (IOException)
+            {
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (AggregateException)
+            {
+            }
         }
     }
 
@@ -264,10 +297,14 @@ internal static class WorkflowProcessCleanupTests
             if (failure is not OperationCanceledException cancelled
                 || cancelled.CancellationToken != cancellation.Token)
             {
-                throw new UnreachableException("Descendant cleanup changed cancellation into another failure.", failure);
+                throw new UnreachableException("Descendant cleanup changed cancellation into another failure.",
+                    failure);
             }
         }
-        finally { await StopFixture(fixture, cancellation, execution); }
+        finally
+        {
+            await StopFixture(fixture, cancellation, execution);
+        }
     }
 
     private static async Task CancellationDuringPostExitDrain(string root)
@@ -290,11 +327,9 @@ internal static class WorkflowProcessCleanupTests
         }
 
         await using FileStream stderr = File.Create(fixture.Stderr);
-        Task<WorkflowProcessBackend.Outcome> execution = WorkflowProcessBackend.RunAsync(new WorkflowProcessBackend.Specification(start,
-            gate, stderr), null, _ =>
-        {
-            durationReported = true;
-        }, ct: cancellation.Token);
+        Task<WorkflowProcessBackend.Outcome> execution = WorkflowProcessBackend.RunAsync(
+            new WorkflowProcessBackend.Specification(start,
+                gate, stderr), null, _ => { durationReported = true; }, ct: cancellation.Token);
         try
         {
             await gate.WriteEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -304,16 +339,21 @@ internal static class WorkflowProcessCleanupTests
             Exception failure = await CaptureFailure(execution);
             if (failure is not OperationCanceledException || !durationReported)
             {
-                throw new UnreachableException("Cancellation during post-exit output draining did not complete safely.", failure);
+                throw new UnreachableException("Cancellation during post-exit output draining did not complete safely.",
+                    failure);
             }
         }
         finally
         {
             await cancellation.CancelAsync();
-            try { _ = await execution.WaitAsync(TimeSpan.FromSeconds(5)); }
-
+            try
+            {
+                _ = await execution.WaitAsync(TimeSpan.FromSeconds(5));
+            }
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
-            catch (Exception) { }
+            catch (Exception)
+            {
+            }
 #pragma warning restore CA1031
 
             await gate.DisposeAsync();
@@ -331,8 +371,11 @@ internal static class WorkflowProcessCleanupTests
             RedirectStandardOutput = true,
             RedirectStandardError = false
         };
-        foreach (string? argument in new[] { AssemblyPath, "--workflow-process-worker", "wait-pid",
-                     fixture.Pids, fixture.Ready })
+        foreach (string? argument in new[]
+                 {
+                     AssemblyPath, "--workflow-process-worker", "wait-pid",
+                     fixture.Pids, fixture.Ready
+                 })
         {
             start.ArgumentList.Add(argument);
         }
@@ -341,14 +384,16 @@ internal static class WorkflowProcessCleanupTests
         await using ReadinessSink stdout = new(allowCopyStart);
         await using FileStream stderr = File.Create(fixture.Stderr);
         Task<WorkflowProcessBackend.Outcome> execution = Task.Run(() => WorkflowProcessBackend.RunAsync(
-            new WorkflowProcessBackend.Specification(start, stdout, stderr), null, _ => { }, ct: CancellationToken.None));
+            new WorkflowProcessBackend.Specification(start, stdout, stderr), null, _ => { },
+            ct: CancellationToken.None));
         try
         {
             await WaitUntil(() => File.Exists(fixture.Ready) && File.Exists(fixture.Pids),
                 TimeSpan.FromSeconds(10), "Partial-pump fixture did not start.");
             allowCopyStart.Set();
             Exception failure = await CaptureFailure(execution);
-            int pid = int.Parse(await File.ReadAllTextAsync(fixture.Pids, CancellationToken.None), System.Globalization.CultureInfo.CurrentCulture);
+            int pid = int.Parse(await File.ReadAllTextAsync(fixture.Pids, CancellationToken.None),
+                System.Globalization.CultureInfo.CurrentCulture);
             await WaitUntil(() => !IsRunning(pid), TimeSpan.FromSeconds(5),
                 "A setup failure after starting stdout capture left the process running.");
             Exception primary = failure is AggregateException aggregate
@@ -356,7 +401,8 @@ internal static class WorkflowProcessCleanupTests
                 : failure;
             if (primary is not InvalidOperationException)
             {
-                throw new UnreachableException("Missing stderr redirection did not preserve its setup failure.", failure);
+                throw new UnreachableException("Missing stderr redirection did not preserve its setup failure.",
+                    failure);
             }
         }
         finally
@@ -364,15 +410,19 @@ internal static class WorkflowProcessCleanupTests
             allowCopyStart.Set();
             if (File.Exists(fixture.Pids))
             {
-                Stop(int.Parse(await File.ReadAllTextAsync(fixture.Pids, CancellationToken.None), System.Globalization.CultureInfo.CurrentCulture));
+                Stop(int.Parse(await File.ReadAllTextAsync(fixture.Pids, CancellationToken.None),
+                    System.Globalization.CultureInfo.CurrentCulture));
             }
 
-            try { _ = await execution.WaitAsync(TimeSpan.FromSeconds(5)); }
-
+            try
+            {
+                _ = await execution.WaitAsync(TimeSpan.FromSeconds(5));
+            }
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
-            catch (Exception) { }
+            catch (Exception)
+            {
+            }
 #pragma warning restore CA1031
-
         }
     }
 
@@ -388,8 +438,11 @@ internal static class WorkflowProcessCleanupTests
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        foreach (string? argument in new[] { AssemblyPath, "--workflow-process-worker",
-                     fixture.Flood ? "spawn-flood" : "spawn", fixture.Pids, fixture.Ready })
+        foreach (string? argument in new[]
+                 {
+                     AssemblyPath, "--workflow-process-worker",
+                     fixture.Flood ? "spawn-flood" : "spawn", fixture.Pids, fixture.Ready
+                 })
         {
             start.ArgumentList.Add(argument);
         }
@@ -433,10 +486,11 @@ internal static class WorkflowProcessCleanupTests
     private static async Task WaitForProcessExit(string pidPath, TimeSpan timeout)
     {
         int pid = 0;
-        await WaitUntil(() =>
-        {
-            return File.Exists(pidPath) && int.TryParse(File.ReadAllText(pidPath), out pid) && !IsRunning(pid);
-        }, timeout, "Process worker did not exit before output-drain cancellation.");
+        await WaitUntil(
+            () =>
+            {
+                return File.Exists(pidPath) && int.TryParse(File.ReadAllText(pidPath), out pid) && !IsRunning(pid);
+            }, timeout, "Process worker did not exit before output-drain cancellation.");
     }
 
     private static async Task RequireTreeStopped(Fixture fixture, string message)
@@ -447,10 +501,15 @@ internal static class WorkflowProcessCleanupTests
 
     private static async Task<Exception> CaptureFailure(Task task)
     {
-        try { await task.WaitAsync(TimeSpan.FromSeconds(15)); }
-
+        try
+        {
+            await task.WaitAsync(TimeSpan.FromSeconds(15));
+        }
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
-        catch (Exception error) { return error; }
+        catch (Exception error)
+        {
+            return error;
+        }
 #pragma warning restore CA1031
 
         throw new UnreachableException("Expected process execution to fail after cancellation/observer failure.");
@@ -475,10 +534,14 @@ internal static class WorkflowProcessCleanupTests
     private static async Task StopFixture(Fixture fixture, CancellationTokenSource cancellation, Task execution)
     {
         await cancellation.CancelAsync();
-        try { await execution.WaitAsync(TimeSpan.FromSeconds(5)); }
-
+        try
+        {
+            await execution.WaitAsync(TimeSpan.FromSeconds(5));
+        }
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
-        catch (Exception) { }
+        catch (Exception)
+        {
+        }
 #pragma warning restore CA1031
 
         if (File.Exists(fixture.Pids))
@@ -510,6 +573,7 @@ internal static class WorkflowProcessCleanupTests
 
             await Task.Delay(25);
         }
+
         throw new TimeoutException(message);
     }
 
@@ -532,23 +596,41 @@ internal static class WorkflowProcessCleanupTests
             int stateOffset = details.LastIndexOf(')') + 2;
             return stateOffset > 1 && details[stateOffset] != 'Z';
         }
-        try { return !Process.GetProcessById(pid).HasExited; }
-        catch (ArgumentException) { return false; }
+
+        try
+        {
+            return !Process.GetProcessById(pid).HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
     }
 
     private static void Stop(int pid)
     {
-        try { Process.GetProcessById(pid).Kill(entireProcessTree: true); }
-        catch (ArgumentException) { }
+        try
+        {
+            Process.GetProcessById(pid).Kill(entireProcessTree: true);
+        }
+        catch (ArgumentException)
+        {
+        }
     }
 
-    private sealed record Fixture(string Directory, string Pids, string Ready, string Stdout,
-        string Stderr, bool Flood);
+    private sealed record Fixture(
+        string Directory,
+        string Pids,
+        string Ready,
+        string Stdout,
+        string Stderr,
+        bool Flood);
 
     private sealed class ThrowingSink : MemoryStream
     {
         private readonly TaskCompletionSource releaseFailure =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public TaskCompletionSource Failed { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -570,6 +652,7 @@ internal static class WorkflowProcessCleanupTests
 
         public TaskCompletionSource WriteEntered { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public TaskCompletionSource PumpStopRequested { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -579,7 +662,8 @@ internal static class WorkflowProcessCleanupTests
             CancellationToken cancellationToken = default)
         {
             _ = WriteEntered.TrySetResult();
-            using CancellationTokenRegistration registration = cancellationToken.Register(() => PumpStopRequested.TrySetResult());
+            using CancellationTokenRegistration registration =
+                cancellationToken.Register(() => PumpStopRequested.TrySetResult());
             await releaseFailure.Task;
             throw new IOException("injected sink failure");
         }
@@ -589,6 +673,7 @@ internal static class WorkflowProcessCleanupTests
     {
         public TaskCompletionSource WriteEntered { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public TaskCompletionSource StopRequested { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -596,7 +681,10 @@ internal static class WorkflowProcessCleanupTests
             CancellationToken cancellationToken = default)
         {
             _ = WriteEntered.TrySetResult();
-            try { await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken); }
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
             catch (OperationCanceledException)
             {
                 _ = StopRequested.TrySetResult();

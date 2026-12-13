@@ -3,8 +3,12 @@ using CMakeWorkflow.Tooling.Provisioning;
 
 namespace CMakeWorkflow.DotNet.Tooling;
 
-public sealed record DotNetToolchainInstallation(string LockSha256, ProvisioningHost Host,
-    string SdkVersion, string DotNetExecutable, string SdkRoot)
+public sealed record DotNetToolchainInstallation(
+    string LockSha256,
+    ProvisioningHost Host,
+    string SdkVersion,
+    string DotNetExecutable,
+    string SdkRoot)
 {
     public DotNetRuntimeKind? Runtime { get; init; }
     public string? RuntimeVersion { get; init; }
@@ -21,7 +25,8 @@ public sealed record DotNetToolchainInstallation(string LockSha256, Provisioning
         string systemPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
         string bin = Path.GetDirectoryName(DotNetExecutable)!;
         string path = string.IsNullOrEmpty(systemPath) ? bin : bin + Path.PathSeparator + systemPath;
-        ImmutableDictionary<string, string>.Builder values = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
+        ImmutableDictionary<string, string>.Builder values =
+            ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
         values["PATH"] = path;
         values["DOTNET_ROOT"] = sdkRoot;
         values["DOTNET_ROOT(x86)"] = sdkRoot;

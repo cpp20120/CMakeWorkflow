@@ -21,7 +21,8 @@ internal static partial class BinaryWorkflowWireTests
     internal static async Task VerifyLiveNativeProfilerAsync(string cli, string target, string faultCli,
         bool requireTraceProcessing = false, string? schedulerReport = null)
     {
-        string backend = OperatingSystem.IsWindows() ? "etw" : OperatingSystem.IsMacOS() ? "instruments"
+        string backend = OperatingSystem.IsWindows() ? "etw"
+            : OperatingSystem.IsMacOS() ? "instruments"
             : throw new PlatformNotSupportedException("Windows ETW or macOS Instruments is required.");
         bool scheduler = schedulerReport is not null;
         if (scheduler && !OperatingSystem.IsWindows())
@@ -42,18 +43,22 @@ internal static partial class BinaryWorkflowWireTests
             {
                 File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserExecute);
             }
+
             string sha = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(executable, ct)));
             BinaryWorkflowSubmission.InitializeWorkspace(root);
             WorkflowDocument workflow = new()
             {
                 SchemaVersion = 2,
-                Nodes = [new()
-                {
-                    Id = "capture", Kind = "profile_snapshot", SnapshotExecutable = executable,
-                    SnapshotSha256 = sha, WorkingDirectory = root,
-                    Arguments = scheduler ? ["--scheduler"] : [],
-                    Options = { ["backend"] = backend, ["mode"] = mode, ["captureTimeoutSeconds"] = "20" }
-                }]
+                Nodes =
+                [
+                    new()
+                    {
+                        Id = "capture", Kind = "profile_snapshot", SnapshotExecutable = executable,
+                        SnapshotSha256 = sha, WorkingDirectory = root,
+                        Arguments = scheduler ? ["--scheduler"] : [],
+                        Options = { ["backend"] = backend, ["mode"] = mode, ["captureTimeoutSeconds"] = "20" }
+                    }
+                ]
             };
             byte[] frame = CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(workflow)));
             string manifest = Path.Combine(root, "workflow.capnp");
@@ -65,12 +70,14 @@ internal static partial class BinaryWorkflowWireTests
             string operation;
             string document;
             string blob;
-            using (Peer host = await Peer.StartAsync(faultCli, root, ct, marker, "before-native-history-import", node: null,
+            using (Peer host = await Peer.StartAsync(faultCli, root, ct, marker, "before-native-history-import",
+                       node: null,
                        traceProcessingScheduler: scheduler))
             using (JsonRpc connection = HostConnection.Create(await LocalTransport.ConnectAsync(host.Endpoint, ct)))
             {
                 IHostRpc rpc = await ConnectAsync(connection, root, ct);
-                operation = (await rpc.ExecutionStartAsync(new(BinaryWorkflowSubmission.Domain, "live-profile", manifest,
+                operation = (await rpc.ExecutionStartAsync(new(BinaryWorkflowSubmission.Domain, "live-profile",
+                    manifest,
                     Convert.ToHexString(SHA256.HashData(frame)), 2, run)
                 {
                     HistoryPolicy = new(HistoryPolicyMode.ExplicitDatabase, historyDatabase)
@@ -81,7 +88,8 @@ internal static partial class BinaryWorkflowWireTests
                 Require(report.Report.Nodes.Single().Status == "succeeded",
                     $"Actual {backend} capture failed: {report.Report.Nodes.Single().Error}");
                 OperationArtifactList artifacts = await rpc.OperationArtifactListAsync(new(operation), ct);
-                document = artifacts.NativeReportDocumentId ?? throw new InvalidDataException("No native report document.");
+                document = artifacts.NativeReportDocumentId ??
+                           throw new InvalidDataException("No native report document.");
                 blob = artifacts.NativeReportBlobId ?? throw new InvalidDataException("No native report blob.");
                 await WaitForAsync(() => Task.FromResult(File.Exists(marker)), ct);
                 Require((await rpc.HistoryIndexStatusAsync(new(operation), ct)).State != HistoryIndexState.Indexed,
@@ -94,7 +102,7 @@ internal static partial class BinaryWorkflowWireTests
             NativeExecutionReport terminal = session.MaterializeExecutionReport();
             WorkflowProfileEvidence? profile = terminal.Report.Nodes.Single().Profile;
             Require(session.Descriptor.Blob.Value == blob && terminal.OperationId == operation &&
-                profile is { RawTraceSha256.Length: 64 } && profile.Mode == mode && profile.Backend == backend,
+                    profile is { RawTraceSha256.Length: 64 } && profile.Mode == mode && profile.Backend == backend,
                 "Native report lost the live capture binding.");
             string trace = Path.Combine(run, profile!.RawTrace);
             if (schedulerReport is not null)
@@ -111,8 +119,9 @@ internal static partial class BinaryWorkflowWireTests
                     "WPR did not produce a nonempty ETL.");
                 if (requireTraceProcessing)
                 {
-                    WorkflowProfileMeasurement? cpu = profile.Analysis?.Measurements.SingleOrDefault(
-                        measurement => measurement.Name == "targetCpuSamples");
+                    WorkflowProfileMeasurement? cpu =
+                        profile.Analysis?.Measurements.SingleOrDefault(measurement =>
+                            measurement.Name == "targetCpuSamples");
                     Require(cpu is { Value: > 0, Unit: "samples" } &&
                             cpu.Method.StartsWith("Microsoft TraceProcessing", StringComparison.Ordinal),
                         "A real WPR ETL must yield target CPU samples in the managed TraceProcessing worker.");
@@ -121,7 +130,7 @@ internal static partial class BinaryWorkflowWireTests
             else
             {
                 Require(Path.GetExtension(trace) == ".trace" && Directory.Exists(trace) &&
-                    Directory.EnumerateFiles(trace, "*", SearchOption.AllDirectories).Any(),
+                        Directory.EnumerateFiles(trace, "*", SearchOption.AllDirectories).Any(),
                     "Instruments did not produce a nonempty trace bundle.");
                 string toc = Path.Combine(root, "toc.xml");
                 await RunCommandAsync("xcrun", ["xctrace", "export", "--input", trace, "--toc", "--output", toc], ct);
@@ -129,7 +138,8 @@ internal static partial class BinaryWorkflowWireTests
             }
 
             using Peer restarted = await Peer.StartAsync(cli, root, ct, traceProcessingScheduler: scheduler);
-            using JsonRpc reconnected = HostConnection.Create(await LocalTransport.ConnectAsync(restarted.Endpoint, ct));
+            using JsonRpc reconnected =
+                HostConnection.Create(await LocalTransport.ConnectAsync(restarted.Endpoint, ct));
             IHostRpc reader = await ConnectAsync(reconnected, root, ct);
             if (requireTraceProcessing)
             {
@@ -137,7 +147,8 @@ internal static partial class BinaryWorkflowWireTests
                     SearchOption.AllDirectories).Single();
                 string captureDirectory = Path.GetDirectoryName(results)!;
                 ProfileAnalysis analyzed = await reader.ProfileAnalyzeAsync(new(captureDirectory), ct);
-                string normalized = Path.Combine(captureDirectory, "traces", "normalized", profile.CaptureId + ".etw.json");
+                string normalized = Path.Combine(captureDirectory, "traces", "normalized",
+                    profile.CaptureId + ".etw.json");
                 using JsonDocument summary = JsonDocument.Parse(await File.ReadAllTextAsync(normalized, ct));
                 Require(File.Exists(analyzed.AnalysisFile) &&
                         summary.RootElement.GetProperty("workerCapability").GetString() ==
@@ -153,7 +164,7 @@ internal static partial class BinaryWorkflowWireTests
             }
 
             await WaitForAsync(async () => (await reader.HistoryRetryIndexAsync(new(operation), ct)).State ==
-                HistoryIndexState.Indexed, ct);
+                                           HistoryIndexState.Indexed, ct);
             if (OperatingSystem.IsWindows())
             {
                 using SqliteConnection history = new(new SqliteConnectionStringBuilder
@@ -165,23 +176,24 @@ internal static partial class BinaryWorkflowWireTests
                 await history.OpenAsync(ct);
                 using SqliteCommand query = history.CreateCommand();
                 query.CommandText = """
-                    SELECT count(*) FROM measurements
-                    WHERE source='execution-report.capnp' AND metric='targetCpuSamples' AND value>0;
-                    """;
+                                    SELECT count(*) FROM measurements
+                                    WHERE source='execution-report.capnp' AND metric='targetCpuSamples' AND value>0;
+                                    """;
                 Require((long)(await query.ExecuteScalarAsync(ct))! > 0,
                     "No actual target CPU sample was imported from the native ETW report.");
                 if (scheduler)
                 {
                     query.CommandText = """
-                        SELECT count(DISTINCT metric) FROM measurements
-                        WHERE source='execution-report.capnp' AND method LIKE 'Microsoft TraceProcessing ETW correlated%'
-                            AND metric IN ('targetContextSwitchesIn', 'scheduledRunningMilliseconds',
-                                           'targetReadyEvents', 'readyLatencySamples') AND value>0;
-                        """;
+                                        SELECT count(DISTINCT metric) FROM measurements
+                                        WHERE source='execution-report.capnp' AND method LIKE 'Microsoft TraceProcessing ETW correlated%'
+                                            AND metric IN ('targetContextSwitchesIn', 'scheduledRunningMilliseconds',
+                                                           'targetReadyEvents', 'readyLatencySamples') AND value>0;
+                                        """;
                     Require((long)(await query.ExecuteScalarAsync(ct))! == 4,
                         "Native History did not import the managed scheduling measurements.");
                 }
             }
+
             Console.WriteLine($"Live {backend} capture, native report and History passed.");
         }
         finally

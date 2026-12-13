@@ -19,14 +19,17 @@ internal static class BinaryWorkflowRecovery
             string.IsNullOrWhiteSpace(request.Note) || request.Note.Length > 4096 ||
             request.ExpectedCheckpointSha256 is not { Length: 64 } expected || !expected.All(Uri.IsHexDigit))
         {
-            throw new ArgumentException("Binary retry requires a node, the checkpoint SHA-256 and an operator reason.", nameof(request));
+            throw new ArgumentException("Binary retry requires a node, the checkpoint SHA-256 and an operator reason.",
+                nameof(request));
         }
 
         BinaryWorkflowInput input = store.ReadBinaryInput(request.OperationId)
-            ?? throw new InvalidOperationException("Operation has no native binary input.");
+                                    ?? throw new InvalidOperationException("Operation has no native binary input.");
         DurableAcceptanceStore.RecoveryInspection state = store.InspectRecovery(request.OperationId);
-        if (state.TerminalState is not null || state.CancellationRequested || state.AcceptanceState != "dispatch_authorized" ||
-            state.RunDirectory is null || !WorkflowPlanner.PathComparer.Equals(input.ResultsDirectory, state.RunDirectory) ||
+        if (state.TerminalState is not null || state.CancellationRequested ||
+            state.AcceptanceState != "dispatch_authorized" ||
+            state.RunDirectory is null ||
+            !WorkflowPlanner.PathComparer.Equals(input.ResultsDirectory, state.RunDirectory) ||
             !string.Equals(state.CheckpointSha256, expected, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("binary_retry_checkpoint_not_bound");
@@ -34,7 +37,8 @@ internal static class BinaryWorkflowRecovery
 
         if (store.UsesNativeWorkflowReports && await store.HasPublishedNativeReportAsync(request.OperationId, ct))
         {
-            throw new InvalidOperationException("A retained terminal report must be committed by replaying the original request.");
+            throw new InvalidOperationException(
+                "A retained terminal report must be committed by replaying the original request.");
         }
 
         string run = paths.Require(state.RunDirectory);
@@ -55,8 +59,9 @@ internal static class BinaryWorkflowRecovery
             byte[] bytes = await File.ReadAllBytesAsync(file, ct);
             hash = Convert.ToHexString(SHA256.HashData(bytes));
             report = JsonSerializer.Deserialize(bytes, WorkflowJson.Default.WorkflowReport)
-                ?? throw new InvalidDataException("Invalid workflow checkpoint.");
+                     ?? throw new InvalidDataException("Invalid workflow checkpoint.");
         }
+
         if (report.SchemaVersion != 1 || !WorkflowPlanner.PathComparer.Equals(report.Workflow, input.ManifestPath) ||
             !string.Equals(report.ManifestHash, input.ManifestSha256, StringComparison.OrdinalIgnoreCase))
         {
@@ -85,7 +90,8 @@ internal static class BinaryWorkflowRecovery
         }
 
         NodeResult node = pending[0];
-        NodeResult? previous = store.UsesNativeWorkflowCheckpoints ? NativeExecutionReportCodec.CloneNode(node)
+        NodeResult? previous = store.UsesNativeWorkflowCheckpoints
+            ? NativeExecutionReportCodec.CloneNode(node)
             : JsonSerializer.Deserialize(JsonSerializer.SerializeToUtf8Bytes(node, WorkflowJson.Default.NodeResult),
                 WorkflowJson.Default.NodeResult);
         report.Reconciliations.Add(new(Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow,
@@ -99,7 +105,8 @@ internal static class BinaryWorkflowRecovery
         if (store.UsesNativeWorkflowCheckpoints)
         {
             ct.ThrowIfCancellationRequested();
-            return store.Reconcile(request.OperationId, request.ExpectedRevision, request.Decision, request.Note, (report, hash));
+            return store.Reconcile(request.OperationId, request.ExpectedRevision, request.Decision, request.Note,
+                (report, hash));
         }
 
         await WorkflowCheckpoint.SaveAsync(report, run, ct);

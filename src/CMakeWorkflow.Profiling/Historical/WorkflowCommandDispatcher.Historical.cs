@@ -27,8 +27,10 @@ public sealed partial class WorkflowCommandDispatcher
                 string reason = stopped.RecoveryState == CampaignRecoveryState.UnknownExternalOutcome
                     ? "the external outcome is unknown"
                     : "the command already completed unsuccessfully";
-                throw new InvalidDataException($"Cannot resume '{stopped.Intent.Label}': {reason}. Preserve the run for reconciliation.");
+                throw new InvalidDataException(
+                    $"Cannot resume '{stopped.Intent.Label}': {reason}. Preserve the run for reconciliation.");
             }
+
             tailDigest = saved.Count == 0 ? null : saved[^1].Digest();
         }
 
@@ -40,20 +42,24 @@ public sealed partial class WorkflowCommandDispatcher
             string? declaredOutput, int timeout, string? executableSha256, bool allowDispatch, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
-            OrderedCommandJournal.Intent intent = OrderedCommandJournal.Prepare(label, executable, arguments, owner.output,
+            OrderedCommandJournal.Intent intent = OrderedCommandJournal.Prepare(label, executable, arguments,
+                owner.output,
                 timeout, declaredOutput, owner.environment, captureLogs: true, executableSha256);
             if (cursor < saved.Count)
             {
                 OrderedCommandJournal.Entry retained = saved[cursor++];
                 OrderedCommandJournal.Intent previous = retained.Intent;
                 return previous == (intent with { Argv = previous.Argv, StartedUtc = previous.StartedUtc }) &&
-                    previous.Argv.SequenceEqual(intent.Argv, StringComparer.Ordinal) ? retained
-                    : throw new InvalidDataException($"Cannot resume '{label}': committed historical command identity or order changed.");
+                       previous.Argv.SequenceEqual(intent.Argv, StringComparer.Ordinal)
+                    ? retained
+                    : throw new InvalidDataException(
+                        $"Cannot resume '{label}': committed historical command identity or order changed.");
             }
 
             if (!allowDispatch)
             {
-                throw new InvalidDataException($"Retained observation '{label}' is missing its committed command. Preserve the run for reconciliation.");
+                throw new InvalidDataException(
+                    $"Retained observation '{label}' is missing its committed command. Preserve the run for reconciliation.");
             }
 
             // The only writer holds the historical capture lease. Validate the
@@ -67,16 +73,19 @@ public sealed partial class WorkflowCommandDispatcher
             OrderedCommandJournal.Outcome outcome = new(null, null, 0);
             try
             {
-                (int code, NodeResult result) = await owner.RunProcessAsync(label, executable, arguments, deadline.Token);
+                (int code, NodeResult result) =
+                    await owner.RunProcessAsync(label, executable, arguments, deadline.Token);
                 string stdout = await CommandExecution.Sha256Async(LogPath(label, ".stdout"), ct);
                 string stderr = await CommandExecution.Sha256Async(LogPath(label, ".stderr"), ct);
                 string? generated = code == 0 && declaredOutput is not null
-                    ? await CommandExecution.Sha256Async(declaredOutput, ct) : null;
+                    ? await CommandExecution.Sha256Async(declaredOutput, ct)
+                    : null;
                 outcome = new(code, false, 0, stdout, stderr, generated, Resources: result.ProcessResources);
                 if (code != 0)
                 {
                     string diagnostic = await File.ReadAllTextAsync(LogPath(label, ".stderr"), ct);
-                    throw new IOException($"{label} failed ({code}): " + diagnostic[^Math.Min(3000, diagnostic.Length)..]);
+                    throw new IOException($"{label} failed ({code}): " +
+                                          diagnostic[^Math.Min(3000, diagnostic.Length)..]);
                 }
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested && deadline.IsCancellationRequested)
@@ -88,9 +97,11 @@ public sealed partial class WorkflowCommandDispatcher
             {
                 outcome = outcome with { ElapsedSeconds = elapsed.Elapsed.TotalSeconds };
                 journal.CompleteHistorical(intent, outcome, cursor);
-                owner.Notify(new WorkflowDispatchEvent(outcome is { ReturnCode: 0, TimedOut: false } ? "succeeded" : "stopped",
+                owner.Notify(new WorkflowDispatchEvent(
+                    outcome is { ReturnCode: 0, TimedOut: false } ? "succeeded" : "stopped",
                     label, elapsed.Elapsed));
             }
+
             OrderedCommandJournal.Entry committed = new(intent, outcome);
             tailDigest = committed.Digest();
             return committed;
@@ -108,8 +119,9 @@ public sealed partial class WorkflowCommandDispatcher
             HistoricalScheduleEvidence schedule, int ordinal, CancellationToken ct)
         {
             byte[] raw = await journal.VerifyHistoricalDispatchAsync(entry, schedule, ordinal, ct)
-                ?? throw new InvalidDataException("Historical observation has no committed raw output.");
-            HistoricalNumericalObservation observation = HistoricalRawNumericalEvidence.ParseObservation(ordinal, schedule, raw);
+                         ?? throw new InvalidDataException("Historical observation has no committed raw output.");
+            HistoricalNumericalObservation observation =
+                HistoricalRawNumericalEvidence.ParseObservation(ordinal, schedule, raw);
             NotifyVerifiedReplay(entry);
             return observation;
         }
@@ -118,7 +130,8 @@ public sealed partial class WorkflowCommandDispatcher
         {
             if (cursor < saved.Count)
             {
-                throw new InvalidDataException("The historical journal contains unexpected commands after the final capture step.");
+                throw new InvalidDataException(
+                    "The historical journal contains unexpected commands after the final capture step.");
             }
         }
 

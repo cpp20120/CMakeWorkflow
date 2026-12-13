@@ -10,7 +10,8 @@ internal static class PerfToolkitEvidence
     internal const string StacksSuffix = ".perf-toolkit-stacks.json";
     internal const string ScheduleSuffix = ".perf-toolkit-schedule.jsonl";
 
-    internal static async Task AddAsync(JsonObject summary, PerfToolkitProtocol.Analysis data, string directory, string? captureId,
+    internal static async Task AddAsync(JsonObject summary, PerfToolkitProtocol.Analysis data, string directory,
+        string? captureId,
         CancellationToken ct)
     {
         bool incomplete = !data.ReachedEndOfFile || data.LossRecords > 0 || data.RejectedSamples > 0;
@@ -29,12 +30,13 @@ internal static class PerfToolkitEvidence
         summary["samplesWithProcessAndThreadIds"] = data.CpuSamples is null ? null : data.AttributedSamples;
         summary["identityStatus"] = data.CpuSamples is null or 0 || data.AttributedSamples == 0 ? "unavailable"
             : incomplete || data.AttributedSamples < data.CpuSamples ? "partial" : "recorded";
-        summary["identitySemantics"] = "Numeric PID and TID at the sample. Process and thread lifetimes are unavailable.";
+        summary["identitySemantics"] =
+            "Numeric PID and TID at the sample. Process and thread lifetimes are unavailable.";
         summary["samplesWithRecordedCallchains"] = data.CpuSamples is null ? null : data.SamplesWithCallchains;
         summary["samplesWithOfflineUnwindDataRequested"] = data.CpuSamples is null ? null : data.OfflineUnwindSamples;
         summary["callchainStatus"] = data.SamplesWithCallchains == 0 ? "unavailable"
             : incomplete || data.SamplesWithCallchains < data.CpuSamples || data.OfflineUnwindSamples > 0
-                || omitted > 0 || data.Samples.Any(sample => sample.OmittedFrames > 0) ? "partial" : "recorded-addresses";
+              || omitted > 0 || data.Samples.Any(sample => sample.OmittedFrames > 0) ? "partial" : "recorded-addresses";
         summary["sampleRowsOmitted"] = omitted;
         summary["moduleResolution"] = "unavailable";
         summary["symbolResolution"] = "unavailable";
@@ -43,7 +45,8 @@ internal static class PerfToolkitEvidence
             ["switches"] = SchedulingCount(data.Switches, incomplete),
             ["wakeups"] = SchedulingCount(data.Wakeups, incomplete),
             ["newTaskWakeups"] = SchedulingCount(data.NewWakeups, incomplete),
-            ["sampleRowsOmitted"] = data.Switches.Cooked + data.Wakeups.Cooked + data.NewWakeups.Cooked - data.Schedule.Length,
+            ["sampleRowsOmitted"] = data.Switches.Cooked + data.Wakeups.Cooked + data.NewWakeups.Cooked -
+                                    data.Schedule.Length,
             ["timestampDomain"] = "recorded perf clock nanoseconds",
             ["runningIntervals"] = null,
             ["readyLatency"] = null
@@ -75,7 +78,8 @@ internal static class PerfToolkitEvidence
         };
     }
 
-    private static async Task WriteEvidenceAsync(JsonObject summary, PerfToolkitProtocol.Analysis data, string directory, string captureId,
+    private static async Task WriteEvidenceAsync(JsonObject summary, PerfToolkitProtocol.Analysis data,
+        string directory, string captureId,
         CancellationToken ct)
     {
         string normalized = Path.Combine(directory, "traces", "normalized");
@@ -96,7 +100,8 @@ internal static class PerfToolkitEvidence
                 if (entry < unchecked((ulong)-4095))
                 {
                     frames.Add(sample.Pid is { } pid
-                        ? FormattableString.Invariant($"{address} [pid {pid}]") : address);
+                        ? FormattableString.Invariant($"{address} [pid {pid}]")
+                        : address);
                 }
             }
 
@@ -121,7 +126,8 @@ internal static class PerfToolkitEvidence
         stacks.RecordParseQuality(data.Samples.Length > 0, rejected: 0, omittedFrames);
         JsonObject stackReport = stacks.ToJson("perf", captureId);
         stackReport["analysisStatus"] = summary["callchainStatus"]!.GetValue<string>() == "recorded-addresses"
-            ? stacks.AnalysisStatus : summary["callchainStatus"]!.GetValue<string>();
+            ? stacks.AnalysisStatus
+            : summary["callchainStatus"]!.GetValue<string>();
         stackReport["method"] = "Microsoft LinuxTracepoints recorded callchains";
         stackReport["rawTraceSha256"] = summary["rawTraceSha256"]!.GetValue<string>();
         stackReport["sampleRowsOmitted"] = data.CpuSamples - data.Samples.Length;

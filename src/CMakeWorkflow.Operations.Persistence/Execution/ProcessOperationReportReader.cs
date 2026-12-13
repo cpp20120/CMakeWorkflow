@@ -11,7 +11,11 @@ namespace CMakeWorkflow.Host.Execution;
 /// <summary>Reads process-domain terminal evidence only after ledger finalization.</summary>
 internal static class ProcessOperationReportReader
 {
-    internal sealed record Verified(ProcessOperationReport Report, string Directory, string Revision, byte[]? Projection,
+    internal sealed record Verified(
+        ProcessOperationReport Report,
+        string Directory,
+        string Revision,
+        byte[]? Projection,
         byte[]? Frame);
 
     internal static async Task<JsonElement> ReadAsync(WorkspaceReadPaths paths, string operationId,
@@ -49,7 +53,8 @@ internal static class ProcessOperationReportReader
         }
 
         DurableAcceptanceStore.Finalization finalized = store.GetFinalization(operationId) ??
-                        throw new ApplicationRefusal("not_finalized", "No durable terminal report yet.");
+                                                        throw new ApplicationRefusal("not_finalized",
+                                                            "No durable terminal report yet.");
         string output = paths.Require(finalized.RunDirectory);
         ct.ThrowIfCancellationRequested();
         bool native = store.UsesNativeProcessCheckpoints;
@@ -69,7 +74,7 @@ internal static class ProcessOperationReportReader
         AcceptedWorkflow accepted = store.Get(operationId)!;
         OperationCheckpointEvidence evidence = codec.ForFinalization(bytes, finalized.ExitCode);
         return !string.Equals(evidence.SnapshotSha256, accepted.ManifestSha256,
-                StringComparison.OrdinalIgnoreCase) || evidence.TerminalState != finalized.State
+            StringComparison.OrdinalIgnoreCase) || evidence.TerminalState != finalized.State
             ? throw new ApplicationRefusal("report_changed", "Durable process report binding mismatch.")
             : new(report, output, finalized.ReportSha256, projection, native ? bytes : null);
     }

@@ -41,7 +41,8 @@ internal static class NativeDotNetOperation
         wire.SetNoBuild(spec.NoBuild);
         if (!spec.RestoreCredentials.IsDefaultOrEmpty)
         {
-            Wire.DotNetOperation.RestoreCredentialsListBuilder credentials = wire.InitRestoreCredentials(spec.RestoreCredentials.Length);
+            Wire.DotNetOperation.RestoreCredentialsListBuilder credentials =
+                wire.InitRestoreCredentials(spec.RestoreCredentials.Length);
             for (int i = 0; i < credentials.Count; i++)
             {
                 credentials[i].SetSourceName(spec.RestoreCredentials[i].SourceName);
@@ -71,12 +72,14 @@ internal static class NativeDotNetOperation
                 properties[i++].SetValue(value);
             }
         }
+
         Wire.DotNetOperation.InputsListBuilder inputs = wire.InitInputs(spec.Inputs.Length);
         for (int i = 0; i < inputs.Count; i++)
         {
             inputs[i].SetPath(spec.Inputs[i].Path);
             inputs[i].SetSha256(spec.Inputs[i].Sha256);
         }
+
         Wire.DotNetOperation.ArtifactsListBuilder artifacts = wire.InitArtifacts(spec.Artifacts.Length);
         for (int i = 0; i < artifacts.Count; i++)
         {
@@ -92,12 +95,14 @@ internal static class NativeDotNetOperation
     {
         if (wire.PackageSources.Count > 64 || wire.GlobalProperties.Count > 256 || wire.Targets.Count > 128 ||
             wire.Inputs.Count > 256 || wire.Artifacts.Count > 32 || wire.RestoreCredentials.Count > 16 ||
-            wire.BinlogRetention > (ushort)DotNetBinlogRetention.PublishRaw || wire.SelfContained > 2 || wire.MaxCpuCount > int.MaxValue)
+            wire.BinlogRetention > (ushort)DotNetBinlogRetention.PublishRaw || wire.SelfContained > 2 ||
+            wire.MaxCpuCount > int.MaxValue)
         {
             throw new InvalidDataException("Native .NET payload exceeds its field limits.");
         }
 
-        ImmutableSortedDictionary<string, string>.Builder globals = ImmutableSortedDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
+        ImmutableSortedDictionary<string, string>.Builder globals =
+            ImmutableSortedDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
         foreach (Wire.EnvironmentEntry.Reader item in wire.GlobalProperties)
         {
             if (!globals.TryAdd(Text(item.DecodeKey()), Text(item.DecodeValue())))
@@ -124,7 +129,13 @@ internal static class NativeDotNetOperation
             Platform = wire.DecodePlatform(),
             Framework = wire.DecodeFramework(),
             RuntimeIdentifier = wire.DecodeRuntimeIdentifier(),
-            SelfContained = wire.SelfContained switch { 0 => null, 1 => false, 2 => true, _ => throw new InvalidDataException("Invalid native .NET self-contained value.") },
+            SelfContained = wire.SelfContained switch
+            {
+                0 => null,
+                1 => false,
+                2 => true,
+                _ => throw new InvalidDataException("Invalid native .NET self-contained value.")
+            },
             NativeAot = wire.NativeAot,
             Trimmed = wire.Trimmed,
             ReadyToRun = wire.ReadyToRun,
@@ -155,14 +166,16 @@ internal static class NativeDotNetOperation
         };
     }
 
-    private static ImmutableArray<DotNetNuGetCredentialReference> ReadCredentials(Wire.DotNetOperation.RestoreCredentialsListReader list)
+    private static ImmutableArray<DotNetNuGetCredentialReference> ReadCredentials(
+        Wire.DotNetOperation.RestoreCredentialsListReader list)
     {
         if (list.Count == 0)
         {
             return default;
         }
 
-        ImmutableArray<DotNetNuGetCredentialReference>.Builder values = ImmutableArray.CreateBuilder<DotNetNuGetCredentialReference>(list.Count);
+        ImmutableArray<DotNetNuGetCredentialReference>.Builder values =
+            ImmutableArray.CreateBuilder<DotNetNuGetCredentialReference>(list.Count);
         foreach (Wire.DotNetNuGetCredentialReference.Reader item in list)
         {
             values.Add(new(Text(item.DecodeSourceName()), Text(item.DecodeBindingKey())));
@@ -173,7 +186,8 @@ internal static class NativeDotNetOperation
 
     private static ImmutableArray<NodeExecutionInput> ReadInputs(Wire.DotNetOperation.InputsListReader list)
     {
-        ImmutableArray<NodeExecutionInput>.Builder values = ImmutableArray.CreateBuilder<NodeExecutionInput>(list.Count);
+        ImmutableArray<NodeExecutionInput>.Builder
+            values = ImmutableArray.CreateBuilder<NodeExecutionInput>(list.Count);
         foreach (Wire.NodeInput.Reader item in list)
         {
             values.Add(new(Text(item.DecodePath()), Text(item.DecodeSha256())));
@@ -181,15 +195,19 @@ internal static class NativeDotNetOperation
 
         return values.ToImmutable();
     }
+
     private static ImmutableArray<NodeExecutionArtifact> ReadArtifacts(Wire.DotNetOperation.ArtifactsListReader list)
     {
-        ImmutableArray<NodeExecutionArtifact>.Builder values = ImmutableArray.CreateBuilder<NodeExecutionArtifact>(list.Count);
+        ImmutableArray<NodeExecutionArtifact>.Builder values =
+            ImmutableArray.CreateBuilder<NodeExecutionArtifact>(list.Count);
         foreach (Wire.NodeArtifact.Reader item in list)
         {
-            values.Add(new(Text(item.DecodeName()), Text(item.DecodePath()), item.Required, item.ReportFormat == 0 ? null : (NodeTestReportFormat)(item.ReportFormat - 1)));
+            values.Add(new(Text(item.DecodeName()), Text(item.DecodePath()), item.Required,
+                item.ReportFormat == 0 ? null : (NodeTestReportFormat)(item.ReportFormat - 1)));
         }
 
         return values.ToImmutable();
     }
+
     private static string Text(string? value) => value ?? throw new InvalidDataException("Missing native .NET field.");
 }

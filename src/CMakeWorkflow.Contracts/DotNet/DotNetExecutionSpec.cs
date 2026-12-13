@@ -26,9 +26,11 @@ public sealed record DotNetExecutionSpec(string Project, string ToolchainLock, D
     public string? Entry { get; init; }
     public string? OutputDirectory { get; init; }
     public string? NuGetConfig { get; init; }
+
     /// <summary>Names host-owned credential bindings for explicit NuGet sources. No credentials are stored in the specification.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public ImmutableArray<DotNetNuGetCredentialReference> RestoreCredentials { get; init; }
+
     public ImmutableArray<string> PackageSources { get; init; } = [];
     public ImmutableSortedDictionary<string, string>? GlobalProperties { get; init; }
     public ImmutableArray<string> Targets { get; init; } = [];
@@ -38,9 +40,11 @@ public sealed record DotNetExecutionSpec(string Project, string ToolchainLock, D
     public string? TestFilter { get; init; }
     public bool ListTests { get; init; }
     public string? Binlog { get; init; }
+
     /// <summary>Controls whether an opted-in MSBuild binlog may be retained or published in raw form.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public DotNetBinlogRetention BinlogRetention { get; init; }
+
     public DotNetDiagnosticProfile Profile { get; init; }
     public bool Cache { get; init; }
 }

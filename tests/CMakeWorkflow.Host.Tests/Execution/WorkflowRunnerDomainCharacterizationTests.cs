@@ -110,21 +110,27 @@ internal static class WorkflowRunnerDomainCharacterizationTests
         {
             await profile.Started.Task.WaitAsync(TimeSpan.FromSeconds(60));
             await File.WriteAllTextAsync(continueConfigure, "continue");
-            WorkflowOperationRequest request = profile.Request ?? throw new UnreachableException("Profile extension request was not captured.");
+            WorkflowOperationRequest request = profile.Request ??
+                                               throw new UnreachableException(
+                                                   "Profile extension request was not captured.");
             Check(request.Kind == "profile" && request.NodeId == "profile"
                                             && request.Executable is not null && File.Exists(request.Executable)
                                             && request.Arguments.SequenceEqual(["alpha", "", "a;b"])
                                             && request.WorkingDirectory == source
-                                            && request.Environment.TryGetValue("PROFILE_VALUE", out string? env) && env == "fixture"
-                                            && request.Options.TryGetValue("capture", out string? option) && option == "stable"
+                                            && request.Environment.TryGetValue("PROFILE_VALUE", out string? env) &&
+                                            env == "fixture"
+                                            && request.Options.TryGetValue("capture", out string? option) &&
+                                            option == "stable"
                                             && request.OutputDirectory == output,
                 "Fake profile extension received a changed or incomplete execution request.");
 
-            WorkflowReport during = await WaitForProfileAndInspectAsync(Path.Combine(output, "run.json"), deadline.Token);
+            WorkflowReport during =
+                await WaitForProfileAndInspectAsync(Path.Combine(output, "run.json"), deadline.Token);
             NodeResult profileNode = during.Nodes.Single(node => node.Id == "profile");
             Check(profileNode.Status == "running" && profileNode.Executable is null
                                                   && profileNode.ExitCode is null && profileNode.Arguments.Count == 0
-                                                  && profileNode.ExperimentResult == "NotRun" && profileNode.Outputs.Count == 0,
+                                                  && profileNode.ExperimentResult == "NotRun" &&
+                                                  profileNode.Outputs.Count == 0,
                 "A blocked worker mutated the scheduler-owned persisted NodeResult.");
 
             profile.Release();
@@ -134,22 +140,28 @@ internal static class WorkflowRunnerDomainCharacterizationTests
             AssertFinalProjection(final, request);
             Check(gates.Count == 3
                   && gates[0].SequenceEqual([
-                      "build:running", "profile:pending", "configure-observer:pending", "inspect-observer:pending"])
+                      "build:running", "profile:pending", "configure-observer:pending", "inspect-observer:pending"
+                  ])
                   && gates[1].SequenceEqual([
-                      "build:succeeded", "profile:running", "configure-observer:running", "inspect-observer:pending"])
+                      "build:succeeded", "profile:running", "configure-observer:running", "inspect-observer:pending"
+                  ])
                   && gates[2].SequenceEqual([
-                      "build:succeeded", "profile:running", "configure-observer:succeeded", "inspect-observer:running"]),
+                      "build:succeeded", "profile:running", "configure-observer:succeeded", "inspect-observer:running"
+                  ]),
                 "External dispatch did not follow the durable scheduler checkpoint boundary.");
         }
         finally
         {
             profile.Release();
-            try { _ = await runTask.WaitAsync(TimeSpan.FromSeconds(10)); }
-
+            try
+            {
+                _ = await runTask.WaitAsync(TimeSpan.FromSeconds(10));
+            }
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
-            catch (Exception) { }
+            catch (Exception)
+            {
+            }
 #pragma warning restore CA1031
-
         }
 
         await CharacterizeMissingToolAsync(build, fixture, deadline.Token);
@@ -173,17 +185,21 @@ internal static class WorkflowRunnerDomainCharacterizationTests
         Check(profile.Status == "succeeded" && profile.ExitCode == 0
                                             && profile.ExperimentResult == "captured"
                                             && profile.Error == "fixture capture complete"
-                                            && profile.Outputs.OrderBy(pair => pair.Key).SequenceEqual(new Dictionary<string, string>
-                                            {
-                                                ["backend"] = "fixture-backend",
-                                                ["eventSource"] = "synthetic-source",
-                                                ["sampleCount"] = "7"
-                                            }.OrderBy(pair => pair.Key))
-                                            && profile.ExecutionConditions.GetValueOrDefault("profilerBackend") == "fixture-backend"
-                                            && profile.ExecutionConditions.GetValueOrDefault("profilerEventSource") == "synthetic-source"
+                                            && profile.Outputs.OrderBy(pair => pair.Key).SequenceEqual(
+                                                new Dictionary<string, string>
+                                                {
+                                                    ["backend"] = "fixture-backend",
+                                                    ["eventSource"] = "synthetic-source",
+                                                    ["sampleCount"] = "7"
+                                                }.OrderBy(pair => pair.Key))
+                                            && profile.ExecutionConditions.GetValueOrDefault("profilerBackend") ==
+                                            "fixture-backend"
+                                            && profile.ExecutionConditions.GetValueOrDefault("profilerEventSource") ==
+                                            "synthetic-source"
                                             && profile.Artifact is { Materialization: "VerifiedAgainstBuild" } artifact
                                             && artifact.Executable == request.Executable
-                                            && artifact.Sha256 == Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(request.Executable))),
+                                            && artifact.Sha256 ==
+                                            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(request.Executable))),
             "Profile operation result/evidence projection changed.");
         Check(configure.Status == "succeeded" && configure.Configure?.State == "Succeeded"
                                               && inspect.Status == "succeeded" && inspect.ObservedContext is not null
@@ -232,7 +248,8 @@ internal static class WorkflowRunnerDomainCharacterizationTests
                     {
                         ["backend"] = "fixture-backend", ["eventSource"] = "synthetic-source",
                         ["sampleCount"] = "7"
-                    }, profilerBackend = "fixture-backend", profilerEventSource = "synthetic-source"
+                    },
+                    profilerBackend = "fixture-backend", profilerEventSource = "synthetic-source"
                 },
                 new
                 {
@@ -299,7 +316,8 @@ internal static class WorkflowRunnerDomainCharacterizationTests
         Check(report.Status == "needs_attention" && node.Status == "needs_attention"
                                                  && node.ExperimentResult == "NotRun"
                                                  && node.Error?.Contains(missingCtest, StringComparison.Ordinal) == true
-                                                 && report.Findings.Any(finding => finding.Code == "TOOL_EXECUTABLE_MISSING"
+                                                 && report.Findings.Any(finding =>
+                                                     finding.Code == "TOOL_EXECUTABLE_MISSING"
                                                      && finding.NodeId == "ctest"),
             "Missing-tool status, error, or finding projection changed.");
     }
@@ -320,6 +338,7 @@ internal static class WorkflowRunnerDomainCharacterizationTests
 
             await Task.Delay(20, ct);
         }
+
         throw new TimeoutException("Independent inspect did not complete while profile extension was blocked.");
     }
 
@@ -341,10 +360,14 @@ internal static class WorkflowRunnerDomainCharacterizationTests
             start.ArgumentList.Add(argument);
         }
 
-        using Process process = Process.Start(start) ?? throw new UnreachableException($"Could not start {executable}.");
+        using Process process =
+            Process.Start(start) ?? throw new UnreachableException($"Could not start {executable}.");
         Task<string> stdout = process.StandardOutput.ReadToEndAsync();
         Task<string> stderr = process.StandardError.ReadToEndAsync();
-        try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(60)); }
+        try
+        {
+            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(60));
+        }
         catch
         {
             if (!process.HasExited)
@@ -355,6 +378,7 @@ internal static class WorkflowRunnerDomainCharacterizationTests
             await process.WaitForExitAsync();
             throw;
         }
+
         string details = await stdout + await stderr;
         Check(process.ExitCode == 0, $"{executable} failed ({process.ExitCode}): {details}");
     }
@@ -374,6 +398,7 @@ internal static class WorkflowRunnerDomainCharacterizationTests
 
         public TaskCompletionSource Started { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public WorkflowOperationRequest? Request { get; private set; }
         public bool Supports(string kind) => kind == "profile";
 

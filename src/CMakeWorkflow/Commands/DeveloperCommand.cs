@@ -11,9 +11,14 @@ namespace CMakeWorkflow.Commands;
 
 internal static class DeveloperCommand
 {
-    private const string SelectionHelp = "[--project DIRECTORY] [--kit ID] [--profile NAME|--matrix] [--variant ID] [--overrides FILE] [--json]";
-    private const string ExecutionHelp = " [--plan] [--jobs N] [--results-dir DIRECTORY] [--history-db PATH|--no-history]";
-    private static readonly string[] SelectionOptions = ["--project", "--kit", "--profile", "--matrix", "--variant", "--overrides", "--json"];
+    private const string SelectionHelp =
+        "[--project DIRECTORY] [--kit ID] [--profile NAME|--matrix] [--variant ID] [--overrides FILE] [--json]";
+
+    private const string ExecutionHelp =
+        " [--plan] [--jobs N] [--results-dir DIRECTORY] [--history-db PATH|--no-history]";
+
+    private static readonly string[] SelectionOptions =
+        ["--project", "--kit", "--profile", "--matrix", "--variant", "--overrides", "--json"];
 
     internal static async Task<int> ExecuteAsync(string command, string[] args, CancellationToken ct)
     {
@@ -48,6 +53,7 @@ internal static class DeveloperCommand
             directory = tail[0];
             tail = tail[1..];
         }
+
         Dictionary<string, string?> values = Parse(tail, ["--sdk-version", "--environment-lock", "--json"]);
         CreatedProject project = await DeveloperLifecycle.CreateProjectAsync(new(sdk, name, directory)
         {
@@ -62,6 +68,7 @@ internal static class DeveloperCommand
         {
             await Console.Out.WriteLineAsync(project.Directory);
         }
+
         return 0;
     }
 
@@ -71,22 +78,28 @@ internal static class DeveloperCommand
         {
             "restore" => [.. SelectionOptions, "--plan", "--sdk-plan-sha", "--configuration-plan-sha"],
             "doctor" or "inspect" => SelectionOptions,
-            _ => [.. SelectionOptions, "--plan", "--jobs", "--results-dir", "--no-history", "--history-db", .. command switch
-            {
-                "test" => new[] { "--target", "--filter", "--label" },
-                "build" or "run" => ["--target"],
-                "benchmark" => ["--target", "--repeats", "--kit-matrix"],
-                "profile" => ["--target", "--backend", "--mode"],
-                _ => []
-            }]
+            _ =>
+            [
+                .. SelectionOptions, "--plan", "--jobs", "--results-dir", "--no-history", "--history-db",
+                .. command switch
+                {
+                    "test" => new[] { "--target", "--filter", "--label" },
+                    "build" or "run" => ["--target"],
+                    "benchmark" => ["--target", "--repeats", "--kit-matrix"],
+                    "profile" => ["--target", "--backend", "--mode"],
+                    _ => []
+                }
+            ]
         };
         int separator = Array.IndexOf(args, "--");
         if (separator >= 0 && command is not ("run" or "benchmark" or "profile"))
         {
             throw new ArgumentException(Usage(command));
         }
+
         Dictionary<string, string?> values = Parse(separator < 0 ? args : args[..separator], allowed);
-        ProjectLocation location = new(Directory.GetCurrentDirectory()) { ProjectDirectory = values.GetValueOrDefault("--project") };
+        ProjectLocation location = new(Directory.GetCurrentDirectory())
+        { ProjectDirectory = values.GetValueOrDefault("--project") };
         ConfigurationSelection selection = new()
         {
             Kit = values.GetValueOrDefault("--kit"),
@@ -110,6 +123,7 @@ internal static class DeveloperCommand
             {
                 throw new ArgumentException("Review an approval plan before applying its digest.");
             }
+
             ProjectInspection inspection = command switch
             {
                 "restore" when plan => await DeveloperLifecycle.PlanRestoreAsync(restore, ct),
@@ -120,29 +134,32 @@ internal static class DeveloperCommand
             return await WriteInspectionAsync(inspection, json, command == "restore" && !plan);
         }
 
-        DeveloperOperationRequest operation = new(location, Enum.Parse<DeveloperOperationKind>(command, ignoreCase: true))
-        {
-            Configuration = selection,
-            Target = values.GetValueOrDefault("--target"),
-            KitMatrix = values.GetValueOrDefault("--kit-matrix")?.Split(',', StringSplitOptions.TrimEntries) ?? [],
-            Arguments = separator < 0 ? [] : args[(separator + 1)..],
-            TestRegex = values.GetValueOrDefault("--filter"),
-            LabelRegex = values.GetValueOrDefault("--label"),
-            Repeats = Positive(values, "--repeats", 5),
-            ProfileBackend = values.GetValueOrDefault("--backend"),
-            ProfileMode = values.GetValueOrDefault("--mode")
-        };
+        DeveloperOperationRequest operation =
+            new(location, Enum.Parse<DeveloperOperationKind>(command, ignoreCase: true))
+            {
+                Configuration = selection,
+                Target = values.GetValueOrDefault("--target"),
+                KitMatrix = values.GetValueOrDefault("--kit-matrix")?.Split(',', StringSplitOptions.TrimEntries) ?? [],
+                Arguments = separator < 0 ? [] : args[(separator + 1)..],
+                TestRegex = values.GetValueOrDefault("--filter"),
+                LabelRegex = values.GetValueOrDefault("--label"),
+                Repeats = Positive(values, "--repeats", 5),
+                ProfileBackend = values.GetValueOrDefault("--backend"),
+                ProfileMode = values.GetValueOrDefault("--mode")
+            };
         int jobs = Positive(values, "--jobs", 1);
         if (values.ContainsKey("--no-history") && values.ContainsKey("--history-db"))
         {
             throw new ArgumentException("Choose either --history-db or --no-history.");
         }
+
         DeveloperOperationPlan prepared = await DeveloperLifecycle.PlanOperationAsync(operation, ct);
         if (plan)
         {
             await WritePlanAsync(prepared, json);
             return 0;
         }
+
         return await RunAsync(operation, prepared, values, jobs, json, ct);
     }
 
@@ -150,18 +167,24 @@ internal static class DeveloperCommand
         Dictionary<string, string?> values, int jobs, bool json, CancellationToken ct)
     {
         string requestId = Guid.NewGuid().ToString("N");
-        HistoryPolicy history = values.ContainsKey("--no-history") ? new(HistoryPolicyMode.Disabled) :
-            values.GetValueOrDefault("--history-db") is { } database ? new(HistoryPolicyMode.ExplicitDatabase, Path.GetFullPath(database)) :
-            new(HistoryPolicyMode.Default);
+        HistoryPolicy history = values.ContainsKey("--no-history")
+            ? new(HistoryPolicyMode.Disabled)
+            :
+            values.GetValueOrDefault("--history-db") is { } database
+                ?
+                new(HistoryPolicyMode.ExplicitDatabase, Path.GetFullPath(database))
+                :
+                new(HistoryPolicyMode.Default);
         await using LocalDeveloperHost host = await LocalDeveloperHost.OpenAsync(plan.ProjectDirectory, ct);
         await Console.Error.WriteLineAsync("Request ID " + requestId);
-        WorkflowOperation execution = await DeveloperLifecycle.ExecuteOperationAsync(host.Client, new(operation, plan.ManifestSha256, requestId)
-        {
-            Jobs = jobs,
-            HistoryPolicy = history,
-            ReviewedPlan = plan,
-            ResultsDirectory = values.GetValueOrDefault("--results-dir")
-        }, ct);
+        WorkflowOperation execution = await DeveloperLifecycle.ExecuteOperationAsync(host.Client,
+            new(operation, plan.ManifestSha256, requestId)
+            {
+                Jobs = jobs,
+                HistoryPolicy = history,
+                ReviewedPlan = plan,
+                ResultsDirectory = values.GetValueOrDefault("--results-dir")
+            }, ct);
         await Console.Error.WriteLineAsync("Operation ID " + execution.OperationId);
         OperationOverview overview;
         try
@@ -174,11 +197,13 @@ internal static class DeveloperCommand
             _ = await execution.RequestCancellationAsync(0, cleanup.Token);
             overview = await host.WaitForOperationAsync(execution.OperationId, cleanup.Token);
         }
+
         HistoryIndexStatus historyStatus = await host.ObserveHistoryAsync(execution.OperationId,
             ct.IsCancellationRequested ? TimeSpan.Zero : TimeSpan.FromSeconds(10), CancellationToken.None);
         string status = overview.IsFinalized ? overview.Operation.State : "needs-attention";
-        string? error = overview.IsFinalized ? overview.Error :
-            $"Host has no finalized report. Operation state is {overview.Operation.State}. Inspect recovery for {execution.OperationId}.";
+        string? error = overview.IsFinalized
+            ? overview.Error
+            : $"Host has no finalized report. Operation state is {overview.Operation.State}. Inspect recovery for {execution.OperationId}.";
         if (json)
         {
             await WriteJsonAsync(status, writer =>
@@ -207,30 +232,45 @@ internal static class DeveloperCommand
                 await Console.Out.WriteLineAsync(node.Id + " " + node.Status);
                 if (node.Error is not null)
                 {
-                    await Console.Error.WriteLineAsync(node.Error + (node.Stderr is null ? "" : " (" + node.Stderr + ")"));
+                    await Console.Error.WriteLineAsync(node.Error +
+                                                       (node.Stderr is null ? "" : " (" + node.Stderr + ")"));
                 }
             }
+
             if (error is not null)
             {
                 await Console.Error.WriteLineAsync(error);
             }
+
             if (historyStatus.State != HistoryIndexState.Disabled)
             {
                 await Console.Out.WriteLineAsync("History " + historyStatus.State +
-                    (historyStatus.DiagnosticCode is null ? "" : " " + historyStatus.DiagnosticCode));
+                                                 (historyStatus.DiagnosticCode is null
+                                                     ? ""
+                                                     : " " + historyStatus.DiagnosticCode));
             }
+
             await Console.Out.WriteLineAsync(overview.RunDirectory);
         }
-        return status switch { "succeeded" when historyStatus.State != HistoryIndexState.Failed => 0, "canceled" => 130, _ => 1 };
+
+        return status switch
+        {
+            "succeeded" when historyStatus.State != HistoryIndexState.Failed => 0,
+            "canceled" => 130,
+            _ => 1
+        };
     }
 
     internal static async Task<int> WriteInspectionAsync(ProjectInspection inspection, bool json, bool requireLocks)
     {
-        bool approval = inspection.Diagnostics.Any(diagnostic => diagnostic.Code is DeveloperDiagnosticCode.SdkLockApprovalRequired
-            or DeveloperDiagnosticCode.ConfigurationLockApprovalRequired or DeveloperDiagnosticCode.ConfigurationUnavailable
-            or DeveloperDiagnosticCode.ToolingUnavailable or DeveloperDiagnosticCode.EnvironmentLockUnavailable
-            or DeveloperDiagnosticCode.DependencyPlanApprovalRequired or DeveloperDiagnosticCode.KitLockApprovalRequired
-            or DeveloperDiagnosticCode.KitDependencyUnsupported);
+        bool approval = inspection.Diagnostics.Any(diagnostic =>
+            diagnostic.Code is DeveloperDiagnosticCode.SdkLockApprovalRequired
+                or DeveloperDiagnosticCode.ConfigurationLockApprovalRequired
+                or DeveloperDiagnosticCode.ConfigurationUnavailable
+                or DeveloperDiagnosticCode.ToolingUnavailable or DeveloperDiagnosticCode.EnvironmentLockUnavailable
+                or DeveloperDiagnosticCode.DependencyPlanApprovalRequired
+                or DeveloperDiagnosticCode.KitLockApprovalRequired
+                or DeveloperDiagnosticCode.KitDependencyUnsupported);
         if (json)
         {
             await WriteJsonAsync(approval ? "action-required" : "inspected", writer =>
@@ -246,14 +286,17 @@ internal static class DeveloperCommand
                 {
                     KitCommand.WritePlan(writer, kit);
                 }
+
                 if (inspection.Configuration is { } configuration)
                 {
                     writer.WritePropertyName("configuration");
                     writer.WriteRawValue(configuration.Lock.Json.Span);
                 }
+
                 writer.WriteString("vcpkgPlanSha256", inspection.VcpkgPlan?.Sha256);
                 writer.WritePropertyName("diagnostics");
-                JsonSerializer.Serialize(writer, inspection.Diagnostics, DeveloperCliJson.Default.IReadOnlyListDeveloperDiagnostic);
+                JsonSerializer.Serialize(writer, inspection.Diagnostics,
+                    DeveloperCliJson.Default.IReadOnlyListDeveloperDiagnostic);
             });
         }
         else
@@ -262,25 +305,32 @@ internal static class DeveloperCommand
             await Console.Out.WriteLineAsync(inspection.Sdk.Id + "/" + inspection.Sdk.Version);
             if (inspection.Kit is { } kit)
             {
-                await Console.Out.WriteLineAsync($"{kit.Definition.Id}  {kit.Lock.Sha256}  {kit.Environment.CMake.Generator}");
+                await Console.Out.WriteLineAsync(
+                    $"{kit.Definition.Id}  {kit.Lock.Sha256}  {kit.Environment.CMake.Generator}");
                 if (kit.EnvironmentApprovalCommand is { } command)
                 {
                     await Console.Out.WriteLineAsync(command);
                 }
             }
+
             foreach (ProjectVariant variant in inspection.Configuration?.Variants ?? [])
             {
                 await Console.Out.WriteLineAsync(variant.Name + " " + variant.Id + " " + variant.BuildDirectory);
             }
+
             foreach (ToolStatus tool in inspection.LocalTooling?.Tools ?? [])
             {
-                await Console.Out.WriteLineAsync(tool.Id + " " + (tool.Installed ? "ready" : tool.Diagnostic ?? "unavailable"));
+                await Console.Out.WriteLineAsync(tool.Id + " " +
+                                                 (tool.Installed ? "ready" : tool.Diagnostic ?? "unavailable"));
             }
+
             foreach (DeveloperDiagnostic diagnostic in inspection.Diagnostics)
             {
-                await Console.Out.WriteLineAsync(diagnostic.Message + (diagnostic.Remediation is null ? "" : " " + diagnostic.Remediation));
+                await Console.Out.WriteLineAsync(diagnostic.Message +
+                                                 (diagnostic.Remediation is null ? "" : " " + diagnostic.Remediation));
             }
         }
+
         return approval && requireLocks ? 1 : 0;
     }
 
@@ -299,7 +349,8 @@ internal static class DeveloperCommand
             writer.WritePropertyName("manifest");
             writer.WriteRawValue(plan.ManifestJson.Span);
         })
-        : Console.Out.WriteLineAsync(plan.ManifestSha256 + Environment.NewLine + Encoding.UTF8.GetString(plan.ManifestJson.Span));
+        : Console.Out.WriteLineAsync(plan.ManifestSha256 + Environment.NewLine +
+                                     Encoding.UTF8.GetString(plan.ManifestJson.Span));
 
     private static void WriteKitMatrix(Utf8JsonWriter writer, DeveloperOperationPlan plan)
     {
@@ -307,6 +358,7 @@ internal static class DeveloperCommand
         {
             return;
         }
+
         writer.WriteStartArray("kitMatrix");
         foreach (DeveloperKitMatrixEntry branch in plan.KitMatrix)
         {
@@ -316,6 +368,7 @@ internal static class DeveloperCommand
             writer.WriteString("configurationLockSha256", branch.ConfigurationLock.Sha256);
             writer.WriteEndObject();
         }
+
         writer.WriteEndArray();
     }
 
@@ -330,6 +383,7 @@ internal static class DeveloperCommand
             properties(writer);
             writer.WriteEndObject();
         }
+
         await Console.Out.WriteLineAsync(Encoding.UTF8.GetString(output.ToArray()));
     }
 
@@ -338,7 +392,8 @@ internal static class DeveloperCommand
         int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int number) && number > 0 ? number :
         throw new ArgumentException(option + " must be a positive integer.");
 
-    internal static Dictionary<string, string?> Parse(string[] args, string[] allowed, ICollection<string>? files = null)
+    internal static Dictionary<string, string?> Parse(string[] args, string[] allowed,
+        ICollection<string>? files = null)
     {
         Dictionary<string, string?> values = new(StringComparer.Ordinal);
         for (int i = 0; i < args.Length; i++)
@@ -350,23 +405,30 @@ internal static class DeveloperCommand
                 {
                     throw new ArgumentException("Missing value for --file.");
                 }
+
                 files.Add(args[i]);
                 continue;
             }
+
             if (!allowed.Contains(option, StringComparer.Ordinal) || !values.TryAdd(option, null))
             {
                 throw new ArgumentException("Unexpected or duplicate option " + option);
             }
-            if (option is "--json" or "--matrix" or "--plan" or "--no-history" or "--check" or "--apply" or "--diff" or "--changed" or "--staged")
+
+            if (option is "--json" or "--matrix" or "--plan" or "--no-history" or "--check" or "--apply" or "--diff"
+                or "--changed" or "--staged")
             {
                 continue;
             }
+
             if (++i == args.Length || args[i].StartsWith("--", StringComparison.Ordinal))
             {
                 throw new ArgumentException("Missing value for " + option);
             }
+
             values[option] = args[i];
         }
+
         return values;
     }
 

@@ -13,7 +13,8 @@ internal static class DotNetTestCommand
         if (Version.TryParse(sdkVersion, out Version? version) && version.Major >= 10)
         {
             // The .NET SDK uses the nearest global.json from the test process working directory.
-            for (string? directory = Path.GetDirectoryName(project); directory is not null;
+            for (string? directory = Path.GetDirectoryName(project);
+                 directory is not null;
                  directory = Path.GetDirectoryName(directory))
             {
                 ct.ThrowIfCancellationRequested();
@@ -32,7 +33,8 @@ internal static class DotNetTestCommand
 
         return requested == DotNetTestRunner.Auto || requested == active
             ? active
-            : throw new InvalidDataException($"The admitted SDK selects {active}, but the .NET test step requires {requested}. " +
+            : throw new InvalidDataException(
+                $"The admitted SDK selects {active}, but the .NET test step requires {requested}. " +
                 "Set test.runner in the effective global.json for this project and use .NET 10 or later for Microsoft.Testing.Platform.");
     }
 
@@ -41,7 +43,8 @@ internal static class DotNetTestCommand
     {
         if (runner == DotNetTestRunner.MicrosoftTestingPlatform && spec.TestFilter is not null)
         {
-            throw new InvalidDataException("TestFilter uses VSTest filter syntax. Configure Microsoft.Testing.Platform filters in the test project, using the test framework's own options.");
+            throw new InvalidDataException(
+                "TestFilter uses VSTest filter syntax. Configure Microsoft.Testing.Platform filters in the test project, using the test framework's own options.");
         }
 
         if (spec.TestFilter is { } filter)
@@ -59,7 +62,8 @@ internal static class DotNetTestCommand
             if (runner != DotNetTestRunner.MicrosoftTestingPlatform || spec.ListTests || spec.Framework is null ||
                 Path.GetExtension(spec.Project).ToUpperInvariant() is not (".CSPROJ" or ".FSPROJ" or ".VBPROJ"))
             {
-                throw new InvalidDataException("Automatic Cobertura collection requires Microsoft.Testing.Platform, a single test project, an explicit target framework, and an executed test run. The project must register Microsoft's CodeCoverage extension.");
+                throw new InvalidDataException(
+                    "Automatic Cobertura collection requires Microsoft.Testing.Platform, a single test project, an explicit target framework, and an executed test run. The project must register Microsoft's CodeCoverage extension.");
             }
 
             args.AddRange(["--coverage", "--coverage-output", coberturaPath, "--coverage-output-format", "cobertura"]);
@@ -100,16 +104,20 @@ internal static class DotNetTestCommand
             {
                 "VSTEST" => DotNetTestRunner.VSTest,
                 "MICROSOFT.TESTING.PLATFORM" => DotNetTestRunner.MicrosoftTestingPlatform,
-                _ => throw new InvalidDataException("The effective global.json test.runner must be VSTest or Microsoft.Testing.Platform.")
+                _ => throw new InvalidDataException(
+                    "The effective global.json test.runner must be VSTest or Microsoft.Testing.Platform.")
             };
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException)
         {
-            throw new InvalidDataException("The effective global.json could not be parsed to select the .NET test runner.", error);
+            throw new InvalidDataException(
+                "The effective global.json could not be parsed to select the .NET test runner.", error);
         }
     }
 
     private static JsonElement ReadOptionalProperty(JsonElement element, string propertyName) =>
         element.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) &&
-        element.TryGetProperty(propertyName, out JsonElement property) ? property : default;
+        element.TryGetProperty(propertyName, out JsonElement property)
+            ? property
+            : default;
 }

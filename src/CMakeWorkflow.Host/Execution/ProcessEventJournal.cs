@@ -37,7 +37,10 @@ internal sealed class ProcessEventJournal : IAsyncDisposable
             journal.writer = await EventJournalFile.OpenAsync(Path.Combine(directory, "events.jsonl"),
                 resume ? journal.RestoreSequence : null);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+        }
+
         return journal;
     }
 
@@ -66,7 +69,9 @@ internal sealed class ProcessEventJournal : IAsyncDisposable
                 sequence = Math.Max(sequence, evt.Sequence);
             }
         }
-        catch (JsonException) { }
+        catch (JsonException)
+        {
+        }
     }
 
     /// <summary>Appends observed state transitions without changing the report or licensing retry.</summary>
@@ -77,6 +82,7 @@ internal sealed class ProcessEventJournal : IAsyncDisposable
     internal async Task PublishAsync(ProcessOperationReport report, IEnumerable<int>? dirty = null)
     {
         List<WorkflowEvent> pending = [];
+
         void Stage(string type, string? id, string status, int? exitCode, string? error) =>
             pending.Add(new(1, checked(sequence + pending.Count + 1), DateTimeOffset.UtcNow, type,
                 directory, id, id is null ? null : "process", status, exitCode, error, []));
@@ -85,14 +91,18 @@ internal sealed class ProcessEventJournal : IAsyncDisposable
         {
             Stage(resumed ? "workflow_resumed" : "workflow_started", null, "running", null, null);
         }
-        IEnumerable<ProcessNodeReport> changed = dirty is null ? report.Nodes : dirty.Select(index => report.Nodes[index]);
+
+        IEnumerable<ProcessNodeReport> changed =
+            dirty is null ? report.Nodes : dirty.Select(index => report.Nodes[index]);
         foreach (ProcessNodeReport node in changed)
         {
             if (node.Status != "pending" && last.GetValueOrDefault(node.Id) != node.Status)
             {
-                Stage(node.Status == "running" ? "node_started" : "node_finished", node.Id, node.Status, node.ExitCode, node.Error);
+                Stage(node.Status == "running" ? "node_started" : "node_finished", node.Id, node.Status, node.ExitCode,
+                    node.Error);
             }
         }
+
         if (!finished && report.Status != "running")
         {
             Stage("workflow_finished", null, report.Status, null, report.Error);
@@ -108,7 +118,8 @@ internal sealed class ProcessEventJournal : IAsyncDisposable
             {
                 foreach (WorkflowEvent item in pending)
                 {
-                    await EventJournalFile.AppendAsync(writer, JsonSerializer.Serialize(item, WorkflowProtocolJson.Default.WorkflowEvent));
+                    await EventJournalFile.AppendAsync(writer,
+                        JsonSerializer.Serialize(item, WorkflowProtocolJson.Default.WorkflowEvent));
                 }
             }
             catch (Exception failure) when (failure is IOException or ObjectDisposedException)

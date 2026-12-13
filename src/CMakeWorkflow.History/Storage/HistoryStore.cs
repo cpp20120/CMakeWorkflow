@@ -71,7 +71,8 @@ public sealed class HistoryStore : IDisposable
 
             if (current > CurrentSchemaVersion)
             {
-                throw new InvalidDataException($"History database schema {current} is newer than supported version {CurrentSchemaVersion}.");
+                throw new InvalidDataException(
+                    $"History database schema {current} is newer than supported version {CurrentSchemaVersion}.");
             }
 
             if (current == 0)
@@ -121,15 +122,15 @@ public sealed class HistoryStore : IDisposable
             if (current == 7)
             {
                 Execute(static command => command.CommandText = """
-                    CREATE TABLE workflow_native_sources (
-                        run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
-                        operation_id TEXT NOT NULL CHECK(length(operation_id)=32),
-                        document_id TEXT NOT NULL CHECK(length(document_id)=64),
-                        blob_id TEXT NOT NULL CHECK(length(blob_id)=64),
-                        evidence_schema INTEGER NOT NULL CHECK(evidence_schema=1)
-                    ) STRICT, WITHOUT ROWID;
-                    PRAGMA user_version=8;
-                    """, migration);
+                                                                CREATE TABLE workflow_native_sources (
+                                                                    run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
+                                                                    operation_id TEXT NOT NULL CHECK(length(operation_id)=32),
+                                                                    document_id TEXT NOT NULL CHECK(length(document_id)=64),
+                                                                    blob_id TEXT NOT NULL CHECK(length(blob_id)=64),
+                                                                    evidence_schema INTEGER NOT NULL CHECK(evidence_schema=1)
+                                                                ) STRICT, WITHOUT ROWID;
+                                                                PRAGMA user_version=8;
+                                                                """, migration);
             }
 
             migration!.Commit();
@@ -145,32 +146,34 @@ public sealed class HistoryStore : IDisposable
     private void Migrate0To1(SqliteTransaction tx)
     {
         Execute(static command => command.CommandText = """
-                CREATE TABLE IF NOT EXISTS runs (
-                  id TEXT PRIMARY KEY, directory TEXT NOT NULL UNIQUE, format TEXT NOT NULL,
-                  workflow TEXT, manifest_hash TEXT, started_at TEXT, finished_at TEXT,
-                  status TEXT NOT NULL, revision TEXT, source_hash TEXT NOT NULL);
-                CREATE TABLE IF NOT EXISTS nodes (
-                  run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
-                  id TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL,
-                  duration_seconds REAL, dependencies TEXT, build_directory TEXT,
-                  configuration TEXT, target TEXT, PRIMARY KEY(run_id,id));
-                CREATE TABLE IF NOT EXISTS measurements (
-                  run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
-                  node_id TEXT, metric TEXT NOT NULL, unit TEXT NOT NULL, value REAL NOT NULL,
-                  variant TEXT, scenario TEXT, source TEXT NOT NULL, method TEXT NOT NULL,
-                  sample_index INTEGER NOT NULL, workload TEXT, environment TEXT);
-                CREATE TABLE IF NOT EXISTS artifacts (
-                  run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
-                  node_id TEXT, type TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT, metadata TEXT);
-                CREATE INDEX IF NOT EXISTS runs_status_time ON runs(status,started_at);
-                CREATE INDEX IF NOT EXISTS measurements_metric ON measurements(metric,variant,scenario);
-                """, tx);
+                                                        CREATE TABLE IF NOT EXISTS runs (
+                                                          id TEXT PRIMARY KEY, directory TEXT NOT NULL UNIQUE, format TEXT NOT NULL,
+                                                          workflow TEXT, manifest_hash TEXT, started_at TEXT, finished_at TEXT,
+                                                          status TEXT NOT NULL, revision TEXT, source_hash TEXT NOT NULL);
+                                                        CREATE TABLE IF NOT EXISTS nodes (
+                                                          run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+                                                          id TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL,
+                                                          duration_seconds REAL, dependencies TEXT, build_directory TEXT,
+                                                          configuration TEXT, target TEXT, PRIMARY KEY(run_id,id));
+                                                        CREATE TABLE IF NOT EXISTS measurements (
+                                                          run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+                                                          node_id TEXT, metric TEXT NOT NULL, unit TEXT NOT NULL, value REAL NOT NULL,
+                                                          variant TEXT, scenario TEXT, source TEXT NOT NULL, method TEXT NOT NULL,
+                                                          sample_index INTEGER NOT NULL, workload TEXT, environment TEXT);
+                                                        CREATE TABLE IF NOT EXISTS artifacts (
+                                                          run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+                                                          node_id TEXT, type TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT, metadata TEXT);
+                                                        CREATE INDEX IF NOT EXISTS runs_status_time ON runs(status,started_at);
+                                                        CREATE INDEX IF NOT EXISTS measurements_metric ON measurements(metric,variant,scenario);
+                                                        """, tx);
         Execute(static command => command.CommandText = "PRAGMA user_version=1", tx);
     }
 
     private void Migrate1To2(SqliteTransaction tx)
     {
-        Execute(static command => command.CommandText = "ALTER TABLE runs ADD COLUMN indexer_version INTEGER NOT NULL DEFAULT 0", tx);
+        Execute(
+            static command => command.CommandText =
+                "ALTER TABLE runs ADD COLUMN indexer_version INTEGER NOT NULL DEFAULT 0", tx);
         Execute(static command => command.CommandText = "PRAGMA user_version=2", tx);
     }
 
@@ -216,13 +219,15 @@ public sealed class HistoryStore : IDisposable
 
     /// <summary>Reads a batch of reports and commits the parsed runs in one transaction.</summary>
     /// <remarks>Cancellation is observed through parsing and before the SQLite transaction begins.</remarks>
-    public async Task<string> ImportAsync(string directory, bool recursive, Action<HistoryImportResult>? onComplete = null,
+    public async Task<string> ImportAsync(string directory, bool recursive,
+        Action<HistoryImportResult>? onComplete = null,
         Action<string>? pathGuard = null, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
         directory = Path.GetFullPath(directory);
         bool nativeMarker = Path.GetFileName(directory) == HistoricalNumericalStore.CatalogMarkerName &&
-            Path.GetFileName(Path.GetDirectoryName(directory)) == HistoricalNumericalStore.NamespaceName;
+                            Path.GetFileName(Path.GetDirectoryName(directory)) ==
+                            HistoricalNumericalStore.NamespaceName;
         if (nativeMarker)
         {
             pathGuard?.Invoke(directory);
@@ -230,11 +235,13 @@ public sealed class HistoryStore : IDisposable
             {
                 throw new InvalidDataException("Native historical completion catalog is missing.");
             }
+
             directory = Path.GetDirectoryName(Path.GetDirectoryName(directory))!;
             if (!HistoricalNumericalStore.IsNativeRun(directory, pathGuard))
             {
                 throw new InvalidDataException("The selected catalog is not authoritative native historical evidence.");
             }
+
             recursive = false;
         }
         else if (File.Exists(directory))
@@ -268,6 +275,7 @@ public sealed class HistoryStore : IDisposable
                 {
                     throw new InvalidDataException("The native historical capture has no committed completion.");
                 }
+
                 skipped++;
                 continue;
             }
@@ -289,7 +297,8 @@ public sealed class HistoryStore : IDisposable
         ct.ThrowIfCancellationRequested();
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
         pathGuard(root);
-        ParsedRun parsed = await HistoryReports.ParseWorkflowAsync(root, Path.Combine(root, "run.json"), reportSha256, pathGuard, ct)
+        ParsedRun parsed =
+            await HistoryReports.ParseWorkflowAsync(root, Path.Combine(root, "run.json"), reportSha256, pathGuard, ct)
             ?? throw new InvalidDataException("Finalized workflow is not importable.");
         ct.ThrowIfCancellationRequested();
         (int imported, int unchanged) = WriteRuns([parsed]);
@@ -297,17 +306,21 @@ public sealed class HistoryStore : IDisposable
     }
 
     /// <summary>Indexes a verified native workflow without using a JSON report projection.</summary>
-    public Task<HistoryImportResult> ImportNativeWorkflowAsync(NativeExecutionReport report, NativeHistoryEvidence evidence,
+    public Task<HistoryImportResult> ImportNativeWorkflowAsync(NativeExecutionReport report,
+        NativeHistoryEvidence evidence,
         Action<string> pathGuard, CancellationToken ct) =>
         ImportNativeWorkflowAsync(report, evidence, pathGuard, requireNativeProfileAnalysis: false, ct);
 
-    internal async Task<HistoryImportResult> ImportNativeWorkflowAsync(NativeExecutionReport report, NativeHistoryEvidence evidence,
+    internal async Task<HistoryImportResult> ImportNativeWorkflowAsync(NativeExecutionReport report,
+        NativeHistoryEvidence evidence,
         Action<string> pathGuard, bool requireNativeProfileAnalysis, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(pathGuard);
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(evidence);
-        ParsedRun parsed = await HistoryReports.ParseNativeWorkflowAsync(report, evidence, pathGuard, requireNativeProfileAnalysis, ct);
+        ParsedRun parsed =
+            await HistoryReports.ParseNativeWorkflowAsync(report, evidence, pathGuard, requireNativeProfileAnalysis,
+                ct);
         ct.ThrowIfCancellationRequested();
         (int imported, int unchanged) = WriteRuns([parsed]);
         return new(1, imported, unchanged, 0) { RunIdentities = [new(parsed.Run.Id, parsed.Run.SourceHash)] };
@@ -341,12 +354,14 @@ public sealed class HistoryStore : IDisposable
             NativeHistoryEvidence? storedEvidence = ReadNativeEvidence(parsed.Run.Id, tx);
             if (storedEvidence is not null && storedEvidence != parsed.NativeEvidence)
             {
-                throw new InvalidDataException("An indexed native terminal document cannot be replaced by different evidence.");
+                throw new InvalidDataException(
+                    "An indexed native terminal document cannot be replaced by different evidence.");
             }
 
             (string? Hash, int IndexerVersion) = ExistingHash(parsed.Run.Id, tx);
             if (Hash == parsed.Run.SourceHash && IndexerVersion == CurrentIndexerVersion
-                                                  && storedEvidence == parsed.NativeEvidence && !ProfileMetadataChanged(parsed, tx))
+                                              && storedEvidence == parsed.NativeEvidence &&
+                                              !ProfileMetadataChanged(parsed, tx))
             {
                 unchanged++;
             }
@@ -358,10 +373,14 @@ public sealed class HistoryStore : IDisposable
 
         foreach (ParsedRun parsed in changed)
         {
-            Execute(static command => command.CommandText = "DELETE FROM measurements WHERE run_id=$p0; DELETE FROM artifacts WHERE run_id=$p0; DELETE FROM nodes WHERE run_id=$p0; DELETE FROM runs WHERE id=$p0;",
+            Execute(
+                static command => command.CommandText =
+                    "DELETE FROM measurements WHERE run_id=$p0; DELETE FROM artifacts WHERE run_id=$p0; DELETE FROM nodes WHERE run_id=$p0; DELETE FROM runs WHERE id=$p0;",
                 tx, parsed.Run.Id);
             HistoryRun r = parsed.Run;
-            Execute(static command => command.CommandText = "INSERT INTO runs (id,directory,format,workflow,manifest_hash,started_at,finished_at,status,revision,source_hash,indexer_version,host_id,environment_fingerprint,environment_json,build_environment_json,source_snapshot_id) VALUES ($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7,$p8,$p9,$p10,$p11,$p12,$p13,$p14,$p15)",
+            Execute(
+                static command => command.CommandText =
+                    "INSERT INTO runs (id,directory,format,workflow,manifest_hash,started_at,finished_at,status,revision,source_hash,indexer_version,host_id,environment_fingerprint,environment_json,build_environment_json,source_snapshot_id) VALUES ($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7,$p8,$p9,$p10,$p11,$p12,$p13,$p14,$p15)",
                 tx,
                 r.Id, r.Directory, r.Format, r.Workflow, r.ManifestHash, r.StartedAt,
                 r.FinishedAt, r.Status, r.Revision, r.SourceHash, CurrentIndexerVersion,
@@ -377,29 +396,39 @@ public sealed class HistoryStore : IDisposable
             if (parsed.NativeEvidence is { } native)
             {
                 Execute(static command => command.CommandText = """
-                    INSERT INTO workflow_native_sources(run_id,operation_id,document_id,blob_id,evidence_schema)
-                    VALUES($p0,$p1,$p2,$p3,$p4);
-                    """, tx, r.Id, native.OperationId, native.DocumentId, native.BlobId, native.SchemaVersion);
+                                                                INSERT INTO workflow_native_sources(run_id,operation_id,document_id,blob_id,evidence_schema)
+                                                                VALUES($p0,$p1,$p2,$p3,$p4);
+                                                                """, tx, r.Id, native.OperationId, native.DocumentId,
+                    native.BlobId, native.SchemaVersion);
             }
 
             foreach (HistoryNode n in parsed.Nodes)
             {
-                Execute(static command => command.CommandText = "INSERT INTO nodes VALUES ($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7,$p8)", tx,
+                Execute(
+                    static command =>
+                        command.CommandText = "INSERT INTO nodes VALUES ($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7,$p8)", tx,
                     n.RunId, n.Id, n.Kind, n.Status, n.DurationSeconds, n.Dependencies,
                     n.BuildDirectory, n.Configuration, n.Target);
             }
 
             foreach (HistoryMeasurement m in parsed.Measurements)
             {
-                Execute(static command => command.CommandText = "INSERT INTO measurements VALUES ($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7,$p8,$p9,$p10,$p11,$p12,$p13)", tx,
+                Execute(
+                    static command => command.CommandText =
+                        "INSERT INTO measurements VALUES ($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7,$p8,$p9,$p10,$p11,$p12,$p13)",
+                    tx,
                     m.RunId, m.NodeId, m.Metric, m.Unit, m.Value, m.Variant, m.Scenario,
                     m.Source, m.Method, m.SampleIndex, m.Workload, m.Environment, m.Direction,
-                    m.BenchmarkTrial is { } trial ? JsonSerializer.Serialize(trial, HistoryJson.Default.BenchmarkTrial) : null);
+                    m.BenchmarkTrial is { } trial
+                        ? JsonSerializer.Serialize(trial, HistoryJson.Default.BenchmarkTrial)
+                        : null);
             }
 
             foreach (HistoryArtifact? a in parsed.Artifacts.Distinct())
             {
-                Execute(static command => command.CommandText = "INSERT INTO artifacts VALUES ($p0,$p1,$p2,$p3,$p4,$p5)", tx,
+                Execute(
+                    static command => command.CommandText = "INSERT INTO artifacts VALUES ($p0,$p1,$p2,$p3,$p4,$p5)",
+                    tx,
                     a.RunId, a.NodeId, a.Type, a.Path, a.Sha256, a.Metadata);
             }
 
@@ -410,7 +439,8 @@ public sealed class HistoryStore : IDisposable
         return (imported, unchanged);
     }
 
-    internal IEnumerable<(string Id, string Directory, NativeHistoryEvidence? Evidence)> GraphRuns(bool native, CancellationToken ct)
+    internal IEnumerable<(string Id, string Directory, NativeHistoryEvidence? Evidence)> GraphRuns(bool native,
+        CancellationToken ct)
     {
         using SqliteTransaction read = db.BeginTransaction(deferred: true);
         using SqliteCommand command = db.CreateCommand();
@@ -429,7 +459,8 @@ public sealed class HistoryStore : IDisposable
     {
         using SqliteCommand sql = db.CreateCommand();
         sql.Transaction = tx;
-        sql.CommandText = "SELECT operation_id,document_id,blob_id,evidence_schema FROM workflow_native_sources WHERE run_id=$run;";
+        sql.CommandText =
+            "SELECT operation_id,document_id,blob_id,evidence_schema FROM workflow_native_sources WHERE run_id=$run;";
         _ = sql.Parameters.AddWithValue("$run", run);
         using SqliteDataReader row = sql.ExecuteReader();
         return row.Read() ? new(row.GetString(0), row.GetString(1), row.GetString(2), row.GetInt32(3)) : null;
@@ -466,6 +497,7 @@ public sealed class HistoryStore : IDisposable
                         }
                     }
                 }
+
                 continue;
             }
 
@@ -501,13 +533,16 @@ public sealed class HistoryStore : IDisposable
             return true;
         }
 
-        cmd.CommandText = "SELECT count(*) FROM artifacts WHERE run_id=$p0 AND type=$type AND path=$path AND sha256=$sha;";
+        cmd.CommandText =
+            "SELECT count(*) FROM artifacts WHERE run_id=$p0 AND type=$type AND path=$path AND sha256=$sha;";
         SqliteParameter type = cmd.Parameters.AddWithValue("$type", "");
         SqliteParameter path = cmd.Parameters.AddWithValue("$path", "");
         SqliteParameter sha = cmd.Parameters.AddWithValue("$sha", "");
         foreach (HistoryArtifact artifact in run.Artifacts.Where(item =>
-            item.Type is "campaign-completion" or "fuzz-result" or "historical-schedule" or "mutation-result" or "mutation-definition"
-                or "queue-mutation-result" or "queue-mutation-definition" or "weak-memory-result" or "weak-memory-definition"))
+                     item.Type is "campaign-completion" or "fuzz-result" or "historical-schedule" or "mutation-result"
+                         or "mutation-definition"
+                         or "queue-mutation-result" or "queue-mutation-definition" or "weak-memory-result"
+                         or "weak-memory-definition"))
         {
             type.Value = artifact.Type;
             path.Value = artifact.Path;
@@ -517,6 +552,7 @@ public sealed class HistoryStore : IDisposable
                 return true;
             }
         }
+
         return false;
     }
 
@@ -544,9 +580,12 @@ public sealed class HistoryStore : IDisposable
         SourceSnapshotId = S(r, 14)
     };
 
-    [SuppressMessage("Design", "CA1002", Justification = "Materializes SQLite rows into an owned List for History result DTOs and Host response construction; the reader is disposed before the list escapes.")]
+    [SuppressMessage("Design", "CA1002",
+        Justification =
+            "Materializes SQLite rows into an owned List for History result DTOs and Host response construction; the reader is disposed before the list escapes.")]
     public List<HistoryRun> Runs(int limit, string? status, string? since, string? until,
-        string? workflow, string? variant, Func<string, bool>? includeDirectory = null, CancellationToken ct = default) =>
+        string? workflow, string? variant, Func<string, bool>? includeDirectory = null,
+        CancellationToken ct = default) =>
         Runs(limit, status, since, until, workflow, variant, null, null, includeDirectory, ct);
 
     internal List<HistoryRun> Runs(int limit, string? status, string? since, string? until,
@@ -567,7 +606,10 @@ public sealed class HistoryStore : IDisposable
                               AND ($p7 IS NULL OR m.scenario=$p7)))
                           ORDER BY started_at DESC, id LIMIT $p5
                           """;
-        object?[] values = [status, since, until, workflow, variant, includeDirectory is null ? limit : int.MaxValue, metric, scenario];
+        object?[] values =
+        [
+            status, since, until, workflow, variant, includeDirectory is null ? limit : int.MaxValue, metric, scenario
+        ];
         for (int i = 0; i < values.Length; i++)
         {
             _ = cmd.Parameters.AddWithValue("$p" + i, values[i] ?? DBNull.Value);
@@ -631,8 +673,10 @@ public sealed class HistoryStore : IDisposable
                     throw new FormatException();
                 }
 
-                lastStarted = fields[3] == "-" ? null : Encoding.UTF8.GetString(
-                    Convert.FromBase64String(fields[3] + new string('=', (4 - (fields[3].Length % 4)) % 4)));
+                lastStarted = fields[3] == "-"
+                    ? null
+                    : Encoding.UTF8.GetString(
+                        Convert.FromBase64String(fields[3] + new string('=', (4 - (fields[3].Length % 4)) % 4)));
                 lastId = fields[4];
             }
             catch (Exception error) when (error is FormatException or ArgumentException or DecoderFallbackException)
@@ -646,6 +690,7 @@ public sealed class HistoryStore : IDisposable
             max.CommandText = "SELECT COALESCE(MAX(rowid),0) FROM runs;";
             watermark = (long)max.ExecuteScalar()!;
         }
+
         if (watermark == 0)
         {
             return new(1, [], null);
@@ -653,21 +698,21 @@ public sealed class HistoryStore : IDisposable
 
         using SqliteCommand cmd = db.CreateCommand();
         cmd.CommandText = """
-            SELECT id,directory,format,workflow,manifest_hash,started_at,finished_at,status,revision,source_hash,host_id,environment_fingerprint,environment_json,build_environment_json,source_snapshot_id
-            FROM runs
-            WHERE rowid <= $watermark
-              AND ($status IS NULL OR status = $status)
-              AND ($since IS NULL OR started_at >= $since)
-              AND ($until IS NULL OR started_at <= $until)
-              AND ($workflow IS NULL OR workflow LIKE '%' || $workflow || '%')
-              AND ($variant IS NULL OR EXISTS (SELECT 1 FROM measurements m WHERE m.run_id = runs.id AND m.variant = $variant))
-              AND ($lastId IS NULL OR
-                   ($lastStarted IS NULL AND started_at IS NULL AND id > $lastId) OR
-                   ($lastStarted IS NOT NULL AND
-                    (started_at < $lastStarted OR started_at IS NULL OR
-                     (started_at = $lastStarted AND id > $lastId))))
-            ORDER BY started_at DESC, id ASC;
-            """;
+                          SELECT id,directory,format,workflow,manifest_hash,started_at,finished_at,status,revision,source_hash,host_id,environment_fingerprint,environment_json,build_environment_json,source_snapshot_id
+                          FROM runs
+                          WHERE rowid <= $watermark
+                            AND ($status IS NULL OR status = $status)
+                            AND ($since IS NULL OR started_at >= $since)
+                            AND ($until IS NULL OR started_at <= $until)
+                            AND ($workflow IS NULL OR workflow LIKE '%' || $workflow || '%')
+                            AND ($variant IS NULL OR EXISTS (SELECT 1 FROM measurements m WHERE m.run_id = runs.id AND m.variant = $variant))
+                            AND ($lastId IS NULL OR
+                                 ($lastStarted IS NULL AND started_at IS NULL AND id > $lastId) OR
+                                 ($lastStarted IS NOT NULL AND
+                                  (started_at < $lastStarted OR started_at IS NULL OR
+                                   (started_at = $lastStarted AND id > $lastId))))
+                          ORDER BY started_at DESC, id ASC;
+                          """;
         _ = cmd.Parameters.AddWithValue("$watermark", watermark);
         _ = cmd.Parameters.AddWithValue("$status", (object?)status ?? DBNull.Value);
         _ = cmd.Parameters.AddWithValue("$since", (object?)since ?? DBNull.Value);
@@ -691,19 +736,27 @@ public sealed class HistoryStore : IDisposable
                     continue;
                 }
 
-                if (items.Count == limit) { hasMore = true; break; }
+                if (items.Count == limit)
+                {
+                    hasMore = true;
+                    break;
+                }
+
                 items.Add(Run(reader));
                 continuationId = reader.GetString(0);
                 continuationStart = reader.IsDBNull(5) ? null : reader.GetString(5);
             }
         }
+
         if (!hasMore)
         {
             return new(1, items, null);
         }
 
-        string startedToken = continuationStart is null ? "-" : Convert.ToBase64String(
-            Encoding.UTF8.GetBytes(continuationStart)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        string startedToken = continuationStart is null
+            ? "-"
+            : Convert.ToBase64String(
+                Encoding.UTF8.GetBytes(continuationStart)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         string value = string.Join("\n", "v1", binding,
             watermark.ToString(CultureInfo.InvariantCulture), startedToken, continuationId);
         string next = Convert.ToBase64String(Encoding.UTF8.GetBytes(value)).TrimEnd('=')
@@ -753,12 +806,16 @@ public sealed class HistoryStore : IDisposable
         return list;
     }
 
-    [SuppressMessage("Design", "CA1002", Justification = "Materializes SQLite rows into an owned List for History result DTOs and Host response construction; the reader is disposed before the list escapes.")]
+    [SuppressMessage("Design", "CA1002",
+        Justification =
+            "Materializes SQLite rows into an owned List for History result DTOs and Host response construction; the reader is disposed before the list escapes.")]
     public List<HistoryMeasurement> Metrics(string? run, string? metric, string? variant, string? scenario,
         Func<string, bool>? includeDirectory = null, int maxRows = int.MaxValue, CancellationToken ct = default) =>
         Metrics(run, metric, variant, scenario, null, includeDirectory, maxRows, ct);
 
-    [SuppressMessage("Design", "CA1002", Justification = "The History query owns its materialized row list, which is the existing Host RPC payload type.")]
+    [SuppressMessage("Design", "CA1002",
+        Justification =
+            "The History query owns its materialized row list, which is the existing Host RPC payload type.")]
     public List<HistoryMeasurement> Metrics(string? run, string? metric, string? variant, string? scenario,
         string? environment, Func<string, bool>? includeDirectory, int maxRows, CancellationToken ct)
     {
@@ -797,7 +854,8 @@ public sealed class HistoryStore : IDisposable
             {
                 Direction = S(r, 12),
                 BenchmarkTrial = S(r, 13) is { } trial
-                    ? JsonSerializer.Deserialize(trial, HistoryJson.Default.BenchmarkTrial) : null
+                    ? JsonSerializer.Deserialize(trial, HistoryJson.Default.BenchmarkTrial)
+                    : null
             });
         }
 
@@ -825,7 +883,13 @@ public sealed class HistoryStore : IDisposable
 
     public void Dispose()
     {
-        try { db.Dispose(); }
-        finally { deployment?.Dispose(); }
+        try
+        {
+            db.Dispose();
+        }
+        finally
+        {
+            deployment?.Dispose();
+        }
     }
 }

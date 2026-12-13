@@ -4,8 +4,15 @@ using Wire = Capnp.Generated.MutationEvidence;
 namespace CMakeWorkflow.Binary.Capnp;
 
 /// <summary>Immutable protocol-mutation admission; a null catalog digest is reserved for historical imports.</summary>
-public sealed record MutationDefinitionEvidence(string SourceDirectory, string Suite, string Compiler,
-    string Seed, int Cases, int Steps, int TimeoutSeconds, string? CatalogSha256)
+public sealed record MutationDefinitionEvidence(
+    string SourceDirectory,
+    string Suite,
+    string Compiler,
+    string Seed,
+    int Cases,
+    int Steps,
+    int TimeoutSeconds,
+    string? CatalogSha256)
 {
     public byte[] Encode()
     {
@@ -37,7 +44,8 @@ public sealed record MutationDefinitionEvidence(string SourceDirectory, string S
         MutationDefinitionEvidence value = new(root.DecodeSourceDirectory() ?? "", root.DecodeSuite() ?? "",
             root.DecodeCompiler() ?? "", root.DecodeSeed() ?? throw new InvalidDataException("Missing mutation seed."),
             root.Cases, root.Steps, root.TimeoutSeconds, root.DecodeCatalogSha256());
-        return root.Version == 1 && frame.SequenceEqual(value.Encode()) ? value
+        return root.Version == 1 && frame.SequenceEqual(value.Encode())
+            ? value
             : throw new InvalidDataException("Noncanonical protocol mutation definition.");
     }
 }

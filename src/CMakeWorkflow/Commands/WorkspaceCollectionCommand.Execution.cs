@@ -6,18 +6,22 @@ namespace CMakeWorkflow.Commands;
 
 internal static partial class WorkspaceCollectionCommand
 {
-    private static Task<int> ExecuteExecutionAsync(WorkspaceCatalog catalog, string[] args, CancellationToken ct) => args switch
-    {
-        ["migrate", "--offline"] => Task.FromResult(MigrateExecution(catalog, ct)),
-        ["inspect" or "status" or "receipt", string operation] => Task.FromResult(WriteExecution(catalog.InspectCollectionExecution(
-            new(WorkspaceIdentity.Parse(operation))), requireCompletion: args[0] == "receipt")),
-        ["unit", string operation, string position] => Task.FromResult(Write(catalog.InspectCollectionExecutionUnit(
-            new(WorkspaceIdentity.Parse(operation)), int.Parse(position, NumberStyles.None, CultureInfo.InvariantCulture)),
-            WorkspaceCollectionExecutionJson.Default.CollectionUnitReceipt)),
-        ["reconcile" or "resume" or "abandon", string operation, "--offline"] => ResumeExecutionAsync(catalog, new(WorkspaceIdentity.Parse(operation)),
-            args[0], ct),
-        _ => Task.FromResult(CliUsage.Write())
-    };
+    private static Task<int> ExecuteExecutionAsync(WorkspaceCatalog catalog, string[] args, CancellationToken ct) =>
+        args switch
+        {
+            ["migrate", "--offline"] => Task.FromResult(MigrateExecution(catalog, ct)),
+            ["inspect" or "status" or "receipt", string operation] => Task.FromResult(WriteExecution(
+                catalog.InspectCollectionExecution(
+                    new(WorkspaceIdentity.Parse(operation))), requireCompletion: args[0] == "receipt")),
+            ["unit", string operation, string position] => Task.FromResult(Write(catalog.InspectCollectionExecutionUnit(
+                    new(WorkspaceIdentity.Parse(operation)),
+                    int.Parse(position, NumberStyles.None, CultureInfo.InvariantCulture)),
+                WorkspaceCollectionExecutionJson.Default.CollectionUnitReceipt)),
+            ["reconcile" or "resume" or "abandon", string operation, "--offline"] => ResumeExecutionAsync(catalog,
+                new(WorkspaceIdentity.Parse(operation)),
+                args[0], ct),
+            _ => Task.FromResult(CliUsage.Write())
+        };
 
     private static int MigrateExecution(WorkspaceCatalog catalog, CancellationToken ct)
     {
@@ -25,11 +29,13 @@ internal static partial class WorkspaceCollectionCommand
         return Write(new MigrateProjection(4), WorkspaceRetentionJson.Default.MigrateProjection);
     }
 
-    private static async Task<int> ApplyExecutionAsync(WorkspaceCatalog catalog, string path, string sha, CollectionExecutionId id,
+    private static async Task<int> ApplyExecutionAsync(WorkspaceCatalog catalog, string path, string sha,
+        CollectionExecutionId id,
         Guid? approvalId, CancellationToken ct) =>
         WriteOutcome(await WorkspaceCollectionService.ApplyExecutionAsync(catalog, path, sha, id, approvalId, ct));
 
-    private static async Task<int> ResumeExecutionAsync(WorkspaceCatalog catalog, CollectionExecutionId id, string action, CancellationToken ct) =>
+    private static async Task<int> ResumeExecutionAsync(WorkspaceCatalog catalog, CollectionExecutionId id,
+        string action, CancellationToken ct) =>
         WriteOutcome(await WorkspaceCollectionService.ResumeExecutionAsync(catalog, id, action, ct));
 
     private static int WriteOutcome(CollectionExecutionOutcome outcome)
@@ -46,6 +52,7 @@ internal static partial class WorkspaceCollectionCommand
         {
             _ = Write(reconciliation, WorkspaceCollectionExecutionJson.Default.CollectionExecutionReconciliation);
         }
+
         return outcome.Success ? 0 : 1;
     }
 

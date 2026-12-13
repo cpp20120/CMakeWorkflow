@@ -33,7 +33,8 @@ internal sealed partial class Catalog : IDisposable
         connection = new(new SqliteConnectionStringBuilder
         {
             DataSource = graphReadOnly ? new Uri(path).AbsoluteUri + "?immutable=1" : path,
-            Mode = graphReadOnly ? SqliteOpenMode.ReadOnly : initialize ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadWrite,
+            Mode = graphReadOnly ? SqliteOpenMode.ReadOnly :
+                initialize ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadWrite,
             Pooling = false,
             ForeignKeys = true,
             DefaultTimeout = 5
@@ -45,6 +46,7 @@ internal sealed partial class Catalog : IDisposable
             {
                 _ = Execute("PRAGMA synchronous=FULL;");
             }
+
             CheckVersion(expectedVersion, initialize);
         }
         catch
@@ -62,7 +64,10 @@ internal sealed partial class Catalog : IDisposable
         long code = (long)(appId.ExecuteScalar() ?? -1L);
         bool newCatalog = schema == 0 && code == 0 && initialize;
         bool supported = expectedVersion == CollectProduction
-            ? schema is WorkflowVersion or ExecutionVersion or ReportVersion or PipelineVersion or CampaignVersion or MutationVersion or QueueMutationVersion or WeakMemoryVersion or HistoricalNumericalVersion or HistoricalAuthorityVersion or HistoricalSeriesVersion or WorkspaceEvidenceVersion : schema == expectedVersion;
+            ? schema is WorkflowVersion or ExecutionVersion or ReportVersion or PipelineVersion or CampaignVersion
+                or MutationVersion or QueueMutationVersion or WeakMemoryVersion or HistoricalNumericalVersion
+                or HistoricalAuthorityVersion or HistoricalSeriesVersion or WorkspaceEvidenceVersion
+            : schema == expectedVersion;
         if (!newCatalog && (!supported || code != 0x434d5744))
         {
             throw new InvalidDataException("Unrecognized document catalog application or schema version.");
@@ -152,26 +157,26 @@ internal sealed partial class Catalog : IDisposable
         }
 
         _ = Execute("""
-            INSERT INTO documents (id,codec,schema_version,blob,canonical,stored_length)
-            VALUES($id,$codec,$schema,$blob,$canonical,$length);
-            """, tx, ("$id", descriptor.Id.Value), ("$codec", (int)descriptor.Codec),
+                    INSERT INTO documents (id,codec,schema_version,blob,canonical,stored_length)
+                    VALUES($id,$codec,$schema,$blob,$canonical,$length);
+                    """, tx, ("$id", descriptor.Id.Value), ("$codec", (int)descriptor.Codec),
             ("$schema", descriptor.SchemaVersion), ("$blob", descriptor.Blob.Value),
             ("$canonical", descriptor.Canonical?.Value), ("$length", descriptor.StoredLength));
     }
 
     internal void Retain(int role, string name, DocumentId id, SqliteTransaction? tx = null) =>
         _ = Execute("""
-            INSERT INTO retention(role,name,document) VALUES($role,$name,$id)
-            ON CONFLICT(role,name) DO UPDATE SET document=excluded.document;
-            """, tx, ("$role", role), ("$name", name), ("$id", id.Value));
+                    INSERT INTO retention(role,name,document) VALUES($role,$name,$id)
+                    ON CONFLICT(role,name) DO UPDATE SET document=excluded.document;
+                    """, tx, ("$role", role), ("$name", name), ("$id", id.Value));
 
     internal void Archive(string name, DocumentId id, SqliteTransaction tx)
     {
         _ = Execute("""
-            INSERT INTO retention(role,name,document) VALUES(1,$name,$id) ON CONFLICT(role,name) DO NOTHING;
-            """, tx, ("$name", name), ("$id", id.Value));
+                    INSERT INTO retention(role,name,document) VALUES(1,$name,$id) ON CONFLICT(role,name) DO NOTHING;
+                    """, tx, ("$name", name), ("$id", id.Value));
         if (!ExistsInTransaction("SELECT 1 FROM retention WHERE role=1 AND name=$name AND document=$id;", tx,
-            ("$name", name), ("$id", id.Value)))
+                ("$name", name), ("$id", id.Value)))
         {
             throw new InvalidDataException("An archive reference already names a different document.");
         }
@@ -198,39 +203,42 @@ internal sealed partial class Catalog : IDisposable
     internal List<(string Name, DocumentId Id)> HistoricalOrdinalPage(string after, int limit)
     {
         using SqliteCommand command = Command("""
-            SELECT name,document FROM retention
-            WHERE role=1 AND name>=$first AND name>$after AND name<'numerical0' ORDER BY name LIMIT $limit;
-            """, null, ("$first", "numerical/"), ("$after", after), ("$limit", limit));
+                                              SELECT name,document FROM retention
+                                              WHERE role=1 AND name>=$first AND name>$after AND name<'numerical0' ORDER BY name LIMIT $limit;
+                                              """, null, ("$first", "numerical/"), ("$after", after),
+            ("$limit", limit));
         using SqliteDataReader rows = command.ExecuteReader();
         List<(string Name, DocumentId Id)> result = [];
         while (rows.Read())
         {
             result.Add((rows.GetString(0), new(rows.GetString(1))));
         }
+
         return result;
     }
 
     internal List<string> HistoricalBatchReferences(DocumentId id, int limit)
     {
         using SqliteCommand command = Command("""
-            SELECT name FROM retention WHERE document=$id AND role=1
-            AND name>'numerical/' AND name<'numerical0' ORDER BY name LIMIT $limit;
-            """, null, ("$id", id.Value), ("$limit", limit));
+                                              SELECT name FROM retention WHERE document=$id AND role=1
+                                              AND name>'numerical/' AND name<'numerical0' ORDER BY name LIMIT $limit;
+                                              """, null, ("$id", id.Value), ("$limit", limit));
         using SqliteDataReader rows = command.ExecuteReader();
         List<string> result = [];
         while (rows.Read())
         {
             result.Add(rows.GetString(0));
         }
+
         return result;
     }
 
     internal void Record(MigrationResult result, SqliteTransaction tx)
     {
         _ = Execute("""
-            INSERT INTO equivalence (legacy,binary,projection) VALUES($old,$new,$hash)
-            ON CONFLICT(legacy,binary) DO NOTHING;
-            """, tx, ("$old", result.Legacy.Id.Value), ("$new", result.Binary.Id.Value),
+                    INSERT INTO equivalence (legacy,binary,projection) VALUES($old,$new,$hash)
+                    ON CONFLICT(legacy,binary) DO NOTHING;
+                    """, tx, ("$old", result.Legacy.Id.Value), ("$new", result.Binary.Id.Value),
             ("$hash", result.NormalizedProjectionSha256));
         if (Equivalence(result.Legacy.Id, result.Binary.Id, tx) != result.NormalizedProjectionSha256)
         {
@@ -244,8 +252,9 @@ internal sealed partial class Catalog : IDisposable
             tx, ("$old", legacy.Value), ("$new", binary.Value));
         string? digest = query.ExecuteScalar() as string;
         return digest is null || (ArtifactStoreFiles.IsCanonicalHex(digest, 64)
-            && Find(legacy, tx)?.Codec == DocumentCodec.WorkflowJson
-            && Find(binary, tx)?.Codec is DocumentCodec.WorkflowCapnp or DocumentCodec.ProductionWorkflowCapnp)
+                                  && Find(legacy, tx)?.Codec == DocumentCodec.WorkflowJson
+                                  && Find(binary, tx)?.Codec is DocumentCodec.WorkflowCapnp
+                                      or DocumentCodec.ProductionWorkflowCapnp)
             ? digest
             : throw new InvalidDataException("Invalid catalog migration equivalence.");
     }
@@ -253,15 +262,16 @@ internal sealed partial class Catalog : IDisposable
     internal List<DocumentDescriptor> ReadRetained()
     {
         if (Exists("""
-            SELECT 1 FROM retention r LEFT JOIN documents d ON d.id=r.document
-            WHERE d.id IS NULL OR r.role NOT IN (1,2) OR length(r.name)=0;
-            """))
+                   SELECT 1 FROM retention r LEFT JOIN documents d ON d.id=r.document
+                   WHERE d.id IS NULL OR r.role NOT IN (1,2) OR length(r.name)=0;
+                   """))
         {
             throw new InvalidDataException("Invalid document retention reference.");
         }
 
         List<DocumentDescriptor> retained = [];
-        using SqliteCommand query = Command($"SELECT {Columns} FROM documents WHERE id IN (SELECT document FROM retention);");
+        using SqliteCommand query =
+            Command($"SELECT {Columns} FROM documents WHERE id IN (SELECT document FROM retention);");
         using SqliteDataReader rows = query.ExecuteReader();
         while (rows.Read())
         {
@@ -281,8 +291,8 @@ internal sealed partial class Catalog : IDisposable
         Execute("DELETE FROM documents WHERE blob=$blob;", tx, ("$blob", blob));
 
     internal int Delete(DocumentId id, SqliteTransaction tx) => Execute("""
-        DELETE FROM documents WHERE id=$id AND NOT EXISTS(SELECT 1 FROM retention WHERE document=$id);
-        """, tx, ("$id", id.Value));
+                                                                        DELETE FROM documents WHERE id=$id AND NOT EXISTS(SELECT 1 FROM retention WHERE document=$id);
+                                                                        """, tx, ("$id", id.Value));
 
     private bool Exists(string sql, params (string Name, object? Value)[] values)
     {
@@ -298,7 +308,8 @@ internal sealed partial class Catalog : IDisposable
 
     [SuppressMessage("Security", "CA2100", Justification =
         "All SQL text comes from fixed statements in Catalog. Identifiers and values flow through named parameters.")]
-    private SqliteCommand Command(string sql, SqliteTransaction? tx = null, params (string Name, object? Value)[] values)
+    private SqliteCommand Command(string sql, SqliteTransaction? tx = null,
+        params (string Name, object? Value)[] values)
     {
         SqliteCommand command = connection.CreateCommand();
         command.Transaction = tx;

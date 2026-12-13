@@ -12,7 +12,10 @@ namespace CMakeWorkflow.Profiling.Tests;
 internal static class HistoricalAuthorityTests
 {
     private static readonly string[] Events =
-        ["cycles:u", "instructions:u", "branches:u", "branch-misses:u", "cache-references:u", "cache-misses:u", "page-faults"];
+    [
+        "cycles:u", "instructions:u", "branches:u", "branch-misses:u", "cache-references:u", "cache-misses:u",
+        "page-faults"
+    ];
 
     private const long Finished = 639_320_000_000_000_000;
 
@@ -32,9 +35,11 @@ internal static class HistoricalAuthorityTests
         await RejectAsync(() => writer.PublishAdmissionAsync(f.Admission with { SourceIdentity = new('1', 64) }, ct));
 
         DocumentDescriptor second = await writer.AppendAsync(odd, ct);
-        HistoricalNumericalTests.Check(await writer.VerifySealAsync(ct) is null, "A complete append implicitly published a seal.");
+        HistoricalNumericalTests.Check(await writer.VerifySealAsync(ct) is null,
+            "A complete append implicitly published a seal.");
 
-        string stdout = Path.Combine(run, "logs", f.Store.Schedule.Entries.First(item => item.Kind == "time").Label + ".stdout");
+        string stdout = Path.Combine(run, "logs",
+            f.Store.Schedule.Entries.First(item => item.Kind == "time").Label + ".stdout");
         byte[] raw = await File.ReadAllBytesAsync(stdout, ct);
         await File.AppendAllTextAsync(stdout, "substitution", ct);
         await RejectAsync(() => writer.SealAsync(ct));
@@ -59,7 +64,7 @@ internal static class HistoricalAuthorityTests
         await InterruptAsync(run, "seal", StoreFault.AfterCommit, ct);
         reopened = await HistoricalNumericalStore.OpenAuthorityAsync(run, false, ct);
         DocumentDescriptor seal = await reopened.VerifySealAsync(ct)
-            ?? throw new UnreachableException("Post-commit termination lost the seal.");
+                                  ?? throw new UnreachableException("Post-commit termination lost the seal.");
 
         Task<DocumentDescriptor> repeatedSeal = reopened.SealAsync(ct);
         Task<DocumentDescriptor> repeatedAppend = reopened.AppendAsync(even, ct);
@@ -75,13 +80,16 @@ internal static class HistoricalAuthorityTests
         _ = await reopened.PublishResultAsync(result, ct);
         await RejectAsync(() => reopened.PublishCompletionAsync(f.Admission.StartedUtcTicks - 1, ct));
         await InterruptAsync(run, "complete", StoreFault.BeforeCommit, ct);
-        HistoricalNumericalTests.Check(await reopened.ReadCompletionAsync(ct) is null, "Pre-commit completion was discoverable.");
+        HistoricalNumericalTests.Check(await reopened.ReadCompletionAsync(ct) is null,
+            "Pre-commit completion was discoverable.");
         await InterruptAsync(run, "complete", StoreFault.AfterCommit, ct);
         reopened = await HistoricalNumericalStore.OpenAuthorityAsync(run, false, ct);
         VerifiedHistoricalCompletion completion = await reopened.ReadCompletionAsync(ct)
-            ?? throw new UnreachableException("Post-commit termination lost completion.");
+                                                  ?? throw new UnreachableException(
+                                                      "Post-commit termination lost completion.");
         HistoricalNumericalTests.Check(completion.Completion.ObservationCount == f.Rows.Length &&
-            completion.Completion.Seal == Reference(seal) && completion.Descriptor == await reopened.PublishCompletionAsync(Finished, ct),
+                                       completion.Completion.Seal == Reference(seal) && completion.Descriptor ==
+                                       await reopened.PublishCompletionAsync(Finished, ct),
             "Completion did not bind the seal or was not idempotent on reopen.");
         await RejectAsync(() => reopened.PublishCompletionAsync(Finished + 1, ct));
 
@@ -105,14 +113,14 @@ internal static class HistoricalAuthorityTests
 
         string journal = Path.Combine(run, "commands.native", "journal.sqlite");
         await ModifyAsync(journal, sql => sql.CommandText = """
-            DROP TRIGGER historical_fence_historical_terminal_update;
-            UPDATE historical_terminal SET digest=lower(hex(zeroblob(32)));
-            """, ct);
+                                                            DROP TRIGGER historical_fence_historical_terminal_update;
+                                                            UPDATE historical_terminal SET digest=lower(hex(zeroblob(32)));
+                                                            """, ct);
         await RejectAsync(() => reopened.ReadCompletionAsync(ct));
         await ModifyAsync(catalog, sql => sql.CommandText = """
-            DROP TRIGGER historical_reference_delete;
-            DELETE FROM retention WHERE name='numerical/00000';
-            """, ct);
+                                                            DROP TRIGGER historical_reference_delete;
+                                                            DELETE FROM retention WHERE name='numerical/00000';
+                                                            """, ct);
         await RejectAsync(() => reopened.VerifySealAsync(ct));
         await RejectAsync(() => reopened.AppendAsync(even, ct));
 
@@ -136,7 +144,8 @@ internal static class HistoricalAuthorityTests
         Fixture race = await InitializeAsync(raceRoot, ct, measurementsOnly: true);
         await CheckConcurrentSealAsync(race, ct);
 
-        Console.WriteLine("Historical authority passed journal and value binding, concurrent seal/append, restart, retention, and four process commit interruptions.");
+        Console.WriteLine(
+            "Historical authority passed journal and value binding, concurrent seal/append, restart, retention, and four process commit interruptions.");
     }
 
     private static async Task CheckConcurrentSealAsync(Fixture f, CancellationToken ct)
@@ -157,7 +166,8 @@ internal static class HistoricalAuthorityTests
         {
             await appendHeld.Task.WaitAsync(ct);
             Task<DocumentDescriptor> competingSeal = f.Store.SealAsync(ct);
-            HistoricalNumericalTests.Check(!competingSeal.IsCompleted, "Seal bypassed the committing append's store lease.");
+            HistoricalNumericalTests.Check(!competingSeal.IsCompleted,
+                "Seal bypassed the committing append's store lease.");
             release.Set();
             _ = await append;
             HistoricalNumericalTests.Check(await competingSeal == await f.Store.VerifySealAsync(ct),
@@ -171,7 +181,8 @@ internal static class HistoricalAuthorityTests
 
     private static async Task ReplaceOrdinalAsync(string catalog, DocumentId id, CancellationToken ct)
     {
-        using SqliteConnection connection = new(new SqliteConnectionStringBuilder { DataSource = catalog, Pooling = false }.ToString());
+        using SqliteConnection connection =
+            new(new SqliteConnectionStringBuilder { DataSource = catalog, Pooling = false }.ToString());
         await connection.OpenAsync(ct);
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "UPDATE retention SET document=$id WHERE name='numerical/00000';";
@@ -191,10 +202,13 @@ internal static class HistoricalAuthorityTests
             await f.RecordAsync("after-freeze", ["fixture"], "fixture", null, ct);
             throw new UnreachableException("Frozen journal accepted another intent.");
         }
-        catch (SqliteException error) when (error.SqliteErrorCode == 19) { }
+        catch (SqliteException error) when (error.SqliteErrorCode == 19)
+        {
+        }
     }
 
-    private static async Task<Fixture> InitializeAsync(string run, CancellationToken ct, bool wrongCommand = false, bool measurementsOnly = false)
+    private static async Task<Fixture> InitializeAsync(string run, CancellationToken ct, bool wrongCommand = false,
+        bool measurementsOnly = false)
     {
         string source = Path.Combine(Directory.CreateDirectory(Path.Combine(run, "source")).FullName, "fixture.cpp");
         const string input = "historical source fixture\n";
@@ -210,13 +224,16 @@ internal static class HistoricalAuthorityTests
 
         OrderedCommandJournal legacy = new(run);
         legacy.Initialize();
-        legacy.BindHistoricalSchedule(await HistoricalScheduleDocuments.PublishAsync(run, schedule, ct), previous: null);
+        legacy.BindHistoricalSchedule(await HistoricalScheduleDocuments.PublishAsync(run, schedule, ct),
+            previous: null);
         HistoricalNumericalStore store = await HistoricalNumericalStore.OpenAuthorityAsync(run, true, ct);
         HistoricalAdmissionEvidence admission = new(store.ScheduleReferenceIdentity, schedule.PublicSha256,
             schedule.MeasurementSetSha256, sourceIdentity, [new("fixture.cpp", fileSha)], Finished - 10_000_000,
-            "fixture source", "fixture build", "mimalloc", false, false, Events, "cycles:u", "dwarf,16384", "saved order");
+            "fixture source", "fixture build", "mimalloc", false, false, Events, "cycles:u", "dwarf,16384",
+            "saved order");
         DocumentDescriptor admitted = await store.PublishAdmissionAsync(admission, ct);
-        HistoricalNumericalTests.Check((await store.ReadAdmissionAsync(ct))?.Descriptor == admitted, "Native admission did not round trip.");
+        HistoricalNumericalTests.Check((await store.ReadAdmissionAsync(ct))?.Descriptor == admitted,
+            "Native admission did not round trip.");
         _ = Directory.CreateDirectory(Path.Combine(run, "logs"));
         HistoricalNumericalObservation[] observations = new HistoricalNumericalObservation[schedule.Entries.Count];
         Fixture fixture = new(run, store, admitted, admission, observations);
@@ -227,80 +244,108 @@ internal static class HistoricalAuthorityTests
         {
             HistoricalScheduleItem item = schedule.Entries[ordinal];
             string binary = Path.Combine(run, "build", item.Profile, "dagflow-stress-bench");
-            string[] invocation = ["taskset", "-c", "0", binary, "--workers",
-                item.Workers.ToString(CultureInfo.InvariantCulture), "--scenario", item.Scenario];
+            string[] invocation =
+            [
+                "taskset", "-c", "0", binary, "--workers",
+                item.Workers.ToString(CultureInfo.InvariantCulture), "--scenario", item.Scenario
+            ];
             if (wrongCommand && ordinal == 0)
             {
                 invocation[^1] = "wrong-scenario";
             }
+
             if (item.Kind == "stat")
             {
                 string csv = Path.Combine(run, item.Label + ".csv");
-                string[] argv = ["perf", "stat", "-x", ";", "-o", csv, "-e", string.Join(',', Events), "--", .. invocation];
+                string[] argv =
+                    ["perf", "stat", "-x", ";", "-o", csv, "-e", string.Join(',', Events), "--", .. invocation];
                 await fixture.RecordAsync(item.Label, argv, "", (csv, HistoricalNumericalTests.Perf), ct);
                 observations[ordinal] = new(ordinal, OrderedCommandJournal.Hash(HistoricalNumericalTests.Perf), null,
                 [
                     new(HistoricalCounterKind.Cycles, 10.25, 0), new(HistoricalCounterKind.Instructions, 20.5, null),
                     new(HistoricalCounterKind.Branches, 40, 99.25), new(HistoricalCounterKind.BranchMisses, 2, null),
-                    new(HistoricalCounterKind.CacheReferences, 16, null), new(HistoricalCounterKind.CacheMisses, 4, null),
+                    new(HistoricalCounterKind.CacheReferences, 16, null),
+                    new(HistoricalCounterKind.CacheMisses, 4, null),
                     new(HistoricalCounterKind.PageFaults, 0, null)
                 ]);
             }
             else
             {
                 bool idle = item.Scenario == "idle-burst";
-                string stdout = item.Scenario + (idle ? " p50=-0 p99=0 max=1.5\r\n" : " median=0.25 min=0.125 max=2 throughput=1.125\r\n");
+                string stdout = item.Scenario +
+                                (idle
+                                    ? " p50=-0 p99=0 max=1.5\r\n"
+                                    : " median=0.25 min=0.125 max=2 throughput=1.125\r\n");
                 await fixture.RecordAsync(item.Label, invocation, stdout, null, ct);
                 observations[ordinal] = new(ordinal, OrderedCommandJournal.Hash(stdout),
                     idle ? new(-0.0, 1.5, null, 0, null) : new(250, 2000, 125, null, 1.125), null);
             }
         }
+
         if (measurementsOnly)
         {
             return fixture;
         }
+
         foreach (string profile in schedule.Entries.Select(item => item.Profile).Distinct(StringComparer.Ordinal))
         {
             string path = Path.Combine(run, "build", profile, "dagflow-stress-bench");
             _ = Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllTextAsync(path, profile, ct);
         }
+
         foreach ((string profile, int workerCount, string scenario) in schedule.Entries
-            .Select(item => (item.Profile, item.Workers, item.Scenario)).Distinct())
+                     .Select(item => (item.Profile, item.Workers, item.Scenario)).Distinct())
         {
             string workers = workerCount.ToString(CultureInfo.InvariantCulture);
             string label = profile + "-" + workers + "-" + scenario;
             string data = Path.Combine(run, "profiles", label, "perf.data");
             _ = Directory.CreateDirectory(Path.GetDirectoryName(data)!);
             string binary = Path.Combine(run, "build", profile, "dagflow-stress-bench");
-            await fixture.RecordAsync("periodic-record-" + label, ["perf", "record", "-o", data, "-e", "cycles:u", "-c",
+            await fixture.RecordAsync("periodic-record-" + label, [
+                "perf", "record", "-o", data, "-e", "cycles:u", "-c",
                 "10000", "--call-graph", "dwarf,16384", "--", "taskset", "-c", "0", binary, "--workers", workers,
-                "--scenario", scenario], "", (data, "perf fixture payload"), ct);
+                "--scenario", scenario
+            ], "", (data, "perf fixture payload"), ct);
             foreach (string step in new[] { "periodic-flat-", "periodic-callgraph-", "periodic-flame-" })
             {
-                await fixture.RecordAsync(step + label, ["perf", step == "periodic-flame-" ? "script" : "report", "-i", data],
+                await fixture.RecordAsync(step + label,
+                    ["perf", step == "periodic-flame-" ? "script" : "report", "-i", data],
                     "report fixture", null, ct);
             }
         }
+
         return fixture;
     }
 
-    private static HistoricalDocumentReference Reference(DocumentDescriptor descriptor) => new(descriptor.Id.Value, descriptor.Blob.Value);
+    private static HistoricalDocumentReference Reference(DocumentDescriptor descriptor) =>
+        new(descriptor.Id.Value, descriptor.Blob.Value);
 
-    private static HistoricalResultEvidence Result(Fixture f, DocumentDescriptor seal) => new(Reference(f.Admitted), Reference(seal),
+    private static HistoricalResultEvidence Result(Fixture f, DocumentDescriptor seal) => new(Reference(f.Admitted),
+        Reference(seal),
         "fixture CPU", "fixture compiler", "fixture perf",
-        [.. f.Store.Schedule.Entries.Select(item => item.Profile).Distinct(StringComparer.Ordinal)
-            .Select(profile => new HistoricalExecutable(profile, false,
-                new("build/" + profile + "/dagflow-stress-bench", OrderedCommandJournal.Hash(profile))))],
+        [
+            .. f.Store.Schedule.Entries.Select(item => item.Profile).Distinct(StringComparer.Ordinal)
+                .Select(profile => new HistoricalExecutable(profile, false,
+                    new("build/" + profile + "/dagflow-stress-bench", OrderedCommandJournal.Hash(profile))))
+        ],
         "period-weighted sampling",
-        [.. f.Store.Schedule.Entries.Select(item => new HistoricalSamplingPeriod(
-            string.Create(CultureInfo.InvariantCulture, $"{item.Profile}-{item.Workers}-{item.Scenario}"), false, 10_000)).Distinct()], null);
+        [
+            .. f.Store.Schedule.Entries.Select(item => new HistoricalSamplingPeriod(
+                string.Create(CultureInfo.InvariantCulture, $"{item.Profile}-{item.Workers}-{item.Scenario}"), false,
+                10_000)).Distinct()
+        ], null);
 
     private static Task InterruptAsync(string run, string operation, StoreFault point, CancellationToken ct)
     {
         string launcher = Environment.ProcessPath ?? throw new UnreachableException("Missing process launcher.");
-        string[] child = string.Equals(Path.GetFileNameWithoutExtension(launcher), "dotnet", StringComparison.OrdinalIgnoreCase)
-            ? [Path.Combine(AppContext.BaseDirectory, "CMakeWorkflow.Profiling.Tests.dll"), "--historical-authority-child", run, operation]
+        string[] child = string.Equals(Path.GetFileNameWithoutExtension(launcher), "dotnet",
+            StringComparison.OrdinalIgnoreCase)
+            ?
+            [
+                Path.Combine(AppContext.BaseDirectory, "CMakeWorkflow.Profiling.Tests.dll"),
+                "--historical-authority-child", run, operation
+            ]
             : ["--historical-authority-child", run, operation];
         return CampaignFaultFixture.InterruptAsync(launcher, run, child, point.ToString(), ct);
     }
@@ -318,7 +363,9 @@ internal static class HistoricalAuthorityTests
                 hold.Wait();
             }
         });
-        _ = operation == "seal" ? await store.SealAsync(default) : await store.PublishCompletionAsync(Finished, default);
+        _ = operation == "seal"
+            ? await store.SealAsync(default)
+            : await store.PublishCompletionAsync(Finished, default);
     }
 
     private static async Task RejectAsync(Func<Task> action)
@@ -328,25 +375,33 @@ internal static class HistoricalAuthorityTests
             await action();
             throw new UnreachableException("Invalid historical authority was accepted.");
         }
-        catch (InvalidDataException) { }
+        catch (InvalidDataException)
+        {
+        }
     }
 
     private static async Task ModifyAsync(string path, Action<SqliteCommand> configure, CancellationToken ct)
     {
-        using SqliteConnection connection = new(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
+        using SqliteConnection connection =
+            new(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
         await connection.OpenAsync(ct);
         using SqliteCommand command = connection.CreateCommand();
         configure(command);
         _ = await command.ExecuteNonQueryAsync(ct);
     }
 
-    private sealed record Fixture(string Run, HistoricalNumericalStore Store, DocumentDescriptor Admitted,
-        HistoricalAdmissionEvidence Admission, HistoricalNumericalObservation[] Rows)
+    private sealed record Fixture(
+        string Run,
+        HistoricalNumericalStore Store,
+        DocumentDescriptor Admitted,
+        HistoricalAdmissionEvidence Admission,
+        HistoricalNumericalObservation[] Rows)
     {
         private readonly OrderedCommandJournal journal = new(Run, historicalAuthority: true);
         private int sequence;
 
-        internal async Task RecordAsync(string label, string[] argv, string stdout, (string Path, string Content)? declared,
+        internal async Task RecordAsync(string label, string[] argv, string stdout,
+            (string Path, string Content)? declared,
             CancellationToken ct)
         {
             OrderedCommandJournal.Intent intent = OrderedCommandJournal.Prepare(label, argv[0], argv.Skip(1), Run,
@@ -359,7 +414,9 @@ internal static class HistoricalAuthorityTests
             {
                 await File.WriteAllTextAsync(artifact.Path, artifact.Content, ct);
             }
-            journal.Complete(intent, new(0, false, 0.01, OrderedCommandJournal.Hash(stdout), OrderedCommandJournal.Hash(""),
+
+            journal.Complete(intent, new(0, false, 0.01, OrderedCommandJournal.Hash(stdout),
+                OrderedCommandJournal.Hash(""),
                 declared is { } output ? OrderedCommandJournal.Hash(output.Content) : null), sequence);
         }
     }

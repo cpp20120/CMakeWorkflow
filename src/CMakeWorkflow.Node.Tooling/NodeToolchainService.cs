@@ -28,7 +28,8 @@ public sealed class NodeToolchainService
     }
 
     internal NodeToolchainService(string managedToolStore, ImmutableArray<NodeRuntimeDistribution> runtimes,
-        Func<NodeRuntimeDistribution, ImmutableArray<NodeManagerDistribution>> managers, VerifiedCMakeInstaller installer,
+        Func<NodeRuntimeDistribution, ImmutableArray<NodeManagerDistribution>> managers,
+        VerifiedCMakeInstaller installer,
         IReadOnlyDictionary<string, ArtifactSource>? sources,
         Func<ProcessStartInfo, TimeSpan, CancellationToken, Task<ToolCommandResult>>? execute = null)
     {
@@ -42,28 +43,33 @@ public sealed class NodeToolchainService
         this.execute = execute ?? SystemToolingRuntime.RunAsync;
     }
 
-    public async Task<NodeToolchainResolution> ResolveAsync(NodeToolchainRequirements requirements, string? existingLockSha256,
+    public async Task<NodeToolchainResolution> ResolveAsync(NodeToolchainRequirements requirements,
+        string? existingLockSha256,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(requirements);
         cancellationToken.ThrowIfCancellationRequested();
         if (requirements.Diagnostics.Any(item => item.IsError) || requirements.Manager is null)
         {
-            return Failure("invalid-node-toolchain-requirements", "Resolve the package manager and version diagnostics first.");
+            return Failure("invalid-node-toolchain-requirements",
+                "Resolve the package manager and version diagnostics first.");
         }
 
-        EcosystemEnvironmentLock? required = existingLockSha256 is null ? null :
-            await ReadApprovedAsync(existingLockSha256, cancellationToken);
+        EcosystemEnvironmentLock? required = existingLockSha256 is null
+            ? null
+            : await ReadApprovedAsync(existingLockSha256, cancellationToken);
         string rid = ManagedComponentCatalog.Rid(ManagedComponentCatalog.Host(host.Platform, host.Architecture));
         NodeRuntimeDistribution[] runtimes = [.. catalog.Where(candidate => candidate.Distribution.Platform == rid)];
         if (runtimes.Length == 0)
         {
             return Failure("unsupported-node-platform", "No official runtime is admitted for " + rid + ".");
         }
+
         if (host.Platform == ToolPlatform.Linux &&
             (!Version.TryParse(ManagedLinuxSdk.ReadGlibcVersion(), out Version? glibc) || glibc < new Version(2, 28)))
         {
-            return Failure("unsupported-node-platform", "Official Node.js Linux distributions require glibc 2.28 or later.");
+            return Failure("unsupported-node-platform",
+                "Official Node.js Linux distributions require glibc 2.28 or later.");
         }
 
         foreach (NodeRuntimeDistribution node in runtimes)
@@ -79,7 +85,8 @@ public sealed class NodeToolchainService
                 requirements.PackageManagerIntegrity.All(integrity => MatchesIntegrity(candidate, integrity)) &&
                 (!requirements.YarnClassicLock || candidate.Flavor == NodeManagerFlavor.YarnClassic) &&
                 (!requirements.YarnModernLock || candidate.Flavor == NodeManagerFlavor.YarnModern) &&
-                NodeVersions.Matches(NodeVersions.Parse(candidate.RuntimeRange, "catalog"), node.Distribution.Version) &&
+                NodeVersions.Matches(NodeVersions.Parse(candidate.RuntimeRange, "catalog"),
+                    node.Distribution.Version) &&
                 (required is null || Document(node, candidate) == required));
             if (manager is null)
             {
@@ -92,8 +99,10 @@ public sealed class NodeToolchainService
             ProvisioningPlan plan = await engine.PlanAsync(request, cancellationToken);
             return new(1, NodeReleaseCatalog.Revision, host, node, manager, digest,
                 [.. plan.Entries.Select(item => new ProvisioningOutcome(item.Candidate.Component, item.Before))],
-                requirements.Diagnostics, required is not null ? "Existing lock satisfies the Workspace and package requirements." :
-                    $"First compatible admitted runtime and package manager in catalog order. Manager source is {requirements.ManagerSource}.");
+                requirements.Diagnostics,
+                required is not null
+                    ? "Existing lock satisfies the Workspace and package requirements."
+                    : $"First compatible admitted runtime and package manager in catalog order. Manager source is {requirements.ManagerSource}.");
         }
 
         string runtimeConstraints = string.Join(", ", requirements.Runtime.Select(item => item.Expression));
@@ -101,19 +110,23 @@ public sealed class NodeToolchainService
         return Failure(required is null ? "unsatisfied-node-toolchain" : "conflicting-node-toolchain-lock",
             $"No admitted pair satisfies Node.js [{runtimeConstraints}] and {requirements.Manager} [{managerConstraints}] on {rid}.");
 
-        NodeToolchainResolution Failure(string code, string message) => new(1, NodeReleaseCatalog.Revision, host, null, null, null, [],
+        NodeToolchainResolution Failure(string code, string message) => new(1, NodeReleaseCatalog.Revision, host, null,
+            null, null, [],
             [.. requirements.Diagnostics, new(code, ".", message)], null);
     }
 
-    public async Task<NodeToolchainInstallation> ProvisionAsync(NodeToolchainRequirements requirements, string selectionSha256,
+    public async Task<NodeToolchainInstallation> ProvisionAsync(NodeToolchainRequirements requirements,
+        string selectionSha256,
         string? existingLockSha256, CancellationToken cancellationToken)
     {
         ManagedEnvironmentLocks.RequireDigest(selectionSha256);
         cancellationToken.ThrowIfCancellationRequested();
         NodeToolchainResolution selection = await ResolveAsync(requirements, existingLockSha256, cancellationToken);
-        if (selection.SelectionSha256 != selectionSha256 || selection.Runtime is not { } node || selection.PackageManager is not { } manager)
+        if (selection.SelectionSha256 != selectionSha256 || selection.Runtime is not { } node ||
+            selection.PackageManager is not { } manager)
         {
-            throw new InvalidDataException("Approved Node.js tooling selection does not match the current requirements and catalog. " +
+            throw new InvalidDataException(
+                "Approved Node.js tooling selection does not match the current requirements and catalog. " +
                 string.Join(" ", selection.Diagnostics.Where(item => item.IsError).Select(item => item.Message)));
         }
 
@@ -126,13 +139,15 @@ public sealed class NodeToolchainService
 
         (ProvisioningEngine engine, ProvisioningRequest request) = Engine(node, manager);
         ProvisioningPlan plan = await engine.PlanAsync(request, cancellationToken);
-        ProvisioningResult result = await engine.ApplyAsync(plan, ProvisioningEngine.ApprovalSha256(plan), cancellationToken);
+        ProvisioningResult result =
+            await engine.ApplyAsync(plan, ProvisioningEngine.ApprovalSha256(plan), cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         ProvisioningBinding binding = result.Binding ?? throw new InvalidDataException("Node.js provisioning failed. " +
             string.Join(" ", result.Outcomes.Select(item => item.Observation.Diagnostic)));
         NodeEnvironmentBinding environment = Bind(node, manager, binding);
         await VerifyVersionsAsync(node, manager, environment, cancellationToken);
-        string digest = await ManagedEnvironmentLocks.PublishEcosystemAsync(Document(node, manager), store, cancellationToken);
+        string digest =
+            await ManagedEnvironmentLocks.PublishEcosystemAsync(Document(node, manager), store, cancellationToken);
         return new(digest, host, node, manager, environment);
     }
 
@@ -142,7 +157,8 @@ public sealed class NodeToolchainService
         (NodeRuntimeDistribution node, NodeManagerDistribution manager) = FindApproved(document);
         (ProvisioningEngine engine, ProvisioningRequest request) = Engine(node, manager);
         ProvisioningBinding binding = await engine.BindInstalledAsync(request, cancellationToken) ??
-            throw new InvalidDataException("The locked Node.js release is missing or failed installed-tree verification.");
+                                      throw new InvalidDataException(
+                                          "The locked Node.js release is missing or failed installed-tree verification.");
         NodeEnvironmentBinding environment = Bind(node, manager, binding);
         await VerifyVersionsAsync(node, manager, environment, cancellationToken);
         return new(lockSha256, host, node, manager, environment);
@@ -150,12 +166,14 @@ public sealed class NodeToolchainService
 
     private async Task<EcosystemEnvironmentLock> ReadApprovedAsync(string digest, CancellationToken cancellationToken)
     {
-        EcosystemEnvironmentLock document = await ManagedEnvironmentLocks.ReadEcosystemAsync(digest, store, cancellationToken);
+        EcosystemEnvironmentLock document =
+            await ManagedEnvironmentLocks.ReadEcosystemAsync(digest, store, cancellationToken);
         _ = FindApproved(document);
         return document;
     }
 
-    private (NodeRuntimeDistribution Runtime, NodeManagerDistribution Manager) FindApproved(EcosystemEnvironmentLock document)
+    private (NodeRuntimeDistribution Runtime, NodeManagerDistribution Manager) FindApproved(
+        EcosystemEnvironmentLock document)
     {
         if (document.Host != host || document.CatalogRevision != NodeReleaseCatalog.Revision)
         {
@@ -163,10 +181,12 @@ public sealed class NodeToolchainService
         }
 
         NodeRuntimeDistribution? node = catalog.FirstOrDefault(candidate => candidate.Distribution == document.Runtime);
-        NodeManagerDistribution? manager = node is null ? null :
-            managerCatalog(node).FirstOrDefault(candidate => Document(node, candidate) == document);
-        return node is not null && manager is not null ? (node, manager) :
-            throw new InvalidDataException("The Node.js environment lock differs from the admitted catalog.");
+        NodeManagerDistribution? manager = node is null
+            ? null
+            : managerCatalog(node).FirstOrDefault(candidate => Document(node, candidate) == document);
+        return node is not null && manager is not null
+            ? (node, manager)
+            : throw new InvalidDataException("The Node.js environment lock differs from the admitted catalog.");
     }
 
     private EcosystemEnvironmentLock Document(NodeRuntimeDistribution node, NodeManagerDistribution manager) =>
@@ -174,7 +194,8 @@ public sealed class NodeToolchainService
             manager.Flavor.ToString(), manager.Version, node.Executable, manager.EntryPoint,
             host.Platform != ToolPlatform.Windows, false);
 
-    private (ProvisioningEngine Engine, ProvisioningRequest Request) Engine(NodeRuntimeDistribution node, NodeManagerDistribution manager)
+    private (ProvisioningEngine Engine, ProvisioningRequest Request) Engine(NodeRuntimeDistribution node,
+        NodeManagerDistribution manager)
     {
         ManagedToolRelease nodeRelease = node.Distribution;
         ProvisioningRequirement nodeRequirement = new(new(nodeRelease.Id), nodeRelease.Version, Provider,
@@ -182,13 +203,15 @@ public sealed class NodeToolchainService
         bool windows = host.Platform == ToolPlatform.Windows;
         Dictionary<string, ManagedArchiveLayout> layouts = new(StringComparer.Ordinal)
         {
-            [nodeRelease.Sha256] = new(windows ? ComponentArchive.ZipTree : ComponentArchive.TarGzip, !windows, host, [],
+            [nodeRelease.Sha256] = new(windows ? ComponentArchive.ZipTree : ComponentArchive.TarGzip, !windows, host,
+                [],
                 async (root, ct) =>
                 {
                     string executable = Path.Combine(root, node.Executable);
                     await ProbeAsync(executable, null, root, "v" + nodeRelease.Version, ct);
                     await ProbeAsync(executable, null, root, host.Architecture, ct, reportArchitecture: true);
-                    await ProbeAsync(executable, Path.Combine(root, node.BundledNpmEntryPoint), root, node.BundledNpmVersion, ct);
+                    await ProbeAsync(executable, Path.Combine(root, node.BundledNpmEntryPoint), root,
+                        node.BundledNpmVersion, ct);
                 },
                 root => NodeEnvironmentBinding.Contributions(Path.Combine(root, node.Executable)))
         };
@@ -200,29 +223,38 @@ public sealed class NodeToolchainService
             requirements.Add(new(new(release.Id), release.Version, Provider, CandidateId: release.Sha256));
             string executable = Path.Combine(ManagedToolStore.Location(store, nodeRelease), node.Executable);
             layouts.Add(release.Sha256, new(ComponentArchive.TarGzip, false, host, [nodeRequirement],
-                (root, ct) => ProbeAsync(executable, Path.Combine(root, manager.EntryPoint), root, manager.Version, ct), _ => []));
+                (root, ct) => ProbeAsync(executable, Path.Combine(root, manager.EntryPoint), root, manager.Version, ct),
+                _ => []));
         }
 
         ManagedArchiveProvider provider = new(runtime, installer, store, releases, Provider, sources, layouts);
-        return (new(host, [provider], provider.Catalog, Path.Combine(store, "locks", "provisioning-resources")), new(Guid.NewGuid(), new("node-managed-toolchain", NodeReleaseCatalog.Revision),
+        return (new(host, [provider], provider.Catalog, Path.Combine(store, "locks", "provisioning-resources")), new(
+            Guid.NewGuid(), new("node-managed-toolchain", NodeReleaseCatalog.Revision),
             [.. requirements]));
     }
 
-    private NodeEnvironmentBinding Bind(NodeRuntimeDistribution node, NodeManagerDistribution manager, ProvisioningBinding binding) =>
+    private NodeEnvironmentBinding Bind(NodeRuntimeDistribution node, NodeManagerDistribution manager,
+        ProvisioningBinding binding) =>
         new(Path.Combine(ManagedToolStore.Location(store, node.Distribution), node.Executable),
-            Path.Combine(ManagedToolStore.Location(store, manager.Distribution ?? node.Distribution), manager.EntryPoint), binding);
+            Path.Combine(ManagedToolStore.Location(store, manager.Distribution ?? node.Distribution),
+                manager.EntryPoint), binding);
 
     private static bool MatchesIntegrity(NodeManagerDistribution candidate, string requested) =>
-        (candidate.Distribution is { } distribution && requested.Equals("sha256." + distribution.Sha256, StringComparison.OrdinalIgnoreCase)) ||
-        (candidate.IntegritySha512 is { } sha512 && requested.Equals("sha512." + sha512, StringComparison.OrdinalIgnoreCase));
+        (candidate.Distribution is { } distribution &&
+         requested.Equals("sha256." + distribution.Sha256, StringComparison.OrdinalIgnoreCase)) ||
+        (candidate.IntegritySha512 is { } sha512 &&
+         requested.Equals("sha512." + sha512, StringComparison.OrdinalIgnoreCase));
 
     private async Task VerifyVersionsAsync(NodeRuntimeDistribution node, NodeManagerDistribution manager,
         NodeEnvironmentBinding binding, CancellationToken cancellationToken)
     {
         string directory = Path.GetDirectoryName(binding.RuntimeExecutable)!;
-        await ProbeAsync(binding.RuntimeExecutable, null, directory, "v" + node.Distribution.Version, cancellationToken);
-        await ProbeAsync(binding.RuntimeExecutable, null, directory, host.Architecture, cancellationToken, reportArchitecture: true);
-        await ProbeAsync(binding.RuntimeExecutable, binding.PackageManagerEntryPoint, directory, manager.Version, cancellationToken);
+        await ProbeAsync(binding.RuntimeExecutable, null, directory, "v" + node.Distribution.Version,
+            cancellationToken);
+        await ProbeAsync(binding.RuntimeExecutable, null, directory, host.Architecture, cancellationToken,
+            reportArchitecture: true);
+        await ProbeAsync(binding.RuntimeExecutable, binding.PackageManagerEntryPoint, directory, manager.Version,
+            cancellationToken);
     }
 
     private async Task ProbeAsync(string executable, string? entryPoint, string directory, string expected,
@@ -233,6 +265,7 @@ public sealed class NodeToolchainService
         {
             ManagedToolStore.RejectLink(new FileInfo(entryPoint));
         }
+
         if (!File.Exists(executable) || (entryPoint is not null && !File.Exists(entryPoint)))
         {
             throw new InvalidDataException("Node.js distribution lacks its executable or JavaScript launcher.");
@@ -242,7 +275,8 @@ public sealed class NodeToolchainService
             OperatingSystem.IsWindows() ? ToolPlatform.Windows : ToolPlatform.Linux,
             NodeEnvironmentBinding.Contributions(executable), []);
         NodeEnvironmentBinding probe = new(executable, entryPoint ?? executable, probeBinding);
-        ProcessStartInfo start = probe.CreateStartInfo(entryPoint is not null, directory, reportArchitecture ? ["-p", "process.arch"] : ["--version"]);
+        ProcessStartInfo start = probe.CreateStartInfo(entryPoint is not null, directory,
+            reportArchitecture ? ["-p", "process.arch"] : ["--version"]);
         start.RedirectStandardOutput = true;
         start.RedirectStandardError = true;
         start.Environment["YARN_RC_FILENAME"] = ".cmakeworkflow-disabled-yarnrc";
@@ -256,7 +290,8 @@ public sealed class NodeToolchainService
         ToolCommandResult version = await execute(start, TimeSpan.FromSeconds(15), cancellationToken);
         if (version.ExitCode != 0 || !string.Equals(version.Output.Trim(), expected, StringComparison.Ordinal))
         {
-            throw new InvalidDataException($"Managed executable did not report pinned version {expected}. {version.Error.Trim()}");
+            throw new InvalidDataException(
+                $"Managed executable did not report pinned version {expected}. {version.Error.Trim()}");
         }
     }
 }

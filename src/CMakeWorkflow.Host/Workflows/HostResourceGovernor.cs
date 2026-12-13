@@ -33,7 +33,8 @@ internal sealed class HostResourceGovernor : IDisposable
         _ = meter.CreateObservableGauge("cmwf.host.cpu.capacity", () => options.CpuBudget, unit: "{permit}");
         _ = meter.CreateObservableGauge("cmwf.host.cpu.available", () => Snapshot().AvailablePermits, unit: "{permit}");
         _ = meter.CreateObservableGauge("cmwf.host.cpu.queued", () => Snapshot().QueuedPermits, unit: "{permit}");
-        _ = meter.CreateObservableCounter("cmwf.host.leases.acquired", () => Snapshot().SuccessfulLeases, unit: "{lease}");
+        _ = meter.CreateObservableCounter("cmwf.host.leases.acquired", () => Snapshot().SuccessfulLeases,
+            unit: "{lease}");
         _ = meter.CreateObservableCounter("cmwf.host.leases.failed", () => Snapshot().FailedLeases, unit: "{lease}");
     }
 
@@ -45,7 +46,9 @@ internal sealed class HostResourceGovernor : IDisposable
         int perNode = exclusive ? 1 : options.BuildParallelism;
         return jobs > options.CpuBudget / perNode
             ? throw new InvalidOperationException("host_resource_demand_exceeds_budget")
-            : exclusive ? options.CpuBudget : jobs * perNode;
+            : exclusive
+                ? options.CpuBudget
+                : jobs * perNode;
     }
 
     internal Task<RateLimitLease> AcquireAsync(int permits, CancellationToken ct) =>
@@ -54,7 +57,8 @@ internal sealed class HostResourceGovernor : IDisposable
     internal HostResourceSnapshot Snapshot()
     {
         RateLimiterStatistics statistics = limiter.GetStatistics()
-            ?? throw new InvalidOperationException("Host limiter statistics unavailable.");
+                                           ?? throw new InvalidOperationException(
+                                               "Host limiter statistics unavailable.");
         return new(options.CpuBudget, options.BuildParallelism, options.QueuePermits,
             statistics.CurrentAvailablePermits, statistics.CurrentQueuedCount,
             statistics.TotalSuccessfulLeases, statistics.TotalFailedLeases);

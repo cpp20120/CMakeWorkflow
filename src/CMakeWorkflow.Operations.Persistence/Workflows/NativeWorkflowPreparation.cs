@@ -16,7 +16,7 @@ internal static class NativeWorkflowPreparation
     {
         string relative = Path.GetRelativePath(Root(workspace), path);
         return relative != ".." && !Path.IsPathRooted(relative) &&
-            !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+               !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
     }
 
     internal static DurableAcceptanceStore OpenLedger(WorkspaceReadPaths paths)
@@ -28,6 +28,7 @@ internal static class NativeWorkflowPreparation
             BinaryWorkflowAdmission.InitializeWorkspace(workspace);
             database = WorkflowLedgerPath.Resolve(workspace);
         }
+
         if (!WorkflowLedgerPath.IsBinary(workspace, database) || !File.Exists(paths.Database(database)))
         {
             throw new InvalidOperationException("binary_workspace_not_initialized");
@@ -38,6 +39,7 @@ internal static class NativeWorkflowPreparation
         {
             return ledger;
         }
+
         ledger.Dispose();
         throw new InvalidOperationException("native_preparation_requires_native_checkpoints");
     }
@@ -94,9 +96,11 @@ internal static class NativeWorkflowPreparation
         {
             throw new InvalidOperationException("native_preparation_requires_native_checkpoints");
         }
-        DocumentStore documents = DocumentStore.OpenExistingReportStore(WorkflowLedgerPath.Documents(paths.WorkspaceDirectory));
+
+        DocumentStore documents =
+            DocumentStore.OpenExistingReportStore(WorkflowLedgerPath.Documents(paths.WorkspaceDirectory));
         DocumentDescriptor descriptor = await documents.ResolveReferenceAsync(Reference(kind, request), ct)
-            ?? throw new InvalidDataException("Missing native preparation reference.");
+                                        ?? throw new InvalidDataException("Missing native preparation reference.");
         if (descriptor.Blob != expected || descriptor.Codec != DocumentCodec.ProductionWorkflowCapnp)
         {
             throw new InvalidDataException("Native preparation digest differs from admission.");
@@ -118,6 +122,7 @@ internal static class NativeWorkflowPreparation
                 await VerifyReplaySourceAsync(documents, replay.BaselineReport, ct);
                 await VerifyReplaySourceAsync(documents, replay.CandidateReport, ct);
             }
+
             return session;
         }
         catch

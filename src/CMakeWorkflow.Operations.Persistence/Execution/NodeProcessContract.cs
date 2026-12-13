@@ -12,7 +12,8 @@ internal static class NodeProcessContract
             !Digest(node.ToolchainLock) || node.Kind == NodeOperationKind.Unspecified ||
             !Enum.IsDefined(node.Kind) || !Enum.IsDefined(node.Lifecycle) || !Enum.IsDefined(node.Network) ||
             !Enum.IsDefined(node.Profile) || node.Inputs.IsDefaultOrEmpty || node.Inputs.Length > 256 ||
-            node.Artifacts.IsDefault || node.Artifacts.Length > 32 || step.Arguments?.Any(arg => arg.Length > 4096 || arg.Contains('\0', StringComparison.Ordinal)) == true)
+            node.Artifacts.IsDefault || node.Artifacts.Length > 32 ||
+            step.Arguments?.Any(arg => arg.Length > 4096 || arg.Contains('\0', StringComparison.Ordinal)) == true)
         {
             throw new InvalidDataException("Invalid typed Node.js process step.");
         }
@@ -21,6 +22,7 @@ internal static class NodeProcessContract
         {
             RequireRelative(node.Project);
         }
+
         if (paths is not null)
         {
             _ = paths.Require(Path.Combine(paths.WorkspaceDirectory, node.Project));
@@ -33,8 +35,10 @@ internal static class NodeProcessContract
             {
                 throw new InvalidDataException("Invalid or duplicate Node.js input fingerprint.");
             }
+
             RequireRelative(input.Path);
         }
+
         string manifest = node.Project == "." ? "package.json" : node.Project + "/package.json";
         if (!inputs.Contains(manifest))
         {
@@ -50,15 +54,20 @@ internal static class NodeProcessContract
             {
                 throw new InvalidDataException("Invalid or duplicate Node.js artifact declaration.");
             }
+
             RequireRelative(artifact.Path);
         }
 
         if (node.Cache && !CacheEligible(node))
         {
-            throw new InvalidDataException("A cached Node.js step requires a pinned offline entry point and one run-local data output.");
+            throw new InvalidDataException(
+                "A cached Node.js step requires a pinned offline entry point and one run-local data output.");
         }
+
         if (node.Kind is NodeOperationKind.Test or NodeOperationKind.ExternalTest or NodeOperationKind.ExtensionTest &&
-            !node.Artifacts.Any(output => output.Required && output.ReportFormat is { } format && format is not (NodeTestReportFormat.Lcov or NodeTestReportFormat.Istanbul or NodeTestReportFormat.Discovery)))
+            !node.Artifacts.Any(output =>
+                output.Required && output.ReportFormat is { } format && format is not (NodeTestReportFormat.Lcov
+                    or NodeTestReportFormat.Istanbul or NodeTestReportFormat.Discovery)))
         {
             throw new InvalidDataException("Test steps require a structured report artifact.");
         }
@@ -68,23 +77,27 @@ internal static class NodeProcessContract
         {
             throw new InvalidDataException("VS Code steps require a distribution and isolation policy.");
         }
+
         if (node.VsCode is { } extension)
         {
             if (!Digest(extension.DistributionLock) || !Enum.IsDefined(extension.Display))
             {
                 throw new InvalidDataException("Invalid VS Code distribution lock or display policy.");
             }
+
             if (extension.TestWorkspace != ".")
             {
                 RequireRelative(extension.TestWorkspace);
             }
+
             if (node.Kind == NodeOperationKind.ExtensionTest || extension.TestEntry is not null)
             {
                 RequireRelative(extension.TestEntry);
             }
         }
 
-        if (node.Kind is NodeOperationKind.EntryPoint or NodeOperationKind.LocalTool or NodeOperationKind.ExternalTest or
+        if (node.Kind is NodeOperationKind.EntryPoint or NodeOperationKind.LocalTool or NodeOperationKind.ExternalTest
+            or
             NodeOperationKind.Publish or NodeOperationKind.PublishPlan)
         {
             RequireRelative(node.Entry);
@@ -93,6 +106,7 @@ internal static class NodeProcessContract
         {
             throw new InvalidDataException("Invalid Node.js script name.");
         }
+
         if (node.Kind == NodeOperationKind.Script && node.Entry is null)
         {
             throw new InvalidDataException("A script node requires a declared package script name.");
@@ -101,7 +115,8 @@ internal static class NodeProcessContract
         if (node.Kind is NodeOperationKind.EntryPoint or NodeOperationKind.ExternalTest &&
             !inputs.Contains(node.Project == "." ? node.Entry! : node.Project + "/" + node.Entry))
         {
-            throw new InvalidDataException("Node.js entry points require a fingerprint for the executable source file.");
+            throw new InvalidDataException(
+                "Node.js entry points require a fingerprint for the executable source file.");
         }
 
         if (node.Kind is NodeOperationKind.Publish or NodeOperationKind.PublishPlan &&
@@ -109,6 +124,7 @@ internal static class NodeProcessContract
         {
             throw new InvalidDataException("Publication requires a fingerprinted local npm archive.");
         }
+
         if (node.VsCode?.TestEntry is { } testEntry && !inputs.Contains(testEntry))
         {
             throw new InvalidDataException("VS Code test entry points must be fingerprinted.");
@@ -116,18 +132,24 @@ internal static class NodeProcessContract
 
         bool publish = node.Kind == NodeOperationKind.Publish;
         if (node.AuthorizePublication != publish || (publish &&
-            (node.Network != NodeNetworkPolicy.AllowRegistry ||
-             !Uri.TryCreate(node.Registry, UriKind.Absolute, out Uri? uri) || uri.Scheme != Uri.UriSchemeHttps ||
-             uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0)) ||
+                                                     (node.Network != NodeNetworkPolicy.AllowRegistry ||
+                                                      !Uri.TryCreate(node.Registry, UriKind.Absolute, out Uri? uri) ||
+                                                      uri.Scheme != Uri.UriSchemeHttps ||
+                                                      uri.UserInfo.Length != 0 || uri.Query.Length != 0 ||
+                                                      uri.Fragment.Length != 0)) ||
             (!publish && node.Registry is not null))
         {
-            throw new InvalidDataException("Publication requires a separate authorized operation and an explicit HTTPS registry.");
+            throw new InvalidDataException(
+                "Publication requires a separate authorized operation and an explicit HTTPS registry.");
         }
 
         if (step.Environment is { } environment && environment.Keys.Any(key => !Identifier(key) ||
-            !(key.StartsWith("CMWF_INPUT_", StringComparison.Ordinal) || key is "CI" or "TZ" or "LANG")))
+                                                                               !(key.StartsWith("CMWF_INPUT_",
+                                                                                       StringComparison.Ordinal) ||
+                                                                                   key is "CI" or "TZ" or "LANG")))
         {
-            throw new InvalidDataException("Only CI, TZ, LANG and declared CMWF_INPUT_* overrides are supported in Node.js manifests.");
+            throw new InvalidDataException(
+                "Only CI, TZ, LANG and declared CMWF_INPUT_* overrides are supported in Node.js manifests.");
         }
     }
 
@@ -139,15 +161,19 @@ internal static class NodeProcessContract
         node.Inputs.Any(input => input.Path == (node.Project == "." ? node.Entry : node.Project + "/" + node.Entry));
 
     private static bool Identifier(string? value) => value is { Length: > 0 and <= 128 } &&
-        char.IsAsciiLetterOrDigit(value[0]) &&
-        value.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '_' or '-' or ':');
+                                                     char.IsAsciiLetterOrDigit(value[0]) &&
+                                                     value.All(character =>
+                                                         char.IsAsciiLetterOrDigit(character) ||
+                                                         character is '.' or '_' or '-' or ':');
 
     private static bool Digest(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigitLower);
 
     private static void RequireRelative(string? path)
     {
-        if (path is not { Length: > 0 and <= 4096 } || path.Contains('\\', StringComparison.Ordinal) || path.Contains(':', StringComparison.Ordinal) ||
-            path.Any(char.IsControl) || path.Split('/').Any(part => part is "" or "." or ".." || part.TrimEnd(' ', '.') != part))
+        if (path is not { Length: > 0 and <= 4096 } || path.Contains('\\', StringComparison.Ordinal) ||
+            path.Contains(':', StringComparison.Ordinal) ||
+            path.Any(char.IsControl) ||
+            path.Split('/').Any(part => part is "" or "." or ".." || part.TrimEnd(' ', '.') != part))
         {
             throw new InvalidDataException("Expected a confined Workspace-relative Node.js path.");
         }

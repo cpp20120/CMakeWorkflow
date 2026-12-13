@@ -15,7 +15,8 @@ namespace CMakeWorkflow.Host.Tests.Application;
 
 internal static class ToolchainWireTests
 {
-    private static readonly JsonSerializerOptions CamelCaseJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private static readonly JsonSerializerOptions CamelCaseJson = new()
+    { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     private static void Check(bool condition, string message)
     {
@@ -61,8 +62,10 @@ internal static class ToolchainWireTests
                                                  set "VSCMD_VER=smoke"
                                                  set "VCToolsInstallDir=C:\Fake\MSVC\"
                                                  exit /b 0
-                                                 """.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", "\r\n", StringComparison.Ordinal), ct);
-            DeveloperEnvironmentSnapshot snapshot = await WindowsToolchains.InspectEnvironmentAsync(inventory, request, ct);
+                                                 """.Replace("\r\n", "\n", StringComparison.Ordinal)
+                .Replace("\n", "\r\n", StringComparison.Ordinal), ct);
+            DeveloperEnvironmentSnapshot snapshot =
+                await WindowsToolchains.InspectEnvironmentAsync(inventory, request, ct);
             const string expectedArguments =
                 "-no_logo -arch=x64 -host_arch=x64 -winsdk=10.0.26100.0 -vcvars_ver=14.51.36231";
             string capturedArguments = (await File.ReadAllTextAsync(argumentCapture, ct)).Trim();
@@ -77,7 +80,8 @@ internal static class ToolchainWireTests
                                                  @echo off
                                                  echo [ERROR:smoke] Expected diagnostic from failing batch 1>&2
                                                  exit /b 19
-                                                 """.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", "\r\n", StringComparison.Ordinal), ct);
+                                                 """.Replace("\r\n", "\n", StringComparison.Ordinal)
+                .Replace("\n", "\r\n", StringComparison.Ordinal), ct);
             try
             {
                 _ = await WindowsToolchains.InspectEnvironmentAsync(inventory, request, ct);
@@ -124,7 +128,8 @@ internal static class ToolchainWireTests
         ToolchainResolution automatic = WindowsToolchains.Resolve(mixed, new());
         Check(automatic.Status == "resolved" && automatic.Compiler?.Id == compiler.Id,
             "MinGW/PATH must never override an activated MSVC-ABI toolchain.");
-        ToolchainResolution onlyGnu = WindowsToolchains.Resolve(inventory with { Candidates = [cmake, ninja, mingw] }, new());
+        ToolchainResolution onlyGnu =
+            WindowsToolchains.Resolve(inventory with { Candidates = [cmake, ninja, mingw] }, new());
         Check(onlyGnu.Status == "incomplete" && onlyGnu.Compiler is null,
             "GNU-only Windows PATH must not satisfy automatic toolchain resolution.");
         ToolchainResolution explicitGnu = WindowsToolchains.Resolve(mixed, new(CompilerCandidateId: mingw.Id));
@@ -134,7 +139,8 @@ internal static class ToolchainWireTests
         ToolchainResolution bareClang =
             WindowsToolchains.Resolve(inventory with { Candidates = [cmake, ninja, looseClang, sdk] }, new());
         Check(bareClang.Status == "incomplete", "Unactivated Windows clang++ must not be treated as configured.");
-        ToolchainResolution missingSdk = WindowsToolchains.Resolve(inventory with { Candidates = [cmake, ninja, compiler] },
+        ToolchainResolution missingSdk = WindowsToolchains.Resolve(
+            inventory with { Candidates = [cmake, ninja, compiler] },
             new(CompilerCandidateId: compiler.Id));
         Check(missingSdk.Status == "incomplete", "MSVC ABI without Windows SDK must not be ready.");
         try
@@ -192,12 +198,17 @@ internal static class ToolchainWireTests
             "Client SDK must use documented cmakeCandidateId for discovery and preparation.");
 
         const string linuxBindingJson = """
-            {"environmentProfileId":"linux-managed-clang","environmentLockSha256":"lock","vcpkgProjectSha256":"project"}
-            """;
+                                        {"environmentProfileId":"linux-managed-clang","environmentLockSha256":"lock","vcpkgProjectSha256":"project"}
+                                        """;
         WorkflowToolchainBinding? linuxBinding = JsonSerializer.Deserialize(linuxBindingJson,
             HostJson.Default.WorkflowToolchainBinding);
-        Check(linuxBinding is { EnvironmentProfileId: "linux-managed-clang", EnvironmentLockSha256: "lock", VcpkgProjectSha256: "project" }
-              && JsonSerializer.Deserialize(JsonSerializer.Serialize(linuxBinding, WorkflowJson.Default.WorkflowToolchainBinding),
+        Check(linuxBinding is
+        {
+            EnvironmentProfileId: "linux-managed-clang", EnvironmentLockSha256: "lock",
+            VcpkgProjectSha256: "project"
+        }
+              && JsonSerializer.Deserialize(
+                  JsonSerializer.Serialize(linuxBinding, WorkflowJson.Default.WorkflowToolchainBinding),
                   WorkflowJson.Default.WorkflowToolchainBinding) == linuxBinding,
             "Managed SDK or dependency selection was lost on the Host/workflow wire.");
 
@@ -242,7 +253,8 @@ internal static class ToolchainWireTests
                 new CMakeTargetRef(workspace, "second", null), workspace, [],
                 requestContext, observedContext, [], bound)
         ]);
-        IReadOnlyDictionary<string, WorkflowToolchainRuntime> materialized = await WorkflowToolchainAdmission.ResolveAsync(planned, provider, ct);
+        IReadOnlyDictionary<string, WorkflowToolchainRuntime> materialized =
+            await WorkflowToolchainAdmission.ResolveAsync(planned, provider, ct);
         Check(provider.Calls == 1 && materialized.Count == 1,
             "One physical build tree created multiple toolchain environments.");
         List<WorkflowToolchainIdentity> identities = WorkflowToolchainAdmission.Identities(resolved);
@@ -265,13 +277,15 @@ internal static class ToolchainWireTests
         string oldCache = Path.Combine(workspace, "toolchain-verification-build");
         _ = Directory.CreateDirectory(oldCache);
         await File.WriteAllTextAsync(Path.Combine(oldCache, "CMakeCache.txt"),
-            $"CMAKE_GENERATOR:INTERNAL=Ninja\nCMAKE_CXX_COMPILER:FILEPATH={compiler.Path}\nCMAKE_MAKE_PROGRAM:FILEPATH={ninja.Path}\n", CancellationToken.None);
+            $"CMAKE_GENERATOR:INTERNAL=Ninja\nCMAKE_CXX_COMPILER:FILEPATH={compiler.Path}\nCMAKE_MAKE_PROGRAM:FILEPATH={ninja.Path}\n",
+            CancellationToken.None);
         WorkflowToolchainAdmission.ValidateBuildTree(oldCache, runtime);
         try
         {
             WorkflowToolchainAdmission.ValidateBuildTree(oldCache,
                 runtime with { Compiler = Path.Combine(oldCache, "other-compiler.exe") });
-            throw new System.Diagnostics.UnreachableException("Configured build tree was silently rebound to another compiler.");
+            throw new System.Diagnostics.UnreachableException(
+                "Configured build tree was silently rebound to another compiler.");
         }
         catch (InvalidOperationException)
         {
@@ -313,7 +327,8 @@ internal static class ToolchainWireTests
             }
         }
 
-        await using CMakeWorkflowClient sdkClient = await CMakeWorkflowClient.ConnectAsync(new(endpoint, workspace), ct);
+        await using CMakeWorkflowClient
+            sdkClient = await CMakeWorkflowClient.ConnectAsync(new(endpoint, workspace), ct);
         ClientSdk.Toolchains.ToolchainInventory sdkInventory = await sdkClient.Toolchains.DiscoverAsync(ct);
         Check(sdkInventory.Candidates.Count == discovered.Candidates.Count, "SDK discovery differs from Host.");
         ClientSdk.Toolchains.ToolchainResolution sdkResolved = await sdkClient.Toolchains.ResolveAsync(new(), ct);

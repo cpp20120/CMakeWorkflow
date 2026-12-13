@@ -1,4 +1,3 @@
-
 namespace CMakeWorkflow.Tooling.Toolchains;
 
 public sealed record ToolchainResolution(
@@ -9,5 +8,4 @@ public sealed record ToolchainResolution(
     ToolchainCandidate? Compiler,
     ToolchainCandidate? Sdk,
     string? EnvironmentProfileId,
-
-List<string> Diagnostics);
+    List<string> Diagnostics);

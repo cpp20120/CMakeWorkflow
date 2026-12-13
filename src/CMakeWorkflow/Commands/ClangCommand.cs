@@ -12,16 +12,16 @@ internal static class ClangCommand
     private static readonly string[] FormattingModes = ["--check", "--apply", "--diff"];
 
     private const string Usage = """
-        CMakeWorkflow format [--check|--apply|--diff] [--language cpp|cmake|all] [--target NAME]
-          [--changed|--staged|--file PATH ...] [--include GLOB] [--exclude GLOB]
-          [--tool-policy AllowSystem|ManagedOnly] [--batch-size N] [--json]
-        CMakeWorkflow lint [--tool clang-tidy|clang-check|iwyu] [--checks GLOB] [--export-fixes DIR]
-        CMakeWorkflow lint --apply-replacements DIR
-        CMakeWorkflow analyze [--target NAME] [--preset NAME]
-        Common options: --project DIR --jobs N --timeout-seconds N --executable PATH
-        Build metadata: --build-dir DIR or --preset NAME, plus --configuration NAME for multi-config.
-        A preset configures a dedicated local tooling build tree.
-        """;
+                                 CMakeWorkflow format [--check|--apply|--diff] [--language cpp|cmake|all] [--target NAME]
+                                   [--changed|--staged|--file PATH ...] [--include GLOB] [--exclude GLOB]
+                                   [--tool-policy AllowSystem|ManagedOnly] [--batch-size N] [--json]
+                                 CMakeWorkflow lint [--tool clang-tidy|clang-check|iwyu] [--checks GLOB] [--export-fixes DIR]
+                                 CMakeWorkflow lint --apply-replacements DIR
+                                 CMakeWorkflow analyze [--target NAME] [--preset NAME]
+                                 Common options: --project DIR --jobs N --timeout-seconds N --executable PATH
+                                 Build metadata: --build-dir DIR or --preset NAME, plus --configuration NAME for multi-config.
+                                 A preset configures a dedicated local tooling build tree.
+                                 """;
 
     internal static async Task<int> ExecuteAsync(string command, string[] args, CancellationToken ct)
     {
@@ -35,8 +35,11 @@ internal static class ClangCommand
         string[] metadata = ["--target", "--build-dir", "--preset", "--configuration"];
         string[] allowed = command switch
         {
-            "format" => [.. common, .. metadata, "--check", "--apply", "--diff", "--batch-size",
-                "--changed", "--staged", "--language", "--include", "--exclude", "--tool-policy", "--json"],
+            "format" =>
+            [
+                .. common, .. metadata, "--check", "--apply", "--diff", "--batch-size",
+                "--changed", "--staged", "--language", "--include", "--exclude", "--tool-policy", "--json"
+            ],
             "lint" => [.. common, .. metadata, "--tool", "--checks", "--export-fixes", "--apply-replacements"],
             "analyze" => [.. common, .. metadata],
             _ => throw new ArgumentOutOfRangeException(nameof(command))
@@ -63,7 +66,8 @@ internal static class ClangCommand
                     "cmake" => FormatLanguage.CMake,
                     _ => throw new ArgumentException("--language must be cpp, cmake or all.")
                 },
-                Mode = values.ContainsKey("--apply") ? FormatMode.Apply : values.ContainsKey("--diff") ? FormatMode.Diff : FormatMode.Check,
+                Mode = values.ContainsKey("--apply") ? FormatMode.Apply :
+                    values.ContainsKey("--diff") ? FormatMode.Diff : FormatMode.Check,
                 Selection = values.ContainsKey("--changed") ? FormatSelection.Changed :
                     values.ContainsKey("--staged") ? FormatSelection.Staged : FormatSelection.Project,
                 Files = paths.Count == 0 ? null : paths,
@@ -84,9 +88,11 @@ internal static class ClangCommand
             {
                 throw new ArgumentException("Build metadata for formatting requires --target.");
             }
-            FormatResult formatted = target is null ? await SourceFormatting.RunAsync(format, ct) :
-                await ClangTools.FormatAsync(format, new(target, values.GetValueOrDefault("--build-dir"),
-                    values.GetValueOrDefault("--preset"), values.GetValueOrDefault("--configuration")),
+
+            FormatResult formatted = target is null
+                ? await SourceFormatting.RunAsync(format, ct)
+                : await ClangTools.FormatAsync(format, new(target, values.GetValueOrDefault("--build-dir"),
+                        values.GetValueOrDefault("--preset"), values.GetValueOrDefault("--configuration")),
                     diagnostic => Console.Error.Write(diagnostic.StandardOutput + diagnostic.StandardError), ct);
             if (values.ContainsKey("--json"))
             {
@@ -96,14 +102,18 @@ internal static class ClangCommand
             {
                 PrintFormatting(formatted);
             }
+
             return formatted.ExitCode;
         }
+
         string? replacements = values.GetValueOrDefault("--apply-replacements");
         if (replacements is not null && values.Keys.Any(key =>
-            key != "--apply-replacements" && !common.Contains(key, StringComparer.Ordinal)))
+                key != "--apply-replacements" && !common.Contains(key, StringComparer.Ordinal)))
         {
-            throw new ArgumentException("--apply-replacements is a separate action and does not accept analysis filters.");
+            throw new ArgumentException(
+                "--apply-replacements is a separate action and does not accept analysis filters.");
         }
+
         ClangTool tool = command switch
         {
             "analyze" => ClangTool.Analyzer,
@@ -139,14 +149,17 @@ internal static class ClangCommand
                 {
                     Console.Write(diagnostic.StandardOutput);
                 }
+
                 if (diagnostic.StandardError.Length != 0)
                 {
                     Console.Error.Write(diagnostic.StandardError);
                 }
+
                 if (diagnostic.ExitCode != 0 || diagnostic.TimedOut)
                 {
                     Console.Error.WriteLine(diagnostic.TimedOut
-                        ? $"Timed out: {diagnostic.Input}" : $"Exit {diagnostic.ExitCode}: {diagnostic.Input}");
+                        ? $"Timed out: {diagnostic.Input}"
+                        : $"Exit {diagnostic.ExitCode}: {diagnostic.Input}");
                 }
             }
         }, ct);
@@ -154,9 +167,13 @@ internal static class ClangCommand
         return result.FailedInvocations == 0 ? 0 : 1;
 
         int Number(string option, int fallback, int maximum) => values.GetValueOrDefault(option) is not { } raw
-            ? fallback : int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out int number) &&
-                number >= 1 && number <= maximum ? number : throw new ArgumentException($"{option} requires an integer from 1 to {maximum}.");
+            ? fallback
+            : int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out int number) &&
+              number >= 1 && number <= maximum
+                ? number
+                : throw new ArgumentException($"{option} requires an integer from 1 to {maximum}.");
     }
+
     private static void PrintFormatting(FormatResult result)
     {
         foreach (FormatInvocation invocation in result.Invocations)
@@ -166,7 +183,9 @@ internal static class ClangCommand
                 Console.Error.WriteLine(invocation.Error);
             }
         }
-        foreach (FormatFile file in result.Files.Where(file => file.Status is not (FormatStatus.Clean or FormatStatus.Skipped)))
+
+        foreach (FormatFile file in result.Files.Where(file =>
+                     file.Status is not (FormatStatus.Clean or FormatStatus.Skipped)))
         {
             if (!string.IsNullOrEmpty(file.Diff))
             {
@@ -176,12 +195,15 @@ internal static class ClangCommand
             {
                 Console.WriteLine($"{file.Status} {file.Path}");
             }
+
             if (file.Detail is { } detail)
             {
                 Console.Error.WriteLine(detail);
             }
         }
+
         int failed = result.Invocations.Count(invocation => invocation.ExitCode is not (0 or 1));
-        Console.WriteLine($"{result.Files.Count} files, {result.Invocations.Count} invocations, {failed} failed. {result.Status}");
+        Console.WriteLine(
+            $"{result.Files.Count} files, {result.Invocations.Count} invocations, {failed} failed. {result.Status}");
     }
 }

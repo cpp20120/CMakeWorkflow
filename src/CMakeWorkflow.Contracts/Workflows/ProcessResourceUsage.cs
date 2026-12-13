@@ -13,5 +13,11 @@ namespace CMakeWorkflow.Contracts.Workflows;
 /// <param name="Samples">Number of usable observations.</param>
 /// <param name="PeakRssBytes">Largest observed resident set in bytes.</param>
 /// <param name="CpuSeconds">Largest observed cumulative user and kernel CPU time in seconds.</param>
-public sealed record ProcessResourceUsage(int SchemaVersion, string Scope, string Method,
-    int SampleIntervalMilliseconds, int Samples, long? PeakRssBytes, double? CpuSeconds);
+public sealed record ProcessResourceUsage(
+    int SchemaVersion,
+    string Scope,
+    string Method,
+    int SampleIntervalMilliseconds,
+    int Samples,
+    long? PeakRssBytes,
+    double? CpuSeconds);

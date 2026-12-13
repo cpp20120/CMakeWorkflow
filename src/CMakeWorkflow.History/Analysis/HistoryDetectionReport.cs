@@ -1,4 +1,3 @@
-
 namespace CMakeWorkflow.History.Analysis;
 
 public sealed record HistoryDetectionReport(
@@ -10,5 +9,4 @@ public sealed record HistoryDetectionReport(
     double MinimumEffectPercent,
     double Alpha,
     string Test,
-
-List<HistoryDetection> Results);
+    List<HistoryDetection> Results);

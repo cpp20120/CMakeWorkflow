@@ -18,14 +18,17 @@ internal static partial class DotNetWorkspaceCommand
         DotNetEcosystemProvider provider = new();
         if (!query.AuthorizeEvaluation)
         {
-            return await WriteInspectionAsync(await provider.InspectAsync(scope, query, cancellationToken: cancellationToken));
+            return await WriteInspectionAsync(await provider.InspectAsync(scope, query,
+                cancellationToken: cancellationToken));
         }
 
-        DotNetToolchainInstallation tools = await Toolchain(catalog, id).VerifyAsync(query.ToolchainLock!, cancellationToken);
+        DotNetToolchainInstallation tools =
+            await Toolchain(catalog, id).VerifyAsync(query.ToolchainLock!, cancellationToken);
         DirectoryInfo temporary = Directory.CreateTempSubdirectory("cmwf-dotnet-inspection-");
         try
         {
-            IReadOnlyDictionary<string, string> environment = tools.CreateEnvironment(Path.Combine(temporary.FullName, "cli"),
+            IReadOnlyDictionary<string, string> environment = tools.CreateEnvironment(
+                Path.Combine(temporary.FullName, "cli"),
                 Path.Combine(temporary.FullName, "packages"));
             return await WriteInspectionAsync(await provider.InspectAsync(scope, query, tools.DotNetExecutable,
                 environment, cancellationToken));
@@ -44,25 +47,33 @@ internal static partial class DotNetWorkspaceCommand
             directory = catalogPath;
             args = remainder;
         }
+
         if (args is [.. string[] command, "--json"])
         {
             args = command;
         }
 
         WorkspaceCatalog catalog = WorkspaceCommand.OpenAuthority(directory);
-        if (args is ["verify", string verifyId, "--lock", string approvedLock, "--offline", .. string[] verificationOptions])
+        if (args is
+            [
+                "verify", string verifyId, "--lock", string approvedLock, "--offline", .. string[] verificationOptions
+            ])
         {
             if (verificationOptions is not ([] or ["--inventory"]))
             {
                 return CliUsage.Write();
             }
-            DotNetToolchainInstallation verified = await Toolchain(catalog, verifyId).VerifyAsync(approvedLock, cancellationToken);
+
+            DotNetToolchainInstallation verified =
+                await Toolchain(catalog, verifyId).VerifyAsync(approvedLock, cancellationToken);
             return verificationOptions.Length == 0
                 ? await WriteAsync(verified, DotNetWorkspaceCliJson.Default.DotNetToolchainInstallation)
                 : await WriteAsync(await DotNetSdkInventory.ReadAsync(verified, cancellationToken),
                     DotNetWorkspaceCliJson.Default.DotNetSdkInventory);
         }
-        if (args is not [("plan" or "setup") and string action, string id, string root, string project, .. string[] options])
+
+        if (args is not
+            [("plan" or "setup") and string action, string id, string root, string project, .. string[] options])
         {
             return CliUsage.Write();
         }
@@ -81,6 +92,7 @@ internal static partial class DotNetWorkspaceCommand
         {
             throw new DirectoryNotFoundException(workingDirectory);
         }
+
         DotNetToolchainRequirements requirements = new(selected.SdkVersion, workingDirectory)
         {
             Runtime = selected.Runtime,
@@ -95,7 +107,8 @@ internal static partial class DotNetWorkspaceCommand
             return await WriteAsync(result, DotNetWorkspaceCliJson.Default.DotNetToolchainInstallation);
         }
 
-        DotNetToolchainResolution resolution = await service.ResolveAsync(requirements, selected.Lock, cancellationToken);
+        DotNetToolchainResolution resolution =
+            await service.ResolveAsync(requirements, selected.Lock, cancellationToken);
         return await WriteAsync(resolution, DotNetWorkspaceCliJson.Default.DotNetToolchainResolution,
             resolution.SelectionSha256 is null ? 1 : 0);
     }
@@ -126,10 +139,12 @@ internal static partial class DotNetWorkspaceCommand
             {
                 throw new ArgumentException("Repeated .NET inspection option: " + flag, nameof(args));
             }
+
             if (flag == "--evaluate")
             {
                 continue;
             }
+
             if (++index == args.Length)
             {
                 throw new ArgumentException("Value required for .NET inspection option: " + flag, nameof(args));
@@ -183,8 +198,14 @@ internal static partial class DotNetWorkspaceCommand
         return exitCode;
     }
 
-    private sealed record ToolOptions(string? SdkVersion, string? Lock, string? Approval, bool Yes,
-        DotNetRuntimeKind? Runtime, string? RuntimeVersion, string? Workload)
+    private sealed record ToolOptions(
+        string? SdkVersion,
+        string? Lock,
+        string? Approval,
+        bool Yes,
+        DotNetRuntimeKind? Runtime,
+        string? RuntimeVersion,
+        string? Workload)
     {
         internal static ToolOptions Parse(string[] args)
         {
@@ -202,10 +223,12 @@ internal static partial class DotNetWorkspaceCommand
                 {
                     throw new ArgumentException("Repeated .NET tooling option: " + flag, nameof(args));
                 }
+
                 if (flag == "--yes")
                 {
                     continue;
                 }
+
                 if (++index == args.Length)
                 {
                     throw new ArgumentException("Value required for .NET tooling option: " + flag, nameof(args));
@@ -222,6 +245,7 @@ internal static partial class DotNetWorkspaceCommand
                     default: throw new ArgumentException("Unknown .NET tooling option: " + flag, nameof(args));
                 }
             }
+
             return runtime is null && runtimeVersion is not null
                 ? throw new ArgumentException("--runtime-version requires a --runtime identity.", nameof(args))
                 : new(version, toolchainLock, approval, flags.Contains("--yes"), runtime, runtimeVersion, workload);

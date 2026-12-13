@@ -41,8 +41,8 @@ public sealed class GitHubArtifactHttpTransport : IGitHubArtifactHttpTransport, 
         CancellationToken cancellationToken)
     {
         return uri is null || uri.Scheme != Uri.UriSchemeHttps ||
-            !string.Equals(uri.Host, "api.github.com", StringComparison.OrdinalIgnoreCase) ||
-            !uri.IsDefaultPort || uri.UserInfo.Length != 0 || uri.Fragment.Length != 0
+               !string.Equals(uri.Host, "api.github.com", StringComparison.OrdinalIgnoreCase) ||
+               !uri.IsDefaultPort || uri.UserInfo.Length != 0 || uri.Fragment.Length != 0
             ? throw new ArgumentException("Artifact API URL must be on api.github.com.", nameof(uri))
             : SendAsync(uri, token, cancellationToken);
     }
@@ -67,6 +67,7 @@ public sealed class GitHubArtifactHttpTransport : IGitHubArtifactHttpTransport, 
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             }
         }
+
         // In particular: do not send GitHub credentials, API user-agent or cookies to blob storage.
         return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
     }

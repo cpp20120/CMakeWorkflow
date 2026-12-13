@@ -26,6 +26,7 @@ public static class WorkflowBenchmarks
                 options?.Invoke(node);
             }, metrics, trial);
         }
+
         return Array.AsReadOnly(timing);
     }
 }

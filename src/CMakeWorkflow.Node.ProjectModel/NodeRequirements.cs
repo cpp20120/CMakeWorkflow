@@ -6,7 +6,8 @@ namespace CMakeWorkflow.Node.ProjectModel;
 internal static class NodeRequirements
 {
     internal static async Task<NodeToolchainRequirements> ResolveAsync(EcosystemWorkspace workspace,
-        NodePackageInput package, NodePackageInput root, NodeToolchainSelection selection, CancellationToken cancellationToken)
+        NodePackageInput package, NodePackageInput root, NodeToolchainSelection selection,
+        CancellationToken cancellationToken)
     {
         List<EcosystemDiagnostic> diagnostics = [];
         List<(NodePackageManager Kind, string Source)> managers = [];
@@ -30,7 +31,8 @@ internal static class NodeRequirements
                 }
                 else
                 {
-                    diagnostics.Add(new("unsupported-package-manager", input.Project.Manifest, $"Unsupported package manager '{declaration.Raw}'."));
+                    diagnostics.Add(new("unsupported-package-manager", input.Project.Manifest,
+                        $"Unsupported package manager '{declaration.Raw}'."));
                 }
             }
 
@@ -45,12 +47,14 @@ internal static class NodeRequirements
             {
                 bool npmPair = input.Lockfiles.All(item => item.Manager == NodePackageManager.Npm);
                 diagnostics.Add(new(npmPair ? "shadowed-package-lock" : "conflicting-lockfiles", input.Project.Manifest,
-                    npmPair ? "npm-shrinkwrap.json takes precedence over package-lock.json." :
-                        "Multiple package managers have lockfiles at this root.", !npmPair));
+                    npmPair
+                        ? "npm-shrinkwrap.json takes precedence over package-lock.json."
+                        : "Multiple package managers have lockfiles at this root.", !npmPair));
             }
         }
 
-        (NodePackageManager manager, string source) = managers.Count == 0 ? (NodePackageManager.Npm, "default-npm") : managers[0];
+        (NodePackageManager manager, string source) =
+            managers.Count == 0 ? (NodePackageManager.Npm, "default-npm") : managers[0];
         if (managers.Exists(item => item.Kind != manager))
         {
             diagnostics.Add(new("conflicting-package-managers", package.Project.Manifest,
@@ -59,7 +63,8 @@ internal static class NodeRequirements
 
         if (package.Lockfiles.IsEmpty && root.Lockfiles.IsEmpty)
         {
-            diagnostics.Add(new("missing-lockfile", root.Project.Manifest, "No package manager lockfile was found.", false));
+            diagnostics.Add(new("missing-lockfile", root.Project.Manifest, "No package manager lockfile was found.",
+                false));
         }
 
         List<NodeVersionRequirement> runtime = [];
@@ -84,7 +89,8 @@ internal static class NodeRequirements
                 if (declaration.Integrity is { } integrity)
                 {
                     diagnostics.Add(new("package-manager-integrity", path,
-                        "Package manager integrity declaration requires a matching admitted distribution: " + integrity, false));
+                        "Package manager integrity declaration requires a matching admitted distribution: " + integrity,
+                        false));
                 }
             }
 
@@ -92,7 +98,8 @@ internal static class NodeRequirements
             {
                 try
                 {
-                    byte[] bytes = await workspace.ReadAsync(Path.Combine(workspace.Root, file), 8192, cancellationToken);
+                    byte[] bytes =
+                        await workspace.ReadAsync(Path.Combine(workspace.Root, file), 8192, cancellationToken);
                     using StringReader reader = new(System.Text.Encoding.UTF8.GetString(bytes).TrimStart('\ufeff'));
                     List<string> lines = [];
                     while (await reader.ReadLineAsync(cancellationToken) is { } line)
@@ -103,9 +110,11 @@ internal static class NodeRequirements
                             lines.Add(value);
                         }
                     }
+
                     Add(runtime, lines.Count == 1 ? lines[0] : "", file);
                 }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException
+                                                  or InvalidDataException)
                 {
                     diagnostics.Add(new("invalid-version-file", file, error.Message));
                 }
@@ -114,8 +123,11 @@ internal static class NodeRequirements
 
         Validate(runtime, "Node.js");
         Validate(managerVersion, manager.ToString());
-        ImmutableArray<string> integrityRequirements = [.. Inputs(package, root).Select(input => input.Manifest.PackageManager?.Integrity)
-            .OfType<string>().Distinct(StringComparer.Ordinal)];
+        ImmutableArray<string> integrityRequirements =
+        [
+            .. Inputs(package, root).Select(input => input.Manifest.PackageManager?.Integrity)
+                .OfType<string>().Distinct(StringComparer.Ordinal)
+        ];
         bool classic = package.Lockfiles.Concat(root.Lockfiles).Any(file => file.Kind == NodeLockfileKind.YarnClassic);
         bool modern = package.Lockfiles.Concat(root.Lockfiles).Any(file => file.Kind == NodeLockfileKind.YarnModern);
         if (classic && modern)
@@ -123,6 +135,7 @@ internal static class NodeRequirements
             diagnostics.Add(new("conflicting-yarn-lock-formats", package.Project.Manifest,
                 "The package and Workspace root have incompatible Yarn lockfile families."));
         }
+
         return new(manager, source, [.. runtime], [.. managerVersion], [.. diagnostics])
         {
             PackageManagerIntegrity = integrityRequirements,
@@ -132,7 +145,8 @@ internal static class NodeRequirements
 
         void Validate(List<NodeVersionRequirement> constraints, string product)
         {
-            foreach (NodeVersionRequirement invalid in constraints.Where(item => item.Kind == NodeVersionKind.Unsupported))
+            foreach (NodeVersionRequirement invalid in constraints.Where(item =>
+                         item.Kind == NodeVersionKind.Unsupported))
             {
                 diagnostics.Add(new("unsupported-version-expression", invalid.Source,
                     $"{product} version expression '{invalid.Expression}' is unsupported."));
@@ -153,13 +167,15 @@ internal static class NodeRequirements
     private static string? Engine(NodePackageInput input, string engine) =>
         input.Manifest.Engines.FirstOrDefault(item => item.Name == engine)?.Value;
 
-    private static void Add(List<NodeVersionRequirement> requirements, string? expression, string source, bool exactOnly = false)
+    private static void Add(List<NodeVersionRequirement> requirements, string? expression, string source,
+        bool exactOnly = false)
     {
         if (expression is not null)
         {
             NodeVersionRequirement requirement = NodeVersions.Parse(expression, source);
             requirements.Add(exactOnly && requirement.Kind != NodeVersionKind.Exact
-                ? requirement with { Kind = NodeVersionKind.Unsupported } : requirement);
+                ? requirement with { Kind = NodeVersionKind.Unsupported }
+                : requirement);
         }
     }
 }

@@ -21,6 +21,7 @@ internal static partial class NativeExecutionReportCodec
         {
             Write(wire.InitFinishedAt(), finishedAt);
         }
+
         wire.SetStatus(value.Status);
         int nodeCount = includeNodes ? value.Nodes.Count : 0;
         Wire.WorkflowReport.NodesListBuilder nodesWire = wire.InitNodes(nodeCount);
@@ -28,32 +29,40 @@ internal static partial class NativeExecutionReportCodec
         {
             Write(nodesWire[i], value.Nodes[i]);
         }
+
         wire.SetError(value.Error);
         Wire.WorkflowReport.FindingsListBuilder findingsWire = wire.InitFindings(value.Findings.Count);
         for (int i = 0; i < value.Findings.Count; i++)
         {
             Write(findingsWire[i], value.Findings[i]);
         }
+
         wire.SetResumeCount(value.ResumeCount);
         wire.SetRecoveryPhase(value.RecoveryPhase);
-        Wire.WorkflowReport.ReconciliationsListBuilder reconciliationsWire = wire.InitReconciliations(value.Reconciliations.Count);
+        Wire.WorkflowReport.ReconciliationsListBuilder reconciliationsWire =
+            wire.InitReconciliations(value.Reconciliations.Count);
         for (int i = 0; i < value.Reconciliations.Count; i++)
         {
             Write(reconciliationsWire[i], value.Reconciliations[i]);
         }
+
         if (value.Environment is { } environment)
         {
             Write(wire.InitEnvironment(), environment);
         }
+
         if (value.EnvironmentAtEnd is { } environmentAtEnd)
         {
             Write(wire.InitEnvironmentAtEnd(), environmentAtEnd);
         }
-        Wire.WorkflowReport.BuildEnvironmentsListBuilder buildEnvironmentsWire = wire.InitBuildEnvironments(value.BuildEnvironments.Count);
+
+        Wire.WorkflowReport.BuildEnvironmentsListBuilder buildEnvironmentsWire =
+            wire.InitBuildEnvironments(value.BuildEnvironments.Count);
         for (int i = 0; i < value.BuildEnvironments.Count; i++)
         {
             Write(buildEnvironmentsWire[i], value.BuildEnvironments[i]);
         }
+
         Wire.WorkflowReport.ToolchainsListBuilder toolchainsWire = wire.InitToolchains(value.Toolchains.Count);
         for (int i = 0; i < value.Toolchains.Count; i++)
         {
@@ -104,7 +113,9 @@ internal static partial class NativeExecutionReportCodec
             Workflow = Required(wire.DecodeWorkflow()),
             ManifestHash = Required(wire.DecodeManifestHash()),
             SourceSnapshotId = wire.DecodeSourceSnapshotId(),
-            StartedAt = wire.HasStartedAt ? ReadTimestamp(wire.StartedAt) : throw new InvalidDataException("Missing required report timestamp StartedAt."),
+            StartedAt = wire.HasStartedAt
+                ? ReadTimestamp(wire.StartedAt)
+                : throw new InvalidDataException("Missing required report timestamp StartedAt."),
             FinishedAt = wire.HasFinishedAt ? ReadTimestamp(wire.FinishedAt) : null,
             Status = Required(wire.DecodeStatus()),
             Nodes = nodes,
@@ -128,11 +139,13 @@ internal static partial class NativeExecutionReportCodec
         {
             Write(wire.InitBenchmarkTrial(), benchmarkTrial);
         }
+
         Wire.NodeResult.DependenciesListBuilder dependenciesWire = wire.InitDependencies(value.Dependencies.Count);
         for (int i = 0; i < value.Dependencies.Count; i++)
         {
             dependenciesWire.Set(i, value.Dependencies[i]);
         }
+
         wire.SetBuildDirectory(value.BuildDirectory);
         wire.SetConfiguration(value.Configuration);
         wire.SetTarget(value.Target);
@@ -141,18 +154,22 @@ internal static partial class NativeExecutionReportCodec
         {
             Write(wire.InitStartedAt(), startedAt);
         }
+
         if (value.FinishedAt is { } finishedAt)
         {
             Write(wire.InitFinishedAt(), finishedAt);
         }
+
         if (value.DurationSeconds is { } durationSeconds)
         {
             wire.InitDurationSeconds().SetValue(durationSeconds);
         }
+
         if (value.ProcessDurationSeconds is { } processDurationSeconds)
         {
             wire.InitProcessDurationSeconds().SetValue(processDurationSeconds);
         }
+
         if (value.Metrics is { } metrics)
         {
             Wire.NodeResult.MetricsListBuilder metricsWire = wire.InitMetrics(metrics.Count);
@@ -161,14 +178,17 @@ internal static partial class NativeExecutionReportCodec
                 Write(metricsWire[i], metrics[i]);
             }
         }
+
         if (value.ProcessResources is { } processResources)
         {
             Write(wire.InitProcessResources(), processResources);
         }
+
         if (value.ExitCode is { } exitCode)
         {
             wire.InitExitCode().SetValue(exitCode);
         }
+
         wire.SetExecutable(value.Executable);
         wire.SetExecutableSha256(value.ExecutableSha256);
         Wire.NodeResult.ArgumentsListBuilder argumentsWire = wire.InitArguments(value.Arguments.Count);
@@ -176,6 +196,7 @@ internal static partial class NativeExecutionReportCodec
         {
             argumentsWire.Set(i, value.Arguments[i]);
         }
+
         wire.SetEnvironmentOverrideHash(value.EnvironmentOverrideHash);
         wire.SetToolchainFingerprint(value.ToolchainFingerprint);
         wire.SetBuildVariantId(value.BuildVariantId);
@@ -185,11 +206,13 @@ internal static partial class NativeExecutionReportCodec
         {
             Write(wire.InitCompilerCache(), compilerCache);
         }
+
         wire.SetActionDigest(value.ActionDigest);
         if (value.ActionCacheHit is { } actionCacheHit)
         {
             wire.InitActionCacheHit().SetValue(actionCacheHit);
         }
+
         wire.SetWorkingDirectory(value.WorkingDirectory);
         wire.SetStdout(value.Stdout);
         wire.SetStderr(value.Stderr);
@@ -198,34 +221,42 @@ internal static partial class NativeExecutionReportCodec
         {
             Write(wire.InitRequestedContext(), requestedContext);
         }
+
         if (value.ObservedContext is { } observedContext)
         {
             Write(wire.InitObservedContext(), observedContext);
         }
+
         if (value.ObservationAfter is { } observationAfter)
         {
             Write(wire.InitObservationAfter(), observationAfter);
         }
+
         if (value.BuildVerification is { } buildVerification)
         {
             Write(wire.InitBuildVerification(), buildVerification);
         }
+
         if (value.Artifact is { } artifact)
         {
             Write(wire.InitArtifact(), artifact);
         }
+
         if (value.Configure is { } configure)
         {
             Write(wire.InitConfigure(), configure);
         }
+
         if (value.SessionBefore is { } sessionBefore)
         {
             Write(wire.InitSessionBefore(), sessionBefore);
         }
+
         if (value.SessionAfter is { } sessionAfter)
         {
             Write(wire.InitSessionAfter(), sessionAfter);
         }
+
         wire.SetExperimentResult(value.ExperimentResult);
         Wire.NodeResult.OutputsListBuilder outputsWire = wire.InitOutputs(value.Outputs.Count);
         int outputsIndex = 0;
@@ -235,12 +266,16 @@ internal static partial class NativeExecutionReportCodec
             entry.SetKey(key);
             entry.SetValue(item);
         }
-        Wire.NodeResult.DeclaredArtifactsListBuilder declaredArtifactsWire = wire.InitDeclaredArtifacts(value.DeclaredArtifacts.Count);
+
+        Wire.NodeResult.DeclaredArtifactsListBuilder declaredArtifactsWire =
+            wire.InitDeclaredArtifacts(value.DeclaredArtifacts.Count);
         for (int i = 0; i < value.DeclaredArtifacts.Count; i++)
         {
             Write(declaredArtifactsWire[i], value.DeclaredArtifacts[i]);
         }
-        Wire.NodeResult.ExecutionConditionsListBuilder executionConditionsWire = wire.InitExecutionConditions(value.ExecutionConditions.Count);
+
+        Wire.NodeResult.ExecutionConditionsListBuilder executionConditionsWire =
+            wire.InitExecutionConditions(value.ExecutionConditions.Count);
         int executionConditionsIndex = 0;
         foreach ((string key, string item) in value.ExecutionConditions)
         {
@@ -248,6 +283,7 @@ internal static partial class NativeExecutionReportCodec
             entry.SetKey(key);
             entry.SetValue(item);
         }
+
         if (value.Profile is { } profile)
         {
             Write(wire.InitProfile(), profile);
@@ -427,6 +463,7 @@ internal static partial class NativeExecutionReportCodec
         {
             wire.InitPeakRssBytes().SetValue(peakRssBytes);
         }
+
         if (value.CpuSeconds is { } cpuSeconds)
         {
             wire.InitCpuSeconds().SetValue(cpuSeconds);
@@ -455,30 +492,37 @@ internal static partial class NativeExecutionReportCodec
         {
             wire.InitHits().SetValue(hits);
         }
+
         if (value.Misses is { } misses)
         {
             wire.InitMisses().SetValue(misses);
         }
+
         if (value.RemoteReadHits is { } remoteReadHits)
         {
             wire.InitRemoteReadHits().SetValue(remoteReadHits);
         }
+
         if (value.RemoteWrites is { } remoteWrites)
         {
             wire.InitRemoteWrites().SetValue(remoteWrites);
         }
+
         if (value.CompilerWorkSeconds is { } compilerWorkSeconds)
         {
             wire.InitCompilerWorkSeconds().SetValue(compilerWorkSeconds);
         }
+
         if (value.BytesRead is { } bytesRead)
         {
             wire.InitBytesRead().SetValue(bytesRead);
         }
+
         if (value.BytesWritten is { } bytesWritten)
         {
             wire.InitBytesWritten().SetValue(bytesWritten);
         }
+
         if (value.CompileSeconds is { } compileSeconds)
         {
             wire.InitCompileSeconds().SetValue(compileSeconds);
@@ -537,11 +581,14 @@ internal static partial class NativeExecutionReportCodec
         {
             wire.InitMultiConfig().SetValue(multiConfig);
         }
-        Wire.ObservedBuildContext.ConfigurationsListBuilder configurationsWire = wire.InitConfigurations(value.Configurations.Count);
+
+        Wire.ObservedBuildContext.ConfigurationsListBuilder configurationsWire =
+            wire.InitConfigurations(value.Configurations.Count);
         for (int i = 0; i < value.Configurations.Count; i++)
         {
             configurationsWire.Set(i, value.Configurations[i]);
         }
+
         wire.SetIndexFile(value.IndexFile);
         wire.SetIndexHash(value.IndexHash);
         wire.SetCMakeExecutable(value.CMakeExecutable);
@@ -553,16 +600,20 @@ internal static partial class NativeExecutionReportCodec
         {
             toolchainsWire.Set(i, value.Toolchains[i]);
         }
+
         Wire.ObservedBuildContext.TargetsListBuilder targetsWire = wire.InitTargets(value.Targets.Count);
         for (int i = 0; i < value.Targets.Count; i++)
         {
             Write(targetsWire[i], value.Targets[i]);
         }
-        Wire.ObservedBuildContext.DiagnosticsListBuilder diagnosticsWire = wire.InitDiagnostics(value.Diagnostics.Count);
+
+        Wire.ObservedBuildContext.DiagnosticsListBuilder
+            diagnosticsWire = wire.InitDiagnostics(value.Diagnostics.Count);
         for (int i = 0; i < value.Diagnostics.Count; i++)
         {
             diagnosticsWire.Set(i, value.Diagnostics[i]);
         }
+
         if (value.ManagedConfigure is { } managedConfigure)
         {
             Write(wire.InitManagedConfigure(), managedConfigure);
@@ -654,6 +705,7 @@ internal static partial class NativeExecutionReportCodec
         {
             wire.InitExitCode().SetValue(exitCode);
         }
+
         wire.SetExecutable(value.Executable);
         wire.SetWorkingDirectory(value.WorkingDirectory);
         wire.SetBuildVariantId(value.BuildVariantId);
@@ -676,7 +728,9 @@ internal static partial class NativeExecutionReportCodec
         return new()
         {
             State = Required(wire.DecodeState()),
-            At = wire.HasAt ? ReadTimestamp(wire.At) : throw new InvalidDataException("Missing required report timestamp At."),
+            At = wire.HasAt
+                ? ReadTimestamp(wire.At)
+                : throw new InvalidDataException("Missing required report timestamp At."),
             BuildDirectory = Required(wire.DecodeBuildDirectory()),
             SourceDirectory = Required(wire.DecodeSourceDirectory()),
             Preset = wire.DecodePreset(),
@@ -698,6 +752,7 @@ internal static partial class NativeExecutionReportCodec
         {
             wire.InitBackendExitCode().SetValue(backendExitCode);
         }
+
         wire.SetObservationIndex(value.ObservationIndex);
         if (value.Generation is { } generation)
         {
@@ -708,7 +763,9 @@ internal static partial class NativeExecutionReportCodec
     private static NativeBuildResult ReadNativeBuildResult(Wire.NativeBuildResult.Reader wire)
     {
         return new(
-            wire.HasTarget ? ReadCMakeTargetRef(wire.Target) : throw new InvalidDataException("Missing required report field Target."),
+            wire.HasTarget
+                ? ReadCMakeTargetRef(wire.Target)
+                : throw new InvalidDataException("Missing required report field Target."),
             Required(wire.DecodeVerification()),
             wire.HasBackendExitCode ? wire.BackendExitCode.Value : null,
             wire.DecodeObservationIndex(),
@@ -756,7 +813,9 @@ internal static partial class NativeExecutionReportCodec
     {
         return new(
             Required(wire.DecodeBuildNode()),
-            wire.HasTarget ? ReadCMakeTargetRef(wire.Target) : throw new InvalidDataException("Missing required report field Target."),
+            wire.HasTarget
+                ? ReadCMakeTargetRef(wire.Target)
+                : throw new InvalidDataException("Missing required report field Target."),
             Required(wire.DecodeExecutable()),
             Required(wire.DecodeSha256()),
             Required(wire.DecodeMaterialization()));
@@ -779,7 +838,9 @@ internal static partial class NativeExecutionReportCodec
             Required(wire.DecodeMode()),
             Required(wire.DecodePolicy()),
             Required(wire.DecodeProvenance()),
-            wire.HasGeneration ? ReadGenerationObservation(wire.Generation) : throw new InvalidDataException("Missing required report field Generation."),
+            wire.HasGeneration
+                ? ReadGenerationObservation(wire.Generation)
+                : throw new InvalidDataException("Missing required report field Generation."),
             Required(wire.DecodeGenerationChange()),
             wire.ObservedPropertiesChanged,
             wire.RequiresConfigure);
@@ -825,28 +886,34 @@ internal static partial class NativeExecutionReportCodec
         {
             wire.InitTargetProcessId().SetValue(targetProcessId);
         }
+
         if (value.TargetStartedAt is { } targetStartedAt)
         {
             Write(wire.InitTargetStartedAt(), targetStartedAt);
         }
+
         if (value.TargetFinishedAt is { } targetFinishedAt)
         {
             Write(wire.InitTargetFinishedAt(), targetFinishedAt);
         }
+
         wire.SetEventSource(value.EventSource);
         wire.SetLaunchModel(value.LaunchModel);
         wire.SetStartGuarantee(value.StartGuarantee);
         wire.SetAttribution(value.Attribution);
-        Wire.WorkflowProfileEvidence.SupportedModesListBuilder supportedModesWire = wire.InitSupportedModes(value.SupportedModes.Count);
+        Wire.WorkflowProfileEvidence.SupportedModesListBuilder supportedModesWire =
+            wire.InitSupportedModes(value.SupportedModes.Count);
         for (int i = 0; i < value.SupportedModes.Count; i++)
         {
             supportedModesWire.Set(i, value.SupportedModes[i]);
         }
+
         Wire.WorkflowProfileEvidence.RawFormatsListBuilder rawFormatsWire = wire.InitRawFormats(value.RawFormats.Count);
         for (int i = 0; i < value.RawFormats.Count; i++)
         {
             rawFormatsWire.Set(i, value.RawFormats[i]);
         }
+
         wire.SetCpuSet(value.CpuSet);
         wire.SetCpuAffinityLauncher(value.CpuAffinityLauncher);
         wire.SetMemoryStallEvent(value.MemoryStallEvent);
@@ -858,7 +925,8 @@ internal static partial class NativeExecutionReportCodec
             Wire.WorkflowProfileAnalysis.Builder target = wire.InitAnalysis();
             target.SetVersion(1);
             target.SetStatus(analysis.Status);
-            Wire.WorkflowProfileAnalysis.MeasurementsListBuilder measurements = target.InitMeasurements(analysis.Measurements.Count);
+            Wire.WorkflowProfileAnalysis.MeasurementsListBuilder measurements =
+                target.InitMeasurements(analysis.Measurements.Count);
             for (int i = 0; i < measurements.Count; i++)
             {
                 WorkflowProfileMeasurement sample = analysis.Measurements[i];
@@ -894,8 +962,12 @@ internal static partial class NativeExecutionReportCodec
             Required(wire.DecodeMode()),
             Required(wire.DecodeStatus()),
             wire.ExitCode,
-            wire.HasStartedAt ? ReadTimestamp(wire.StartedAt) : throw new InvalidDataException("Missing required report timestamp StartedAt."),
-            wire.HasFinishedAt ? ReadTimestamp(wire.FinishedAt) : throw new InvalidDataException("Missing required report timestamp FinishedAt."),
+            wire.HasStartedAt
+                ? ReadTimestamp(wire.StartedAt)
+                : throw new InvalidDataException("Missing required report timestamp StartedAt."),
+            wire.HasFinishedAt
+                ? ReadTimestamp(wire.FinishedAt)
+                : throw new InvalidDataException("Missing required report timestamp FinishedAt."),
             Required(wire.DecodeExecutable()),
             Required(wire.DecodeExecutableSha256()),
             Required(wire.DecodeRawTrace()),
@@ -953,7 +1025,8 @@ internal static partial class NativeExecutionReportCodec
         wire.SetSeverity(value.Severity);
         wire.SetNodeId(value.NodeId);
         wire.SetMessage(value.Message);
-        Wire.WorkflowFinding.SuggestedProfilesListBuilder suggestedProfilesWire = wire.InitSuggestedProfiles(value.SuggestedProfiles.Length);
+        Wire.WorkflowFinding.SuggestedProfilesListBuilder suggestedProfilesWire =
+            wire.InitSuggestedProfiles(value.SuggestedProfiles.Length);
         for (int i = 0; i < value.SuggestedProfiles.Length; i++)
         {
             suggestedProfilesWire.Set(i, value.SuggestedProfiles[i]);
@@ -993,6 +1066,7 @@ internal static partial class NativeExecutionReportCodec
         {
             Write(wire.InitPreviousNode(), previousNode);
         }
+
         wire.SetProcessesConfirmedStopped(value.ProcessesConfirmedStopped);
     }
 
@@ -1000,7 +1074,9 @@ internal static partial class NativeExecutionReportCodec
     {
         return new(
             Required(wire.DecodeId()),
-            wire.HasTimestamp ? ReadTimestamp(wire.Timestamp) : throw new InvalidDataException("Missing required report timestamp Timestamp."),
+            wire.HasTimestamp
+                ? ReadTimestamp(wire.Timestamp)
+                : throw new InvalidDataException("Missing required report timestamp Timestamp."),
             Required(wire.DecodeActor()),
             Required(wire.DecodeHost()),
             wire.DecodeNodeId(),
@@ -1024,10 +1100,12 @@ internal static partial class NativeExecutionReportCodec
         {
             wire.InitPhysicalPackages().SetValue(physicalPackages);
         }
+
         if (value.PhysicalCores is { } physicalCores)
         {
             wire.InitPhysicalCores().SetValue(physicalCores);
         }
+
         wire.SetOperatingSystem(value.OperatingSystem);
         wire.SetKernelVersion(value.KernelVersion);
         wire.SetAffinity(value.Affinity);
@@ -1124,6 +1202,7 @@ internal static partial class NativeExecutionReportCodec
         {
             Write(wire.InitLinker(), linker);
         }
+
         wire.SetSdkArtifactSha256(value.SdkArtifactSha256);
         wire.SetRuntime(value.Runtime);
         wire.SetEnvironmentLockSha256(value.EnvironmentLockSha256);
@@ -1135,9 +1214,15 @@ internal static partial class NativeExecutionReportCodec
     private static LinuxToolchainIdentity ReadLinuxToolchainIdentity(Wire.LinuxToolchainIdentity.Reader wire)
     {
         return new(
-            wire.HasCMake ? ReadWorkflowToolSelection(wire.CMake) : throw new InvalidDataException("Missing required report field CMake."),
-            wire.HasCTest ? ReadWorkflowToolSelection(wire.CTest) : throw new InvalidDataException("Missing required report field CTest."),
-            wire.HasNinja ? ReadWorkflowToolSelection(wire.Ninja) : throw new InvalidDataException("Missing required report field Ninja."),
+            wire.HasCMake
+                ? ReadWorkflowToolSelection(wire.CMake)
+                : throw new InvalidDataException("Missing required report field CMake."),
+            wire.HasCTest
+                ? ReadWorkflowToolSelection(wire.CTest)
+                : throw new InvalidDataException("Missing required report field CTest."),
+            wire.HasNinja
+                ? ReadWorkflowToolSelection(wire.Ninja)
+                : throw new InvalidDataException("Missing required report field Ninja."),
             Required(wire.DecodeCCompiler()),
             Required(wire.DecodeCCompilerSha256()),
             Required(wire.DecodeCxxCompilerSha256()),

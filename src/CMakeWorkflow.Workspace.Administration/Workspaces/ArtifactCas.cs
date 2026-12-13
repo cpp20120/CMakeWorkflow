@@ -21,10 +21,11 @@ internal sealed class ArtifactCas(string directory)
         string id = OperationId(snapshot.OperationId);
         string reportDigest = Digest(catalog.ReportSha256);
         if (OperationId(catalog.OperationId) != id || OperationId(operation.OperationId) != id
-            || catalog.Artifacts.Count is < 1 or > 512
-            || catalog.Artifacts.SingleOrDefault(a => a.ArtifactId == "report") is not { } report
-            || report.Size is < 0 or > (16 * 1024 * 1024)
-            || Digest(report.Sha256) != reportDigest)
+                                                   || catalog.Artifacts.Count is < 1 or > 512
+                                                   || catalog.Artifacts.SingleOrDefault(a => a.ArtifactId == "report")
+                                                       is not { } report
+                                                   || report.Size is < 0 or > (16 * 1024 * 1024)
+                                                   || Digest(report.Sha256) != reportDigest)
         {
             throw new InvalidDataException("Artifact catalog does not match its finalized operation report.");
         }
@@ -40,8 +41,11 @@ internal sealed class ArtifactCas(string directory)
             throw new InvalidDataException("Artifact catalog does not contain the referenced native report.");
         }
 
-        CasArtifact[] entries = [.. catalog.Artifacts.Select(ToArtifact)
-            .OrderBy(a => a.ArtifactId, StringComparer.Ordinal)];
+        CasArtifact[] entries =
+        [
+            .. catalog.Artifacts.Select(ToArtifact)
+                .OrderBy(a => a.ArtifactId, StringComparer.Ordinal)
+        ];
         if (entries.Select(a => a.ArtifactId).Distinct(StringComparer.Ordinal).Count() != entries.Length)
         {
             throw new InvalidDataException("Duplicate artifact ID in finalized catalog.");
@@ -51,9 +55,11 @@ internal sealed class ArtifactCas(string directory)
         using CasReferenceIndex index = new(files);
         CasOperation? existing = await TryReadAsync(id, index, ct);
         if (existing is not null && (existing.WorkspaceId != snapshot.WorkspaceId
-            || existing.ReportDigest != reportDigest || !existing.Artifacts.SequenceEqual(entries)
-            || (existing.SchemaVersion == 2 && (existing.NativeReportDocumentId != nativeDocument ||
-                existing.NativeReportBlobId != nativeBlob))))
+                                     || existing.ReportDigest != reportDigest ||
+                                     !existing.Artifacts.SequenceEqual(entries)
+                                     || (existing.SchemaVersion == 2 &&
+                                         (existing.NativeReportDocumentId != nativeDocument ||
+                                          existing.NativeReportBlobId != nativeBlob))))
         {
             throw new InvalidDataException("This operation ID already names different artifact evidence.");
         }
@@ -81,6 +87,7 @@ internal sealed class ArtifactCas(string directory)
                 {
                     RandomAccess.FlushToDisk(file.SafeFileHandle);
                 }
+
                 ct.ThrowIfCancellationRequested();
                 DurableByteWriter.PublishNewFile(downloaded, blob);
             }
@@ -103,10 +110,12 @@ internal sealed class ArtifactCas(string directory)
                 {
                     throw new InvalidDataException("Native report belongs to another workspace or operation.");
                 }
+
                 hostId = nativeReport.Report.Environment?.HostId;
             }
 
-            CasOperation receipt = new(nativeBlob is null ? 1 : 2, snapshot.WorkspaceId, id, hostId, reportDigest, true, entries)
+            CasOperation receipt = new(nativeBlob is null ? 1 : 2, snapshot.WorkspaceId, id, hostId, reportDigest, true,
+                entries)
             {
                 NativeReportDocumentId = nativeDocument,
                 NativeReportBlobId = nativeBlob
@@ -141,8 +150,11 @@ internal sealed class ArtifactCas(string directory)
         }
 
         CasOperation updated = current with { Pinned = pinned };
-        return current.Pinned == pinned ? updated
-            : await WriteAsync(updated, index ?? throw new InvalidOperationException("Import legacy receipts into an indexed CAS before changing pins."), ct);
+        return current.Pinned == pinned
+            ? updated
+            : await WriteAsync(updated,
+                index ?? throw new InvalidOperationException(
+                    "Import legacy receipts into an indexed CAS before changing pins."), ct);
     }
 
     internal async Task FetchAsync(string operation, string artifactId, string destination, CancellationToken ct)
@@ -151,7 +163,7 @@ internal sealed class ArtifactCas(string directory)
         using CasReferenceIndex? index = await files.HasIndexedActionsAsync(ct) ? new(files) : null;
         CasOperation reference = await ReadAsync(OperationId(operation), index, ct);
         CasArtifact entry = reference.Artifacts.SingleOrDefault(a => a.ArtifactId == artifactId)
-                          ?? throw new KeyNotFoundException("Unknown artifact for this operation.");
+                            ?? throw new KeyNotFoundException("Unknown artifact for this operation.");
         await files.RestoreAsync(entry.Digest, entry.Size, destination, ct);
     }
 
@@ -169,6 +181,7 @@ internal sealed class ArtifactCas(string directory)
             {
                 throw new InvalidDataException("Legacy operation receipt found in an indexed CAS.");
             }
+
             using CasReferenceIndex index = new(files);
             foreach (CasReferenceIndex.ReceiptReference reference in index.Receipts(ct))
             {
@@ -233,6 +246,7 @@ internal sealed class ArtifactCas(string directory)
             {
                 await verification.VerifyAsync(artifact.Digest, artifact.Size, ct);
             }
+
             _ = reachable.Add(artifact.Digest);
         }
     }
@@ -241,9 +255,9 @@ internal sealed class ArtifactCas(string directory)
     {
         DirectoryInfo? metadata = Directory.GetParent(files.Root);
         return metadata?.Parent is { } workspace &&
-            string.Equals(Path.TrimEndingDirectorySeparator(files.Root),
-                WorkflowLedgerPath.Documents(workspace.FullName),
-                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+               string.Equals(Path.TrimEndingDirectorySeparator(files.Root),
+                   WorkflowLedgerPath.Documents(workspace.FullName),
+                   OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
             ? WorkspaceDeploymentLease.Open(workspace.FullName, exclusive: false)
             : null;
     }
@@ -295,26 +309,33 @@ internal sealed class ArtifactCas(string directory)
         {
             throw new InvalidDataException("CAS operation reference exceeds 4 MiB.");
         }
+
         CasOperation? receipt = JsonSerializer.Deserialize(await File.ReadAllBytesAsync(path, ct),
             ArtifactCasJson.Default.CasOperation);
         return receipt is not { SchemaVersion: 1 } || receipt.OperationId != operation
-            || receipt.Artifacts is not { Count: > 0 and <= 512 }
-            || !ArtifactStoreFiles.IsCanonicalHex(receipt.ReportDigest, 64)
-            || receipt.Artifacts.Any(a => a is null || !ArtifactStoreFiles.IsCanonicalHex(a.Digest, 64) || a.Size < 0)
-            || receipt.Artifacts.SingleOrDefault(a => a.ArtifactId == "report")?.Digest != receipt.ReportDigest
+                                                   || receipt.Artifacts is not { Count: > 0 and <= 512 }
+                                                   || !ArtifactStoreFiles.IsCanonicalHex(receipt.ReportDigest, 64)
+                                                   || receipt.Artifacts.Any(a =>
+                                                       a is null || !ArtifactStoreFiles.IsCanonicalHex(a.Digest, 64) ||
+                                                       a.Size < 0)
+                                                   || receipt.Artifacts.SingleOrDefault(a => a.ArtifactId == "report")
+                                                       ?.Digest != receipt.ReportDigest
             ? throw new InvalidDataException("Invalid CAS operation reference.")
             : receipt;
     }
 
-    internal async Task<int> ImportLegacyReceiptsAsync(string sourceDirectory, Func<Task> beforeCommit, CancellationToken ct)
+    internal async Task<int> ImportLegacyReceiptsAsync(string sourceDirectory, Func<Task> beforeCommit,
+        CancellationToken ct)
     {
         ArtifactCas legacy = new(sourceDirectory);
         ArtifactStoreFiles.RequireUnredirected(legacy.files.Root);
         ArtifactStoreFiles.RequireUnredirected(files.Root);
-        if (string.Equals(Path.TrimEndingDirectorySeparator(legacy.files.Root), Path.TrimEndingDirectorySeparator(files.Root),
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        if (string.Equals(Path.TrimEndingDirectorySeparator(legacy.files.Root),
+                Path.TrimEndingDirectorySeparator(files.Root),
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
         {
-            throw new ArgumentException("Legacy source and indexed destination must be separate stores.", nameof(sourceDirectory));
+            throw new ArgumentException("Legacy source and indexed destination must be separate stores.",
+                nameof(sourceDirectory));
         }
 
         await using ArtifactStoreFiles.StoreLease source = await legacy.files.OpenLeaseAsync(false, ct);
@@ -322,7 +343,9 @@ internal sealed class ArtifactCas(string directory)
         {
             throw new InvalidDataException("Receipt import requires a legacy CAS source.");
         }
-        await using ArtifactStoreFiles.StoreLease destination = await files.OpenLeaseAsync(false, ct, requireIndexedActions: true);
+
+        await using ArtifactStoreFiles.StoreLease destination =
+            await files.OpenLeaseAsync(false, ct, requireIndexedActions: true);
         ArtifactStoreFiles.RequireUnredirected(legacy.files.Operations);
         ArtifactStoreFiles.RequireUnredirected(legacy.files.Blobs);
         using CasReferenceIndex index = new(files);
@@ -332,7 +355,8 @@ internal sealed class ArtifactCas(string directory)
         try
         {
             CasBlobVerification verified = new(legacy.files);
-            foreach (string path in Directory.EnumerateFiles(legacy.files.Operations, "*.json").Order(StringComparer.Ordinal))
+            foreach (string path in Directory.EnumerateFiles(legacy.files.Operations, "*.json")
+                         .Order(StringComparer.Ordinal))
             {
                 string operation = OperationId(Path.GetFileNameWithoutExtension(path));
                 CasOperation receipt = await legacy.ReadLegacyAsync(operation, ct);
@@ -366,6 +390,7 @@ internal sealed class ArtifactCas(string directory)
                         await ArtifactStoreFiles.VerifyAsync(output, artifact.Digest, artifact.Size, ct);
                     }
                 }
+
                 if (existing is null)
                 {
                     additions.Add(reference);
@@ -377,6 +402,7 @@ internal sealed class ArtifactCas(string directory)
                 await beforeCommit();
                 index.PublishReceipts(additions, ct);
             }
+
             return additions.Count;
         }
         finally
@@ -394,6 +420,7 @@ internal sealed class ArtifactCas(string directory)
             {
                 throw new InvalidDataException("Operation already has another immutable artifact manifest.");
             }
+
             ct.ThrowIfCancellationRequested();
             index.SetPinned(receipt.OperationId, receipt.Pinned);
         }
@@ -442,9 +469,10 @@ internal sealed class ArtifactCas(string directory)
         await using FileStream file = File.OpenRead(path);
         using JsonDocument report = await JsonDocument.ParseAsync(file, cancellationToken: ct);
         return report.RootElement.TryGetProperty("environment", out JsonElement environment)
-            && environment.ValueKind == JsonValueKind.Object
-            && environment.TryGetProperty("hostId", out JsonElement id) && id.ValueKind == JsonValueKind.String
-            ? id.GetString() : null;
+               && environment.ValueKind == JsonValueKind.Object
+               && environment.TryGetProperty("hostId", out JsonElement id) && id.ValueKind == JsonValueKind.String
+            ? id.GetString()
+            : null;
     }
 
     private static CasArtifact ToArtifact(OperationArtifactInfo item)

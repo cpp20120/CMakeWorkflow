@@ -21,14 +21,29 @@ internal static class WorkflowProcessBackend
 {
     private const int CopyBufferSize = 81920;
 
-    internal sealed record Specification(ProcessStartInfo StartInfo, Stream StandardOutput,
-        Stream StandardError, Action<ProcessResourceUsage?>? ResourcesCompleted = null,
+    internal sealed record Specification(
+        ProcessStartInfo StartInfo,
+        Stream StandardOutput,
+        Stream StandardError,
+        Action<ProcessResourceUsage?>? ResourcesCompleted = null,
         Action<LifecycleObservation>? Observe = null);
 
-    internal enum LifecycleStage { Started = 1, IdentityObserved, CompletionObserved, TerminationRequested, TerminationConfirmed, OutcomeUnknown }
+    internal enum LifecycleStage
+    {
+        Started = 1,
+        IdentityObserved,
+        CompletionObserved,
+        TerminationRequested,
+        TerminationConfirmed,
+        OutcomeUnknown
+    }
 
-    internal sealed record LifecycleObservation(LifecycleStage Stage, int? ProcessId = null, long? StartUtcTicks = null,
-        int? ExitCode = null, string? BirthToken = null);
+    internal sealed record LifecycleObservation(
+        LifecycleStage Stage,
+        int? ProcessId = null,
+        long? StartUtcTicks = null,
+        int? ExitCode = null,
+        string? BirthToken = null);
 
     internal sealed record Outcome(int? ExitCode, Exception? StartError, ProcessResourceUsage? Resources = null);
 
@@ -42,7 +57,8 @@ internal static class WorkflowProcessBackend
     /// <param name="heartbeat">Optional elapsed-time observer; null disables heartbeat callbacks.</param>
     /// <param name="durationCompleted">Elapsed execution observer invoked after cleanup when a duration was captured.</param>
     /// <param name="ct">Execution stop token; independent of the RPC that admitted durable work.</param>
-    public static async Task<Outcome> RunAsync(Specification specification, Action<TimeSpan>? heartbeat, Action<TimeSpan> durationCompleted, CancellationToken ct)
+    public static async Task<Outcome> RunAsync(Specification specification, Action<TimeSpan>? heartbeat,
+        Action<TimeSpan> durationCompleted, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         Stopwatch processTimer = Stopwatch.StartNew();
@@ -59,6 +75,7 @@ internal static class WorkflowProcessBackend
         {
             return new(null, error);
         }
+
         if (process is null)
         {
             return new(null, new IOException("Process.Start returned null."));
@@ -186,12 +203,16 @@ internal static class WorkflowProcessBackend
                 }
 
                 Task completed;
-                try { completed = await Task.WhenAny(waiters).WaitAsync(ct); }
+                try
+                {
+                    completed = await Task.WhenAny(waiters).WaitAsync(ct);
+                }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
                     ct.ThrowIfCancellationRequested();
                     throw;
                 }
+
                 ct.ThrowIfCancellationRequested();
 
                 if (!processExited && ReferenceEquals(completed, processExit))
@@ -221,10 +242,15 @@ internal static class WorkflowProcessBackend
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            try { ct.ThrowIfCancellationRequested(); }
-            catch (OperationCanceledException callerCancellation) { primaryFailure = callerCancellation; }
+            try
+            {
+                ct.ThrowIfCancellationRequested();
+            }
+            catch (OperationCanceledException callerCancellation)
+            {
+                primaryFailure = callerCancellation;
+            }
         }
-
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
         catch (Exception error)
         {
@@ -248,7 +274,6 @@ internal static class WorkflowProcessBackend
         {
             processExitedDuringCleanup = process.HasExited;
         }
-
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
         catch (Exception error)
         {
@@ -260,11 +285,18 @@ internal static class WorkflowProcessBackend
         bool terminationRequested = windowsJob is not null
             ? ct.IsCancellationRequested || !processExitedDuringCleanup
             : !processExitedDuringCleanup;
+
         void ObserveCleanup(LifecycleObservation evidence)
         {
-            try { specification.Observe?.Invoke(evidence); }
+            try
+            {
+                specification.Observe?.Invoke(evidence);
+            }
 #pragma warning disable CA1031 // An observer cannot suppress process cleanup.
-            catch (Exception error) { observerFailures.Add(error); }
+            catch (Exception error)
+            {
+                observerFailures.Add(error);
+            }
 #pragma warning restore CA1031
         }
 
@@ -275,8 +307,10 @@ internal static class WorkflowProcessBackend
 
         if (windowsJob is not null && terminationRequested)
         {
-            try { await windowsJob.TerminateAndWaitAsync(CancellationToken.None); }
-
+            try
+            {
+                await windowsJob.TerminateAndWaitAsync(CancellationToken.None);
+            }
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
             catch (Exception error)
             {
@@ -284,7 +318,6 @@ internal static class WorkflowProcessBackend
                 terminationSucceeded = TryKillProcessTree(process, cleanupFailures);
             }
 #pragma warning restore CA1031
-
         }
         else if (terminationRequested)
         {
@@ -299,14 +332,14 @@ internal static class WorkflowProcessBackend
                 if (terminationRequested)
                 {
                     ObserveCleanup(new(cleanupFailures.Count == 0
-                        ? LifecycleStage.TerminationConfirmed : LifecycleStage.OutcomeUnknown, ExitCode: process.ExitCode));
+                        ? LifecycleStage.TerminationConfirmed
+                        : LifecycleStage.OutcomeUnknown, ExitCode: process.ExitCode));
                 }
                 else if (!completionObserved && specification.Observe is not null)
                 {
                     ObserveCleanup(new(LifecycleStage.CompletionObserved, ExitCode: process.ExitCode));
                 }
             }
-
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
             catch (Exception error)
             {
@@ -314,7 +347,6 @@ internal static class WorkflowProcessBackend
                 ObserveCleanup(new(LifecycleStage.OutcomeUnknown));
             }
 #pragma warning restore CA1031
-
         }
         else
         {
@@ -329,7 +361,7 @@ internal static class WorkflowProcessBackend
         // the child has been terminated or the termination failure is recorded.
         TryCancel(pumpStop, cleanupFailures);
         bool copiesIncomplete = (stdoutCopy.Task is not null && !stdoutCopy.Task.IsCompleted)
-                               || (stderrCopy.Task is not null && !stderrCopy.Task.IsCompleted);
+                                || (stderrCopy.Task is not null && !stderrCopy.Task.IsCompleted);
         if (copiesIncomplete)
         {
             TryCloseStandardOutput(process, cleanupFailures);
@@ -343,8 +375,10 @@ internal static class WorkflowProcessBackend
 
         if (copiesTask is not null && !copiesTaskObserved)
         {
-            try { await copiesTask; }
-
+            try
+            {
+                await copiesTask;
+            }
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
             catch
             {
@@ -353,29 +387,39 @@ internal static class WorkflowProcessBackend
                 // same member failures a second time.
             }
 #pragma warning restore CA1031
-
         }
 
         if (processWait is not null)
         {
-            try { await processWait; }
-            catch (OperationCanceledException) when (operationWaitStop?.IsCancellationRequested == true) { }
-
+            try
+            {
+                await processWait;
+            }
+            catch (OperationCanceledException) when (operationWaitStop?.IsCancellationRequested == true)
+            {
+            }
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
-            catch (Exception error) { AddUniqueFailure(cleanupFailures, primaryFailure, observerFailures, error); }
+            catch (Exception error)
+            {
+                AddUniqueFailure(cleanupFailures, primaryFailure, observerFailures, error);
+            }
 #pragma warning restore CA1031
-
         }
 
         if (windowsJob is not null)
         {
-            try { windowsJob.Dispose(); }
-
+            try
+            {
+                windowsJob.Dispose();
+            }
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
-            catch (Exception error) { cleanupFailures.Add(error); }
+            catch (Exception error)
+            {
+                cleanupFailures.Add(error);
+            }
 #pragma warning restore CA1031
-
         }
+
         TryDispose(pumpStop, cleanupFailures);
         TryDispose(operationWaitStop, cleanupFailures);
         await resourceStop.CancelAsync();
@@ -384,10 +428,16 @@ internal static class WorkflowProcessBackend
         {
             outcome = outcome with { Resources = resources.Result };
         }
-        try { process.Dispose(); }
 
+        try
+        {
+            process.Dispose();
+        }
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
-        catch (Exception error) { cleanupFailures.Add(error); }
+        catch (Exception error)
+        {
+            cleanupFailures.Add(error);
+        }
 #pragma warning restore CA1031
 
 
@@ -395,22 +445,39 @@ internal static class WorkflowProcessBackend
         // callbacks run only after process, stream and supervision cleanup.
         if (heartbeatStop is not null)
         {
-            try { await heartbeatTask; }
-
+            try
+            {
+                await heartbeatTask;
+            }
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
-            catch (Exception error) { observerFailures.Add(error); }
+            catch (Exception error)
+            {
+                observerFailures.Add(error);
+            }
 #pragma warning restore CA1031
-
         }
+
         if (durationEligible)
         {
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
-            try { specification.ResourcesCompleted?.Invoke(resources.Result); }
-            catch (Exception error) { observerFailures.Add(error); }
-            try { durationCompleted(elapsed); }
-            catch (Exception error) { observerFailures.Add(error); }
-#pragma warning restore CA1031
+            try
+            {
+                specification.ResourcesCompleted?.Invoke(resources.Result);
+            }
+            catch (Exception error)
+            {
+                observerFailures.Add(error);
+            }
 
+            try
+            {
+                durationCompleted(elapsed);
+            }
+            catch (Exception error)
+            {
+                observerFailures.Add(error);
+            }
+#pragma warning restore CA1031
         }
 
         TryDispose(heartbeatStop, cleanupFailures);
@@ -440,8 +507,10 @@ internal static class WorkflowProcessBackend
 
             // The token following the command is field 3. Start time is field 22.
             string[] fields = stat[(nameEnd + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            return fields.Length > 19 && ulong.TryParse(fields[19], NumberStyles.None, CultureInfo.InvariantCulture, out ulong start)
-                ? FormattableString.Invariant($"{bootId:D}:{start}") : null;
+            return fields.Length > 19 && ulong.TryParse(fields[19], NumberStyles.None, CultureInfo.InvariantCulture,
+                out ulong start)
+                ? FormattableString.Invariant($"{bootId:D}:{start}")
+                : null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -451,14 +520,18 @@ internal static class WorkflowProcessBackend
 
     private static long? TryReadStartTicks(Process process)
     {
-        try { return process.StartTime.ToUniversalTime().Ticks; }
+        try
+        {
+            return process.StartTime.ToUniversalTime().Ticks;
+        }
         catch (Exception error) when (error is InvalidOperationException or Win32Exception or NotSupportedException)
         {
             return null;
         }
     }
 
-    private static async Task PumpAsync(Stream source, Stream destination, CopyState state, Func<bool> cleanupStarted, CancellationToken stopToken)
+    private static async Task PumpAsync(Stream source, Stream destination, CopyState state, Func<bool> cleanupStarted,
+        CancellationToken stopToken)
     {
         try
         {
@@ -479,7 +552,10 @@ internal static class WorkflowProcessBackend
             while (true)
             {
                 int count;
-                try { count = await source.ReadAsync(buffer.AsMemory(0, CopyBufferSize), stopToken); }
+                try
+                {
+                    count = await source.ReadAsync(buffer.AsMemory(0, CopyBufferSize), stopToken);
+                }
                 catch
                 {
                     state.FailurePhase = PumpPhase.Read;
@@ -487,12 +563,16 @@ internal static class WorkflowProcessBackend
                     state.FailureDuringCleanup = cleanupStarted();
                     throw;
                 }
+
                 if (count == 0)
                 {
                     return;
                 }
 
-                try { await destination.WriteAsync(buffer.AsMemory(0, count), stopToken); }
+                try
+                {
+                    await destination.WriteAsync(buffer.AsMemory(0, count), stopToken);
+                }
                 catch
                 {
                     state.FailurePhase = PumpPhase.Write;
@@ -501,7 +581,10 @@ internal static class WorkflowProcessBackend
                 }
             }
         }
-        finally { ArrayPool<byte>.Shared.Return(buffer); }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     private static async Task ObservePumpForCleanupAsync(CopyState state,
@@ -513,16 +596,18 @@ internal static class WorkflowProcessBackend
             return;
         }
 
-        try { await state.Task; }
-
+        try
+        {
+            await state.Task;
+        }
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
         catch (Exception error)
         {
             bool stoppedInternally = pumpStop?.IsCancellationRequested == true;
             bool expectedInternalTokenCancellation = stoppedInternally && IsPumpCancellation(error, pumpStop);
             bool expectedReadTeardown = state.FailurePhase == PumpPhase.Read
-                && (state.FailureDuringInternalStop || state.FailureDuringCleanup)
-                && (error is IOException or ObjectDisposedException);
+                                        && (state.FailureDuringInternalStop || state.FailureDuringCleanup)
+                                        && (error is IOException or ObjectDisposedException);
             if (expectedInternalTokenCancellation || expectedReadTeardown)
             {
                 return;
@@ -531,7 +616,6 @@ internal static class WorkflowProcessBackend
             AddUniqueFailure(cleanupFailures, primary, observers, error);
         }
 #pragma warning restore CA1031
-
     }
 
     private static bool IsPumpCancellation(Exception error, CancellationTokenSource? pumpStop) =>
@@ -550,7 +634,6 @@ internal static class WorkflowProcessBackend
         {
             return true;
         }
-
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
         catch (Exception error)
         {
@@ -558,7 +641,6 @@ internal static class WorkflowProcessBackend
             return false;
         }
 #pragma warning restore CA1031
-
     }
 
     private static void TryCancel(CancellationTokenSource? source, List<Exception> failures)
@@ -568,12 +650,16 @@ internal static class WorkflowProcessBackend
             return;
         }
 
-        try { source.Cancel(); }
-
+        try
+        {
+            source.Cancel();
+        }
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
-        catch (Exception error) { failures.Add(error); }
+        catch (Exception error)
+        {
+            failures.Add(error);
+        }
 #pragma warning restore CA1031
-
     }
 
     private static void TryDispose(CancellationTokenSource? disposable, List<Exception> failures)
@@ -583,39 +669,51 @@ internal static class WorkflowProcessBackend
             return;
         }
 
-        try { disposable.Dispose(); }
-
+        try
+        {
+            disposable.Dispose();
+        }
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
-        catch (Exception error) { failures.Add(error); }
+        catch (Exception error)
+        {
+            failures.Add(error);
+        }
 #pragma warning restore CA1031
-
     }
 
     private static void TryCloseStandardOutput(Process process, List<Exception> failures)
     {
-        try { process.StandardOutput.Close(); }
-
+        try
+        {
+            process.StandardOutput.Close();
+        }
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
-        catch (Exception error) { failures.Add(error); }
+        catch (Exception error)
+        {
+            failures.Add(error);
+        }
 #pragma warning restore CA1031
-
     }
 
     private static void TryCloseStandardError(Process process, List<Exception> failures)
     {
-        try { process.StandardError.Close(); }
-
+        try
+        {
+            process.StandardError.Close();
+        }
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
-        catch (Exception error) { failures.Add(error); }
+        catch (Exception error)
+        {
+            failures.Add(error);
+        }
 #pragma warning restore CA1031
-
     }
 
     private static void AddUniqueFailure(List<Exception> target, Exception? primary,
         List<Exception> observers, Exception error)
     {
         if (ReferenceEquals(error, primary) || observers.Any(observer => ReferenceEquals(observer, error))
-            || target.Any(existing => ReferenceEquals(existing, error)))
+                                            || target.Any(existing => ReferenceEquals(existing, error)))
         {
             return;
         }
@@ -647,7 +745,11 @@ internal static class WorkflowProcessBackend
         throw new AggregateException("Process execution and cleanup reported multiple failures.", failures);
     }
 
-    private enum PumpPhase { Read, Write }
+    private enum PumpPhase
+    {
+        Read,
+        Write
+    }
 
     private sealed class CopyState
     {

@@ -56,11 +56,16 @@ internal static class PersistentHostLifetime
     }
 }
 
-internal sealed record PersistentHostSettings(string Endpoint, IWorkspaceAdministration? Administration,
+internal sealed record PersistentHostSettings(
+    string Endpoint,
+    IWorkspaceAdministration? Administration,
     HostResourceOptions? Resources);
 
-internal sealed partial class PersistentHostService(PersistentHostSettings settings,
-    IHostApplicationLifetime lifetime, ILogger<PersistentHostService> logger, ILoggerFactory loggerFactory) : BackgroundService
+internal sealed partial class PersistentHostService(
+    PersistentHostSettings settings,
+    IHostApplicationLifetime lifetime,
+    ILogger<PersistentHostService> logger,
+    ILoggerFactory loggerFactory) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -69,7 +74,8 @@ internal sealed partial class PersistentHostService(PersistentHostSettings setti
         Starting(logger, settings.Endpoint);
         try
         {
-            await HostServer.RunAsync(settings.Endpoint, settings.Administration, execution.Token, settings.Resources, loggerFactory);
+            await HostServer.RunAsync(settings.Endpoint, settings.Administration, execution.Token, settings.Resources,
+                loggerFactory);
         }
         finally
         {
@@ -77,7 +83,8 @@ internal sealed partial class PersistentHostService(PersistentHostSettings setti
         }
     }
 
-    [LoggerMessage(EventId = 1000, Level = LogLevel.Information, Message = "Starting persistent RPC Host at {Endpoint}.")]
+    [LoggerMessage(EventId = 1000, Level = LogLevel.Information,
+        Message = "Starting persistent RPC Host at {Endpoint}.")]
     private static partial void Starting(ILogger logger, string endpoint);
 
     [LoggerMessage(EventId = 1001, Level = LogLevel.Information, Message = "Persistent RPC Host lifetime ended.")]

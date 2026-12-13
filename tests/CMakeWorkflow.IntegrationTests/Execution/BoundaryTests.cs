@@ -22,18 +22,20 @@ internal static class BoundaryTests
                                       """);
         string build = Path.Combine(root, "managed");
         string workerExecutableName = OperatingSystem.IsWindows() ? "worker.exe" : "worker";
-        JsonObject doc = J(/*lang=json,strict*/ """
-                    {"schemaVersion":2,"contexts":{"worker":{"buildDirectory":"managed","sourceDirectory":"source","configurePreset":"debug","configuration":"Debug"}},"nodes":[
-                      {"id":"configure","kind":"configure","context":"worker"},
-                      {"id":"build","kind":"build","context":"worker","target":"worker","dependsOn":["configure"]},
-                      {"id":"run","kind":"run","from":"build"},
-                      {"id":"test","kind":"ctest","context":"worker","dependsOn":["run"]}
-                    ]}
-                    """);
+        JsonObject doc = J( /*lang=json,strict*/ """
+                                                 {"schemaVersion":2,"contexts":{"worker":{"buildDirectory":"managed","sourceDirectory":"source","configurePreset":"debug","configuration":"Debug"}},"nodes":[
+                                                   {"id":"configure","kind":"configure","context":"worker"},
+                                                   {"id":"build","kind":"build","context":"worker","target":"worker","dependsOn":["configure"]},
+                                                   {"id":"run","kind":"run","from":"build"},
+                                                   {"id":"test","kind":"ctest","context":"worker","dependsOn":["run"]}
+                                                 ]}
+                                                 """);
         string planFile = Write(Path.Combine(root, "initial-plan.json"), doc.ToJsonString());
         string before = Fingerprint(root);
         string plan = Command(Cli, ["workflow", "plan", planFile]).Output;
-        Check(plan.Contains("Unknown", StringComparison.Ordinal) && plan.Contains("Runtime", StringComparison.Ordinal) && plan.Contains("Unverified", StringComparison.Ordinal)
+        Check(plan.Contains("Unknown", StringComparison.Ordinal) &&
+              plan.Contains("Runtime", StringComparison.Ordinal) &&
+              plan.Contains("Unverified", StringComparison.Ordinal)
               && Fingerprint(root) == before && !Directory.Exists(build), "Plan mutated an absent context");
         Check(S(Inspect(build)["state"]) == "Unknown", "Absent observation was guessed");
         (JsonObject? report, string? output) = Workflow(root, doc, name: "managed");
@@ -48,7 +50,8 @@ internal static class BoundaryTests
                                                        observed["toolchains"]!.AsArray().Count > 0
                                                        && File.ReadAllText(Path.Combine(build, "preset-env.txt")) ==
                                                        "from-cmake-preset"
-                                                       && Log(report, output, "run").Contains("WORKER_RAN", StringComparison.Ordinal),
+                                                       && Log(report, output, "run").Contains("WORKER_RAN",
+                                                           StringComparison.Ordinal),
             "Managed preset/environment observation failed");
         Pass("read-only plan and explicit managed configure through inherited CMake preset");
 
@@ -57,12 +60,15 @@ internal static class BoundaryTests
         existing["nodes"]![0]!["dependsOn"] = new JsonArray();
         JsonObject mismatch = Copy(existing);
         mismatch["contexts"]!["worker"]!["configurePreset"] = "same-cache";
-        Check(Plan(root, mismatch, 1).Contains("conflicts", StringComparison.Ordinal), "Preset identity inferred from matching cache");
+        Check(Plan(root, mismatch, 1).Contains("conflicts", StringComparison.Ordinal),
+            "Preset identity inferred from matching cache");
         mismatch = Copy(existing);
         mismatch["contexts"]!["worker"]!["configuration"] = "Release";
-        Check(Plan(root, mismatch, 1).Contains("disagrees", StringComparison.Ordinal), "Configuration mismatch accepted");
+        Check(Plan(root, mismatch, 1).Contains("disagrees", StringComparison.Ordinal),
+            "Configuration mismatch accepted");
         _ = Command("cmake", ["--preset", "same-cache", "-S", source, "-B", build]);
-        Check(Plan(root, existing, 1).Contains("Unverified", StringComparison.Ordinal), "External configure retained recorded provenance");
+        Check(Plan(root, existing, 1).Contains("Unverified", StringComparison.Ordinal),
+            "External configure retained recorded provenance");
         JsonObject adopted = Copy(existing);
         adopted["contexts"]!["worker"]!["mode"] = "adopt";
         adopted["contexts"]!["worker"]!["provenancePolicy"] = "allowUnverified";
@@ -87,15 +93,20 @@ internal static class BoundaryTests
             "Unsafe campaign ran implicitly");
         JsonObject dangerous = Copy(campaign);
         dangerous["nodes"]!.AsArray()
-            .Add(J(/*lang=json,strict*/ """{"id":"independent-campaign","kind":"invoke","context":"worker","target":"fuzz_campaign"}"""));
+            .Add(J( /*lang=json,strict*/
+                """{"id":"independent-campaign","kind":"invoke","context":"worker","target":"fuzz_campaign"}"""));
         string dangerousManifest = Write(Path.Combine(root, "dangerous.json"), dangerous.ToJsonString());
         Check(Command(Cli,
-                    ["workflow", "run", dangerousManifest, "--results-dir", Path.Combine(root, "dangerous-results")], 1)
-                .Output.Contains("Preflight rejected", StringComparison.Ordinal) && !File.Exists(Path.Combine(build, "CAMPAIGN_RAN")),
+                      ["workflow", "run", dangerousManifest, "--results-dir", Path.Combine(root, "dangerous-results")],
+                      1)
+                  .Output.Contains("Preflight rejected", StringComparison.Ordinal) &&
+              !File.Exists(Path.Combine(build, "CAMPAIGN_RAN")),
             "Independent campaign ran despite preflight error");
         foreach (string? verb in new[] { "build", "run" })
         {
-            Check(RunCli(1, "target", verb, "--build-dir", build, "--target", "fuzz_campaign").Contains("UTILITY", StringComparison.Ordinal),
+            Check(
+                RunCli(1, "target", verb, "--build-dir", build, "--target", "fuzz_campaign")
+                    .Contains("UTILITY", StringComparison.Ordinal),
                 "Target CLI ran a campaign");
         }
 
@@ -116,9 +127,10 @@ internal static class BoundaryTests
         _ = Command("cmake", ["--preset", "debug", "-S", source, "-B", limited]);
         JsonObject limitedDoc = Copy(adopted);
         limitedDoc["contexts"]!["worker"] =
-            J(/*lang=json,strict*/ """{"buildDirectory":"limited","configuration":"Debug","mode":"adopt"}""");
+            J( /*lang=json,strict*/ """{"buildDirectory":"limited","configuration":"Debug","mode":"adopt"}""");
         Check(
-            Plan(root, limitedDoc, 1).Contains("Unknown", StringComparison.Ordinal) && !File.Exists(Path.Combine(limited, workerExecutableName)),
+            Plan(root, limitedDoc, 1).Contains("Unknown", StringComparison.Ordinal) &&
+            !File.Exists(Path.Combine(limited, workerExecutableName)),
             "Missing File API metadata caused build");
         Check(S(Inspect(limited)["state"]) == "ObservedLimited", "Limited observation misclassified");
         limitedDoc["contexts"]!["worker"]!["mode"] = "managed";
@@ -139,9 +151,12 @@ internal static class BoundaryTests
         Check(Inspect(bridge)["targets"]!.AsArray().Any(t => S(t?["evidence"]) == "BridgeManifest"),
             "Bridge fallback was lost");
         string stale = Path.Combine(build, "cmake-workflow", "targets", "Debug", "fuzz_campaign.json");
-        _ = Write(stale, "{\"schemaVersion\":1,\"target\":\"fuzz_campaign\",\"configuration\":\"Debug\",\"executable\":\""
-                     + Path.Combine(build, workerExecutableName).Replace("\\", "\\\\", StringComparison.Ordinal) + "\"}");
-        Check(RunCli(1, "target", "run", "--build-dir", build, "--target", "fuzz_campaign").Contains("UTILITY", StringComparison.Ordinal),
+        _ = Write(stale,
+            "{\"schemaVersion\":1,\"target\":\"fuzz_campaign\",\"configuration\":\"Debug\",\"executable\":\""
+            + Path.Combine(build, workerExecutableName).Replace("\\", "\\\\", StringComparison.Ordinal) + "\"}");
+        Check(
+            RunCli(1, "target", "run", "--build-dir", build, "--target", "fuzz_campaign")
+                .Contains("UTILITY", StringComparison.Ordinal),
             "Stale bridge manifest overrode current codemodel");
         Pass("bridge fallback and current codemodel priority");
 
@@ -179,7 +194,8 @@ internal static class BoundaryTests
         regenExisting["nodes"]![0]!["dependsOn"] = new JsonArray();
         (report, _) = Workflow(root, regenExisting, expected: 1, name: "regen-strict");
         Check(Status(report, "build") == "failed" && Status(report, "run") == "blocked"
-                                                  && S(Item(report, "build")["error"]).Contains("Unverified", StringComparison.Ordinal),
+                                                  && S(Item(report, "build")["error"])
+                                                      .Contains("Unverified", StringComparison.Ordinal),
             "Strict regeneration was certified");
         regenExisting["contexts"]!["worker"]!["provenancePolicy"] = "allowUnverified";
         (report, _) = Workflow(root, regenExisting, name: "regen-allow");
@@ -198,7 +214,8 @@ internal static class BoundaryTests
                                         ]
                                         """);
         (report, output) = Workflow(root, drift, expected: 1, name: "artifact-drift");
-        Check(Status(report, "run") == "failed" && S(Item(report, "run")["error"]).Contains("changed since", StringComparison.Ordinal)
+        Check(Status(report, "run") == "failed" && S(Item(report, "run")["error"])
+                                                    .Contains("changed since", StringComparison.Ordinal)
                                                 && !File.Exists(Path.Combine(output, "run.stdout.log")),
             "Changed executable was run");
         Pass("regeneration policies and artifact identity guard");
@@ -226,10 +243,10 @@ internal static class BoundaryTests
         // CMakeWorkflow snapshots their files and History imports raw samples.
         string harnessBuild = Path.Combine(root, "harness-native");
         Configure(source, harnessBuild);
-        JsonObject harnessDoc = J(/*lang=json,strict*/ """
-                           {"schemaVersion":2,"contexts":{"w":{"buildDirectory":"harness-native","mode":"adopt","provenancePolicy":"allowUnverified"}},
-                             "nodes":[{"id":"probe","kind":"invoke","context":"w","target":"harness_probe"}]}
-                           """);
+        JsonObject harnessDoc = J( /*lang=json,strict*/ """
+                                                        {"schemaVersion":2,"contexts":{"w":{"buildDirectory":"harness-native","mode":"adopt","provenancePolicy":"allowUnverified"}},
+                                                          "nodes":[{"id":"probe","kind":"invoke","context":"w","target":"harness_probe"}]}
+                                                        """);
         (report, output) = Workflow(root, harnessDoc, name: "auto-harness");
         AllSucceeded(report);
         JsonObject harnessOutputs = Item(report, "probe")["outputs"]!.AsObject();

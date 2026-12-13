@@ -13,16 +13,12 @@ public sealed record HistoryIndexStatus(
 [JsonConverter(typeof(JsonStringEnumConverter<HistoryIndexState>))]
 public enum HistoryIndexState
 {
-    [JsonStringEnumMemberName("disabled")]
-    Disabled,
+    [JsonStringEnumMemberName("disabled")] Disabled,
+
     [JsonStringEnumMemberName("awaitingFinalization")]
     AwaitingFinalization,
-    [JsonStringEnumMemberName("pending")]
-    Pending,
-    [JsonStringEnumMemberName("indexing")]
-    Indexing,
-    [JsonStringEnumMemberName("indexed")]
-    Indexed,
-    [JsonStringEnumMemberName("failed")]
-    Failed
+    [JsonStringEnumMemberName("pending")] Pending,
+    [JsonStringEnumMemberName("indexing")] Indexing,
+    [JsonStringEnumMemberName("indexed")] Indexed,
+    [JsonStringEnumMemberName("failed")] Failed
 }

@@ -12,7 +12,8 @@ internal static class LifecycleTests
         string manifest = Write(Path.Combine(root, "rejected-" + Guid.NewGuid().ToString("N") + ".json"),
             doc.ToJsonString());
         string before = Fingerprint(root);
-        Check(Command(Cli, ["workflow", "plan", manifest], 1).Output.Contains(fragment, StringComparison.Ordinal), "Unexpected plan rejection");
+        Check(Command(Cli, ["workflow", "plan", manifest], 1).Output.Contains(fragment, StringComparison.Ordinal),
+            "Unexpected plan rejection");
         string results = Path.Combine(root, "rejected-results-" + Guid.NewGuid().ToString("N"));
         Check(Command(Cli, ["workflow", "run", manifest, "--results-dir", results], 1).Output
                   .Contains("Preflight rejected", StringComparison.Ordinal)
@@ -34,7 +35,8 @@ internal static class LifecycleTests
             info.ArgumentList.Add(arg);
         }
 
-        using Process process = Process.Start(info) ?? throw new UnreachableException("Could not start cancellation test");
+        using Process process =
+            Process.Start(info) ?? throw new UnreachableException("Could not start cancellation test");
         Task<string> stdout = process.StandardOutput.ReadToEndAsync();
         Task<string> stderr = process.StandardError.ReadToEndAsync();
         try
@@ -72,20 +74,21 @@ internal static class LifecycleTests
         string rules = Path.Combine(source, "rules.cmake");
         string originalRules = File.ReadAllText(rules);
         string build = Path.Combine(root, "tree");
-        JsonObject doc = J(/*lang=json,strict*/ """
-                    {"schemaVersion":2,"contexts":{"w":{"buildDirectory":"tree","sourceDirectory":"source","configuration":"Debug","configurePreset":"debug","mode":"managed"}},"nodes":[
-                      {"id":"configure","kind":"configure","context":"w"},
-                      {"id":"build","kind":"build","context":"w","target":"worker","dependsOn":["configure"]},
-                      {"id":"run","kind":"run","from":"build"}
-                    ]}
-                    """);
+        JsonObject doc = J( /*lang=json,strict*/ """
+                                                 {"schemaVersion":2,"contexts":{"w":{"buildDirectory":"tree","sourceDirectory":"source","configuration":"Debug","configurePreset":"debug","mode":"managed"}},"nodes":[
+                                                   {"id":"configure","kind":"configure","context":"w"},
+                                                   {"id":"build","kind":"build","context":"w","target":"worker","dependsOn":["configure"]},
+                                                   {"id":"run","kind":"run","from":"build"}
+                                                 ]}
+                                                 """);
         JsonObject observe =
             J(
-                                     /*lang=json,strict*/
-                                     """{"schemaVersion":1,"contexts":{"w":{"buildDirectory":"absent","mode":"observe"}},"nodes":[{"id":"inspect","kind":"inspect","context":"w"}]}""");
+                /*lang=json,strict*/
+                """{"schemaVersion":1,"contexts":{"w":{"buildDirectory":"absent","mode":"observe"}},"nodes":[{"id":"inspect","kind":"inspect","context":"w"}]}""");
         string observeManifest = Write(Path.Combine(root, "observe-plan.json"), observe.ToJsonString());
         string before = Fingerprint(root);
-        Check(Command(Cli, ["workflow", "plan", observeManifest]).Output.Contains("mode=observe", StringComparison.Ordinal) &&
+        Check(Command(Cli, ["workflow", "plan", observeManifest]).Output
+                  .Contains("mode=observe", StringComparison.Ordinal) &&
               S(Inspect(Path.Combine(root, "absent"))["state"]) == "Unknown"
               && Fingerprint(root) == before && !Directory.Exists(Path.Combine(root, "absent")),
             "Observe mutated absent tree");
@@ -96,7 +99,9 @@ internal static class LifecycleTests
         _ = Command(Cli, ["workflow", "run", guarded, "--results-dir", Path.Combine(root, "guard-results")],
             environment: new()
             {
-                ["CMAKE_WORKFLOW_OWNED_TREES"] = "[\"" + Path.Combine(root, "absent").Replace("\\", "\\\\", StringComparison.Ordinal) + "\"]"
+                ["CMAKE_WORKFLOW_OWNED_TREES"] = "[\"" +
+                                                 Path.Combine(root, "absent").Replace("\\", "\\\\",
+                                                     StringComparison.Ordinal) + "\"]"
             });
         Pass("Observe is read-only, including under inherited ownership");
 
@@ -139,8 +144,9 @@ internal static class LifecycleTests
 
         JsonObject repeated = Copy(doc);
         repeated["nodes"]!.AsArray()
-            .Add(J(/*lang=json,strict*/ """{"id":"build2","kind":"build","context":"w","target":"worker","dependsOn":["run"]}"""));
-        repeated["nodes"]!.AsArray().Add(J(/*lang=json,strict*/ """{"id":"run2","kind":"run","from":"build2"}"""));
+            .Add(J( /*lang=json,strict*/
+                """{"id":"build2","kind":"build","context":"w","target":"worker","dependsOn":["run"]}"""));
+        repeated["nodes"]!.AsArray().Add(J( /*lang=json,strict*/ """{"id":"run2","kind":"run","from":"build2"}"""));
         (report, string? output) = Workflow(root, repeated, name: "managed-repeated");
         AllSucceeded(report);
         string configuredAfter = File.ReadAllText(Path.Combine(build, "configured"));
@@ -210,7 +216,8 @@ internal static class LifecycleTests
         invoked["contexts"]!["w"]!["provenancePolicy"] = "allowUnverified";
         invoked["nodes"]![2]!["arguments"] = new JsonArray("write", rules, originalRules + "# regenerate on invoke\n");
         invoked["nodes"]!.AsArray().Insert(3,
-            J(/*lang=json,strict*/ """{"id":"invoke","kind":"invoke","context":"w","target":"help","dependsOn":["run"]}"""));
+            J( /*lang=json,strict*/
+                """{"id":"invoke","kind":"invoke","context":"w","target":"help","dependsOn":["run"]}"""));
         invoked["nodes"]![4]!["dependsOn"] = new JsonArray("invoke");
         (report, _) = Workflow(root, invoked, name: "invoke-regeneration");
         AllSucceeded(report);
@@ -241,7 +248,8 @@ internal static class LifecycleTests
             (report, string? conflictOutput) =
                 Workflow(root, changed, expected: 1, name: "conflict-" + fragment.Replace(' ', '-'));
             Check(Status(report, "build2") == "failed" && Status(report, "run2") == "blocked"
-                                                       && S(Item(report, "build2")["error"]).Contains(fragment, StringComparison.Ordinal)
+                                                       && S(Item(report, "build2")["error"])
+                                                           .Contains(fragment, StringComparison.Ordinal)
                                                        && !File.Exists(Path.Combine(conflictOutput, "run2.stdout.log")),
                 "Observed target/configuration conflict was ignored");
         }
@@ -277,9 +285,11 @@ internal static class LifecycleTests
         JsonObject stale = Copy(doc);
         stale["contexts"]!["w"]!["provenancePolicy"] = "allowUnverified";
         stale["nodes"]!.AsArray()
-            .Add(J(/*lang=json,strict*/ """{"id":"configure2","kind":"configure","context":"w","dependsOn":["run"]}"""));
+            .Add(J( /*lang=json,strict*/
+                """{"id":"configure2","kind":"configure","context":"w","dependsOn":["run"]}"""));
         stale["nodes"]!.AsArray()
-            .Add(J(/*lang=json,strict*/ """{"id":"stale-run","kind":"run","from":"build","dependsOn":["configure2"]}"""));
+            .Add(J( /*lang=json,strict*/
+                """{"id":"stale-run","kind":"run","from":"build","dependsOn":["configure2"]}"""));
         (report, output) = Workflow(root, stale, expected: 1, name: "stale-verification");
         Check(S(Item(report, "stale-run")["error"]).Contains("Generation changed since", StringComparison.Ordinal)
               && !File.Exists(Path.Combine(output, "stale-run.stdout.log")),
@@ -340,7 +350,8 @@ internal static class LifecycleTests
             File.WriteAllText(rules, originalRules + "\nfile(WRITE \"${CMAKE_BINARY_DIR}/configuring\" \"started\")\n"
                                                    + "execute_process(COMMAND \"${CMAKE_COMMAND}\" -E sleep 30)\n"
                                                    + "file(WRITE \"${CMAKE_BINARY_DIR}/CONFIGURE_COMPLETED\" \"done\")\n");
-            JsonObject configureCanceled = CancelAfter(root, doc, Path.Combine(build, "configuring"), "cancel-configure");
+            JsonObject configureCanceled =
+                CancelAfter(root, doc, Path.Combine(build, "configuring"), "cancel-configure");
             Check(Status(configureCanceled, "configure") == "canceled"
                   && S(J(File.ReadAllText(Path.Combine(build, "cmake-workflow", "configure.json")))["state"]) ==
                   "Interrupted"

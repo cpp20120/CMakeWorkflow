@@ -26,7 +26,8 @@ public static class ManagedAppleSdkProvider
     {
         if (architecture is not ("arm64" or "x64"))
         {
-            throw new ArgumentOutOfRangeException(parameter, architecture, "A macOS SDK requires arm64 or x64 architecture.");
+            throw new ArgumentOutOfRangeException(parameter, architecture,
+                "A macOS SDK requires arm64 or x64 architecture.");
         }
     }
 
@@ -47,6 +48,8 @@ public static class ManagedAppleSdkProvider
     }
 
     internal static ImmutableArray<ProvisioningContribution> Contributions(string root) =>
-        [new(ProvisioningContributionKind.SdkRoot, "platform", root),
-         new(ProvisioningContributionKind.Variable, "SDKROOT", root)];
+    [
+        new(ProvisioningContributionKind.SdkRoot, "platform", root),
+        new(ProvisioningContributionKind.Variable, "SDKROOT", root)
+    ];
 }

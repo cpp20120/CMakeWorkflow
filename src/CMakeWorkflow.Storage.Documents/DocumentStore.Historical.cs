@@ -11,7 +11,8 @@ public sealed partial class DocumentStore
     internal static Task<DocumentStore> InitializeHistoricalAuthorityStoreAsync(string root, CancellationToken ct) =>
         InitializeAsync(root, Catalog.HistoricalAuthorityVersion, null, indexedActions: false, ct);
 
-    internal static DocumentStore OpenHistoricalAuthorityStore(string root, Action<StoreFault>? fault, Action<string>? guard = null) =>
+    internal static DocumentStore OpenHistoricalAuthorityStore(string root, Action<StoreFault>? fault,
+        Action<string>? guard = null) =>
         new(root, Catalog.HistoricalAuthorityVersion, fault, historicalReadGuard: guard);
 
     private void RequireHistoricalReferenceAccess(int role)
@@ -31,11 +32,14 @@ public sealed partial class DocumentStore
     }
 
     internal Task<DocumentDescriptor> PublishHistoricalScheduleAsync(byte[] frame, CancellationToken ct) =>
-        PublishNumericalLeasedAsync(WorkflowDocuments.ImportCampaignEvidence(frame, DocumentCodec.HistoricalScheduleCapnp),
+        PublishNumericalLeasedAsync(
+            WorkflowDocuments.ImportCampaignEvidence(frame, DocumentCodec.HistoricalScheduleCapnp),
             [HistoricalNumericalStore.ScheduleReference], ct);
 
-    internal Task<DocumentDescriptor> PublishHistoricalBatchAsync(HistoricalNumericalBatch batch, CancellationToken ct) =>
-        PublishNumericalLeasedAsync(WorkflowDocuments.ImportCampaignEvidence(batch.Encode(), DocumentCodec.HistoricalNumericalCapnp),
+    internal Task<DocumentDescriptor>
+        PublishHistoricalBatchAsync(HistoricalNumericalBatch batch, CancellationToken ct) =>
+        PublishNumericalLeasedAsync(
+            WorkflowDocuments.ImportCampaignEvidence(batch.Encode(), DocumentCodec.HistoricalNumericalCapnp),
             [.. batch.Observations.Select(row => HistoricalNumericalStore.Key(row.Ordinal))], ct);
 
     private async Task<DocumentDescriptor> PublishNumericalLeasedAsync(EncodedDocument document,
@@ -50,19 +54,22 @@ public sealed partial class DocumentStore
             await VerifyHistoricalIdentityAsync(existingSchedule, document, ct).ConfigureAwait(false);
             return existingSchedule;
         }
+
         if (catalogVersion == Catalog.HistoricalAuthorityVersion &&
             document.Descriptor.Codec == DocumentCodec.HistoricalNumericalCapnp &&
             catalog.Resolve(1, HistoricalAdmissionReference) is null)
         {
             throw new InvalidDataException("A native historical batch requires a committed admission.");
         }
+
         if (catalogVersion == Catalog.HistoricalAuthorityVersion &&
             document.Descriptor.Codec == DocumentCodec.HistoricalNumericalCapnp &&
             catalog.Resolve(1, HistoricalSealReference) is not null)
         {
             if (references.Any(name => catalog.Resolve(1, name) != document.Descriptor))
             {
-                throw new InvalidDataException("Cannot publish a different batch after historical measurements are sealed.");
+                throw new InvalidDataException(
+                    "Cannot publish a different batch after historical measurements are sealed.");
             }
 
             // An identical retry is a read of committed evidence. A missing
@@ -86,13 +93,15 @@ public sealed partial class DocumentStore
         // An offline migration retry can rebuild its isolated staged journal
         // from the approved legacy backup after the seal has already committed.
         // Freeze that copy again, then verify the exact retained seal below.
-        (EncodedDocument seal, _) = await InspectHistoricalMeasurementsAsync(catalog, journal, admitted, scheduleDocument,
+        (EncodedDocument seal, _) = await InspectHistoricalMeasurementsAsync(catalog, journal, admitted,
+            scheduleDocument,
             schedule, freeze: retained is null || journal.IsStagedHistoricalMigration, ct).ConfigureAwait(false);
         if (retained is not null)
         {
             await VerifyHistoricalIdentityAsync(retained, seal, ct).ConfigureAwait(false);
             return retained;
         }
+
         return await PublishLeasedAsync(catalog, seal, ct, HistoricalSealReference, immutableReference: true)
             .ConfigureAwait(false);
     }
@@ -107,13 +116,16 @@ public sealed partial class DocumentStore
         DocumentDescriptor? retained = catalog.Resolve(1, HistoricalSealReference);
         if (retained is not null)
         {
-            _ = await VerifyHistoricalSealLeasedAsync(catalog, retained, journal, admitted, scheduleDocument, schedule, ct)
+            _ = await VerifyHistoricalSealLeasedAsync(catalog, retained, journal, admitted, scheduleDocument, schedule,
+                    ct)
                 .ConfigureAwait(false);
         }
+
         return retained;
     }
 
-    private async Task<OrderedCommandJournal.HistoricalEvidence> VerifyHistoricalSealLeasedAsync(Catalog catalog, DocumentDescriptor retained, OrderedCommandJournal journal,
+    private async Task<OrderedCommandJournal.HistoricalEvidence> VerifyHistoricalSealLeasedAsync(Catalog catalog,
+        DocumentDescriptor retained, OrderedCommandJournal journal,
         OrderedCommandJournal.HistoricalScheduleReference admitted, DocumentDescriptor scheduleDocument,
         HistoricalScheduleEvidence schedule, CancellationToken ct)
     {
@@ -124,17 +136,19 @@ public sealed partial class DocumentStore
         return evidence;
     }
 
-    private async Task<(EncodedDocument Seal, OrderedCommandJournal.HistoricalEvidence Journal)> InspectHistoricalMeasurementsAsync(Catalog catalog, OrderedCommandJournal journal,
-        OrderedCommandJournal.HistoricalScheduleReference admitted, DocumentDescriptor scheduleDocument,
-        HistoricalScheduleEvidence schedule, bool freeze, CancellationToken ct)
+    private async Task<(EncodedDocument Seal, OrderedCommandJournal.HistoricalEvidence Journal)>
+        InspectHistoricalMeasurementsAsync(Catalog catalog, OrderedCommandJournal journal,
+            OrderedCommandJournal.HistoricalScheduleReference admitted, DocumentDescriptor scheduleDocument,
+            HistoricalScheduleEvidence schedule, bool freeze, CancellationToken ct)
     {
         if (catalog.Resolve(1, HistoricalNumericalStore.ScheduleReference) != scheduleDocument)
         {
             throw new InvalidDataException("Historical numerical schedule reference changed.");
         }
 
-        byte[] scheduleFrame = await ReadHistoricalFrameAsync(scheduleDocument, DocumentCodec.HistoricalScheduleCapnp, ct)
-            .ConfigureAwait(false);
+        byte[] scheduleFrame =
+            await ReadHistoricalFrameAsync(scheduleDocument, DocumentCodec.HistoricalScheduleCapnp, ct)
+                .ConfigureAwait(false);
         if (!scheduleFrame.AsSpan().SequenceEqual(schedule.Encode()))
         {
             throw new InvalidDataException("Historical numerical schedule differs from admission.");
@@ -159,6 +173,7 @@ public sealed partial class DocumentStore
             {
                 throw new InvalidDataException("Historical measurement set has invalid ordinal references.");
             }
+
             if (!batchIndices.TryGetValue(id, out int index))
             {
                 index = batches.Count;
@@ -166,6 +181,7 @@ public sealed partial class DocumentStore
                 batches.Add(await VerifyHistoricalBatchAsync(catalog, id, references, observations, scheduleDocument,
                     schedule, ct).ConfigureAwait(false));
             }
+
             ordinalBatches[ordinal] = index;
             if (observations[ordinal] is null)
             {
@@ -173,18 +189,22 @@ public sealed partial class DocumentStore
             }
         }
 
-        OrderedCommandJournal.HistoricalEvidence evidence = await journal.VerifyHistoricalAsync(admitted, schedule, observations, freeze, ct, historicalReadGuard).ConfigureAwait(false);
+        OrderedCommandJournal.HistoricalEvidence evidence = await journal
+            .VerifyHistoricalAsync(admitted, schedule, observations, freeze, ct, historicalReadGuard)
+            .ConfigureAwait(false);
         HistoricalMeasurementSeal seal = new(scheduleDocument.Id.Value, scheduleDocument.Blob.Value,
             schedule.MeasurementSetSha256, evidence.Digest, batches, ordinalBatches);
         return (WorkflowDocuments.ImportCampaignEvidence(seal.Encode(), DocumentCodec.HistoricalSealCapnp), evidence);
     }
 
     private async Task<HistoricalSealedBatch> VerifyHistoricalBatchAsync(Catalog catalog, DocumentId id,
-        List<(string Name, DocumentId Id)> references, HistoricalNumericalObservation[] observations, DocumentDescriptor scheduleDocument,
+        List<(string Name, DocumentId Id)> references, HistoricalNumericalObservation[] observations,
+        DocumentDescriptor scheduleDocument,
         HistoricalScheduleEvidence schedule, CancellationToken ct)
     {
         DocumentDescriptor descriptor = catalog.Find(id)
-            ?? throw new InvalidDataException("Missing retained historical batch descriptor.");
+                                        ?? throw new InvalidDataException(
+                                            "Missing retained historical batch descriptor.");
         byte[] frame = await ReadHistoricalFrameAsync(descriptor, DocumentCodec.HistoricalNumericalCapnp, ct)
             .ConfigureAwait(false);
         HistoricalNumericalBatch batch = HistoricalNumericalBatch.Decode(frame);
@@ -192,6 +212,7 @@ public sealed partial class DocumentStore
         {
             throw new InvalidDataException("Historical numerical batch belongs to another schedule.");
         }
+
         foreach (HistoricalNumericalObservation observation in batch.Observations)
         {
             observation.ValidateAgainst(schedule);
@@ -200,17 +221,22 @@ public sealed partial class DocumentStore
             {
                 throw new InvalidDataException("Historical batch disagrees with its ordinal references.");
             }
+
             observations[ordinal] = observation;
         }
-        return new(descriptor.Id.Value, descriptor.Blob.Value, descriptor.Canonical!.Value.Value, descriptor.StoredLength);
+
+        return new(descriptor.Id.Value, descriptor.Blob.Value, descriptor.Canonical!.Value.Value,
+            descriptor.StoredLength);
     }
 
-    private async Task VerifyHistoricalIdentityAsync(DocumentDescriptor retained, EncodedDocument expected, CancellationToken ct)
+    private async Task VerifyHistoricalIdentityAsync(DocumentDescriptor retained, EncodedDocument expected,
+        CancellationToken ct)
     {
         if (retained != expected.Descriptor)
         {
             throw new InvalidDataException("Historical evidence differs from its retained identity.");
         }
+
         _ = await ReadHistoricalFrameAsync(retained, expected.Descriptor.Codec, ct).ConfigureAwait(false);
     }
 
@@ -231,10 +257,12 @@ public sealed partial class DocumentStore
         {
             throw new InvalidDataException("Historical evidence has a different stored length.");
         }
+
         byte[] frame = new byte[(int)descriptor.StoredLength];
         await blob.ReadExactlyAsync(frame, ct).ConfigureAwait(false);
         return DocumentDescriptor.Hash(frame) == descriptor.Blob.Value &&
-            CapnpWire.HashCanonical(CapnpWire.Unframe(frame)) == descriptor.Canonical?.Value
-            ? frame : throw new InvalidDataException("Historical evidence differs from its blob or canonical digest.");
+               CapnpWire.HashCanonical(CapnpWire.Unframe(frame)) == descriptor.Canonical?.Value
+            ? frame
+            : throw new InvalidDataException("Historical evidence differs from its blob or canonical digest.");
     }
 }

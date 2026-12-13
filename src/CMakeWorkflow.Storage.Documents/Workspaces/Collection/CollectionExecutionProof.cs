@@ -6,7 +6,8 @@ namespace CMakeWorkflow.Storage.Documents.Workspaces;
 internal sealed record CollectionGraphProgress(string UnchangedGraph, ImmutableArray<CollectionMemberProof> Units)
 {
     internal CollectionExecutionProof ToIntent() =>
-        new(UnchangedGraph, [.. Units.Select(static unit => new CollectionUnitProof(unit.Descriptors ?? Empty, unit.Blob ?? Empty))]);
+        new(UnchangedGraph,
+            [.. Units.Select(static unit => new CollectionUnitProof(unit.Descriptors ?? Empty, unit.Blob ?? Empty))]);
 
     private const string Empty = "0000000000000000000000000000000000000000000000000000000000000000";
 
@@ -18,6 +19,7 @@ internal sealed record CollectionGraphProgress(string UnchangedGraph, ImmutableA
         {
             return false;
         }
+
         for (int i = 0; i < Units.Length; i++)
         {
             CollectionMemberProof actual = Units[i];
@@ -39,12 +41,15 @@ internal sealed record CollectionGraphProgress(string UnchangedGraph, ImmutableA
                 return false;
             }
         }
+
         return true;
     }
 
-    internal static CollectionGraphProgress Observe(ResourceGraphResult graph, CollectionPlan plan, CancellationToken ct)
+    internal static CollectionGraphProgress Observe(ResourceGraphResult graph, CollectionPlan plan,
+        CancellationToken ct)
     {
-        GraphInspectionScope scope = graph.Scope ?? throw new InvalidDataException("A coordinated graph scope is required.");
+        GraphInspectionScope scope =
+            graph.Scope ?? throw new InvalidDataException("A coordinated graph scope is required.");
         GraphInspectionScope groupScope = new(scope.Catalog, [], [], [], []);
         Dictionary<ResourceIdentity, int> groups = [];
         for (int i = 0; i < plan.Effects.Length; i++)
@@ -61,18 +66,21 @@ internal sealed record CollectionGraphProgress(string UnchangedGraph, ImmutableA
         // resolved to missing-optional as an approved target disappears. Live graph completeness
         // still checks every required edge and the digest binds target identity and edge semantics.
         ILookup<int, ResourceIdentity> nodes = graph.Resources.ToLookup(Group);
-        ILookup<int, InspectedReference> edges = graph.References.Select(static edge => edge with { Resolution = TargetResolution.None })
+        ILookup<int, InspectedReference> edges = graph.References
+            .Select(static edge => edge with { Resolution = TargetResolution.None })
             .ToLookup(edge => Group(edge.Reference.Source));
         ILookup<int, ResourceOwnership> owners = graph.Ownership.ToLookup(owner => Group(owner.Resource));
         ILookup<int, ObservedRetentionRoot> roots = graph.Roots.ToLookup(root => Group(root.Root.Evidence));
         ILookup<int, ResourceRetentionFact> facts = graph.RetentionFacts.ToLookup(fact => Group(fact.Resource));
 
-        ImmutableArray<CollectionMemberProof>.Builder proof = ImmutableArray.CreateBuilder<CollectionMemberProof>(plan.Effects.Length);
+        ImmutableArray<CollectionMemberProof>.Builder proof =
+            ImmutableArray.CreateBuilder<CollectionMemberProof>(plan.Effects.Length);
         for (int i = 0; i < plan.Effects.Length; i++)
         {
             ct.ThrowIfCancellationRequested();
             proof.Add(new(Digest((i * 2) + 1), Digest((i * 2) + 2)));
         }
+
         return new(Digest(0)!, proof.MoveToImmutable());
 
         int Group(ResourceIdentity resource) => groups.GetValueOrDefault(resource);
@@ -84,7 +92,9 @@ internal sealed record CollectionGraphProgress(string UnchangedGraph, ImmutableA
             {
                 return null;
             }
-            ResourceGraphResult part = new(GraphConsistency.Offline, graph.Complete, [.. nodes[index]], [.. edges[index]],
+
+            ResourceGraphResult part = new(GraphConsistency.Offline, graph.Complete, [.. nodes[index]],
+                [.. edges[index]],
                 [.. owners[index]], index == 0 ? graph.Providers : [], index == 0 ? graph.Diagnostics : [])
             {
                 Scope = index == 0 ? scope : groupScope,

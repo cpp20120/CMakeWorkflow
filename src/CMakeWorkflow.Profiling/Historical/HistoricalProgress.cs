@@ -1,5 +1,5 @@
-
 // Preserve the established namespace; folders only group implementation.
+
 using CMakeWorkflow.CMake.Execution;
 
 namespace CMakeWorkflow.Profiling.Historical;
@@ -89,6 +89,7 @@ internal sealed class HistoricalProgress : IDisposable
             {
                 return;
             }
+
             // The process owner emits heartbeats every 10s. Do not suppress the
             // first one in redirected output: otherwise a 15s silent process
             // looks completely stalled to CI, IDE logs and the operator.
@@ -103,7 +104,7 @@ internal sealed class HistoricalProgress : IDisposable
                 : item.Type == "stopped" ? $" stopped {item.Label}"
                 : "";
             string line = $"[CMakeWorkflow] [{completed.Count}/{total} ops; {100.0 * completed.Count / total:0}%] " +
-                       $"{stage}; elapsed {elapsed}{current}";
+                          $"{stage}; elapsed {elapsed}{current}";
             if (interactive)
             {
                 // Keep updates on one terminal row even with long scenario IDs.
@@ -174,14 +175,14 @@ internal sealed class HistoricalProgress : IDisposable
         return label.StartsWith("time-", StringComparison.Ordinal)
             ? "Timing"
             : label.StartsWith("stat-", StringComparison.Ordinal)
-            ? "Hardware counters"
-            : label.StartsWith("periodic-", StringComparison.Ordinal)
-            ? "DWARF capture and analysis"
-            : label.StartsWith("fp-", StringComparison.Ordinal)
-            ? "Frame-pointer diagnostics"
-            : label.EndsWith("-configure", StringComparison.Ordinal) ||
-            label.EndsWith("-build", StringComparison.Ordinal)
-            ? "CMake configuration and build"
-            : "Host preparation";
+                ? "Hardware counters"
+                : label.StartsWith("periodic-", StringComparison.Ordinal)
+                    ? "DWARF capture and analysis"
+                    : label.StartsWith("fp-", StringComparison.Ordinal)
+                        ? "Frame-pointer diagnostics"
+                        : label.EndsWith("-configure", StringComparison.Ordinal) ||
+                          label.EndsWith("-build", StringComparison.Ordinal)
+                            ? "CMake configuration and build"
+                            : "Host preparation";
     }
 }

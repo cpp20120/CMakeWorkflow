@@ -8,9 +8,10 @@ internal static class ProvisioningExecution
         ArgumentException.ThrowIfNullOrWhiteSpace(action.ExpectedInstance);
         if (action.Arguments.IsDefault || action.Inputs.IsDefault || action.Effects.IsDefaultOrEmpty ||
             action.ExclusiveResources.IsDefault || action.ExclusiveResources.Any(string.IsNullOrWhiteSpace) ||
-            !Enum.IsDefined(action.Mechanism) || !Enum.IsDefined(action.Permission) || !Enum.IsDefined(action.Recovery) ||
+            !Enum.IsDefined(action.Mechanism) || !Enum.IsDefined(action.Permission) ||
+            !Enum.IsDefined(action.Recovery) ||
             (action.Mechanism is ProvisioningMechanism.PackageManager or ProvisioningMechanism.SystemInstaller &&
-                (action.ExclusiveResources.IsEmpty || action.Recovery != ProvisioningRecovery.InspectOnly)))
+             (action.ExclusiveResources.IsEmpty || action.Recovery != ProvisioningRecovery.InspectOnly)))
         {
             throw new InvalidDataException("The provider planned an invalid installation action.");
         }
@@ -34,7 +35,8 @@ internal static class ProvisioningExecution
     {
         if (!provider.Capabilities.HasFlag(ProvisioningCapabilities.Install) || provider.Id != candidate.Provider)
         {
-            return new(ProvisioningState.Unsupported, Diagnostic: "The selected provider does not support installation.");
+            return new(ProvisioningState.Unsupported,
+                Diagnostic: "The selected provider does not support installation.");
         }
 
         ValidateAction(action);
@@ -48,7 +50,9 @@ internal static class ProvisioningExecution
         {
             ProvisioningState state = action.Recovery == ProvisioningRecovery.InspectOnly
                 ? ProvisioningState.UnknownExternalOutcome
-                : error is OperationCanceledException ? ProvisioningState.Interrupted : ProvisioningState.Failed;
+                : error is OperationCanceledException
+                    ? ProvisioningState.Interrupted
+                    : ProvisioningState.Failed;
             return new(state, Diagnostic: error.Message);
         }
 
@@ -64,7 +68,8 @@ internal static class ProvisioningExecution
         }
         catch (OperationCanceledException)
         {
-            return new(ProvisioningState.Interrupted, Diagnostic: "Installation returned before verification could finish.");
+            return new(ProvisioningState.Interrupted,
+                Diagnostic: "Installation returned before verification could finish.");
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
@@ -72,22 +77,27 @@ internal static class ProvisioningExecution
         }
 
         return verified.Instance is not null &&
-            verified.State is ProvisioningState.Installed or ProvisioningState.AlreadySatisfied
-            ? ValidateObservation(candidate, verified with { State = applied.State, NativeExitCode = applied.NativeExitCode }, action)
-            : new(ProvisioningState.VerificationFailed, Diagnostic: verified.Diagnostic ?? "The installed instance could not be verified.");
+               verified.State is ProvisioningState.Installed or ProvisioningState.AlreadySatisfied
+            ? ValidateObservation(candidate,
+                verified with { State = applied.State, NativeExitCode = applied.NativeExitCode }, action)
+            : new(ProvisioningState.VerificationFailed,
+                Diagnostic: verified.Diagnostic ?? "The installed instance could not be verified.");
     }
 
     internal static ProvisioningObservation ValidateObservation(ProvisioningCandidate candidate,
         ProvisioningObservation observation, ProvisioningAction? action = null)
     {
         bool mismatch = observation.State is ProvisioningState.AlreadySatisfied or ProvisioningState.Installed &&
-            (observation.Instance is not { } instance || instance.Component != candidate.Component ||
-             instance.Provider != candidate.Provider || string.IsNullOrWhiteSpace(instance.Version) ||
-             (candidate.VersionIsExact && !string.Equals(instance.Version, candidate.Version, StringComparison.Ordinal)) ||
-             string.IsNullOrWhiteSpace(instance.InstanceId) || instance.Evidence.IsDefault ||
-             (action is not null && !string.Equals(instance.InstanceId, action.ExpectedInstance, StringComparison.Ordinal)));
+                        (observation.Instance is not { } instance || instance.Component != candidate.Component ||
+                         instance.Provider != candidate.Provider || string.IsNullOrWhiteSpace(instance.Version) ||
+                         (candidate.VersionIsExact && !string.Equals(instance.Version, candidate.Version,
+                             StringComparison.Ordinal)) ||
+                         string.IsNullOrWhiteSpace(instance.InstanceId) || instance.Evidence.IsDefault ||
+                         (action is not null && !string.Equals(instance.InstanceId, action.ExpectedInstance,
+                             StringComparison.Ordinal)));
         return mismatch
-            ? new(ProvisioningState.VerificationFailed, Diagnostic: "Provider evidence identifies a different or incomplete installation.")
+            ? new(ProvisioningState.VerificationFailed,
+                Diagnostic: "Provider evidence identifies a different or incomplete installation.")
             : observation;
     }
 }

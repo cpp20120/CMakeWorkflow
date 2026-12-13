@@ -23,6 +23,7 @@ internal sealed record RecoveryRunBinding(string Directory, string Snapshot)
         {
             throw new ArgumentException("Run directory must belong to the initialized workspace.");
         }
+
         // Run directories and their parents must not redirect outside workspace.
         for (string? path = directory;
              !string.Equals(path, root, OperatingSystem.IsWindows()

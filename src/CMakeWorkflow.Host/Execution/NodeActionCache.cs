@@ -24,7 +24,8 @@ internal sealed class NodeActionCache(CasActions actions, string key, string des
             Environment.GetEnvironmentVariable("CMAKEWORKFLOW_ARTIFACT_CAS") is not { } store ||
             !Path.IsPathFullyQualified(store))
         {
-            throw new InvalidOperationException("Node.js Action Cache requires Host trust in declared inputs and a configured CAS.");
+            throw new InvalidOperationException(
+                "Node.js Action Cache requires Host trust in declared inputs and a configured CAS.");
         }
 
         NodeExecutionSpec node = step.Node!;
@@ -45,30 +46,35 @@ internal sealed class NodeActionCache(CasActions actions, string key, string des
         {
             bytes.Write(argument);
         }
+
         bytes.Write(node.Inputs.Length);
         foreach (NodeExecutionInput input in node.Inputs.OrderBy(input => input.Path, StringComparer.Ordinal))
         {
             bytes.Write(input.Path);
             bytes.Write(input.Sha256);
         }
+
         bytes.Write(launch.Environment.Count);
         foreach ((string name, string? value) in launch.Environment.OrderBy(entry => entry.Key, StringComparer.Ordinal))
         {
             bytes.Write(name);
             bytes.Write(value?.Replace(runInput, "@run", StringComparison.Ordinal) ?? "");
         }
+
         bytes.Flush();
         string digest = Convert.ToHexStringLower(SHA256.HashData(data.GetBuffer().AsSpan(0, (int)data.Length)));
         return new(new CasActions(new ArtifactStoreFiles(store)), digest, output);
     }
 
-    internal static NodeActionCache OpenDotNet(ProcessWorkflowNode step, ProcessStartInfo launch, WorkspaceReadPaths paths)
+    internal static NodeActionCache OpenDotNet(ProcessWorkflowNode step, ProcessStartInfo launch,
+        WorkspaceReadPaths paths)
     {
         if (Environment.GetEnvironmentVariable("CMAKEWORKFLOW_TRUST_DECLARED_DOTNET_CACHE") != "1" ||
             Environment.GetEnvironmentVariable("CMAKEWORKFLOW_ARTIFACT_CAS") is not { } store ||
             !Path.IsPathFullyQualified(store))
         {
-            throw new InvalidOperationException(".NET Action Cache requires Host trust in the declared closed inputs and a configured CAS.");
+            throw new InvalidOperationException(
+                ".NET Action Cache requires Host trust in the declared closed inputs and a configured CAS.");
         }
 
         DotNetExecutionSpec dotnet = step.DotNet!;
@@ -99,6 +105,7 @@ internal sealed class NodeActionCache(CasActions actions, string key, string des
             bytes.Write(input.Path);
             bytes.Write(input.Sha256);
         }
+
         bytes.Write(launch.Environment.Count);
         foreach ((string name, string? value) in launch.Environment.OrderBy(entry => entry.Key, StringComparer.Ordinal))
         {
@@ -106,9 +113,9 @@ internal sealed class NodeActionCache(CasActions actions, string key, string des
             bytes.Write(value?.Replace(runRoot, "@run", StringComparison.Ordinal)
                 .Replace(paths.WorkspaceDirectory, "@workspace", StringComparison.Ordinal) ?? "");
         }
+
         bytes.Flush();
         string digest = Convert.ToHexStringLower(SHA256.HashData(data.GetBuffer().AsSpan(0, (int)data.Length)));
         return new(new CasActions(new ArtifactStoreFiles(store)), digest, output);
     }
-
 }

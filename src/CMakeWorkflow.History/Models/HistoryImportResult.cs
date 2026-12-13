@@ -5,6 +5,5 @@ namespace CMakeWorkflow.History.Models;
 
 public sealed record HistoryImportResult(int SchemaVersion, int Imported, int Unchanged, int Skipped)
 {
-    [JsonIgnore]
-    public IReadOnlyList<IndexedRunIdentity> RunIdentities { get; init; } = [];
+    [JsonIgnore] public IReadOnlyList<IndexedRunIdentity> RunIdentities { get; init; } = [];
 }

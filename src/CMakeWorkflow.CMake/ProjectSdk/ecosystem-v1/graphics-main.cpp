@@ -3,9 +3,11 @@
 #include <fstream>
 #include <string_view>
 
-int main(int argc, char** argv) {
+int main(int argc, char** argv)
+{
     if (argc != 2) return 1;
-    if (std::string_view(argv[1]) == "--vulkan") {
+    if (std::string_view(argv[1]) == "--vulkan")
+    {
         VkInstanceCreateInfo create{};
         create.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
         VkInstance instance{};

@@ -38,8 +38,9 @@ internal sealed class NuGetRestoreHostCredentials : IDisposable
 
     internal static void StripInheritedCredentials(ProcessStartInfo launch)
     {
-        foreach (string key in launch.Environment.Keys.Where(key => key.StartsWith(SourceVariablePrefix, StringComparison.OrdinalIgnoreCase) ||
-            key.Equals(BindingFileVariable, StringComparison.OrdinalIgnoreCase)).ToArray())
+        foreach (string key in launch.Environment.Keys.Where(key =>
+                     key.StartsWith(SourceVariablePrefix, StringComparison.OrdinalIgnoreCase) ||
+                     key.Equals(BindingFileVariable, StringComparison.OrdinalIgnoreCase)).ToArray())
         {
             _ = launch.Environment.Remove(key);
         }
@@ -52,6 +53,7 @@ internal sealed class NuGetRestoreHostCredentials : IDisposable
         {
             throw new InvalidDataException("The execution host has no authorized NuGet credential binding file.");
         }
+
         string hostFile = HostBindingPath(bindingFile, paths.WorkspaceDirectory);
         string configPath = Path.GetFullPath(spec.NuGetConfig!, paths.WorkspaceDirectory);
         _ = paths.Require(configPath);
@@ -61,10 +63,12 @@ internal sealed class NuGetRestoreHostCredentials : IDisposable
         {
             config = await ReadFileAsync(input, MaximumConfigBytes, cancellationToken);
         }
+
         if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(config), Convert.FromHexString(digest)))
         {
             throw new InvalidDataException("The NuGet configuration changed after workflow admission.");
         }
+
         Dictionary<string, Uri> authorizedSources;
         try
         {
@@ -78,11 +82,13 @@ internal sealed class NuGetRestoreHostCredentials : IDisposable
         Dictionary<string, string> variables = new(StringComparer.Ordinal);
         HashSet<string> sensitive = new(StringComparer.Ordinal);
         byte[] json;
-        using (FileStream bindings = OperationArtifactFile.OpenRead(Path.GetPathRoot(hostFile)!, hostFile, readSecurityDescriptor: true))
+        using (FileStream bindings =
+               OperationArtifactFile.OpenRead(Path.GetPathRoot(hostFile)!, hostFile, readSecurityDescriptor: true))
         {
             ValidatePrivacy(bindings);
             json = await ReadFileAsync(bindings, MaximumBindingBytes, cancellationToken);
         }
+
         try
         {
             using JsonDocument document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 8 });
@@ -90,26 +96,33 @@ internal sealed class NuGetRestoreHostCredentials : IDisposable
             {
                 throw new InvalidDataException("The execution host's NuGet credential binding file is malformed.");
             }
+
             foreach (DotNetNuGetCredentialReference reference in spec.RestoreCredentials)
             {
                 if (!authorizedSources.TryGetValue(reference.SourceName, out Uri? configSource) ||
                     !document.RootElement.TryGetProperty(reference.BindingKey, out JsonElement binding) ||
                     !IsMatchingEndpoint(configSource, binding))
                 {
-                    throw new InvalidDataException("The execution host did not authorize a NuGet credential for the named package source and HTTPS endpoint.");
+                    throw new InvalidDataException(
+                        "The execution host did not authorize a NuGet credential for the named package source and HTTPS endpoint.");
                 }
+
                 string username = CredentialField(binding, "username");
                 string password = CredentialField(binding, "password");
                 string credential = "Username=" + username + ";Password=" + password;
                 string? authTypes = BindingValue(binding, "validAuthenticationTypes");
                 if (authTypes is not null)
                 {
-                    if (authTypes.Length is 0 or > 128 || authTypes.Any(value => !char.IsAsciiLetter(value) && value is not (',' or ' ')))
+                    if (authTypes.Length is 0 or > 128 ||
+                        authTypes.Any(value => !char.IsAsciiLetter(value) && value is not (',' or ' ')))
                     {
-                        throw new InvalidDataException("The execution host configured an invalid NuGet authentication type.");
+                        throw new InvalidDataException(
+                            "The execution host configured an invalid NuGet authentication type.");
                     }
+
                     credential += ";ValidAuthenticationTypes=" + authTypes;
                 }
+
                 variables.Add(SourceVariablePrefix + reference.SourceName, credential);
                 AddSensitiveValues(sensitive, username, password);
             }
@@ -124,28 +137,35 @@ internal sealed class NuGetRestoreHostCredentials : IDisposable
         }
 
         int configIndex = launch.ArgumentList.IndexOf("--configfile");
-        if (configIndex < 0 || configIndex == launch.ArgumentList.Count - 1 || launch.ArgumentList[configIndex + 1] != configPath)
+        if (configIndex < 0 || configIndex == launch.ArgumentList.Count - 1 ||
+            launch.ArgumentList[configIndex + 1] != configPath)
         {
             throw new InvalidDataException("The restore command has no explicit verified NuGet configuration binding.");
         }
+
         DirectoryInfo temporary = Directory.CreateTempSubdirectory("cmwf-nuget-config-");
         try
         {
             string isolatedConfig = Path.Combine(temporary.FullName, "NuGet.Config");
             await File.WriteAllBytesAsync(isolatedConfig, config, cancellationToken);
-            string[] sensitiveValues = [.. sensitive.OrderByDescending(item => item.Length).ThenBy(item => item, StringComparer.Ordinal)];
-            byte[][] bytes = [.. sensitiveValues.SelectMany(item => new[]
-            {
-                Encoding.UTF8.GetBytes(item),
-                Encoding.Unicode.GetBytes(item),
-                Encoding.BigEndianUnicode.GetBytes(item)
-            })];
+            string[] sensitiveValues =
+                [.. sensitive.OrderByDescending(item => item.Length).ThenBy(item => item, StringComparer.Ordinal)];
+            byte[][] bytes =
+            [
+                .. sensitiveValues.SelectMany(item => new[]
+                {
+                    Encoding.UTF8.GetBytes(item),
+                    Encoding.Unicode.GetBytes(item),
+                    Encoding.BigEndianUnicode.GetBytes(item)
+                })
+            ];
             NuGetRestoreHostCredentials result = new(launch, temporary, [.. variables.Keys], sensitiveValues, bytes);
             launch.ArgumentList[configIndex + 1] = isolatedConfig;
             foreach ((string name, string secret) in variables)
             {
                 launch.Environment[name] = secret;
             }
+
             return result;
         }
         catch
@@ -154,6 +174,7 @@ internal sealed class NuGetRestoreHostCredentials : IDisposable
             {
                 _ = launch.Environment.Remove(name);
             }
+
             temporary.Delete(recursive: true);
             throw;
         }
@@ -170,6 +191,7 @@ internal sealed class NuGetRestoreHostCredentials : IDisposable
                 value = value.Replace(sensitive, "[redacted]", StringComparison.Ordinal);
             }
         }
+
         return value;
     }
 
@@ -179,10 +201,12 @@ internal sealed class NuGetRestoreHostCredentials : IDisposable
         {
             _ = launch.Environment.Remove(variable);
         }
+
         foreach (byte[] bytes in sensitiveBytes)
         {
             CryptographicOperations.ZeroMemory(bytes);
         }
+
         configurationDirectory.Delete(recursive: true);
     }
 
@@ -190,12 +214,10 @@ internal sealed class NuGetRestoreHostCredentials : IDisposable
     {
         string path = Path.GetFullPath(bindingFile);
         string relative = Path.GetRelativePath(workspace, path);
-        if (!Path.IsPathRooted(relative) && relative != ".." &&
-            !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-        {
-            throw new InvalidDataException("The host NuGet credential binding file must be outside the Workspace.");
-        }
-        return path;
+        return !Path.IsPathRooted(relative) && relative != ".." &&
+            !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            ? throw new InvalidDataException("The host NuGet credential binding file must be outside the Workspace.")
+            : path;
     }
 
     private static void ValidatePrivacy(FileStream input)
@@ -205,9 +227,12 @@ internal sealed class NuGetRestoreHostCredentials : IDisposable
             ValidateWindowsPrivacy(input);
         }
         else if ((File.GetUnixFileMode(input.SafeFileHandle) & (UnixFileMode.GroupRead | UnixFileMode.GroupWrite |
-            UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute)) != 0)
+                                                                UnixFileMode.GroupExecute | UnixFileMode.OtherRead |
+                                                                UnixFileMode.OtherWrite | UnixFileMode.OtherExecute)) !=
+                 0)
         {
-            throw new InvalidDataException("The execution host's NuGet credential binding file must be private to the host account.");
+            throw new InvalidDataException(
+                "The execution host's NuGet credential binding file must be private to the host account.");
         }
     }
 
@@ -221,26 +246,36 @@ internal sealed class NuGetRestoreHostCredentials : IDisposable
         if (descriptor.DiscretionaryAcl is null || descriptor.Owner is not { } owner || !IsTrusted(owner) ||
             security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
                 .OfType<FileSystemAccessRule>().Any(rule => rule.AccessControlType == AccessControlType.Allow &&
-                    rule.IdentityReference is SecurityIdentifier sid && !IsTrusted(sid)))
+                                                            rule.IdentityReference is SecurityIdentifier sid &&
+                                                            !IsTrusted(sid)))
         {
-            throw new InvalidDataException("The execution host's NuGet credential binding file must be private to the host account.");
+            throw new InvalidDataException(
+                "The execution host's NuGet credential binding file must be private to the host account.");
         }
 
         bool IsTrusted(SecurityIdentifier sid) => sid.Equals(hostAccount) ||
-            sid.IsWellKnown(WellKnownSidType.LocalSystemSid) || sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid);
+                                                  sid.IsWellKnown(WellKnownSidType.LocalSystemSid) ||
+                                                  sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid);
     }
 
     private static Dictionary<string, Uri> ReadSources(byte[] configuration, WorkspaceReadPaths paths)
     {
         using MemoryStream buffer = new(configuration, writable: false);
-        using XmlReader reader = XmlReader.Create(buffer, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit,
-            XmlResolver = null, MaxCharactersInDocument = MaximumConfigBytes });
+        using XmlReader reader = XmlReader.Create(buffer, new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Prohibit,
+            XmlResolver = null,
+            MaxCharactersInDocument = MaximumConfigBytes
+        });
         XDocument parsed = XDocument.Load(reader);
         if (parsed.Root is not { } root || root.Name != "configuration" ||
-            root.Elements().Any(element => element.Name.LocalName.Equals("packageSourceCredentials", StringComparison.OrdinalIgnoreCase)))
+            root.Elements().Any(element =>
+                element.Name.LocalName.Equals("packageSourceCredentials", StringComparison.OrdinalIgnoreCase)))
         {
-            throw new InvalidDataException("The fingerprinted NuGet configuration must declare sources without stored credentials.");
+            throw new InvalidDataException(
+                "The fingerprinted NuGet configuration must declare sources without stored credentials.");
         }
+
         Dictionary<string, Uri> sources = new(StringComparer.Ordinal);
         HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
         RequireSingleSection(root, "packageSources");
@@ -250,17 +285,22 @@ internal sealed class NuGetRestoreHostCredentials : IDisposable
             string? name = (string?)entry.Attribute("key");
             string? endpoint = (string?)entry.Attribute("value");
             if (string.IsNullOrWhiteSpace(name) || !names.Add(name) || endpoint is null ||
-                MayExpandEnvironmentVariable(endpoint) || !Uri.TryCreate(endpoint, UriKind.Absolute, out Uri? uri) || !SafeEndpoint(uri) ||
+                MayExpandEnvironmentVariable(endpoint) || !Uri.TryCreate(endpoint, UriKind.Absolute, out Uri? uri) ||
+                !SafeEndpoint(uri) ||
                 Enabled(entry, "allowInsecureConnections") || Enabled(entry, "disableTLSCertificateValidation"))
             {
-                throw new InvalidDataException("Authenticated restore requires unique named HTTPS or Workspace-local sources with verified TLS.");
+                throw new InvalidDataException(
+                    "Authenticated restore requires unique named HTTPS or Workspace-local sources with verified TLS.");
             }
+
             if (uri.IsFile)
             {
                 _ = paths.Require(uri.LocalPath);
             }
+
             sources.Add(name, uri);
         }
+
         foreach (XElement entry in root.Elements("disabledPackageSources").Elements("add"))
         {
             if (Enabled(entry, "value") && (string?)entry.Attribute("key") is { } name)
@@ -268,12 +308,16 @@ internal sealed class NuGetRestoreHostCredentials : IDisposable
                 _ = sources.Remove(name);
             }
         }
+
         return sources;
     }
 
     private static void RequireSingleSection(XElement root, string name)
     {
-        XElement[] matching = [.. root.Elements().Where(element => element.Name.LocalName.Equals(name, StringComparison.OrdinalIgnoreCase))];
+        XElement[] matching =
+        [
+            .. root.Elements().Where(element => element.Name.LocalName.Equals(name, StringComparison.OrdinalIgnoreCase))
+        ];
         if (matching.Length > 1 || matching.Any(element => element.Name != name))
         {
             throw new InvalidDataException("Authenticated restore requires an unambiguous NuGet configuration.");
@@ -287,10 +331,13 @@ internal sealed class NuGetRestoreHostCredentials : IDisposable
     }
 
     private static bool SafeEndpoint(Uri uri) => uri.IsWellFormedOriginalString() &&
-        (uri.Scheme == Uri.UriSchemeHttps || (uri.IsFile && uri.Host.Length == 0)) &&
-        uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0;
+                                                 (uri.Scheme == Uri.UriSchemeHttps ||
+                                                  (uri.IsFile && uri.Host.Length == 0)) &&
+                                                 uri.UserInfo.Length == 0 && uri.Query.Length == 0 &&
+                                                 uri.Fragment.Length == 0;
 
-    private static bool Enabled(XElement element, string name) => bool.TryParse((string?)element.Attribute(name), out bool value) && value;
+    private static bool Enabled(XElement element, string name) =>
+        bool.TryParse((string?)element.Attribute(name), out bool value) && value;
 
     private static bool IsMatchingEndpoint(Uri configured, JsonElement binding) =>
         configured.Scheme == Uri.UriSchemeHttps && BindingValue(binding, "source") is { } endpoint &&
@@ -299,12 +346,15 @@ internal sealed class NuGetRestoreHostCredentials : IDisposable
 
     private static string CredentialField(JsonElement binding, string name) =>
         BindingValue(binding, name) is { Length: > 0 and <= MaximumValueLength } value &&
-        !value.Contains(';') && !value.Any(char.IsControl) ? value :
-        throw new InvalidDataException("The execution host configured an invalid NuGet username or password.");
+        !value.Contains(';') && !value.Any(char.IsControl)
+            ? value
+            : throw new InvalidDataException("The execution host configured an invalid NuGet username or password.");
 
     private static string? BindingValue(JsonElement binding, string name) =>
-        binding.ValueKind == JsonValueKind.Object && binding.TryGetProperty(name, out JsonElement field) && field.ValueKind == JsonValueKind.String
-            ? field.GetString() : null;
+        binding.ValueKind == JsonValueKind.Object && binding.TryGetProperty(name, out JsonElement field) &&
+        field.ValueKind == JsonValueKind.String
+            ? field.GetString()
+            : null;
 
     private static void AddSensitiveValues(HashSet<string> sensitive, string username, string password)
     {
@@ -314,6 +364,7 @@ internal sealed class NuGetRestoreHostCredentials : IDisposable
             _ = sensitive.Add(Uri.EscapeDataString(value));
             _ = sensitive.Add(JsonEncodedText.Encode(value).ToString());
         }
+
         byte[] basic = Encoding.UTF8.GetBytes(username + ":" + password);
         try
         {
@@ -325,22 +376,22 @@ internal sealed class NuGetRestoreHostCredentials : IDisposable
         }
     }
 
-    private static async Task<byte[]> ReadFileAsync(FileStream stream, int maximumBytes, CancellationToken cancellationToken)
+    private static async Task<byte[]> ReadFileAsync(FileStream stream, int maximumBytes,
+        CancellationToken cancellationToken)
     {
         if (stream.Length is <= 0 || stream.Length > maximumBytes)
         {
-            throw new InvalidDataException("The NuGet configuration or host binding file exceeds its configured size bound.");
+            throw new InvalidDataException(
+                "The NuGet configuration or host binding file exceeds its configured size bound.");
         }
 
         byte[] data = new byte[(int)stream.Length];
         try
         {
             await stream.ReadExactlyAsync(data, cancellationToken);
-            if (stream.ReadByte() != -1)
-            {
-                throw new InvalidDataException("A NuGet configuration or host binding file changed during reading.");
-            }
-            return data;
+            return stream.ReadByte() != -1
+                ? throw new InvalidDataException("A NuGet configuration or host binding file changed during reading.")
+                : data;
         }
         catch
         {

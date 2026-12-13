@@ -14,13 +14,15 @@ internal static partial class WorkflowRunnerLog
     internal static partial void NodeStarting(ILogger logger, string nodeId);
 
     [LoggerMessage(EventId = 1203, Message = "Node {NodeId}: {Status}; {Error}")]
-    internal static partial void NodeFinished(ILogger logger, LogLevel level, string nodeId, string status, string? error);
+    internal static partial void NodeFinished(ILogger logger, LogLevel level, string nodeId, string status,
+        string? error);
 
     [LoggerMessage(EventId = 1204, Level = LogLevel.Error, Message = "Workflow infrastructure failed")]
     internal static partial void InfrastructureFailed(ILogger logger, Exception exception);
 
     [LoggerMessage(EventId = 1205, Level = LogLevel.Debug,
-        Message = "Runner persistence: {CheckpointCount} checkpoints in {CheckpointMilliseconds} ms; {EventCount} event publications in {EventMilliseconds} ms")]
+        Message =
+            "Runner persistence: {CheckpointCount} checkpoints in {CheckpointMilliseconds} ms; {EventCount} event publications in {EventMilliseconds} ms")]
     internal static partial void PersistenceTiming(ILogger logger, int checkpointCount, double checkpointMilliseconds,
         int eventCount, double eventMilliseconds);
 }

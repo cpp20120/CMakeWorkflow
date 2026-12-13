@@ -37,10 +37,12 @@ internal static partial class BinaryWorkflowWireTests
             for (int i = 0; i < faults.Length; i++)
             {
                 (string point, string? node, bool receipt, bool effect, bool terminal) = faults[i];
-                string root = CreateWorkspace(temp.FullName, i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                string root = CreateWorkspace(temp.FullName,
+                    i.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 await VerifyDispatchFaultAsync(cli, faultCli, root, point, node, receipt, effect, terminal, ct);
                 Console.WriteLine("Epoch 13 fault boundary passed: " + point);
             }
+
             await VerifyParallelReceiptsAsync(cli, CreateWorkspace(temp.FullName, "parallel"), ct);
         }
         finally
@@ -64,8 +66,8 @@ internal static partial class BinaryWorkflowWireTests
                 add_custom_target(effect COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/effect.cmake")
                 """, ct);
             await File.WriteAllTextAsync(Path.Combine(source, "effect.cmake"), """
-                file(APPEND "${CMAKE_CURRENT_LIST_DIR}/effects" "once\n")
-                """, ct);
+                                                                               file(APPEND "${CMAKE_CURRENT_LIST_DIR}/effects" "once\n")
+                                                                               """, ct);
             await RunCommandAsync("cmake", ["-S", source, "-B", build, "-G", "Ninja"], ct);
             definition.Contexts.Add(id, new() { BuildDirectory = build, Mode = "adopt" });
             definition.Nodes.Add(new()
@@ -91,7 +93,7 @@ internal static partial class BinaryWorkflowWireTests
         await WaitForAsync(async () => (await host.OperationGetAsync(new(operation), ct)).State == "succeeded", ct);
         string[][] batches = ReadDispatchBatches(root, operation);
         Require(batches.Length == 3 && batches[0].SequenceEqual(["a", "b"]) &&
-            batches[1].SequenceEqual(["c"]) && batches[2].SequenceEqual(["d"]),
+                batches[1].SequenceEqual(["c"]) && batches[2].SequenceEqual(["d"]),
             "Authenticated batches did not preserve parallel admission, resource ownership and dependencies.");
         Require((await host.ExecutionStartAsync(request, ct)).OperationId == operation,
             "Parallel operation changed identity on replay.");
@@ -100,6 +102,7 @@ internal static partial class BinaryWorkflowWireTests
             Require((await File.ReadAllLinesAsync(Path.Combine(root, id, "effects"), ct)).SequenceEqual(["once"]),
                 "Parallel work was executed more than once.");
         }
+
         Console.WriteLine("Epoch 13 parallel authenticated batches, dependencies and resource conflicts passed.");
     }
 
@@ -115,7 +118,8 @@ internal static partial class BinaryWorkflowWireTests
         using SqliteTransaction read = database.BeginTransaction(deferred: true);
         using SqliteCommand queryReceipts = database.CreateCommand();
         queryReceipts.Transaction = read;
-        queryReceipts.CommandText = "SELECT receipt_sha256 FROM workflow_dispatch_receipts WHERE operation_id=$id ORDER BY generation;";
+        queryReceipts.CommandText =
+            "SELECT receipt_sha256 FROM workflow_dispatch_receipts WHERE operation_id=$id ORDER BY generation;";
         _ = queryReceipts.Parameters.AddWithValue("$id", operation);
         List<string> digests = [];
         using (SqliteDataReader rows = queryReceipts.ExecuteReader())
@@ -125,8 +129,12 @@ internal static partial class BinaryWorkflowWireTests
                 digests.Add(rows.GetString(0));
             }
         }
-        return [.. digests.Select(digest => WorkflowDispatchReceipts.Read(database, read, operation, digest)
-            .Batch.Nodes.Select(node => node.Id).ToArray())];
+
+        return
+        [
+            .. digests.Select(digest => WorkflowDispatchReceipts.Read(database, read, operation, digest)
+                .Batch.Nodes.Select(node => node.Id).ToArray())
+        ];
     }
 
     private static async Task VerifyDispatchFaultAsync(string cli, string faultCli, string root, string point,
@@ -137,17 +145,19 @@ internal static partial class BinaryWorkflowWireTests
         string effects = Path.Combine(root, "effects");
         string history = Path.Combine(root, "history.sqlite");
         await File.WriteAllTextAsync(Path.Combine(root, "CMakeLists.txt"), """
-            cmake_minimum_required(VERSION 3.26)
-            project(dispatch_fault NONE)
-            add_custom_target(effect COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/effect.cmake")
-            """, ct);
-        string childBarrier = point == "child-started" ? """
-            file(WRITE "${CMAKE_CURRENT_LIST_DIR}/reached" "started")
-            execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 45)
-            """ : "";
+                                                                           cmake_minimum_required(VERSION 3.26)
+                                                                           project(dispatch_fault NONE)
+                                                                           add_custom_target(effect COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/effect.cmake")
+                                                                           """, ct);
+        string childBarrier = point == "child-started"
+            ? """
+              file(WRITE "${CMAKE_CURRENT_LIST_DIR}/reached" "started")
+              execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 45)
+              """
+            : "";
         await File.WriteAllTextAsync(Path.Combine(root, "effect.cmake"), """
-            file(APPEND "${CMAKE_CURRENT_LIST_DIR}/effects" "once\n")
-            """ + "\n" + childBarrier, ct);
+                                                                         file(APPEND "${CMAKE_CURRENT_LIST_DIR}/effects" "once\n")
+                                                                         """ + "\n" + childBarrier, ct);
         string query = Directory.CreateDirectory(Path.Combine(build, ".cmake", "api", "v1", "query")).FullName;
         await File.WriteAllTextAsync(Path.Combine(query, "codemodel-v2"), "", ct);
         await RunCommandAsync("cmake", ["-S", root, "-B", build, "-G", "Ninja"], ct);
@@ -179,12 +189,14 @@ internal static partial class BinaryWorkflowWireTests
                 await WaitForAsync(async () => (await host.OperationGetAsync(new(id), ct)).State == "succeeded", ct);
                 reportReply = host.OperationReportAsync(new(id), ct);
             }
+
             await WaitForAsync(() => Task.FromResult(File.Exists(marker)), ct);
             await stopped.KillAsync(ct);
             if (!OperatingSystem.IsWindows())
             {
                 File.Delete(stopped.Endpoint);
             }
+
             if (point == "after-binary-admission")
             {
                 await RequireLostReplyAsync(start);
@@ -193,6 +205,7 @@ internal static partial class BinaryWorkflowWireTests
             {
                 _ = await start;
             }
+
             if (reportReply is not null)
             {
                 await RequireLostReplyAsync(reportReply);
@@ -200,10 +213,11 @@ internal static partial class BinaryWorkflowWireTests
 
             using DurableAcceptanceStore ledger = new(root, readOnly: true);
             Require(ledger.NativeFormatEpoch == 13, "The fault matrix requires epoch 13.");
-            operation = ledger.Find(request.ClientRequestId)?.OperationId ?? throw new InvalidDataException("Admission was lost.");
+            operation = ledger.Find(request.ClientRequestId)?.OperationId ??
+                        throw new InvalidDataException("Admission was lost.");
             DurableAcceptanceStore.RecoveryInspection stoppedState = ledger.InspectRecovery(operation);
             Require((stoppedState.DispatchReceiptSha256 is not null) == hasReceipt &&
-                (stoppedState.TerminalState is not null) == terminal && File.Exists(effects) == hasEffect,
+                    (stoppedState.TerminalState is not null) == terminal && File.Exists(effects) == hasEffect,
                 "Unexpected durable or external state at " + point);
         }
 
@@ -212,8 +226,10 @@ internal static partial class BinaryWorkflowWireTests
         using JsonRpc second = HostConnection.Create(await LocalTransport.ConnectAsync(restarted.Endpoint, ct));
         IHostRpc a = await ConnectAsync(first, root, ct);
         IHostRpc b = await ConnectAsync(second, root, ct);
-        OperationReference[] replay = await Task.WhenAll(a.ExecutionStartAsync(request, ct), b.ExecutionStartAsync(request, ct));
-        Require(replay.All(result => result.OperationId == operation), "Controller retries changed operation identity.");
+        OperationReference[] replay =
+            await Task.WhenAll(a.ExecutionStartAsync(request, ct), b.ExecutionStartAsync(request, ct));
+        Require(replay.All(result => result.OperationId == operation),
+            "Controller retries changed operation identity.");
 
         if (terminal || point == "after-binary-admission")
         {
@@ -224,13 +240,14 @@ internal static partial class BinaryWorkflowWireTests
         }
         else
         {
-            Require(replay.All(result => result.State == "dispatch_authorized"), "Exact retry re-launched an authorized operation.");
+            Require(replay.All(result => result.State == "dispatch_authorized"),
+                "Exact retry re-launched an authorized operation.");
             await RejectAsync(() => a.WorkflowResumeExecuteAsync(new(operation, 2, true), ct));
         }
 
         bool expectedEffect = hasEffect || point == "after-binary-admission";
         Require(File.Exists(effects) == expectedEffect &&
-            (!expectedEffect || (await File.ReadAllLinesAsync(effects, ct)).SequenceEqual(["once"])),
+                (!expectedEffect || (await File.ReadAllLinesAsync(effects, ct)).SequenceEqual(["once"])),
             "An exact retry repeated or lost an external effect at " + point);
     }
 

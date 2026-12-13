@@ -4,7 +4,8 @@ namespace CMakeWorkflow.Execution.Persistence;
 
 internal static class WorkflowLedgerPath
 {
-    private static string LegacyPath(string workspace) => Path.Combine(workspace, ".cmakeworkflow", "operations.sqlite");
+    private static string LegacyPath(string workspace) =>
+        Path.Combine(workspace, ".cmakeworkflow", "operations.sqlite");
 
     internal static string Resolve(string workspace)
     {
@@ -59,7 +60,7 @@ internal static class WorkflowLedgerPath
         {
             string relative = Path.GetRelativePath(directory, candidate);
             return !Path.IsPathRooted(relative) && relative != ".." &&
-                !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+                   !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
         }
     }
 

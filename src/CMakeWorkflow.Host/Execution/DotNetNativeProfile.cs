@@ -14,10 +14,13 @@ internal static class DotNetNativeProfile
         WorkflowProcessBackend.Specification supervised, WorkspaceReadPaths paths, string output, string log,
         int? timeoutSeconds, CancellationToken cancellationToken)
     {
-        string backend = OperatingSystem.IsLinux() ? "perf" : OperatingSystem.IsWindows() ? "etw" :
-            throw new PlatformNotSupportedException("Typed .NET native profiling supports Linux perf and Windows ETW. This Host can still report supervised process resources.");
+        string backend = OperatingSystem.IsLinux() ? "perf" :
+            OperatingSystem.IsWindows() ? "etw" :
+            throw new PlatformNotSupportedException(
+                "Typed .NET native profiling supports Linux perf and Windows ETW. This Host can still report supervised process resources.");
         ProcessStartInfo target = supervised.StartInfo;
-        string directory = paths.Require(Path.Combine(output, Path.GetFileNameWithoutExtension(log) + ".native-profile"));
+        string directory =
+            paths.Require(Path.Combine(output, Path.GetFileNameWithoutExtension(log) + ".native-profile"));
         SupervisedProfileProcess process = new(supervised);
         ProfileWorkflowExecutor profiler = new(process, recordNativeEvidence: true, recordNativeAnalysis: true);
         WorkflowOperationRequest request = new("profile", target.FileName, target.ArgumentList.ToArray(),
@@ -38,11 +41,17 @@ internal static class DotNetNativeProfile
         {
             // perf receives the target's stdout/stderr through the supervised streams. Its
             // diagnostics remain there, rather than being repeated in the durable error.
-            throw new InvalidOperationException("Linux perf could not capture native CPU evidence. Verify perf availability and kernel perf-event permissions, and inspect this node's stderr.", failure);
+            throw new InvalidOperationException(
+                "Linux perf could not capture native CPU evidence. Verify perf availability and kernel perf-event permissions, and inspect this node's stderr.",
+                failure);
         }
+
         WorkflowProcessBackend.Outcome outcome = process.Outcome ??
-            throw new InvalidDataException("The native profiling backend did not supervise the admitted application launch.");
-        WorkflowProfileEvidence evidence = result.Profile ?? throw new InvalidDataException("Native profiling returned no structured evidence.");
+                                                 throw new InvalidDataException(
+                                                     "The native profiling backend did not supervise the admitted application launch.");
+        WorkflowProfileEvidence evidence = result.Profile ??
+                                           throw new InvalidDataException(
+                                               "Native profiling returned no structured evidence.");
         string resources = OperatingSystem.IsLinux() ? "perf-launcher" : "direct-target";
         return (outcome, new DotNetNativeCapture(1, evidence, evidence.Analysis, resources));
     }
@@ -52,7 +61,8 @@ internal static class DotNetNativeProfile
         private readonly ProfileProcess tools = new();
         internal WorkflowProcessBackend.Outcome? Outcome { get; private set; }
 
-        public async Task<CommandResult> RunAsync(string executable, IReadOnlyList<string> arguments, string workingDirectory,
+        public async Task<CommandResult> RunAsync(string executable, IReadOnlyList<string> arguments,
+            string workingDirectory,
             TimeSpan timeout, IReadOnlyDictionary<string, string?>? environment, CancellationToken cancellationToken)
         {
             if (environment is null)
@@ -60,8 +70,10 @@ internal static class DotNetNativeProfile
                 // ETW recorder setup/cleanup does not own the application or its durable lifecycle.
                 return await tools.RunAsync(executable, arguments, workingDirectory, timeout, null, cancellationToken);
             }
-            if (Outcome is not null || !string.Equals(executable, process.StartInfo.FileName, StringComparison.Ordinal) &&
-                !(OperatingSystem.IsLinux() && executable == "perf"))
+
+            if (Outcome is not null ||
+                (!string.Equals(executable, process.StartInfo.FileName, StringComparison.Ordinal) &&
+                !(OperatingSystem.IsLinux() && executable == "perf")))
             {
                 throw new InvalidOperationException("The profiling backend supplied an unexpected application launch.");
             }
@@ -79,20 +91,24 @@ internal static class DotNetNativeProfile
             {
                 launch.Environment[key] = value;
             }
+
             foreach (string argument in arguments)
             {
                 launch.ArgumentList.Add(argument);
             }
 
             int? pid = null;
+
             void Observe(WorkflowProcessBackend.LifecycleObservation observation)
             {
                 if (observation.Stage == WorkflowProcessBackend.LifecycleStage.IdentityObserved)
                 {
                     pid = observation.ProcessId;
                 }
+
                 process.Observe?.Invoke(observation);
             }
+
             using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(timeout);
             try

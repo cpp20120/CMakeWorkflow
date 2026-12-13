@@ -13,7 +13,7 @@ internal static class VisualStudioSetupTests
         VisualStudioSetupRequest request = new(["windows-cpp", "windows-cpp-perf"], "vs-1");
         VisualStudioSetupPlan plan = await service.PlanAsync(request, default);
         Check(plan.Mode == "modify" && plan.MissingComponents.Contains(
-            "Microsoft.VisualStudio.Component.Windows11Sdk.WindowsPerformanceToolkit"),
+                "Microsoft.VisualStudio.Component.Windows11Sdk.WindowsPerformanceToolkit"),
             "WPA/WPR belong to the opt-in perf profile");
         Check(plan.Arguments[0] == "modify" && !plan.Arguments.Contains("--wait"),
             "setup.exe modify must not use bootstrapper-only --wait");
@@ -58,7 +58,8 @@ internal static class VisualStudioSetupTests
         VisualStudioSetupPlan newPlan = await newService.PlanAsync(firstInstall, default);
         Check(newPlan.Mode == "install" && newPlan.Arguments.Contains("--wait"),
             "new installation requires edition bootstrapper with --wait");
-        VisualStudioSetupResult firstResult = await newService.ApplyAsync(firstInstall, newPlan.ApprovalSha256, default);
+        VisualStudioSetupResult firstResult =
+            await newService.ApplyAsync(firstInstall, newPlan.ApprovalSha256, default);
         Check(firstResult.Ready && firstResult.Verification.Ready, "first-time install and re-probe");
 
         Check(!VisualStudioProfileCatalog.Resolve(["windows-cpp"], false).Contains(
@@ -71,15 +72,20 @@ internal static class VisualStudioSetupTests
         {
             FakeBackend typedBackend = new() { ExitCode = 3010 };
             VisualStudioSetupService typedService = new(typedBackend);
-            (IProvisioningProvider provider, ProvisioningCandidate candidate) = typedService.CreateProvisioningRegistration(request);
+            (IProvisioningProvider provider, ProvisioningCandidate candidate) =
+                typedService.CreateProvisioningRegistration(request);
             ProvisioningEngine engine = new(candidate.Host!, [provider], [candidate], resources.FullName);
             ProvisioningPlan typed = await engine.PlanAsync(new(Guid.NewGuid(), new("vs-fixture", "1"),
                 [new(candidate.Component)]), default);
             string approval = ProvisioningEngine.ApprovalSha256(typed);
             ProvisioningResult result = await engine.ApplyAsync(typed, approval, default);
-            Check(result.Outcomes.Single().Observation.State == ProvisioningState.RequiresRestart && typedBackend.Installs == 1,
+            Check(
+                result.Outcomes.Single().Observation.State == ProvisioningState.RequiresRestart &&
+                typedBackend.Installs == 1,
                 "PAL preserves installer restart outcome");
-            Check((await engine.ReconcileAsync(typed, approval, default)).Single().Observation.State == ProvisioningState.AlreadySatisfied,
+            Check(
+                (await engine.ReconcileAsync(typed, approval, default)).Single().Observation.State ==
+                ProvisioningState.AlreadySatisfied,
                 "PAL verifies originally selected Visual Studio instance and components");
         }
         finally
@@ -102,6 +108,7 @@ internal static class VisualStudioSetupTests
     {
         public List<VisualStudioInstance> Instances { get; set; } =
             [new("vs-1", "Visual Studio Community", "18.0", Path.Combine(Path.GetTempPath(), "vs-1"), null)];
+
         public HashSet<string> Installed { get; } = new(StringComparer.Ordinal);
         public int Installs { get; private set; }
         internal int ExitCode { get; init; }

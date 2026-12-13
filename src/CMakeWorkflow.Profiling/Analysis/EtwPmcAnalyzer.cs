@@ -30,13 +30,16 @@ internal static class EtwPmcAnalyzer
     {
         if (pid <= 0 || finish < start)
         {
-            throw new InvalidDataException("PMC attribution requires a positive target PID and a valid launch time window.");
+            throw new InvalidDataException(
+                "PMC attribution requires a positive target PID and a valid launch time window.");
         }
+
         JsonObject config = JsonNode.Parse(await File.ReadAllTextAsync(configuration, ct))!.AsObject();
         if (config["schemaVersion"]?.GetValue<int>() != 1 || config["method"]?.GetValue<string>() != "etw-pmc-overflow")
         {
             throw new InvalidDataException("Unsupported PMC capture configuration.");
         }
+
         Dictionary<int, Counter> counters = [];
         foreach (JsonNode? node in config["sources"]!.AsArray())
         {
@@ -46,8 +49,10 @@ internal static class EtwPmcAnalyzer
             {
                 throw new InvalidDataException("Invalid PMC sampling interval.");
             }
+
             counters.Add(source["sourceId"]!.GetValue<int>(), new Counter(source));
         }
+
         Dictionary<int, int> threads = [];
         long ignored = 0;
         bool ordered = true;
@@ -67,28 +72,46 @@ internal static class EtwPmcAnalyzer
             ct.ThrowIfCancellationRequested();
             if (reader.NodeType != XmlNodeType.Element || reader.LocalName != "Event")
             {
-                if (!await reader.ReadAsync()) { break; }
+                if (!await reader.ReadAsync())
+                {
+                    break;
+                }
+
                 continue;
             }
+
             XElement record = (XElement)await XNode.ReadFromAsync(reader, ct);
             XElement? system = Child(record, "System");
             // Real tracerpt exports use MSNT_SystemTrace for System.Provider.Guid,
             // while ExtendedTracingInfo.EventGuid identifies classic kernel events.
             // Keep the Provider fallback for traces/fixtures without ExtendedTracingInfo.
             string? provider = Child(Child(record, "ExtendedTracingInfo"), "EventGuid")?.Value.Trim().Trim('{', '}')
-                ?? Child(system, "Provider")?.Attribute("Guid")?.Value.Trim('{', '}');
+                               ?? Child(system, "Provider")?.Attribute("Guid")?.Value.Trim('{', '}');
             string? opcode = Child(system, "Opcode")?.Value;
             string? stamp = Child(system, "TimeCreated")?.Attribute("SystemTime")?.Value;
-            if (!DateTimeOffset.TryParse(stamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTimeOffset time))
+            if (!DateTimeOffset.TryParse(stamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal,
+                    out DateTimeOffset time))
             {
-                if (string.Equals(provider, PerfInfo, StringComparison.OrdinalIgnoreCase)) { ordered = false; }
+                if (string.Equals(provider, PerfInfo, StringComparison.OrdinalIgnoreCase))
+                {
+                    ordered = false;
+                }
+
                 continue;
             }
-            if (previous > time) { ordered = false; }
+
+            if (previous > time)
+            {
+                ordered = false;
+            }
+
             previous = time;
             Dictionary<string, string> data = Child(record, "EventData")?.Elements()
-                .Where(e => e.Name.LocalName == "Data" && e.Attribute("Name") is not null)
-                .ToDictionary(e => e.Attribute("Name")!.Value, e => e.Value.Trim(), StringComparer.OrdinalIgnoreCase) ?? [];
+                                                  .Where(e => e.Name.LocalName == "Data" &&
+                                                              e.Attribute("Name") is not null)
+                                                  .ToDictionary(e => e.Attribute("Name")!.Value, e => e.Value.Trim(),
+                                                      StringComparer.OrdinalIgnoreCase) ??
+                                              [];
             int? Value(string name) => Number(data.GetValueOrDefault(name));
             if (string.Equals(provider, Thread, StringComparison.OrdinalIgnoreCase))
             {
@@ -96,28 +119,66 @@ internal static class EtwPmcAnalyzer
                 int? processId = Value("ProcessId");
                 if (tid is { } threadId && processId is { } processIdValue)
                 {
-                    if (opcode is "1" or "3") { threads[threadId] = processIdValue; }
-                    if (opcode is "2" or "4") { _ = threads.Remove(threadId); }
+                    if (opcode is "1" or "3")
+                    {
+                        threads[threadId] = processIdValue;
+                    }
+
+                    if (opcode is "2" or "4")
+                    {
+                        _ = threads.Remove(threadId);
+                    }
                 }
-                if (threads.Count > 65536) { throw new InvalidDataException("ETW thread attribution limit exceeded."); }
+
+                if (threads.Count > 65536)
+                {
+                    throw new InvalidDataException("ETW thread attribution limit exceeded.");
+                }
+
                 continue;
             }
-            if (!string.Equals(provider, PerfInfo, StringComparison.OrdinalIgnoreCase)) { continue; }
+
+            if (!string.Equals(provider, PerfInfo, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             if (opcode is "72" or "73" && Value("SampleSource") is { } sourceId
-                && counters.TryGetValue(sourceId, out Counter? activated) && time <= finish)
+                                       && counters.TryGetValue(sourceId, out Counter? activated) && time <= finish)
             {
                 int? interval = Value("NewInterval");
                 activated.Activated = interval == activated.Interval;
-                if (!activated.Activated && time >= start) { activated.InvalidInterval = true; }
+                if (!activated.Activated && time >= start)
+                {
+                    activated.InvalidInterval = true;
+                }
             }
-            if (opcode != "47") { continue; }
+
+            if (opcode != "47")
+            {
+                continue;
+            }
+
             int? source = Value("ProfileSource");
-            if (source is not { } id || !counters.TryGetValue(id, out Counter? counter)) { ignored++; continue; }
+            if (source is not { } id || !counters.TryGetValue(id, out Counter? counter))
+            {
+                ignored++;
+                continue;
+            }
+
             int? sampleThread = Value("ThreadId");
             if (time < start || time > finish || sampleThread is not { } stid
-                || threads.GetValueOrDefault(stid) != pid) { ignored++; continue; }
+                || threads.GetValueOrDefault(stid) != pid)
+            {
+                ignored++;
+                continue;
+            }
+
             counter.Samples++;
-            if (!counter.Activated) { counter.InvalidInterval = true; }
+            if (!counter.Activated)
+            {
+                counter.InvalidInterval = true;
+            }
         }
 
         JsonArray results = [];
@@ -129,8 +190,11 @@ internal static class EtwPmcAnalyzer
             double? estimated = supported && counter.Samples > 0 ? (double)counter.Samples * counter.Interval : null;
             if (measurement is not null)
             {
-                string variant = capture.StartsWith("counters_", StringComparison.Ordinal) ? capture["counters_".Length..] : capture;
-                string method = FormattableString.Invariant($"etw-pmc-overflow; source={id}; interval={counter.Interval}");
+                string variant = capture.StartsWith("counters_", StringComparison.Ordinal)
+                    ? capture["counters_".Length..]
+                    : capture;
+                string method =
+                    FormattableString.Invariant($"etw-pmc-overflow; source={id}; interval={counter.Interval}");
                 measurement(new("pmc_samples:" + name, "samples", counter.Samples, variant, method));
                 if (estimated is { } value)
                 {
@@ -138,6 +202,7 @@ internal static class EtwPmcAnalyzer
                     measurement(new(metric, "estimated events", value, variant, method));
                 }
             }
+
             results.Add((JsonNode)new JsonObject
             {
                 ["sourceId"] = id,
@@ -146,9 +211,11 @@ internal static class EtwPmcAnalyzer
                 ["interval"] = counter.Interval,
                 ["samples"] = counter.Samples,
                 ["estimatedEvents"] = estimated,
-                ["status"] = !supported ? "interval-or-order-unverified" : counter.Samples == 0 ? "no-target-samples" : "complete"
+                ["status"] = !supported ? "interval-or-order-unverified" :
+                    counter.Samples == 0 ? "no-target-samples" : "complete"
             });
         }
+
         string normalized = Path.Combine(directory, "traces", "normalized");
         _ = Directory.CreateDirectory(normalized);
         string path = Path.Combine(normalized, capture + ".etw-pmc.json");
@@ -174,7 +241,9 @@ internal static class EtwPmcAnalyzer
 
     private static int? Number(string? text) => text?.StartsWith("0x", StringComparison.OrdinalIgnoreCase) == true
         ? int.TryParse(text.AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int hex) ? hex : null
-        : int.TryParse(text, CultureInfo.InvariantCulture, out int number) ? number : null;
+        : int.TryParse(text, CultureInfo.InvariantCulture, out int number)
+            ? number
+            : null;
 
     private sealed class Counter(JsonObject source)
     {

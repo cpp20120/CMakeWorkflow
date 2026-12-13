@@ -5,7 +5,9 @@ using CMakeWorkflow.Profiling.Capture;
 
 namespace CMakeWorkflow.Profiling.Workflows;
 
-public sealed class ProfileWorkflowExecutor(IProfileProcess? process = null, bool recordNativeEvidence = false,
+public sealed class ProfileWorkflowExecutor(
+    IProfileProcess? process = null,
+    bool recordNativeEvidence = false,
     bool recordNativeAnalysis = false) : IWorkflowOperationExecutor
 {
     private readonly IProfileProcess process = process ?? new ProfileProcess();
@@ -38,7 +40,7 @@ public sealed class ProfileWorkflowExecutor(IProfileProcess? process = null, boo
         if (request.RequiredProfiler is { } required
             && (required.Backend != backend.Capabilities.Backend || required.Mode != mode
                                                                  || (required.EventSource is { } eventSource &&
-                                                                 eventSource != capabilities.EventSource)))
+                                                                     eventSource != capabilities.EventSource)))
         {
             throw new InvalidOperationException("Required profiler capabilities are unavailable on this host.");
         }
@@ -56,11 +58,14 @@ public sealed class ProfileWorkflowExecutor(IProfileProcess? process = null, boo
             request.Options.GetValueOrDefault("memoryStallEvent"),
             request.Options.GetValueOrDefault("pmcEvents"),
             request.Options.TryGetValue("pmcInterval", out string? interval)
-                ? int.Parse(interval, System.Globalization.CultureInfo.InvariantCulture) : 65536);
-        if (captureRequest.MemoryStallEvent is not null && (backend.Capabilities.Backend is not ("perf" or "etw") || mode != "counters"))
+                ? int.Parse(interval, System.Globalization.CultureInfo.InvariantCulture)
+                : 65536);
+        if (captureRequest.MemoryStallEvent is not null &&
+            (backend.Capabilities.Backend is not ("perf" or "etw") || mode != "counters"))
         {
             throw new ArgumentException("memoryStallEvent requires perf or ETW counters mode.");
         }
+
         if ((captureRequest.PmcEvents is not null || request.Options.ContainsKey("pmcInterval"))
             && (backend.Capabilities.Backend != "etw" || mode != "counters"))
         {
@@ -85,14 +90,17 @@ public sealed class ProfileWorkflowExecutor(IProfileProcess? process = null, boo
                 WorkflowProfileAnalysis analysis;
                 try
                 {
-                    analysis = await ProfileAnalyzer.CaptureMeasurementsAsync(evidence, request.OutputDirectory, cancellationToken);
+                    analysis = await ProfileAnalyzer.CaptureMeasurementsAsync(evidence, request.OutputDirectory,
+                        cancellationToken);
                     if (analysis.Measurements.Count > 4096)
                     {
                         analysis = new("unavailable", []);
                     }
                 }
-                catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException
-                                              or System.Xml.XmlException or NotSupportedException or InvalidOperationException)
+                catch (Exception error) when (error is IOException or InvalidDataException
+                                                  or UnauthorizedAccessException
+                                                  or System.Xml.XmlException or NotSupportedException
+                                                  or InvalidOperationException)
                 {
                     analysis = new("unavailable", []);
                 }

@@ -29,18 +29,24 @@ public sealed partial class DoctorSession
             {
                 throw new InvalidOperationException("durable_execution_unavailable");
             }
+
             if (string.IsNullOrWhiteSpace(request.ToolchainLock))
             {
-                throw new ArgumentException("Authorized MSBuild evaluation requires an explicit toolchain lock.", nameof(request));
+                throw new ArgumentException("Authorized MSBuild evaluation requires an explicit toolchain lock.",
+                    nameof(request));
             }
-            DotNetToolchainInstallation tools = await new DotNetToolchainService().VerifyAsync(request.ToolchainLock, ct);
+
+            DotNetToolchainInstallation tools =
+                await new DotNetToolchainService().VerifyAsync(request.ToolchainLock, ct);
             string cliHome = paths.Require(Path.Combine(paths.WorkspaceDirectory, ".cmakeworkflow", "dotnet-cli-home"));
-            string packageStore = paths.Require(Path.Combine(paths.WorkspaceDirectory, ".cmakeworkflow", "dotnet-packages"));
+            string packageStore =
+                paths.Require(Path.Combine(paths.WorkspaceDirectory, ".cmakeworkflow", "dotnet-packages"));
             _ = Directory.CreateDirectory(cliHome);
             _ = Directory.CreateDirectory(packageStore);
             executable = tools.DotNetExecutable;
             environment = tools.CreateEnvironment(cliHome, packageStore);
         }
+
         return await new DotNetEcosystemProvider().InspectAsync(workspace, request, executable, environment, ct);
     }, cancellationToken);
 
@@ -49,7 +55,8 @@ public sealed partial class DoctorSession
     {
         _ = paths.Database(WorkflowLedgerPath.Resolve(paths.WorkspaceDirectory));
         using DurableAcceptanceStore store = new(paths.WorkspaceDirectory, readOnly: true);
-        return await NodeHostInspection.InspectAsync(Guid.Parse(store.WorkspaceId), paths.WorkspaceDirectory, request, ct);
+        return await NodeHostInspection.InspectAsync(Guid.Parse(store.WorkspaceId), paths.WorkspaceDirectory, request,
+            ct);
     }, cancellationToken);
 
     public Task<JsonElement> ExecutionReportAsync(OperationGetRequest request,

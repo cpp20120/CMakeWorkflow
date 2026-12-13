@@ -16,6 +16,7 @@ public sealed class WorkflowArtifactOutput
     // manifest: relative to the manifest; run: relative to the current run directory.
     /// <summary>Path base: manifest (default) or run (the current results directory).</summary>
     public string Root { get; set; } = "manifest";
+
     /// <summary>Whether execution requires the declared output to be absent before the node starts.</summary>
     public bool Fresh { get; set; }
 }

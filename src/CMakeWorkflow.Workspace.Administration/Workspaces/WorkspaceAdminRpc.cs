@@ -16,17 +16,21 @@ internal sealed class WorkspaceAdminRpc(WorkspaceCatalog catalog, string artifac
         {
             return null;
         }
+
         if (string.IsNullOrWhiteSpace(directory) || string.IsNullOrWhiteSpace(artifacts) ||
             !Path.IsPathFullyQualified(directory) || !Path.IsPathFullyQualified(artifacts))
         {
             throw new ArgumentException("Workspace administration requires two absolute configured directories.");
         }
+
         WorkspaceCatalog authority = new(directory);
         string root = WorkspaceStorageProbe.Canonical(artifacts);
         if (!File.Exists(Path.Combine(authority.DirectoryPath, "workspace.sqlite")) || !Directory.Exists(root))
         {
-            throw new DirectoryNotFoundException("Workspace administration requires an existing catalog and artifact directory.");
+            throw new DirectoryNotFoundException(
+                "Workspace administration requires an existing catalog and artifact directory.");
         }
+
         authority.RequireLifecycleExternalPath(root);
         return new(authority, root);
     }
@@ -39,6 +43,7 @@ internal sealed class WorkspaceAdminRpc(WorkspaceCatalog catalog, string artifac
         {
             throw new ArgumentException("An artifact name must be a single safe filename.");
         }
+
         string path = WorkspaceStorageProbe.Canonical(Path.Combine(artifactRoot, name));
         catalog.RequireLifecycleExternalPath(path);
         return path;
@@ -57,7 +62,8 @@ internal sealed class WorkspaceAdminRpc(WorkspaceCatalog catalog, string artifac
     {
         if (!confirmed)
         {
-            throw new ArgumentException("Explicit offline confirmation is required; stop independent and historical writers first.");
+            throw new ArgumentException(
+                "Explicit offline confirmation is required; stop independent and historical writers first.");
         }
     }
 
@@ -71,10 +77,12 @@ internal sealed class WorkspaceAdminRpc(WorkspaceCatalog catalog, string artifac
     };
 
     private static WorkspaceDescriptorView Describe(WorkspaceDescriptor descriptor) =>
-        new(descriptor.Id.Value, descriptor.Tenant.Value, descriptor.Owner.Value, descriptor.Name, descriptor.Revision.Value);
+        new(descriptor.Id.Value, descriptor.Tenant.Value, descriptor.Owner.Value, descriptor.Name,
+            descriptor.Revision.Value);
 
     private static WorkspaceStorageView DescribeStorage(WorkspaceStorageBinding binding) =>
-        new(binding.Id.Value, binding.Domain.Id.Value, binding.Domain.Kind.ToString(), binding.Domain.Location, binding.Domain.Schema,
+        new(binding.Id.Value, binding.Domain.Id.Value, binding.Domain.Kind.ToString(), binding.Domain.Location,
+            binding.Domain.Schema,
             binding.Domain.Capabilities.ToString(), binding.Domain.Mode.ToString(), binding.Domain.Tenant.Value,
             binding.Domain.Authority.Value, binding.Domain.ShareContract);
 
@@ -99,7 +107,8 @@ internal sealed class WorkspaceAdminRpc(WorkspaceCatalog catalog, string artifac
         ct.ThrowIfCancellationRequested();
         WorkspaceId id = new(request.Workspace);
         WorkspaceLifecycleStatus status = catalog.InspectLifecycle(id);
-        return Task.FromResult(new WorkspaceStateView(Describe(status.Workspace), status.State.ToString(), status.PendingOperation,
+        return Task.FromResult(new WorkspaceStateView(Describe(status.Workspace), status.State.ToString(),
+            status.PendingOperation,
             status.RetirementArchiveSha256, [.. catalog.ListStorage(id).Select(DescribeStorage)]));
     }
 
@@ -109,54 +118,68 @@ internal sealed class WorkspaceAdminRpc(WorkspaceCatalog catalog, string artifac
         ct.ThrowIfCancellationRequested();
         LifecycleCapabilities capabilities = WorkspaceLifecycleService.Capabilities(catalog, new(request.Workspace));
         return Task.FromResult(new WorkspaceCapabilityView(capabilities.Workspace.Id.Value, capabilities.Deployment,
-            [.. capabilities.Domains.Select(static d => new WorkspaceDomainCapabilityView(d.Domain.Id.Value, d.Domain.Kind.ToString(),
-                d.ArchiveCapability, CollectionPlanner.Supports(d.Domain)))]));
+        [
+            .. capabilities.Domains.Select(static d => new WorkspaceDomainCapabilityView(d.Domain.Id.Value,
+                d.Domain.Kind.ToString(),
+                d.ArchiveCapability, CollectionPlanner.Supports(d.Domain)))
+        ]));
     }
 
-    public async Task<WorkspaceLifecyclePlanView> PlanArchiveAsync(WorkspaceArchivePlanRequest request, CancellationToken ct)
+    public async Task<WorkspaceLifecyclePlanView> PlanArchiveAsync(WorkspaceArchivePlanRequest request,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         RequireOffline(request.OfflineConfirmed);
-        return DescribePlan(await WorkspaceLifecycleService.PlanArchiveAsync(catalog, new(request.Workspace), Artifact(request.ArchiveName),
+        return DescribePlan(await WorkspaceLifecycleService.PlanArchiveAsync(catalog, new(request.Workspace),
+            Artifact(request.ArchiveName),
             Artifact(request.PlanName), request.Operation, ct));
     }
 
-    public async Task<WorkspaceLifecyclePlanView> PlanTransitionAsync(WorkspaceTransitionPlanRequest request, CancellationToken ct)
+    public async Task<WorkspaceLifecyclePlanView> PlanTransitionAsync(WorkspaceTransitionPlanRequest request,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         RequireOffline(request.OfflineConfirmed);
         return request.Kind is not (WorkspaceLifecycleAction.Restore or WorkspaceLifecycleAction.Retirement)
             ? throw new ArgumentException("Expected restore or retirement.")
-            : DescribePlan(await WorkspaceLifecycleService.PlanTransitionAsync(catalog, Kind(request.Kind), Artifact(request.ArchiveName),
+            : DescribePlan(await WorkspaceLifecycleService.PlanTransitionAsync(catalog, Kind(request.Kind),
+                Artifact(request.ArchiveName),
                 request.ArchiveSha256, Artifact(request.PlanName), request.Operation, ct));
     }
 
-    public async Task<WorkspaceArchiveVerificationView> VerifyArchiveAsync(WorkspaceArchiveVerifyRequest request, CancellationToken ct)
+    public async Task<WorkspaceArchiveVerificationView> VerifyArchiveAsync(WorkspaceArchiveVerifyRequest request,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        LifecycleArchiveVerification result = await WorkspaceLifecycleService.VerifyAsync(Artifact(request.ArchiveName), request.ArchiveSha256, ct);
+        LifecycleArchiveVerification result =
+            await WorkspaceLifecycleService.VerifyAsync(Artifact(request.ArchiveName), request.ArchiveSha256, ct);
         return new(result.Archive, result.Workspace.Value, result.Revision.Value, result.Sha256, result.Runtime,
             result.MatchingRuntime, result.Roots, result.Bytes);
     }
 
-    public async Task<WorkspaceLifecycleReceiptView> ApplyAsync(WorkspaceLifecycleApplyRequest request, CancellationToken ct)
+    public async Task<WorkspaceLifecycleReceiptView> ApplyAsync(WorkspaceLifecycleApplyRequest request,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         RequireOffline(request.OfflineConfirmed);
-        byte[] frame = await WorkspaceLifecycleService.ReadFrameAsync(Artifact(request.PlanName), request.PlanSha256, ct);
+        byte[] frame =
+            await WorkspaceLifecycleService.ReadFrameAsync(Artifact(request.PlanName), request.PlanSha256, ct);
         CheckArchivePath(WorkspaceLifecyclePlan.Decode(frame).Archive);
-        return DescribeReceipt(await WorkspaceLifecycleService.ApplyAsync(catalog, Kind(request.Kind), frame, request.Operation, ct));
+        return DescribeReceipt(
+            await WorkspaceLifecycleService.ApplyAsync(catalog, Kind(request.Kind), frame, request.Operation, ct));
     }
 
-    public async Task<WorkspaceLifecycleReceiptView> ResumeRestoreAsync(WorkspaceRestoreResumeRequest request, CancellationToken ct)
+    public async Task<WorkspaceLifecycleReceiptView> ResumeRestoreAsync(WorkspaceRestoreResumeRequest request,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         RequireOffline(request.OfflineConfirmed);
         ct.ThrowIfCancellationRequested();
         WorkspaceLifecycleRecord record = catalog.ReadLifecycleOperation(request.Operation, recover: true) ??
-            throw new KeyNotFoundException("Workspace restore is not admitted.");
+                                          throw new KeyNotFoundException("Workspace restore is not admitted.");
         CheckArchivePath(WorkspaceLifecyclePlan.Decode(record.Frame).Archive);
-        return DescribeReceipt(await WorkspaceLifecycleService.ApplyAsync(catalog, WorkspaceLifecycleKind.Restore, record.Frame, request.Operation, ct));
+        return DescribeReceipt(await WorkspaceLifecycleService.ApplyAsync(catalog, WorkspaceLifecycleKind.Restore,
+            record.Frame, request.Operation, ct));
     }
 
     public Task<WorkspaceLifecycleReceiptView> ReceiptAsync(WorkspaceOperationRequest request, CancellationToken ct)

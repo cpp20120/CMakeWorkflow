@@ -12,8 +12,8 @@ public static class LocalTransport
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         return !endpoint.StartsWith(PipePrefix, StringComparison.OrdinalIgnoreCase)
-            || endpoint[PipePrefix.Length..].Length is < 1 or > 100
-            || endpoint[PipePrefix.Length..].Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')
+               || endpoint[PipePrefix.Length..].Length is < 1 or > 100
+               || endpoint[PipePrefix.Length..].Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')
             ? throw new ArgumentException(@"Use \\.\pipe\cmakeworkflow-NAME with an alphanumeric NAME.")
             : endpoint[@"\\.\pipe\".Length..];
     }

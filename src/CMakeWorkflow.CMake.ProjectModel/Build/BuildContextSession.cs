@@ -50,7 +50,7 @@ public sealed class BuildContextSession
 
         if (request.Mode == "managed" && (observed.ManagedConfigure is not { State: "Succeeded" }
                                           || (request.ProvenancePolicy == "strict" &&
-                                          observed.PresetState != "RecordedInvocation")))
+                                              observed.PresetState != "RecordedInvocation")))
         {
             requiresConfigure = true;
         }
@@ -63,16 +63,17 @@ public sealed class BuildContextSession
         ArgumentNullException.ThrowIfNull(observed);
         ArgumentNullException.ThrowIfNull(request);
         return new(
-                request.Mode, request.ProvenancePolicy,
-                requiresConfigure || observed.State is not ("Observed" or "ObservedLimited")
-                    ? "Unverified"
-                    : request.Mode == "adopt"
-                        ? "AdoptedUnverified"
-                        : observed.PresetState == "RecordedInvocation"
-                            ? "RecordedInvocation"
-                            : "Unverified", GenerationObservation.From(observed), generationChange,
-                observedPropertiesChanged, requiresConfigure);
+            request.Mode, request.ProvenancePolicy,
+            requiresConfigure || observed.State is not ("Observed" or "ObservedLimited")
+                ? "Unverified"
+                : request.Mode == "adopt"
+                    ? "AdoptedUnverified"
+                    : observed.PresetState == "RecordedInvocation"
+                        ? "RecordedInvocation"
+                        : "Unverified", GenerationObservation.From(observed), generationChange,
+            observedPropertiesChanged, requiresConfigure);
     }
+
     public void Validate(RequestedBuildContext request, ObservedBuildContext observed)
     {
         ArgumentNullException.ThrowIfNull(observed);
@@ -143,6 +144,7 @@ public sealed class BuildContextSession
         ArgumentNullException.ThrowIfNull(request);
         return request.Mode == "adopt" ? request with { ProvenancePolicy = "allowUnverified" } : request;
     }
+
     public static void ValidateAdmission(RequestedBuildContext request, ObservedBuildContext observed)
     {
         ArgumentNullException.ThrowIfNull(observed);
@@ -152,6 +154,7 @@ public sealed class BuildContextSession
             throw new InvalidOperationException(
                 "Observe permits inspection only. Explicitly set mode: adopt for an unmanaged tree, or add a managed configure barrier; provenancePolicy: allowUnverified alone does not adopt a tree.");
         }
+
         // Validate observable conflicts before asking whether provenance suffices.
         CMakeInspection.ValidateIdentity(request with { ConfigurePreset = null }, observed);
         if (request.Configuration is not null &&

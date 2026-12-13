@@ -9,11 +9,16 @@ namespace CMakeWorkflow.Pipelines.GitHub;
 /// cross-process leases. Once dispatch_intent commits, neither restart nor transient failure may POST again.
 /// The target workflow must declare cmwf_request_id and set run-name exactly to cmwf-${{ inputs.cmwf_request_id }}.
 /// </remarks>
-public sealed class GitHubActionsDispatchCoordinator(PipelineLedger ledger,
-    IGitHubActionsDispatcher dispatcher, IGitHubActionsRunReader reader)
+public sealed class GitHubActionsDispatchCoordinator(
+    PipelineLedger ledger,
+    IGitHubActionsDispatcher dispatcher,
+    IGitHubActionsRunReader reader)
 {
     private readonly PipelineLedger ledger = ledger ?? throw new ArgumentNullException(nameof(ledger));
-    private readonly IGitHubActionsDispatcher dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+
+    private readonly IGitHubActionsDispatcher dispatcher =
+        dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+
     private readonly IGitHubActionsRunReader reader = reader ?? throw new ArgumentNullException(nameof(reader));
 
     /// <summary>Persist dispatch intent, then make exactly one POST; never retry on errors or lost responses.</summary>
@@ -63,6 +68,7 @@ public sealed class GitHubActionsDispatchCoordinator(PipelineLedger ledger,
         {
             return before;
         }
+
         if (stage.Status != PipelineStageStates.WaitingExternal)
         {
             throw new InvalidOperationException("github_dispatch_not_bound; explicit reconciliation required");
@@ -70,7 +76,8 @@ public sealed class GitHubActionsDispatchCoordinator(PipelineLedger ledger,
 
         string correlation = Correlation(stage);
         // Binding can be recovered without guessing a recent GitHub run.
-        long runId = stage.ProviderAttempt is { RunAttempt: 1 } pinned ? pinned.RunId
+        long runId = stage.ProviderAttempt is { RunAttempt: 1 } pinned
+            ? pinned.RunId
             : throw new InvalidDataException("No persisted GitHub dispatch binding.");
         PipelineGitHubActionsStage expected = Pin(frozen, runId, 1);
         GitHubRunAttempt observed = await reader.GetAttemptAsync(expected, cancellationToken);
@@ -81,8 +88,8 @@ public sealed class GitHubActionsDispatchCoordinator(PipelineLedger ledger,
         }
 
         string evidence = "github-attempt:" + expected.Repository + ":" +
-            runId.ToString(CultureInfo.InvariantCulture) + ":1:sha256:" +
-            observed.ResponseSha256.ToUpperInvariant();
+                          runId.ToString(CultureInfo.InvariantCulture) + ":1:sha256:" +
+                          observed.ResponseSha256.ToUpperInvariant();
         return ledger.RecordOutcome(operationId, stageId, before.Revision,
             observed.Conclusion == "success", evidence);
     }
@@ -96,6 +103,7 @@ public sealed class GitHubActionsDispatchCoordinator(PipelineLedger ledger,
         {
             throw new ArgumentOutOfRangeException(nameof(pollInterval));
         }
+
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -104,6 +112,7 @@ public sealed class GitHubActionsDispatchCoordinator(PipelineLedger ledger,
             {
                 return current;
             }
+
             await Task.Delay(interval, cancellationToken);
         }
     }
@@ -134,16 +143,20 @@ public sealed class GitHubActionsDispatchCoordinator(PipelineLedger ledger,
         {
             throw new InvalidOperationException("invalid_github_dispatch_stage_state");
         }
+
         PipelineDocument manifest = run.ReadManifest();
         PipelineGitHubActionsStage options = manifest.Stages.Single(s => s.Id == stageId).GitHubActions
-            ?? throw new InvalidDataException("Missing immutable GitHub dispatch options.");
-        return options.Mode == "dispatch" ? options :
-            throw new InvalidOperationException("not_a_github_dispatch_stage");
+                                             ?? throw new InvalidDataException(
+                                                 "Missing immutable GitHub dispatch options.");
+        return options.Mode == "dispatch"
+            ? options
+            : throw new InvalidOperationException("not_a_github_dispatch_stage");
     }
 
     private static string Correlation(PipelineStageSnapshot stage) =>
-        !string.IsNullOrWhiteSpace(stage.ChildRequestId) ? stage.ChildRequestId :
-            throw new InvalidDataException("Dispatch stage lacks durable correlation identity.");
+        !string.IsNullOrWhiteSpace(stage.ChildRequestId)
+            ? stage.ChildRequestId
+            : throw new InvalidDataException("Dispatch stage lacks durable correlation identity.");
 
     private static PipelineStageSnapshot Stage(PipelineRunSnapshot run, string stageId) =>
         run.Stages.SingleOrDefault(s => s.Id == stageId)

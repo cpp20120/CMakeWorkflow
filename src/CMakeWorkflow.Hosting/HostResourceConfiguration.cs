@@ -13,7 +13,8 @@ internal static class HostResourceConfiguration
         if (budget is null)
         {
             return configuration["BUILD_PARALLELISM"] is not null || configuration["QUEUE_PERMITS"] is not null
-                ? throw new ArgumentException("CMAKEWORKFLOW_HOST_CPU_BUDGET is required to configure resource governance.")
+                ? throw new ArgumentException(
+                    "CMAKEWORKFLOW_HOST_CPU_BUDGET is required to configure resource governance.")
                 : null;
         }
 
@@ -25,7 +26,8 @@ internal static class HostResourceConfiguration
 
     private static int Parse(string value, string name, int min, int max)
     {
-        return !int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed) || parsed < min || parsed > max
+        return !int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed) || parsed < min ||
+               parsed > max
             ? throw new ArgumentException($"Invalid CMAKEWORKFLOW_HOST_{name}.")
             : parsed;
     }

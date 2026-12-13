@@ -23,7 +23,7 @@ internal static class DirectoryIdentity
         }
 
         string root = Path.GetPathRoot(path)
-                   ?? throw new ArgumentException($"Build directory has no root: {path}");
+                      ?? throw new ArgumentException($"Build directory has no root: {path}");
         string current = root;
         LinkedList<string> pending = new(SplitComponents(path));
         int links = 0;
@@ -64,6 +64,7 @@ internal static class DirectoryIdentity
                 {
                     current = Path.GetPathRoot(linkTarget)!;
                 }
+
                 // For a relative link target, 'current' is already its physical
                 // parent. For an absolute one, start at the target's own root.
                 string[] components = SplitComponents(linkTarget);

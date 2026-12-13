@@ -18,17 +18,18 @@ internal static class ArtifactTests
         string sourceHash = Convert.ToHexString(SHA256.HashData(
             File.ReadAllBytes(Path.Combine(source, "first.cpp"))));
 
-        JsonObject Document() => J(/*lang=json,strict*/ """
-                                   {"schemaVersion":2,"contexts":{"tree":{"buildDirectory":"build","mode":"adopt",
-                                     "provenancePolicy":"allowUnverified"}},"nodes":[
-                                     {"id":"build-first","kind":"build","context":"tree","target":"first",
-                                      "inputs":[{"path":"source/first.cpp","sha256":"SOURCE_HASH","snapshot":true}]},
-                                     {"id":"produce","kind":"run","from":"build-first","arguments":["generate","1"],
-                                      "outputs":[{"name":"header","path":"build/generated.hpp","fresh":true}]},
-                                     {"id":"consume","kind":"build","context":"tree","target":"second",
-                                      "inputs":[{"from":"produce","artifact":"header","path":"build/generated.hpp"}]}
-                                   ]}
-                                   """.Replace("SOURCE_HASH", sourceHash, StringComparison.Ordinal));
+        JsonObject Document() => J( /*lang=json,strict*/ """
+                                                         {"schemaVersion":2,"contexts":{"tree":{"buildDirectory":"build","mode":"adopt",
+                                                           "provenancePolicy":"allowUnverified"}},"nodes":[
+                                                           {"id":"build-first","kind":"build","context":"tree","target":"first",
+                                                            "inputs":[{"path":"source/first.cpp","sha256":"SOURCE_HASH","snapshot":true}]},
+                                                           {"id":"produce","kind":"run","from":"build-first","arguments":["generate","1"],
+                                                            "outputs":[{"name":"header","path":"build/generated.hpp","fresh":true}]},
+                                                           {"id":"consume","kind":"build","context":"tree","target":"second",
+                                                            "inputs":[{"from":"produce","artifact":"header","path":"build/generated.hpp"}]}
+                                                         ]}
+                                                         """.Replace("SOURCE_HASH", sourceHash,
+            StringComparison.Ordinal));
 
         JsonObject invalid = Document();
         invalid["nodes"]![0]!["inputs"]![0]!["sha256"] = "bad";
@@ -36,7 +37,7 @@ internal static class ArtifactTests
         Check(!File.Exists(Path.Combine(build, "first worker")), "Invalid artifact declaration launched a build.");
 
         JsonObject unsupportedAffinity = Document();
-        unsupportedAffinity["nodes"]![0]!["constraints"] = J(/*lang=json,strict*/ """{"cpuSet":"0"}""");
+        unsupportedAffinity["nodes"]![0]!["constraints"] = J( /*lang=json,strict*/ """{"cpuSet":"0"}""");
         _ = Plan(root, unsupportedAffinity, 1);
         Check(!File.Exists(Path.Combine(build, "first worker")),
             "Unsupported build affinity declaration launched a build.");
@@ -110,10 +111,10 @@ internal static class ArtifactTests
 
         File.Delete(Path.Combine(build, "generated.hpp"));
         JsonObject tampered = Document();
-        tampered["nodes"]!.AsArray().Insert(2, J(/*lang=json,strict*/ """
-                                                   {"id":"tamper","kind":"run","from":"build-first","dependsOn":["produce"],
-                                                    "arguments":["generate","2"]}
-                                                 """));
+        tampered["nodes"]!.AsArray().Insert(2, J( /*lang=json,strict*/ """
+                                                                         {"id":"tamper","kind":"run","from":"build-first","dependsOn":["produce"],
+                                                                          "arguments":["generate","2"]}
+                                                                       """));
         tampered["nodes"]![3]!["dependsOn"] = new JsonArray("tamper");
         (JsonObject? tamperedReport, string _) = Workflow(root, tampered, expected: 1, name: "output-mutated");
         Check(Status(tamperedReport, "tamper") == "succeeded"
@@ -124,25 +125,29 @@ internal static class ArtifactTests
             string allowed = File.ReadLines("/proc/self/status").Single(x =>
                 x.StartsWith("Cpus_allowed_list:", StringComparison.Ordinal)).Split(':', 2)[1].Trim();
             string firstCpu = allowed.Split(',')[0].Split('-')[0];
-            JsonObject constrained = J(/*lang=json,strict*/ """
-                                {"schemaVersion":2,"contexts":{"tree":{"buildDirectory":"build","mode":"adopt",
-                                  "provenancePolicy":"allowUnverified"}},"nodes":[
-                                  {"id":"build","kind":"build","context":"tree","target":"first"},
-                                  {"id":"run","kind":"run","from":"build","arguments":["affinity"],
-                                   "constraints":{"cpuSet":"CPU"}}
-                                ]}
-                                """.Replace("CPU", firstCpu, StringComparison.Ordinal));
+            JsonObject constrained = J( /*lang=json,strict*/ """
+                                                             {"schemaVersion":2,"contexts":{"tree":{"buildDirectory":"build","mode":"adopt",
+                                                               "provenancePolicy":"allowUnverified"}},"nodes":[
+                                                               {"id":"build","kind":"build","context":"tree","target":"first"},
+                                                               {"id":"run","kind":"run","from":"build","arguments":["affinity"],
+                                                                "constraints":{"cpuSet":"CPU"}}
+                                                             ]}
+                                                             """.Replace("CPU", firstCpu, StringComparison.Ordinal));
             (JsonObject? affinityReport, string? affinityDirectory) = Workflow(root, constrained, name: "affinity-ok");
             AllSucceeded(affinityReport);
-            Check(Log(affinityReport, affinityDirectory, "run").Contains("CPUS_ALLOWED=" + firstCpu, StringComparison.Ordinal),
+            Check(
+                Log(affinityReport, affinityDirectory, "run")
+                    .Contains("CPUS_ALLOWED=" + firstCpu, StringComparison.Ordinal),
                 "Required CPU affinity was not applied before target execution.");
             Check(S(Item(affinityReport, "run")["executionConditions"]?["cpuSetRequested"]) == firstCpu,
                 "Affinity admission evidence missing from journal.");
             JsonObject unavailable = Copy(constrained);
             unavailable["nodes"]![1]!["constraints"]!["cpuSet"] = "8191";
-            (JsonObject? unavailableReport, string _) = Workflow(root, unavailable, expected: 1, name: "affinity-unavailable");
+            (JsonObject? unavailableReport, string _) =
+                Workflow(root, unavailable, expected: 1, name: "affinity-unavailable");
             Check(Status(unavailableReport, "run") == "failed"
-                  && S(Item(unavailableReport, "run")["error"]).Contains("outside host allowance", StringComparison.Ordinal),
+                  && S(Item(unavailableReport, "run")["error"])
+                      .Contains("outside host allowance", StringComparison.Ordinal),
                 "Unavailable required CPU affinity silently fell back.");
         }
 

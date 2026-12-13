@@ -100,7 +100,8 @@ internal static class BenchmarkRecipeTests
                 "timing execution order or arguments changed");
             if (i > 0)
             {
-                Check(DateTimeOffset.Parse(S(timing[i - 1]?["finishedAt"]), System.Globalization.CultureInfo.CurrentCulture)
+                Check(DateTimeOffset.Parse(S(timing[i - 1]?["finishedAt"]),
+                          System.Globalization.CultureInfo.CurrentCulture)
                       <= DateTimeOffset.Parse(S(node["startedAt"]), System.Globalization.CultureInfo.CurrentCulture),
                     "timing nodes overlapped with --jobs 8");
             }
@@ -112,13 +113,13 @@ internal static class BenchmarkRecipeTests
 
     private static void RunMetrics(string root, string build)
     {
-        JsonObject recipe = J(/*lang=json,strict*/ """
-            {"kind":"benchmark","schemaVersion":1,"target":"first","configuration":"Debug",
-             "repeats":2,"timeoutSeconds":30,"arguments":["metrics"],
-             "metrics":{"source":"stdout","format":"json","fields":[
-               {"path":"run_p50_us","name":"runtime_p50","unit":"us","direction":"lower-is-better"},
-               {"path":"stats.rate","name":"rate","unit":"tasks/s","direction":"higher-is-better"}]}}
-            """);
+        JsonObject recipe = J( /*lang=json,strict*/ """
+                                                    {"kind":"benchmark","schemaVersion":1,"target":"first","configuration":"Debug",
+                                                     "repeats":2,"timeoutSeconds":30,"arguments":["metrics"],
+                                                     "metrics":{"source":"stdout","format":"json","fields":[
+                                                       {"path":"run_p50_us","name":"runtime_p50","unit":"us","direction":"lower-is-better"},
+                                                       {"path":"stats.rate","name":"rate","unit":"tasks/s","direction":"higher-is-better"}]}}
+                                                    """);
         recipe["buildDirectory"] = build;
         string recipeFile = Write(Path.Combine(root, "metrics-recipe.json"), recipe.ToJsonString());
         string manifest = Path.Combine(root, "metrics-generated.json");
@@ -133,8 +134,10 @@ internal static class BenchmarkRecipeTests
         JsonArray measurements = JsonNode.Parse(RunCli("history", "query", "--metric", "runtime_p50",
             "--db", database, "--json"))!.AsArray();
         Check(measurements.Count == 2 && measurements.All(row => row?["value"]?.GetValue<double>() == 12.5
-            && S(row?["unit"]) == "us" && S(row?["direction"]) == "lower-is-better")
-            && measurements.Select(row => row?["sampleIndex"]?.GetValue<int>()).SequenceEqual([0, 1]),
+                                                                 && S(row?["unit"]) == "us" &&
+                                                                 S(row?["direction"]) == "lower-is-better")
+                                      && measurements.Select(row => row?["sampleIndex"]?.GetValue<int>())
+                                          .SequenceEqual([0, 1]),
             "automatic History import lost repeated stdout metrics or their metadata");
         string rebuilt = Path.Combine(root, "benchmark-reimport.sqlite");
         // Rebuilding the index uses checkpointed values even if a log is edited.
@@ -142,7 +145,8 @@ internal static class BenchmarkRecipeTests
         _ = RunCli("history", "import", directory, "--db", rebuilt);
         Check(JsonNode.Parse(RunCli("history", "query", "--metric", "runtime_p50",
                   "--db", rebuilt, "--json"))!.AsArray().Count == 2
-              && RunCli("history", "import", directory, "--db", rebuilt).Contains("unchanged 1", StringComparison.Ordinal),
+              && RunCli("history", "import", directory, "--db", rebuilt)
+                  .Contains("unchanged 1", StringComparison.Ordinal),
             "explicit History import did not recover durable metrics idempotently");
 
         workflow["nodes"]![1]!["metrics"]!["fields"]![1]!["path"] = "stats.missing";

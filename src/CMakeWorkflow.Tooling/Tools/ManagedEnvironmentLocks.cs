@@ -48,14 +48,18 @@ public static class ManagedEnvironmentLocks
         string path = ManifestPath(digest, binary: false, store: store);
         if (!File.Exists(path))
         {
-            throw new InvalidDataException($"Environment lock {digest} is missing. Install it using tooling lock --write.");
+            throw new InvalidDataException(
+                $"Environment lock {digest} is missing. Install it using tooling lock --write.");
         }
 
         byte[] expected = Serialize();
         byte[] actual = await ManagedToolchainWire.ReadBoundedAsync(path, ct);
         return Hash(actual) != digest
-            ? throw new InvalidDataException("The environment lock differs from this CLI's pinned Linux toolchain or its approved SHA-256.")
-            : Hash(expected) == digest ? null : ToolchainEnvironment.Validate(actual);
+            ? throw new InvalidDataException(
+                "The environment lock differs from this CLI's pinned Linux toolchain or its approved SHA-256.")
+            : Hash(expected) == digest
+                ? null
+                : ToolchainEnvironment.Validate(actual);
     }
 
     internal static async Task<ToolchainEnvironmentLock> ReadBinaryAsync(string digest, CancellationToken ct)
@@ -74,8 +78,10 @@ public static class ManagedEnvironmentLocks
     {
         (ToolchainEnvironmentLock? environment, ToolchainDiagnostic? error) = ToolchainEnvironment.Resolve(
             ToolchainEnvironment.Native("Ninja Multi-Config",
-                [new("cmake", ManagedReleases.CMakeRelease.Version), new("ninja", ManagedReleases.NinjaRelease.Version),
-                 new("llvm", ManagedReleases.LlvmRelease.Version), new("sysroot", ManagedReleases.SysrootRelease.Version)]),
+            [
+                new("cmake", ManagedReleases.CMakeRelease.Version), new("ninja", ManagedReleases.NinjaRelease.Version),
+                new("llvm", ManagedReleases.LlvmRelease.Version), new("sysroot", ManagedReleases.SysrootRelease.Version)
+            ]),
             ManagedComponentCatalog.Components);
         return BinaryEnvironmentLock.Encode(environment ?? throw new InvalidDataException(error?.Message));
     }
@@ -97,8 +103,9 @@ public static class ManagedEnvironmentLocks
         RequireDigest(digest);
         string store = ecosystemStore ?? ManagedToolStore.GetRoot();
         using FileStream deployment = DeploymentStorageLease.Open(store);
-        string path = ecosystemStore is null ? ManifestPath(digest, binary: true, native, store) :
-            EcosystemManifestPath(digest, store);
+        string path = ecosystemStore is null
+            ? ManifestPath(digest, binary: true, native, store)
+            : EcosystemManifestPath(digest, store);
         ManagedToolStore.EnsureDirectory(Path.GetDirectoryName(path)!);
         try
         {
@@ -130,13 +137,16 @@ public static class ManagedEnvironmentLocks
     internal static async Task<NativeEnvironmentLock> ReadNativeAsync(string digest, string store, CancellationToken ct)
     {
         RequireDigest(digest);
-        byte[] frame = await ManagedToolchainWire.ReadBoundedAsync(ManifestPath(digest, binary: true, native: true, store: store), ct);
+        byte[] frame =
+            await ManagedToolchainWire.ReadBoundedAsync(ManifestPath(digest, binary: true, native: true, store: store),
+                ct);
         return BinaryNativeEnvironmentLock.Identity(frame) == digest
             ? BinaryNativeEnvironmentLock.Decode(frame)
             : throw new InvalidDataException("Native environment lock differs from the requested identity.");
     }
 
-    internal static async Task<string> PublishEcosystemAsync(EcosystemEnvironmentLock document, string store, CancellationToken ct)
+    internal static async Task<string> PublishEcosystemAsync(EcosystemEnvironmentLock document, string store,
+        CancellationToken ct)
     {
         byte[] frame = BinaryEcosystemEnvironmentLock.Encode(document);
         _ = BinaryEcosystemEnvironmentLock.Decode(frame);
@@ -145,7 +155,8 @@ public static class ManagedEnvironmentLocks
         return digest;
     }
 
-    internal static async Task<EcosystemEnvironmentLock> ReadEcosystemAsync(string digest, string store, CancellationToken ct)
+    internal static async Task<EcosystemEnvironmentLock> ReadEcosystemAsync(string digest, string store,
+        CancellationToken ct)
     {
         RequireDigest(digest);
         byte[] frame = await ManagedToolchainWire.ReadBoundedAsync(EcosystemManifestPath(digest, store), ct);
@@ -158,7 +169,8 @@ public static class ManagedEnvironmentLocks
         CheckedManifestPath(store, digest + ".ecosystem.capnp");
 
     private static string ManifestPath(string digest, bool binary, bool native = false, string? store = null) =>
-        CheckedManifestPath(store ?? ManagedToolStore.GetRoot(), digest + (native ? ".native.capnp" : binary ? ".capnp" : ".json"));
+        CheckedManifestPath(store ?? ManagedToolStore.GetRoot(),
+            digest + (native ? ".native.capnp" : binary ? ".capnp" : ".json"));
 
     private static string CheckedManifestPath(string store, string file)
     {

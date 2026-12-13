@@ -8,5 +8,6 @@ public sealed record GenerationObservation(string? IndexFile, string? IndexHash)
         ArgumentNullException.ThrowIfNull(context);
         return new(context.IndexFile, context.IndexHash);
     }
+
     public bool Known => IndexFile is not null && IndexHash is not null;
 }

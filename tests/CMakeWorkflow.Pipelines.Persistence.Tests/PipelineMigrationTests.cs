@@ -18,21 +18,25 @@ internal static class PipelineMigrationTests
         {
             // macOS can expose its temporary directory through /var.
             string root = OperatingSystem.IsMacOS() && temp.FullName.StartsWith("/var/", StringComparison.Ordinal)
-                ? "/private" + temp.FullName : temp.FullName;
+                ? "/private" + temp.FullName
+                : temp.FullName;
             await CheckConcurrentAdmissionAsync(Path.Combine(root, "parallel.db"), ct);
             if (nativeCli is null)
             {
                 await CheckHistoricalVersionsAsync(root, ct);
             }
+
             string historical = Path.Combine(root, "historical.db");
             string backup = Path.Combine(root, "historical.backup");
             string plan = Path.Combine(root, "changes.plan");
             PipelineRunSnapshot reserved = SeedHistorical(historical, out PipelineChildLaunch launch, out string json);
-            Check(ReadScalar(historical, static sql => sql.CommandText = "PRAGMA user_version;") is 2L, "Historical fixture version is incorrect.");
+            Check(ReadScalar(historical, static sql => sql.CommandText = "PRAGMA user_version;") is 2L,
+                "Historical fixture version is incorrect.");
             ExpectInvalid(() => new PipelineLedger(historical).Dispose());
             using (PipelineLedger reader = PipelineLedger.OpenReadOnly(historical))
             {
-                Check(reader.Get(reserved.OperationId).ManifestJson == json, "Historical read changed the original bytes.");
+                Check(reader.Get(reserved.OperationId).ManifestJson == json,
+                    "Historical read changed the original bytes.");
             }
 
             string approval = nativeCli is null
@@ -44,43 +48,59 @@ internal static class PipelineMigrationTests
                 await InterruptAsync(faultCli, apply, "pipeline-migration-before-commit", root, ct);
                 RequireOldLedger();
                 await InterruptAsync(faultCli, apply, "pipeline-migration-after-commit", root, ct);
-                Check(ReadScalar(historical, static sql => sql.CommandText = "PRAGMA user_version;") is 5L, "Interrupted committed migration lost the cutover.");
+                Check(ReadScalar(historical, static sql => sql.CommandText = "PRAGMA user_version;") is 5L,
+                    "Interrupted committed migration lost the cutover.");
                 _ = await RunCommandAsync(nativeCli, apply, ct);
             }
             else
             {
-                ExpectInvalid(() => PipelineLedger.ApplyMigration(historical, plan, new string('0', 64), backup, _ => { }, ct));
+                ExpectInvalid(() =>
+                    PipelineLedger.ApplyMigration(historical, plan, new string('0', 64), backup, _ => { }, ct));
                 Check(!File.Exists(backup), "Rejected approval published a backup.");
                 UnexpectedAt("pipeline-migration-before-commit");
                 RequireOldLedger();
                 UnexpectedAt("pipeline-migration-after-commit");
-                Check(ReadScalar(historical, static sql => sql.CommandText = "PRAGMA user_version;") is 5L, "Interrupted committed migration lost the cutover.");
+                Check(ReadScalar(historical, static sql => sql.CommandText = "PRAGMA user_version;") is 5L,
+                    "Interrupted committed migration lost the cutover.");
                 PipelineLedger.ApplyMigration(historical, plan, approval, backup, _ => { }, ct);
             }
 
-            Check((string?)ReadScalar(backup, static sql => sql.CommandText = "SELECT manifest_json FROM pipeline_runs;") == json,
+            Check(
+                (string?)ReadScalar(backup,
+                    static sql => sql.CommandText = "SELECT manifest_json FROM pipeline_runs;") == json,
                 "Backup does not preserve exact historical JSON.");
-            Check(ReadScalar(historical, static sql => sql.CommandText = "SELECT count(*) FROM pragma_table_info('pipeline_runs') WHERE name='manifest_json';") is 0L,
+            Check(
+                ReadScalar(historical,
+                        static sql =>
+                            sql.CommandText =
+                                "SELECT count(*) FROM pragma_table_info('pipeline_runs') WHERE name='manifest_json';")
+                    is
+                    0L,
                 "Native schema retained an authoritative JSON column.");
-            Check(ReadScalar(historical, static sql => sql.CommandText = "SELECT count(*) FROM pipeline_migration;") is 1L, "Duplicate migration receipt.");
+            Check(
+                ReadScalar(historical,
+                    static sql => sql.CommandText = "SELECT count(*) FROM pipeline_migration;") is 1L,
+                "Duplicate migration receipt.");
             VerifyLegacySqlFenced(historical);
 
             using PipelineLedger migrated = new(historical);
             PipelineRunSnapshot reopened = migrated.Get(reserved.OperationId);
-            Check(reopened.OperationId == reserved.OperationId && reopened.ClientRequestId == reserved.ClientRequestId &&
-                reopened.ManifestSha256 == reserved.ManifestSha256 && reopened.Revision == reserved.Revision &&
-                reopened.Stages.SequenceEqual(reserved.Stages) && reopened.ManifestDocument is not null,
+            Check(reopened.OperationId == reserved.OperationId &&
+                  reopened.ClientRequestId == reserved.ClientRequestId &&
+                  reopened.ManifestSha256 == reserved.ManifestSha256 && reopened.Revision == reserved.Revision &&
+                  reopened.Stages.SequenceEqual(reserved.Stages) && reopened.ManifestDocument is not null,
                 "Pipeline, stage or request identity changed during migration.");
             Check(migrated.GetChildLaunch(reopened.OperationId, "build") == launch, "Migrated child launch changed.");
             PipelineStageSnapshot attested = reopened.Stages.Single(stage => stage.Id == "existing");
             Check(attested.ProviderAttempt == new PipelineProviderAttempt(1234, 2) &&
-                attested.ExternalReference == "github:org/repo:ci.yaml:1234:2:" + new string('2', 40),
+                  attested.ExternalReference == "github:org/repo:ci.yaml:1234:2:" + new string('2', 40),
                 "Historical provider run or attempt changed.");
             PipelineRunSnapshot accepted = migrated.Accept(reopened.ClientRequestId, Document());
             Check(accepted.OperationId == reopened.OperationId, "Admission retry changed the historical operation ID.");
-            PipelineRunSnapshot bound = migrated.BindChild(reopened.OperationId, "build", reopened.Revision, "child-operation");
+            PipelineRunSnapshot bound =
+                migrated.BindChild(reopened.OperationId, "build", reopened.Revision, "child-operation");
             Check(bound.Stages[0].ChildOperationId == "child-operation" &&
-                migrated.GetChildLaunch(bound.OperationId, "build") == launch,
+                  migrated.GetChildLaunch(bound.OperationId, "build") == launch,
                 "Lost-reply recovery did not retain the child dispatch intent.");
 
             string blob = Path.Combine(historical + ".documents", "blobs", reopened.ManifestDocument!.Blob.Value);
@@ -98,13 +118,16 @@ internal static class PipelineMigrationTests
             catch (FileNotFoundException)
             {
             }
+
             await File.WriteAllBytesAsync(blob, original, ct);
-            Check(migrated.Get(reopened.OperationId).Revision == bound.Revision, "Restored immutable document failed verification.");
+            Check(migrated.Get(reopened.OperationId).Revision == bound.Revision,
+                "Restored immutable document failed verification.");
 
             void RequireOldLedger()
             {
                 Check(ReadScalar(historical, static sql => sql.CommandText = "PRAGMA user_version;") is 2L &&
-                    (string?)ReadScalar(historical, static sql => sql.CommandText = "SELECT manifest_json FROM pipeline_runs;") == json,
+                      (string?)ReadScalar(historical,
+                          static sql => sql.CommandText = "SELECT manifest_json FROM pipeline_runs;") == json,
                     "Pre-commit interruption changed the source ledger.");
             }
 
@@ -130,6 +153,7 @@ internal static class PipelineMigrationTests
         {
             temp.Delete(recursive: true);
         }
+
         Console.WriteLine("Pipeline migration, fencing, concurrent admission, recovery and blob integrity passed.");
     }
 
@@ -140,7 +164,8 @@ internal static class PipelineMigrationTests
         byte[] frame = PipelineNativeManifest.Encode(doc);
         PipelineDocument decoded = PipelineNativeManifest.Decode(frame);
         Check(frame.AsSpan().SequenceEqual(PipelineNativeManifest.Encode(decoded)) &&
-            PipelineManifest.ToJson(doc) == PipelineManifest.ToJson(decoded), "Pipeline codec changed the exact projection.");
+              PipelineManifest.ToJson(doc) == PipelineManifest.ToJson(decoded),
+            "Pipeline codec changed the exact projection.");
 
         byte[] trailing = [.. frame, 0];
         try
@@ -160,28 +185,50 @@ internal static class PipelineMigrationTests
         Assembly serialization = typeof(PipelineNativeManifest).Assembly;
         Assembly storage = typeof(DocumentStore).Assembly;
         Check(definition.GetName().Name == "CMakeWorkflow.Pipelines.Definition" &&
-            typeof(PipelinePlanner).Assembly == definition && typeof(PipelinePlan).Assembly == definition &&
-            typeof(PipelineStage).Assembly == definition, "Pipeline definition or planner has the wrong assembly owner.");
+              typeof(PipelinePlanner).Assembly == definition && typeof(PipelinePlan).Assembly == definition &&
+              typeof(PipelineStage).Assembly == definition,
+            "Pipeline definition or planner has the wrong assembly owner.");
         Check(authoring.GetName().Name == "CMakeWorkflow.Pipelines" &&
-            serialization.GetName().Name == "CMakeWorkflow.Pipelines.Serialization",
+              serialization.GetName().Name == "CMakeWorkflow.Pipelines.Serialization",
             "Pipeline authoring or native codec has the wrong assembly owner.");
         Check(!definition.GetReferencedAssemblies().Any(static reference => reference.Name is { } name &&
-            (name == "CMakeWorkflow" || name.StartsWith("CMakeWorkflow.", StringComparison.Ordinal) ||
-             name.StartsWith("Capnp.", StringComparison.Ordinal) || name.StartsWith("Microsoft.Data.Sqlite", StringComparison.Ordinal))),
+                                                                            (name == "CMakeWorkflow" ||
+                                                                             name.StartsWith("CMakeWorkflow.",
+                                                                                 StringComparison.Ordinal) ||
+                                                                             name.StartsWith("Capnp.",
+                                                                                 StringComparison.Ordinal) ||
+                                                                             name.StartsWith("Microsoft.Data.Sqlite",
+                                                                                 StringComparison.Ordinal))),
             "Pipeline definition depends on infrastructure.");
         Check(!authoring.GetReferencedAssemblies().Any(static reference => reference.Name is { } name &&
-            (name == "CMakeWorkflow" || (name.StartsWith("CMakeWorkflow.", StringComparison.Ordinal) &&
-             name != "CMakeWorkflow.Pipelines.Definition") || name.StartsWith("Capnp.", StringComparison.Ordinal) ||
-             name.StartsWith("Microsoft.Data.Sqlite", StringComparison.Ordinal))), "Pipeline authoring depends on infrastructure.");
+                                                                           (name == "CMakeWorkflow" ||
+                                                                            (name.StartsWith("CMakeWorkflow.",
+                                                                                 StringComparison.Ordinal) &&
+                                                                             name !=
+                                                                             "CMakeWorkflow.Pipelines.Definition") ||
+                                                                            name.StartsWith("Capnp.",
+                                                                                StringComparison.Ordinal) ||
+                                                                            name.StartsWith("Microsoft.Data.Sqlite",
+                                                                                StringComparison.Ordinal))),
+            "Pipeline authoring depends on infrastructure.");
         Check(!serialization.GetReferencedAssemblies().Any(static reference => reference.Name is { } name &&
-            (name == "CMakeWorkflow" || (name.StartsWith("CMakeWorkflow.", StringComparison.Ordinal) &&
-             name is not ("CMakeWorkflow.Pipelines.Definition" or "CMakeWorkflow.Binary.Capnp")) ||
-             name.StartsWith("Microsoft.Data.Sqlite", StringComparison.Ordinal))), "Pipeline codec depends on orchestration or storage.");
+                                                                               (name == "CMakeWorkflow" ||
+                                                                                   (name.StartsWith("CMakeWorkflow.",
+                                                                                           StringComparison.Ordinal) &&
+                                                                                       name is not (
+                                                                                           "CMakeWorkflow.Pipelines.Definition"
+                                                                                           or "CMakeWorkflow.Binary.Capnp"
+                                                                                           )) ||
+                                                                                   name.StartsWith(
+                                                                                       "Microsoft.Data.Sqlite",
+                                                                                       StringComparison.Ordinal))),
+            "Pipeline codec depends on orchestration or storage.");
         Check(!storage.GetReferencedAssemblies().Any(static reference => reference.Name is "CMakeWorkflow.Pipelines" or
-            "CMakeWorkflow.Pipelines.Persistence" or "CMakeWorkflow.Pipelines.Coordinator" or
-            "CMakeWorkflow.Pipelines.GitHub" or "CMakeWorkflow.Pipelines.Federation"),
+                "CMakeWorkflow.Pipelines.Persistence" or "CMakeWorkflow.Pipelines.Coordinator" or
+                "CMakeWorkflow.Pipelines.GitHub" or "CMakeWorkflow.Pipelines.Federation"),
             "Document storage depends on pipeline orchestration or persistence.");
-        Console.WriteLine("Pipeline definition, authoring, serialization and document storage assembly boundaries passed.");
+        Console.WriteLine(
+            "Pipeline definition, authoring, serialization and document storage assembly boundaries passed.");
     }
 
     private static PipelineDocument Document() => new()
@@ -236,9 +283,10 @@ internal static class PipelineMigrationTests
             Task.Run(() => Admit(path, "same"), ct),
             Task.Run(() => Admit(path, "distinct"), ct));
         Check(runs[0].OperationId == runs[1].OperationId && runs[0].OperationId != runs[2].OperationId &&
-            runs[0].ManifestDocument is { } document && runs.All(run => run.ManifestDocument == document),
+              runs[0].ManifestDocument is { } document && runs.All(run => run.ManifestDocument == document),
             "Concurrent admission did not preserve distinct instance and shared document identities.");
-        string expected = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(PipelineManifest.ToJson(Document()))));
+        string expected =
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(PipelineManifest.ToJson(Document()))));
         Check(runs.All(run => run.ManifestSha256 == expected && run.ManifestDocument!.Blob.Value != expected),
             "Public and binary persistence identities were conflated.");
     }
@@ -247,7 +295,8 @@ internal static class PipelineMigrationTests
     {
         foreach (int version in new[] { 1, 3, 4 })
         {
-            string path = Path.Combine(root, "version-" + version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            string path = Path.Combine(root,
+                "version-" + version.ToString(System.Globalization.CultureInfo.InvariantCulture));
             PipelineRunSnapshot original = SeedHistorical(path, out _, out _, version);
             string plan = path + ".plan";
             string backup = path + ".backup";
@@ -273,7 +322,8 @@ internal static class PipelineMigrationTests
         }
     }
 
-    private static PipelineRunSnapshot SeedHistorical(string path, out PipelineChildLaunch launch, out string original, int version = 2)
+    private static PipelineRunSnapshot SeedHistorical(string path, out PipelineChildLaunch launch, out string original,
+        int version = 2)
     {
         string workspace = OperatingSystem.IsWindows() ? @"C:\workspace" : "/workspace";
         launch = new(workspace, Path.Combine(workspace, "workflow.json"), new string('B', 64), 1,
@@ -289,18 +339,19 @@ internal static class PipelineMigrationTests
                 RecordFixtureResult(ledger, reserved);
             }
         }
+
         original = PipelineManifest.ToJson(Document());
         using SqliteConnection connection = Open(path);
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
-            DROP TABLE pipeline_manifests;
-            DROP TABLE pipeline_provider_attempts;
-            ALTER TABLE pipeline_stages ADD COLUMN external_reference TEXT;
-            ALTER TABLE pipeline_runs ADD COLUMN manifest_json TEXT NOT NULL DEFAULT '';
-            UPDATE pipeline_runs SET manifest_json=$json;
-            UPDATE pipeline_stages SET external_reference=$external WHERE stage_id='existing';
-            PRAGMA application_id=0;
-            """;
+                              DROP TABLE pipeline_manifests;
+                              DROP TABLE pipeline_provider_attempts;
+                              ALTER TABLE pipeline_stages ADD COLUMN external_reference TEXT;
+                              ALTER TABLE pipeline_runs ADD COLUMN manifest_json TEXT NOT NULL DEFAULT '';
+                              UPDATE pipeline_runs SET manifest_json=$json;
+                              UPDATE pipeline_stages SET external_reference=$external WHERE stage_id='existing';
+                              PRAGMA application_id=0;
+                              """;
         _ = command.Parameters.AddWithValue("$json", original);
         _ = command.Parameters.AddWithValue("$external",
             reserved.Stages.Single(stage => stage.Id == "existing").ExternalReference);
@@ -308,26 +359,27 @@ internal static class PipelineMigrationTests
         Action<SqliteCommand> historicalSchema = version switch
         {
             1 => static sql => sql.CommandText = """
-                DROP TABLE experiment_result_documents;
-                DROP TABLE experiment_result_artifacts;
-                DROP TABLE experiment_results;
-                DROP TABLE pipeline_child_launches;
-                PRAGMA user_version=1;
-                """,
+                                                 DROP TABLE experiment_result_documents;
+                                                 DROP TABLE experiment_result_artifacts;
+                                                 DROP TABLE experiment_results;
+                                                 DROP TABLE pipeline_child_launches;
+                                                 PRAGMA user_version=1;
+                                                 """,
             2 => static sql => sql.CommandText = """
-                DROP TABLE experiment_result_documents;
-                DROP TABLE experiment_result_artifacts;
-                DROP TABLE experiment_results;
-                PRAGMA user_version=2;
-                """,
+                                                 DROP TABLE experiment_result_documents;
+                                                 DROP TABLE experiment_result_artifacts;
+                                                 DROP TABLE experiment_results;
+                                                 PRAGMA user_version=2;
+                                                 """,
             3 => static sql => sql.CommandText = """
-                DROP TABLE experiment_result_documents;
-                ALTER TABLE experiment_results DROP COLUMN native_format;
-                UPDATE experiment_results SET report=$report, artifact_count=1;
-                DELETE FROM experiment_result_artifacts WHERE artifact_id='native-report';
-                PRAGMA user_version=3;
-                """,
-            _ => static sql => sql.CommandText = "ALTER TABLE experiment_results DROP COLUMN native_format; PRAGMA user_version=4;"
+                                                 DROP TABLE experiment_result_documents;
+                                                 ALTER TABLE experiment_results DROP COLUMN native_format;
+                                                 UPDATE experiment_results SET report=$report, artifact_count=1;
+                                                 DELETE FROM experiment_result_artifacts WHERE artifact_id='native-report';
+                                                 PRAGMA user_version=3;
+                                                 """,
+            _ => static sql =>
+                sql.CommandText = "ALTER TABLE experiment_results DROP COLUMN native_format; PRAGMA user_version=4;"
         };
         historicalSchema(command);
         _ = command.Parameters.AddWithValue("$report", "original-report"u8.ToArray());
@@ -341,7 +393,8 @@ internal static class PipelineMigrationTests
         const string child = "historical-child";
         string sha = Convert.ToHexString(SHA256.HashData("original-report"u8));
         PipelineRunSnapshot bound = ledger.BindChild(reserved.OperationId, "build", reserved.Revision, child);
-        _ = ledger.RecordOutcome(bound.OperationId, "build", bound.Revision, true, $"child-report:{child}:sha256:{sha}");
+        _ = ledger.RecordOutcome(bound.OperationId, "build", bound.Revision, true,
+            $"child-report:{child}:sha256:{sha}");
         ExperimentReportDocument report = new(new string('e', 64), new string('f', 64), 100);
         ledger.RecordExperimentEvidence(reserved.ClientRequestId, new ExperimentEvidence(child, sha, "Indexed",
             ReadOnlyMemory<byte>.Empty,
@@ -368,7 +421,8 @@ internal static class PipelineMigrationTests
 
     private static SqliteConnection Open(string path)
     {
-        SqliteConnection connection = new(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
+        SqliteConnection connection =
+            new(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
         connection.Open();
         return connection;
     }
@@ -381,7 +435,8 @@ internal static class PipelineMigrationTests
         return command.ExecuteScalar();
     }
 
-    private static async Task InterruptAsync(string cli, string[] arguments, string point, string root, CancellationToken ct)
+    private static async Task InterruptAsync(string cli, string[] arguments, string point, string root,
+        CancellationToken ct)
     {
         string marker = Path.Combine(root, point);
         ProcessStartInfo start = StartInfo(cli, arguments);
@@ -395,8 +450,10 @@ internal static class PipelineMigrationTests
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(20), ct);
             }
+
             Check(!child.HasExited && File.Exists(marker),
-                "Pipeline fault CLI missed " + point + (child.HasExited ? await child.StandardError.ReadToEndAsync(ct) : ""));
+                "Pipeline fault CLI missed " + point +
+                (child.HasExited ? await child.StandardError.ReadToEndAsync(ct) : ""));
         }
         finally
         {
@@ -404,13 +461,15 @@ internal static class PipelineMigrationTests
             {
                 child.Kill(entireProcessTree: true);
             }
+
             await child.WaitForExitAsync(CancellationToken.None);
         }
     }
 
     private static async Task<string> RunCommandAsync(string cli, string[] arguments, CancellationToken ct)
     {
-        using Process child = Process.Start(StartInfo(cli, arguments)) ?? throw new UnreachableException("Cannot start CLI.");
+        using Process child = Process.Start(StartInfo(cli, arguments)) ??
+                              throw new UnreachableException("Cannot start CLI.");
         Task<string> output = child.StandardOutput.ReadToEndAsync(ct);
         Task<string> error = child.StandardError.ReadToEndAsync(ct);
         await child.WaitForExitAsync(ct);
@@ -420,11 +479,13 @@ internal static class PipelineMigrationTests
 
     private static ProcessStartInfo StartInfo(string cli, string[] arguments)
     {
-        ProcessStartInfo start = new(Path.GetFullPath(cli)) { RedirectStandardOutput = true, RedirectStandardError = true };
+        ProcessStartInfo start = new(Path.GetFullPath(cli))
+        { RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (string argument in arguments)
         {
             start.ArgumentList.Add(argument);
         }
+
         return start;
     }
 

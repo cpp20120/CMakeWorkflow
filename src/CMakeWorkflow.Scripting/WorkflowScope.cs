@@ -26,7 +26,8 @@ public sealed class WorkflowScope
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
         return value.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not ('_' or '-'))
-            ? throw new ArgumentException("Fragment identity segments use ASCII letters, digits, underscores or hyphens.", nameof(value))
+            ? throw new ArgumentException(
+                "Fragment identity segments use ASCII letters, digits, underscores or hyphens.", nameof(value))
             : value;
     }
 }

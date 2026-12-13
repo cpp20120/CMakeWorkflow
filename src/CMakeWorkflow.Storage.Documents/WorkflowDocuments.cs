@@ -14,6 +14,7 @@ internal sealed record EncodedDocument(DocumentDescriptor Descriptor, byte[] Byt
 internal static class WorkflowDocuments
 {
     internal const int MaxStoredBytes = (16 * 1024 * 1024) + 8;
+
     internal static readonly MessageLimits ViewPolicy = MessageLimits.Default with
     {
         MaxMessageBytes = MaxStoredBytes - 8,
@@ -35,7 +36,8 @@ internal static class WorkflowDocuments
 
         DocumentCodec codec = production ? DocumentCodec.ProductionWorkflowCapnp : DocumentCodec.WorkflowCapnp;
         byte[] segment = CapnpWire.Canonicalize(production
-            ? ProductionWorkflowCodec.Encode(document) : WorkflowEncoding.Encode(document));
+            ? ProductionWorkflowCodec.Encode(document)
+            : WorkflowEncoding.Encode(document));
         _ = ReadSegment(segment, codec);
         return Binary(segment, CapnpWire.Frame(segment), codec, document.SchemaVersion);
     }
@@ -160,9 +162,9 @@ internal static class WorkflowDocuments
             _ = WeakMemoryResultEvidence.Decode(frame);
         }
         else if ((codec == DocumentCodec.FuzzResultCapnp &&
-                Capnp.Generated.FuzzResult.Result.ReadRoot(FrameCodec.Read(frame, ViewPolicy)).Version == 1) ||
-            (codec == DocumentCodec.FuzzDefinitionCapnp &&
-                Capnp.Generated.FuzzResult.Definition.ReadRoot(FrameCodec.Read(frame, ViewPolicy)).Version == 1))
+                  Capnp.Generated.FuzzResult.Result.ReadRoot(FrameCodec.Read(frame, ViewPolicy)).Version == 1) ||
+                 (codec == DocumentCodec.FuzzDefinitionCapnp &&
+                  Capnp.Generated.FuzzResult.Definition.ReadRoot(FrameCodec.Read(frame, ViewPolicy)).Version == 1))
         {
             // The producer and consumer also validate semantic fields with the domain codec.
         }
@@ -208,7 +210,8 @@ internal static class WorkflowDocuments
         return ImportOwnedJson(json.ToArray(), expected).Encoded;
     }
 
-    internal static (EncodedDocument Encoded, WorkflowDocument Document) ImportOwnedJson(byte[] bytes, LegacyDigest expected)
+    internal static (EncodedDocument Encoded, WorkflowDocument Document) ImportOwnedJson(byte[] bytes,
+        LegacyDigest expected)
     {
         CheckSize(bytes.Length);
         BlobId blob = new(DocumentDescriptor.Hash(bytes));
@@ -218,10 +221,13 @@ internal static class WorkflowDocuments
         }
 
         WorkflowDocument doc = ReadJson(bytes);
-        return (new(DocumentDescriptor.Create(DocumentCodec.WorkflowJson, doc.SchemaVersion, blob, null, bytes.Length), bytes), doc);
+        return (
+            new(DocumentDescriptor.Create(DocumentCodec.WorkflowJson, doc.SchemaVersion, blob, null, bytes.Length),
+                bytes), doc);
     }
 
-    internal static VerificationReport Verify(ReadOnlySpan<byte> bytes, DocumentDescriptor expected, VerificationMode mode)
+    internal static VerificationReport Verify(ReadOnlySpan<byte> bytes, DocumentDescriptor expected,
+        VerificationMode mode)
     {
         return bytes.Length != expected.StoredLength || DocumentDescriptor.Hash(bytes) != expected.Blob.Value
             ? throw new InvalidDataException("Stored workflow bytes fail length or SHA-256 verification.")
@@ -273,13 +279,16 @@ internal static class WorkflowDocuments
             return new(true, true, true, true, true);
         }
 
-        if (expected.Codec is DocumentCodec.FuzzResultCapnp or DocumentCodec.FuzzCorpusCapnp or DocumentCodec.HistoricalScheduleCapnp or DocumentCodec.FuzzDefinitionCapnp
+        if (expected.Codec is DocumentCodec.FuzzResultCapnp or DocumentCodec.FuzzCorpusCapnp
+            or DocumentCodec.HistoricalScheduleCapnp or DocumentCodec.FuzzDefinitionCapnp
             or DocumentCodec.MutationDefinitionCapnp or DocumentCodec.MutationResultCapnp
             or DocumentCodec.QueueMutationDefinitionCapnp or DocumentCodec.QueueMutationResultCapnp
-            or DocumentCodec.WeakMemoryDefinitionCapnp or DocumentCodec.WeakMemoryResultCapnp or DocumentCodec.HistoricalNumericalCapnp
+            or DocumentCodec.WeakMemoryDefinitionCapnp or DocumentCodec.WeakMemoryResultCapnp
+            or DocumentCodec.HistoricalNumericalCapnp
             or DocumentCodec.HistoricalSealCapnp or DocumentCodec.HistoricalAdmissionCapnp
             or DocumentCodec.HistoricalResultCapnp or DocumentCodec.HistoricalCompletionCapnp
-            or DocumentCodec.HistoricalSeriesAdmissionCapnp or DocumentCodec.HistoricalSeriesCompletionCapnp or DocumentCodec.HistoricalMigrationCapnp)
+            or DocumentCodec.HistoricalSeriesAdmissionCapnp or DocumentCodec.HistoricalSeriesCompletionCapnp
+            or DocumentCodec.HistoricalMigrationCapnp)
         {
             VerifyCampaignFrame(bytes, expected.Codec);
             return new(true, true, true, false, false);
@@ -295,7 +304,8 @@ internal static class WorkflowDocuments
     {
         RejectDuplicateProperties(bytes);
         WorkflowDocument? document = JsonSerializer.Deserialize(bytes, WorkflowDefinitionJson.Default.WorkflowDocument);
-        return document is null || document.SchemaVersion is not (1 or 2) || document.Nodes is null || document.Contexts is null
+        return document is null || document.SchemaVersion is not (1 or 2) || document.Nodes is null ||
+               document.Contexts is null
             ? throw new InvalidDataException("Unsupported legacy workflow schema or invalid document.")
             : document;
     }
@@ -359,7 +369,8 @@ internal static class WorkflowDocuments
     // This is offline validation for the experimental codec subset. The production planner retains host/admission checks.
     internal static void ValidateGraph(WorkflowDocument workflow)
     {
-        if (workflow.SchemaVersion != 2 || workflow.Contexts is null || workflow.Nodes is not { Count: > 0 and <= 16_384 })
+        if (workflow.SchemaVersion != 2 || workflow.Contexts is null ||
+            workflow.Nodes is not { Count: > 0 and <= 16_384 })
         {
             throw new InvalidDataException("Binary persistence requires a nonempty schema-v2 workflow.");
         }
@@ -385,7 +396,8 @@ internal static class WorkflowDocuments
             HashSet<string> dependencies = new(node.DependsOn, StringComparer.Ordinal);
             if (node.Kind == "run")
             {
-                if (node.From is null || !nodes.TryGetValue(node.From, out WorkflowNode? source) || source.Kind != "build")
+                if (node.From is null || !nodes.TryGetValue(node.From, out WorkflowNode? source) ||
+                    source.Kind != "build")
                 {
                     throw new InvalidDataException("Run source must identify a build node.");
                 }
@@ -395,9 +407,11 @@ internal static class WorkflowDocuments
 
             foreach (WorkflowArtifactInput input in node.Inputs)
             {
-                if (input is null || (input.From is null ? input.Path is null || input.Artifact is not null
-                    : !nodes.TryGetValue(input.From, out WorkflowNode? producer) || string.IsNullOrEmpty(input.Artifact)
-                        || !producer.Outputs.Exists(output => output is not null && output.Name == input.Artifact)))
+                if (input is null || (input.From is null
+                        ? input.Path is null || input.Artifact is not null
+                        : !nodes.TryGetValue(input.From, out WorkflowNode? producer) ||
+                          string.IsNullOrEmpty(input.Artifact)
+                          || !producer.Outputs.Exists(output => output is not null && output.Name == input.Artifact)))
                 {
                     throw new InvalidDataException("Invalid workflow artifact reference.");
                 }
@@ -453,7 +467,8 @@ internal static class WorkflowDocuments
         }
     }
 
-    private static EncodedDocument Binary(ReadOnlySpan<byte> segment, byte[] frame, DocumentCodec codec, int schemaVersion) =>
+    private static EncodedDocument Binary(ReadOnlySpan<byte> segment, byte[] frame, DocumentCodec codec,
+        int schemaVersion) =>
         new(DocumentDescriptor.Create(codec, schemaVersion, new(DocumentDescriptor.Hash(frame)),
             new(CapnpWire.HashCanonical(segment)), frame.Length), frame);
 

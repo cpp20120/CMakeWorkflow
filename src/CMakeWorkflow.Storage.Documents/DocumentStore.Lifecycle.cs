@@ -5,7 +5,8 @@ namespace CMakeWorkflow.Storage.Documents;
 
 public sealed partial class DocumentStore
 {
-    internal static async Task VerifyLifecycleEvidenceAsync(WorkspaceLifecycleEvidence evidence, string path, CancellationToken ct)
+    internal static async Task VerifyLifecycleEvidenceAsync(WorkspaceLifecycleEvidence evidence, string path,
+        CancellationToken ct)
     {
         DeploymentStorageFile.RequireRegular(path);
         await using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -13,6 +14,7 @@ public sealed partial class DocumentStore
         {
             throw new InvalidDataException("Workspace evidence size changed.");
         }
+
         byte[] frame = new byte[checked((int)stream.Length)];
         await stream.ReadExactlyAsync(frame, ct).ConfigureAwait(false);
         DocumentDescriptor descriptor = WorkflowDocuments.ImportWorkspaceEvidence(frame).Descriptor;
@@ -22,7 +24,8 @@ public sealed partial class DocumentStore
         }
     }
 
-    internal static async Task VerifyLifecyclePayloadAsync(WorkspaceStorageDomain domain, string path, CancellationToken ct)
+    internal static async Task VerifyLifecyclePayloadAsync(WorkspaceStorageDomain domain, string path,
+        CancellationToken ct)
     {
         DocumentStore store = OpenExistingProductionStore(path);
         RequireCollectionNamespace(domain, store.files);
@@ -38,12 +41,15 @@ public sealed partial class DocumentStore
             {
                 throw new InvalidDataException("Archived document length disagrees with its descriptor.");
             }
+
             byte[] frame = new byte[checked((int)stream.Length)];
             await stream.ReadExactlyAsync(frame, ct).ConfigureAwait(false);
             _ = WorkflowDocuments.Verify(frame, descriptor, VerificationMode.Full);
             _ = documents.Add(descriptor.Id);
         }
-        if (catalog.GraphRetention(ct).Any(hold => !documents.Contains(hold.Target)) || catalog.GraphEquivalence(ct).Any())
+
+        if (catalog.GraphRetention(ct).Any(hold => !documents.Contains(hold.Target)) ||
+            catalog.GraphEquivalence(ct).Any())
         {
             throw new InvalidDataException("Archived document retention or migration metadata is unsupported.");
         }

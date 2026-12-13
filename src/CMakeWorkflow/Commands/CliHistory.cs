@@ -62,13 +62,15 @@ internal static class CliHistory
             {
                 try
                 {
-                    if (StandaloneWorkflowEvidence.Exists(directory) || File.Exists(Path.Combine(directory, "run.json")) ||
+                    if (StandaloneWorkflowEvidence.Exists(directory) ||
+                        File.Exists(Path.Combine(directory, "run.json")) ||
                         Directory.EnumerateFiles(directory, "*.results.json").Any())
                     {
                         string path = policy?.DatabasePath ?? HistoryStore.DefaultDatabasePath;
                         using HistoryStore store = new(path);
                         string summary = await store.ImportAsync(directory, recursive: false);
-                        await Console.Error.WriteLineAsync($"[CMakeWorkflow] History: {summary} Database: {Path.GetFullPath(path)}");
+                        await Console.Error.WriteLineAsync(
+                            $"[CMakeWorkflow] History: {summary} Database: {Path.GetFullPath(path)}");
                     }
                 }
                 catch (Exception error) when (CliErrors.IsExpected(error))

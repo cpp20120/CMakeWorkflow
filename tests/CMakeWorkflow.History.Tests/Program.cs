@@ -41,17 +41,18 @@ try
 
     string cached = Directory.CreateDirectory(Path.Combine(root, "compiler cache run")).FullName;
     Write(cached, "run.json", /*lang=json,strict*/ """
-        {"schemaVersion":1,"workflow":"bench.json","manifestHash":"abc",
-         "startedAt":"2026-01-01T00:00:00Z","finishedAt":"2026-01-01T00:01:00Z",
-         "status":"succeeded","nodes":[
-           {"id":"build","kind":"build","status":"succeeded","target":"hello","processDurationSeconds":4,
-            "compilerCache":{"schemaVersion":1,"profile":"ci","provider":"ccache","scope":"build-attempt",
-             "hits":3,"misses":1,"bytesRead":128,"bytesWritten":null,"compileSeconds":0.5}},
-           {"id":"run","kind":"run","status":"succeeded","processDurationSeconds":0.1}]}
-        """);
+                                                   {"schemaVersion":1,"workflow":"bench.json","manifestHash":"abc",
+                                                    "startedAt":"2026-01-01T00:00:00Z","finishedAt":"2026-01-01T00:01:00Z",
+                                                    "status":"succeeded","nodes":[
+                                                      {"id":"build","kind":"build","status":"succeeded","target":"hello","processDurationSeconds":4,
+                                                       "compilerCache":{"schemaVersion":1,"profile":"ci","provider":"ccache","scope":"build-attempt",
+                                                        "hits":3,"misses":1,"bytesRead":128,"bytesWritten":null,"compileSeconds":0.5}},
+                                                      {"id":"run","kind":"run","status":"succeeded","processDurationSeconds":0.1}]}
+                                                   """);
     using (HistoryStore cacheStore = new(Path.Combine(root, "cache-history.sqlite")))
     {
-        Check((await cacheStore.ImportAsync(cached, false)).Contains("Imported 1", StringComparison.Ordinal), "cache import");
+        Check((await cacheStore.ImportAsync(cached, false)).Contains("Imported 1", StringComparison.Ordinal),
+            "cache import");
         HistoryRun cachedRun = cacheStore.Runs(1, null, null, null, null, null).Single();
         List<HistoryMeasurement> cacheMetrics = cacheStore.Metrics(cachedRun.Id, null, null, null);
         HistoryMeasurement hits = cacheMetrics.Single(x => x.Metric == "compiler_cache_hits");
@@ -62,7 +63,8 @@ try
         Check(cacheMetrics.Single(x => x.Metric == "build_wall_time").Value == 4
               && cacheMetrics.Single(x => x.Metric == "process_wall_time").NodeId == "run",
             "build and benchmark measurements share the same run");
-        Check((await cacheStore.ImportAsync(cached, false)).Contains("unchanged 1", StringComparison.Ordinal), "cache reimport");
+        Check((await cacheStore.ImportAsync(cached, false)).Contains("unchanged 1", StringComparison.Ordinal),
+            "cache reimport");
     }
 
     string resourcesDirectory = Path.Combine(root, "resource-run");
@@ -82,12 +84,13 @@ try
             ["cpuSeconds"] = cpu
         };
     }
+
     Write(resourcesDirectory, "run.json", resourceReport.ToJsonString());
     Write(resourcesDirectory, "analysis.json", /*lang=json,strict*/ """
-        [{"captureId":"counters_main","backend":"perf","mode":"counters","counters":{
-          "cycle_activity.stalls_mem_any:u":{"value":123,"unit":""},
-          "cache-misses":{"value":999,"unit":""}}}]
-        """);
+                                                                    [{"captureId":"counters_main","backend":"perf","mode":"counters","counters":{
+                                                                      "cycle_activity.stalls_mem_any:u":{"value":123,"unit":""},
+                                                                      "cache-misses":{"value":999,"unit":""}}}]
+                                                                    """);
     using (HistoryStore resourceStore = new(Path.Combine(root, "resources.sqlite")))
     {
         _ = await resourceStore.ImportAsync(resourcesDirectory, false);
@@ -105,10 +108,10 @@ try
         resourceReport["nodes"]![1]!["processResources"]!["scope"] = "direct-process";
         Write(resourcesDirectory, "run.json", resourceReport.ToJsonString());
         Write(resourcesDirectory, "analysis.json", /*lang=json,strict*/ """
-            [{"captureId":"counters_main","backend":"perf","mode":"counters","counters":{
-              "cycle_activity.stalls_mem_any:u":{"value":123,"unit":""},
-              "ex_no_retire.load_not_complete":{"value":100,"unit":""}}}]
-            """);
+                                                                        [{"captureId":"counters_main","backend":"perf","mode":"counters","counters":{
+                                                                          "cycle_activity.stalls_mem_any:u":{"value":123,"unit":""},
+                                                                          "ex_no_retire.load_not_complete":{"value":100,"unit":""}}}]
+                                                                        """);
         _ = await resourceStore.ImportAsync(resourcesDirectory, false);
         summary = await ResourceSummaryAsync(resourceRun.Id);
         Check(summary["peakRssBytes"] is null && summary["cpuSeconds"] is null &&
@@ -120,6 +123,7 @@ try
         {
             _ = node!.AsObject().Remove("processResources");
         }
+
         Write(resourcesDirectory, "run.json", resourceReport.ToJsonString());
         File.Delete(Path.Combine(resourcesDirectory, "analysis.json"));
         _ = await resourceStore.ImportAsync(resourcesDirectory, false);
@@ -135,8 +139,10 @@ try
         Console.SetOut(output);
         try
         {
-            Check(await HistoryCommand.ExecuteAsync(["host-summary", id, "--db",
-                Path.Combine(root, "resources.sqlite"), "--json"], default) == 0, "resource summary CLI");
+            Check(await HistoryCommand.ExecuteAsync([
+                "host-summary", id, "--db",
+                Path.Combine(root, "resources.sqlite"), "--json"
+            ], default) == 0, "resource summary CLI");
             return JsonNode.Parse(output.ToString())!.AsArray()[0]!.AsObject();
         }
         finally
@@ -158,19 +164,24 @@ try
 
     Write(success, "run.json", Workflow("succeeded", 2, 4));
     Write(failure, "run.json", Workflow("failed", 4, 6));
-    Write(active, "run.json", /*lang=json,strict*/ """{"schemaVersion":1,"workflow":"active","status":"running","nodes":[]}""");
+    Write(active, "run.json", /*lang=json,strict*/
+        """{"schemaVersion":1,"workflow":"active","status":"running","nodes":[]}""");
     using (HistoryStore store = new(dbPath))
     {
         Check(store.Runs(50, null, null, null, null, null).Count == 0, "fresh DB");
-        Check((await store.ImportAsync(resultRoot, true)).Contains("Imported 2", StringComparison.Ordinal), "completed and failed import");
+        Check((await store.ImportAsync(resultRoot, true)).Contains("Imported 2", StringComparison.Ordinal),
+            "completed and failed import");
         Check(store.Runs(50, "failed", null, null, null, null).Count == 1, "status filter");
         Check(store.Runs(50, null, "2026-01-02T00:00:00Z", null, null, null).Count == 0,
             "time filter");
         Check(store.Runs(50, null, null, null, "bench", "main").Count == 2,
             "workflow and variant filters");
         Check(store.Runs(50, null, null, null, null, null).Count == 2, "active skipped");
-        Check((await store.ImportAsync(resultRoot, true)).Contains("unchanged 2", StringComparison.Ordinal), "idempotent import");
-        Check((await store.ImportAsync(Path.Combine(success, "run.json"), false)).Contains("unchanged 1", StringComparison.Ordinal),
+        Check((await store.ImportAsync(resultRoot, true)).Contains("unchanged 2", StringComparison.Ordinal),
+            "idempotent import");
+        Check(
+            (await store.ImportAsync(Path.Combine(success, "run.json"), false)).Contains("unchanged 1",
+                StringComparison.Ordinal),
             "report file path");
         using StringWriter importOutput = new();
         TextWriter originalOutput = Console.Out;
@@ -205,7 +216,8 @@ try
             try
             {
                 _ = await HistoryCommand.ExecuteAsync(["show", row.Id, "--db", dbPath, "--json"], canceledShow.Token);
-                throw new System.Diagnostics.UnreachableException("History show ignored its request cancellation token.");
+                throw new System.Diagnostics.UnreachableException(
+                    "History show ignored its request cancellation token.");
             }
             catch (OperationCanceledException) when (canceledShow.IsCancellationRequested)
             {
@@ -213,18 +225,20 @@ try
         }
 
         Write(success, "run.json", Workflow("succeeded", 3, 5));
-        Check((await store.ImportAsync(success, false)).Contains("Imported 1", StringComparison.Ordinal), "changed report refresh");
+        Check((await store.ImportAsync(success, false)).Contains("Imported 1", StringComparison.Ordinal),
+            "changed report refresh");
         Check(store.Metrics(row.Id, null, null, null).Count == 2
               && store.Metrics(row.Id, null, null, null)[0].Value == 3, "no duplicate samples");
         Write(success, "run.json", /*lang=json,strict*/ """
-                                   {"schemaVersion":1,"workflow":"bench.json","manifestHash":"abc",
-                                    "startedAt":"2026-01-01T00:00:00Z","finishedAt":"2026-01-01T00:01:00Z",
-                                    "status":"succeeded","nodes":[
-                                      {"id":"timing_main_1","kind":"run","status":"succeeded",
-                                       "arguments":["--scenario","idle","--workers","1"],
-                                       "processDurationSeconds":7}]}
-                                   """);
-        Check((await store.ImportAsync(success, false)).Contains("Imported 1", StringComparison.Ordinal), "sample removal refresh");
+                                                        {"schemaVersion":1,"workflow":"bench.json","manifestHash":"abc",
+                                                         "startedAt":"2026-01-01T00:00:00Z","finishedAt":"2026-01-01T00:01:00Z",
+                                                         "status":"succeeded","nodes":[
+                                                           {"id":"timing_main_1","kind":"run","status":"succeeded",
+                                                            "arguments":["--scenario","idle","--workers","1"],
+                                                            "processDurationSeconds":7}]}
+                                                        """);
+        Check((await store.ImportAsync(success, false)).Contains("Imported 1", StringComparison.Ordinal),
+            "sample removal refresh");
         List<HistoryMeasurement> refreshed = store.Metrics(row.Id, null, null, null);
         Check(refreshed.Count == 1 && refreshed.Single().Value == 7,
             "removed source sample survived re-import");
@@ -273,7 +287,8 @@ try
 
     string bad = Path.Combine(root, "bad");
     _ = Directory.CreateDirectory(bad);
-    Write(bad, "run.json", /*lang=json,strict*/ """{"schemaVersion":9,"workflow":"bad","status":"failed","nodes":[]}""");
+    Write(bad, "run.json", /*lang=json,strict*/
+        """{"schemaVersion":9,"workflow":"bad","status":"failed","nodes":[]}""");
     using (HistoryStore store = new(dbPath))
     {
         try
@@ -338,19 +353,20 @@ try
     string captureOnly = Path.Combine(root, "capture-only");
     _ = Directory.CreateDirectory(captureOnly);
     Write(captureOnly, "cpu.results.json", /*lang=json,strict*/ """
-                                           {"captureId":"cpu","backend":"etw","mode":"cpu","status":"complete",
-                                            "startedAt":"2026-01-01T00:00:00Z","finishedAt":"2026-01-01T00:01:00Z",
-                                            "rawTrace":"traces/raw/cpu.etl","rawTraceSha256":"abc",
-                                            "eventSource":"ETW CPU sampling"}
-                                           """);
+                                                                {"captureId":"cpu","backend":"etw","mode":"cpu","status":"complete",
+                                                                 "startedAt":"2026-01-01T00:00:00Z","finishedAt":"2026-01-01T00:01:00Z",
+                                                                 "rawTrace":"traces/raw/cpu.etl","rawTraceSha256":"abc",
+                                                                 "eventSource":"ETW CPU sampling"}
+                                                                """);
     _ = Directory.CreateDirectory(Path.Combine(captureOnly, "traces", "normalized"));
     Write(Path.Combine(captureOnly, "traces", "normalized"), "cpu.etw.json", /*lang=json,strict*/ """
-                                                                             {"schemaVersion":1,"backend":"etw","attribution":"target PID and time window",
-                                                                              "targetCpuSamples":5,"readyLatencySamples":2,"readyLatencySumMilliseconds":2.5}
-                                                                             """);
+        {"schemaVersion":1,"backend":"etw","attribution":"target PID and time window",
+         "targetCpuSamples":5,"readyLatencySamples":2,"readyLatencySumMilliseconds":2.5}
+        """);
     using (HistoryStore store = new(dbPath))
     {
-        Check((await store.ImportAsync(captureOnly, false)).Contains("Imported 1", StringComparison.Ordinal), "standalone capture");
+        Check((await store.ImportAsync(captureOnly, false)).Contains("Imported 1", StringComparison.Ordinal),
+            "standalone capture");
         HistoryRun capture = store.Runs(50, null, null, null, null, null).Single(x => x.Directory == captureOnly);
         Check(capture.Status == "succeeded"
               && store.Metrics(capture.Id, "targetCpuSamples", null, null).Single().Value == 5
@@ -362,12 +378,12 @@ try
     string commandRun = Path.Combine(root, "command-run");
     _ = Directory.CreateDirectory(commandRun);
     Write(commandRun, "run.json", /*lang=json,strict*/ """
-                                  {"schemaVersion":1,"workflow":"hello.json",
-                                   "startedAt":"2026-01-01T00:00:00Z","finishedAt":"2026-01-01T00:00:01Z",
-                                   "status":"succeeded","nodes":[
-                                     {"id":"configure","kind":"configure","status":"succeeded","executable":"cmake"},
-                                     {"id":"test","kind":"ctest","status":"succeeded","executable":"ctest"}]}
-                                  """);
+                                                       {"schemaVersion":1,"workflow":"hello.json",
+                                                        "startedAt":"2026-01-01T00:00:00Z","finishedAt":"2026-01-01T00:00:01Z",
+                                                        "status":"succeeded","nodes":[
+                                                          {"id":"configure","kind":"configure","status":"succeeded","executable":"cmake"},
+                                                          {"id":"test","kind":"ctest","status":"succeeded","executable":"ctest"}]}
+                                                       """);
     using (HistoryStore store = new(dbPath))
     {
         _ = await store.ImportAsync(commandRun, false);
@@ -380,11 +396,11 @@ try
     string fuzz = Path.Combine(root, "fuzz");
     _ = Directory.CreateDirectory(fuzz);
     Write(fuzz, "report.json", /*lang=json,strict*/ """
-                               {"schemaVersion":1,"layer":"ranges","backend":"libfuzzer",
-                                "startedAt":"2026-01-01T00:00:00Z","finishedAt":"2026-01-01T00:01:00Z",
-                                "status":"failed","executable":"/build/fuzzer","executableSha256":"abc",
-                                "crashArtifacts":["artifacts/crash-1"]}
-                               """);
+                                                    {"schemaVersion":1,"layer":"ranges","backend":"libfuzzer",
+                                                     "startedAt":"2026-01-01T00:00:00Z","finishedAt":"2026-01-01T00:01:00Z",
+                                                     "status":"failed","executable":"/build/fuzzer","executableSha256":"abc",
+                                                     "crashArtifacts":["artifacts/crash-1"]}
+                                                    """);
     using (HistoryStore store = new(dbPath))
     {
         _ = await store.ImportAsync(fuzz, false);
@@ -396,18 +412,19 @@ try
     }
 
     string nativeFuzz = Path.Combine(root, "native-fuzz");
-    string nativeFuzzRoot = Directory.CreateDirectory(Path.Combine(nativeFuzz, CampaignTerminalEvidence.DirectoryName)).FullName;
+    string nativeFuzzRoot = Directory.CreateDirectory(Path.Combine(nativeFuzz, CampaignTerminalEvidence.DirectoryName))
+        .FullName;
     string nativeFuzzReport = Path.Combine(nativeFuzz, "report.json");
     string nativeFuzzAuthority = Path.Combine(nativeFuzzRoot, CampaignTerminalEvidence.FileName);
     DateTimeOffset fuzzStart = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
     DateTimeOffset fuzzFinish = fuzzStart.AddMinutes(1);
     // The actual source-generated fuzz producer uses PascalCase property names.
     Write(nativeFuzz, "report.json", /*lang=json,strict*/ """
-        {"SchemaVersion":1,"NativeEvidenceVersion":1,"Layer":"ranges","Backend":"libfuzzer",
-         "StartedAt":"2026-01-01T00:00:00Z","FinishedAt":"2026-01-01T00:01:00Z",
-         "Status":"failed","Executable":"/build/fuzzer","ExecutableSha256":"abc",
-         "CrashArtifacts":["artifacts/crash-1"]}
-        """);
+                                                          {"SchemaVersion":1,"NativeEvidenceVersion":1,"Layer":"ranges","Backend":"libfuzzer",
+                                                           "StartedAt":"2026-01-01T00:00:00Z","FinishedAt":"2026-01-01T00:01:00Z",
+                                                           "Status":"failed","Executable":"/build/fuzzer","ExecutableSha256":"abc",
+                                                           "CrashArtifacts":["artifacts/crash-1"]}
+                                                          """);
     byte[] fuzzBytes = await File.ReadAllBytesAsync(nativeFuzzReport, CancellationToken.None);
     string corpusPath = Path.Combine(nativeFuzzRoot, FuzzCorpusInventory.FinalFile);
     byte[] corpusBytes = FuzzCorpusInventory.Encode(new Dictionary<string, string> { ["seed"] = new('a', 64) });
@@ -424,9 +441,9 @@ try
         _ = await store.ImportAsync(nativeFuzz, false);
         HistoryRun row = store.Runs(50, null, null, null, null, null).Single(x => x.Directory == nativeFuzz);
         Check(row.Format == "fuzz" && row.Workflow == "ranges" && row.Status == "failed"
-            && store.Show(row.Id).Artifacts.Any(x => x.Type == "campaign-completion")
-            && store.Show(row.Id).Artifacts.Any(x => x.Type == "fuzz-corpus-inventory" && x.Sha256 == corpusDigest)
-            && store.Show(row.Id).Artifacts.Any(x => x.Type == "crash"), "native fuzz History format and artifacts");
+              && store.Show(row.Id).Artifacts.Any(x => x.Type == "campaign-completion")
+              && store.Show(row.Id).Artifacts.Any(x => x.Type == "fuzz-corpus-inventory" && x.Sha256 == corpusDigest)
+              && store.Show(row.Id).Artifacts.Any(x => x.Type == "crash"), "native fuzz History format and artifacts");
         await File.AppendAllTextAsync(corpusPath, " ", CancellationToken.None);
         try
         {
@@ -436,6 +453,7 @@ try
         catch (InvalidDataException)
         {
         }
+
         await File.WriteAllBytesAsync(corpusPath, corpusBytes, CancellationToken.None);
         await File.AppendAllTextAsync(nativeFuzzReport, " ", CancellationToken.None);
         try
@@ -446,6 +464,7 @@ try
         catch (InvalidDataException)
         {
         }
+
         await File.WriteAllBytesAsync(nativeFuzzReport, fuzzBytes, CancellationToken.None);
         File.Delete(nativeFuzzAuthority);
         try
@@ -456,6 +475,7 @@ try
         catch (FileNotFoundException)
         {
         }
+
         Directory.Delete(nativeFuzzRoot, recursive: true);
         try
         {
@@ -472,12 +492,13 @@ try
     Write(campaign, "report.json", /*lang=json,strict*/ """{"checks":{"parking":{"status":"PASS"}}}""");
     using (HistoryStore store = new(dbPath))
     {
-        Check((await store.ImportAsync(campaign, false)).Contains("skipped 1", StringComparison.Ordinal), "incomplete campaign skipped");
+        Check((await store.ImportAsync(campaign, false)).Contains("skipped 1", StringComparison.Ordinal),
+            "incomplete campaign skipped");
     }
 
 
     string reportHash = Convert.ToHexStringLower(SHA256.HashData(
-            await File.ReadAllBytesAsync(Path.Combine(campaign, "report.json"), CancellationToken.None)));
+        await File.ReadAllBytesAsync(Path.Combine(campaign, "report.json"), CancellationToken.None)));
 
     Write(campaign, "campaign-completion.json", $$"""
                                                   {"schemaVersion":1,"campaign":"weak-memory","report":"report.json",
@@ -501,7 +522,8 @@ try
         }
     }
 
-    string nativeDirectory = Directory.CreateDirectory(Path.Combine(campaign, CampaignTerminalEvidence.DirectoryName)).FullName;
+    string nativeDirectory = Directory.CreateDirectory(Path.Combine(campaign, CampaignTerminalEvidence.DirectoryName))
+        .FullName;
     string nativeCompletion = Path.Combine(nativeDirectory, CampaignTerminalEvidence.FileName);
     string campaignReport = Path.Combine(campaign, "report.json");
     byte[] reportBytes = await File.ReadAllBytesAsync(campaignReport, CancellationToken.None);
@@ -530,17 +552,17 @@ try
     _ = Directory.CreateDirectory(profile);
     Write(profile, "run.json", Workflow("succeeded", 1, 2));
     Write(profile, "counter-comparison.json", /*lang=json,strict*/ """
-                                              {"schemaVersion":1,"backend":"perf stat","variants":[
-                                              {"name":"main","events":{"cycles":{"value":100,"unit":"count"}},
-                                               "derived":{"ipc":{"value":2.5,"unit":"instructions/cycle"}}}]}
-                                              """);
+                                                                   {"schemaVersion":1,"backend":"perf stat","variants":[
+                                                                   {"name":"main","events":{"cycles":{"value":100,"unit":"count"}},
+                                                                    "derived":{"ipc":{"value":2.5,"unit":"instructions/cycle"}}}]}
+                                                                   """);
     string profile2 = Path.Combine(root, "profile2");
     _ = Directory.CreateDirectory(profile2);
     Write(profile2, "run.json", Workflow("succeeded", 2, 3));
     Write(profile2, "counter-comparison.json", /*lang=json,strict*/ """
-                                               {"schemaVersion":1,"backend":"perf stat","variants":[
-                                               {"name":"main","events":{"cycles":{"value":110,"unit":"ms"}}}]}
-                                               """);
+                                                                    {"schemaVersion":1,"backend":"perf stat","variants":[
+                                                                    {"name":"main","events":{"cycles":{"value":110,"unit":"ms"}}}]}
+                                                                    """);
     using (HistoryStore store = new(dbPath))
     {
         _ = await store.ImportAsync(profile, false);
@@ -568,10 +590,11 @@ try
                                                         && x.GetProperty("status").GetString() == "incompatible"),
             "unit compatibility");
         Write(profile, "counter-comparison.json", /*lang=json,strict*/ """
-                                                  {"schemaVersion":1,"backend":"ETW","variants":[
-                                                  {"name":"main","events":{"cycles":{"value":100,"unit":"ms"}}}]}
-                                                  """);
-        Check((await store.ImportAsync(profile, false)).Contains("Imported 1", StringComparison.Ordinal), "small metadata refresh");
+                                                                       {"schemaVersion":1,"backend":"ETW","variants":[
+                                                                       {"name":"main","events":{"cycles":{"value":100,"unit":"ms"}}}]}
+                                                                       """);
+        Check((await store.ImportAsync(profile, false)).Contains("Imported 1", StringComparison.Ordinal),
+            "small metadata refresh");
         _ = output.GetStringBuilder().Clear();
         Console.SetOut(output);
         try
@@ -595,10 +618,10 @@ try
     _ = Directory.CreateDirectory(singleProfile);
     Write(singleProfile, "run.json", Workflow("succeeded", 1, 2));
     Write(singleProfile, "analysis.json", /*lang=json,strict*/ """
-                                          [{"captureId":"capture_main","backend":"perf","mode":"counters",
-                                            "counters":{"cycles:u":{"value":1234,"unit":""},
-                                                        "instructions:u":{"value":5678,"unit":""}}}]
-                                          """);
+                                                               [{"captureId":"capture_main","backend":"perf","mode":"counters",
+                                                                 "counters":{"cycles:u":{"value":1234,"unit":""},
+                                                                             "instructions:u":{"value":5678,"unit":""}}}]
+                                                               """);
     using (HistoryStore store = new(dbPath))
     {
         _ = await store.ImportAsync(singleProfile, false);
@@ -621,9 +644,9 @@ try
     }
 
     Write(userProfile, "analysis.json", /*lang=json,strict*/ """
-                                        [{"captureId":"capture_main","backend":"perf","mode":"cpu",
-                                          "captureStatus":"complete","analysisStatus":"failed"}]
-                                        """);
+                                                             [{"captureId":"capture_main","backend":"perf","mode":"cpu",
+                                                               "captureStatus":"complete","analysisStatus":"failed"}]
+                                                             """);
     Write(Path.Combine(userProfile, "traces", "normalized"), "capture_main.stacks.json", /*lang=json,strict*/ """
         {"schemaVersion":2,"analysisStatus":"complete","samples":10,"stacks":[]}
         """);
@@ -716,9 +739,9 @@ try
                                                      """;
 
     const string analysisCounters = /*lang=json,strict*/ """
-                                    [{"captureId":"capture_main","backend":"perf","mode":"counters",
-                                      "counters":{"cycles:u":{"value":1234,"unit":""}}}]
-                                    """;
+                                                         [{"captureId":"capture_main","backend":"perf","mode":"counters",
+                                                           "counters":{"cycles:u":{"value":1234,"unit":""}}}]
+                                                         """;
     Write(workers1, "run.json", ProfileReport("1"));
     Write(workers16, "run.json", ProfileReport("16"));
     Write(workers1, "analysis.json", analysisCounters);
@@ -759,8 +782,8 @@ try
     JsonNode firstTiming = indexedNodes[0]!;
     firstTiming["id"] = "timing_main_009";
     firstTiming["benchmarkTrial"] = JsonNode.Parse("""
-        {"baselineVariant":"main","executionOrder":"sequential","axes":[]}
-        """);
+                                                   {"baselineVariant":"main","executionOrder":"sequential","axes":[]}
+                                                   """);
     JsonNode legacyTiming = firstTiming.DeepClone();
     legacyTiming["id"] = "timing_main_010";
     _ = legacyTiming.AsObject().Remove("benchmarkTrial");
@@ -771,17 +794,17 @@ try
     indexedNodes.Add(laterCapture);
     Write(indexedProfile, "run.json", indexedReport.ToJsonString());
     Write(indexedProfile, "counter-comparison.json", /*lang=json,strict*/ """
-        {"schemaVersion":1,"backend":"perf stat","variants":[
-          {"name":"main","events":{"shared":{"value":7,"unit":""}}}]}
-        """);
+                                                                          {"schemaVersion":1,"backend":"perf stat","variants":[
+                                                                            {"name":"main","events":{"shared":{"value":7,"unit":""}}}]}
+                                                                          """);
     Write(indexedProfile, "analysis.json", /*lang=json,strict*/ """
-        [{"captureId":"capture_main","backend":"perf","mode":"counters",
-          "counters":{"shared":{"value":99},"first":{"value":11}}},
-         {"captureId":"counters_main","backend":"perf","mode":"counters",
-          "counters":{"first":{"value":88},"second":{"value":13}}},
-         {"captureId":"generic-a","backend":"perf","mode":"counters","counters":{"unscoped":{"value":17}}},
-         {"captureId":"generic-b","backend":"perf","mode":"counters","counters":{"unscoped":{"value":77}}}]
-        """);
+                                                                [{"captureId":"capture_main","backend":"perf","mode":"counters",
+                                                                  "counters":{"shared":{"value":99},"first":{"value":11}}},
+                                                                 {"captureId":"counters_main","backend":"perf","mode":"counters",
+                                                                  "counters":{"first":{"value":88},"second":{"value":13}}},
+                                                                 {"captureId":"generic-a","backend":"perf","mode":"counters","counters":{"unscoped":{"value":17}}},
+                                                                 {"captureId":"generic-b","backend":"perf","mode":"counters","counters":{"unscoped":{"value":77}}}]
+                                                                """);
     using (HistoryStore indexedStore = new(Path.Combine(root, "indexed-profile.sqlite")))
     {
         _ = await indexedStore.ImportAsync(indexedProfile, false);
@@ -791,14 +814,18 @@ try
         HistoryMeasurement firstMetric = indexedMetrics.Single(x => x.Metric == "first");
         HistoryMeasurement secondMetric = indexedMetrics.Single(x => x.Metric == "second");
         Check(sharedMetric is { Value: 7, NodeId: null, Environment: not null } &&
-            firstMetric is { Value: 11, NodeId: "capture_main" } && secondMetric is { Value: 13, NodeId: "counters_main" },
+              firstMetric is { Value: 11, NodeId: "capture_main" } &&
+              secondMetric is { Value: 13, NodeId: "counters_main" },
             "indexed perf deduplication preserves first source and capture order");
         Check(sharedMetric.Environment == firstMetric.Environment && secondMetric.Environment is not null &&
-            sharedMetric.Environment != secondMetric.Environment, "capture fallback preserves first report node environment");
+              sharedMetric.Environment != secondMetric.Environment,
+            "capture fallback preserves first report node environment");
         Check(indexedMetrics.Single(x => x.Metric == "unscoped") is { Value: 17, Variant: null },
             "indexed perf deduplication preserves null variants");
-        Check(indexedMetrics.Single(x => x.Metric == "process_wall_time" && x.NodeId == "timing_main_009").SampleIndex == 8 &&
-            indexedMetrics.Single(x => x.Metric == "process_wall_time" && x.NodeId == "timing_main_010").SampleIndex == 1,
+        Check(indexedMetrics.Single(x => x.Metric == "process_wall_time" && x.NodeId == "timing_main_009")
+                  .SampleIndex == 8 &&
+              indexedMetrics.Single(x => x.Metric == "process_wall_time" && x.NodeId == "timing_main_010")
+                  .SampleIndex == 1,
             "legacy sample index counts earlier rows rather than using the maximum explicit index");
     }
 
@@ -994,10 +1021,11 @@ try
     foreach (JsonNode? node in pairedReport["nodes"]!.AsArray())
     {
         node!["benchmarkTrial"] = JsonNode.Parse("""
-            {"baselineVariant":"main","executionOrder":"round-robin",
-             "axes":[{"name":"parallelism","flag":"--workers","value":"1","role":"workers"}]}
-            """);
+                                                 {"baselineVariant":"main","executionOrder":"round-robin",
+                                                  "axes":[{"name":"parallelism","flag":"--workers","value":"1","role":"workers"}]}
+                                                 """);
     }
+
     Write(statisticalPaired, "run.json", pairedReport.ToJsonString());
     using (HistoryStore store = new(dbPath))
     {
@@ -1017,8 +1045,11 @@ try
         HistoryDetail originalCandidate = store.Show(IdOf(statisticalSlow));
         HistoryDetail differentBuild = originalCandidate with
         {
-            Measurements = [.. originalCandidate.Measurements.Where(row => row.Variant == "main").Select(row =>
-                row with { Environment = "candidate-build", Variant = "alternate" })]
+            Measurements =
+            [
+                .. originalCandidate.Measurements.Where(row => row.Variant == "main").Select(row =>
+                    row with { Environment = "candidate-build", Variant = "alternate" })
+            ]
         };
         string baselineEnvironment = baseline.Measurements.First(row => row.Variant == "main").Environment!;
         CMakeWorkflow.Contracts.History.HistoryComparisonSelection explicitComparison = new("process_wall_time")
@@ -1029,13 +1060,14 @@ try
             CandidateEnvironment = "candidate-build",
             AllowDifferentBuildEnvironments = true
         };
-        Check(CMakeWorkflow.History.Analysis.HistoryComparison.CompareSelected(baseline, differentBuild, explicitComparison)
+        Check(CMakeWorkflow.History.Analysis.HistoryComparison
+            .CompareSelected(baseline, differentBuild, explicitComparison)
             .Single().Status == "intentional", "explicit different build comparison");
         Check(CMakeWorkflow.History.Analysis.HistoryComparison.CompareSelected(baseline, differentBuild,
-            explicitComparison with { CandidateEnvironment = "unexpected" }).Single().Status == "incompatible",
+                explicitComparison with { CandidateEnvironment = "unexpected" }).Single().Status == "incompatible",
             "unexpected environment rejected");
         Check(CMakeWorkflow.History.Analysis.HistoryComparison.CompareSelected(baseline,
-            differentBuild with { Run = differentBuild.Run with { HostId = "another-host" } }, explicitComparison)
+                differentBuild with { Run = differentBuild.Run with { HostId = "another-host" } }, explicitComparison)
             .Single().Status == "incompatible", "explicit builds do not permit a Host mismatch");
 
         async Task<JsonDocument> DetectJson(string baseline, string candidate,
@@ -1086,7 +1118,8 @@ try
         }
 
         Check(store.Metrics(IdOf(statisticalPaired), "process_wall_time", "main", null)[0]
-            .BenchmarkTrial?.Axes.Single() is { Name: "parallelism", Role: "workers", Value: "1" }, "stored chart axes");
+                .BenchmarkTrial?.Axes.Single() is
+        { Name: "parallelism", Role: "workers", Value: "1" }, "stored chart axes");
         using (JsonDocument paired = await DetectJson(statisticalPaired, statisticalPaired,
                    "--paired", "--baseline-variant", "main", "--candidate-variant", "control"))
         {
@@ -1099,11 +1132,13 @@ try
                   && result.GetProperty("status").GetString() == "regression", "exact paired permutation test");
         }
 
-        using (JsonDocument unmatched = await DetectJson(statisticalBase, statisticalLarge, "--paired", "--variant", "main"))
+        using (JsonDocument unmatched =
+               await DetectJson(statisticalBase, statisticalLarge, "--paired", "--variant", "main"))
         {
             JsonElement result = unmatched.RootElement.GetProperty("results")[0];
             Check(result.GetProperty("status").GetString() == "unverified"
-                  && result.GetProperty("pValue").ValueKind == JsonValueKind.Null, "paired detector rejects unmatched indices");
+                  && result.GetProperty("pValue").ValueKind == JsonValueKind.Null,
+                "paired detector rejects unmatched indices");
         }
 
         using (JsonDocument incompatible = await DetectJson(statisticalBase, statisticalWorkers))
@@ -1125,12 +1160,13 @@ try
                    "--variant", "main"))
         {
             Check(!large.RootElement.GetProperty("results")[0].GetProperty("exact").GetBoolean()
-&& large.RootElement.GetProperty("results")[0]
-                    .GetProperty("permutations").GetInt32() == 9999,
+                  && large.RootElement.GetProperty("results")[0]
+                      .GetProperty("permutations").GetInt32() == 9999,
                 "deterministic Monte Carlo path");
         }
+
         using
-                StringWriter output = new();
+            StringWriter output = new();
         TextWriter previous = Console.Out;
         Console.SetOut(output);
         try
@@ -1185,13 +1221,16 @@ try
                               """;
         _ = await command.ExecuteNonQueryAsync();
         command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('runs') WHERE name='indexer_version'";
-        Check(Convert.ToInt32(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.CurrentCulture) == 0, "v1 fixture column removal");
+        Check(Convert.ToInt32(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.CurrentCulture) == 0,
+            "v1 fixture column removal");
     }
 
     using (HistoryStore upgraded = new(oldPath))
     {
-        Check((await upgraded.ImportAsync(success, false)).Contains("Imported 1", StringComparison.Ordinal), "v1 migration");
-        Check((await upgraded.ImportAsync(success, false)).Contains("unchanged 1", StringComparison.Ordinal), "current indexer version");
+        Check((await upgraded.ImportAsync(success, false)).Contains("Imported 1", StringComparison.Ordinal),
+            "v1 migration");
+        Check((await upgraded.ImportAsync(success, false)).Contains("unchanged 1", StringComparison.Ordinal),
+            "current indexer version");
         Check(upgraded.Runs(50, null, null, null, null, null).Count == 1,
             "v1 migration preserved stable run identity");
     }
@@ -1224,7 +1263,8 @@ try
 
     using (HistoryStore upgraded = new(v2Path))
     {
-        Check((await upgraded.ImportAsync(success, false)).Contains("Imported 1", StringComparison.Ordinal), "v2 migration");
+        Check((await upgraded.ImportAsync(success, false)).Contains("Imported 1", StringComparison.Ordinal),
+            "v2 migration");
         Check(upgraded.Runs(50, null, null, null, null, null).Count == 1,
             "v2 migration preserved run");
     }
@@ -1237,39 +1277,46 @@ try
     Write(harnessArtifacts, "manifest.json", /*lang=json,strict*/ "{\"schemaVersion\":1}");
 
     string harnessHash = Convert.ToHexStringLower(SHA256.HashData(
-            await File.ReadAllBytesAsync(Path.Combine(harnessArtifacts, "manifest.json"), CancellationToken.None)));
+        await File.ReadAllBytesAsync(Path.Combine(harnessArtifacts, "manifest.json"), CancellationToken.None)));
 
     Write(harnessArtifacts, "summary.json", /*lang=json,strict*/ """
-                                            {"status":"passed","manifest_sha256":"hash","cases":{
-                                              "chain-w2":{"metrics":{"run_p50_us":{"scale":1000000,"count":2,"median":1500000}}}}}
-                                            """.Replace("hash", harnessHash, StringComparison.Ordinal));
-    Write(harnessArtifacts, "runs.jsonl", string.Join("\n", HarnessRunRows).Replace("hash", harnessHash, StringComparison.Ordinal));
+                                                                 {"status":"passed","manifest_sha256":"hash","cases":{
+                                                                   "chain-w2":{"metrics":{"run_p50_us":{"scale":1000000,"count":2,"median":1500000}}}}}
+                                                                 """.Replace("hash", harnessHash,
+        StringComparison.Ordinal));
+    Write(harnessArtifacts, "runs.jsonl",
+        string.Join("\n", HarnessRunRows).Replace("hash", harnessHash, StringComparison.Ordinal));
     Write(harnessRun, "run.json", /*lang=json,strict*/ """
-                                  {"schemaVersion":1,"workflow":"dagflow.json","manifestHash":"wf",
-                                   "status":"succeeded","startedAt":"2026-01-01T00:00:00Z",
-                                   "finishedAt":"2026-01-01T00:05:00Z","nodes":[
-                                   {"id":"api","kind":"invoke","status":"succeeded","dependencies":[],
-                                    "buildDirectory":"/build","configuration":"Release","target":"run_dagflow_api_campaign",
-                                    "outputs":{"dagflow-manifest.json":"harness/api/manifest.json",
-                                               "dagflow-summary.json":"harness/api/summary.json",
-                                               "dagflow-runs.jsonl":"harness/api/runs.jsonl"}}]}
-                                  """);
+                                                       {"schemaVersion":1,"workflow":"dagflow.json","manifestHash":"wf",
+                                                        "status":"succeeded","startedAt":"2026-01-01T00:00:00Z",
+                                                        "finishedAt":"2026-01-01T00:05:00Z","nodes":[
+                                                        {"id":"api","kind":"invoke","status":"succeeded","dependencies":[],
+                                                         "buildDirectory":"/build","configuration":"Release","target":"run_dagflow_api_campaign",
+                                                         "outputs":{"dagflow-manifest.json":"harness/api/manifest.json",
+                                                                    "dagflow-summary.json":"harness/api/summary.json",
+                                                                    "dagflow-runs.jsonl":"harness/api/runs.jsonl"}}]}
+                                                       """);
     using (HistoryStore store = new(dbPath))
     {
-        Check((await store.ImportAsync(harnessRun, false)).Contains("Imported 1", StringComparison.Ordinal), "harness import");
+        Check((await store.ImportAsync(harnessRun, false)).Contains("Imported 1", StringComparison.Ordinal),
+            "harness import");
         string runId = store.Runs(50, null, null, null, "dagflow", null).Single().Id;
         List<HistoryMeasurement> samples = store.Metrics(runId, "run_p50_us", null, "chain-w2");
         Check(samples.Count == 2 && samples.Select(x => x.Value).SequenceEqual([1, 2])
                                  && samples.All(x => x.Method == "dagflow-harness" && x.NodeId == "api"),
             "harness samples indexed and attributed");
-        Check(store.Show(runId).Artifacts.Count(x => x.Type.StartsWith("dagflow-", StringComparison.CurrentCulture)) == 3,
+        Check(
+            store.Show(runId).Artifacts.Count(x => x.Type.StartsWith("dagflow-", StringComparison.CurrentCulture)) == 3,
             "harness snapshot artifacts");
-        Check((await store.ImportAsync(harnessRun, false)).Contains("unchanged 1", StringComparison.Ordinal), "harness idempotence");
+        Check((await store.ImportAsync(harnessRun, false)).Contains("unchanged 1", StringComparison.Ordinal),
+            "harness idempotence");
         // Legacy generic harness summaries omit manifest_sha256 entirely.
         string summaryFile = Path.Combine(harnessArtifacts, "summary.json");
-        await File.WriteAllTextAsync(summaryFile, (await File.ReadAllTextAsync(summaryFile, CancellationToken.None)).Replace(
-            "\"manifest_sha256\":\"" + harnessHash + "\",", "", StringComparison.Ordinal), CancellationToken.None);
-        Check((await store.ImportAsync(harnessRun, false)).Contains("Imported 1", StringComparison.Ordinal), "legacy harness summary import");
+        await File.WriteAllTextAsync(summaryFile,
+            (await File.ReadAllTextAsync(summaryFile, CancellationToken.None)).Replace(
+                "\"manifest_sha256\":\"" + harnessHash + "\",", "", StringComparison.Ordinal), CancellationToken.None);
+        Check((await store.ImportAsync(harnessRun, false)).Contains("Imported 1", StringComparison.Ordinal),
+            "legacy harness summary import");
         Check(store.Metrics(runId, "run_p50_us", null, "chain-w2").Count == 2,
             "legacy harness samples survived reindex");
         Write(harnessArtifacts, "runs.jsonl", "{}\n");

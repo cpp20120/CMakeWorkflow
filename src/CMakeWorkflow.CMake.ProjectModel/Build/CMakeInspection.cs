@@ -42,7 +42,8 @@ public static partial class CMakeInspection
         return result;
     }
 
-    private static async Task<ObservedBuildContext> ReadAsync(string directory, Action<string>? readGuard, CancellationToken ct)
+    private static async Task<ObservedBuildContext> ReadAsync(string directory, Action<string>? readGuard,
+        CancellationToken ct)
     {
         ObservedBuildContext result = new() { BuildDirectory = directory };
         result.Diagnostics.Add(
@@ -96,7 +97,8 @@ public static partial class CMakeInspection
                     foreach (JsonElement entry in configuration.GetProperty("targets").EnumerateArray())
                     {
                         using JsonDocument target =
-                            await ReadJsonAsync(ReplyPath(reply, entry.GetProperty("jsonFile").GetString()), readGuard, ct: ct);
+                            await ReadJsonAsync(ReplyPath(reply, entry.GetProperty("jsonFile").GetString()), readGuard,
+                                ct: ct);
                         JsonElement data = target.RootElement;
                         string type = data.GetProperty("type").GetString()!;
                         string targetName = data.GetProperty("name").GetString()!;
@@ -108,8 +110,14 @@ public static partial class CMakeInspection
                         string? executable = null;
                         if (type == "EXECUTABLE" && data.TryGetProperty("artifacts", out JsonElement artifacts))
                         {
-                            string? diskName = data.TryGetProperty("nameOnDisk", out JsonElement disk) ? disk.GetString() : null;
-                            string[] candidates = [.. artifacts.EnumerateArray().Select(a => a.GetProperty("path").GetString()!).Where(p => diskName is not null && Path.GetFileName(p) == diskName)];
+                            string? diskName = data.TryGetProperty("nameOnDisk", out JsonElement disk)
+                                ? disk.GetString()
+                                : null;
+                            string[] candidates =
+                            [
+                                .. artifacts.EnumerateArray().Select(a => a.GetProperty("path").GetString()!).Where(p =>
+                                    diskName is not null && Path.GetFileName(p) == diskName)
+                            ];
                             if (candidates.Length == 1)
                             {
                                 executable = Path.GetFullPath(candidates[0], directory);
@@ -141,7 +149,7 @@ public static partial class CMakeInspection
                 {
                     string? language = toolchain.GetProperty("language").GetString();
                     string? compiler = toolchain.TryGetProperty("compiler", out JsonElement c) &&
-                                   c.TryGetProperty("path", out JsonElement p)
+                                       c.TryGetProperty("path", out JsonElement p)
                         ? p.GetString()
                         : "Unknown";
                     result.Toolchains.Add($"{language}: {compiler}");
@@ -236,7 +244,8 @@ public static partial class CMakeInspection
         if (File.Exists(provenance))
         {
             byte[] json = await File.ReadAllBytesAsync(provenance, ct);
-            result.ManagedConfigure = JsonSerializer.Deserialize(json, Serialization.WorkflowJson.Default.ConfigureProvenance);
+            result.ManagedConfigure =
+                JsonSerializer.Deserialize(json, Serialization.WorkflowJson.Default.ConfigureProvenance);
             if (result.ManagedConfigure is { } managed)
             {
                 if (managed.State != "Succeeded")
@@ -297,10 +306,10 @@ public static partial class CMakeInspection
         if (request.ConfigurePreset is not null)
         {
             bool invocationMatches = observed.PresetState == "RecordedInvocation"
-                                    && observed.ManagedConfigure is { } managed
-                                    && managed.Preset == request.ConfigurePreset
-                                    && DirectoryIdentity.PathComparer.Equals(managed.BuildDirectory,
-                                        request.BuildDirectory);
+                                     && observed.ManagedConfigure is { } managed
+                                     && managed.Preset == request.ConfigurePreset
+                                     && DirectoryIdentity.PathComparer.Equals(managed.BuildDirectory,
+                                         request.BuildDirectory);
             if (observed.PresetState == "RecordedInvocation" && !invocationMatches)
             {
                 throw new InvalidOperationException(
@@ -349,7 +358,8 @@ public static partial class CMakeInspection
     {
         ArgumentNullException.ThrowIfNull(observed);
         ArgumentNullException.ThrowIfNull(target);
-        NativeTargetObservation[] matches = [.. observed.Targets.Where(t => t.Name == target.Target && t.Configuration == target.Configuration)];
+        NativeTargetObservation[] matches =
+            [.. observed.Targets.Where(t => t.Name == target.Target && t.Configuration == target.Configuration)];
         if (matches.Length != 1)
         {
             throw new InvalidOperationException(
@@ -423,6 +433,7 @@ public static partial class CMakeInspection
                             || Path.GetFileName(p).StartsWith("error-", StringComparison.Ordinal))
                 .OrderByDescending(p => Path.GetFileName(p)[6..], StringComparer.Ordinal).FirstOrDefault()
             : null;
+
     private static async Task<JsonDocument?> ReadObjectAsync(string directory, JsonElement objects, string kind,
         int version, Action<string>? readGuard, CancellationToken ct)
     {
@@ -431,7 +442,8 @@ public static partial class CMakeInspection
             if (item.GetProperty("kind").GetString() == kind &&
                 item.GetProperty("version").GetProperty("major").GetInt32() == version)
             {
-                return await ReadJsonAsync(ReplyPath(directory, item.GetProperty("jsonFile").GetString()), readGuard, ct: ct);
+                return await ReadJsonAsync(ReplyPath(directory, item.GetProperty("jsonFile").GetString()), readGuard,
+                    ct: ct);
             }
         }
 

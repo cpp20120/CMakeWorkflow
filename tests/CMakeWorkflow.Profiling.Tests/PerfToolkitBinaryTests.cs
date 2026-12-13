@@ -28,9 +28,11 @@ internal static class PerfToolkitBinaryTests
                     recorded["scheduling"]?["switches"]?["cookedRecords"] is null,
                 "Frame-pointer capture evidence or absent scheduler source differs.");
 
-            string[] rows = await File.ReadAllLinesAsync(Path.Combine(temp.FullName, recorded["samples"]!.GetValue<string>()));
+            string[] rows =
+                await File.ReadAllLinesAsync(Path.Combine(temp.FullName, recorded["samples"]!.GetValue<string>()));
             // perf script orders records by timestamp. The worker preserves CPU sample file order.
-            string earliest = rows.Single(row => row.Contains("\"perfNanoseconds\":45501887927193,", StringComparison.Ordinal));
+            string earliest = rows.Single(row =>
+                row.Contains("\"perfNanoseconds\":45501887927193,", StringComparison.Ordinal));
             using JsonDocument first = JsonDocument.Parse(earliest);
             JsonElement sample = first.RootElement;
             using JsonDocument stacks = JsonDocument.Parse(
@@ -40,20 +42,23 @@ internal static class PerfToolkitBinaryTests
                     sample.GetProperty("cpu").ValueKind == JsonValueKind.Null &&
                     sample.GetProperty("perfNanoseconds").GetUInt64() == 45501887927193 &&
                     sample.GetProperty("rawCallchain")[0].GetString() == "0xfffffffffffffe00" &&
-                    sample.GetProperty("rawCallchain")[1].GetString() == sample.GetProperty("instructionPointer").GetString() &&
+                    sample.GetProperty("rawCallchain")[1].GetString() ==
+                    sample.GetProperty("instructionPointer").GetString() &&
                     stacks.RootElement.GetProperty("parsedSamples").GetInt32() == 52 &&
                     stacks.RootElement.GetProperty("resolvedFrames").GetInt32() == 0 &&
                     stacks.RootElement.GetProperty("unresolvedFrames").GetInt32() > 0,
                 "Sample fields, callchain metadata or StackEvidence resolution quality differ.");
 
-            JsonObject dwarf = await AnalyzeAsync(analyzer, Path.Combine(fixtures, "cpu-dwarf.perf.data"), temp.FullName, "dwarf");
+            JsonObject dwarf = await AnalyzeAsync(analyzer, Path.Combine(fixtures, "cpu-dwarf.perf.data"),
+                temp.FullName, "dwarf");
             Require(dwarf["cpuSamples"]?.GetValue<long>() == 7 &&
                     dwarf["samplesWithOfflineUnwindDataRequested"]?.GetValue<long>() == 7 &&
                     dwarf["cpuSampleStatus"]?.GetValue<string>() == "complete" &&
                     dwarf["callchainStatus"]?.GetValue<string>() is "partial" or "unavailable",
                 "A raw DWARF capture was presented as fully unwound.");
 
-            JsonObject zero = await AnalyzeAsync(analyzer, Path.Combine(fixtures, "cpu-zero.perf.data"), temp.FullName, "zero");
+            JsonObject zero = await AnalyzeAsync(analyzer, Path.Combine(fixtures, "cpu-zero.perf.data"), temp.FullName,
+                "zero");
             Require(zero["cpuSamples"]?.GetValue<long>() == 0 &&
                     zero["cpuSampleStatus"]?.GetValue<string>() == "complete" &&
                     zero["callchainStatus"]?.GetValue<string>() == "unavailable",
@@ -170,11 +175,12 @@ internal static class PerfToolkitBinaryTests
         Console.WriteLine("PASS PerfToolkitMaintainsLegacyCapabilityAndCleansCancellation");
     }
 
-    private static async Task<JsonObject> AnalyzeAsync(PerfToolkitAnalyzer analyzer, string trace, string directory, string capture)
+    private static async Task<JsonObject> AnalyzeAsync(PerfToolkitAnalyzer analyzer, string trace, string directory,
+        string capture)
     {
         string digest = await ProfileArtifactHash.Sha256Async(trace, CancellationToken.None);
         return await analyzer.TryAnalyzeAsync(trace, directory, digest, capture, CancellationToken.None)
-            ?? throw new UnreachableException("Perf Toolkit fixture analysis did not run.");
+               ?? throw new UnreachableException("Perf Toolkit fixture analysis did not run.");
     }
 
     internal static void Require(bool condition, string message)

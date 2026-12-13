@@ -10,13 +10,36 @@ public sealed record SdkReference(string Id, string Version)
 }
 
 public sealed record SdkFile(string Path, string Resource);
+
 public sealed record SdkDefaults(int? CxxStandard, bool? CxxExtensions, bool? WarningsAsErrors);
-public sealed record SdkCapabilities(IReadOnlyList<string> Linkage, bool Testing, bool Sanitizers, bool Packaging,
-    bool Benchmarking, bool Profiling, IReadOnlyList<string> ExecutionModes);
+
+public sealed record SdkCapabilities(
+    IReadOnlyList<string> Linkage,
+    bool Testing,
+    bool Sanitizers,
+    bool Packaging,
+    bool Benchmarking,
+    bool Profiling,
+    IReadOnlyList<string> ExecutionModes);
+
 public sealed record SdkRequirement(string Kind, string Name, string? MinimumVersion, string Admission);
-public sealed record SdkDescriptor(string Id, string Version, string? Alias, SdkReference? Extends,
-    string Status, string ProjectKind, string Payload, IReadOnlyList<string> Languages, SdkDefaults Defaults, SdkCapabilities Capabilities,
-    IReadOnlyList<SdkRequirement> Requirements, IReadOnlyList<SdkFile> Modules, IReadOnlyList<SdkFile> Scaffold, string? VariantTemplate, string BuildTarget,
+
+public sealed record SdkDescriptor(
+    string Id,
+    string Version,
+    string? Alias,
+    SdkReference? Extends,
+    string Status,
+    string ProjectKind,
+    string Payload,
+    IReadOnlyList<string> Languages,
+    SdkDefaults Defaults,
+    SdkCapabilities Capabilities,
+    IReadOnlyList<SdkRequirement> Requirements,
+    IReadOnlyList<SdkFile> Modules,
+    IReadOnlyList<SdkFile> Scaffold,
+    string? VariantTemplate,
+    string BuildTarget,
     IReadOnlyList<string> Recipes)
 {
     internal bool Legacy => Payload == "legacy-v1";
@@ -40,8 +63,11 @@ internal static class ProjectSdkCatalog
 
     internal static SdkDescriptor Resolve(SdkCatalogDocument catalog, string key, string? version)
     {
-        SdkDescriptor[] matches = [.. catalog.Sdks.Where(d => (d.Id == key || d.Alias == key) &&
-            (version is null || d.Version == version))];
+        SdkDescriptor[] matches =
+        [
+            .. catalog.Sdks.Where(d => (d.Id == key || d.Alias == key) &&
+                                       (version is null || d.Version == version))
+        ];
         return matches.Length == 0
             ? throw new InvalidDataException("Unknown SDK or unsupported exact SDK version. Run project sdk list.")
             : matches.OrderByDescending(item => Version.Parse(item.Version)).First();
@@ -51,8 +77,9 @@ internal static class ProjectSdkCatalog
     {
         if (sdk.Status != "available")
         {
-            throw new InvalidDataException(sdk.Status == "abstract" ? "Unknown or abstract SDK." :
-                "unsupported-sdk-provider: " + sdk.Id + " requires a cross-target execution provider.");
+            throw new InvalidDataException(sdk.Status == "abstract"
+                ? "Unknown or abstract SDK."
+                : "unsupported-sdk-provider: " + sdk.Id + " requires a cross-target execution provider.");
         }
     }
 
@@ -75,7 +102,7 @@ internal static class ProjectSdkCatalog
     internal static byte[] ReadResource(string name)
     {
         using Stream input = typeof(ProjectSdkCatalog).Assembly.GetManifestResourceStream(ResourcePrefix + name)
-            ?? throw new InvalidDataException("Missing embedded SDK resource: " + name);
+                             ?? throw new InvalidDataException("Missing embedded SDK resource: " + name);
         using StreamReader reader = new(input);
         return Encoding.UTF8.GetBytes(reader.ReadToEnd().ReplaceLineEndings("\n"));
     }
@@ -83,14 +110,17 @@ internal static class ProjectSdkCatalog
     private static SdkCatalogDocument LoadBuiltIn()
     {
         SdkCatalogDocument catalog = Load(ReadResource("Catalog.json"));
-        HashSet<string> resources = new(typeof(ProjectSdkCatalog).Assembly.GetManifestResourceNames(), StringComparer.Ordinal);
-        foreach (SdkFile file in catalog.Sdks.Where(sdk => !sdk.Legacy).SelectMany(sdk => sdk.Modules.Concat(sdk.Scaffold)))
+        HashSet<string> resources = new(typeof(ProjectSdkCatalog).Assembly.GetManifestResourceNames(),
+            StringComparer.Ordinal);
+        foreach (SdkFile file in catalog.Sdks.Where(sdk => !sdk.Legacy)
+                     .SelectMany(sdk => sdk.Modules.Concat(sdk.Scaffold)))
         {
             if (!resources.Contains(ResourcePrefix + file.Resource))
             {
                 throw new InvalidDataException("Missing embedded SDK resource: " + file.Resource);
             }
         }
+
         return catalog;
     }
 
@@ -98,7 +128,8 @@ internal static class ProjectSdkCatalog
     {
         using JsonDocument syntax = JsonDocument.Parse(bytes);
         RejectDuplicateProperties(syntax.RootElement);
-        SdkCatalogDocument? catalog = JsonSerializer.Deserialize(bytes, ProjectSdkCatalogJson.Default.SdkCatalogDocument);
+        SdkCatalogDocument? catalog =
+            JsonSerializer.Deserialize(bytes, ProjectSdkCatalogJson.Default.SdkCatalogDocument);
         if (catalog is not { SchemaVersion: 1, Sdks.Count: > 0 })
         {
             throw new InvalidDataException("Unsupported SDK catalog.");
@@ -111,6 +142,7 @@ internal static class ProjectSdkCatalog
             {
                 throw new InvalidDataException("Null SDK descriptor.");
             }
+
             ValidateDescriptor(sdk);
             if (!index.TryAdd(new(sdk.Id, sdk.Version), sdk))
             {
@@ -128,12 +160,15 @@ internal static class ProjectSdkCatalog
                 {
                     throw new InvalidDataException("Missing or cyclic SDK inheritance: " + parent);
                 }
+
                 current = next;
             }
         }
+
         return catalog.Sdks.Where(sdk => sdk.Alias is not null).GroupBy(sdk => sdk.Alias, StringComparer.Ordinal)
             .Any(group => group.Select(sdk => sdk.Id).Distinct(StringComparer.Ordinal).Count() > 1)
-            ? throw new InvalidDataException("Conflicting SDK aliases.") : catalog;
+            ? throw new InvalidDataException("Conflicting SDK aliases.")
+            : catalog;
     }
 
     private static void ValidateDescriptor(SdkDescriptor sdk)
@@ -158,8 +193,11 @@ internal static class ProjectSdkCatalog
         {
             if (file?.Path is null || file.Resource is null || !paths.Add(file.Path) ||
                 file.Path.Split('/').Any(segment => segment.Length == 0 || segment.EndsWith('.') ||
-                segment.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '-' or '_' or '@'))) ||
-                file.Resource.Length == 0 || file.Resource.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '-' or '_')))
+                                                    segment.Any(c =>
+                                                        !char.IsAsciiLetterOrDigit(c) &&
+                                                        c is not ('.' or '-' or '_' or '@'))) ||
+                file.Resource.Length == 0 ||
+                file.Resource.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '-' or '_')))
             {
                 throw new InvalidDataException("Unsafe or duplicate SDK resource: " + file?.Path);
             }
@@ -177,6 +215,7 @@ internal static class ProjectSdkCatalog
                 {
                     throw new InvalidDataException("Duplicate SDK catalog property: " + property.Name);
                 }
+
                 RejectDuplicateProperties(property.Value);
             }
         }

@@ -10,7 +10,8 @@ namespace CMakeWorkflow.Host.Tests.Transport;
 
 internal static partial class SshNetLiveLifecycleTests
 {
-    private static async Task NativePreparationFaultsAsync(SshNetLaunchOptions options, string fault, CancellationToken ct)
+    private static async Task NativePreparationFaultsAsync(SshNetLaunchOptions options, string fault,
+        CancellationToken ct)
     {
         using Barrier barrier = new(2);
         await Task.WhenAll(Task.Run(() => NativePreparationControllerAsync(options, fault, barrier, ct), ct),
@@ -34,17 +35,17 @@ internal static partial class SshNetLiveLifecycleTests
         {
             _ = probe.Run("mkdir -m 700 -- " + Quote(workspace));
             probe.UploadText(workspace + "/CMakeLists.txt", """
-                cmake_minimum_required(VERSION 3.26)
-                project(preparation NONE)
-                add_custom_target(capture COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/effect.cmake")
-                """);
+                                                            cmake_minimum_required(VERSION 3.26)
+                                                            project(preparation NONE)
+                                                            add_custom_target(capture COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/effect.cmake")
+                                                            """);
             probe.UploadText(workspace + "/effect.cmake", """
-                file(APPEND "${CMAKE_CURRENT_LIST_DIR}/effects" "ran\n")
-                string(REPEAT "payload" 450000 payload)
-                message("${payload}")
-                """);
+                                                          file(APPEND "${CMAKE_CURRENT_LIST_DIR}/effects" "ran\n")
+                                                          string(REPEAT "payload" 450000 payload)
+                                                          message("${payload}")
+                                                          """);
             _ = probe.Run($"cmake -S {Quote(workspace)} -B {Quote(build)} -G Ninja -DCMAKE_BUILD_TYPE=Debug && " +
-                remote + " workflow init-binary " + Quote(workspace));
+                          remote + " workflow init-binary " + Quote(workspace));
             pid = StartPersistentHost(probe, workspace, endpoint, options.RemoteExecutable, "");
             SshNetHostOptions connection = new(options.Host, options.Username, options.PrivateKeyPath,
                 options.HostKeySha256, endpoint, workspace)
@@ -65,6 +66,7 @@ internal static partial class SshNetLiveLifecycleTests
             {
                 prepared = await client.Targets.PrepareAsync(request, ct);
             }
+
             ExecutionStartOptions start = new("cmake-capnp-v1", "independent-prepared-controller", prepared.Manifest,
                 prepared.ManifestSha256, 1, results)
             {
@@ -79,7 +81,8 @@ internal static partial class SshNetLiveLifecycleTests
             {
                 operation = (await client.Operations.FindAsync(start.ClientRequestId, ct)).OperationId;
                 WorkflowOperation exact = await client.Executions.StartAsync(start, ct);
-                Check(exact.OperationId == operation && (await exact.WaitForCompletionAsync(ct: ct)).State == "succeeded",
+                Check(
+                    exact.OperationId == operation && (await exact.WaitForCompletionAsync(ct: ct)).State == "succeeded",
                     "An interrupted prepared admission changed the operation.");
                 artifact = (await exact.ListArtifactsAsync(ct)).Artifacts.Single(a => a.Size >= 3 * 1024 * 1024);
             }
@@ -88,21 +91,25 @@ internal static partial class SshNetLiveLifecycleTests
             for (int checkpoint = 1; checkpoint <= 2; checkpoint++)
             {
                 await DropAsync("operations/artifacts/readChunk", 18, async client =>
-                    _ = await client.Operations.GetHandle(operation).DownloadArtifactAsync(artifact, destination, ct: ct));
+                    _ = await client.Operations.GetHandle(operation)
+                        .DownloadArtifactAsync(artifact, destination, ct: ct));
                 long retained = new FileInfo(destination + ".cmwf.part").Length;
                 Check(!File.Exists(destination) && retained >= checkpoint * 1024L * 1024 &&
-                    retained < (checkpoint + 1) * 1024L * 1024,
+                      retained < (checkpoint + 1) * 1024L * 1024,
                     "Repeated transport loss failed to retain the expected prefix or published partial content.");
             }
+
             await using (CMakeWorkflowClient client = await CMakeWorkflowClient.ConnectSshNetAsync(connection, ct))
             {
                 _ = await client.Operations.GetHandle(operation).DownloadArtifactAsync(artifact, destination, ct: ct);
                 Check((await client.Operations.ListAsync(ct: ct)).Items.Count == 1,
                     "Fault replay admitted an extra operation.");
             }
+
             string actual = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(destination, ct)));
-            Check(actual.Equals(artifact.Sha256, StringComparison.OrdinalIgnoreCase) && probe.Read(effects) == "ran\n" &&
-                !File.Exists(destination + ".cmwf.part") && !File.Exists(destination + ".cmwf.part.meta"),
+            Check(actual.Equals(artifact.Sha256, StringComparison.OrdinalIgnoreCase) &&
+                  probe.Read(effects) == "ran\n" &&
+                  !File.Exists(destination + ".cmwf.part") && !File.Exists(destination + ".cmwf.part.meta"),
                 "Resumed transfer changed bytes or repeated a target effect.");
 
             async Task DropAsync(string method, int ordinal, Func<CMakeWorkflowClient, Task> call)
@@ -132,6 +139,7 @@ internal static partial class SshNetLiveLifecycleTests
                 _ = probe.Run("kill -TERM " + pid.ToString(CultureInfo.InvariantCulture));
                 await probe.WaitForExitAsync(pid, CancellationToken.None);
             }
+
             _ = probe.Run("rm -rf -- " + Quote(workspace));
             scratch.Delete(recursive: true);
         }

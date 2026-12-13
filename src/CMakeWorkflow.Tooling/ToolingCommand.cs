@@ -106,7 +106,8 @@ public static class ToolingCommand
 
             if (binaryPlan is not null && (policy is null || action is not ("plan" or "setup") || dryRun))
             {
-                throw new ArgumentException("--binary-plan requires tooling plan or setup with an explicit --tool-policy.");
+                throw new ArgumentException(
+                    "--binary-plan requires tooling plan or setup with an explicit --tool-policy.");
             }
 
             if (action == "list")
@@ -116,7 +117,8 @@ public static class ToolingCommand
                     throw new ArgumentException("tooling list does not accept profiles.");
                 }
 
-                ToolingProfileList listing = new(1, [.. ToolCatalog.AllProfiles.Select(x => new ToolingProfileView(x.Id, x.Description, x.Tools))]);
+                ToolingProfileList listing = new(1,
+                    [.. ToolCatalog.AllProfiles.Select(x => new ToolingProfileView(x.Id, x.Description, x.Tools))]);
                 if (json)
                 {
                     await Console.Out.WriteLineAsync(JsonSerializer.Serialize(listing,
@@ -137,22 +139,31 @@ public static class ToolingCommand
             ToolchainEnvironmentLock? selectedEnvironment = null;
             if (versions.Count > 0)
             {
-                if (policy != ToolResolutionPolicy.ManagedOnly || !profiles.SequenceEqual([ToolchainEnvironment.Profile]))
+                if (policy != ToolResolutionPolicy.ManagedOnly ||
+                    !profiles.SequenceEqual([ToolchainEnvironment.Profile]))
                 {
-                    throw new ArgumentException("Exact component versions require --profile linux-clang --tool-policy ManagedOnly.");
+                    throw new ArgumentException(
+                        "Exact component versions require --profile linux-clang --tool-policy ManagedOnly.");
                 }
+
                 (ToolchainEnvironmentLock? resolved, ToolchainDiagnostic? error) = ToolchainEnvironment.Resolve(
-                    ToolchainEnvironment.Native("Ninja Multi-Config", [.. versions]) with { Host = ToolchainEnvironment.ExecutionHost() },
+                    ToolchainEnvironment.Native("Ninja Multi-Config", [.. versions]) with
+                    {
+                        Host = ToolchainEnvironment.ExecutionHost()
+                    },
                     ManagedComponentCatalog.Components);
                 selectedEnvironment = resolved ?? throw new InvalidOperationException(error!.Message);
             }
 
             ToolingService service = new(new SystemToolingRuntime(), new VerifiedCMakeInstaller())
             {
-                FindManagedRelease = tool => selectedEnvironment is null ? ToolCatalog.ManagedRelease(tool) :
-                    ToolchainEnvironment.ReleaseForTool(selectedEnvironment, tool)
+                FindManagedRelease = tool =>
+                    selectedEnvironment is null
+                        ? ToolCatalog.ManagedRelease(tool)
+                        : ToolchainEnvironment.ReleaseForTool(selectedEnvironment, tool)
             };
-            ToolingPlan plan = await service.PlanAsync(profiles, manager, fallback, installDirectory, ct, resolutionPolicy: policy);
+            ToolingPlan plan = await service.PlanAsync(profiles, manager, fallback, installDirectory, ct,
+                resolutionPolicy: policy);
             byte[]? frame = binaryPlan is null ? null : BinaryToolingPlan.Encode(plan);
             if (action is "doctor" or "plan" || dryRun)
             {
@@ -160,6 +171,7 @@ public static class ToolingCommand
                 {
                     await ManagedToolchainWire.PublishAsync(binaryPlan, frame!, ct);
                 }
+
                 PrintPlan(plan, json);
                 if (policy is not null)
                 {
@@ -175,9 +187,11 @@ public static class ToolingCommand
             {
                 byte[] approvedFrame = await ManagedToolchainWire.ReadBoundedAsync(binaryPlan, ct);
                 if (!approvedFrame.AsSpan().SequenceEqual(frame) ||
-                    !string.Equals(approval, BinaryToolingPlan.Identity(approvedFrame), StringComparison.OrdinalIgnoreCase))
+                    !string.Equals(approval, BinaryToolingPlan.Identity(approvedFrame),
+                        StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new InvalidDataException("Tooling setup differs from the reviewed binary plan or its approval.");
+                    throw new InvalidDataException(
+                        "Tooling setup differs from the reviewed binary plan or its approval.");
                 }
             }
 
@@ -242,7 +256,8 @@ public static class ToolingCommand
         }
         catch (Exception error) when (error is ArgumentException or IOException
                                           or UnauthorizedAccessException or InvalidDataException or HttpRequestException
-                                          or TimeoutException or PlatformNotSupportedException or InvalidOperationException or JsonException)
+                                          or TimeoutException or PlatformNotSupportedException
+                                          or InvalidOperationException or JsonException)
         {
             await Console.Error.WriteLineAsync($"[CMakeWorkflow] Tooling: {error.Message}");
             return 1;
@@ -313,7 +328,8 @@ public static class ToolingCommand
         };
 
     private static PackageManagerKind ParseManager(string value) =>
-        PackageManagers.TryGetValue(value, out PackageManagerKind manager) ? manager
+        PackageManagers.TryGetValue(value, out PackageManagerKind manager)
+            ? manager
             : throw new ArgumentException("Package manager must be auto, none, apt, pacman, dnf, brew or winget.");
 
 

@@ -14,6 +14,7 @@ internal static class HistoryAssemblyBoundaryTests
         {
             throw new InvalidDataException("History evidence types have incorrect assembly owners.");
         }
+
         HashSet<string> visited = new(StringComparer.Ordinal);
         Queue<Assembly> pending = new();
         pending.Enqueue(history);
@@ -26,17 +27,21 @@ internal static class HistoryAssemblyBoundaryTests
                 {
                     continue;
                 }
+
                 if (name is "CMakeWorkflow.CMake" or "CMakeWorkflow.Campaigns" or "CMakeWorkflow.Host" or
                     "CMakeWorkflow.Profiling" or "CMakeWorkflow.Developer")
                 {
-                    throw new InvalidDataException($"History dependency closure reaches executor: {assembly.GetName().Name} -> {name}.");
+                    throw new InvalidDataException(
+                        $"History dependency closure reaches executor: {assembly.GetName().Name} -> {name}.");
                 }
+
                 if (visited.Add(name))
                 {
                     pending.Enqueue(Assembly.Load(reference));
                 }
             }
         }
+
         Console.WriteLine("History and campaign evidence assembly boundaries passed.");
     }
 }

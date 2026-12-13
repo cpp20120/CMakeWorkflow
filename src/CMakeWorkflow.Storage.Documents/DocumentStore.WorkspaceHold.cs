@@ -7,7 +7,8 @@ public sealed partial class DocumentStore
 {
     internal const string WorkspaceHoldPrefix = "cmwf-retention/";
 
-    internal static async Task<WorkspaceHoldStore> OpenWorkspaceHoldAsync(string path, int version, CancellationToken ct)
+    internal static async Task<WorkspaceHoldStore> OpenWorkspaceHoldAsync(string path, int version,
+        CancellationToken ct)
     {
         DocumentStore store = new(path, version);
         ArtifactStoreFiles.StoreLease lease = await store.AcquireAsync(false, ct).ConfigureAwait(false);
@@ -37,13 +38,15 @@ public sealed partial class DocumentStore
 
         internal async Task EnsureAsync(string name, DocumentId id, CancellationToken ct)
         {
-            DocumentDescriptor document = catalog.Find(id) ?? throw new KeyNotFoundException("The retention target document is absent.");
+            DocumentDescriptor document = catalog.Find(id) ??
+                                          throw new KeyNotFoundException("The retention target document is absent.");
             await verification.VerifyAsync(document.Blob.Value, document.StoredLength, ct).ConfigureAwait(false);
             if (!Exists(name, id))
             {
                 ct.ThrowIfCancellationRequested();
                 catalog.Retain(2, name, id);
             }
+
             if (!Exists(name, id))
             {
                 throw new InvalidDataException("The native Workspace hold did not commit.");
@@ -67,6 +70,7 @@ public sealed partial class DocumentStore
             {
                 throw new InvalidOperationException("The native Workspace hold name is outside its authority.");
             }
+
             DocumentDescriptor? existing = catalog.Resolve(2, name);
             return existing switch
             {

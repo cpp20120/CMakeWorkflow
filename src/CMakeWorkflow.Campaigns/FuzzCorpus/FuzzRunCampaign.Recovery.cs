@@ -13,8 +13,13 @@ namespace CMakeWorkflow.Campaigns.FuzzCorpus;
 public static partial class FuzzRunCampaign
 {
     private const string InitialReference = "initial-corpus";
-    private sealed record BuildAdmission(CMakeBuildCommand Command, string CMake, string Executable,
-        string Inputs, string CacheSha);
+
+    private sealed record BuildAdmission(
+        CMakeBuildCommand Command,
+        string CMake,
+        string Executable,
+        string Inputs,
+        string CacheSha);
 
     public static async Task<int> RunAsync(FuzzRunOptions options, CancellationToken ct,
         Action<string>? onRunDirectory = null, Action<string>? pathGuard = null)
@@ -26,18 +31,22 @@ public static partial class FuzzRunCampaign
         {
             throw new ArgumentException("Invalid fuzz layer or campaign budgets.", nameof(options));
         }
+
         string build = CampaignRecovery.Guard(Path.GetFullPath(options.BuildDirectory), pathGuard);
         using BuildTreeOwnership ownership = await BuildTreeOwnership.AcquireAsync([build], ct);
         ObservedBuildContext context = await CMakeInspection.InspectAsync(build, ct, pathGuard);
-        string source = context.SourceDirectory ?? throw new InvalidDataException("A configured CMake File API build tree is required.");
+        string source = context.SourceDirectory ??
+                        throw new InvalidDataException("A configured CMake File API build tree is required.");
         string backend = CacheValue(build, "DAGFLOW_FUZZ_BACKEND") ?? "";
-        string corpus = options.CorpusDirectory is null ? Path.Combine(source, "fuzz", "corpus", options.Layer) :
-            Path.GetFullPath(options.CorpusDirectory);
+        string corpus = options.CorpusDirectory is null
+            ? Path.Combine(source, "fuzz", "corpus", options.Layer)
+            : Path.GetFullPath(options.CorpusDirectory);
         FuzzDefinition definition = new(build, source, options.Layer, backend, options.Backend,
             corpus, options.CorpusDirectory is not null, options.Configuration, "dagflow_fuzz_" + options.Layer,
             options.DurationSeconds, options.InputTimeoutSeconds, options.MaxLength, options.ReplayOnly);
         string run = Path.Combine(Path.GetFullPath(options.ResultsDirectory),
-            DateTimeOffset.UtcNow.ToString("yyyyMMddTHHmmssfffZ", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N"));
+            DateTimeOffset.UtcNow.ToString("yyyyMMddTHHmmssfffZ", CultureInfo.InvariantCulture) + "-" +
+            Guid.NewGuid().ToString("N"));
         BuildAdmission prepared = await PrepareAsync(run, definition, context, pathGuard, ct);
         byte[] frame = definition.Encode();
         _ = CampaignRecovery.Guard(run, pathGuard);
@@ -68,23 +77,28 @@ public static partial class FuzzRunCampaign
             started, pathGuard, ct);
     }
 
-    internal static async Task ContinueAsync(string run, FuzzDefinition definition, CampaignTrialEvidence.Snapshot existing,
+    internal static async Task ContinueAsync(string run, FuzzDefinition definition,
+        CampaignTrialEvidence.Snapshot existing,
         Action<string>? guard, CancellationToken ct)
     {
         _ = CampaignRecovery.Guard(definition.BuildDirectory, guard);
         using BuildTreeOwnership ownership = await BuildTreeOwnership.AcquireAsync([definition.BuildDirectory], ct);
         ObservedBuildContext context = await CMakeInspection.InspectAsync(definition.BuildDirectory, ct, guard);
         BuildAdmission prepared = await PrepareAsync(run, definition, context, guard, ct);
-        if (existing.Admission["inputs"] != prepared.Inputs || existing.Admission["executable"] != prepared.Executable ||
+        if (existing.Admission["inputs"] != prepared.Inputs ||
+            existing.Admission["executable"] != prepared.Executable ||
             (existing.Commands.Count == 0 && existing.Admission["buildCache"] != prepared.CacheSha))
         {
             throw new InvalidDataException("Fuzz execution inputs differ from admission.");
         }
+
         _ = await ExecuteAsync(run, definition, prepared, existing.Reopen(guard), existing.Commands,
-            existing.Admission["definitionDocumentId"]!, existing.Admission["definitionBlobId"]!, existing.Started, guard, ct);
+            existing.Admission["definitionDocumentId"]!, existing.Admission["definitionBlobId"]!, existing.Started,
+            guard, ct);
     }
 
-    private static async Task<BuildAdmission> PrepareAsync(string run, FuzzDefinition definition, ObservedBuildContext context,
+    private static async Task<BuildAdmission> PrepareAsync(string run, FuzzDefinition definition,
+        ObservedBuildContext context,
         Action<string>? guard, CancellationToken ct)
     {
         string build = definition.BuildDirectory;
@@ -96,9 +110,12 @@ public static partial class FuzzRunCampaign
         {
             throw new InvalidDataException("Fuzz source or backend differs from its configured CMake build tree.");
         }
-        CMakeTargetRef target = CMakeInspection.Resolve(new(build, definition.Configuration), context, definition.Target);
+
+        CMakeTargetRef target =
+            CMakeInspection.Resolve(new(build, definition.Configuration), context, definition.Target);
         string executable = CMakeInspection.RequireTarget(context, target, executableOnly: true).Executable ??
-            throw new InvalidDataException("The selected fuzz target has no unambiguous executable path.");
+                            throw new InvalidDataException(
+                                "The selected fuzz target has no unambiguous executable path.");
         _ = CampaignRecovery.Guard(executable, guard);
         CMakeBuildCommand command = await CMakeBuildCommand.CreateAsync(target, ct);
         string cmake = context.CMakeExecutable ?? "cmake";
@@ -110,6 +127,7 @@ public static partial class FuzzRunCampaign
                 tools.Add(tool);
             }
         }
+
         if (definition.Backend == "aflpp")
         {
             tools.Add("afl-showmap");
@@ -122,6 +140,7 @@ public static partial class FuzzRunCampaign
         {
             tools.Add("honggfuzz");
         }
+
         string cache = CampaignRecovery.Guard(Path.Combine(build, "CMakeCache.txt"), guard);
         HashSet<string> excluded = new(StringComparer.Ordinal) { build, run, Path.Combine(source, ".git") };
         // The results parent is often inside the source tree. Its sibling runs are independent inputs.
@@ -130,6 +149,7 @@ public static partial class FuzzRunCampaign
         {
             _ = excluded.Add(results);
         }
+
         string inputs = await CampaignRecoveryInputs.FingerprintAsync(build, tools, [source, seeds],
             new Dictionary<string, string?>(StringComparer.Ordinal)
             {
@@ -150,7 +170,8 @@ public static partial class FuzzRunCampaign
         string initial = CampaignRecovery.Guard(Path.Combine(trial.DirectoryPath, "initial-corpus"), guard);
         string staging = CampaignRecovery.Guard(Path.Combine(trial.DirectoryPath, "seed-staging"), guard);
         _ = Directory.CreateDirectory(staging);
-        CommandResult built = await trial.RunObservedAsync(build.CMake, build.Command.Arguments, build.Command.WorkingDirectory,
+        CommandResult built = await trial.RunObservedAsync(build.CMake, build.Command.Arguments,
+            build.Command.WorkingDirectory,
             TimeSpan.FromMinutes(20), null, CaptureInitialAsync, ct, executable);
         await WriteLogAsync("build.log", built.Output, ct);
         FuzzRunReport report = new()
@@ -183,10 +204,12 @@ public static partial class FuzzRunCampaign
         report.ExecutableSha256 = await CommandExecution.Sha256Async(executable, ct);
         DocumentDescriptor admitted = await RequireInventoryAsync(run, InitialReference, guard, ct);
         if (retained.Count > 0 && retained[0].Outcome is { } buildOutcome &&
-            (admitted.Blob.Value != buildOutcome.ObservedOutput || report.ExecutableSha256 != buildOutcome.OutputSha256))
+            (admitted.Blob.Value != buildOutcome.ObservedOutput ||
+             report.ExecutableSha256 != buildOutcome.OutputSha256))
         {
             throw new InvalidDataException("Initial corpus or executable differs from the committed build outcome.");
         }
+
         IReadOnlyDictionary<string, string> baseline = await FuzzRunDocuments.ReadCorpusAsync(run, admitted.Id.Value,
             admitted.Blob.Value, guard, ct, InitialReference);
         RequireSame(baseline, await InventoryAsync(initial, ct, guard), "Retained initial corpus");
@@ -198,6 +221,7 @@ public static partial class FuzzRunCampaign
             await FinishAsync();
             return 1;
         }
+
         report.InitialInputs = baseline.Count;
         _ = Directory.CreateDirectory(corpus);
         _ = Directory.CreateDirectory(artifacts);
@@ -205,9 +229,11 @@ public static partial class FuzzRunCampaign
         {
             foreach ((string name, string seedDigest) in baseline)
             {
-                await CopySeedAsync(Path.Combine(initial, name), Path.Combine(corpus, name), seedDigest, staging, guard, ct);
+                await CopySeedAsync(Path.Combine(initial, name), Path.Combine(corpus, name), seedDigest, staging, guard,
+                    ct);
                 await RecoveryFaults.HitAsync("fuzz-during-initialization", name, ct);
             }
+
             RequireSame(baseline, await InventoryAsync(corpus, ct, guard), "Initialized working corpus");
             if ((await CrashInventoryAsync(run, artifacts, guard, ct)).Count != 0)
             {
@@ -218,6 +244,7 @@ public static partial class FuzzRunCampaign
         {
             await VerifyObservationAsync(run, retained[^1], guard, ct);
         }
+
         await RecoveryFaults.HitAsync("fuzz-after-initialization", null, ct);
         await WriteInventoryAsync(Path.Combine(run, "initial-corpus.json"), baseline, guard, ct);
         string[] inputs = [.. baseline.Keys.Order(StringComparer.Ordinal).Select(name => Path.Combine(corpus, name))];
@@ -230,20 +257,26 @@ public static partial class FuzzRunCampaign
                 foreach (string input in inputs)
                 {
                     if (trial.Cursor >= retained.Count &&
-                        await CommandExecution.Sha256Async(CampaignRecovery.Guard(input, guard), ct) != baseline[Path.GetFileName(input)])
+                        await CommandExecution.Sha256Async(CampaignRecovery.Guard(input, guard), ct) !=
+                        baseline[Path.GetFileName(input)])
                     {
                         throw new InvalidDataException($"Fuzz replay input differs from admission: {input}");
                     }
+
                     CommandResult result = definition.Backend == "libfuzzer"
-                        ? await RunAsync(executable, [input, "-runs=1", $"-timeout={timeout}",
-                            $"-artifact_prefix={artifacts}{Path.DirectorySeparatorChar}"], timeout + 30)
-                        : await RunAsync("afl-showmap", ["-q", "-o", Path.Combine(run, "replay-map"), "--", executable, input],
+                        ? await RunAsync(executable, [
+                            input, "-runs=1", $"-timeout={timeout}",
+                            $"-artifact_prefix={artifacts}{Path.DirectorySeparatorChar}"
+                        ], timeout + 30)
+                        : await RunAsync("afl-showmap",
+                            ["-q", "-o", Path.Combine(run, "replay-map"), "--", executable, input],
                             timeout + 30);
                     report.ReplayedInputs++;
                     if (result.ExitCode == 0 && !result.TimedOut)
                     {
                         continue;
                     }
+
                     await WriteLogAsync("replay-failure.log", result.Output, ct);
                     if (definition.Backend == "libfuzzer" && IsInfrastructureFailure(result.Output))
                     {
@@ -254,16 +287,21 @@ public static partial class FuzzRunCampaign
                     {
                         report.FailedInputs.Add(Path.GetFileName(input));
                     }
+
                     break;
                 }
+
                 break;
             case "honggfuzz":
                 report.ReplayMechanism = "honggfuzz-native";
                 if (definition.ReplayOnly)
                 {
                     CommandResult replay = await RunAsync("honggfuzz",
-                        ["-P", "-i", corpus, "--workspace", Path.Combine(artifacts, "honggfuzz-replay"),
-                         "--run_time", "1", "--iterations", inputs.Length.ToString(CultureInfo.CurrentCulture), "--", executable],
+                        [
+                            "-P", "-i", corpus, "--workspace", Path.Combine(artifacts, "honggfuzz-replay"),
+                            "--run_time", "1", "--iterations", inputs.Length.ToString(CultureInfo.CurrentCulture), "--",
+                            executable
+                        ],
                         Math.Max(30, inputs.Length * timeout));
                     await WriteLogAsync("replay.log", replay.Output, ct);
                     report.ReplayedInputs = inputs.Length;
@@ -272,6 +310,7 @@ public static partial class FuzzRunCampaign
                         report.FailedInputs.Add("honggfuzz-native-replay");
                     }
                 }
+
                 break;
             default:
                 throw new InvalidDataException("Unsupported admitted fuzz backend.");
@@ -281,7 +320,7 @@ public static partial class FuzzRunCampaign
         {
             (string tool, IReadOnlyList<string> args, IReadOnlyDictionary<string, string?>? environment) =
                 CampaignCommandLine(definition.Backend, executable, corpus, artifacts,
-                definition.DurationSeconds, timeout, definition.MaxLength);
+                    definition.DurationSeconds, timeout, definition.MaxLength);
             report.CampaignTool = tool;
             report.CampaignArguments = [.. args];
             CommandResult result = await RunAsync(tool, args, definition.DurationSeconds + 120, environment);
@@ -289,6 +328,7 @@ public static partial class FuzzRunCampaign
             report.CampaignExitCode = result.ExitCode;
             report.CampaignTimedOut = result.TimedOut;
         }
+
         trial.RequireConsumed();
         Dictionary<string, string> after = await InventoryAsync(corpus, ct, guard);
         Dictionary<string, string> crashes = await CrashInventoryAsync(run, artifacts, guard, ct);
@@ -300,22 +340,28 @@ public static partial class FuzzRunCampaign
         {
             RequireSame(baseline, after, "Working corpus");
         }
+
         report.FinalInputs = after.Count;
         await StageIndexedCorpusAsync(run, report, after, guard, ct);
         report.FinalCorpusSha256 = Mutation.MutationNativeRun.Hash(InventoryProjection(after));
         HashSet<string> known = baseline.Values.ToHashSet(StringComparer.Ordinal);
-        report.NewInputs = [.. after.Where(x => !known.Contains(x.Value)).Select(x => x.Key).Order(StringComparer.Ordinal)];
+        report.NewInputs =
+            [.. after.Where(x => !known.Contains(x.Value)).Select(x => x.Key).Order(StringComparer.Ordinal)];
         report.CrashArtifacts = [.. crashes.Keys.Order(StringComparer.Ordinal)];
         foreach (string path in report.CrashArtifacts)
         {
             report.ArtifactSha256.Add(path, crashes[path]);
         }
+
         report.Status = report.FailedInputs.Count == 0 && !report.InfrastructureError &&
-            report.CampaignExitCode is null or 0 && !report.CampaignTimedOut && report.CrashArtifacts.Count == 0
-            ? "succeeded" : "failed";
+                        report.CampaignExitCode is null or 0 && !report.CampaignTimedOut &&
+                        report.CrashArtifacts.Count == 0
+            ? "succeeded"
+            : "failed";
         await FinishAsync();
         await WriteInventoryAsync(Path.Combine(run, "final-corpus.json"), after, guard, CancellationToken.None);
-        Console.WriteLine($"{report.Status}: replayed {report.ReplayedInputs}, corpus {report.InitialInputs} -> {report.FinalInputs}, new {report.NewInputs.Count}, artifacts {report.CrashArtifacts.Count}");
+        Console.WriteLine(
+            $"{report.Status}: replayed {report.ReplayedInputs}, corpus {report.InitialInputs} -> {report.FinalInputs}, new {report.NewInputs.Count}, artifacts {report.CrashArtifacts.Count}");
         return report.Status == "succeeded" ? 0 : 1;
 
         async Task<string?> CaptureInitialAsync(string label, CommandResult result)
@@ -324,13 +370,16 @@ public static partial class FuzzRunCampaign
             {
                 return null;
             }
+
             _ = Directory.CreateDirectory(initial);
             await CopyInputsAsync(definition.SourceCorpus, initial, staging, guard, CancellationToken.None);
             if (!definition.ExplicitCorpus)
             {
-                await CopyInputsAsync(Path.Combine(definition.BuildDirectory, definition.Target + "-corpus"), initial, staging,
+                await CopyInputsAsync(Path.Combine(definition.BuildDirectory, definition.Target + "-corpus"), initial,
+                    staging,
                     guard, CancellationToken.None);
             }
+
             Dictionary<string, string> inventory = await InventoryAsync(initial, CancellationToken.None, guard);
             DocumentDescriptor document = await FuzzRunDocuments.PublishCorpusAsync(run, inventory, guard,
                 CancellationToken.None, InitialReference);
@@ -344,12 +393,16 @@ public static partial class FuzzRunCampaign
             {
                 throw new InvalidDataException("The built fuzz executable changed after its committed outcome.");
             }
+
             int index = trial.Cursor;
-            CommandResult result = await trial.RunObservedAsync(tool, args, run, TimeSpan.FromSeconds(seconds), environment,
+            CommandResult result = await trial.RunObservedAsync(tool, args, run, TimeSpan.FromSeconds(seconds),
+                environment,
                 async (label, _) =>
                 {
-                    Dictionary<string, string> observedCorpus = await InventoryAsync(corpus, CancellationToken.None, guard);
-                    Dictionary<string, string> observedCrashes = await CrashInventoryAsync(run, artifacts, guard, CancellationToken.None);
+                    Dictionary<string, string> observedCorpus =
+                        await InventoryAsync(corpus, CancellationToken.None, guard);
+                    Dictionary<string, string> observedCrashes =
+                        await CrashInventoryAsync(run, artifacts, guard, CancellationToken.None);
                     byte[] frame = Observation(observedCorpus, observedCrashes);
                     string hash = Mutation.MutationNativeRun.Hash(frame);
                     await CampaignRecovery.WriteAsync(Path.Combine(trial.DirectoryPath, label + ".corpus.capnp"),
@@ -361,6 +414,7 @@ public static partial class FuzzRunCampaign
             {
                 latestObservation = retained[index].Outcome!.ObservedOutput;
             }
+
             return result;
         }
 
@@ -381,6 +435,7 @@ public static partial class FuzzRunCampaign
         {
             return false;
         }
+
         DocumentDescriptor? initial = await CampaignEvidenceDocuments.ResolveAsync(FuzzRunDocuments.StorePath(run),
             InitialReference, DocumentCodec.FuzzCorpusCapnp, guard, ct);
         if (trial.Commands[0].Outcome is { ReturnCode: 0, TimedOut: false } build)
@@ -389,20 +444,25 @@ public static partial class FuzzRunCampaign
             {
                 throw new InvalidDataException("The committed fuzz build has no matching initial corpus inventory.");
             }
+
             IReadOnlyDictionary<string, string> verified = await FuzzRunDocuments.ReadCorpusAsync(run, initial.Id.Value,
                 initial.Blob.Value, guard, ct, InitialReference);
             RequireSame(verified, await InventoryAsync(Path.Combine(trial.Directory, "initial-corpus"), ct, guard),
                 "Retained initial corpus");
         }
+
         foreach (OrderedCommandJournal.Entry entry in trial.Commands.Skip(1).Where(entry => entry.Outcome is not null))
         {
             if (entry.Outcome?.ObservedOutput is not { } digest)
             {
                 throw new InvalidDataException($"Missing committed corpus observation for {entry.Intent.Label}.");
             }
-            string path = CampaignRecovery.Guard(Path.Combine(trial.Directory, entry.Intent.Label + ".corpus.capnp"), guard);
+
+            string path = CampaignRecovery.Guard(Path.Combine(trial.Directory, entry.Intent.Label + ".corpus.capnp"),
+                guard);
             _ = await FuzzCorpusInventory.ReadAsync(path, digest, ct);
         }
+
         return initial is not null;
     }
 
@@ -434,27 +494,34 @@ public static partial class FuzzRunCampaign
         {
             await CampaignTrialEvidence.VerifyAsync(run, terminal, guard, ct);
         }
-        if (terminal.ReportSha256 != hash || (retained.Executable != trial.Admission.GetValueOrDefault("executable") && trial.CanResume))
+
+        if (terminal.ReportSha256 != hash ||
+            (retained.Executable != trial.Admission.GetValueOrDefault("executable") && trial.CanResume))
         {
             throw new InvalidDataException("Published fuzz result differs from the selected trial.");
         }
+
         FuzzRunReport verified = await FuzzRunDocuments.ReadResultAsync(run, terminal, guard, ct);
         if (verified.IndexedCorpus)
         {
             await FuzzCorpusPayloads.VerifyAsync(run, verified, guard, ct);
             IReadOnlyDictionary<string, string> corpus = await FuzzRunDocuments.ReadCorpusAsync(run,
                 terminal.FinalCorpusDocumentId!, terminal.FinalCorpusInventorySha256!, guard, ct);
-            if (verified.FinalCorpusSha256 != Mutation.MutationNativeRun.Hash(InventoryProjection(corpus)) && trial.CanResume)
+            if (verified.FinalCorpusSha256 != Mutation.MutationNativeRun.Hash(InventoryProjection(corpus)) &&
+                trial.CanResume)
             {
                 throw new InvalidDataException("Published final corpus differs from the typed fuzz result.");
             }
+
             if (trial.CanResume && trial.Commands.Count > 1)
             {
                 RequireSameObservation(trial.Commands[^1].Outcome?.ObservedOutput ??
-                    throw new InvalidDataException("The terminal fuzz result lacks a committed corpus observation."),
+                                       throw new InvalidDataException(
+                                           "The terminal fuzz result lacks a committed corpus observation."),
                     new(corpus, StringComparer.Ordinal), verified.ArtifactSha256);
             }
         }
+
         if (trial.CanResume)
         {
             _ = await HasPartialEvidenceAsync(run, trial, guard, ct);
@@ -462,20 +529,24 @@ public static partial class FuzzRunCampaign
             {
                 throw new InvalidDataException("Fuzz result differs from the admitted attempt.");
             }
+
             if (trial.Commands[0].Outcome is { ReturnCode: 0, TimedOut: false } outcome &&
                 verified.ExecutableSha256 != outcome.OutputSha256)
             {
                 throw new InvalidDataException("Fuzz result executable differs from committed build evidence.");
             }
+
             if (verified.Backend != definition.Backend)
             {
                 throw new InvalidDataException("Fuzz result backend differs from admission.");
             }
         }
+
         return (terminal, projection);
     }
 
-    internal static async Task RestoreCorpusProjectionsAsync(string run, CampaignTerminalEvidence terminal, Action<string>? guard,
+    internal static async Task RestoreCorpusProjectionsAsync(string run, CampaignTerminalEvidence terminal,
+        Action<string>? guard,
         CancellationToken ct)
     {
         DocumentDescriptor? initial = await CampaignEvidenceDocuments.ResolveAsync(FuzzRunDocuments.StorePath(run),
@@ -486,32 +557,40 @@ public static partial class FuzzRunCampaign
                 initial.Id.Value, initial.Blob.Value, guard, ct, InitialReference);
             await WriteInventoryAsync(Path.Combine(run, "initial-corpus.json"), baseline, guard, ct);
         }
+
         if (terminal.FinalCorpusDocumentId is { } id && terminal.FinalCorpusInventorySha256 is { } blob)
         {
-            IReadOnlyDictionary<string, string> corpus = await FuzzRunDocuments.ReadCorpusAsync(run, id, blob, guard, ct);
+            IReadOnlyDictionary<string, string> corpus =
+                await FuzzRunDocuments.ReadCorpusAsync(run, id, blob, guard, ct);
             await WriteInventoryAsync(Path.Combine(run, "final-corpus.json"), corpus, guard, ct);
         }
     }
 
-    private static async Task<DocumentDescriptor> RequireInventoryAsync(string run, string reference, Action<string>? guard,
+    private static async Task<DocumentDescriptor> RequireInventoryAsync(string run, string reference,
+        Action<string>? guard,
         CancellationToken ct) =>
-        await CampaignEvidenceDocuments.ResolveAsync(FuzzRunDocuments.StorePath(run), reference, DocumentCodec.FuzzCorpusCapnp,
+        await CampaignEvidenceDocuments.ResolveAsync(FuzzRunDocuments.StorePath(run), reference,
+            DocumentCodec.FuzzCorpusCapnp,
             guard, ct) ?? throw new InvalidDataException("Missing retained fuzz inventory.");
 
-    private static async Task VerifyObservationAsync(string run, OrderedCommandJournal.Entry entry, Action<string>? guard,
+    private static async Task VerifyObservationAsync(string run, OrderedCommandJournal.Entry entry,
+        Action<string>? guard,
         CancellationToken ct)
     {
-        string digest = entry.Outcome?.ObservedOutput ?? throw new InvalidDataException("Missing committed fuzz observation.");
+        string digest = entry.Outcome?.ObservedOutput ??
+                        throw new InvalidDataException("Missing committed fuzz observation.");
         Dictionary<string, string> corpus = await InventoryAsync(Path.Combine(run, "corpus"), ct, guard);
         Dictionary<string, string> crashes = await CrashInventoryAsync(run, Path.Combine(run, "artifacts"), guard, ct);
         RequireSameObservation(digest, corpus, crashes);
     }
 
-    private static void RequireSameObservation(string digest, Dictionary<string, string> corpus, Dictionary<string, string> crashes)
+    private static void RequireSameObservation(string digest, Dictionary<string, string> corpus,
+        Dictionary<string, string> crashes)
     {
         if (Mutation.MutationNativeRun.Hash(Observation(corpus, crashes)) != digest)
         {
-            throw new InvalidDataException("The working corpus or crash artifacts differ from the committed fuzz outcome.");
+            throw new InvalidDataException(
+                "The working corpus or crash artifacts differ from the committed fuzz outcome.");
         }
     }
 
@@ -522,10 +601,12 @@ public static partial class FuzzRunCampaign
         {
             entries.Add("corpus-" + name, digest);
         }
+
         foreach ((string path, string digest) in crashes)
         {
             entries.Add("crash-" + Convert.ToHexStringLower(Encoding.UTF8.GetBytes(path)), digest);
         }
+
         return FuzzCorpusInventory.Encode(entries);
     }
 
@@ -570,6 +651,7 @@ public static partial class FuzzRunCampaign
         {
             return;
         }
+
         foreach (string path in Directory.EnumerateFiles(source).Order(StringComparer.Ordinal))
         {
             _ = CampaignRecovery.Guard(path, guard);
@@ -580,11 +662,13 @@ public static partial class FuzzRunCampaign
             {
                 target += "-" + digest[..12];
             }
+
             await CopySeedAsync(path, target, digest, staging, guard, ct);
         }
     }
 
-    private static async Task CopySeedAsync(string source, string destination, string digest, string staging, Action<string>? guard,
+    private static async Task CopySeedAsync(string source, string destination, string digest, string staging,
+        Action<string>? guard,
         CancellationToken ct)
     {
         _ = CampaignRecovery.Guard(destination, guard);
@@ -595,10 +679,12 @@ public static partial class FuzzRunCampaign
             {
                 throw new InvalidDataException($"Campaign seed changed while copying: {source}");
             }
+
             string staged = Path.Combine(staging, Guid.NewGuid().ToString("N"));
             await CampaignRecovery.WriteAsync(staged, bytes, guard, ct);
             DurableByteWriter.PublishNewFile(staged, destination);
         }
+
         if (await CommandExecution.Sha256Async(destination, ct) != digest)
         {
             throw new InvalidDataException($"Retained campaign seed changed: {destination}");

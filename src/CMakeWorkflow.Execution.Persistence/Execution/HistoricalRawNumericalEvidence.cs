@@ -15,7 +15,7 @@ internal static class HistoricalRawNumericalEvidence
     internal static HistoricalTiming ParseTiming(string stdout, string scenario)
     {
         string line = stdout.Split('\n').FirstOrDefault(x => x.StartsWith(scenario + " ", StringComparison.Ordinal))
-            ?? throw new InvalidDataException("Missing scenario timing: " + scenario);
+                      ?? throw new InvalidDataException("Missing scenario timing: " + scenario);
         Dictionary<string, string> values = new(StringComparer.Ordinal);
         foreach (Match match in Regex.Matches(line, @"([a-z0-9]+)=\s*([^\s,;]+)"))
         {
@@ -32,9 +32,10 @@ internal static class HistoricalRawNumericalEvidence
         double Value(string name, double scale = 1)
         {
             return values.TryGetValue(name, out string? text) &&
-                double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) &&
-                double.IsFinite(value * scale)
-                ? value * scale : throw new InvalidDataException("Missing or invalid historical timing field: " + name);
+                   double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) &&
+                   double.IsFinite(value * scale)
+                ? value * scale
+                : throw new InvalidDataException("Missing or invalid historical timing field: " + name);
         }
     }
 
@@ -66,12 +67,17 @@ internal static class HistoricalRawNumericalEvidence
             if (fields.Length > 4 && double.TryParse(fields[4].TrimEnd('%'), NumberStyles.Float,
                     CultureInfo.InvariantCulture, out double percentage))
             {
-                running = double.IsFinite(percentage) ? percentage
+                running = double.IsFinite(percentage)
+                    ? percentage
                     : throw new InvalidDataException("Invalid perf counter running percentage: " + name);
             }
+
             counters.Add(new(kind, value, running));
         }
-        return counters.Count == Events.Count ? counters.AsReadOnly() : throw new InvalidDataException("Incomplete perf counters.");
+
+        return counters.Count == Events.Count
+            ? counters.AsReadOnly()
+            : throw new InvalidDataException("Incomplete perf counters.");
     }
 
     internal static HistoricalNumericalObservation ParseObservation(int ordinal, HistoricalScheduleEvidence schedule,
@@ -81,6 +87,7 @@ internal static class HistoricalRawNumericalEvidence
         {
             throw new ArgumentOutOfRangeException(nameof(ordinal));
         }
+
         HistoricalScheduleItem entry = schedule.Entries[ordinal];
         string text = Encoding.UTF8.GetString(raw);
         string digest = Convert.ToHexStringLower(SHA256.HashData(raw));
@@ -98,19 +105,23 @@ internal static class HistoricalRawNumericalEvidence
     private static bool SameValues(HistoricalNumericalObservation actual, HistoricalNumericalObservation expected) =>
         actual.Timing is { } timing && expected.Timing is { } reference
             ? Equal(timing.TimeUs, reference.TimeUs) && Equal(timing.MaxUs, reference.MaxUs) &&
-                Equal(timing.MinUs, reference.MinUs) && Equal(timing.P99Us, reference.P99Us) && Equal(timing.MtasksS, reference.MtasksS)
+              Equal(timing.MinUs, reference.MinUs) && Equal(timing.P99Us, reference.P99Us) &&
+              Equal(timing.MtasksS, reference.MtasksS)
             : actual.Counters is { } counters && expected.Counters is { } expectedCounters &&
-                counters.SequenceEqual(expectedCounters.OrderBy(counter => counter.Kind), CounterBits.Instance);
+              counters.SequenceEqual(expectedCounters.OrderBy(counter => counter.Kind), CounterBits.Instance);
 
     private static bool Equal(double? left, double? right) => left.HasValue == right.HasValue &&
-        BitConverter.DoubleToInt64Bits(left.GetValueOrDefault()) == BitConverter.DoubleToInt64Bits(right.GetValueOrDefault());
+                                                              BitConverter.DoubleToInt64Bits(
+                                                                  left.GetValueOrDefault()) ==
+                                                              BitConverter.DoubleToInt64Bits(right.GetValueOrDefault());
 
     private sealed class CounterBits : IEqualityComparer<HistoricalCounter>
     {
         internal static CounterBits Instance { get; } = new();
 
         public bool Equals(HistoricalCounter? x, HistoricalCounter? y) => x is not null && y is not null &&
-            x.Kind == y.Kind && Equal(x.Value, y.Value) && Equal(x.RunningPct, y.RunningPct);
+                                                                          x.Kind == y.Kind && Equal(x.Value, y.Value) &&
+                                                                          Equal(x.RunningPct, y.RunningPct);
 
         public int GetHashCode(HistoricalCounter obj) =>
             HashCode.Combine(obj.Kind, obj.Value, obj.RunningPct);

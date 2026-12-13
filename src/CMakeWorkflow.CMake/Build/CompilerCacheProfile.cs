@@ -8,15 +8,25 @@ using CMakeWorkflow.CMake.Reporting;
 namespace CMakeWorkflow.CMake.Build;
 
 // The registry belongs to the execution host. Manifests select a name only.
-internal sealed record CompilerCacheProfile(string Name, string Provider, string Executable,
-    string ConfigurationFile, string? ServerSocket, int? ServerPort, bool ExternalTelemetry, string Fingerprint)
+internal sealed record CompilerCacheProfile(
+    string Name,
+    string Provider,
+    string Executable,
+    string ConfigurationFile,
+    string? ServerSocket,
+    int? ServerPort,
+    bool ExternalTelemetry,
+    string Fingerprint)
 {
     internal static async Task<Dictionary<string, CompilerCacheProfile>> ResolveAsync(WorkflowPlan plan,
         CancellationToken ct)
     {
         Dictionary<string, CompilerCacheProfile> profiles = new(StringComparer.Ordinal);
-        string[] names = [.. plan.Nodes.Where(n => n.Definition.Kind is "configure" or "build" or "invoke")
-            .Select(n => n.CompilerCacheProfile).OfType<string>().Distinct(StringComparer.Ordinal)];
+        string[] names =
+        [
+            .. plan.Nodes.Where(n => n.Definition.Kind is "configure" or "build" or "invoke")
+                .Select(n => n.CompilerCacheProfile).OfType<string>().Distinct(StringComparer.Ordinal)
+        ];
         if (names.Length == 0)
         {
             return profiles;
@@ -25,7 +35,8 @@ internal sealed record CompilerCacheProfile(string Name, string Provider, string
         string? registry = Environment.GetEnvironmentVariable("CMAKEWORKFLOW_COMPILER_CACHE_CONFIG");
         if (registry is null || !Path.IsPathFullyQualified(registry))
         {
-            throw new InvalidOperationException("Set CMAKEWORKFLOW_COMPILER_CACHE_CONFIG to the absolute host registry path.");
+            throw new InvalidOperationException(
+                "Set CMAKEWORKFLOW_COMPILER_CACHE_CONFIG to the absolute host registry path.");
         }
 
         using JsonDocument document = JsonDocument.Parse(await ReadConfigurationAsync(registry, ct));
@@ -51,10 +62,12 @@ internal sealed record CompilerCacheProfile(string Name, string Provider, string
             string executable = FilePath(entry, "executable", name);
             string config = FilePath(entry, "configurationFile", name);
             bool externalTelemetry = entry.TryGetProperty("externalTelemetry", out JsonElement telemetry)
-                && telemetry.GetBoolean();
+                                     && telemetry.GetBoolean();
             string? socket = Text(entry, "serverSocket");
             int? port = entry.TryGetProperty("serverPort", out JsonElement portValue)
-                && portValue.ValueKind == JsonValueKind.Number && portValue.TryGetInt32(out int number) ? number : null;
+                        && portValue.ValueKind == JsonValueKind.Number && portValue.TryGetInt32(out int number)
+                ? number
+                : null;
             if ((entry.TryGetProperty("serverPort", out _) && port is not (>= 1 and <= 65535))
                 || (socket is not null && !Path.IsPathFullyQualified(socket))
                 || (socket is not null && (port is not null || OperatingSystem.IsWindows()))
@@ -66,9 +79,11 @@ internal sealed record CompilerCacheProfile(string Name, string Provider, string
             string binaryHash = await CMakeWorkflowNodeExecutor.HashExecutableAsync(executable, ct);
             string configurationHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
                 await ReadConfigurationAsync(config, ct)));
-            string fingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(
-                string.Join('\n', name, provider, executable, config, socket, port?.ToString(CultureInfo.InvariantCulture),
-                    binaryHash, configurationHash, externalTelemetry ? "1" : "0", Text(entry, "revision")))));
+            string fingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                Encoding.UTF8.GetBytes(
+                    string.Join('\n', name, provider, executable, config, socket,
+                        port?.ToString(CultureInfo.InvariantCulture),
+                        binaryHash, configurationHash, externalTelemetry ? "1" : "0", Text(entry, "revision")))));
             profiles.Add(name, new(name, provider, executable, config, socket, port, externalTelemetry, fingerprint));
         }
 
@@ -86,7 +101,9 @@ internal sealed record CompilerCacheProfile(string Name, string Provider, string
         Dictionary<string, NodeResult> previous = saved.Nodes.ToDictionary(n => n.Id, StringComparer.Ordinal);
         foreach (PlannedNode node in plan.Nodes)
         {
-            string? expected = node.CompilerCacheProfile is { } name ? profiles.GetValueOrDefault(name)?.Fingerprint : null;
+            string? expected = node.CompilerCacheProfile is { } name
+                ? profiles.GetValueOrDefault(name)?.Fingerprint
+                : null;
             if (!previous.TryGetValue(node.Definition.Id, out NodeResult? recorded)
                 || !string.Equals(recorded.CompilerCacheFingerprint, expected, StringComparison.Ordinal))
             {
@@ -105,6 +122,7 @@ internal sealed record CompilerCacheProfile(string Name, string Provider, string
         {
             result["SCCACHE_SERVER_UDS"] = ServerSocket;
         }
+
         if (ServerPort is int port)
         {
             result["SCCACHE_SERVER_PORT"] = port.ToString(CultureInfo.InvariantCulture);
@@ -118,10 +136,12 @@ internal sealed record CompilerCacheProfile(string Name, string Provider, string
         if (observed.Generator is not ("Ninja" or "Ninja Multi-Config")
             && observed.Generator?.EndsWith("Makefiles", StringComparison.Ordinal) != true)
         {
-            throw new InvalidOperationException($"Compiler cache profile '{Name}' requires a CMake Ninja or Makefiles generator.");
+            throw new InvalidOperationException(
+                $"Compiler cache profile '{Name}' requires a CMake Ninja or Makefiles generator.");
         }
 
-        Dictionary<string, string> cache = await CMakeInspection.ReadObservedCacheAsync(observed.BuildDirectory, null, ct);
+        Dictionary<string, string> cache =
+            await CMakeInspection.ReadObservedCacheAsync(observed.BuildDirectory, null, ct);
         bool found = false;
         foreach (string language in new[] { "C", "CXX" })
         {
@@ -133,7 +153,8 @@ internal sealed record CompilerCacheProfile(string Name, string Provider, string
             found = true;
             string? launcher = cache.GetValueOrDefault($"CMAKE_{language}_COMPILER_LAUNCHER");
             if (launcher is null || !Path.IsPathFullyQualified(launcher)
-                || !WorkflowPlanner.PathComparer.Equals(BuildTreeOwnership.CanonicalPath(launcher), Executable))
+                                 || !WorkflowPlanner.PathComparer.Equals(BuildTreeOwnership.CanonicalPath(launcher),
+                                     Executable))
             {
                 throw new InvalidOperationException(
                     $"Compiler cache profile '{Name}' requires its absolute {language} launcher in the configured CMake cache.");
@@ -142,7 +163,8 @@ internal sealed record CompilerCacheProfile(string Name, string Provider, string
 
         if (!found)
         {
-            throw new InvalidOperationException($"Compiler cache profile '{Name}' requires a configured C or C++ compiler.");
+            throw new InvalidOperationException(
+                $"Compiler cache profile '{Name}' requires a configured C or C++ compiler.");
         }
     }
 
@@ -151,7 +173,8 @@ internal sealed record CompilerCacheProfile(string Name, string Provider, string
         string? value = Text(entry, property);
         return value is null || !Path.IsPathFullyQualified(value) || !File.Exists(value)
                || value.IndexOfAny([';', '\n', '\r']) >= 0
-            ? throw new InvalidDataException($"Compiler cache profile '{profile}' requires an absolute, existing {property}.")
+            ? throw new InvalidDataException(
+                $"Compiler cache profile '{profile}' requires an absolute, existing {property}.")
             : BuildTreeOwnership.CanonicalPath(value);
     }
 

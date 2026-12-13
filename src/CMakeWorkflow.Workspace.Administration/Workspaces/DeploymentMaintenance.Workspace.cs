@@ -15,10 +15,14 @@ internal static partial class DeploymentMaintenance
         _ = ExternalDestination(workspace, catalog);
         _ = ExternalDestination(workspace, planFile);
         using FileStream lease = WorkspaceDeploymentLease.Open(workspace, exclusive: true);
-        DeploymentManifest manifest = await CaptureAsync(workspace, upgradeTarget: 0, includeExternal: true, ct, adoptionSnapshot: true);
-        string[] local = [.. ConfiguredRoots(manifest.Roots).Append(WorkflowLedgerPath.Documents(workspace))
-            .Where(path => path.Length != 0 && Within(workspace, path) && HasStorageEntry(path))
-            .Distinct(WorkflowPlanner.PathComparer)];
+        DeploymentManifest manifest = await CaptureAsync(workspace, upgradeTarget: 0, includeExternal: true, ct,
+            adoptionSnapshot: true);
+        string[] local =
+        [
+            .. ConfiguredRoots(manifest.Roots).Append(WorkflowLedgerPath.Documents(workspace))
+                .Where(path => path.Length != 0 && Within(workspace, path) && HasStorageEntry(path))
+                .Distinct(WorkflowPlanner.PathComparer)
+        ];
         using ExternalLeases companionLeases = new(manifest, catalog, local: local);
         foreach (DeploymentStorageRoot root in manifest.ExternalRoots)
         {
@@ -45,13 +49,18 @@ internal static partial class DeploymentMaintenance
         if (!string.IsNullOrEmpty(roots.ActionCache) && !WorkspaceStorageProbe.Overlaps(documents, roots.ActionCache))
         {
             WorkspaceStorageKind kind = File.Exists(Path.Combine(roots.ActionCache, "documents.sqlite"))
-                ? WorkspaceStorageKind.DocumentStore : WorkspaceStorageKind.IndexedCas;
+                ? WorkspaceStorageKind.DocumentStore
+                : WorkspaceStorageKind.IndexedCas;
             Add(kind, roots.ActionCache, WorkspaceStorageProbe.Contains(deployment, roots.ActionCache));
         }
-        Add(WorkspaceStorageKind.ManagedTooling, roots.Tooling, WorkspaceStorageProbe.Contains(deployment, roots.Tooling));
+
+        Add(WorkspaceStorageKind.ManagedTooling, roots.Tooling,
+            WorkspaceStorageProbe.Contains(deployment, roots.Tooling));
         Add(WorkspaceStorageKind.History, roots.History, WorkspaceStorageProbe.Contains(deployment, roots.History));
-        Add(WorkspaceStorageKind.Controller, roots.Experiment, WorkspaceStorageProbe.Contains(deployment, roots.Experiment));
-        Add(WorkspaceStorageKind.EnvironmentState, roots.EnvironmentState, WorkspaceStorageProbe.Contains(deployment, roots.EnvironmentState));
+        Add(WorkspaceStorageKind.Controller, roots.Experiment,
+            WorkspaceStorageProbe.Contains(deployment, roots.Experiment));
+        Add(WorkspaceStorageKind.EnvironmentState, roots.EnvironmentState,
+            WorkspaceStorageProbe.Contains(deployment, roots.EnvironmentState));
 
         return [.. result.OrderBy(static binding => binding.Location, StringComparer.Ordinal)];
 

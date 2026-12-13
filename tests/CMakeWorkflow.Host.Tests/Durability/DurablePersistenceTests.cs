@@ -35,8 +35,11 @@ internal static class DurablePersistenceTests
 
         await WorkflowCheckpoint.WriteDurableBytesAsync(path, Payload, CancellationToken.None);
 
-        Check((await File.ReadAllBytesAsync(path, CancellationToken.None)).SequenceEqual(Payload), "Writer changed the supplied byte payload.");
-        Check(Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(path, CancellationToken.None))) == PayloadSha256,
+        Check((await File.ReadAllBytesAsync(path, CancellationToken.None)).SequenceEqual(Payload),
+            "Writer changed the supplied byte payload.");
+        Check(
+            Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(path, CancellationToken.None))) ==
+            PayloadSha256,
             "Writer checkpoint SHA-256 changed.");
         Check(!File.Exists(temporary), "Writer left a stale temporary file after replacement.");
     }
@@ -49,7 +52,8 @@ internal static class DurablePersistenceTests
 
         Check(error.Message == "Injected checkpoint I/O failure at checkpoint-flushed",
             "Post-flush injected error changed.");
-        Check((await File.ReadAllBytesAsync(path, CancellationToken.None)).SequenceEqual(original), "Post-flush failure replaced the original checkpoint.");
+        Check((await File.ReadAllBytesAsync(path, CancellationToken.None)).SequenceEqual(original),
+            "Post-flush failure replaced the original checkpoint.");
         Check((await File.ReadAllBytesAsync(path + ".tmp", CancellationToken.None)).SequenceEqual(Payload),
             "Post-flush failure changed the flushed temporary checkpoint.");
     }
@@ -82,7 +86,9 @@ internal static class DurablePersistenceTests
         await ThrowsIOException(() => WorkflowCheckpoint.WriteDurableBytesAsync(
             path, Payload, CancellationToken.None));
 
-        Check(Directory.Exists(path) && (await File.ReadAllTextAsync(sentinel, CancellationToken.None)) == "preserve this destination",
+        Check(
+            Directory.Exists(path) && (await File.ReadAllTextAsync(sentinel, CancellationToken.None)) ==
+            "preserve this destination",
             "Failed replacement changed the original destination.");
         Check((await File.ReadAllBytesAsync(path + ".tmp", CancellationToken.None)).SequenceEqual(Payload),
             "Failed replacement changed the durable temporary payload.");
@@ -97,7 +103,8 @@ internal static class DurablePersistenceTests
         await ThrowsIOExceptionOrUnauthorized(() => WorkflowCheckpoint.WriteDurableBytesAsync(
             path, Payload, CancellationToken.None));
 
-        Check((await File.ReadAllBytesAsync(path, CancellationToken.None)).SequenceEqual(original), "Temporary-file open failure changed the original.");
+        Check((await File.ReadAllBytesAsync(path, CancellationToken.None)).SequenceEqual(original),
+            "Temporary-file open failure changed the original.");
         Check(Directory.Exists(path + ".tmp"), "Temporary-file open failure removed the blocking entry.");
     }
 
@@ -117,7 +124,8 @@ internal static class DurablePersistenceTests
         {
         }
 
-        Check((await File.ReadAllBytesAsync(path, CancellationToken.None)).SequenceEqual(original), "Canceled write changed the original checkpoint.");
+        Check((await File.ReadAllBytesAsync(path, CancellationToken.None)).SequenceEqual(original),
+            "Canceled write changed the original checkpoint.");
         Check(File.Exists(path + ".tmp"), "Canceled write no longer leaves the opened temporary path.");
     }
 
@@ -136,7 +144,8 @@ internal static class DurablePersistenceTests
         await ThrowsIOException(() => WorkflowCheckpoint.WriteDurableBytesAsync(
             path, Payload, CancellationToken.None));
 
-        Check((await File.ReadAllBytesAsync(path, CancellationToken.None)).SequenceEqual(original), "Device write failure replaced the original.");
+        Check((await File.ReadAllBytesAsync(path, CancellationToken.None)).SequenceEqual(original),
+            "Device write failure replaced the original.");
         Check(new FileInfo(temporary).LinkTarget == "/dev/full", "Device write failure changed the temporary link.");
         File.Delete(temporary);
     }

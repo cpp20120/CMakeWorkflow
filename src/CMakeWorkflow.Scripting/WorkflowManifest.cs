@@ -22,6 +22,7 @@ public sealed class WorkflowManifest
 
     /// <summary>The authoring label. It is not part of the wire manifest or its digest.</summary>
     public string Name { get; }
+
     public string Domain { get; }
 
     public string Sha256 { get; }
@@ -48,7 +49,8 @@ public sealed class WorkflowManifest
         ArgumentException.ThrowIfNullOrWhiteSpace(absoluteDirectory);
         if (!Path.IsPathFullyQualified(absoluteDirectory))
         {
-            throw new ArgumentException("Provide an absolute local manifest base directory.", nameof(absoluteDirectory));
+            throw new ArgumentException("Provide an absolute local manifest base directory.",
+                nameof(absoluteDirectory));
         }
 
         string path = Path.Combine(Path.GetFullPath(absoluteDirectory), FileName);
@@ -59,11 +61,12 @@ public sealed class WorkflowManifest
             try
             {
                 await using (FileStream stream = new(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
-                    bufferSize: 8192, FileOptions.Asynchronous | FileOptions.WriteThrough))
+                                 bufferSize: 8192, FileOptions.Asynchronous | FileOptions.WriteThrough))
                 {
                     await stream.WriteAsync(bytes, ct);
                     await stream.FlushAsync(ct);
                 }
+
                 ct.ThrowIfCancellationRequested();
                 try
                 {
@@ -85,9 +88,11 @@ public sealed class WorkflowManifest
         {
             throw new InvalidDataException("A saved workflow manifest must be a regular file.");
         }
+
         await using FileStream saved = File.OpenRead(path);
         return saved.Length == bytes.Length && Convert.ToHexStringLower(await SHA256.HashDataAsync(saved, ct)) == Sha256
-            ? path : throw new InvalidDataException("The existing workflow manifest differs from the authored bytes.");
+            ? path
+            : throw new InvalidDataException("The existing workflow manifest differs from the authored bytes.");
     }
 
     /// <summary>Publishes these exact bytes in an existing directory on the connected Host.</summary>

@@ -16,22 +16,26 @@ internal static class QueueMutationEvidenceTests
             new("discard-push-payload", "KILLED(assertion)", "first\n"),
             new("discard-pop-payload", "KILLED(assertion)", "second\n"),
             new("lie-about-full-push", "KILLED(assertion)", "third\n"),
-            new("lie-about-successful-pop", "KILLED(assertion)", "last\n")]);
+            new("lie-about-successful-pop", "KILLED(assertion)", "last\n")
+        ]);
         return value;
     }
 
     internal static void Codec()
     {
         QueueMutationDefinitionEvidence definition = Definition("source");
-        Check(QueueMutationDefinitionEvidence.Decode(definition.Encode()) == definition, "Queue definition roundtrip failed.");
+        Check(QueueMutationDefinitionEvidence.Decode(definition.Encode()) == definition,
+            "Queue definition roundtrip failed.");
         QueueMutationObservations observed = Observations();
         QueueMutationResultEvidence result = new(Guid.NewGuid().ToString("N"), new string('c', 64), "succeeded",
-            MutationNativeRun.Hash(QueueMutationObservations.Project(definition, observed.Results)), observed.Results, null);
+            MutationNativeRun.Hash(QueueMutationObservations.Project(definition, observed.Results)), observed.Results,
+            null);
         Check(!QueueMutationObservations.Project(definition, observed.Results).AsSpan().Contains((byte)'\r'),
             "Queue projection must use LF on every OS.");
         Check(QueueMutationNativeDocuments.MatchesProjection(definition, result with
         {
-            ReportSha256 = MutationNativeRun.Hash(QueueMutationObservations.Project(definition, observed.Results, "\r\n"))
+            ReportSha256 =
+            MutationNativeRun.Hash(QueueMutationObservations.Project(definition, observed.Results, "\r\n"))
         }), "Previously emitted Windows queue projection identity was rejected.");
         byte[] bytes = result.Encode();
         QueueMutationResultEvidence decoded = QueueMutationResultEvidence.Decode(bytes);
@@ -41,7 +45,11 @@ internal static class QueueMutationEvidenceTests
         Reject(() => (definition with { TimeoutSeconds = 0 }).Encode());
         Reject(() => (result with { Observations = [result.Observations[1], result.Observations[0]] }).Encode());
         Reject(() => (result with { Observations = [result.Observations[0]] }).Encode());
-        Reject(() => (result with { Observations = [.. result.Observations.Take(4), result.Observations[4] with { Status = "PASS" }] }).Encode());
+        Reject(() =>
+            (result with
+            {
+                Observations = [.. result.Observations.Take(4), result.Observations[4] with { Status = "PASS" }]
+            }).Encode());
         QueueMutationResultEvidence compile = result with
         {
             Status = "failed",
@@ -63,7 +71,7 @@ internal static class QueueMutationEvidenceTests
             ResultBlobId = new string('f', 64)
         };
         Check(CampaignTerminalEvidence.Decode(terminal.Encode()) == terminal &&
-            !terminal.Encode().AsSpan().SequenceEqual((terminal with { IsQueueMutation = false }).Encode()),
+              !terminal.Encode().AsSpan().SequenceEqual((terminal with { IsQueueMutation = false }).Encode()),
             "Queue terminal subtype was lost or aliases v5.");
         Reject(() => (terminal with { Campaign = "fuzz" }).Encode());
         Console.WriteLine("Queue mutation native codec checks passed.");
@@ -79,13 +87,16 @@ internal static class QueueMutationEvidenceTests
         string marker = Path.Combine(run, CampaignTerminalEvidence.DirectoryName, CampaignTerminalEvidence.FileName);
         QueueMutationDefinitionEvidence definition = Definition(run);
         CampaignTerminalEvidence first = await FreshAsync();
-        Check(first.IsQueueMutation && MutationNativeRun.Hash(await File.ReadAllBytesAsync(reportPath, ct)) == first.ReportSha256,
+        Check(
+            first.IsQueueMutation && MutationNativeRun.Hash(await File.ReadAllBytesAsync(reportPath, ct)) ==
+            first.ReportSha256,
             "Queue projection or terminal subtype changed.");
         File.Delete(reportPath);
         await CampaignTrialEvidence.VerifyAsync(run, first, null, ct);
         (QueueMutationDefinitionEvidence input, QueueMutationResultEvidence output) =
             await QueueMutationNativeDocuments.ReadAsync(run, first, null, ct);
-        Check(input == definition && output.Observations.SequenceEqual(Observations().Results), "Queue native read requires its projection.");
+        Check(input == definition && output.Observations.SequenceEqual(Observations().Results),
+            "Queue native read requires its projection.");
         await RejectAsync(() => MutationNativeDocuments.ReadAsync(run, first, null, ct));
         string blob = MutationNativeDocuments.BlobPath(run, first.TrialJournal!, first.ResultBlobId!);
         byte[] original = await File.ReadAllBytesAsync(blob, ct);
@@ -101,8 +112,10 @@ internal static class QueueMutationEvidenceTests
 
         string legacy = Directory.CreateDirectory(Path.Combine(root, "legacy-queue-mutation")).FullName;
         string legacyReport = Path.Combine(legacy, "report.json");
-        string legacyMarker = Path.Combine(legacy, CampaignTerminalEvidence.DirectoryName, CampaignTerminalEvidence.FileName);
-        QueueMutationDefinitionEvidence legacyDefinition = Definition(legacy) with { CatalogSha256 = null, SourceTextSha256 = null };
+        string legacyMarker = Path.Combine(legacy, CampaignTerminalEvidence.DirectoryName,
+            CampaignTerminalEvidence.FileName);
+        QueueMutationDefinitionEvidence legacyDefinition =
+            Definition(legacy) with { CatalogSha256 = null, SourceTextSha256 = null };
         QueueMutationObservations observed = Observations();
         CampaignTrialEvidence historical = CampaignTrialEvidence.Begin(legacy, "mutation", legacyReport,
             new Dictionary<string, string?>(StringComparer.Ordinal)
@@ -118,7 +131,8 @@ internal static class QueueMutationEvidenceTests
         await ObserveAsync(historical, legacy, ct);
         byte[] projection = QueueMutationObservations.Project(legacyDefinition, observed.Results);
         await File.WriteAllBytesAsync(legacyReport, projection, ct);
-        CampaignTerminalEvidence old = await historical.SealAsync(new("mutation", "report.json", MutationNativeRun.Hash(projection),
+        CampaignTerminalEvidence old = await historical.SealAsync(new("mutation", "report.json",
+            MutationNativeRun.Hash(projection),
             DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "succeeded"));
         byte[] oldBytes = old.Encode();
         await File.WriteAllBytesAsync(legacyMarker, oldBytes, ct);
@@ -131,16 +145,17 @@ internal static class QueueMutationEvidenceTests
         byte[] beforeCommit = await File.ReadAllBytesAsync(legacyMarker, ct);
         Check(oldBytes.AsSpan().SequenceEqual(beforeCommit), "Queue precommit interruption changed authority.");
         await InterruptAsync("mutation-migration-after-commit");
-        CampaignTerminalEvidence migrated = CampaignTerminalEvidence.Decode(await File.ReadAllBytesAsync(legacyMarker, ct));
+        CampaignTerminalEvidence migrated =
+            CampaignTerminalEvidence.Decode(await File.ReadAllBytesAsync(legacyMarker, ct));
         Check(migrated.IsQueueMutation && migrated.HistoricalTerminalSha256 == MutationNativeRun.Hash(oldBytes) &&
-            migrated.TrialJournal == old.TrialJournal && migrated.TrialEvidenceSha256 == old.TrialEvidenceSha256 &&
-            migrated.ReportSha256 == old.ReportSha256, "Queue migration changed historical identities.");
+              migrated.TrialJournal == old.TrialJournal && migrated.TrialEvidenceSha256 == old.TrialEvidenceSha256 &&
+              migrated.ReportSha256 == old.ReportSha256, "Queue migration changed historical identities.");
         File.Delete(legacyReport);
         await MutationStorageMigration.ApplyAsync(legacy, plan, approval, backup, static _ => Task.CompletedTask, ct);
         (QueueMutationDefinitionEvidence migratedDefinition, QueueMutationResultEvidence migratedResult) =
             await QueueMutationNativeDocuments.ReadAsync(legacy, migrated, null, ct);
         Check(migratedDefinition == legacyDefinition && migratedResult.Observations.SequenceEqual(observed.Results) &&
-            migratedResult.CompileFailure is null, "Queue migration changed or invented observations.");
+              migratedResult.CompileFailure is null, "Queue migration changed or invented observations.");
         // The real production queue path observes a compiler failure before any baseline result.
         string failedRun = Directory.CreateDirectory(Path.Combine(root, "queue-compile-failure")).FullName;
         string header = Path.Combine(failedRun, "include/dagflow/detail/ring_mpmc.hpp");
@@ -149,12 +164,15 @@ internal static class QueueMutationEvidenceTests
         string failedReport = Path.Combine(failedRun, "report.json");
         int failedCode = await CMakeWorkflow.Campaigns.CampaignService.MutationAsync(
             new(failedRun, "queue", "cmake", "123", 48, 36, 30, failedReport), ct);
-        CampaignTerminalEvidence failed = CampaignTerminalEvidence.Decode(await File.ReadAllBytesAsync(Path.Combine(failedRun,
+        CampaignTerminalEvidence failed = CampaignTerminalEvidence.Decode(await File.ReadAllBytesAsync(Path.Combine(
+            failedRun,
             CampaignTerminalEvidence.DirectoryName, CampaignTerminalEvidence.FileName), ct));
         await CampaignTrialEvidence.VerifyAsync(failedRun, failed, null, ct);
-        QueueMutationResultEvidence failure = (await QueueMutationNativeDocuments.ReadAsync(failedRun, failed, null, ct)).Result;
+        QueueMutationResultEvidence failure =
+            (await QueueMutationNativeDocuments.ReadAsync(failedRun, failed, null, ct)).Result;
         Check(failedCode == 2 && failed.Status == "failed" && failure.Observations.Count == 0 &&
-            failure.CompileFailure is { Name: "baseline" }, "Production queue compiler failure lost native evidence.");
+              failure.CompileFailure is { Name: "baseline" },
+            "Production queue compiler failure lost native evidence.");
         Console.WriteLine("Queue mutation native publication and historical migration checks passed.");
 
         async Task<CampaignTerminalEvidence> FreshAsync()
@@ -180,13 +198,15 @@ internal static class QueueMutationEvidenceTests
             {
                 return;
             }
+
             throw new InvalidOperationException("Queue migration missed fault boundary: " + point);
         }
     }
 
     private static async Task ObserveAsync(CampaignTrialEvidence trials, string run, CancellationToken ct)
     {
-        CommandResult observed = await trials.RunAsync("cmake", ["-E", "echo", "observed"], run, TimeSpan.FromSeconds(30), null, ct);
+        CommandResult observed =
+            await trials.RunAsync("cmake", ["-E", "echo", "observed"], run, TimeSpan.FromSeconds(30), null, ct);
         Check(observed.ExitCode == 0, "Queue trial fixture did not execute.");
     }
 
@@ -200,6 +220,7 @@ internal static class QueueMutationEvidenceTests
         {
             return;
         }
+
         throw new InvalidOperationException("Invalid queue codec input accepted.");
     }
 
@@ -213,6 +234,7 @@ internal static class QueueMutationEvidenceTests
         {
             return;
         }
+
         throw new InvalidOperationException("Invalid queue evidence accepted.");
     }
 

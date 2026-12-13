@@ -17,13 +17,14 @@ internal
 #else
 public
 #endif
-static class CommandExecution
+    static class CommandExecution
 {
     public static Task<CommandResult> RunAsync(
         string executable, IEnumerable<string> arguments, string workingDirectory,
         TimeSpan timeout, IReadOnlyDictionary<string, string?>? environment,
         CancellationToken cancellationToken) =>
-        RunAsync(executable, arguments, workingDirectory, timeout, environment, outputEncoding: null, cancellationToken);
+        RunAsync(executable, arguments, workingDirectory, timeout, environment, outputEncoding: null,
+            cancellationToken);
 
     public static async Task<CommandResult> RunAsync(
         string executable, IEnumerable<string> arguments, string workingDirectory,
@@ -35,7 +36,7 @@ static class CommandExecution
         deadline.CancelAfter(timeout);
         ProcessStartInfo start = CreateStartInfo(executable, arguments, workingDirectory, environment, outputEncoding);
         using Process process = Process.Start(start)
-                            ?? throw new IOException($"Could not start {executable}.");
+                                ?? throw new IOException($"Could not start {executable}.");
         Task<string> stdout = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
         Task<string> stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
         try
@@ -78,7 +79,8 @@ static class CommandExecution
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumStdoutBytes);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumStderrBytes);
         using CancellationTokenSource outputLimit = new();
-        using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, outputLimit.Token);
+        using CancellationTokenSource deadline =
+            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, outputLimit.Token);
         deadline.CancelAfter(timeout);
         using BoundedCapture stdout = new(maximumStdoutBytes, outputLimit);
         using BoundedCapture stderr = new(maximumStderrBytes, outputLimit);
@@ -93,11 +95,13 @@ static class CommandExecution
                 new(start, stdout, stderr), null, static _ => { }, deadline.Token);
             exitCode = outcome.ExitCode ?? throw new IOException($"Could not start {executable}.", outcome.StartError);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && outputLimit.IsCancellationRequested)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested &&
+                                                 outputLimit.IsCancellationRequested)
         {
             throw new InvalidDataException("Command output exceeded its capture limit.");
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && deadline.IsCancellationRequested)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested &&
+                                                 deadline.IsCancellationRequested)
         {
             timedOut = true;
             exitCode = -1;
@@ -117,7 +121,8 @@ static class CommandExecution
     {
         internal string GetText() => Encoding.UTF8.GetString(GetBuffer(), 0, (int)Length);
 
-        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken =
+            default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             long required = Length + buffer.Length;
@@ -137,7 +142,8 @@ static class CommandExecution
     }
 #endif
 
-    private static ProcessStartInfo CreateStartInfo(string executable, IEnumerable<string> arguments, string workingDirectory,
+    private static ProcessStartInfo CreateStartInfo(string executable, IEnumerable<string> arguments,
+        string workingDirectory,
         IReadOnlyDictionary<string, string?>? environment, Encoding? outputEncoding)
     {
         ProcessStartInfo start = new(executable)
@@ -170,6 +176,5 @@ static class CommandExecution
         await using FileStream stream = File.OpenRead(path);
 
         return Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct));
-
     }
 }

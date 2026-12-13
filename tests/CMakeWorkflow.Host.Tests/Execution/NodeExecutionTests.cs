@@ -36,15 +36,17 @@ internal static class NodeExecutionTests
             CancellationToken ct = deadline.Token;
             string parentSettings = Path.Combine(workspace, "global.json");
             string nearestSettings = Path.Combine(nested, "global.json");
-            await File.WriteAllTextAsync(parentSettings, """
-                { // The SDK allows comments in global.json.
-                    "test": { "runner": "microsoft.testing.platform" }
-                }
-                """, ct);
-            DotNetTestRunner mtp = await DotNetTestCommand.ResolveRunnerAsync(project, "10.0.405", DotNetTestRunner.Auto, paths, ct);
+            await File.WriteAllTextAsync(parentSettings, /*lang=json*/ """
+                                                         { // The SDK allows comments in global.json.
+                                                             "test": { "runner": "microsoft.testing.platform" }
+                                                         }
+                                                         """, ct);
+            DotNetTestRunner mtp =
+                await DotNetTestCommand.ResolveRunnerAsync(project, "10.0.405", DotNetTestRunner.Auto, paths, ct);
             Check(mtp == DotNetTestRunner.MicrosoftTestingPlatform, "Auto did not select the opted-in .NET 10 runner.");
             await File.WriteAllTextAsync(nearestSettings, "{}", ct);
-            DotNetTestRunner vstest = await DotNetTestCommand.ResolveRunnerAsync(project, "10.0.405", DotNetTestRunner.VSTest, paths, ct);
+            DotNetTestRunner vstest =
+                await DotNetTestCommand.ResolveRunnerAsync(project, "10.0.405", DotNetTestRunner.VSTest, paths, ct);
             Check(vstest == DotNetTestRunner.VSTest, "A closer global.json must shadow its parents.");
             try
             {
@@ -53,19 +55,28 @@ internal static class NodeExecutionTests
             }
             catch (InvalidDataException error)
             {
-                Check(error.Message.Contains("test.runner", StringComparison.Ordinal), "The runner mismatch lacked configuration guidance.");
+                Check(error.Message.Contains("test.runner", StringComparison.Ordinal),
+                    "The runner mismatch lacked configuration guidance.");
             }
 
             string report = Path.Combine(workspace, "test.trx");
             DotNetExecutionSpec spec = new("tests/Sample.csproj", Hash, DotNetOperationKind.Test) { ListTests = true };
             List<string> args = [];
             DotNetTestCommand.AddEvidenceArguments(args, spec, mtp, report);
-            Check(args.SequenceEqual(["--list-tests", "--results-directory", workspace, "--report-trx", "--report-trx-filename", "test.trx"]),
+            Check(
+                args.SequenceEqual([
+                    "--list-tests", "--results-directory", workspace, "--report-trx", "--report-trx-filename",
+                    "test.trx"
+                ]),
                 "MTP evidence must use its TRX extension and avoid VSTest logger switches.");
             args.Clear();
             DotNetExecutionSpec filtered = spec with { TestFilter = "FullyQualifiedName~Smoke" };
             DotNetTestCommand.AddEvidenceArguments(args, filtered, vstest, report);
-            Check(args.SequenceEqual(["--filter", filtered.TestFilter, "--list-tests", "--results-directory", workspace, "--logger", "trx;LogFileName=test.trx"]),
+            Check(
+                args.SequenceEqual([
+                    "--filter", filtered.TestFilter, "--list-tests", "--results-directory", workspace, "--logger",
+                    "trx;LogFileName=test.trx"
+                ]),
                 "VSTest evidence must preserve filtering and use its TRX logger.");
             ExpectInvalid(() => DotNetTestCommand.AddEvidenceArguments([], filtered, mtp, report));
 
@@ -73,7 +84,10 @@ internal static class NodeExecutionTests
             DotNetExecutionSpec coverageSpec = spec with { ListTests = false, Framework = "net10.0" };
             args.Clear();
             DotNetTestCommand.AddEvidenceArguments(args, coverageSpec, mtp, null, cobertura);
-            Check(args.SequenceEqual(["--coverage", "--coverage-output", cobertura, "--coverage-output-format", "cobertura"]),
+            Check(
+                args.SequenceEqual([
+                    "--coverage", "--coverage-output", cobertura, "--coverage-output-format", "cobertura"
+                ]),
                 "Microsoft.Testing.Platform must bind the declared coverage artifact to its extension flags.");
             ExpectInvalid(() => DotNetTestCommand.AddEvidenceArguments([], spec, mtp, null, cobertura));
             ExpectInvalid(() => DotNetTestCommand.AddEvidenceArguments([], coverageSpec, vstest, null, cobertura));
@@ -116,7 +130,8 @@ internal static class NodeExecutionTests
             OutputDirectory = "artifacts/publish",
             NuGetConfig = "NuGet.Config",
             PackageSources = ["https://api.nuget.org/v3/index.json"],
-            GlobalProperties = ImmutableSortedDictionary<string, string>.Empty.Add("ContinuousIntegrationBuild", "true"),
+            GlobalProperties =
+                ImmutableSortedDictionary<string, string>.Empty.Add("ContinuousIntegrationBuild", "true"),
             Targets = ["Publish"],
             Inputs = [new("src/App/App.csproj", Hash)],
             Artifacts = [new("app", "artifacts/publish/App", Required: true)],
@@ -139,10 +154,13 @@ internal static class NodeExecutionTests
             Inputs = spec.Inputs,
             Artifacts = spec.Artifacts
         };
-        Check(roundtrip.Executable is null && scalarFields == spec && decoded.PackageSources.SequenceEqual(spec.PackageSources) &&
-            decoded.GlobalProperties!.SequenceEqual(spec.GlobalProperties!) && decoded.Targets.SequenceEqual(spec.Targets) &&
-            decoded.Inputs.SequenceEqual(spec.Inputs) && decoded.Artifacts.SequenceEqual(spec.Artifacts) &&
-            decoded.RestoreCredentials.IsDefault && decoded.BinlogRetention == DotNetBinlogRetention.SanitizedEvidence,
+        Check(roundtrip.Executable is null && scalarFields == spec &&
+              decoded.PackageSources.SequenceEqual(spec.PackageSources) &&
+              decoded.GlobalProperties!.SequenceEqual(spec.GlobalProperties!) &&
+              decoded.Targets.SequenceEqual(spec.Targets) &&
+              decoded.Inputs.SequenceEqual(spec.Inputs) && decoded.Artifacts.SequenceEqual(spec.Artifacts) &&
+              decoded.RestoreCredentials.IsDefault &&
+              decoded.BinlogRetention == DotNetBinlogRetention.SanitizedEvidence,
             "Native process persistence failed to preserve the typed .NET operation.");
 
         // Wire evolution is independent of semantic validation. Raw binlogs and feed credentials cannot be used together at dispatch.
@@ -152,7 +170,8 @@ internal static class NodeExecutionTests
             BinlogRetention = DotNetBinlogRetention.PublishRaw
         };
         ProcessWorkflowManifest extendedInput = input with { Nodes = [roundtrip with { DotNet = extended }] };
-        DotNetExecutionSpec extendedDecoded = NativeProcessInput.Decode(NativeProcessInput.Encode(extendedInput, Hash), Hash).Nodes.Single().DotNet!;
+        DotNetExecutionSpec extendedDecoded = NativeProcessInput
+            .Decode(NativeProcessInput.Encode(extendedInput, Hash), Hash).Nodes.Single().DotNet!;
         Check(extendedDecoded.RestoreCredentials.SequenceEqual(extended.RestoreCredentials) &&
               extendedDecoded.BinlogRetention == DotNetBinlogRetention.PublishRaw,
             "Native process persistence discarded a typed NuGet credential reference or binlog retention policy.");
@@ -187,7 +206,8 @@ internal static class NodeExecutionTests
             Inputs = [new("bin/TestHost.exe", Hash)],
             Artifacts = [new("tests", "@run/tests.trx", ReportFormat: NodeTestReportFormat.Trx)]
         };
-        _ = ProcessWorkflowDomain.ValidatePlan(new(1, "process", [new("external", null, Arguments: ["--report-trx"], DotNet: external)]), null);
+        _ = ProcessWorkflowDomain.ValidatePlan(
+            new(1, "process", [new("external", null, Arguments: ["--report-trx"], DotNet: external)]), null);
         ExpectInvalid(() => ProcessWorkflowDomain.ValidatePlan(new(1, "process", [
             new("external", null, DotNet: external with { Inputs = [new("config.json", Hash)] })
         ]), null));
@@ -235,7 +255,10 @@ internal static class NodeExecutionTests
             input.Nodes[0] with { Dependencies = ["bundle"] }, input.Nodes[1]
         ]), null));
         ExpectInvalid(() => ProcessWorkflowDomain.ValidatePlan(new(1, "process", [
-            input.Nodes[1] with { Dependencies = [], Node = spec with { Artifacts = [new("escape", "@run/../../escape")] } }
+            input.Nodes[1] with
+            {
+                Dependencies = [], Node = spec with { Artifacts = [new("escape", "@run/../../escape")] }
+            }
         ]), null));
         ExpectInvalid(() => ProcessWorkflowDomain.ValidatePlan(new(1, "process", [
             input.Nodes[1] with { Dependencies = [], Node = spec with { Kind = NodeOperationKind.Test, Cache = false } }
@@ -263,9 +286,11 @@ internal static class NodeExecutionTests
         Check(NodePackageInvocations.Restore(NodeManagerFlavor.BundledNpm, offline)
             .SequenceEqual(["ci", "--ignore-scripts", "--offline"]), "npm restore arguments differ.");
         Check(NodePackageInvocations.Restore(NodeManagerFlavor.Pnpm, offline)
-            .SequenceEqual(["install", "--frozen-lockfile", "--ignore-scripts", "--ignore-pnpmfile", "--offline"]), "pnpm restore arguments differ.");
+                .SequenceEqual(["install", "--frozen-lockfile", "--ignore-scripts", "--ignore-pnpmfile", "--offline"]),
+            "pnpm restore arguments differ.");
         Check(NodePackageInvocations.Restore(NodeManagerFlavor.YarnClassic, offline)
-            .SequenceEqual(["install", "--frozen-lockfile", "--non-interactive", "--ignore-scripts", "--offline"]), "Yarn Classic restore arguments differ.");
+                .SequenceEqual(["install", "--frozen-lockfile", "--non-interactive", "--ignore-scripts", "--offline"]),
+            "Yarn Classic restore arguments differ.");
         Check(NodePackageInvocations.Restore(NodeManagerFlavor.YarnModern, offline)
             .SequenceEqual(["install", "--immutable", "--mode=skip-build"]), "Yarn Modern restore arguments differ.");
         ProcessStartInfo launch = new("node");
@@ -279,21 +304,26 @@ internal static class NodeExecutionTests
         string file = Path.GetTempFileName();
         try
         {
-            const string Playwright = """
-                {"suites":[{"title":"root","suites":[{"title":"suite","specs":[{"title":"checks","file":"a.ts","line":2,
-                "tests":[{"projectName":"desktop","results":[{"status":"failed","retry":0,"duration":250},
-                {"status":"passed","retry":1,"duration":100}]}]}]}]}]}
-                """;
-            NodeTestEvidence result = JsonSerializer.Deserialize(await Normalize(Playwright, NodeTestReportFormat.PlaywrightJson),
+            const string Playwright = /*lang=json,strict*/ """
+                                      {"suites":[{"title":"root","suites":[{"title":"suite","specs":[{"title":"checks","file":"a.ts","line":2,
+                                      "tests":[{"projectName":"desktop","results":[{"status":"failed","retry":0,"duration":250},
+                                      {"status":"passed","retry":1,"duration":100}]}]}]}]}]}
+                                      """;
+            NodeTestEvidence result = JsonSerializer.Deserialize(
+                await Normalize(Playwright, NodeTestReportFormat.PlaywrightJson),
                 NodeWorkflowJson.Default.NodeTestEvidence)!;
             NodeTestCase[] tests = [.. result.Cases];
-            Check(tests is [{ Attempt: 1, Outcome: NodeTestOutcome.Failed, DurationSeconds: 0.25, Line: 2 },
-            { Attempt: 2, Outcome: NodeTestOutcome.Passed, DurationSeconds: 0.1 }] &&
-                tests[0].Id == tests[1].Id && result.SourceSha256 == Hash &&
-                NodeTestComparison.FailedCases(result).IsEmpty, "Retry evidence lost a prior failed attempt.");
+            Check(tests is
+                  [
+                  { Attempt: 1, Outcome: NodeTestOutcome.Failed, DurationSeconds: 0.25, Line: 2 },
+                  { Attempt: 2, Outcome: NodeTestOutcome.Passed, DurationSeconds: 0.1 }
+                  ] &&
+                  tests[0].Id == tests[1].Id && result.SourceSha256 == Hash &&
+                  NodeTestComparison.FailedCases(result).IsEmpty, "Retry evidence lost a prior failed attempt.");
             try
             {
-                _ = await Normalize("""<testsuite name="suite"><testcase name="bad"><failure/></testcase></testsuite>""",
+                _ = await Normalize(
+                    """<testsuite name="suite"><testcase name="bad"><failure/></testcase></testsuite>""",
                     NodeTestReportFormat.JUnit);
                 throw new UnreachableException("Contradictory successful test evidence was accepted.");
             }
@@ -302,27 +332,34 @@ internal static class NodeExecutionTests
                 // A failed final attempt cannot substantiate a successful test process.
             }
 
-            NodeCoverageEvidence coverage = JsonSerializer.Deserialize(await Normalize("SF:a.ts\nDA:5,0\nBRDA:5,0,1,-\nend_of_record\n",
+            NodeCoverageEvidence coverage = JsonSerializer.Deserialize(await Normalize(
+                "SF:a.ts\nDA:5,0\nBRDA:5,0,1,-\nend_of_record\n",
                 NodeTestReportFormat.Lcov), NodeWorkflowJson.Default.NodeCoverageEvidence)!;
             Check(coverage.Entries.Length == 2 && coverage.Entries[0] == new NodeCoverageEntry("a.ts", 5, 0) &&
-                coverage.Entries[1] == new NodeCoverageEntry("a.ts", 5, null, "0:1"), "LCOV zero and missing counts must differ.");
+                  coverage.Entries[1] == new NodeCoverageEntry("a.ts", 5, null, "0:1"),
+                "LCOV zero and missing counts must differ.");
 
             NodeTestEvidence trx = JsonSerializer.Deserialize(await Normalize("""
-                <TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><Results>
-                  <UnitTestResult testId="id-1" testName="works" outcome="Failed" duration="00:00:00.250">
-                    <Output><ErrorInfo><Message>first attempt failed</Message><StackTrace>at Test.Run()</StackTrace></ErrorInfo></Output>
-                    <ResultFiles><ResultFile path="logs/failure.txt" /><ResultFile path="../outside.txt" /><ResultFile path="C:\outside.txt" /></ResultFiles>
-                  </UnitTestResult>
-                  <UnitTestResult testId="id-1" testName="works" outcome="Passed" duration="00:00:00.100" />
-                </Results><TestDefinitions><UnitTest id="id-1" name="works"><TestMethod className="Suite" name="works" /></UnitTest></TestDefinitions></TestRun>
-                """, NodeTestReportFormat.Trx), NodeWorkflowJson.Default.NodeTestEvidence)!;
+                                                                              <TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><Results>
+                                                                                <UnitTestResult testId="id-1" testName="works" outcome="Failed" duration="00:00:00.250">
+                                                                                  <Output><ErrorInfo><Message>first attempt failed</Message><StackTrace>at Test.Run()</StackTrace></ErrorInfo></Output>
+                                                                                  <ResultFiles><ResultFile path="logs/failure.txt" /><ResultFile path="../outside.txt" /><ResultFile path="C:\outside.txt" /></ResultFiles>
+                                                                                </UnitTestResult>
+                                                                                <UnitTestResult testId="id-1" testName="works" outcome="Passed" duration="00:00:00.100" />
+                                                                              </Results><TestDefinitions><UnitTest id="id-1" name="works"><TestMethod className="Suite" name="works" /></UnitTest></TestDefinitions></TestRun>
+                                                                              """, NodeTestReportFormat.Trx),
+                NodeWorkflowJson.Default.NodeTestEvidence)!;
             Check(trx.Cases.Length == 2, "TRX did not preserve both test attempts.");
             NodeTestCase firstTrx = trx.Cases[0];
             NodeTestCase secondTrx = trx.Cases[1];
-            Check(firstTrx is { Id: "id-1", Suite: "Suite", Outcome: NodeTestOutcome.Failed, Attempt: 1, DurationSeconds: 0.25 } &&
-                firstTrx.Message == "first attempt failed\nat Test.Run()" &&
-                firstTrx.Attachments is { } attachments && attachments.SequenceEqual(["logs/failure.txt"]) &&
-                secondTrx is { Id: "id-1", Suite: "Suite", Outcome: NodeTestOutcome.Passed, Attempt: 2, DurationSeconds: 0.1 },
+            Check(firstTrx is
+            {
+                Id: "id-1", Suite: "Suite", Outcome: NodeTestOutcome.Failed, Attempt: 1, DurationSeconds: 0.25
+            } &&
+                  firstTrx.Message == "first attempt failed\nat Test.Run()" &&
+                  firstTrx.Attachments is { } attachments && attachments.SequenceEqual(["logs/failure.txt"]) &&
+                  secondTrx is
+                  { Id: "id-1", Suite: "Suite", Outcome: NodeTestOutcome.Passed, Attempt: 2, DurationSeconds: 0.1 },
                 "TRX retry, error detail, duration, or safe attachment evidence was not preserved.");
 
             NodeCoverageEvidence cobertura = JsonSerializer.Deserialize(await Normalize("""
@@ -345,9 +382,16 @@ internal static class NodeExecutionTests
                   </Method></Methods></Class></Classes></Module>
                 </Modules></CoverageSession>
                 """, NodeTestReportFormat.OpenCover), NodeWorkflowJson.Default.NodeCoverageEvidence)!;
-            Check(cobertura.Entries is [{ Source: "src/Inner.cs", Line: 8, Hits: 0 }, { Source: "src/MethodOnly.cs", Line: 13, Hits: 2 }] &&
-                openCover.Entries is [{ Source: "src/B.cs", Line: 9, Hits: 3 }, { Source: "src/B.cs", Line: 9, Hits: 1, Branch: "12:0" },
-                    { Source: "src/C.cs", Line: 2, Hits: 0 }],
+            Check(cobertura.Entries is
+                  [
+                  { Source: "src/Inner.cs", Line: 8, Hits: 0 }, { Source: "src/MethodOnly.cs", Line: 13, Hits: 2 }
+                  ] &&
+                  openCover.Entries is
+                  [
+                  { Source: "src/B.cs", Line: 9, Hits: 3 },
+                  { Source: "src/B.cs", Line: 9, Hits: 1, Branch: "12:0" },
+                  { Source: "src/C.cs", Line: 2, Hits: 0 }
+                  ],
                 "Cobertura or OpenCover line and branch evidence was not normalized.");
         }
         finally

@@ -55,35 +55,53 @@ internal sealed class ExecutionSchedulerHooks<TPayload, TResult, TReservation>
 {
     /// <summary>Reads authoritative adapter state for a node ID.</summary>
     internal required Func<string, ExecutionStatus> GetStatus { get; init; }
+
     /// <summary>Fallback conflict predicate when ResourceIds is absent.</summary>
     internal required Func<ExecutionNode<TPayload>, ExecutionNode<TPayload>, bool> Conflicts { get; init; }
+
     /// <summary>Optional complete, stable set of mutually exclusive resource IDs; replaces Conflicts when provided.</summary>
     /// <remarks>Exclusive nodes drain all work. Resource queue heads retain plan priority; multi-resource waiters may delay later nodes.</remarks>
     internal Func<ExecutionNode<TPayload>, IEnumerable<int>>? ResourceIds { get; init; }
+
     /// <summary>Marks a not-yet-admitted node canceled when caller cancellation is observed.</summary>
     internal required Action<ExecutionNode<TPayload>> MarkCanceled { get; init; }
+
     /// <summary>Marks a node blocked by a failed, blocked or canceled prerequisite.</summary>
     internal required Action<ExecutionNode<TPayload>> MarkBlocked { get; init; }
+
     /// <summary>Validates/prepares admission before recording running intent; must not launch the worker.</summary>
     internal required Func<ExecutionNode<TPayload>, CancellationToken, Task> BeforeReserve { get; init; }
+
     /// <summary>Records running intent and returns execution resources without external dispatch.</summary>
     internal required Func<ExecutionNode<TPayload>, TReservation> Reserve { get; init; }
+
     /// <summary>Durably persists the complete batch of running intents before any executor starts.</summary>
     internal required Func<Task> PersistCheckpoint { get; init; }
+
     /// <summary>Optional authorization gate after durable persistence; failure prevents this batch from launching.</summary>
     internal Func<CancellationToken, Task>? ConfirmDispatch { get; init; }
+
     /// <summary>Alternative gate receiving only the newly reserved node IDs, in admission order.</summary>
     /// <remarks>Called once per nonempty batch after persistence. The snapshot excludes already active workers.
     /// Mutually exclusive with ConfirmDispatch. The domain owns the committed revision and authorization.</remarks>
     internal Func<IReadOnlyList<string>, CancellationToken, Task>? ConfirmDispatchBatch { get; init; }
+
     /// <summary>Runs after checkpoint/gate and before each executor; may interrupt dispatch.</summary>
     internal required Func<ExecutionNode<TPayload>, CancellationToken, Task> BeforeExecute { get; init; }
+
     /// <summary>Runs the worker with the stop token; its task must cover cleanup and release of worker-owned resources.</summary>
-    internal required Func<ExecutionNode<TPayload>, TReservation, CancellationToken, Task<TResult>> Execute { get; init; }
+    internal required Func<ExecutionNode<TPayload>, TReservation, CancellationToken, Task<TResult>> Execute
+    {
+        get;
+        init;
+    }
+
     /// <summary>Runs after worker completion, before normal result integration.</summary>
     internal required Func<ExecutionNode<TPayload>, CancellationToken, Task> AfterExecute { get; init; }
+
     /// <summary>Integrates a normally observed worker result into authoritative adapter state.</summary>
     internal required Action<ExecutionNode<TPayload>, TResult> Complete { get; init; }
+
     /// <summary>Integrates a result observed during interrupted-scheduler drain.</summary>
     internal required Action<ExecutionNode<TPayload>, TResult> DrainInFlight { get; init; }
 }

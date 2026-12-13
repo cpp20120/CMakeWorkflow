@@ -20,30 +20,34 @@ internal static class WorkflowTests
         CopyFixture("workflow", source);
         string build = Path.Combine(root, "worker space");
         Configure(source, build);
-        JsonObject doc = J(/*lang=json,strict*/ """
-                    {"schemaVersion":1,"contexts":{"worker":{"buildDirectory":"worker space","mode":"adopt"}},"nodes":[
-                      {"id":"build-first","kind":"build","context":"worker","target":"first"},
-                      {"id":"generate-one","kind":"run","from":"build-first","arguments":["generate","1"]},
-                      {"id":"build-second","kind":"build","context":"worker","target":"second","dependsOn":["generate-one"]},
-                      {"id":"run-one","kind":"run","from":"build-second"},
-                      {"id":"generate-two","kind":"run","from":"build-first","dependsOn":["run-one"],"arguments":["generate","2"]},
-                      {"id":"rebuild-second","kind":"build","context":"worker","target":"second","dependsOn":["generate-two"]},
-                      {"id":"run-two","kind":"run","from":"rebuild-second","exclusive":true},
-                      {"id":"check","kind":"ctest","context":"worker","dependsOn":["run-two"],"labelRegex":"smoke"},
-                      {"id":"action","kind":"invoke","context":"worker","target":"existing_action","dependsOn":["check"]}
-                    ]}
-                    """);
+        JsonObject doc = J( /*lang=json,strict*/ """
+                                                 {"schemaVersion":1,"contexts":{"worker":{"buildDirectory":"worker space","mode":"adopt"}},"nodes":[
+                                                   {"id":"build-first","kind":"build","context":"worker","target":"first"},
+                                                   {"id":"generate-one","kind":"run","from":"build-first","arguments":["generate","1"]},
+                                                   {"id":"build-second","kind":"build","context":"worker","target":"second","dependsOn":["generate-one"]},
+                                                   {"id":"run-one","kind":"run","from":"build-second"},
+                                                   {"id":"generate-two","kind":"run","from":"build-first","dependsOn":["run-one"],"arguments":["generate","2"]},
+                                                   {"id":"rebuild-second","kind":"build","context":"worker","target":"second","dependsOn":["generate-two"]},
+                                                   {"id":"run-two","kind":"run","from":"rebuild-second","exclusive":true},
+                                                   {"id":"check","kind":"ctest","context":"worker","dependsOn":["run-two"],"labelRegex":"smoke"},
+                                                   {"id":"action","kind":"invoke","context":"worker","target":"existing_action","dependsOn":["check"]}
+                                                 ]}
+                                                 """);
         string firstExecutable = Path.Combine(build, OperatingSystem.IsWindows() ? "first worker.exe" : "first worker");
         string before = Fingerprint(build);
-        Check(Plan(root, doc, 0, "--only", "run-one").Contains("Runtime", StringComparison.Ordinal), "Plan omitted runtime validations");
+        Check(Plan(root, doc, 0, "--only", "run-one").Contains("Runtime", StringComparison.Ordinal),
+            "Plan omitted runtime validations");
         Check(Fingerprint(build) == before && !File.Exists(firstExecutable), "Plan mutated build tree");
         Pass("read-only dependency closure planning");
 
         (JsonObject? report, string? output) = Workflow(root, doc, name: "interleaved", options: ["--jobs", "4"]);
         AllSucceeded(report);
-        Check(Log(report, output, "run-one").Contains("VALUE=1", StringComparison.Ordinal) && Log(report, output, "run-two").Contains("VALUE=2", StringComparison.Ordinal),
+        Check(
+            Log(report, output, "run-one").Contains("VALUE=1", StringComparison.Ordinal) &&
+            Log(report, output, "run-two").Contains("VALUE=2", StringComparison.Ordinal),
             "Build requests were hoisted or deduplicated");
-        Check(Log(report, output, "action").Contains("EXISTING_ACTION", StringComparison.Ordinal), "Invoke did not run custom target");
+        Check(Log(report, output, "action").Contains("EXISTING_ACTION", StringComparison.Ordinal),
+            "Invoke did not run custom target");
         Check(report["nodes"]!.AsArray().All(n => S(n?["configuration"]) == "Debug"), "Configuration was lost");
         Check(
             report["nodes"]!.AsArray().Where(n => S(n?["kind"]) == "run")
@@ -105,16 +109,19 @@ internal static class WorkflowTests
         (report, output) = Workflow(root, only, name: "incremental", options: ["--only", "build-first"]);
         AllSucceeded(report);
         Check(File.Exists(firstExecutable) && File.GetLastWriteTimeUtc(firstExecutable) == first
-                                           && Log(report, output, "build-first").Contains("no work to do", StringComparison.Ordinal),
+                                           && Log(report, output, "build-first")
+                                               .Contains("no work to do", StringComparison.Ordinal),
             "Native no-op was not delegated to Ninja");
 
         JsonObject simple = Copy(only);
         simple["nodes"]!.AsArray()
             .Add(J(
-                                     /*lang=json,strict*/
-                                     """{"id":"run","kind":"run","from":"build-first","arguments":["args","hello world","","a;b","\"quoted\""],"environment":{"WORKFLOW_TEST_VALUE":"value with spaces"}}"""));
+                /*lang=json,strict*/
+                """{"id":"run","kind":"run","from":"build-first","arguments":["args","hello world","","a;b","\"quoted\""],"environment":{"WORKFLOW_TEST_VALUE":"value with spaces"}}"""));
         (report, output) = Workflow(root, simple, name: "arguments");
-        Check(Log(report, output, "run").Contains("[hello world][][a;b][\"quoted\"] ENV=value with spaces", StringComparison.Ordinal),
+        Check(
+            Log(report, output, "run").Contains("[hello world][][a;b][\"quoted\"] ENV=value with spaces",
+                StringComparison.Ordinal),
             "Arguments/environment changed");
         JsonObject flood = Copy(simple);
         flood["nodes"]![1]!["arguments"] = new JsonArray("flood");
@@ -128,15 +135,17 @@ internal static class WorkflowTests
         failed["nodes"]![1]!["arguments"] = new JsonArray("fail");
         failed["nodes"]!.AsArray()
             .Add(J(
-                                     /*lang=json,strict*/
-                                     """{"id":"blocked","kind":"invoke","context":"worker","target":"existing_action","dependsOn":["run"]}"""));
+                /*lang=json,strict*/
+                """{"id":"blocked","kind":"invoke","context":"worker","target":"existing_action","dependsOn":["run"]}"""));
         failed["nodes"]!.AsArray()
-            .Add(J(/*lang=json,strict*/ """{"id":"independent","kind":"invoke","context":"worker","target":"existing_action"}"""));
+            .Add(J( /*lang=json,strict*/
+                """{"id":"independent","kind":"invoke","context":"worker","target":"existing_action"}"""));
         (report, output) = Workflow(root, failed, expected: 1, name: "failure", options: ["--jobs", "4"]);
         Check(Status(report, "run") == "failed" && Status(report, "blocked") == "blocked"
                                                 && Status(report, "independent") == "succeeded" &&
                                                 S(Item(report, "run")["exitCode"]) == "7"
-                                                && Log(report, output, "run", "stderr").Contains("EXPECTED_FAILURE", StringComparison.Ordinal),
+                                                && Log(report, output, "run", "stderr").Contains("EXPECTED_FAILURE",
+                                                    StringComparison.Ordinal),
             "Failure propagation regressed");
         string brokenSource = Path.Combine(source, "first.cpp");
         string original = File.ReadAllText(brokenSource);
@@ -160,7 +169,8 @@ internal static class WorkflowTests
         Check(Plan(root, invalid, 1).Contains("cycle", StringComparison.Ordinal), "Cycle accepted");
         invalid = Copy(simple);
         invalid["nodes"]![1]!["from"] = "missing";
-        Check(Plan(root, invalid, 1).Contains("from must refer", StringComparison.Ordinal), "Invalid run source accepted");
+        Check(Plan(root, invalid, 1).Contains("from must refer", StringComparison.Ordinal),
+            "Invalid run source accepted");
         invalid = Copy(simple);
         invalid["nodes"]![1]!["argumnts"] = new JsonArray();
         Check(Plan(root, invalid, 1).Contains("argumnts", StringComparison.Ordinal), "Unknown schema field accepted");
@@ -168,17 +178,20 @@ internal static class WorkflowTests
         invalid["nodes"]!.AsArray().Add(invalid["nodes"]![0]!.DeepClone());
         Check(Plan(root, invalid, 1).Contains("unique", StringComparison.Ordinal), "Duplicate node ID accepted");
         invalid = J(
-                                 /*lang=json,strict*/
-                                 """{"schemaVersion":2,"contexts":{"worker":{"buildDirectory":"worker space","mode":"adopt"}},"nodes":[{"id":"unbuilt","kind":"ctest","context":"worker"}]}""");
-        Check(Plan(root, invalid, 1).Contains("build ancestor", StringComparison.Ordinal), "CTest without preparation accepted");
+            /*lang=json,strict*/
+            """{"schemaVersion":2,"contexts":{"worker":{"buildDirectory":"worker space","mode":"adopt"}},"nodes":[{"id":"unbuilt","kind":"ctest","context":"worker"}]}""");
+        Check(Plan(root, invalid, 1).Contains("build ancestor", StringComparison.Ordinal),
+            "CTest without preparation accepted");
         Check(Plan(root, simple, 1, "--only", "missing").Contains("Unknown selected node", StringComparison.Ordinal),
             "Invalid selection accepted");
-        Check(Plan(root, simple, 1, "--controller-build-dir", build).Contains("Unsafe nested build", StringComparison.Ordinal),
+        Check(
+            Plan(root, simple, 1, "--controller-build-dir", build)
+                .Contains("Unsafe nested build", StringComparison.Ordinal),
             "Controller guard failed");
         JsonObject noTests =
             J(
-                                     /*lang=json,strict*/
-                                     """{"schemaVersion":2,"contexts":{"worker":{"buildDirectory":"worker space","mode":"adopt"}},"nodes":[{"id":"build","kind":"build","context":"worker","target":"second"},{"id":"empty","kind":"ctest","context":"worker","dependsOn":["build"],"testRegex":"does-not-exist"}]}""");
+                /*lang=json,strict*/
+                """{"schemaVersion":2,"contexts":{"worker":{"buildDirectory":"worker space","mode":"adopt"}},"nodes":[{"id":"build","kind":"build","context":"worker","target":"second"},{"id":"empty","kind":"ctest","context":"worker","dependsOn":["build"],"testRegex":"does-not-exist"}]}""");
         (report, _) = Workflow(root, noTests, expected: 1, name: "empty-ctest");
         Check(Status(report, "empty") == "failed", "Empty CTest selection succeeded");
         Pass("failure propagation, backend failure and graph validation");
@@ -187,7 +200,8 @@ internal static class WorkflowTests
         Configure(source, multi, multi: true);
         JsonObject multiDoc = Copy(simple);
         multiDoc["contexts"]!["worker"]!["buildDirectory"] = "multi";
-        Check(Plan(root, multiDoc, 1).Contains("Multi-config build", StringComparison.Ordinal), "Ambiguous multi-config accepted");
+        Check(Plan(root, multiDoc, 1).Contains("Multi-config build", StringComparison.Ordinal),
+            "Ambiguous multi-config accepted");
         multiDoc["contexts"]!["worker"]!["configuration"] = "Release";
         (report, _) = Workflow(root, multiDoc, name: "multi");
         AllSucceeded(report);
@@ -204,16 +218,21 @@ internal static class WorkflowTests
                 .Contains("sequence completed", StringComparison.Ordinal), "Legacy sequence failed");
         string sequenceRoot = Path.Combine(build, ".cmakeworkflow", "sequences");
         string successfulSequence = Directory.GetDirectories(sequenceRoot).Single();
-        JsonArray sequenceCommands = JsonNode.Parse(File.ReadAllText(Path.Combine(successfulSequence, "commands.json")))!.AsArray();
+        JsonArray sequenceCommands =
+            JsonNode.Parse(File.ReadAllText(Path.Combine(successfulSequence, "commands.json")))!.AsArray();
         Check(File.Exists(Path.Combine(successfulSequence, "commands.native", "journal.sqlite")) &&
-              sequenceCommands.Select(x => S(x?["label"])).SequenceEqual(["build-first", "run-first", "build-second", "run-second"]) &&
-              sequenceCommands.All(x => x?["returncode"]?.GetValue<int>() == 0 && x?["capture_logs"]?.GetValue<bool>() == false) &&
+              sequenceCommands.Select(x => S(x?["label"]))
+                  .SequenceEqual(["build-first", "run-first", "build-second", "run-second"]) &&
+              sequenceCommands.All(x =>
+                  x?["returncode"]?.GetValue<int>() == 0 && x?["capture_logs"]?.GetValue<bool>() == false) &&
               S(sequenceCommands[0]?["external_output_sha256"]) == S(sequenceCommands[1]?["executable_sha256"]) &&
               S(sequenceCommands[2]?["external_output_sha256"]) == S(sequenceCommands[3]?["executable_sha256"]),
             "Sequence did not preserve native interleaved execution evidence.");
-        _ = RunCli(1, "workflow", "sequence", "--build-dir", build, "--first", "first", "--second", "second", "--first-arg", "fail");
+        _ = RunCli(1, "workflow", "sequence", "--build-dir", build, "--first", "first", "--second", "second",
+            "--first-arg", "fail");
         string failedSequence = Directory.GetDirectories(sequenceRoot).Single(path => path != successfulSequence);
-        JsonArray failedCommands = JsonNode.Parse(File.ReadAllText(Path.Combine(failedSequence, "commands.json")))!.AsArray();
+        JsonArray failedCommands =
+            JsonNode.Parse(File.ReadAllText(Path.Combine(failedSequence, "commands.json")))!.AsArray();
         Check(failedCommands.Count == 2 && failedCommands[1]?["returncode"]?.GetValue<int>() == 7,
             "Sequence dispatched the second build after failure or lost the exit code.");
         Pass("multi-config resolution, prepared bridge and native sequence");
@@ -225,7 +244,9 @@ internal static class WorkflowTests
         // Report the actual terminal state and Win32 cleanup error instead of
         // losing the only evidence in a generic assertion failure on CI.
         JsonObject timedOutRun = Item(report, "run");
-        Check(Status(report, "run") == "failed" && S(timedOutRun["error"]).Contains("Timed out", StringComparison.Ordinal),
+        Check(
+            Status(report, "run") == "failed" &&
+            S(timedOutRun["error"]).Contains("Timed out", StringComparison.Ordinal),
             "Timeout did not stop execution: " + timedOutRun.ToJsonString());
         if (OperatingSystem.IsLinux())
         {
@@ -236,7 +257,8 @@ internal static class WorkflowTests
         Pass("timeout and process-tree cleanup");
 
         JsonObject parallel = Copy(simple);
-        parallel["contexts"]!["other"] = J(/*lang=json,strict*/ """{"buildDirectory":"multi","configuration":"Release","mode":"adopt"}""");
+        parallel["contexts"]!["other"] = J( /*lang=json,strict*/
+            """{"buildDirectory":"multi","configuration":"Release","mode":"adopt"}""");
         parallel["nodes"] = JsonNode.Parse("""
                                            [
                                              {"id":"build-first","kind":"build","context":"worker","target":"first"},
@@ -251,7 +273,8 @@ internal static class WorkflowTests
         JsonObject two = Item(report, "sleep-two");
         Check(string.Compare(S(one["startedAt"]), S(two["finishedAt"]), StringComparison.Ordinal) < 0
               && string.Compare(S(two["startedAt"]), S(one["finishedAt"]), StringComparison.Ordinal) < 0
-              && string.Compare(S(Item(report, "benchmark")["startedAt"]), S(two["finishedAt"]), StringComparison.Ordinal) >= 0,
+              && string.Compare(S(Item(report, "benchmark")["startedAt"]), S(two["finishedAt"]),
+                  StringComparison.Ordinal) >= 0,
             "Parallel/exclusive scheduling failed");
         foreach (JsonNode? node in parallel["nodes"]!.AsArray())
         {
@@ -265,17 +288,21 @@ internal static class WorkflowTests
         one = Item(report, "sleep-one");
         two = Item(report, "sleep-two");
         Check(string.Compare(S(one["finishedAt"]), S(two["startedAt"]), StringComparison.Ordinal) <= 0
-              || string.Compare(S(two["finishedAt"]), S(one["startedAt"]), StringComparison.Ordinal) <= 0, "Resource constraint failed");
+              || string.Compare(S(two["finishedAt"]), S(one["startedAt"]), StringComparison.Ordinal) <= 0,
+            "Resource constraint failed");
         Pass("parallel scheduling, exclusive nodes and resource ownership");
 
         if (!OperatingSystem.IsWindows())
         {
             string alias = Path.Combine(root, "worker-alias");
             _ = Directory.CreateSymbolicLink(alias, build);
-            Check(Plan(root, simple, 1, "--controller-build-dir", alias).Contains("Unsafe nested build", StringComparison.Ordinal),
+            Check(
+                Plan(root, simple, 1, "--controller-build-dir", alias)
+                    .Contains("Unsafe nested build", StringComparison.Ordinal),
                 "Controller alias bypassed guard");
             JsonObject aliased = Copy(parallel);
-            aliased["contexts"]!["other"] = J(/*lang=json,strict*/ """{"buildDirectory":"worker-alias","mode":"adopt"}""");
+            aliased["contexts"]!["other"] =
+                J( /*lang=json,strict*/ """{"buildDirectory":"worker-alias","mode":"adopt"}""");
             foreach (JsonNode? node in aliased["nodes"]!.AsArray())
             {
                 _ = node!.AsObject().Remove("resources");
@@ -294,8 +321,8 @@ internal static class WorkflowTests
             waiting["nodes"]![1]!["arguments"] = new JsonArray("sleep", "30000");
             waiting["nodes"]!.AsArray()
                 .Add(J(
-                                         /*lang=json,strict*/
-                                         """{"id":"after","kind":"invoke","context":"worker","target":"existing_action","dependsOn":["run"]}"""));
+                    /*lang=json,strict*/
+                    """{"id":"after","kind":"invoke","context":"worker","target":"existing_action","dependsOn":["run"]}"""));
             string manifest = Write(Path.Combine(root, "waiting.json"), waiting.ToJsonString());
             string results = Path.Combine(root, "cancel-results");
             string marker = Path.Combine(build, "ready.pid");
@@ -392,7 +419,8 @@ internal static class WorkflowTests
                 }
 
                 child = Process.GetProcessById(childPid);
-                string journal = Directory.EnumerateFiles(crashResults, "run.json", SearchOption.AllDirectories).Single();
+                string journal = Directory.EnumerateFiles(crashResults, "run.json", SearchOption.AllDirectories)
+                    .Single();
                 string runDirectory = Path.GetDirectoryName(journal)!;
                 string admitted = File.ReadAllText(journal);
                 Check(Status(J(admitted), "run") == "running", "External operation has no write-ahead checkpoint");

@@ -30,7 +30,7 @@ internal static class WorkflowSourceSnapshotExecution
         ct.ThrowIfCancellationRequested();
 
         WorkflowDocument document = JsonSerializer.Deserialize(acceptedManifest, WorkflowJson.Default.WorkflowDocument)
-            ?? throw new InvalidDataException("Empty accepted workflow manifest.");
+                                    ?? throw new InvalidDataException("Empty accepted workflow manifest.");
         return PlanAsync(paths, operationId, originalManifest, resultsDirectory, document,
             Convert.ToHexString(SHA256.HashData(acceptedManifest)), sourceSnapshotId, only, ct, resume);
     }
@@ -64,6 +64,7 @@ internal static class WorkflowSourceSnapshotExecution
         {
             throw new InvalidOperationException("source_snapshot_results_overlap_materialization");
         }
+
         if (!resume && Directory.Exists(buildRoot) && Directory.EnumerateFileSystemEntries(buildRoot).Any())
         {
             throw new InvalidOperationException("source_snapshot_build_tree_not_fresh");
@@ -80,6 +81,7 @@ internal static class WorkflowSourceSnapshotExecution
         {
             throw new InvalidDataException("Source snapshot does not contain CMakeLists.txt at its root.");
         }
+
         SourceBoundManifestArtifacts? manifestArtifacts = allowManifestArtifacts
             ? SourceBoundArtifactLayout.Validate(document, originalManifest, originalSource, sourceManifest)
                 ?.Map(paths, materialized, results, sourceSnapshotId)
@@ -92,6 +94,7 @@ internal static class WorkflowSourceSnapshotExecution
         {
             await VerifyExistingMaterializationAsync(sourceManifest, materialized, ct);
         }
+
         ct.ThrowIfCancellationRequested();
 
         // Every context receives a fresh, operation-scoped build path. Assign
@@ -117,6 +120,7 @@ internal static class WorkflowSourceSnapshotExecution
                 paths.Read(path);
             }
         }
+
         WorkflowPlan plan = await WorkflowPlanner.LoadDocumentAsync(originalManifest, document,
             manifestHash, only, null, GuardPlannedPath, manifestArtifacts, ct);
         await VerifyExistingMaterializationAsync(sourceManifest, materialized, ct);
@@ -147,16 +151,20 @@ internal static class WorkflowSourceSnapshotExecution
             }
 
             string requested = Path.IsPathFullyQualified(context.SourceDirectory)
-                ? context.SourceDirectory : Path.Combine(manifestBase, context.SourceDirectory);
+                ? context.SourceDirectory
+                : Path.Combine(manifestBase, context.SourceDirectory);
             string canonical = paths.Require(requested);
             if (allowManifestArtifacts && !WorkflowPlanner.PathComparer.Equals(Path.GetFullPath(requested), canonical))
             {
-                throw new InvalidDataException("Source-bound manifest root cannot refer through a redirected source directory.");
+                throw new InvalidDataException(
+                    "Source-bound manifest root cannot refer through a redirected source directory.");
             }
+
             if (originalSource is not null && !WorkflowPlanner.PathComparer.Equals(originalSource, canonical))
             {
                 throw new InvalidOperationException("source_snapshot_multiple_source_roots_unsupported");
             }
+
             originalSource = canonical;
         }
 
@@ -194,6 +202,7 @@ internal static class WorkflowSourceSnapshotExecution
             {
                 _ = expectedDirectories.Add(string.Join("/", segments.Take(i)));
             }
+
             string file = Path.Combine(root, entry.Path.Replace('/', Path.DirectorySeparatorChar));
             string walk = root;
             foreach (string segment in entry.Path.Split('/'))
@@ -205,10 +214,12 @@ internal static class WorkflowSourceSnapshotExecution
                     throw new InvalidDataException("Materialized source is missing or redirected: " + entry.Path);
                 }
             }
+
             if (!File.Exists(file))
             {
                 throw new InvalidDataException("Materialized source is missing: " + entry.Path);
             }
+
             await using FileStream input = File.OpenRead(file);
             if (input.Length != entry.Size || SnapshotFile.IsExecutable(file) != entry.Executable ||
                 !Convert.ToHexString(await SHA256.HashDataAsync(input, ct))
@@ -217,6 +228,7 @@ internal static class WorkflowSourceSnapshotExecution
                 throw new InvalidDataException("Materialized source changed: " + entry.Path);
             }
         }
+
         HashSet<string> actual = new(WorkflowPlanner.PathComparer);
         foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
         {
@@ -224,10 +236,12 @@ internal static class WorkflowSourceSnapshotExecution
             string relative = Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
             _ = actual.Add(relative);
         }
+
         if (!actual.SetEquals(expected))
         {
             throw new InvalidDataException("Materialized source contains extra or missing files.");
         }
+
         HashSet<string> actualDirectories = new(WorkflowPlanner.PathComparer);
         foreach (string directory in Directory.EnumerateDirectories(root, "*", SearchOption.AllDirectories))
         {
@@ -236,9 +250,11 @@ internal static class WorkflowSourceSnapshotExecution
             {
                 throw new InvalidDataException("Materialized source contains a redirected directory.");
             }
+
             _ = actualDirectories.Add(Path.GetRelativePath(root, directory)
                 .Replace(Path.DirectorySeparatorChar, '/'));
         }
+
         if (!actualDirectories.SetEquals(expectedDirectories))
         {
             throw new InvalidDataException("Materialized source contains extra or missing directories.");

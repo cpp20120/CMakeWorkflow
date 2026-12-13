@@ -20,28 +20,28 @@ internal static class IncrementalCheckpointRows
 
     internal const string Schema = """
 
-        CREATE TABLE incremental_checkpoint_heads (
-            scope TEXT PRIMARY KEY,
-            generation INTEGER NOT NULL CHECK(generation>0),
-            node_count INTEGER NOT NULL CHECK(node_count BETWEEN 0 AND 16384),
-            header BLOB NOT NULL CHECK(length(header) BETWEEN 16 AND 16777224),
-            root BLOB NOT NULL CHECK(length(root)=32),
-            binding BLOB NOT NULL CHECK(length(binding)=32)
-        ) STRICT, WITHOUT ROWID;
-        CREATE TABLE incremental_checkpoint_nodes (
-            scope TEXT NOT NULL,
-            position INTEGER NOT NULL CHECK(position BETWEEN 0 AND 16383),
-            node_id TEXT NOT NULL,
-            frame BLOB NOT NULL CHECK(length(frame) BETWEEN 16 AND 16777224),
-            PRIMARY KEY(scope,position), UNIQUE(scope,node_id)
-        ) STRICT, WITHOUT ROWID;
-        CREATE TABLE incremental_checkpoint_hashes (
-            scope TEXT NOT NULL,
-            slot INTEGER NOT NULL CHECK(slot BETWEEN 1 AND 32767),
-            digest BLOB NOT NULL CHECK(length(digest)=32),
-            PRIMARY KEY(scope,slot)
-        ) STRICT, WITHOUT ROWID;
-        """;
+                                   CREATE TABLE incremental_checkpoint_heads (
+                                       scope TEXT PRIMARY KEY,
+                                       generation INTEGER NOT NULL CHECK(generation>0),
+                                       node_count INTEGER NOT NULL CHECK(node_count BETWEEN 0 AND 16384),
+                                       header BLOB NOT NULL CHECK(length(header) BETWEEN 16 AND 16777224),
+                                       root BLOB NOT NULL CHECK(length(root)=32),
+                                       binding BLOB NOT NULL CHECK(length(binding)=32)
+                                   ) STRICT, WITHOUT ROWID;
+                                   CREATE TABLE incremental_checkpoint_nodes (
+                                       scope TEXT NOT NULL,
+                                       position INTEGER NOT NULL CHECK(position BETWEEN 0 AND 16383),
+                                       node_id TEXT NOT NULL,
+                                       frame BLOB NOT NULL CHECK(length(frame) BETWEEN 16 AND 16777224),
+                                       PRIMARY KEY(scope,position), UNIQUE(scope,node_id)
+                                   ) STRICT, WITHOUT ROWID;
+                                   CREATE TABLE incremental_checkpoint_hashes (
+                                       scope TEXT NOT NULL,
+                                       slot INTEGER NOT NULL CHECK(slot BETWEEN 1 AND 32767),
+                                       digest BLOB NOT NULL CHECK(length(digest)=32),
+                                       PRIMARY KEY(scope,slot)
+                                   ) STRICT, WITHOUT ROWID;
+                                   """;
 
     internal static bool EnabledForNewStores =>
         Environment.GetEnvironmentVariable("CMAKEWORKFLOW_INCREMENTAL_CHECKPOINTS") == "1";
@@ -58,8 +58,8 @@ internal static class IncrementalCheckpointRows
     internal static Head? ReadHead(SqliteConnection database, SqliteTransaction transaction, string scope)
     {
         using SqliteCommand query = Command(database, transaction, scope, """
-            SELECT generation,node_count,header,root,binding FROM incremental_checkpoint_heads WHERE scope=$scope;
-            """);
+                                                                          SELECT generation,node_count,header,root,binding FROM incremental_checkpoint_heads WHERE scope=$scope;
+                                                                          """);
         using SqliteDataReader row = query.ExecuteReader();
         if (!row.Read())
         {
@@ -92,9 +92,16 @@ internal static class IncrementalCheckpointRows
     // are concatenated 32-byte digests, starting at the leaf level. The position
     // and node count determine the orientation and the exact path length.
     internal sealed record NodeProof(int Position, string Id, byte[] Frame, byte[] Siblings);
-    internal sealed record SelectionEvidence(int Count, byte[] HeaderFrame, byte[] Root, byte[] Binding,
+
+    internal sealed record SelectionEvidence(
+        int Count,
+        byte[] HeaderFrame,
+        byte[] Root,
+        byte[] Binding,
         IReadOnlyList<NodeProof> Proofs);
+
     internal sealed record VerifiedSelection(Head Head, IReadOnlyList<NodeResult> Nodes);
+
     internal sealed record CapturedSelection(SelectionEvidence Evidence, VerifiedSelection Verified);
 
     // Capture historical evidence in the same SQLite transaction as the decision
@@ -120,7 +127,8 @@ internal static class IncrementalCheckpointRows
     // or mutable node/hash rows. The expected revision is a separate identity.
     internal static VerifiedSelection VerifyEvidence(string scope, Revision expected, SelectionEvidence evidence)
     {
-        Head head = DecodeHead(scope, expected.Generation, evidence.Count, evidence.HeaderFrame, evidence.Root, evidence.Binding);
+        Head head = DecodeHead(scope, expected.Generation, evidence.Count, evidence.HeaderFrame, evidence.Root,
+            evidence.Binding);
         if (head.Identity != expected || evidence.Proofs.Count > head.Count)
         {
             throw new InvalidDataException("Incremental checkpoint evidence revision or selection changed.");
@@ -170,7 +178,7 @@ internal static class IncrementalCheckpointRows
         string scope, Revision expected, IReadOnlyList<int> positions, List<NodeProof>? proofs, out Head head)
     {
         head = ReadHead(database, transaction, scope) ??
-            throw new InvalidOperationException("native_checkpoint_missing");
+               throw new InvalidOperationException("native_checkpoint_missing");
         if (head.Identity != expected)
         {
             throw new InvalidDataException("Incremental checkpoint revision changed.");
@@ -185,13 +193,13 @@ internal static class IncrementalCheckpointRows
         HashSet<int> seen = [];
         List<NodeResult> results = new(positions.Count);
         using SqliteCommand node = Command(database, transaction, scope, """
-            SELECT node_id,frame FROM incremental_checkpoint_nodes WHERE scope=$scope AND position=$position;
-            """);
+                                                                         SELECT node_id,frame FROM incremental_checkpoint_nodes WHERE scope=$scope AND position=$position;
+                                                                         """);
         _ = node.Parameters.Add("$position", SqliteType.Integer);
         node.Prepare();
         using SqliteCommand hash = Command(database, transaction, scope, """
-            SELECT digest FROM incremental_checkpoint_hashes WHERE scope=$scope AND slot=$slot;
-            """);
+                                                                         SELECT digest FROM incremental_checkpoint_hashes WHERE scope=$scope AND slot=$slot;
+                                                                         """);
         _ = hash.Parameters.Add("$slot", SqliteType.Integer);
         hash.Prepare();
         foreach (int position in positions)
@@ -264,17 +272,18 @@ internal static class IncrementalCheckpointRows
             : result;
     }
 
-    internal static NativeExecutionCheckpoint Read(SqliteConnection database, SqliteTransaction transaction, string scope)
+    internal static NativeExecutionCheckpoint Read(SqliteConnection database, SqliteTransaction transaction,
+        string scope)
     {
         Head head = ReadHead(database, transaction, scope) ??
-            throw new InvalidOperationException("native_checkpoint_missing");
+                    throw new InvalidOperationException("native_checkpoint_missing");
         int leaves = LeafCount(head.Count);
         byte[][] tree = NewTree(leaves);
         List<NodeResult> nodes = new(head.Count);
         HashSet<string> ids = new(StringComparer.Ordinal);
         using SqliteCommand query = Command(database, transaction, scope, """
-            SELECT position,node_id,frame FROM incremental_checkpoint_nodes WHERE scope=$scope ORDER BY position;
-            """);
+                                                                          SELECT position,node_id,frame FROM incremental_checkpoint_nodes WHERE scope=$scope ORDER BY position;
+                                                                          """);
         using SqliteDataReader row = query.ExecuteReader();
         while (row.Read())
         {
@@ -323,17 +332,22 @@ internal static class IncrementalCheckpointRows
         NativeExecutionCheckpoint state, Head? previous, IEnumerable<int>? dirty)
     {
         int count = state.Report.Nodes.Count;
-        if (state.OperationId != scope || count > MaxNodes || state.Generation != checked((previous?.Header.Generation ?? 0) + 1) ||
+        if (state.OperationId != scope || count > MaxNodes ||
+            state.Generation != checked((previous?.Header.Generation ?? 0) + 1) ||
             (previous is not null && count != previous.Count) || (dirty is not null && previous is null))
         {
             throw new InvalidDataException("Incremental checkpoint generation or shape changed.");
         }
 
         if (previous is not null && (state.EventCursor < previous.Header.EventCursor || (previous.Header with
-        { Generation = state.Generation, EventCursor = state.EventCursor, Report = state.Report }) != state ||
-            previous.Header.Report.ManifestHash != state.Report.ManifestHash ||
-            previous.Header.Report.SourceSnapshotId != state.Report.SourceSnapshotId ||
-            previous.Header.Report.Workflow != state.Report.Workflow))
+        {
+            Generation = state.Generation,
+            EventCursor = state.EventCursor,
+            Report = state.Report
+        }) != state ||
+                                     previous.Header.Report.ManifestHash != state.Report.ManifestHash ||
+                                     previous.Header.Report.SourceSnapshotId != state.Report.SourceSnapshotId ||
+                                     previous.Header.Report.Workflow != state.Report.Workflow))
         {
             throw new InvalidDataException("Incremental checkpoint admission binding changed.");
         }
@@ -349,11 +363,11 @@ internal static class IncrementalCheckpointRows
             : WriteDirty(database, transaction, scope, state.Report, leaves, previous!.Root, dirty);
         byte[] header = NativeExecutionReportCodec.EncodeCheckpoint(state, includeNodes: false);
         using SqliteCommand write = Command(database, transaction, scope, """
-            INSERT INTO incremental_checkpoint_heads(scope,generation,node_count,header,root,binding)
-            VALUES($scope,$generation,$count,$header,$root,$binding)
-            ON CONFLICT(scope) DO UPDATE SET generation=excluded.generation,node_count=excluded.node_count,
-                header=excluded.header,root=excluded.root,binding=excluded.binding;
-            """);
+                                                                          INSERT INTO incremental_checkpoint_heads(scope,generation,node_count,header,root,binding)
+                                                                          VALUES($scope,$generation,$count,$header,$root,$binding)
+                                                                          ON CONFLICT(scope) DO UPDATE SET generation=excluded.generation,node_count=excluded.node_count,
+                                                                              header=excluded.header,root=excluded.root,binding=excluded.binding;
+                                                                          """);
         _ = write.Parameters.AddWithValue("$generation", state.Generation);
         _ = write.Parameters.AddWithValue("$count", count);
         _ = write.Parameters.AddWithValue("$header", header);
@@ -361,20 +375,22 @@ internal static class IncrementalCheckpointRows
         byte[] binding = Binding(header, root, count);
         _ = write.Parameters.AddWithValue("$binding", binding);
         _ = write.ExecuteNonQuery();
-        return new(state.Generation, state.EventCursor, Convert.ToHexStringLower(root), Convert.ToHexStringLower(binding));
+        return new(state.Generation, state.EventCursor, Convert.ToHexStringLower(root),
+            Convert.ToHexStringLower(binding));
     }
 
     private static void VerifyFullShape(SqliteConnection database, SqliteTransaction transaction, string scope,
         WorkflowReport report, bool exists)
     {
         using SqliteCommand query = Command(database, transaction, scope, """
-            SELECT position,node_id FROM incremental_checkpoint_nodes WHERE scope=$scope ORDER BY position;
-            """);
+                                                                          SELECT position,node_id FROM incremental_checkpoint_nodes WHERE scope=$scope ORDER BY position;
+                                                                          """);
         using SqliteDataReader row = query.ExecuteReader();
         int index = 0;
         while (row.Read())
         {
-            if (!exists || index >= report.Nodes.Count || row.GetInt32(0) != index || row.GetString(1) != report.Nodes[index].Id)
+            if (!exists || index >= report.Nodes.Count || row.GetInt32(0) != index ||
+                row.GetString(1) != report.Nodes[index].Id)
             {
                 throw new InvalidDataException("Incremental checkpoint graph identity changed.");
             }
@@ -392,14 +408,14 @@ internal static class IncrementalCheckpointRows
         WorkflowReport report, int leaves)
     {
         using SqliteCommand clear = Command(database, transaction, scope, """
-            DELETE FROM incremental_checkpoint_nodes WHERE scope=$scope;
-            DELETE FROM incremental_checkpoint_hashes WHERE scope=$scope;
-            """);
+                                                                          DELETE FROM incremental_checkpoint_nodes WHERE scope=$scope;
+                                                                          DELETE FROM incremental_checkpoint_hashes WHERE scope=$scope;
+                                                                          """);
         _ = clear.ExecuteNonQuery();
         byte[][] tree = NewTree(leaves);
         using SqliteCommand node = Command(database, transaction, scope, """
-            INSERT INTO incremental_checkpoint_nodes(scope,position,node_id,frame) VALUES($scope,$position,$id,$frame);
-            """);
+                                                                         INSERT INTO incremental_checkpoint_nodes(scope,position,node_id,frame) VALUES($scope,$position,$id,$frame);
+                                                                         """);
         SqliteParameter position = node.Parameters.Add("$position", SqliteType.Integer);
         SqliteParameter id = node.Parameters.Add("$id", SqliteType.Text);
         SqliteParameter frame = node.Parameters.Add("$frame", SqliteType.Blob);
@@ -429,20 +445,20 @@ internal static class IncrementalCheckpointRows
         WorkflowReport report, int leaves, byte[] previousRoot, IEnumerable<int> dirty)
     {
         using SqliteCommand read = Command(database, transaction, scope, """
-            SELECT digest FROM incremental_checkpoint_hashes WHERE scope=$scope AND slot=$slot;
-            """);
+                                                                         SELECT digest FROM incremental_checkpoint_hashes WHERE scope=$scope AND slot=$slot;
+                                                                         """);
         _ = read.Parameters.Add("$slot", SqliteType.Integer);
         read.Prepare();
         using SqliteCommand hash = HashWriter(database, transaction, scope);
         using SqliteCommand priorNode = Command(database, transaction, scope, """
-            SELECT frame FROM incremental_checkpoint_nodes WHERE scope=$scope AND position=$position AND node_id=$id;
-            """);
+                                                                              SELECT frame FROM incremental_checkpoint_nodes WHERE scope=$scope AND position=$position AND node_id=$id;
+                                                                              """);
         _ = priorNode.Parameters.Add("$position", SqliteType.Integer);
         _ = priorNode.Parameters.Add("$id", SqliteType.Text);
         priorNode.Prepare();
         using SqliteCommand node = Command(database, transaction, scope, """
-            UPDATE incremental_checkpoint_nodes SET frame=$frame WHERE scope=$scope AND position=$position AND node_id=$id;
-            """);
+                                                                         UPDATE incremental_checkpoint_nodes SET frame=$frame WHERE scope=$scope AND position=$position AND node_id=$id;
+                                                                         """);
         _ = node.Parameters.Add("$position", SqliteType.Integer);
         _ = node.Parameters.Add("$id", SqliteType.Text);
         _ = node.Parameters.Add("$frame", SqliteType.Blob);
@@ -545,8 +561,10 @@ internal static class IncrementalCheckpointRows
         return SHA256.HashData(data);
     }
 
-    [SuppressMessage("Security", "CA2100", Justification = "Only fixed SQL statements are passed to this helper; scope and record values are parameters.")]
-    private static SqliteCommand Command(SqliteConnection database, SqliteTransaction transaction, string scope, string text)
+    [SuppressMessage("Security", "CA2100",
+        Justification = "Only fixed SQL statements are passed to this helper; scope and record values are parameters.")]
+    private static SqliteCommand Command(SqliteConnection database, SqliteTransaction transaction, string scope,
+        string text)
     {
         SqliteCommand command = database.CreateCommand();
         command.Transaction = transaction;
@@ -558,9 +576,9 @@ internal static class IncrementalCheckpointRows
     private static SqliteCommand HashWriter(SqliteConnection database, SqliteTransaction transaction, string scope)
     {
         SqliteCommand command = Command(database, transaction, scope, """
-            INSERT INTO incremental_checkpoint_hashes(scope,slot,digest) VALUES($scope,$slot,$digest)
-            ON CONFLICT(scope,slot) DO UPDATE SET digest=excluded.digest;
-            """);
+                                                                      INSERT INTO incremental_checkpoint_hashes(scope,slot,digest) VALUES($scope,$slot,$digest)
+                                                                      ON CONFLICT(scope,slot) DO UPDATE SET digest=excluded.digest;
+                                                                      """);
         _ = command.Parameters.Add("$slot", SqliteType.Integer);
         _ = command.Parameters.Add("$digest", SqliteType.Blob);
         command.Prepare();
@@ -570,7 +588,8 @@ internal static class IncrementalCheckpointRows
     private static byte[] ReadHash(SqliteCommand read, int slot)
     {
         read.Parameters["$slot"].Value = slot;
-        return read.ExecuteScalar() is byte[] digest && digest.Length == HashSize ? digest
+        return read.ExecuteScalar() is byte[] digest && digest.Length == HashSize
+            ? digest
             : throw new InvalidDataException("Missing incremental checkpoint authentication path.");
     }
 

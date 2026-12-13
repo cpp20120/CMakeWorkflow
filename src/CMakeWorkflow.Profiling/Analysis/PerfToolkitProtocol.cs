@@ -25,8 +25,17 @@ internal static class PerfToolkitProtocol
         TaskClock
     }
 
-    internal readonly record struct Sample(CpuEvent Event, uint? Pid, uint? Tid, uint? Cpu, ulong? Nanoseconds,
-        ulong? Ip, ulong? Period, bool OfflineUnwindRequested, int OmittedFrames, ulong[] Callchain);
+    internal readonly record struct Sample(
+        CpuEvent Event,
+        uint? Pid,
+        uint? Tid,
+        uint? Cpu,
+        ulong? Nanoseconds,
+        ulong? Ip,
+        ulong? Period,
+        bool OfflineUnwindRequested,
+        int OmittedFrames,
+        ulong[] Callchain);
 
     internal readonly record struct ScheduleCount(bool Configured, long Decoded, long Cooked);
 
@@ -37,12 +46,30 @@ internal static class PerfToolkitProtocol
         NewWakeup
     }
 
-    internal readonly record struct ScheduleRow(ScheduleEvent Event, ulong? Nanoseconds, uint? Cpu, uint? EmitterTid,
-        uint? PreviousTid, uint? NextTid, uint? WokenTid, uint? TargetCpu);
+    internal readonly record struct ScheduleRow(
+        ScheduleEvent Event,
+        ulong? Nanoseconds,
+        uint? Cpu,
+        uint? EmitterTid,
+        uint? PreviousTid,
+        uint? NextTid,
+        uint? WokenTid,
+        uint? TargetCpu);
 
-    internal sealed record Analysis(Result Generic, bool ReachedEndOfFile, long LossRecords, long RejectedSamples,
-        long? CpuSamples, long AttributedSamples, long SamplesWithCallchains, long OfflineUnwindSamples,
-        ScheduleCount Switches, ScheduleCount Wakeups, ScheduleCount NewWakeups, Sample[] Samples, ScheduleRow[] Schedule);
+    internal sealed record Analysis(
+        Result Generic,
+        bool ReachedEndOfFile,
+        long LossRecords,
+        long RejectedSamples,
+        long? CpuSamples,
+        long AttributedSamples,
+        long SamplesWithCallchains,
+        long OfflineUnwindSamples,
+        ScheduleCount Switches,
+        ScheduleCount Wakeups,
+        ScheduleCount NewWakeups,
+        Sample[] Samples,
+        ScheduleRow[] Schedule);
 
     internal static void Write(BinaryWriter writer, Result result)
     {
@@ -61,7 +88,8 @@ internal static class PerfToolkitProtocol
 
         Result result = new(reader.ReadInt32(), reader.ReadInt64(), reader.ReadInt64());
         return result.GenericEventRows >= 0 && result.ProcessingMilliseconds >= 0 && result.PeakRssBytes >= 0
-            ? result : throw new InvalidDataException("Invalid Perf Toolkit result values.");
+            ? result
+            : throw new InvalidDataException("Invalid Perf Toolkit result values.");
     }
 
     internal static void WriteAnalysis(BinaryWriter writer, Analysis analysis)
@@ -156,7 +184,7 @@ internal static class PerfToolkitProtocol
             int omitted = reader.ReadInt32();
             int frames = reader.ReadInt32();
             if (kind is < CpuEvent.Cycles or > CpuEvent.TaskClock || omitted is < 0 or > 8191
-                || frames is < 0 or > MaximumFrames)
+                                                                  || frames is < 0 or > MaximumFrames)
             {
                 throw new InvalidDataException("Invalid Perf Toolkit analytical sample.");
             }
@@ -172,7 +200,8 @@ internal static class PerfToolkitProtocol
 
         long scheduleTotal = switches.Cooked + wakeups.Cooked + newWakeups.Cooked;
         int scheduleRows = reader.ReadInt32();
-        if (scheduleTotal < 0 || scheduleTotal > generic.GenericEventRows || scheduleRows != Math.Min(scheduleTotal, MaximumSamples))
+        if (scheduleTotal < 0 || scheduleTotal > generic.GenericEventRows ||
+            scheduleRows != Math.Min(scheduleTotal, MaximumSamples))
         {
             throw new InvalidDataException("Invalid Perf Toolkit scheduling row count.");
         }

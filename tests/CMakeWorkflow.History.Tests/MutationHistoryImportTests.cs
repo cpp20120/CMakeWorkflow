@@ -23,23 +23,26 @@ internal static class MutationHistoryImportTests
                 ["definitionDocumentId"] = input.Id.Value,
                 ["definitionBlobId"] = input.Blob.Value
             }, trialId: trialId);
-        CommandResult observed = await journal.RunAsync("cmake", ["-E", "echo", "observed"], run, TimeSpan.FromSeconds(30), null, ct);
+        CommandResult observed = await journal.RunAsync("cmake", ["-E", "echo", "observed"], run,
+            TimeSpan.FromSeconds(30), null, ct);
         if (observed.ExitCode != 0)
         {
             throw new InvalidOperationException("Mutation History fixture command failed.");
         }
+
         MutationResultEvidence result = new(trial, input.Id.Value, "succeeded", new string('b', 64),
             [new("graph", "PASS", "")], [new("graph-drop", "graph", "task_graph", "KILLED(property)", 0.25, "")]);
         DocumentDescriptor output = await CampaignEvidenceDocuments.PublishAsync(storePath, result.Encode(),
             DocumentCodec.MutationResultCapnp, "result", null, ct);
         DateTimeOffset now = DateTimeOffset.UtcNow;
-        CampaignTerminalEvidence terminal = await journal.SealAsync(new("mutation", "report.json", result.ReportSha256, now, now, "succeeded")
-        {
-            DefinitionDocumentId = input.Id.Value,
-            DefinitionBlobId = input.Blob.Value,
-            ResultDocumentId = output.Id.Value,
-            ResultBlobId = output.Blob.Value
-        });
+        CampaignTerminalEvidence terminal = await journal.SealAsync(
+            new("mutation", "report.json", result.ReportSha256, now, now, "succeeded")
+            {
+                DefinitionDocumentId = input.Id.Value,
+                DefinitionBlobId = input.Blob.Value,
+                ResultDocumentId = output.Id.Value,
+                ResultBlobId = output.Blob.Value
+            });
         string marker = Path.Combine(run, CampaignTerminalEvidence.DirectoryName, CampaignTerminalEvidence.FileName);
         await File.WriteAllBytesAsync(marker, terminal.Encode(), ct);
         using HistoryStore history = new(Path.Combine(root, "mutation-history.sqlite"));
@@ -50,6 +53,7 @@ internal static class MutationHistoryImportTests
         {
             throw new InvalidOperationException("History did not import native mutation without JSON.");
         }
+
         Console.WriteLine("Protocol mutation History import without JSON passed.");
     }
 }

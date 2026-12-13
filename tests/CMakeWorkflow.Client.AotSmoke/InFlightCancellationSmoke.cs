@@ -85,14 +85,12 @@ internal static class InFlightCancellationSmoke
             catch (OperationCanceledException)
             {
             }
-
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
             catch (Exception error)
             {
                 await Console.Error.WriteLineAsync("In-flight request cleanup: " + error.Message);
             }
 #pragma warning restore CA1031
-
         }
     }
 

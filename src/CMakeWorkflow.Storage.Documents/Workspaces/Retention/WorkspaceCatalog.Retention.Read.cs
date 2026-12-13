@@ -9,11 +9,14 @@ public sealed partial class WorkspaceCatalog
 {
     public WorkspaceRetentionSnapshot InspectRetention(WorkspaceId workspace, CancellationToken ct = default) =>
         ReadRetentionAuthority([workspace], 250_000, 256L * 1024 * 1024, ct) ??
-        throw new InvalidOperationException("Run 'workspace retention migrate --offline' to enable the Workspace retention authority.");
+        throw new InvalidOperationException(
+            "Run 'workspace retention migrate --offline' to enable the Workspace retention authority.");
 
-    public RetentionObligation InspectRetentionPin(WorkspaceId workspace, RetentionPinId id) => InspectHold(workspace, id.Value, 1);
+    public RetentionObligation InspectRetentionPin(WorkspaceId workspace, RetentionPinId id) =>
+        InspectHold(workspace, id.Value, 1);
 
-    public RetentionObligation InspectRetentionLease(WorkspaceId workspace, RetentionLeaseId id) => InspectHold(workspace, id.Value, 2);
+    public RetentionObligation InspectRetentionLease(WorkspaceId workspace, RetentionLeaseId id) =>
+        InspectHold(workspace, id.Value, 2);
 
     private RetentionObligation InspectHold(WorkspaceId workspace, Guid id, int kind)
     {
@@ -21,12 +24,15 @@ public sealed partial class WorkspaceCatalog
         RequireRetentionSchema(connection);
         using SqliteTransaction tx = BeginRead(connection);
         (RetentionCommandRow origin, RetentionCommandRow head) = ReadHold(connection, tx, workspace, id, kind) ??
-            throw new KeyNotFoundException("Retention hold is absent.");
-        WorkspaceStorageDomain domain = FindBoundRetentionDomain(connection, tx, workspace, origin.Intent.Subject!.Resource.Domain);
+                                                                 throw new KeyNotFoundException(
+                                                                     "Retention hold is absent.");
+        WorkspaceStorageDomain domain =
+            FindBoundRetentionDomain(connection, tx, workspace, origin.Intent.Subject!.Resource.Domain);
         return ProjectHold(origin, head, domain);
     }
 
-    internal WorkspaceRetentionSnapshot? ReadRetentionAuthority(ImmutableArray<WorkspaceId> workspaces, int limit, long maximumBytes,
+    internal WorkspaceRetentionSnapshot? ReadRetentionAuthority(ImmutableArray<WorkspaceId> workspaces, int limit,
+        long maximumBytes,
         CancellationToken ct)
     {
         using SqliteConnection connection = Open(readOnly: true);
@@ -35,8 +41,10 @@ public sealed partial class WorkspaceCatalog
         {
             return null;
         }
+
         Guid catalog = ReadCatalogIdentity(connection, tx);
-        ImmutableArray<RetentionPolicyVersion>.Builder policies = ImmutableArray.CreateBuilder<RetentionPolicyVersion>();
+        ImmutableArray<RetentionPolicyVersion>.Builder
+            policies = ImmutableArray.CreateBuilder<RetentionPolicyVersion>();
         ImmutableArray<RetentionObligation>.Builder pins = ImmutableArray.CreateBuilder<RetentionObligation>();
         ImmutableArray<RetentionObligation>.Builder leases = ImmutableArray.CreateBuilder<RetentionObligation>();
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -48,13 +56,13 @@ public sealed partial class WorkspaceCatalog
             _ = ReadWorkspace(connection, tx, workspace);
             hash.AppendData(workspace.Value.ToByteArray(bigEndian: true));
             using (SqliteCommand command = Command(connection, tx, static sql => sql.CommandText = """
-                SELECT p.policy,p.revision,c.operation,c.workspace,c.intent,c.intent_sha,c.receipt,c.receipt_sha,c.complete,
-                       a.revision,h.operation,h.workspace,h.intent,h.intent_sha,h.receipt,h.receipt_sha,h.complete
-                FROM retention_policies p JOIN retention_commands c ON p.operation=c.operation
-                LEFT JOIN retention_activations a ON a.workspace=p.workspace AND a.policy=p.policy
-                LEFT JOIN retention_commands h ON h.operation=a.operation
-                WHERE p.workspace=$workspace ORDER BY p.policy,p.revision;
-                """, ("$workspace", WorkspaceIdentity.Encode(workspace.Value))))
+                       SELECT p.policy,p.revision,c.operation,c.workspace,c.intent,c.intent_sha,c.receipt,c.receipt_sha,c.complete,
+                              a.revision,h.operation,h.workspace,h.intent,h.intent_sha,h.receipt,h.receipt_sha,h.complete
+                       FROM retention_policies p JOIN retention_commands c ON p.operation=c.operation
+                       LEFT JOIN retention_activations a ON a.workspace=p.workspace AND a.policy=p.policy
+                       LEFT JOIN retention_commands h ON h.operation=a.operation
+                       WHERE p.workspace=$workspace ORDER BY p.policy,p.revision;
+                       """, ("$workspace", WorkspaceIdentity.Encode(workspace.Value))))
             using (SqliteDataReader row = command.ExecuteReader())
             {
                 while (row.Read())
@@ -65,14 +73,20 @@ public sealed partial class WorkspaceCatalog
                     RetentionCommandRow published = ReadRetentionCommand(row, 2, Consume);
                     long active = row.IsDBNull(9) ? 0 : row.GetInt64(9);
                     RetentionCommandRow? activation = active > 0 ? ReadRetentionCommand(row, 10, Consume) : null;
-                    if (published.Intent.Catalog != catalog || published.Intent.Scope.Workspace != workspace || published.Intent.Id != id ||
-                        published.Intent.Kind != RetentionMutationKind.PublishPolicy || published.Data.Revision != revision ||
-                        (activation is { } activated && (activated.Intent.Catalog != catalog || activated.Intent.Scope.Workspace != workspace ||
-                        activated.Intent.Id != id || activated.Intent.Kind != RetentionMutationKind.ActivatePolicy || activated.Data.Revision != active)))
+                    if (published.Intent.Catalog != catalog || published.Intent.Scope.Workspace != workspace ||
+                        published.Intent.Id != id ||
+                        published.Intent.Kind != RetentionMutationKind.PublishPolicy ||
+                        published.Data.Revision != revision ||
+                        (activation is { } activated &&
+                         (activated.Intent.Catalog != catalog || activated.Intent.Scope.Workspace != workspace ||
+                          activated.Intent.Id != id || activated.Intent.Kind != RetentionMutationKind.ActivatePolicy ||
+                          activated.Data.Revision != active)))
                     {
                         throw new InvalidDataException("Retention policy index differs from its canonical evidence.");
                     }
-                    policies.Add(new(workspace, new(id), new(revision), new(active), published.Intent.Rules, published.Intent.Reason!, published.Receipt,
+
+                    policies.Add(new(workspace, new(id), new(revision), new(active), published.Intent.Rules,
+                        published.Intent.Reason!, published.Receipt,
                         active == revision ? activation?.Receipt : null));
                     AddEvidence(1, published);
                     if (activation is not null)
@@ -102,13 +116,17 @@ public sealed partial class WorkspaceCatalog
                 {
                     throw new InvalidDataException("The retention hold's catalog or storage scope cannot be verified.");
                 }
+
                 (kind == 1 ? pins : leases).Add(ProjectHold(origin, head, domain));
                 AddEvidence(3, origin);
                 AddEvidence(4, head);
             }
+
             hash.AppendData([0]);
         }
-        WorkspaceRetentionSnapshot snapshot = new(catalog, policies.ToImmutable(), pins.ToImmutable(), leases.ToImmutable(),
+
+        WorkspaceRetentionSnapshot snapshot = new(catalog, policies.ToImmutable(), pins.ToImmutable(),
+            leases.ToImmutable(),
             Convert.ToHexStringLower(hash.GetHashAndReset()), "");
         return snapshot with { Sha256 = RetentionPolicyEvaluator.InventoryDigest(snapshot, ct) };
 
@@ -127,6 +145,7 @@ public sealed partial class WorkspaceCatalog
             {
                 throw new GraphLimitException("Workspace retention evidence read budget reached.");
             }
+
             bytes += count;
         }
 
@@ -140,31 +159,41 @@ public sealed partial class WorkspaceCatalog
         }
     }
 
-    private static RetentionObligation ProjectHold(RetentionCommandRow origin, RetentionCommandRow head, WorkspaceStorageDomain domain)
+    private static RetentionObligation ProjectHold(RetentionCommandRow origin, RetentionCommandRow head,
+        WorkspaceStorageDomain domain)
     {
         bool pin = origin.Intent.Kind == RetentionMutationKind.AddPin;
         RetentionSubject subject = origin.Intent.Subject!;
-        return new(origin.Intent.Scope.Workspace, pin ? new(origin.Intent.Id) : null, pin ? null : new(origin.Intent.Id), origin.Intent.Owner!.Value,
-            subject, origin.Intent.Reason!, head.Data.Revision, head.Data.State, head.Data.Created, head.Data.Observed, head.Data.Expires,
-            origin.Intent.Operation, head.Receipt, WorkspaceHoldVersion(domain, subject.Resource) is not null ? NativeHoldName(origin.Intent) : null);
+        return new(origin.Intent.Scope.Workspace, pin ? new(origin.Intent.Id) : null,
+            pin ? null : new(origin.Intent.Id), origin.Intent.Owner!.Value,
+            subject, origin.Intent.Reason!, head.Data.Revision, head.Data.State, head.Data.Created, head.Data.Observed,
+            head.Data.Expires,
+            origin.Intent.Operation, head.Receipt,
+            WorkspaceHoldVersion(domain, subject.Resource) is not null ? NativeHoldName(origin.Intent) : null);
     }
 
-    internal static void ProjectRetentionRoots(WorkspaceRetentionSnapshot snapshot, StorageDomainId catalog, ResourceGraphWriter writer)
+    internal static void ProjectRetentionRoots(WorkspaceRetentionSnapshot snapshot, StorageDomainId catalog,
+        ResourceGraphWriter writer)
     {
         foreach (RetentionPolicyVersion policy in snapshot.Policies)
         {
             if (policy.ActiveRevision != policy.Revision || !policy.Rules.Any(static rule => rule.Mode is
-                RetentionMode.Indefinite or RetentionMode.Duration or RetentionMode.ActiveAndRecoverable))
+                    RetentionMode.Indefinite or RetentionMode.Duration or RetentionMode.ActiveAndRecoverable))
             {
                 continue;
             }
-            ResourceIdentity evidence = new(catalog, ResourceKind.WorkspaceRetentionDeclaration, policy.Publication.Evidence.Sha256);
+
+            ResourceIdentity evidence = new(catalog, ResourceKind.WorkspaceRetentionDeclaration,
+                policy.Publication.Evidence.Sha256);
             writer.AddResource(evidence);
-            writer.AddReference(GraphReferences.Observe(new(catalog, ResourceKind.Workspace, WorkspaceIdentity.Encode(policy.Workspace.Value)),
+            writer.AddReference(GraphReferences.Observe(
+                new(catalog, ResourceKind.Workspace, WorkspaceIdentity.Encode(policy.Workspace.Value)),
                 evidence, "workspace-retention-declaration", TargetExistence.Required));
             GraphReferences.Root(writer, evidence, RetentionRootKind.WorkspacePolicy, RetentionProtection.Unresolved,
-                "Active Workspace rules require policy evaluation and native enforcement evidence", "active", policy.Workspace);
+                "Active Workspace rules require policy evaluation and native enforcement evidence", "active",
+                policy.Workspace);
         }
+
         foreach (RetentionObligation hold in snapshot.Pins.Concat(snapshot.Leases))
         {
             if (hold.State == RetentionObligationState.Released)
@@ -173,13 +202,16 @@ public sealed partial class WorkspaceCatalog
             }
 
             bool pin = hold.Pin is not null;
-            ResourceIdentity evidence = new(catalog, ResourceKind.WorkspaceRetentionDeclaration, hold.Mutation.Evidence.Sha256);
+            ResourceIdentity evidence = new(catalog, ResourceKind.WorkspaceRetentionDeclaration,
+                hold.Mutation.Evidence.Sha256);
             writer.AddResource(evidence);
-            writer.AddReference(GraphReferences.Observe(new(catalog, ResourceKind.Workspace, WorkspaceIdentity.Encode(hold.Workspace.Value)),
+            writer.AddReference(GraphReferences.Observe(
+                new(catalog, ResourceKind.Workspace, WorkspaceIdentity.Encode(hold.Workspace.Value)),
                 evidence, "workspace-retention-declaration", TargetExistence.Required));
             ResourceIdentity target = hold.Subject.Resource;
             RetentionRootKind kind = pin ? RetentionRootKind.WorkspacePin : RetentionRootKind.WorkspaceLease;
-            RetentionRoot root = new(ResourceTarget.From(target), evidence, writer.Authority, kind, RetentionProtection.Unresolved,
+            RetentionRoot root = new(ResourceTarget.From(target), evidence, writer.Authority, kind,
+                RetentionProtection.Unresolved,
                 hold.Reason, hold.State.ToString(), hold.Workspace);
             if (hold.State == RetentionObligationState.Effective && hold.NativeHoldName is { } name)
             {
@@ -189,8 +221,10 @@ public sealed partial class WorkspaceCatalog
                     NativeHold = new(target.Domain, ResourceKind.DocumentRetention, "2/" + name)
                 };
             }
+
             writer.DeclareRoot(root);
         }
+
         writer.CompleteKind(ResourceKind.WorkspaceRetentionDeclaration);
         writer.DescribeReferenceFamily("workspace-retention-declaration");
     }

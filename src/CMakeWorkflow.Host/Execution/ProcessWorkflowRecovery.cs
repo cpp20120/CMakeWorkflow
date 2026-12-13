@@ -39,8 +39,9 @@ internal static class ProcessWorkflowRecovery
             }
 
             if (node.ActionCacheKey is not null &&
-                (manifest.Nodes[i].Node is not { Cache: true } provider || !NodeProcessContract.CacheEligible(provider) ||
-                    node.Artifacts[0].Name != provider.Artifacts[0].Name))
+                (manifest.Nodes[i].Node is not { Cache: true } provider ||
+                 !NodeProcessContract.CacheEligible(provider) ||
+                 node.Artifacts[0].Name != provider.Artifacts[0].Name))
             {
                 throw new InvalidDataException("Process checkpoint cache hit differs from its admitted Node.js step.");
             }
@@ -81,7 +82,8 @@ internal static class ProcessWorkflowRecovery
         }
 
         (string? RunDirectory, string? CheckpointSha256) = store.GetDispatchCheckpoint(operationId)
-                    ?? throw new InvalidOperationException("resume_checkpoint_missing");
+                                                           ?? throw new InvalidOperationException(
+                                                               "resume_checkpoint_missing");
         string output = paths.Require(RunDirectory);
         using FileStream runLease = new(paths.Require(Path.Combine(output, ".workflow-run.lock")),
             FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
@@ -115,6 +117,7 @@ internal static class ProcessWorkflowRecovery
                 await DurableByteWriter.WriteAsync(file, bytes, CancellationToken.None);
             }
         }
+
         OperationCheckpointEvidence evidence = codec.ForResume(bytes);
         if (report.Recovery!.Note != inspection.Note ||
             !string.Equals(evidence.ResumeSourceCheckpointSha256, CheckpointSha256,

@@ -11,14 +11,14 @@ namespace CMakeWorkflow.Profiling.Tests;
 internal static class HistoricalNumericalTests
 {
     internal const string Perf = """
-        10.25;;cycles:u;0;0%
-        20.5;;instructions:u;0;
-        40;;branches:u;0;99.25%
-        2;;branch-misses:u;0;
-        16;;cache-references:u;0;
-        4;;cache-misses:u;0;
-        0;;page-faults:u;0;
-        """;
+                                 10.25;;cycles:u;0;0%
+                                 20.5;;instructions:u;0;
+                                 40;;branches:u;0;99.25%
+                                 2;;branch-misses:u;0;
+                                 16;;cache-references:u;0;
+                                 4;;cache-misses:u;0;
+                                 0;;page-faults:u;0;
+                                 """;
 
     internal static async Task RunAsync(string root)
     {
@@ -33,12 +33,17 @@ internal static class HistoricalNumericalTests
         CheckParsers();
         await RejectAsync(() => writer.AppendAsync([rows[0], rows[0]], ct));
         await RejectAsync(() => writer.AppendAsync(rows[..129], ct));
-        HistoricalNumericalObservation wrongKind = rows.First(row => row.Timing is null) with { Ordinal = FindTiming(admitted) };
+        HistoricalNumericalObservation wrongKind = rows.First(row => row.Timing is null) with
+        {
+            Ordinal = FindTiming(admitted)
+        };
         await RejectAsync(() => writer.AppendAsync([wrongKind], ct));
         HistoricalNumericalObservation timing = rows[FindTiming(admitted)];
-        await RejectAsync(() => writer.AppendAsync([timing with { Timing = timing.Timing! with { TimeUs = double.NaN } }], ct));
+        await RejectAsync(() =>
+            writer.AppendAsync([timing with { Timing = timing.Timing! with { TimeUs = double.NaN } }], ct));
         HistoricalNumericalObservation stat = rows.First(row => row.Timing is null);
-        await RejectAsync(() => writer.AppendAsync([stat with { Counters = Enumerable.Repeat(stat.Counters![0], 7).ToArray() }], ct));
+        await RejectAsync(() =>
+            writer.AppendAsync([stat with { Counters = Enumerable.Repeat(stat.Counters![0], 7).ToArray() }], ct));
 
         DocumentDescriptor first = await writer.AppendAsync(rows[..128], ct);
         Check(first == await writer.AppendAsync(rows[..128], ct), "Repeated batch changed its identity.");
@@ -58,22 +63,29 @@ internal static class HistoricalNumericalTests
             _ = await faulted.AppendAsync(rows[128..256], ct);
             throw new UnreachableException("The pre-commit fault was missed.");
         }
-        catch (IOException error) when (error.Message == "injected before commit") { }
+        catch (IOException error) when (error.Message == "injected before commit")
+        {
+        }
 
         string launcher = Environment.ProcessPath ?? throw new UnreachableException("Missing process launcher.");
-        string[] child = string.Equals(Path.GetFileNameWithoutExtension(launcher), "dotnet", StringComparison.OrdinalIgnoreCase)
-            ? [Path.Combine(AppContext.BaseDirectory, "CMakeWorkflow.Profiling.Tests.dll"), "--numerical-publish-child", run]
+        string[] child = string.Equals(Path.GetFileNameWithoutExtension(launcher), "dotnet",
+            StringComparison.OrdinalIgnoreCase)
+            ?
+            [
+                Path.Combine(AppContext.BaseDirectory, "CMakeWorkflow.Profiling.Tests.dll"),
+                "--numerical-publish-child", run
+            ]
             : ["--numerical-publish-child", run];
         await CampaignFaultFixture.InterruptAsync(launcher, run, child, nameof(StoreFault.BeforeCommit), ct);
         HistoricalNumericalStore reopened = await HistoricalNumericalStore.OpenAsync(run, false, ct);
         Check(await reopened.FindAsync(128, admitted.Entries[128].Kind, ct) is null &&
-            await reopened.FindAsync(127, admitted.Entries[127].Kind, ct) is not null,
+              await reopened.FindAsync(127, admitted.Entries[127].Kind, ct) is not null,
             "The pre-commit process termination changed authoritative references.");
 
         await CampaignFaultFixture.InterruptAsync(launcher, run, child, nameof(StoreFault.AfterCommit), ct);
         reopened = await HistoricalNumericalStore.OpenAsync(run, false, ct);
         Check(await reopened.FindAsync(128, admitted.Entries[128].Kind, ct) is not null &&
-            !await reopened.IsCompleteAsync(ct), "Post-commit restart did not see exactly the published prefix.");
+              !await reopened.IsCompleteAsync(ct), "Post-commit restart did not see exactly the published prefix.");
         _ = await reopened.AppendAsync(rows[128..256], ct);
         Check(!await reopened.IsCompleteAsync(ct), "Retry duplicated data or completed an unfinished measurement set.");
         _ = await reopened.AppendAsync(rows[256..], ct);
@@ -91,15 +103,20 @@ internal static class HistoricalNumericalTests
             observed.Add(row.Ordinal);
             (row.Timing is null ? counters : timings).Add(HistoricalNumericalProjection.Row(admitted, row));
         }
-        Check(observed.SequenceEqual(Enumerable.Range(0, rows.Length)), "Ordered enumeration changed sample placement.");
+
+        Check(observed.SequenceEqual(Enumerable.Range(0, rows.Length)),
+            "Ordered enumeration changed sample placement.");
         JsonArray summary = DagFlowHistoricalCapture.Summarize(timings, counters);
         JsonNode sample = summary.Single(row => row!["profile"]!.GetValue<string>() == "o3-lto" &&
-            row["scenario"]!.GetValue<string>() == "idle-burst" && row["workers"]!.GetValue<int>() == 1)!;
+                                                row["scenario"]!.GetValue<string>() == "idle-burst" &&
+                                                row["workers"]!.GetValue<int>() == 1)!;
         Check(sample["time_us"]!.GetValue<double>() == 85 && sample["min_trial_us"]!.GetValue<double>() == 80 &&
-            sample["max_trial_us"]!.GetValue<double>() == 90 && sample["p99_us"]!.GetValue<double>() == 90 &&
-            sample["ipc"]!.GetValue<double>() == 2 && sample["branch_miss_pct"]!.GetValue<double>() == 5 &&
-            sample["cache_miss_pct"]!.GetValue<double>() == 25 && sample["min_counter_running_pct"]!.GetValue<double>() == 0 &&
-            sample["paired_time_change_pct"]!.GetValue<double>() == 100, "Native roundtrip changed the independent summary expectations.");
+              sample["max_trial_us"]!.GetValue<double>() == 90 && sample["p99_us"]!.GetValue<double>() == 90 &&
+              sample["ipc"]!.GetValue<double>() == 2 && sample["branch_miss_pct"]!.GetValue<double>() == 5 &&
+              sample["cache_miss_pct"]!.GetValue<double>() == 25 &&
+              sample["min_counter_running_pct"]!.GetValue<double>() == 0 &&
+              sample["paired_time_change_pct"]!.GetValue<double>() == 100,
+            "Native roundtrip changed the independent summary expectations.");
 
         string alternate = Directory.CreateDirectory(Path.Combine(root, "numerical-other-seed")).FullName;
         _ = await AdmitAsync(alternate, 6, 1337, ct);
@@ -118,17 +135,22 @@ internal static class HistoricalNumericalTests
             _ = await reopened.IsCompleteAsync(ct);
             throw new UnreachableException("A missing payload passed validation.");
         }
-        catch (FileNotFoundException) { }
+        catch (FileNotFoundException)
+        {
+        }
+
         frame[^1] ^= 1;
         await File.WriteAllBytesAsync(blob, frame, ct);
         string catalog = Path.Combine(run, "historical.numerical", "documents.sqlite");
-        using SqliteConnection connection = new(new SqliteConnectionStringBuilder { DataSource = catalog, Pooling = false }.ToString());
+        using SqliteConnection connection =
+            new(new SqliteConnectionStringBuilder { DataSource = catalog, Pooling = false }.ToString());
         await connection.OpenAsync(ct);
         using SqliteCommand sql = connection.CreateCommand();
         sql.CommandText = "DELETE FROM retention WHERE name='numerical/00000';";
         _ = await sql.ExecuteNonQueryAsync(ct);
         await RejectAsync(() => reopened.IsCompleteAsync(ct));
-        Console.WriteLine("Historical numerical batch identity, corruption, ordering, restart and process commit boundaries passed.");
+        Console.WriteLine(
+            "Historical numerical batch identity, corruption, ordering, restart and process commit boundaries passed.");
     }
 
     internal static async Task PublishChildAsync(string run)
@@ -144,10 +166,12 @@ internal static class HistoricalNumericalTests
                 hold.Wait();
             }
         });
-        _ = await store.AppendAsync([.. Enumerable.Range(128, 128).Select(i => Observation(store.Schedule.Entries[i], i))], default);
+        _ = await store.AppendAsync(
+            [.. Enumerable.Range(128, 128).Select(i => Observation(store.Schedule.Entries[i], i))], default);
     }
 
-    internal static async Task<HistoricalScheduleEvidence> AdmitAsync(string run, int trials, uint seed, CancellationToken ct)
+    internal static async Task<HistoricalScheduleEvidence> AdmitAsync(string run, int trials, uint seed,
+        CancellationToken ct)
     {
         string source = new('a', 64);
         DagFlowHistoricalOptions options = new(run, run, TimingTrials: trials, StatTrials: trials,
@@ -157,7 +181,8 @@ internal static class HistoricalNumericalTests
             HistoricalSchedule.Hash(projection.ToJsonString() + "\n"));
         OrderedCommandJournal journal = new(run);
         journal.Initialize();
-        journal.BindHistoricalSchedule(await HistoricalScheduleDocuments.PublishAsync(run, schedule, ct), previous: null);
+        journal.BindHistoricalSchedule(await HistoricalScheduleDocuments.PublishAsync(run, schedule, ct),
+            previous: null);
         return schedule;
     }
 
@@ -175,13 +200,16 @@ internal static class HistoricalNumericalTests
 
     private static void CheckParsers()
     {
-        HistoricalTiming idle = HistoricalNumericalProjection.ParseTiming("idle-burst p50=-0 p99=0 max=1.5", "idle-burst");
-        HistoricalTiming other = HistoricalNumericalProjection.ParseTiming("hot median=0.125 min=0.001 max=2 throughput=1.125", "hot");
+        HistoricalTiming idle =
+            HistoricalNumericalProjection.ParseTiming("idle-burst p50=-0 p99=0 max=1.5", "idle-burst");
+        HistoricalTiming other =
+            HistoricalNumericalProjection.ParseTiming("hot median=0.125 min=0.001 max=2 throughput=1.125", "hot");
         Check(double.IsNegative(idle.TimeUs) && idle.P99Us == 0 && idle.MinUs is null && idle.MtasksS is null &&
-            other is { TimeUs: 125, MinUs: 1, MaxUs: 2000, P99Us: null, MtasksS: 1.125 }, "Timing units or optional fields changed.");
+              other is { TimeUs: 125, MinUs: 1, MaxUs: 2000, P99Us: null, MtasksS: 1.125 },
+            "Timing units or optional fields changed.");
         IReadOnlyList<HistoricalCounter> counters = HistoricalNumericalProjection.ParseCounters(Perf);
         Check(counters[0] is { Value: 10.25, RunningPct: 0 } && counters[1] is { Value: 20.5, RunningPct: null } &&
-            counters[2].RunningPct == 99.25 && counters[^1].Kind == HistoricalCounterKind.PageFaults,
+              counters[2].RunningPct == 99.25 && counters[^1].Kind == HistoricalCounterKind.PageFaults,
             "Perf normalization, fractional counts or percentages changed.");
     }
 
@@ -192,7 +220,9 @@ internal static class HistoricalNumericalTests
             await operation();
             throw new UnreachableException("Invalid historical numerical evidence was accepted.");
         }
-        catch (InvalidDataException) { }
+        catch (InvalidDataException)
+        {
+        }
     }
 
     internal static void Check(bool success, string message)

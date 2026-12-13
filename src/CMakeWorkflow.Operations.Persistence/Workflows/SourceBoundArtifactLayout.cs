@@ -10,11 +10,12 @@ internal sealed record SourceBoundArtifactLayout(string SourcePrefix, IReadOnlyD
 {
     internal const string OutputDirectory = "manifest-artifacts";
 
-    internal static SourceBoundArtifactLayout? Validate(WorkflowDocument document, string manifest, string originalSource,
+    internal static SourceBoundArtifactLayout? Validate(WorkflowDocument document, string manifest,
+        string originalSource,
         SnapshotManifest snapshot)
     {
         if (!document.Nodes.Any(node => node.Inputs.Any(input => input.Path is not null) ||
-            node.Outputs.Any(output => output.Root == "manifest")))
+                                        node.Outputs.Any(output => output.Root == "manifest")))
         {
             return null;
         }
@@ -35,6 +36,7 @@ internal sealed record SourceBoundArtifactLayout(string SourcePrefix, IReadOnlyD
         {
             AddParents(immutableDirectories, file);
         }
+
         if (sourcePath != ".")
         {
             _ = immutableDirectories.Add(sourcePath);
@@ -57,8 +59,10 @@ internal sealed record SourceBoundArtifactLayout(string SourcePrefix, IReadOnlyD
                 if (!immutableFiles.TryGetValue(path, out string? hash) ||
                     (input.Sha256 is { } expected && !expected.Equals(hash, StringComparison.OrdinalIgnoreCase)))
                 {
-                    throw new InvalidDataException($"Manifest input must name an exact file in the approved Lore snapshot: {path}");
+                    throw new InvalidDataException(
+                        $"Manifest input must name an exact file in the approved Lore snapshot: {path}");
                 }
+
                 inputs[path] = hash;
             }
 
@@ -69,17 +73,21 @@ internal sealed record SourceBoundArtifactLayout(string SourcePrefix, IReadOnlyD
                 {
                     if (output.Path.Split('/')[0].Equals(OutputDirectory, StringComparison.OrdinalIgnoreCase))
                     {
-                        throw new InvalidDataException("The manifest artifact directory is reserved for mapped outputs.");
+                        throw new InvalidDataException(
+                            "The manifest artifact directory is reserved for mapped outputs.");
                     }
+
                     continue;
                 }
 
                 string path = output.Path;
                 if (!files.Add(path) || directories.Contains(path) || immutableDirectories.Contains(path) ||
-                    physicalFiles.Contains(path) || Parents(path).Any(p => files.Contains(p) || physicalFiles.Contains(p)))
+                    physicalFiles.Contains(path) ||
+                    Parents(path).Any(p => files.Contains(p) || physicalFiles.Contains(p)))
                 {
                     throw new InvalidDataException($"Manifest output overlaps a source path or another output: {path}");
                 }
+
                 AddParents(directories, path);
             }
         }
@@ -87,9 +95,11 @@ internal sealed record SourceBoundArtifactLayout(string SourcePrefix, IReadOnlyD
         return new(prefix, inputs);
     }
 
-    internal SourceBoundManifestArtifacts Map(WorkspaceReadPaths workspace, string source, string run, string snapshotId)
+    internal SourceBoundManifestArtifacts Map(WorkspaceReadPaths workspace, string source, string run,
+        string snapshotId)
     {
         string output = Path.Combine(run, OutputDirectory);
+
         void RequireUnredirected(string path)
         {
             if (!WorkflowPlanner.PathComparer.Equals(workspace.Require(path), path))
@@ -98,7 +108,8 @@ internal sealed record SourceBoundArtifactLayout(string SourcePrefix, IReadOnlyD
             }
 
             // Reject reparse points that happen to resolve to the same filesystem name.
-            for (string? current = path; current is not null && !WorkflowPlanner.PathComparer.Equals(current, workspace.WorkspaceDirectory);
+            for (string? current = path;
+                 current is not null && !WorkflowPlanner.PathComparer.Equals(current, workspace.WorkspaceDirectory);
                  current = Path.GetDirectoryName(current))
             {
                 if ((File.Exists(current) || Directory.Exists(current)) &&

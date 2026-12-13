@@ -40,7 +40,7 @@ public static class HostSettingsProvisioner
             {
                 ValidatePolicyPath(path);
                 string current = backend.Read(path) ??
-                              throw new InvalidOperationException("Cannot inspect governor: " + path);
+                                 throw new InvalidOperationException("Cannot inspect governor: " + path);
                 if (current is not ("performance" or "powersave" or "schedutil" or "ondemand" or "conservative"
                     or "userspace"))
                 {
@@ -79,11 +79,14 @@ public static class HostSettingsProvisioner
         return !OperatingSystem.IsLinux()
             ? throw new PlatformNotSupportedException()
             : !Directory.Exists(PolicyRoot)
-            ? throw new InvalidOperationException("cpufreq policies unavailable.")
-            : [.. Directory.EnumerateDirectories(PolicyRoot, "policy*")
-            .Select(p => Path.Combine(p, "scaling_governor"))
-            .Where(File.Exists)
-            .Order(StringComparer.Ordinal)];
+                ? throw new InvalidOperationException("cpufreq policies unavailable.")
+                :
+                [
+                    .. Directory.EnumerateDirectories(PolicyRoot, "policy*")
+                        .Select(p => Path.Combine(p, "scaling_governor"))
+                        .Where(File.Exists)
+                        .Order(StringComparer.Ordinal)
+                ];
     }
 
     public static void Apply(IReadOnlyList<HostSettingChange> changes, IHostSettingsBackend backend,

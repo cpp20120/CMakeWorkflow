@@ -4,11 +4,10 @@ namespace CMakeWorkflow.Tooling.Environment;
 // A plan never modifies global kernel or CPU settings.
 public sealed record HostRequirements(
     int SchemaVersion,
-
 #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract.
-string[] ToolProfiles
+    string[] ToolProfiles
 #pragma warning restore CA1819
-,
+    ,
     int? MaxPerfEventParanoid = null,
     string? CpuGovernor = null,
     string? WindowsPowerScheme = null,

@@ -9,6 +9,7 @@ namespace CMakeWorkflow.Developer.Workspaces;
 internal static class BinaryArtifactManifest
 {
     private const int MaximumFrameBytes = 4 * 1024 * 1024;
+
     private static readonly MessageLimits Limits = MessageLimits.Default with
     {
         MaxMessageBytes = MaximumFrameBytes - 8,
@@ -37,6 +38,7 @@ internal static class BinaryArtifactManifest
             root.SetNativeReportDocumentId(receipt.NativeReportDocumentId);
             root.SetNativeReportBlob(receipt.NativeReportBlobId);
         }
+
         Wire.ArtifactManifest.EntriesListBuilder entries = root.InitEntries(receipt.Artifacts.Count);
         for (int i = 0; i < entries.Count; i++)
         {
@@ -49,10 +51,12 @@ internal static class BinaryArtifactManifest
             entry.SetSize((ulong)artifact.Size);
             entry.SetMediaType(artifact.MediaType);
         }
+
         return CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
     }
 
-    internal static async Task<CasOperation> ReadAsync(ArtifactStoreFiles files, CasReferenceIndex.ReceiptReference reference,
+    internal static async Task<CasOperation> ReadAsync(ArtifactStoreFiles files,
+        CasReferenceIndex.ReceiptReference reference,
         CancellationToken ct)
     {
         string path = files.Blob(reference.Blob);
@@ -61,11 +65,13 @@ internal static class BinaryArtifactManifest
         {
             throw new InvalidDataException("Stored artifact manifest path is redirected.");
         }
+
         await using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (stream.Length != reference.Size)
         {
             throw new InvalidDataException("Stored artifact manifest length does not match its reference.");
         }
+
         byte[] bytes = new byte[(int)reference.Size];
         await stream.ReadExactlyAsync(bytes, ct);
         return stream.ReadByte() == -1 && Convert.ToHexStringLower(SHA256.HashData(bytes)) == reference.Blob
@@ -95,16 +101,19 @@ internal static class BinaryArtifactManifest
             string? blob = entry.DecodeBlob();
             string? type = entry.DecodeMediaType();
             if (string.IsNullOrWhiteSpace(id) || (previous is not null && string.CompareOrdinal(previous, id) >= 0) ||
-                string.IsNullOrWhiteSpace(role) || string.IsNullOrWhiteSpace(logicalPath) || string.IsNullOrWhiteSpace(type) ||
+                string.IsNullOrWhiteSpace(role) || string.IsNullOrWhiteSpace(logicalPath) ||
+                string.IsNullOrWhiteSpace(type) ||
                 !ArtifactStoreFiles.IsCanonicalHex(blob, 64) || entry.Size > long.MaxValue)
             {
                 throw new InvalidDataException("Invalid or unordered artifact manifest entry.");
             }
+
             previous = id;
             entries.Add(new(id, role, logicalPath, blob!, (long)entry.Size, type));
         }
 
-        CasOperation decoded = new(root.FormatVersion, workspace, reference.OperationId, root.DecodeHostId(), report!, reference.Pinned, entries)
+        CasOperation decoded = new(root.FormatVersion, workspace, reference.OperationId, root.DecodeHostId(), report!,
+            reference.Pinned, entries)
         {
             ArtifactManifestBlobId = reference.Blob,
             NativeReportDocumentId = root.DecodeNativeReportDocumentId(),
@@ -114,9 +123,11 @@ internal static class BinaryArtifactManifest
             ? !root.HasNativeReportDocumentId && !root.HasNativeReportBlob && !root.HasReportProjectionBlob
             : !root.HasReportBlob && ArtifactStoreFiles.IsCanonicalHex(decoded.NativeReportDocumentId, 64) &&
               ArtifactStoreFiles.IsCanonicalHex(decoded.NativeReportBlobId, 64) &&
-              entries.SingleOrDefault(entry => entry.ArtifactId == "native-report")?.Digest == decoded.NativeReportBlobId;
+              entries.SingleOrDefault(entry => entry.ArtifactId == "native-report")?.Digest ==
+              decoded.NativeReportBlobId;
         return native && entries.SingleOrDefault(entry => entry.ArtifactId == "report")?.Digest == report &&
-            frame.SequenceEqual(Encode(decoded))
-            ? decoded : throw new InvalidDataException("Artifact manifest is noncanonical or missing report evidence.");
+               frame.SequenceEqual(Encode(decoded))
+            ? decoded
+            : throw new InvalidDataException("Artifact manifest is noncanonical or missing report evidence.");
     }
 }

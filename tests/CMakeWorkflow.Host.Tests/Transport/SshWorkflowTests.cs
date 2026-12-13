@@ -46,7 +46,8 @@ internal static class SshWorkflowTests
             await LostReplyAsync(host, ct);
         }
 
-        Console.WriteLine("SSH durable workflow tests passed: " + (scenario ?? "execution, cancellation, paths, lost-reply") + ".");
+        Console.WriteLine("SSH durable workflow tests passed: " +
+                          (scenario ?? "execution, cancellation, paths, lost-reply") + ".");
     }
 
     private static async Task ExecuteAsync(TransportTestHost host, CancellationToken ct)
@@ -68,16 +69,19 @@ internal static class SshWorkflowTests
             await using CMakeWorkflowClient other = await second.ConnectAsync(ct);
             WorkflowOperation retry = await other.Workflows.StartAsync(fixture.Request, ct);
             Check(retry.OperationId == id, "Concurrent client duplicated durable acceptance.");
-            CMakeWorkflowRpcRefusalException conflict = await RejectAsync<CMakeWorkflowRpcRefusalException>(
-                () => other.Workflows.StartAsync(fixture.Request with { Jobs = 2 }, ct));
+            CMakeWorkflowRpcRefusalException conflict =
+                await RejectAsync<CMakeWorkflowRpcRefusalException>(() =>
+                    other.Workflows.StartAsync(fixture.Request with { Jobs = 2 }, ct));
             Check(conflict.Code == "request_id_conflict", "Expected typed request identity conflict.");
         }
+
         first.AssertExited();
         second.AssertExited();
         Check(fixture.Effects().SequenceEqual(["started"]), "Disconnect canceled or completed the gated effect.");
 
         // An explicitly identical retry must retain the accepted immutable snapshot.
-        await File.WriteAllTextAsync(fixture.Request.Manifest, "invalid replacement after acceptance", CancellationToken.None);
+        await File.WriteAllTextAsync(fixture.Request.Manifest, "invalid replacement after acceptance",
+            CancellationToken.None);
         await using (CMakeWorkflowClient reconnected = await second.ConnectAsync(ct))
         {
             Check(reconnected.Host.ProcessId == Environment.ProcessId, "Reconnection activated another Host.");
@@ -109,8 +113,10 @@ internal static class SshWorkflowTests
                   replayed.Report.GetRawText() == report.Report.GetRawText(),
                 "A forged JSON projection replaced native terminal evidence.");
         }
+
         second.AssertExited();
-        Console.WriteLine("SSH execution passed: two clients, disconnect/reconnect, request identity, immutable snapshot, cursor replay and one effect.");
+        Console.WriteLine(
+            "SSH execution passed: two clients, disconnect/reconnect, request identity, immutable snapshot, cursor replay and one effect.");
     }
 
     private static async Task CancelAsync(TransportTestHost host, CancellationToken ct)
@@ -123,18 +129,21 @@ internal static class SshWorkflowTests
             id = (await client.Workflows.StartAsync(fixture.Request, ct)).OperationId;
             await fixture.WaitForStartAsync(ct);
         }
+
         connection.AssertExited();
         await using (CMakeWorkflowClient client = await connection.ConnectAsync(ct))
         {
             WorkflowOperation operation = client.Operations.GetHandle(id);
             RecoverySnapshot recovery = await operation.InspectRecoveryAsync(ct);
-            _ = await RejectAsync<RemoteInvocationException>(() => operation.RequestCancellationAsync(recovery.Revision + 7, ct));
+            _ = await RejectAsync<RemoteInvocationException>(() =>
+                operation.RequestCancellationAsync(recovery.Revision + 7, ct));
             Check(!(await operation.InspectRecoveryAsync(ct)).CancellationRequested,
                 "Stale cancellation revision changed intent.");
             CancellationReceipt canceled = await operation.RequestCancellationAsync(recovery.Revision, ct);
             Check(canceled.Requested && canceled.Revision == recovery.Revision + 1,
                 "Cancellation was not durably accepted.");
         }
+
         connection.AssertExited();
         await using (CMakeWorkflowClient client = await connection.ConnectAsync(ct))
         {
@@ -143,7 +152,8 @@ internal static class SshWorkflowTests
             WorkflowOperation operation = client.Operations.GetHandle(id);
             Check((await operation.WaitForCompletionAsync(ct: ct)).State == "canceled", "Process was not canceled.");
             RecoverySnapshot recovery = await operation.InspectRecoveryAsync(ct);
-            Check(recovery.TerminalState == "canceled" && recovery.CancellationRequested, "Cancellation recovery mismatch.");
+            Check(recovery.TerminalState == "canceled" && recovery.CancellationRequested,
+                "Cancellation recovery mismatch.");
             CancellationReceipt again = await operation.RequestCancellationAsync(recovery.Revision, ct);
             Check(!again.Requested && again.State == "canceled", "Terminal cancellation changed outcome.");
             Check((await client.Workflows.StartAsync(fixture.Request, ct)).OperationId == id,
@@ -152,8 +162,10 @@ internal static class SshWorkflowTests
             await Task.Delay(200, ct);
             Check(fixture.Effects().SequenceEqual(["started"]), "Canceled external process continued executing.");
         }
+
         connection.AssertExited();
-        Console.WriteLine("SSH cancellation passed: reconnect, revision conflict, durable cancellation and no redispatch.");
+        Console.WriteLine(
+            "SSH cancellation passed: reconnect, revision conflict, durable cancellation and no redispatch.");
     }
 
     private static async Task LostReplyAsync(TransportTestHost host, CancellationToken ct)
@@ -165,8 +177,10 @@ internal static class SshWorkflowTests
             _ = await RejectAsync<ConnectionLostException>(() => client.Workflows.StartAsync(fixture.Request, ct));
             Check(File.Exists(faulty.LostReply), "Connection failed before durable acceptance; fault test is invalid.");
             // A broken SDK connection must fail locally, without launching a replacement SSH session.
-            _ = await RejectAsync<ConnectionLostException>(() => client.Operations.FindAsync(fixture.Request.ClientRequestId, ct));
+            _ = await RejectAsync<ConnectionLostException>(() =>
+                client.Operations.FindAsync(fixture.Request.ClientRequestId, ct));
         }
+
         faulty.AssertExited();
         await fixture.WaitForStartAsync(ct);
         using SshWorkflowConnection fresh = new(host.Endpoint, fixture.Workspace);
@@ -174,22 +188,30 @@ internal static class SshWorkflowTests
         {
             // Recovery only: deliberately no second workflow/start call after the ambiguous outcome.
             OperationSnapshot found = await client.Operations.FindAsync(fixture.Request.ClientRequestId, ct);
-            Check(found.OperationId == (await File.ReadAllTextAsync(faulty.LostReply, ct)), "Lost response recovery found another operation.");
+            Check(found.OperationId == (await File.ReadAllTextAsync(faulty.LostReply, ct)),
+                "Lost response recovery found another operation.");
             WorkflowOperation operation = client.Operations.GetHandle(found.OperationId);
             fixture.Finish();
-            Check((await operation.WaitForCompletionAsync(ct: ct)).State == "succeeded", "Lost reply interrupted execution.");
+            Check((await operation.WaitForCompletionAsync(ct: ct)).State == "succeeded",
+                "Lost reply interrupted execution.");
             await VerifyReplayAsync(operation, 0, ct);
-            Check(fixture.Effects().SequenceEqual(["started", "finished"]), "Ambiguous response caused duplicate effects.");
+            Check(fixture.Effects().SequenceEqual(["started", "finished"]),
+                "Ambiguous response caused duplicate effects.");
         }
+
         fresh.AssertExited();
-        Console.WriteLine("SSH lost-reply passed: acceptance response dropped, explicit lookup/reconnect, no automatic redispatch.");
+        Console.WriteLine(
+            "SSH lost-reply passed: acceptance response dropped, explicit lookup/reconnect, no automatic redispatch.");
     }
 
     private static async Task VerifyReplayAsync(WorkflowOperation operation, long cursor, CancellationToken ct)
     {
         EventPage all = await operation.ReadEventsAsync(0, 100, ct);
         Check(!all.HasMore && all.NextSequence > cursor, "Missing final event history.");
-        string[] expected = [.. all.Events.Where(evt => evt.GetProperty("sequence").GetInt64() > cursor).Select(evt => evt.GetRawText())];
+        string[] expected =
+        [
+            .. all.Events.Where(evt => evt.GetProperty("sequence").GetInt64() > cursor).Select(evt => evt.GetRawText())
+        ];
         List<string> replay = [];
         while (true)
         {
@@ -204,6 +226,7 @@ internal static class SshWorkflowTests
             Check(page.NextSequence > cursor, "Replay cursor did not advance.");
             cursor = page.NextSequence;
         }
+
         Check(replay.SequenceEqual(expected), "Reconnect replay skipped or duplicated events.");
     }
 }

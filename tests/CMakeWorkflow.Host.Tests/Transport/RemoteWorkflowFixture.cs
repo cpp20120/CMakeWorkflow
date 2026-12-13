@@ -8,7 +8,10 @@ using CMakeWorkflow.Client.Workflows;
 // A release file makes disconnect/cancellation checks independent of build speed.
 namespace CMakeWorkflow.Host.Tests.Transport;
 
-internal sealed record RemoteWorkflowFixture(string Workspace, string Marker, string Release,
+internal sealed record RemoteWorkflowFixture(
+    string Workspace,
+    string Marker,
+    string Release,
     StartWorkflowOptions Request)
 {
     internal string[] Effects() => File.Exists(Marker)
@@ -84,7 +87,8 @@ internal sealed record RemoteWorkflowFixture(string Workspace, string Marker, st
             start.ArgumentList.Add(arg);
         }
 
-        using Process process = Process.Start(start) ?? throw new UnreachableException("Cannot configure remote fixture.");
+        using Process process =
+            Process.Start(start) ?? throw new UnreachableException("Cannot configure remote fixture.");
         Task<string> stdout = process.StandardOutput.ReadToEndAsync(deadline.Token);
         Task<string> stderr = process.StandardError.ReadToEndAsync(deadline.Token);
         try
@@ -103,8 +107,14 @@ internal sealed record RemoteWorkflowFixture(string Workspace, string Marker, st
                 process.Kill(entireProcessTree: true);
                 await process.WaitForExitAsync(ct).WaitAsync(TimeSpan.FromSeconds(2), ct);
             }
-            try { _ = await Task.WhenAll(stdout, stderr); }
-            catch (OperationCanceledException) when (deadline.IsCancellationRequested) { }
+
+            try
+            {
+                _ = await Task.WhenAll(stdout, stderr);
+            }
+            catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+            {
+            }
         }
     }
 }

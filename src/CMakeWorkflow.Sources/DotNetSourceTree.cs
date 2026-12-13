@@ -11,11 +11,12 @@ internal
 #else
 public
 #endif
-static class DotNetSourceTree
+    static class DotNetSourceTree
 {
     private const int MaximumEntries = 32768;
     private const int MaximumDepth = 64;
     private const long MaximumBytes = 16L * 1024 * 1024 * 1024;
+
     private static readonly HashSet<string> ExcludedDirectories = new(StringComparer.OrdinalIgnoreCase)
     {
         ".git", ".cmakeworkflow", "bin", "obj", "node_modules"
@@ -37,6 +38,7 @@ static class DotNetSourceTree
             {
                 throw new InvalidDataException("A .NET source tree cannot select an excluded directory.");
             }
+
             current = Path.Combine(current, segment);
             RequirePlainEntry(new DirectoryInfo(current));
         }
@@ -45,7 +47,8 @@ static class DotNetSourceTree
         Stack<(DirectoryInfo Directory, int Depth)> pending = new();
         pending.Push((new DirectoryInfo(current), 1));
         List<(string Relative, string Full)> files = [];
-        HashSet<string> identities = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        HashSet<string> identities =
+            new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         while (pending.TryPop(out (DirectoryInfo Directory, int Depth) folder))
         {
             RequirePlainEntry(folder.Directory);
@@ -95,9 +98,11 @@ static class DotNetSourceTree
             total += length;
             DateTime stamp = File.GetLastWriteTimeUtc(stream.SafeFileHandle);
             string hash = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken));
-            if (stream.Position != length || stream.Length != length || File.GetLastWriteTimeUtc(stream.SafeFileHandle) != stamp)
+            if (stream.Position != length || stream.Length != length ||
+                File.GetLastWriteTimeUtc(stream.SafeFileHandle) != stamp)
             {
-                throw new InvalidDataException("A .NET source tree file changed while being fingerprinted: " + relative);
+                throw new InvalidDataException("A .NET source tree file changed while being fingerprinted: " +
+                                               relative);
             }
 
             fingerprints.Add(new(relative, hash, length));

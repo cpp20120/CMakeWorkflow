@@ -15,10 +15,13 @@ internal static partial class DeploymentMaintenance
         [roots.Source, roots.Tooling, roots.History, roots.Experiment, roots.ActionCache, roots.EnvironmentState];
 
     private static string[] ExternalPaths(string workspace, DeploymentRoots roots) =>
-        [.. ConfiguredRoots(roots).Where(path => path.Length != 0).Select(path => Path.IsPathFullyQualified(path)
-            ? CanonicalPath(path) : throw new InvalidDataException("Deployment storage root must be absolute: " + path))
+    [
+        .. ConfiguredRoots(roots).Where(path => path.Length != 0).Select(path => Path.IsPathFullyQualified(path)
+                ? CanonicalPath(path)
+                : throw new InvalidDataException("Deployment storage root must be absolute: " + path))
             .Where(path => !Within(workspace, path)).Distinct(WorkflowPlanner.PathComparer)
-            .Order(StringComparer.Ordinal)];
+            .Order(StringComparer.Ordinal)
+    ];
 
     private static async Task VerifyCompanionStoresAsync(DeploymentRoots roots, CancellationToken ct)
     {
@@ -26,10 +29,12 @@ internal static partial class DeploymentMaintenance
         {
             await VerifyStoreDatabaseAsync(roots.History, [7, 8], ct);
         }
+
         if (Directory.Exists(roots.Experiment))
         {
             await ExperimentStoreMaintenance.VerifyDeploymentStoreAsync(roots.Experiment, ct);
         }
+
         string manifests = Path.Combine(roots.Tooling, "manifests");
         if (Directory.Exists(manifests))
         {
@@ -89,11 +94,13 @@ internal static partial class DeploymentMaintenance
                 result.Add(new(path, await InventoryStorageAsync(path, ct)));
             }
         }
+
         ValidateIndependentRoots(workspace, result, adoptionSnapshot ? roots.Tooling : null);
         return result;
     }
 
-    private static void ValidateIndependentRoots(string workspace, IReadOnlyList<DeploymentStorageRoot> roots, string? observedToolingParent = null)
+    private static void ValidateIndependentRoots(string workspace, IReadOnlyList<DeploymentStorageRoot> roots,
+        string? observedToolingParent = null)
     {
         foreach (DeploymentStorageRoot root in roots)
         {
@@ -101,12 +108,14 @@ internal static partial class DeploymentMaintenance
                 (!WorkflowPlanner.PathComparer.Equals(root.Path, observedToolingParent) &&
                  roots.Any(other => other != root && Within(root.Path, other.Path))))
             {
-                throw new InvalidDataException("Overlapping deployment roots require a dedicated storage configuration: " + root.Path);
+                throw new InvalidDataException(
+                    "Overlapping deployment roots require a dedicated storage configuration: " + root.Path);
             }
         }
     }
 
-    private static void ValidateRootMapping(DeploymentManifest manifest, DeploymentRoots roots, bool adoptionSnapshot = false)
+    private static void ValidateRootMapping(DeploymentManifest manifest, DeploymentRoots roots,
+        bool adoptionSnapshot = false)
     {
         string[] configured = ExternalPaths(manifest.Workspace, roots);
         ValidateIndependentRoots(manifest.Workspace, manifest.ExternalRoots, adoptionSnapshot ? roots.Tooling : null);
@@ -118,12 +127,14 @@ internal static partial class DeploymentMaintenance
                 throw new InvalidDataException("Backup external root is outside the approved storage configuration.");
             }
         }
+
         foreach (string path in configured)
         {
             if (manifest.ExternalRoots.All(root => !WorkflowPlanner.PathComparer.Equals(root.Path, path)) &&
                 HasStorageEntry(path))
             {
-                throw new InvalidOperationException("An external storage root appeared after deployment approval: " + path);
+                throw new InvalidOperationException("An external storage root appeared after deployment approval: " +
+                                                    path);
             }
         }
     }
@@ -143,6 +154,7 @@ internal static partial class DeploymentMaintenance
         {
             return await InventoryAsync(path, ct, allowLinks: true);
         }
+
         if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0)
         {
             throw new InvalidDataException("External storage file is redirected: " + path);
@@ -165,19 +177,22 @@ internal static partial class DeploymentMaintenance
     private static string StoragePayload(string backup, int index) =>
         Path.Combine(backup, ExternalPayloadDirectory, index.ToString(CultureInfo.InvariantCulture));
 
-    private static async Task RequireExternalInventoriesAsync(DeploymentManifest manifest, CancellationToken ct, bool adoptionSnapshot = false)
+    private static async Task RequireExternalInventoriesAsync(DeploymentManifest manifest, CancellationToken ct,
+        bool adoptionSnapshot = false)
     {
         if (adoptionSnapshot || manifest.ExternalRoots.Count != 0)
         {
             ValidateRootMapping(manifest, manifest.Roots, adoptionSnapshot);
         }
+
         foreach (DeploymentStorageRoot root in manifest.ExternalRoots)
         {
             await RequireStorageInventoryAsync(root, root.Path, ct);
         }
     }
 
-    private static async Task RequireStorageInventoryAsync(DeploymentStorageRoot expected, string path, CancellationToken ct)
+    private static async Task RequireStorageInventoryAsync(DeploymentStorageRoot expected, string path,
+        CancellationToken ct)
     {
         if (!(await InventoryStorageAsync(path, ct)).SequenceEqual(expected.Entries))
         {
@@ -191,6 +206,7 @@ internal static partial class DeploymentMaintenance
         {
             return;
         }
+
         string directory = Path.Combine(stage, ExternalPayloadDirectory);
         _ = Directory.CreateDirectory(directory);
         for (int i = 0; i < manifest.ExternalRoots.Count; i++)
@@ -199,30 +215,37 @@ internal static partial class DeploymentMaintenance
             string target = StoragePayload(stage, i);
             await CopyStorageAsync(root, root.Path, target, ct);
             await RequireStorageInventoryAsync(root, target, ct);
-            await RecoveryFaults.HitAsync("deployment-backup-after-storage-stage", i.ToString(CultureInfo.InvariantCulture), ct);
+            await RecoveryFaults.HitAsync("deployment-backup-after-storage-stage",
+                i.ToString(CultureInfo.InvariantCulture), ct);
         }
+
         DurableByteWriter.SyncDeploymentDirectory(directory);
     }
 
-    private static async Task VerifyExternalPayloadsAsync(DeploymentManifest manifest, string backup, CancellationToken ct)
+    private static async Task VerifyExternalPayloadsAsync(DeploymentManifest manifest, string backup,
+        CancellationToken ct)
     {
         if (manifest.ExternalRoots.Count != 0 &&
-            Directory.EnumerateFileSystemEntries(Path.Combine(backup, ExternalPayloadDirectory)).Count() != manifest.ExternalRoots.Count)
+            Directory.EnumerateFileSystemEntries(Path.Combine(backup, ExternalPayloadDirectory)).Count() !=
+            manifest.ExternalRoots.Count)
         {
             throw new InvalidDataException("Unexpected external storage payloads.");
         }
+
         for (int i = 0; i < manifest.ExternalRoots.Count; i++)
         {
             await RequireStorageInventoryAsync(manifest.ExternalRoots[i], StoragePayload(backup, i), ct);
         }
     }
 
-    private static Task CopyStorageAsync(DeploymentStorageRoot root, string source, string destination, CancellationToken ct) =>
+    private static Task CopyStorageAsync(DeploymentStorageRoot root, string source, string destination,
+        CancellationToken ct) =>
         root.Entries.Count == 1 && root.Entries[0] is { Directory: false, Path: "." }
             ? CopyFileAsync(Path.GetDirectoryName(source)!, source, destination, root.Entries[0].Mode, ct)
             : CopyTreeAsync(source, destination, root.Entries, ct);
 
-    private static async Task RestoreExternalAsync(DeploymentManifest manifest, string backup, string approval, CancellationToken ct)
+    private static async Task RestoreExternalAsync(DeploymentManifest manifest, string backup, string approval,
+        CancellationToken ct)
     {
         string workspace = manifest.Workspace;
         using ExternalLeases leases = new(manifest, backup, restoring: true);
@@ -245,6 +268,7 @@ internal static partial class DeploymentMaintenance
         {
             await RequireMatchingCheckpointAsync(path, approved, ct);
         }
+
         foreach (DeploymentStorageRoot root in manifest.ExternalRoots)
         {
             if (HasStorageEntry(root.Path))
@@ -259,6 +283,7 @@ internal static partial class DeploymentMaintenance
         {
             await WriteManifestAsync(DeploymentStorageLease.Checkpoint(path), approved, ct);
         }
+
         for (int i = 0; i < manifest.ExternalRoots.Count; i++)
         {
             DeploymentStorageRoot root = manifest.ExternalRoots[i];
@@ -286,12 +311,14 @@ internal static partial class DeploymentMaintenance
                 Directory.Delete(stage, recursive: true);
             }
         }
+
         await RequireExternalInventoriesAsync(manifest, ct);
         await VerifySnapshotAsync(workspace, manifest, ct);
         using (DurableAcceptanceStore ledger = new(workspace, readOnly: true))
         {
             await ledger.VerifyDeploymentAsync(ct, manifest.Roots.History, externalSources: true);
         }
+
         await VerifyCompanionStoresAsync(manifest.Roots, ct);
         await RecoveryFaults.HitAsync("deployment-restore-before-activate", null, ct);
 
@@ -301,6 +328,7 @@ internal static partial class DeploymentMaintenance
             File.Delete(DeploymentStorageLease.Checkpoint(path));
             ConfirmDirectoryPublication(Path.GetDirectoryName(path)!);
         }
+
         await RecoveryFaults.HitAsync("deployment-restore-after-publish", null, ct);
     }
 
@@ -347,23 +375,29 @@ internal static partial class DeploymentMaintenance
     {
         private readonly List<FileStream> held = [];
 
-        internal ExternalLeases(DeploymentManifest manifest, string output, bool restoring = false, string[]? local = null)
+        internal ExternalLeases(DeploymentManifest manifest, string output, bool restoring = false,
+            string[]? local = null)
         {
             if (manifest.ExternalRoots.Count == 0 && local is null)
             {
                 return;
             }
+
             try
             {
                 ValidateRootMapping(manifest, manifest.Roots, adoptionSnapshot: local is not null);
-                string[] paths = restoring ? [manifest.Workspace, .. manifest.ExternalRoots.Select(root => root.Path)]
+                string[] paths = restoring
+                    ? [manifest.Workspace, .. manifest.ExternalRoots.Select(root => root.Path)]
                     : [.. manifest.ExternalRoots.Select(root => root.Path)];
-                foreach (string root in paths.Concat(local ?? []).Distinct(WorkflowPlanner.PathComparer).Order(StringComparer.Ordinal))
+                foreach (string root in paths.Concat(local ?? []).Distinct(WorkflowPlanner.PathComparer)
+                             .Order(StringComparer.Ordinal))
                 {
                     if (Within(root, output) || Within(output, root))
                     {
-                        throw new InvalidOperationException("Deployment output overlaps an owned storage root: " + root);
+                        throw new InvalidOperationException("Deployment output overlaps an owned storage root: " +
+                                                            root);
                     }
+
                     held.Add(DeploymentStorageLease.Open(root, exclusive: true, restoring));
                 }
             }

@@ -7,8 +7,15 @@ using Microsoft.Data.Sqlite;
 namespace CMakeWorkflow.Host.Workflows;
 
 /// <summary>Observed format and path inventory for a stopped or live workspace.</summary>
-public sealed record WorkflowStorageFormats(string Workspace, string OperationLedger, string? OperationLedgerFormat,
-    string DocumentStore, string? ArtifactStoreFormat, long? DocumentCatalogVersion, string SourceStore, string ToolStore)
+public sealed record WorkflowStorageFormats(
+    string Workspace,
+    string OperationLedger,
+    string? OperationLedgerFormat,
+    string DocumentStore,
+    string? ArtifactStoreFormat,
+    long? DocumentCatalogVersion,
+    string SourceStore,
+    string ToolStore)
 {
     /// <summary>Reads persisted format markers without creating a workspace or converting any data.</summary>
     public static async Task<WorkflowStorageFormats> InspectAsync(string workspace, CancellationToken ct = default)
@@ -27,7 +34,8 @@ public sealed record WorkflowStorageFormats(string Workspace, string OperationLe
             _ = paths.Database(ledgerPath);
             using DurableAcceptanceStore ledger = new(root, readOnly: true);
             ledgerFormat = ledger.NativeFormatEpoch is { } epoch
-                ? FormattableString.Invariant($"binary-{epoch}") : "legacy-sqlite";
+                ? FormattableString.Invariant($"binary-{epoch}")
+                : "legacy-sqlite";
         }
 
         string documentRoot = paths.Require(WorkflowLedgerPath.Documents(root));
@@ -37,6 +45,7 @@ public sealed record WorkflowStorageFormats(string Workspace, string OperationLe
             return new(root, ledgerPath, ledgerFormat, documentRoot, null, null,
                 SourceStorePaths.ForWorkspace(root), ManagedToolStore.GetRoot());
         }
+
         if (new FileInfo(marker).Length is < 1 or > 64)
         {
             throw new InvalidDataException("Invalid execution CAS format marker.");

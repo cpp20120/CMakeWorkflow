@@ -9,8 +9,14 @@ internal static class LttngProtocol
     private const int Magic = 0x31465443;
 
     internal readonly record struct EventType(string Name, long Count, double PayloadBytes);
-    internal sealed record Result(long Events, int EventTypes, bool DiscardObserved, long FirstNanoseconds,
-        long LastNanoseconds, EventType[] Rows);
+
+    internal sealed record Result(
+        long Events,
+        int EventTypes,
+        bool DiscardObserved,
+        long FirstNanoseconds,
+        long LastNanoseconds,
+        EventType[] Rows);
 
     internal static void Write(BinaryWriter writer, Result value)
     {

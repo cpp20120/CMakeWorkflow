@@ -21,8 +21,14 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
 
     internal string DirectoryPath { get; }
 
-    internal sealed record Input(string Operation, string Source, string SourceSha, byte[] Manifest,
-        byte[] Plan, string? Controller, int Jobs);
+    internal sealed record Input(
+        string Operation,
+        string Source,
+        string SourceSha,
+        byte[] Manifest,
+        byte[] Plan,
+        string? Controller,
+        int Jobs);
 
     static StandaloneWorkflowEvidence()
     {
@@ -32,7 +38,7 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
     private static string Namespace(string directory) => Path.Combine(directory, "run.native");
 
     internal static bool Exists(string directory) => Path.Exists(Namespace(directory)) ||
-        new DirectoryInfo(Namespace(directory)).LinkTarget is not null;
+                                                     new DirectoryInfo(Namespace(directory)).LinkTarget is not null;
 
     private StandaloneWorkflowEvidence(string directory, SqliteOpenMode mode, Action<string>? guard)
     {
@@ -49,14 +55,16 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
             }
         }
 
-        database = new(new SqliteConnectionStringBuilder { DataSource = path, Mode = mode, Pooling = false }.ToString());
+        database = new(new SqliteConnectionStringBuilder
+        { DataSource = path, Mode = mode, Pooling = false }.ToString());
         try
         {
             database.Open();
             if (mode != SqliteOpenMode.ReadWriteCreate)
             {
                 using SqliteCommand query = database.CreateCommand();
-                query.CommandText = "SELECT user_version FROM pragma_application_id, pragma_user_version WHERE application_id=$application;";
+                query.CommandText =
+                    "SELECT user_version FROM pragma_application_id, pragma_user_version WHERE application_id=$application;";
                 _ = query.Parameters.AddWithValue("$application", ApplicationId);
                 incremental = query.ExecuteScalar() switch
                 {
@@ -84,14 +92,16 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
         }
     }
 
-    internal static StandaloneWorkflowEvidence Open(string directory, bool writable = false, Action<string>? guard = null) =>
+    internal static StandaloneWorkflowEvidence Open(string directory, bool writable = false,
+        Action<string>? guard = null) =>
         new(directory, writable ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadOnly, guard);
 
     internal static byte[] EncodeManifest(WorkflowDocument document)
     {
         byte[] segment = CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(document));
         WorkflowDocument restored = ProductionWorkflowCodec.Decode(segment);
-        return JsonElement.DeepEquals(JsonSerializer.SerializeToElement(document, WorkflowDefinitionJson.Default.WorkflowDocument),
+        return JsonElement.DeepEquals(
+            JsonSerializer.SerializeToElement(document, WorkflowDefinitionJson.Default.WorkflowDocument),
             JsonSerializer.SerializeToElement(restored, WorkflowDefinitionJson.Default.WorkflowDocument))
             ? CapnpWire.Frame(segment)
             : throw new InvalidDataException("Workflow cannot be represented losslessly in native persistence.");
@@ -118,18 +128,19 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
         using SqliteCommand sql = database.CreateCommand();
         sql.Transaction = transaction;
         sql.CommandText = """
-            CREATE TABLE admission(id INTEGER PRIMARY KEY CHECK(id=1), operation TEXT NOT NULL, source TEXT NOT NULL,
-                source_sha TEXT NOT NULL, manifest BLOB NOT NULL, manifest_sha TEXT NOT NULL, plan BLOB NOT NULL,
-                plan_sha TEXT NOT NULL, controller TEXT, jobs INTEGER NOT NULL CHECK(jobs>0)) STRICT;
-            CREATE TABLE checkpoint(id INTEGER PRIMARY KEY CHECK(id=1), frame BLOB NOT NULL, sha TEXT NOT NULL) STRICT;
-            INSERT INTO admission VALUES(1,$operation,$source,$sha,$manifest,$manifestSha,$plan,$planSha,$controller,$jobs);
-            PRAGMA application_id=1129142099;
-            PRAGMA user_version=1;
-            """;
+                          CREATE TABLE admission(id INTEGER PRIMARY KEY CHECK(id=1), operation TEXT NOT NULL, source TEXT NOT NULL,
+                              source_sha TEXT NOT NULL, manifest BLOB NOT NULL, manifest_sha TEXT NOT NULL, plan BLOB NOT NULL,
+                              plan_sha TEXT NOT NULL, controller TEXT, jobs INTEGER NOT NULL CHECK(jobs>0)) STRICT;
+                          CREATE TABLE checkpoint(id INTEGER PRIMARY KEY CHECK(id=1), frame BLOB NOT NULL, sha TEXT NOT NULL) STRICT;
+                          INSERT INTO admission VALUES(1,$operation,$source,$sha,$manifest,$manifestSha,$plan,$planSha,$controller,$jobs);
+                          PRAGMA application_id=1129142099;
+                          PRAGMA user_version=1;
+                          """;
         if (incremental)
         {
             sql.CommandText += IncrementalCheckpointRows.Schema + "PRAGMA user_version=2;";
         }
+
         _ = sql.Parameters.AddWithValue("$operation", input.Operation);
         _ = sql.Parameters.AddWithValue("$source", input.Source);
         _ = sql.Parameters.AddWithValue("$sha", input.SourceSha);
@@ -147,9 +158,9 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
     {
         using SqliteCommand sql = database.CreateCommand();
         sql.CommandText = """
-            SELECT operation,source,source_sha,manifest,manifest_sha,plan,plan_sha,controller,jobs
-            FROM admission WHERE id=1 AND length(manifest) BETWEEN 16 AND 16777224 AND length(plan) BETWEEN 16 AND 16777224;
-            """;
+                          SELECT operation,source,source_sha,manifest,manifest_sha,plan,plan_sha,controller,jobs
+                          FROM admission WHERE id=1 AND length(manifest) BETWEEN 16 AND 16777224 AND length(plan) BETWEEN 16 AND 16777224;
+                          """;
         using SqliteDataReader row = sql.ExecuteReader();
         if (!row.Read())
         {
@@ -180,14 +191,17 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
         {
             throw new InvalidDataException("Missing standalone workflow checkpoint.");
         }
+
         NativeExecutionCheckpoint decoded = NativeExecutionReportCodec.DecodeCheckpoint(ReadVerified(row, 0));
         ValidateCheckpoint(input, decoded, Bind(input, decoded.Report, decoded.Generation));
         return new(1, DirectoryPath, row.GetString(1), decoded.Report);
     }
 
-    private static void ValidateCheckpoint(Input input, NativeExecutionCheckpoint state, NativeExecutionCheckpoint identity)
+    private static void ValidateCheckpoint(Input input, NativeExecutionCheckpoint state,
+        NativeExecutionCheckpoint identity)
     {
-        if (state != (identity with { Generation = state.Generation, Report = state.Report }) || state.Report.ManifestHash != input.SourceSha ||
+        if (state != (identity with { Generation = state.Generation, Report = state.Report }) ||
+            state.Report.ManifestHash != input.SourceSha ||
             !DirectoryIdentity.PathComparer.Equals(state.Report.Workflow, input.Source))
         {
             throw new InvalidDataException("Standalone workflow checkpoint differs from admission.");
@@ -199,7 +213,8 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
         // The admitted input/plan are owned by this invocation and immutable.
         // Do not rehash either multi-megabyte frame on each node transition.
         NativeExecutionCheckpoint identity = Bind(input, new(), 0);
-        return new(() => ReadCheckpoint(input).Report, report => Save(input, report, identity, null), WriteProjection: true,
+        return new(() => ReadCheckpoint(input).Report, report => Save(input, report, identity, null),
+            WriteProjection: true,
             SaveDirty: incremental ? (report, dirty) => Save(input, report, identity, dirty) : null,
             WriteProjectionAtBoundariesOnly: incremental);
     }
@@ -211,7 +226,8 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
         using SqliteTransaction transaction = database.BeginTransaction();
         if (incremental)
         {
-            IncrementalCheckpointRows.Head? previous = IncrementalCheckpointRows.ReadHead(database, transaction, input.Operation);
+            IncrementalCheckpointRows.Head? previous =
+                IncrementalCheckpointRows.ReadHead(database, transaction, input.Operation);
             if (previous is not null)
             {
                 ValidateCheckpoint(input, previous.Header, identity);
@@ -221,7 +237,11 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
                 }
             }
 
-            NativeExecutionCheckpoint state = identity with { Report = report, Generation = checked((previous?.Header.Generation ?? 0) + 1) };
+            NativeExecutionCheckpoint state = identity with
+            {
+                Report = report,
+                Generation = checked((previous?.Header.Generation ?? 0) + 1)
+            };
             ValidateCheckpoint(input, state, identity);
             IncrementalCheckpointRows.Write(database, transaction, input.Operation, state, previous, dirty);
             Commit(transaction, report, dirty);
@@ -234,15 +254,20 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
         long generation;
         using (SqliteDataReader row = write.ExecuteReader())
         {
-            generation = row.Read() ? checked(NativeExecutionReportCodec.DecodeCheckpoint(ReadVerified(row, 0)).Generation + 1) : 1;
+            generation = row.Read()
+                ? checked(NativeExecutionReportCodec.DecodeCheckpoint(ReadVerified(row, 0)).Generation + 1)
+                : 1;
         }
 
-        byte[] bytes = NativeExecutionReportCodec.EncodeCheckpoint(identity with { Report = report, Generation = generation });
+        byte[] bytes =
+            NativeExecutionReportCodec.EncodeCheckpoint(identity with { Report = report, Generation = generation });
         if (bytes.Length > Limit)
         {
             throw new InvalidDataException("Standalone workflow checkpoint exceeds the size limit.");
         }
-        write.CommandText = "INSERT INTO checkpoint VALUES(1,$frame,$sha) ON CONFLICT(id) DO UPDATE SET frame=excluded.frame, sha=excluded.sha;";
+
+        write.CommandText =
+            "INSERT INTO checkpoint VALUES(1,$frame,$sha) ON CONFLICT(id) DO UPDATE SET frame=excluded.frame, sha=excluded.sha;";
         _ = write.Parameters.AddWithValue("$frame", bytes);
         _ = write.Parameters.AddWithValue("$sha", Hex(bytes));
         _ = write.ExecuteNonQuery();
@@ -263,7 +288,8 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
 
     private NativeExecutionCheckpoint Bind(Input input, WorkflowReport report, long generation) =>
         new(input.Operation, input.Operation, RequestDigest(input), DocumentId(input), Hex(input.Plan),
-            WorkflowDispatchBindingCodec.Identity(input.Plan, documentPlan: true), DirectoryPath, generation, 0, report);
+            WorkflowDispatchBindingCodec.Identity(input.Plan, documentPlan: true), DirectoryPath, generation, 0,
+            report);
 
     internal static string RequestDigest(Input input) => Hex(Encoding.UTF8.GetBytes(
         $"cmwf-standalone-workflow-v1\n{input.Operation}\n{input.SourceSha}"));
@@ -276,7 +302,8 @@ internal sealed class StandaloneWorkflowEvidence : IDisposable
     {
         byte[] bytes = (byte[])row.GetValue(column);
         return string.Equals(Hex(bytes), row.GetString(column + 1), StringComparison.Ordinal)
-            ? bytes : throw new InvalidDataException("Standalone workflow evidence digest changed.");
+            ? bytes
+            : throw new InvalidDataException("Standalone workflow evidence digest changed.");
     }
 
     public void Dispose() => database.Dispose();

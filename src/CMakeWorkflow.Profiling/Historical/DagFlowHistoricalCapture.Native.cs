@@ -8,13 +8,20 @@ using CMakeWorkflow.Storage.Documents;
 
 namespace CMakeWorkflow.Profiling.Historical;
 
-internal enum HistoricalCaptureBoundary { MeasurementIntentCommitted, OutcomeCommitted, MeasurementsPublished, MeasurementsSealed }
+internal enum HistoricalCaptureBoundary
+{
+    MeasurementIntentCommitted,
+    OutcomeCommitted,
+    MeasurementsPublished,
+    MeasurementsSealed
+}
 
 public static partial class DagFlowHistoricalCapture
 {
     internal static HistoricalAdmissionEvidence Admission(HistoricalNumericalStore store, JsonObject manifest,
         JsonObject sourceHashes, string sourceIdentity) =>
-        new(store.ScheduleReferenceIdentity, store.Schedule.PublicSha256, store.Schedule.MeasurementSetSha256, sourceIdentity,
+        new(store.ScheduleReferenceIdentity, store.Schedule.PublicSha256, store.Schedule.MeasurementSetSha256,
+            sourceIdentity,
             [.. sourceHashes.Select(file => new HistoricalFileDigest(file.Key, file.Value!.GetValue<string>()))],
             DateTimeOffset.Parse(Field(manifest, "started_utc"), CultureInfo.InvariantCulture).UtcTicks,
             Field(manifest, "source"), Field(manifest, "build"), Field(manifest, "allocator"),
@@ -29,16 +36,20 @@ public static partial class DagFlowHistoricalCapture
         await foreach (HistoricalNumericalObservation observation in store.ReadAsync(ct))
         {
             HistoricalScheduleItem expected = store.Schedule.Entries[ordinal];
-            if (observation.Ordinal != ordinal++ || !commands.MoveNext() || commands.Current.Intent.Label != expected.Label ||
+            if (observation.Ordinal != ordinal++ || !commands.MoveNext() ||
+                commands.Current.Intent.Label != expected.Label ||
                 observation.RawSha256 != (expected.Kind == "time"
-                    ? commands.Current.Outcome!.StdoutSha256 : commands.Current.Outcome!.OutputSha256))
+                    ? commands.Current.Outcome!.StdoutSha256
+                    : commands.Current.Outcome!.OutputSha256))
             {
-                throw new InvalidDataException("The published historical measurement prefix differs from the committed journal. Preserve the run for reconciliation.");
+                throw new InvalidDataException(
+                    "The published historical measurement prefix differs from the committed journal. Preserve the run for reconciliation.");
             }
         }
     }
 
-    private static async Task PublishMeasurementsAsync(HistoricalNumericalStore store, WorkflowCommandDispatcher.Historical dispatcher,
+    private static async Task PublishMeasurementsAsync(HistoricalNumericalStore store,
+        WorkflowCommandDispatcher.Historical dispatcher,
         string output, Func<string, int, string, string[]> invocation, JsonObject binaries,
         Action<HistoricalCaptureBoundary>? fault, CancellationToken ct)
     {
@@ -51,23 +62,30 @@ public static partial class DagFlowHistoricalCapture
             HistoricalScheduleItem item = schedule.Entries[ordinal];
             if (hasSaved && saved.Current.Ordinal != ordinal)
             {
-                throw new InvalidDataException("Published historical observations are missing an ordinal in the committed prefix.");
+                throw new InvalidDataException(
+                    "Published historical observations are missing an ordinal in the committed prefix.");
             }
+
             string[] args = invocation(item.Profile, item.Workers, item.Scenario);
             string? csv = item.Kind == "stat" ? Path.Combine(output, item.Label + ".csv") : null;
-            string[] argv = csv is null ? args
+            string[] argv = csv is null
+                ? args
                 : ["stat", "-x", ";", "-o", csv, "-e", string.Join(",", Events), "--", "taskset", .. args];
             string binary = Field(binaries[item.Profile]!.AsObject(), "sha256");
-            OrderedCommandJournal.Entry command = await dispatcher.RunAsync(item.Label, csv is null ? "taskset" : "perf",
+            OrderedCommandJournal.Entry command = await dispatcher.RunAsync(item.Label,
+                csv is null ? "taskset" : "perf",
                 argv, csv, schedule.TimeoutSeconds, binary, allowDispatch: !hasSaved, ct);
             fault?.Invoke(HistoricalCaptureBoundary.OutcomeCommitted);
-            HistoricalNumericalObservation observation = await dispatcher.ReadObservationAsync(command, schedule, ordinal, ct);
+            HistoricalNumericalObservation observation =
+                await dispatcher.ReadObservationAsync(command, schedule, ordinal, ct);
             if (hasSaved)
             {
                 if (!HistoricalRawNumericalEvidence.Matches(saved.Current, observation))
                 {
-                    throw new InvalidDataException("Committed historical batch differs from the reopened command outcome.");
+                    throw new InvalidDataException(
+                        "Committed historical batch differs from the reopened command outcome.");
                 }
+
                 hasSaved = await saved.MoveNextAsync();
             }
             else
@@ -81,6 +99,7 @@ public static partial class DagFlowHistoricalCapture
                 }
             }
         }
+
         if (hasSaved)
         {
             throw new InvalidDataException("Historical measurements extend past the admitted schedule.");
@@ -99,9 +118,13 @@ public static partial class DagFlowHistoricalCapture
             {
                 throw new InvalidDataException("Historical measurement coverage is incomplete.");
             }
-            (observation.Timing is null ? counters : timings).Add(HistoricalNumericalProjection.Row(store.Schedule, observation));
+
+            (observation.Timing is null ? counters : timings).Add(
+                HistoricalNumericalProjection.Row(store.Schedule, observation));
         }
-        return ordinal == store.Schedule.Entries.Count ? (timings, counters)
+
+        return ordinal == store.Schedule.Entries.Count
+            ? (timings, counters)
             : throw new InvalidDataException("Historical measurement coverage is incomplete.");
     }
 
@@ -112,7 +135,8 @@ public static partial class DagFlowHistoricalCapture
         List<HistoricalExecutable> executables = [];
         AddExecutables(manifest["binaries"]!.AsObject(), false);
         AddExecutables(fp["binaries"]!.AsObject(), true);
-        return new(new(admission.Id.Value, admission.Blob.Value), new(seal.Id.Value, seal.Blob.Value), Field(manifest, "cpu"),
+        return new(new(admission.Id.Value, admission.Blob.Value), new(seal.Id.Value, seal.Blob.Value),
+            Field(manifest, "cpu"),
             Field(manifest, "compiler"), Field(manifest, "perf"), executables, Field(manifest, "sampling"), periods,
             new(Field(fp, "flags"), Field(fp, "call_graph"), Field(fp, "purpose")));
 
@@ -138,9 +162,11 @@ public static partial class DagFlowHistoricalCapture
         long finishedUtcTicks = terminal.Completion.FinishedUtcTicks;
         HistoricalScheduleEvidence schedule = store.Schedule;
 
-        DagFlowHistoricalOptions options = new(output, output, schedule.TimingTrials, schedule.StatTrials, schedule.Jobs,
+        DagFlowHistoricalOptions options = new(output, output, schedule.TimingTrials, schedule.StatTrials,
+            schedule.Jobs,
             ShuffleAlgorithm: schedule.Algorithm, Seeds: [schedule.Seed], ScheduleStrategy: schedule.Strategy,
             ShuffleScope: schedule.Scope);
+
         string Projection(string name)
         {
             string path = Path.Combine(output, name);
@@ -159,16 +185,19 @@ public static partial class DagFlowHistoricalCapture
                 ["sha256"] = binary.File.Sha256
             };
         }
+
         JsonObject hashes = [];
         foreach (HistoricalFileDigest file in admission.SourceFiles)
         {
             hashes[file.Path] = file.Sha256;
         }
+
         JsonObject periods = [];
         foreach (HistoricalSamplingPeriod period in result.Periods.Where(period => !period.FramePointers))
         {
             periods[period.Label] = period.Period;
         }
+
         JsonObject manifest = new()
         {
             ["native_command_journal_version"] = 2,
@@ -216,9 +245,12 @@ public static partial class DagFlowHistoricalCapture
         await WriteLines(Projection("timings.jsonl"), timings, ct);
         await WriteLines(Projection("counters.jsonl"), counters, ct);
         await WriteCsv(Projection("summary.csv"), summary, ct);
-        await DurableByteWriter.WriteAsync(Projection("summary.json"), Encoding.UTF8.GetBytes(summary.ToJsonString() + "\n"), ct);
-        await HistoricalSchedule.SaveAsync(Projection("schedule.json"), HistoricalSchedule.ProjectNativeSchedule(schedule, options), ct);
-        await DurableByteWriter.WriteAsync(Projection("manifest.json"), Encoding.UTF8.GetBytes(manifest.ToJsonString() + "\n"), ct);
+        await DurableByteWriter.WriteAsync(Projection("summary.json"),
+            Encoding.UTF8.GetBytes(summary.ToJsonString() + "\n"), ct);
+        await HistoricalSchedule.SaveAsync(Projection("schedule.json"),
+            HistoricalSchedule.ProjectNativeSchedule(schedule, options), ct);
+        await DurableByteWriter.WriteAsync(Projection("manifest.json"),
+            Encoding.UTF8.GetBytes(manifest.ToJsonString() + "\n"), ct);
         OrderedCommandJournal journal = new(output, historicalAuthority: true);
         _ = Projection("commands.json");
         await journal.WriteProjectionAsync(new JsonArray([.. commands.Select(entry => (JsonNode?)entry.Project())]));
@@ -228,5 +260,6 @@ public static partial class DagFlowHistoricalCapture
     private static string Field(JsonObject value, string name) =>
         value[name]?.GetValue<string>() ?? throw new InvalidDataException("Missing historical capture field: " + name);
 
-    private static string Instant(long ticks) => new DateTimeOffset(ticks, TimeSpan.Zero).ToString("O", CultureInfo.InvariantCulture);
+    private static string Instant(long ticks) =>
+        new DateTimeOffset(ticks, TimeSpan.Zero).ToString("O", CultureInfo.InvariantCulture);
 }

@@ -17,7 +17,8 @@ public sealed class SystemWindowsDevelopmentProbe : IWindowsDevelopmentProbe
             System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFilesX86),
             System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFiles)
         ];
-        foreach (string? root in roots.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (string? root in roots.Where(x => !string.IsNullOrWhiteSpace(x))
+                     .Distinct(StringComparer.OrdinalIgnoreCase))
         {
             string tool = Path.Combine(root, "Microsoft Visual Studio", "Installer", "vswhere.exe");
             if (!File.Exists(tool))
@@ -28,8 +29,10 @@ public sealed class SystemWindowsDevelopmentProbe : IWindowsDevelopmentProbe
             try
             {
                 ToolCommandResult result = await new SystemToolingRuntime().RunAsync(tool,
-                    ["-latest", "-products", "*", "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
-                        "-property", "installationPath"], TimeSpan.FromSeconds(5), ct);
+                [
+                    "-latest", "-products", "*", "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+                    "-property", "installationPath"
+                ], TimeSpan.FromSeconds(5), ct);
                 if (result.ExitCode != 0)
                 {
                     continue;
@@ -58,7 +61,8 @@ public sealed class SystemWindowsDevelopmentProbe : IWindowsDevelopmentProbe
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException
-                                          or System.ComponentModel.Win32Exception or InvalidOperationException or TimeoutException)
+                                          or System.ComponentModel.Win32Exception or InvalidOperationException
+                                          or TimeoutException)
             {
             }
         }
@@ -75,7 +79,8 @@ public sealed class SystemWindowsDevelopmentProbe : IWindowsDevelopmentProbe
 
         try
         {
-            using RegistryKey? roots = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows Kits\Installed Roots");
+            using RegistryKey? roots =
+                Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows Kits\Installed Roots");
             string? dir = roots?.GetValue("KitsRoot10") as string;
             if (string.IsNullOrEmpty(dir))
             {

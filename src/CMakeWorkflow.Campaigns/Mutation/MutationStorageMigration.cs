@@ -21,8 +21,13 @@ internal static class MutationStorageMigration
 
     private sealed record FileIdentity(string Name, long Length, string Sha256);
 
-    private sealed record Source(byte[] Marker, byte[] Report, CampaignTerminalEvidence Terminal,
-        EncodedDocument Definition, EncodedDocument Result, IReadOnlyList<FileIdentity> Files)
+    private sealed record Source(
+        byte[] Marker,
+        byte[] Report,
+        CampaignTerminalEvidence Terminal,
+        EncodedDocument Definition,
+        EncodedDocument Result,
+        IReadOnlyList<FileIdentity> Files)
     {
         internal byte[] Plan(string run)
         {
@@ -43,6 +48,7 @@ internal static class MutationStorageMigration
                     writer.Write(file.Sha256);
                 }
             }
+
             return bytes.ToArray();
         }
     }
@@ -68,11 +74,13 @@ internal static class MutationStorageMigration
             File.Delete(stage);
             File.Delete(stage + ".tmp");
         }
+
         return MutationNativeRun.Hash(plan);
     }
 
     internal static Task ApplyAsync(string run, string planPath, string digest, string backup,
-        Func<string, Task> fault, CancellationToken ct) => ApplyAsync(run, planPath, digest, backup, "mutation", fault, ct);
+        Func<string, Task> fault, CancellationToken ct) =>
+        ApplyAsync(run, planPath, digest, backup, "mutation", fault, ct);
 
     internal static async Task ApplyAsync(string run, string planPath, string digest, string backup,
         string campaign, Func<string, Task> fault, CancellationToken ct)
@@ -85,6 +93,7 @@ internal static class MutationStorageMigration
         {
             throw new InvalidDataException("Mutation migration approval differs from the plan.");
         }
+
         using FileStream lease = OpenLease(run);
         string markerPath = Marker(run);
         CampaignTerminalEvidence current = CampaignTerminalEvidence.Decode(await ReadBoundedAsync(markerPath, ct));
@@ -92,6 +101,7 @@ internal static class MutationStorageMigration
         {
             throw new InvalidDataException("Campaign migration command does not match the retained campaign.");
         }
+
         if (current.ResultDocumentId is not null)
         {
             Source archived = await ReadSourceAsync(run, backup, campaign, ct);
@@ -110,6 +120,7 @@ internal static class MutationStorageMigration
             {
                 await BackupAsync(run, backup, source, ct);
             }
+
             Source archived = await ReadSourceAsync(run, backup, campaign, ct);
             RequirePlan(run, archived, plan);
             string trial = source.Terminal.TrialJournal!;
@@ -119,16 +130,19 @@ internal static class MutationStorageMigration
             DocumentDescriptor result = await CampaignEvidenceDocuments.PublishAsync(store, source.Result.Bytes,
                 source.Result.Descriptor.Codec, "result", null, ct);
             CampaignTerminalEvidence migrated = ExpectedTerminal(source);
-            if (definition.Id.Value != migrated.DefinitionDocumentId || definition.Blob.Value != migrated.DefinitionBlobId ||
+            if (definition.Id.Value != migrated.DefinitionDocumentId ||
+                definition.Blob.Value != migrated.DefinitionBlobId ||
                 result.Id.Value != migrated.ResultDocumentId || result.Blob.Value != migrated.ResultBlobId)
             {
                 throw new InvalidDataException("Mutation migration publication differs from the approved documents.");
             }
+
             await fault(campaign + "-migration-before-commit");
             _ = Guard(markerPath + ".tmp");
             await DurableByteWriter.WriteAsync(markerPath, migrated.Encode(), ct);
             await fault(campaign + "-migration-after-commit");
         }
+
         CampaignTerminalEvidence reopened = CampaignTerminalEvidence.Decode(await ReadBoundedAsync(markerPath, ct));
         await CampaignTrialEvidence.VerifyAsync(run, reopened, null, ct);
         if (reopened.Campaign == "weak-memory")
@@ -170,13 +184,16 @@ internal static class MutationStorageMigration
 
     private static async Task<Source> ReadSourceAsync(string run, string? backup, string campaign, CancellationToken ct)
     {
-        byte[] marker = await ReadBoundedAsync(backup is null ? Marker(run) : Guard(Path.Combine(backup, ArchivedTerminal)), ct);
+        byte[] marker =
+            await ReadBoundedAsync(backup is null ? Marker(run) : Guard(Path.Combine(backup, ArchivedTerminal)), ct);
         CampaignTerminalEvidence terminal = CampaignTerminalEvidence.Decode(marker);
-        if (terminal.Campaign != campaign || terminal.ResultDocumentId is not null || terminal.TrialJournal is not { } trial ||
+        if (terminal.Campaign != campaign || terminal.ResultDocumentId is not null ||
+            terminal.TrialJournal is not { } trial ||
             !Guid.TryParseExact(trial, "N", out Guid id) || id == Guid.Empty)
         {
             throw new InvalidDataException("Migration requires a v2 campaign terminal and its original trial journal.");
         }
+
         string trialRoot = Guard(Path.Combine(run, CampaignTerminalEvidence.DirectoryName, trial));
         await CampaignTrialEvidence.VerifyAsync(run, terminal, null, ct);
         Dictionary<string, string?> options = new OrderedCommandJournal(trialRoot).ReadLegacyCampaignDefinition();
@@ -185,41 +202,51 @@ internal static class MutationStorageMigration
         {
             throw new InvalidDataException("Unexpected historical mutation admission fields.");
         }
-        byte[] report = await ReadBoundedAsync(Guard(backup is null ? Path.Combine(run, terminal.Report) :
-            Path.Combine(backup, ArchivedReport)), ct);
+
+        byte[] report =
+            await ReadBoundedAsync(
+                Guard(backup is null ? Path.Combine(run, terminal.Report) : Path.Combine(backup, ArchivedReport)), ct);
         if (MutationNativeRun.Hash(report) != terminal.ReportSha256)
         {
             throw new InvalidDataException("Historical mutation report differs from terminal digest.");
         }
+
         (EncodedDocument definition, EncodedDocument result) = campaign == "weak-memory"
             ? WeakMemoryHistoricalReport.Convert(options, terminal, trial, report)
             : Required(options, "suite") == "queue"
-                ? ConvertQueue(options, terminal, trial, report) : ConvertProtocol(options, terminal, trial, report);
+                ? ConvertQueue(options, terminal, trial, report)
+                : ConvertProtocol(options, terminal, trial, report);
         List<FileIdentity> files = await SnapshotAsync(trialRoot, ct);
         return backup is not null && !files.SequenceEqual(await SnapshotAsync(Guard(Path.Combine(backup, "trial")), ct))
             ? throw new InvalidDataException("Mutation backup journal or logs differ from the original.")
             : new(marker, report, terminal, definition, result, files);
     }
 
-    private static (EncodedDocument Definition, EncodedDocument Result) ConvertProtocol(Dictionary<string, string?> options,
+    private static (EncodedDocument Definition, EncodedDocument Result) ConvertProtocol(
+        Dictionary<string, string?> options,
         CampaignTerminalEvidence terminal, string trial, byte[] report)
     {
         MutationDefinitionEvidence definition = new(Required(options, "source"), Required(options, "suite"),
-            Required(options, "compiler"), Required(options, "seed"), Integer(options, "cases"), Integer(options, "steps"),
+            Required(options, "compiler"), Required(options, "seed"), Integer(options, "cases"),
+            Integer(options, "steps"),
             Integer(options, "timeoutSeconds"), null);
-        EncodedDocument admitted = WorkflowDocuments.ImportCampaignEvidence(definition.Encode(), DocumentCodec.MutationDefinitionCapnp);
+        EncodedDocument admitted =
+            WorkflowDocuments.ImportCampaignEvidence(definition.Encode(), DocumentCodec.MutationDefinitionCapnp);
         MutationObservations observed = ParseReport(report, definition);
         MutationResultEvidence result = new(trial, admitted.Descriptor.Id.Value, terminal.Status, terminal.ReportSha256,
             observed.Baseline, observed.Mutants);
         return (admitted, WorkflowDocuments.ImportCampaignEvidence(result.Encode(), DocumentCodec.MutationResultCapnp));
     }
 
-    private static (EncodedDocument Definition, EncodedDocument Result) ConvertQueue(Dictionary<string, string?> options,
+    private static (EncodedDocument Definition, EncodedDocument Result) ConvertQueue(
+        Dictionary<string, string?> options,
         CampaignTerminalEvidence terminal, string trial, byte[] report)
     {
         QueueMutationDefinitionEvidence definition = new(Required(options, "source"), Required(options, "compiler"),
-            Required(options, "seed"), Integer(options, "cases"), Integer(options, "steps"), Integer(options, "timeoutSeconds"), null, null);
-        EncodedDocument admitted = WorkflowDocuments.ImportCampaignEvidence(definition.Encode(), DocumentCodec.QueueMutationDefinitionCapnp);
+            Required(options, "seed"), Integer(options, "cases"), Integer(options, "steps"),
+            Integer(options, "timeoutSeconds"), null, null);
+        EncodedDocument admitted =
+            WorkflowDocuments.ImportCampaignEvidence(definition.Encode(), DocumentCodec.QueueMutationDefinitionCapnp);
         using JsonDocument document = JsonDocument.Parse(report);
         JsonElement root = document.RootElement;
         RequireFields(root, ["compiler", "seed", "cases", "steps", "results"]);
@@ -229,6 +256,7 @@ internal static class MutationStorageMigration
         {
             throw new InvalidDataException("Historical queue mutation report differs from admitted options.");
         }
+
         List<QueueMutationObservationEvidence> observed = [];
         foreach (JsonProperty property in root.GetProperty("results").EnumerateObject())
         {
@@ -236,10 +264,13 @@ internal static class MutationStorageMigration
             RequireFields(value, ["status", "output"]);
             observed.Add(new(property.Name, Text(value, "status"), Text(value, "output")));
         }
+
         // Historical report did not attribute compiler failures to variants. Never invent them.
-        QueueMutationResultEvidence result = new(trial, admitted.Descriptor.Id.Value, terminal.Status, terminal.ReportSha256,
+        QueueMutationResultEvidence result = new(trial, admitted.Descriptor.Id.Value, terminal.Status,
+            terminal.ReportSha256,
             observed, null);
-        return (admitted, WorkflowDocuments.ImportCampaignEvidence(result.Encode(), DocumentCodec.QueueMutationResultCapnp));
+        return (admitted,
+            WorkflowDocuments.ImportCampaignEvidence(result.Encode(), DocumentCodec.QueueMutationResultCapnp));
     }
 
     private static string Required(Dictionary<string, string?> options, string key) =>
@@ -247,7 +278,8 @@ internal static class MutationStorageMigration
 
     private static int Integer(Dictionary<string, string?> options, string key) =>
         int.TryParse(Required(options, key), NumberStyles.None, CultureInfo.InvariantCulture, out int value)
-            ? value : throw new InvalidDataException("Invalid historical mutation integer: " + key);
+            ? value
+            : throw new InvalidDataException("Invalid historical mutation integer: " + key);
 
     private static MutationObservations ParseReport(byte[] report, MutationDefinitionEvidence definition)
     {
@@ -260,6 +292,7 @@ internal static class MutationStorageMigration
         {
             throw new InvalidDataException("Historical mutation report differs from admitted options.");
         }
+
         MutationObservations observed = new();
         foreach (JsonProperty property in root.GetProperty("baseline").EnumerateObject())
         {
@@ -267,6 +300,7 @@ internal static class MutationStorageMigration
             RequireFields(value, ["status", "output"]);
             observed.Baseline.Add(new(property.Name, Text(value, "status"), Text(value, "output")));
         }
+
         foreach (JsonProperty property in root.GetProperty("mutants").EnumerateObject())
         {
             JsonElement value = property.Value;
@@ -275,14 +309,17 @@ internal static class MutationStorageMigration
             {
                 throw new InvalidDataException("Invalid historical mutation duration.");
             }
+
             observed.Mutants.Add(new(property.Name, Text(value, "model"), Text(value, "source"), Text(value, "status"),
                 seconds, Text(value, "output")));
         }
+
         return observed;
     }
 
     private static string Text(JsonElement value, string name) => value.GetProperty(name).GetString()
-        ?? throw new InvalidDataException("Missing historical mutation text: " + name);
+                                                                  ?? throw new InvalidDataException(
+                                                                      "Missing historical mutation text: " + name);
 
     private static void RequireFields(JsonElement value, ReadOnlySpan<string> expected)
     {
@@ -294,6 +331,7 @@ internal static class MutationStorageMigration
                 throw new InvalidDataException("Unexpected or duplicate historical mutation field: " + field.Name);
             }
         }
+
         if (names.Count != expected.Length)
         {
             throw new InvalidDataException("Incomplete historical mutation object.");
@@ -310,18 +348,21 @@ internal static class MutationStorageMigration
                 throw new InvalidDataException("Stop and quiesce the historical journal before migration.");
             }
         }
+
         string logs = Guard(Path.Combine(trial, "logs"));
         if (Directory.EnumerateDirectories(logs).Any())
         {
             throw new InvalidDataException("Unexpected nested mutation log directory.");
         }
+
         List<FileIdentity> files = [];
         foreach (string path in Directory.EnumerateFiles(logs).Append(journal).Order(StringComparer.Ordinal))
         {
             string file = Guard(path);
             files.Add(new(Path.GetRelativePath(trial, file).Replace(Path.DirectorySeparatorChar, '/'),
-                new FileInfo(file).Length, await CMakeWorkflow.Core.CommandExecution.Sha256Async(file, ct)));
+                new FileInfo(file).Length, await Core.CommandExecution.Sha256Async(file, ct)));
         }
+
         return files;
     }
 
@@ -331,7 +372,8 @@ internal static class MutationStorageMigration
         _ = Directory.CreateDirectory(stage);
         try
         {
-            string trial = Guard(Path.Combine(run, CampaignTerminalEvidence.DirectoryName, source.Terminal.TrialJournal!));
+            string trial =
+                Guard(Path.Combine(run, CampaignTerminalEvidence.DirectoryName, source.Terminal.TrialJournal!));
             await DurableByteWriter.WriteAsync(Path.Combine(stage, ArchivedTerminal), source.Marker, ct);
             await DurableByteWriter.WriteAsync(Path.Combine(stage, ArchivedReport), source.Report, ct);
             foreach (FileIdentity file in source.Files)
@@ -341,12 +383,14 @@ internal static class MutationStorageMigration
                 _ = Directory.CreateDirectory(parent);
                 await CopyAsync(Guard(Path.Combine(trial, file.Name)), target, ct);
                 if (new FileInfo(target).Length != file.Length ||
-                    await CMakeWorkflow.Core.CommandExecution.Sha256Async(target, ct) != file.Sha256)
+                    await Core.CommandExecution.Sha256Async(target, ct) != file.Sha256)
                 {
                     throw new InvalidDataException("Mutation backup file changed while copying.");
                 }
+
                 DurableByteWriter.SyncDeploymentDirectory(parent);
             }
+
             DurableByteWriter.SyncDeploymentDirectory(Path.Combine(stage, "trial"));
             DurableByteWriter.SyncDeploymentDirectory(stage);
             DurableByteWriter.PublishNewDirectory(stage, backup);
@@ -376,14 +420,17 @@ internal static class MutationStorageMigration
         {
             throw new InvalidDataException("Invalid mutation migration input size.");
         }
+
         byte[] bytes = new byte[(int)stream.Length];
         await stream.ReadExactlyAsync(bytes, ct);
         return bytes;
     }
 
-    private static string Marker(string run) => Guard(Path.Combine(run, CampaignTerminalEvidence.DirectoryName, CampaignTerminalEvidence.FileName));
+    private static string Marker(string run) => Guard(Path.Combine(run, CampaignTerminalEvidence.DirectoryName,
+        CampaignTerminalEvidence.FileName));
 
-    private static FileStream OpenLease(string run) => File.Open(Guard(Path.Combine(run, CampaignTerminalEvidence.DirectoryName, ".lock")),
+    private static FileStream OpenLease(string run) => File.Open(
+        Guard(Path.Combine(run, CampaignTerminalEvidence.DirectoryName, ".lock")),
         FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 
     private static string External(string run, string path)
@@ -391,7 +438,8 @@ internal static class MutationStorageMigration
         string absolute = Path.GetFullPath(path);
         string relative = Path.GetRelativePath(run, absolute);
         return relative.Split(Path.DirectorySeparatorChar)[0] == ".." || Path.IsPathFullyQualified(relative)
-            ? Guard(absolute) : throw new ArgumentException("Mutation migration plan and backup must be outside the run directory.");
+            ? Guard(absolute)
+            : throw new ArgumentException("Mutation migration plan and backup must be outside the run directory.");
     }
 
     private static string Guard(string path)
@@ -400,6 +448,7 @@ internal static class MutationStorageMigration
         {
             ArtifactStoreFiles.RequireUnredirected(item);
         }
+
         return path;
     }
 }

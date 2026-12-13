@@ -8,18 +8,18 @@ namespace CMakeWorkflow.Commands;
 internal static class ArtifactCasCommand
 {
     private const string Usage = """
-        Usage: CMakeWorkflow cas STORE COMMAND
-          init-indexed
-          import-actions LEGACY_STORE --key-policy 1|2
-          import-receipts LEGACY_STORE
-          show OPERATION
-          fetch OPERATION ARTIFACT_ID OUTPUT
-          pin OPERATION
-          unpin OPERATION
-          drop-action ACTION_DIGEST
-          gc [--apply]
-        Use remote stash --operation OPERATION --store STORE to import finalized artifacts.
-        """;
+                                 Usage: CMakeWorkflow cas STORE COMMAND
+                                   init-indexed
+                                   import-actions LEGACY_STORE --key-policy 1|2
+                                   import-receipts LEGACY_STORE
+                                   show OPERATION
+                                   fetch OPERATION ARTIFACT_ID OUTPUT
+                                   pin OPERATION
+                                   unpin OPERATION
+                                   drop-action ACTION_DIGEST
+                                   gc [--apply]
+                                 Use remote stash --operation OPERATION --store STORE to import finalized artifacts.
+                                 """;
 
     internal static async Task<int> ExecuteAsync(string[] args, CancellationToken ct)
     {
@@ -36,7 +36,8 @@ internal static class ArtifactCasCommand
                 break;
             case [string root, "import-actions", string source, "--key-policy", "1" or "2"]:
                 int count = await new CasActions(new(root), args[4] == "1" ? 1 : 2)
-                    .ImportLegacyAsync(new(source), () => RecoveryFaults.HitAsync("action-import-before-commit", null, ct), ct);
+                    .ImportLegacyAsync(new(source),
+                        () => RecoveryFaults.HitAsync("action-import-before-commit", null, ct), ct);
                 Console.WriteLine(count.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 break;
             case [string root, "import-receipts", string source]:
@@ -59,7 +60,8 @@ internal static class ArtifactCasCommand
                 await RecoveryFaults.HitAsync("deployment-action-after-release", null, ct);
                 break;
             case [string, "gc"] or [string, "gc", "--apply"]:
-                CasGcResult report = await new ArtifactCas(args[0]).CollectAsync(args.Length == 3, verifyPayloads: false, ct);
+                CasGcResult report =
+                    await new ArtifactCas(args[0]).CollectAsync(args.Length == 3, verifyPayloads: false, ct);
                 Console.WriteLine(JsonSerializer.Serialize(report, ArtifactCasJson.Default.CasGcResult));
                 break;
             default:

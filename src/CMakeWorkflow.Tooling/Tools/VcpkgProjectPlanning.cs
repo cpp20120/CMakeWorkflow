@@ -7,17 +7,27 @@ namespace CMakeWorkflow.Client.Experiments;
 namespace CMakeWorkflow.Tooling.Tools;
 #endif
 
-internal sealed record VcpkgProjectPlan(int SchemaVersion, string Directory, string ManifestSha256,
-    string? ConfigurationSha256, string EnvironmentSha256, ManagedToolRelease Executable, ManagedToolRelease Checkout)
+internal sealed record VcpkgProjectPlan(
+    int SchemaVersion,
+    string Directory,
+    string ManifestSha256,
+    string? ConfigurationSha256,
+    string EnvironmentSha256,
+    ManagedToolRelease Executable,
+    ManagedToolRelease Checkout)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Commit { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? SourceSnapshotId { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TargetTriplet { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? HostTriplet { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Registries { get; init; }
 }
@@ -43,10 +53,11 @@ internal static class VcpkgProjectPlanning
     {
         bool pinned = snapshotId is not null;
         if (pinned && (snapshotId is not { Length: 64 } || !snapshotId.All(char.IsAsciiHexDigitUpper) ||
-            commit is not { Length: 40 } || !commit.All(char.IsAsciiHexDigitLower)))
+                       commit is not { Length: 40 } || !commit.All(char.IsAsciiHexDigitLower)))
         {
             throw new InvalidDataException("Expected an immutable Git commit and source snapshot.");
         }
+
         byte[] manifest = await ReadManifestAsync(Path.Combine(root, "vcpkg.json"), ct);
         using JsonDocument document = JsonDocument.Parse(manifest);
         JsonElement properties = document.RootElement;
@@ -58,8 +69,9 @@ internal static class VcpkgProjectPlanning
         if (properties.TryGetProperty("builtin-baseline", out JsonElement baseline) &&
             baseline.GetString() != ManagedReleases.VcpkgCommit)
         {
-            throw new InvalidDataException($"The pinned checkout supports builtin-baseline {ManagedReleases.VcpkgCommit}. " +
-                                           "Use an explicit pinned Git registry for another baseline.");
+            throw new InvalidDataException(
+                $"The pinned checkout supports builtin-baseline {ManagedReleases.VcpkgCommit}. " +
+                "Use an explicit pinned Git registry for another baseline.");
         }
 
         bool hasBuiltin = properties.TryGetProperty("builtin-baseline", out _);
@@ -69,6 +81,7 @@ internal static class VcpkgProjectPlanning
         {
             throw new InvalidDataException("Experiment vcpkg overlays are unsupported.");
         }
+
         string path = Path.Combine(root, "vcpkg-configuration.json");
         RejectManifestLink(new FileInfo(path));
         byte[]? config = File.Exists(path) ? await ReadManifestAsync(path, ct) : null;
@@ -77,19 +90,24 @@ internal static class VcpkgProjectPlanning
         {
             throw new InvalidDataException("Use either embedded vcpkg configuration or vcpkg-configuration.json.");
         }
+
         if (hasEmbedded)
         {
             ValidateConfiguration(embedded, pinned, hasBuiltin);
         }
+
         if (configured is not null)
         {
             ValidateConfiguration(configured.RootElement, pinned, hasBuiltin);
         }
+
         return pinned && !hasBuiltin && !hasEmbedded && configured is null
-            ? throw new InvalidDataException("Experiments require an explicit builtin-baseline or pinned default registry.")
+            ? throw new InvalidDataException(
+                "Experiments require an explicit builtin-baseline or pinned default registry.")
             : new(pinned ? 2 : 1, pinned ? "" : root, ManagedEnvironmentIdentity.Hash(manifest),
                 config is null ? null : ManagedEnvironmentIdentity.Hash(config),
-                ManagedEnvironmentIdentity.Hash(ManagedEnvironmentIdentity.SerializeEnvironment()), ManagedReleases.VcpkgRelease, ManagedReleases.VcpkgRegistry)
+                ManagedEnvironmentIdentity.Hash(ManagedEnvironmentIdentity.SerializeEnvironment()),
+                ManagedReleases.VcpkgRelease, ManagedReleases.VcpkgRegistry)
             {
                 Commit = commit,
                 SourceSnapshotId = snapshotId,
@@ -108,11 +126,13 @@ internal static class VcpkgProjectPlanning
             {
                 identities.Add(primary.ValueKind == JsonValueKind.Null ? "default disabled" : Describe(primary));
             }
+
             if (config.TryGetProperty("registries", out JsonElement registries))
             {
                 identities.AddRange(registries.EnumerateArray().Select(Describe));
             }
         }
+
         return identities.Count == 0 ? "builtin " + ManagedReleases.VcpkgCommit : string.Join("\n", identities);
 
         static string Describe(JsonElement registry) => registry.GetProperty("kind").GetString() == "git"
@@ -125,7 +145,8 @@ internal static class VcpkgProjectPlanning
         if (config.ValueKind != JsonValueKind.Object || config.TryGetProperty("overlay-ports", out _) ||
             config.TryGetProperty("overlay-triplets", out _))
         {
-            throw new InvalidDataException("Managed vcpkg projects need versioned registries and the pinned Linux triplet. Overlay paths are unsupported.");
+            throw new InvalidDataException(
+                "Managed vcpkg projects need versioned registries and the pinned Linux triplet. Overlay paths are unsupported.");
         }
 
         if (config.TryGetProperty("default-registry", out JsonElement registry))
@@ -165,18 +186,22 @@ internal static class VcpkgProjectPlanning
         if (baseline is not { Length: 40 } || !baseline.All(char.IsAsciiHexDigitLower) ||
             source is not ("git" or "builtin") || (source == "builtin" && baseline != ManagedReleases.VcpkgCommit))
         {
-            throw new InvalidDataException("Use a Git registry with an exact commit baseline or the managed builtin checkout.");
+            throw new InvalidDataException(
+                "Use a Git registry with an exact commit baseline or the managed builtin checkout.");
         }
+
         if (pinned && source == "git")
         {
             if (!registry.TryGetProperty("repository", out JsonElement repository) ||
                 repository.ValueKind != JsonValueKind.String ||
                 !Uri.TryCreate(repository.GetString(), UriKind.Absolute, out Uri? uri) ||
-                uri.Scheme != "https" || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0 ||
+                uri.Scheme != "https" || uri.UserInfo.Length != 0 || uri.Query.Length != 0 ||
+                uri.Fragment.Length != 0 ||
                 !registry.TryGetProperty("reference", out JsonElement reference) ||
                 reference.ValueKind != JsonValueKind.String || reference.GetString() != baseline)
             {
-                throw new InvalidDataException("Experiment Git registries require a credential-free HTTPS repository and reference equal to the baseline commit.");
+                throw new InvalidDataException(
+                    "Experiment Git registries require a credential-free HTTPS repository and reference equal to the baseline commit.");
             }
         }
     }

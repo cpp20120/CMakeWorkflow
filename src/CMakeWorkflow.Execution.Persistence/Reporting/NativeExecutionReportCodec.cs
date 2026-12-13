@@ -73,13 +73,15 @@ internal static partial class NativeExecutionReportCodec
             !IsHex(evidence.PlanDocumentId, 64) || !IsHex(evidence.DispatchIdentity, 64) ||
             !Path.IsPathFullyQualified(evidence.RunDirectory) || report.SchemaVersion != 1 ||
             !IsHex(report.ManifestHash, 64) || report.FinishedAt is null || report.Status != status ||
-            report.ResumeCount < 0 || report.Nodes.Select(node => node.Id).Distinct(StringComparer.Ordinal).Count() != report.Nodes.Count)
+            report.ResumeCount < 0 || report.Nodes.Select(node => node.Id).Distinct(StringComparer.Ordinal).Count() !=
+            report.Nodes.Count)
         {
             throw new InvalidDataException("Invalid terminal report identity or outcome.");
         }
     }
 
     private static bool IsHex(string text, int length) => text.Length == length && text.All(Uri.IsHexDigit);
+
     private static string Required(string? value, [CallerArgumentExpression(nameof(value))] string? field = null) =>
         value ?? throw new InvalidDataException("Missing native report text: " + field);
 

@@ -17,7 +17,9 @@ public sealed class WorkflowToolchainProvider : IWorkflowToolchainProvider
     private readonly string? snapshotId;
     private readonly string? snapshotRoot;
 
-    public WorkflowToolchainProvider() { }
+    public WorkflowToolchainProvider()
+    {
+    }
 
     internal WorkflowToolchainProvider(string? snapshotId, string? snapshotRoot)
     {
@@ -35,20 +37,24 @@ public sealed class WorkflowToolchainProvider : IWorkflowToolchainProvider
             _ when binding.EnvironmentLockSha256 is not null || binding.VcpkgProjectSha256 is not null =>
                 throw new InvalidOperationException("Linux environment and vcpkg digests require linux-managed-clang."),
             "macos-appleclang" => ResolveAppleClangAsync(binding, ct),
-            "linux-ambient-gcc" or "linux-ambient-clang" => ResolveLinuxAsync(binding, ToolResolutionPolicy.AllowSystem, ct),
+            "linux-ambient-gcc" or "linux-ambient-clang" => ResolveLinuxAsync(binding, ToolResolutionPolicy.AllowSystem,
+                ct),
             "linux-managed-tools-system-compiler" => ResolveLinuxAsync(binding, ToolResolutionPolicy.ManagedOnly, ct),
             "linux-allow-system-tools" => ResolveLinuxAsync(binding, ToolResolutionPolicy.AllowSystem, ct),
             _ => new WindowsWorkflowToolchainProvider().ResolveAsync(binding, ct)
         };
     }
 
-    private static async Task<WorkflowToolchainRuntime> ResolveNativeLockAsync(WorkflowToolchainBinding request, CancellationToken ct)
+    private static async Task<WorkflowToolchainRuntime> ResolveNativeLockAsync(WorkflowToolchainBinding request,
+        CancellationToken ct)
     {
         if (request.EnvironmentLockSha256 is not { } digest || request.VcpkgProjectSha256 is not null ||
-            request.CMakeCandidateId is not null || request.NinjaCandidateId is not null || request.CompilerCandidateId is not null ||
+            request.CMakeCandidateId is not null || request.NinjaCandidateId is not null ||
+            request.CompilerCandidateId is not null ||
             request.SdkCandidateId is not null || request.Generator is not ("Ninja" or "Ninja Multi-Config"))
         {
-            throw new InvalidDataException("A native-provisioned workflow requires a verified native lock and a Ninja generator.");
+            throw new InvalidDataException(
+                "A native-provisioned workflow requires a verified native lock and a Ninja generator.");
         }
 
         (ProvisioningBinding binding, NativeToolchainOptions options, string fingerprint) =
@@ -75,9 +81,11 @@ public sealed class WorkflowToolchainProvider : IWorkflowToolchainProvider
         {
             start.Environment["PATH"] = path;
         }
+
         binding.ApplyTo(start);
         Dictionary<string, string> variables = start.Environment.Where(item => item.Value is not null)
-            .ToDictionary(item => item.Key, item => item.Value!, OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            .ToDictionary(item => item.Key, item => item.Value!,
+                OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         return new(cmake, ninja, cxx, sdk, request.EnvironmentProfileId, request.Generator, fingerprint, variables)
         {
             CCompiler = cc,
@@ -91,18 +99,21 @@ public sealed class WorkflowToolchainProvider : IWorkflowToolchainProvider
             binding.Contributions.Single(item => item.Kind == kind && item.Name == name).Value;
     }
 
-    private static async Task<WorkflowToolchainRuntime> ResolveAppleClangAsync(WorkflowToolchainBinding binding, CancellationToken ct)
+    private static async Task<WorkflowToolchainRuntime> ResolveAppleClangAsync(WorkflowToolchainBinding binding,
+        CancellationToken ct)
     {
         if (!OperatingSystem.IsMacOS() || RuntimeInformation.ProcessArchitecture != Architecture.Arm64)
         {
             throw new PlatformNotSupportedException("The AppleClang Kit requires a macOS ARM64 Host.");
         }
+
         if (binding.HostArchitecture != "arm64" || binding.TargetArchitecture != "arm64" ||
             binding.Generator is not ("Ninja" or "Ninja Multi-Config") ||
             binding.CMakeCandidateId is not null || binding.NinjaCandidateId is not null ||
             binding.CompilerCandidateId is not null || binding.SdkCandidateId is not null)
         {
-            throw new InvalidDataException("The AppleClang Kit requires native ARM64 and host-discovered Ninja and Xcode tools.");
+            throw new InvalidDataException(
+                "The AppleClang Kit requires native ARM64 and host-discovered Ninja and Xcode tools.");
         }
 
         ToolingService tooling = new(new SystemToolingRuntime(), new VerifiedCMakeInstaller());
@@ -111,46 +122,58 @@ public sealed class WorkflowToolchainProvider : IWorkflowToolchainProvider
         {
             throw new InvalidOperationException("The AppleClang Kit requires CMake, CTest and Ninja on the Host.");
         }
+
         string cmake = AppleExecutable(plan, "cmake");
         string ctest = AppleExecutable(plan, "ctest");
         string ninja = AppleExecutable(plan, "ninja");
         string cc = await ReadAppleToolAsync(["--sdk", "macosx", "--find", "clang"], ct);
         string cxx = await ReadAppleToolAsync(["--sdk", "macosx", "--find", "clang++"], ct);
         string sdk = await ReadAppleToolAsync(["--sdk", "macosx", "--show-sdk-path"], ct);
-        if (!Path.IsPathFullyQualified(cc) || !File.Exists(cc) || !Path.IsPathFullyQualified(cxx) || !File.Exists(cxx) ||
+        if (!Path.IsPathFullyQualified(cc) || !File.Exists(cc) || !Path.IsPathFullyQualified(cxx) ||
+            !File.Exists(cxx) ||
             !Path.IsPathFullyQualified(sdk) || !Directory.Exists(sdk))
         {
             throw new InvalidOperationException("xcrun did not resolve a usable AppleClang compiler and macOS SDK.");
         }
+
         sdk = new DirectoryInfo(sdk).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? sdk;
         Dictionary<string, string> variables = CreateEnvironment(cmake, ninja, cc, cxx, binding.Generator);
         variables["SDKROOT"] = sdk;
         variables["MACOSX_DEPLOYMENT_TARGET"] = Environment.GetEnvironmentVariable("MACOSX_DEPLOYMENT_TARGET") ?? "";
-        Dictionary<string, string?> environment = variables.ToDictionary(pair => pair.Key, pair => (string?)pair.Value, StringComparer.Ordinal);
-        List<string> identity = [binding.Generator, sdk, await ReadAppleToolAsync(["--sdk", "macosx", "--show-sdk-version"], ct)];
+        Dictionary<string, string?> environment =
+            variables.ToDictionary(pair => pair.Key, pair => (string?)pair.Value, StringComparer.Ordinal);
+        List<string> identity =
+            [binding.Generator, sdk, await ReadAppleToolAsync(["--sdk", "macosx", "--show-sdk-version"], ct)];
         string settings = Path.Combine(sdk, "SDKSettings.json");
         if (File.Exists(settings))
         {
             identity.Add(await CommandExecution.Sha256Async(settings, ct));
         }
+
         foreach (string compiler in new[] { cc, cxx })
         {
-            CommandResult version = await CommandExecution.RunAsync(compiler, ["--version"], "", TimeSpan.FromSeconds(15), environment, ct);
+            CommandResult version = await CommandExecution.RunAsync(compiler, ["--version"], "",
+                TimeSpan.FromSeconds(15), environment, ct);
             if (version.ExitCode != 0 || version.Stdout is not { } output ||
                 !output.StartsWith("Apple clang version ", StringComparison.Ordinal) ||
                 !output.Contains("Target: arm64-apple-", StringComparison.Ordinal))
             {
                 throw new InvalidOperationException("The selected compiler is not native ARM64 AppleClang.");
             }
+
             identity.Add(output);
         }
+
         foreach (string tool in new[] { cc, cxx, cmake, ctest, ninja })
         {
             identity.Add(tool);
             identity.Add(await CommandExecution.Sha256Async(tool, ct));
         }
-        identity.AddRange(variables.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Key + "=" + pair.Value));
-        string fingerprint = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', identity))));
+
+        identity.AddRange(variables.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => pair.Key + "=" + pair.Value));
+        string fingerprint =
+            Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', identity))));
         return new(cmake, ninja, cxx, sdk, binding.EnvironmentProfileId, binding.Generator, fingerprint, variables)
         {
             CCompiler = cc,
@@ -167,9 +190,11 @@ public sealed class WorkflowToolchainProvider : IWorkflowToolchainProvider
 
     private static async Task<string> ReadAppleToolAsync(string[] args, CancellationToken ct)
     {
-        CommandResult result = await CommandExecution.RunAsync("/usr/bin/xcrun", args, "", TimeSpan.FromSeconds(15), null, ct);
+        CommandResult result =
+            await CommandExecution.RunAsync("/usr/bin/xcrun", args, "", TimeSpan.FromSeconds(15), null, ct);
         return result.ExitCode == 0 && result.Stdout is { } output && !string.IsNullOrWhiteSpace(output)
-            ? output.Trim() : throw new InvalidOperationException("xcrun could not resolve AppleClang and the macOS SDK.");
+            ? output.Trim()
+            : throw new InvalidOperationException("xcrun could not resolve AppleClang and the macOS SDK.");
     }
 
     private async Task<WorkflowToolchainRuntime> ResolveLinuxAsync(WorkflowToolchainBinding binding,
@@ -184,7 +209,8 @@ public sealed class WorkflowToolchainProvider : IWorkflowToolchainProvider
         bool managedCompiler = binding.EnvironmentProfileId == "linux-managed-clang";
         if (binding.HostArchitecture != "x64" || binding.TargetArchitecture != "x64" ||
             binding.Generator is not ("Ninja" or "Ninja Multi-Config") ||
-            (!managedCompiler && (binding.CompilerCandidateId is not (null or "system") || binding.SdkCandidateId is not null)))
+            (!managedCompiler && (binding.CompilerCandidateId is not (null or "system") ||
+                                  binding.SdkCandidateId is not null)))
         {
             throw new InvalidOperationException(
                 "This profile requires native x64 and Ninja. Use linux-managed-clang to select a managed compiler or SDK identity.");
@@ -192,28 +218,33 @@ public sealed class WorkflowToolchainProvider : IWorkflowToolchainProvider
 
         SystemToolingRuntime runtime = new();
         ToolchainEnvironmentLock? locked = binding.EnvironmentLockSha256 is { } environmentLock
-            ? await ManagedEnvironmentLocks.ReadAsync(environmentLock, ct) : null;
+            ? await ManagedEnvironmentLocks.ReadAsync(environmentLock, ct)
+            : null;
         if (locked is not null && locked.Generator != binding.Generator)
         {
             throw new InvalidOperationException("The workflow generator differs from its approved environment lock.");
         }
+
         if (locked is not null && binding.VcpkgProjectSha256 is not null &&
             locked.Components.Any(component => component.Distribution != ToolCatalog.ManagedRelease(
                 ManagedComponentCatalog.Find(component.Id, component.Version)!.Tools[0])))
         {
-            throw new InvalidOperationException("The vcpkg project requires the existing pinned Linux toolchain releases.");
+            throw new InvalidOperationException(
+                "The vcpkg project requires the existing pinned Linux toolchain releases.");
         }
+
         ToolingService tooling = new(runtime, new VerifiedCMakeInstaller())
         {
-            FindManagedRelease = tool => locked is null ? ToolCatalog.ManagedRelease(tool) :
-                ToolchainEnvironment.ReleaseForTool(locked, tool)
+            FindManagedRelease = tool =>
+                locked is null ? ToolCatalog.ManagedRelease(tool) : ToolchainEnvironment.ReleaseForTool(locked, tool)
         };
         string profile = managedCompiler ? "linux-clang" : "cmake-ninja";
         ToolingPlan plan = await tooling.PlanAsync([profile], PackageManagerKind.None, false, null, ct,
             resolutionPolicy: explicitAmbient ? null : policy);
         if (!plan.Ready)
         {
-            string pending = string.Join(", ", plan.Tools.Where(tool => !tool.Installed).Select(tool => tool.DisplayName));
+            string pending = string.Join(", ",
+                plan.Tools.Where(tool => !tool.Installed).Select(tool => tool.DisplayName));
             throw new InvalidOperationException(
                 $"Missing tools or SDK: {pending}. Review tooling plan --profile {profile} --tool-policy {policy} and apply it explicitly.");
         }
@@ -232,22 +263,27 @@ public sealed class WorkflowToolchainProvider : IWorkflowToolchainProvider
         if ((clang is not null && !MatchesCandidate(binding.CompilerCandidateId, clang)) ||
             (sdk is not null && !MatchesCandidate(binding.SdkCandidateId, sdk)))
         {
-            throw new InvalidOperationException("The selected compiler or SDK differs from the requested managed digest.");
+            throw new InvalidOperationException(
+                "The selected compiler or SDK differs from the requested managed digest.");
         }
 
         bool gcc = binding.EnvironmentProfileId == "linux-ambient-gcc";
         string cName = explicitAmbient ? gcc ? "gcc" : "clang" : "cc";
         string cxxName = explicitAmbient ? gcc ? "g++" : "clang++" : "c++";
-        string cc = managedCompiler ? plan.Tools.Single(t => t.Id == "clang").Command! :
-            runtime.Resolve(cName, "") ?? throw new InvalidOperationException("The execution profile requires an installed " + cName + ".");
+        string cc = managedCompiler
+            ? plan.Tools.Single(t => t.Id == "clang").Command!
+            : runtime.Resolve(cName, "") ??
+              throw new InvalidOperationException("The execution profile requires an installed " + cName + ".");
         string cxx = clang?.Command ?? runtime.Resolve(cxxName, "") ??
             throw new InvalidOperationException("The execution profile requires an installed " + cxxName + ".");
-        Dictionary<string, string> environment = CreateEnvironment(cmake.Command!, ninja.Command!, cc, cxx, binding.Generator);
+        Dictionary<string, string> environment =
+            CreateEnvironment(cmake.Command!, ninja.Command!, cc, cxx, binding.Generator);
         LinuxCompilerConfiguration? compiler = null;
         string triple = managedCompiler ? ManagedLinuxSdk.TargetTriple : await ReadTargetAsync(cxx, environment, ct);
         if (sdk?.Command is { } sysroot && linker?.Command is { } ld)
         {
-            string bin = Path.GetDirectoryName(ld) ?? throw new InvalidDataException("Missing managed LLVM bin directory.");
+            string bin = Path.GetDirectoryName(ld) ??
+                         throw new InvalidDataException("Missing managed LLVM bin directory.");
             compiler = new(sysroot, triple, ld, Path.Combine(bin, "llvm-ar"), Path.Combine(bin, "llvm-ranlib"),
                 ManagedLinuxSdk.DriverFlags(sysroot, ld));
             ConfigureManagedEnvironment(environment, bin);
@@ -257,14 +293,18 @@ public sealed class WorkflowToolchainProvider : IWorkflowToolchainProvider
             throw new InvalidOperationException("The host C and C++ compilers report different target triples.");
         }
 
-        string? ambientVersion = explicitAmbient ? await VerifyAmbientCompilerAsync(
-            cc, cxx, gcc, triple, environment, ct) : null;
+        string? ambientVersion = explicitAmbient
+            ? await VerifyAmbientCompilerAsync(
+                cc, cxx, gcc, triple, environment, ct)
+            : null;
         ManagedVcpkgInstallation? packages = binding.VcpkgProjectSha256 is { } dependencyPlan
-            ? await VcpkgProjects.ResolveAsync(dependencyPlan, snapshotId, snapshotRoot, ct) : null;
+            ? await VcpkgProjects.ResolveAsync(dependencyPlan, snapshotId, snapshotRoot, ct)
+            : null;
         if (packages?.BinaryReceiptIdentity is not null && packages.EnvironmentSha256 != binding.EnvironmentLockSha256)
         {
             throw new InvalidDataException("The native vcpkg receipt binds another managed environment.");
         }
+
         LinuxToolchainIdentity linux = new(await IdentifyAsync(cmake, ct), await IdentifyAsync(ctest, ct),
             await IdentifyAsync(ninja, ct), cc, await CommandExecution.Sha256Async(cc, ct),
             await CommandExecution.Sha256Async(cxx, ct), triple)
@@ -282,7 +322,8 @@ public sealed class WorkflowToolchainProvider : IWorkflowToolchainProvider
         List<string> paths = [cmake.Command!, ctest.Command!, ninja.Command!];
         if (compiler is not null)
         {
-            paths.AddRange([compiler.Sysroot, compiler.Linker, compiler.Archiver, compiler.Ranlib, compiler.DriverFlags]);
+            paths.AddRange(
+                [compiler.Sysroot, compiler.Linker, compiler.Archiver, compiler.Ranlib, compiler.DriverFlags]);
         }
 
         WorkflowVcpkgConfiguration? vcpkg = null;
@@ -290,11 +331,14 @@ public sealed class WorkflowToolchainProvider : IWorkflowToolchainProvider
         {
             vcpkg = new(packages.ManifestRoot, packages.InstalledDirectory, packages.VcpkgToolchain,
                 packages.ChainloadToolchain, packages.Triplet);
-            paths.AddRange([packages.ManifestRoot, packages.InstalledDirectory, packages.VcpkgToolchain, packages.ChainloadToolchain]);
+            paths.AddRange([
+                packages.ManifestRoot, packages.InstalledDirectory, packages.VcpkgToolchain, packages.ChainloadToolchain
+            ]);
         }
 
         string fingerprint = Fingerprint(linux, binding, paths, environment, packages?.BinaryReceiptIdentity);
-        return new(cmake.Command!, ninja.Command, cxx, sdk?.Command, binding.EnvironmentProfileId, binding.Generator, fingerprint,
+        return new(cmake.Command!, ninja.Command, cxx, sdk?.Command, binding.EnvironmentProfileId, binding.Generator,
+            fingerprint,
             environment.ToFrozenDictionary(StringComparer.Ordinal))
         {
             Vcpkg = vcpkg,
@@ -366,9 +410,12 @@ public sealed class WorkflowToolchainProvider : IWorkflowToolchainProvider
             ["CMAKE_GENERATOR_TOOLSET"] = "",
             ["CMAKE_GENERATOR_INSTANCE"] = ""
         };
-        foreach (string key in new[] { "CFLAGS", "CXXFLAGS", "LDFLAGS", "CMAKE_PREFIX_PATH", "CPATH",
+        foreach (string key in new[]
+                 {
+                     "CFLAGS", "CXXFLAGS", "LDFLAGS", "CMAKE_PREFIX_PATH", "CPATH",
                      "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "COMPILER_PATH", "GCC_EXEC_PREFIX",
-                     "LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT" })
+                     "LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT"
+                 })
         {
             if (Environment.GetEnvironmentVariable(key) is { } value)
             {
@@ -387,7 +434,8 @@ public sealed class WorkflowToolchainProvider : IWorkflowToolchainProvider
             environment[key] = "";
         }
 
-        foreach (string key in new[] { "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "COMPILER_PATH" })
+        foreach (string key in new[]
+                     { "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "COMPILER_PATH" })
         {
             environment[key] = "/dev/null";
         }
@@ -402,7 +450,8 @@ public sealed class WorkflowToolchainProvider : IWorkflowToolchainProvider
         }
 
         string? version = null;
-        Dictionary<string, string?> variables = environment.ToDictionary(pair => pair.Key, pair => (string?)pair.Value, StringComparer.Ordinal);
+        Dictionary<string, string?> variables =
+            environment.ToDictionary(pair => pair.Key, pair => (string?)pair.Value, StringComparer.Ordinal);
         foreach ((string compiler, string language) in new[] { (cc, "c"), (cxx, "c++") })
         {
             CommandResult macros = await CommandExecution.RunAsync(compiler, ["-dM", "-E", "-x", language, "/dev/null"],
@@ -411,14 +460,19 @@ public sealed class WorkflowToolchainProvider : IWorkflowToolchainProvider
             bool clang = lines.Any(line => line.StartsWith("#define __clang__ ", StringComparison.Ordinal));
             bool gnu = lines.Any(line => line.StartsWith("#define __GNUC__ ", StringComparison.Ordinal));
             string header = gcc ? "#define __VERSION__ " : "#define __clang_version__ ";
-            string? observed = lines.FirstOrDefault(line => line.StartsWith(header, StringComparison.Ordinal))?[header.Length..].Trim();
+            string? observed =
+                lines.FirstOrDefault(line => line.StartsWith(header, StringComparison.Ordinal))?[header.Length..]
+                    .Trim();
             if (macros.ExitCode != 0 || (gcc ? clang || !gnu : !clang) || string.IsNullOrWhiteSpace(observed) ||
                 (version is not null && version != observed))
             {
-                throw new InvalidOperationException("The selected C and C++ compilers do not match the Kit compiler family and version.");
+                throw new InvalidOperationException(
+                    "The selected C and C++ compilers do not match the Kit compiler family and version.");
             }
+
             version = observed;
         }
+
         return version!;
     }
 
@@ -426,11 +480,14 @@ public sealed class WorkflowToolchainProvider : IWorkflowToolchainProvider
         CancellationToken ct)
     {
         CommandResult result = await CommandExecution.RunAsync(compiler, ["-dumpmachine"], "",
-            TimeSpan.FromSeconds(15), environment.ToDictionary(pair => pair.Key, pair => (string?)pair.Value, StringComparer.Ordinal), ct);
+            TimeSpan.FromSeconds(15),
+            environment.ToDictionary(pair => pair.Key, pair => (string?)pair.Value, StringComparer.Ordinal), ct);
         string triple = result.Stdout?.Trim() ?? "";
         return result.ExitCode == 0 && triple.StartsWith("x86_64-", StringComparison.Ordinal) &&
-               triple.Contains("-linux", StringComparison.Ordinal) && triple.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-')
+               triple.Contains("-linux", StringComparison.Ordinal) &&
+               triple.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-')
             ? triple
-            : throw new InvalidOperationException($"The host compiler does not report a native x86-64 Linux target: {compiler}.");
+            : throw new InvalidOperationException(
+                $"The host compiler does not report a native x86-64 Linux target: {compiler}.");
     }
 }

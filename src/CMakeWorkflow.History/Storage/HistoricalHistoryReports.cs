@@ -16,11 +16,16 @@ namespace CMakeWorkflow.History.Storage;
 /// </remarks>
 internal static class HistoricalHistoryReports
 {
-    private static readonly string[] WorkloadFields = ["seed", "prng", "prng_version", "schedule_strategy",
-        "shuffle_scope", "measurement_set_sha256", "block_id", "pair_id", "workers", "scenario"];
+    private static readonly string[] WorkloadFields =
+    [
+        "seed", "prng", "prng_version", "schedule_strategy",
+        "shuffle_scope", "measurement_set_sha256", "block_id", "pair_id", "workers", "scenario"
+    ];
+
     /// <summary>Verifies completion hashes and matches every raw row to its saved block, pair and order.</summary>
     /// <remarks>Builds detached history data; the store commits only after the full import batch parses successfully.</remarks>
-    internal static async Task<ParsedRun?> ParseAsync(string directory, CancellationToken ct, Action<string>? pathGuard = null)
+    internal static async Task<ParsedRun?> ParseAsync(string directory, CancellationToken ct,
+        Action<string>? pathGuard = null)
     {
         string markerPath = Path.Combine(directory, "historical-completion.json");
         byte[] markerBytes = await File.ReadAllBytesAsync(markerPath, ct);
@@ -31,9 +36,15 @@ internal static class HistoricalHistoryReports
         {
             throw new InvalidDataException("Unsupported historical completion schema.");
         }
-        if (completion.GetProperty("status").GetString() != "succeeded") { return null; }
+
+        if (completion.GetProperty("status").GetString() != "succeeded")
+        {
+            return null;
+        }
+
         OrderedCommandJournal.HistoricalScheduleReference? binding = completionVersion >= 2
-            ? new OrderedCommandJournal(directory).FindHistoricalSchedule(pathGuard) : null;
+            ? new OrderedCommandJournal(directory).FindHistoricalSchedule(pathGuard)
+            : null;
         bool nativeSchedule = completionVersion == 3 || binding is not null;
         string[] names = nativeSchedule
             ? ["manifest.json", "timings.jsonl", "counters.jsonl", "summary.json"]
@@ -45,11 +56,13 @@ internal static class HistoricalHistoryReports
         using JsonDocument manifestDocument = JsonDocument.Parse(manifestBytes);
         JsonElement manifest = manifestDocument.RootElement;
         using JsonDocument? scheduleDocument = nativeSchedule
-            ? null : JsonDocument.Parse(await ReadVerifiedAsync("schedule.json"));
+            ? null
+            : JsonDocument.Parse(await ReadVerifiedAsync("schedule.json"));
         JsonElement schedule = scheduleDocument?.RootElement ?? default;
         JsonElement identity = nativeSchedule ? default : schedule.GetProperty("identity");
         HistoricalScheduleEvidence? retained = null;
-        bool hasNativeVersion = manifest.TryGetProperty("native_command_journal_version", out JsonElement nativeVersion);
+        bool hasNativeVersion =
+            manifest.TryGetProperty("native_command_journal_version", out JsonElement nativeVersion);
         if (completionVersion >= 2 || hasNativeVersion || OrderedCommandJournal.Exists(directory) ||
             completion.TryGetProperty("commands_native_sha256", out _))
         {
@@ -58,15 +71,18 @@ internal static class HistoricalHistoryReports
             {
                 throw new InvalidDataException("Incomplete native historical command evidence identity.");
             }
+
             OrderedCommandJournal journal = new(directory);
             if (nativeSchedule)
             {
                 if (binding is null || (completionVersion == 3
                         ? binding.Blob != completion.GetProperty("schedule_native_sha256").GetString()
                         : binding.Approval is null || !string.Equals(binding.PublicSha256,
-                            completion.GetProperty("sha256").GetProperty("schedule.json").GetString(), StringComparison.OrdinalIgnoreCase)))
+                            completion.GetProperty("sha256").GetProperty("schedule.json").GetString(),
+                            StringComparison.OrdinalIgnoreCase)))
                 {
-                    throw new InvalidDataException("Historical completion differs from its ordered journal schedule binding.");
+                    throw new InvalidDataException(
+                        "Historical completion differs from its ordered journal schedule binding.");
                 }
 
                 retained = await HistoricalScheduleDocuments.ReadAsync(directory, binding, pathGuard, ct);
@@ -74,6 +90,7 @@ internal static class HistoricalHistoryReports
                 {
                     throw new InvalidDataException("Historical manifest changed its public schedule identity.");
                 }
+
                 if (completionVersion == 3)
                 {
                     hashes.Add("schedule.native", binding.Blob);
@@ -86,6 +103,7 @@ internal static class HistoricalHistoryReports
                     VerifyDigest("schedule.json", retained.PublicSha256.ToUpperInvariant());
                 }
             }
+
             journal.VerifySchedule(binding?.Blob ?? manifest.GetProperty("schedule_sha256").GetString()!, pathGuard);
             JsonArray commands = journal.ReadProjection(pathGuard);
             string digest = OrderedCommandJournal.Hash(commands.ToJsonString());
@@ -98,24 +116,32 @@ internal static class HistoricalHistoryReports
             if (retained is not null)
             {
                 string[] scheduled = [.. retained.Entries.Select(item => item.Label)];
-                string[] observed = [.. commands.OfType<JsonObject>().Select(entry => entry["label"]?.GetValue<string>())
-                    .OfType<string>().Where(label => label.StartsWith("time-", StringComparison.Ordinal) ||
-                        label.StartsWith("stat-", StringComparison.Ordinal))];
+                string[] observed =
+                [
+                    .. commands.OfType<JsonObject>().Select(entry => entry["label"]?.GetValue<string>())
+                        .OfType<string>().Where(label => label.StartsWith("time-", StringComparison.Ordinal) ||
+                                                         label.StartsWith("stat-", StringComparison.Ordinal))
+                ];
                 if (!observed.SequenceEqual(scheduled, StringComparer.Ordinal))
                 {
-                    throw new InvalidDataException("Completed command journal differs from its historical schedule order.");
+                    throw new InvalidDataException(
+                        "Completed command journal differs from its historical schedule order.");
                 }
             }
 
             hashes.Add(OrderedCommandJournal.NamespaceName, digest);
         }
+
         if (!nativeSchedule && (schedule.GetProperty("schemaVersion").GetInt32() != completionVersion ||
-            schedule.GetProperty("protocol").GetString() != "dagflow-historical-schedule/v1" ||
-            !string.Equals(manifest.GetProperty("schedule_sha256").GetString(), hashes["schedule.json"], StringComparison.OrdinalIgnoreCase) ||
-            manifest.GetProperty("scheduling").GetProperty("identity").GetRawText() != identity.GetRawText()))
+                                schedule.GetProperty("protocol").GetString() != "dagflow-historical-schedule/v1" ||
+                                !string.Equals(manifest.GetProperty("schedule_sha256").GetString(),
+                                    hashes["schedule.json"], StringComparison.OrdinalIgnoreCase) ||
+                                manifest.GetProperty("scheduling").GetProperty("identity").GetRawText() !=
+                                identity.GetRawText()))
         {
             throw new InvalidDataException("Historical manifest/schedule identity mismatch.");
         }
+
         uint seed = retained?.Seed ?? identity.GetProperty("seed").GetUInt32();
         string? algorithm = retained?.Algorithm ?? identity.GetProperty("algorithm").GetString();
         string? strategy = retained?.Strategy ?? identity.GetProperty("strategy").GetString();
@@ -126,7 +152,8 @@ internal static class HistoricalHistoryReports
         ParsedRun run = new()
         {
             Run = new(runId, directory, "dagflow-historical", "dagflow-stress-harness/historical/v1",
-                retained?.SourceIdentity ?? identity.GetProperty("sourceIdentity").GetString(), Instant(manifest, "started_utc"),
+                retained?.SourceIdentity ?? identity.GetProperty("sourceIdentity").GetString(),
+                Instant(manifest, "started_utc"),
                 Instant(manifest, "finished_utc"), "succeeded", null, "")
         };
         JsonElement[] archivedEntries = nativeSchedule ? [] : [.. schedule.GetProperty("entries").EnumerateArray()];
@@ -169,18 +196,23 @@ internal static class HistoricalHistoryReports
             run.Artifacts.Add(new(runId, null, "historical-" + name, Path.Combine(directory, name), hashes[name],
                 name == "schedule.json" ? schedule.GetRawText() : null));
         }
+
         if (binding is not null)
         {
-            run.Artifacts.Add(new(runId, null, "historical-schedule", HistoricalScheduleDocuments.BlobPath(directory, binding.Blob),
+            run.Artifacts.Add(new(runId, null, "historical-schedule",
+                HistoricalScheduleDocuments.BlobPath(directory, binding.Blob),
                 binding.Blob, null));
         }
+
         run.Artifacts.Add(new(runId, null, "historical-completion", markerPath, Hash(markerBytes), null));
         run.Run = run.Run with
         {
             SourceHash = Hash(Encoding.UTF8.GetBytes(string.Join("|",
                 hashes.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Value))))
         };
-        return seen.Count != entryCount ? throw new InvalidDataException("Historical completion has missing measurements.") : run;
+        return seen.Count != entryCount
+            ? throw new InvalidDataException("Historical completion has missing measurements.")
+            : run;
 
         async Task<byte[]> ReadVerifiedAsync(string name)
         {
@@ -210,6 +242,7 @@ internal static class HistoricalHistoryReports
             {
                 throw new InvalidDataException("Duplicate or invalid historical measurement order.");
             }
+
             HistoricalScheduleItem entry;
             string label;
             string block;
@@ -231,6 +264,7 @@ internal static class HistoricalHistoryReports
                 {
                     throw new InvalidDataException("Historical archived schedule order changed.");
                 }
+
                 label = archived.GetProperty("label").GetString()!;
                 block = archived.GetProperty("block").GetString()!;
                 pair = archived.GetProperty("pair").GetString()!;
@@ -242,15 +276,19 @@ internal static class HistoricalHistoryReports
                 entry.Trial != row.GetProperty("trial").GetInt32() ||
                 block != row.GetProperty("block_id").GetString() || pair != row.GetProperty("pair_id").GetString() ||
                 seed != row.GetProperty("seed").GetUInt32() || algorithm != row.GetProperty("prng").GetString() ||
-                prng != row.GetProperty("prng_version").GetString() || strategy != row.GetProperty("schedule_strategy").GetString() ||
-                scope != row.GetProperty("shuffle_scope").GetString() || set != row.GetProperty("measurement_set_sha256").GetString())
+                prng != row.GetProperty("prng_version").GetString() ||
+                strategy != row.GetProperty("schedule_strategy").GetString() ||
+                scope != row.GetProperty("shuffle_scope").GetString() ||
+                set != row.GetProperty("measurement_set_sha256").GetString())
             {
                 throw new InvalidDataException("Historical measurement no longer matches its scheduled pair/block.");
             }
+
             // Variant is deliberately absent: both configurations in a pair share the same recipe.
             string workload = "{" + string.Join(",", WorkloadFields
                 .Select(key => "\"" + key + "\":" + row.GetProperty(key).GetRawText())) + "}";
-            run.Nodes.Add(new(runId, label, "historical-" + kind, "succeeded", null, null, null, null, row.GetProperty("profile").GetString()));
+            run.Nodes.Add(new(runId, label, "historical-" + kind, "succeeded", null, null, null, null,
+                row.GetProperty("profile").GetString()));
             if (kind == "time")
             {
                 foreach (string metric in new[] { "time_us", "min_us", "max_us", "p99_us", "mtasks_s" })
@@ -268,17 +306,24 @@ internal static class HistoricalHistoryReports
                     Add(counter.Name, "count", counter.Value);
                 }
             }
+
             void Add(string metric, string unit, JsonElement value)
             {
                 double number = value.GetDouble();
-                if (!double.IsFinite(number)) { throw new InvalidDataException("Nonfinite historical measurement."); }
+                if (!double.IsFinite(number))
+                {
+                    throw new InvalidDataException("Nonfinite historical measurement.");
+                }
+
                 run.Measurements.Add(new(runId, label, metric, unit, number, row.GetProperty("profile").GetString(),
-                    row.GetProperty("scenario").GetString(), name, "historical-schedule/v1", row.GetProperty("trial").GetInt32(), workload, null));
+                    row.GetProperty("scenario").GetString(), name, "historical-schedule/v1",
+                    row.GetProperty("trial").GetInt32(), workload, null));
             }
         }
     }
 
-    internal static async Task<ParsedRun?> ParseNativeAsync(string directory, Action<string>? guard, CancellationToken ct)
+    internal static async Task<ParsedRun?> ParseNativeAsync(string directory, Action<string>? guard,
+        CancellationToken ct)
     {
         (HistoricalNumericalStore store, VerifiedHistoricalCompletion? terminal) =
             await HistoricalNumericalStore.ReadAuthorityAsync(directory, guard, ct);
@@ -286,15 +331,18 @@ internal static class HistoricalHistoryReports
         {
             return null;
         }
+
         HistoricalScheduleEvidence schedule = store.Schedule;
         string runId = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(directory)));
         ParsedRun run = new()
         {
             Run = new(runId, directory, "dagflow-historical", "dagflow-stress-harness/historical/v1",
                 schedule.SourceIdentity, Instant(terminal.Admission.StartedUtcTicks),
-                Instant(terminal.Completion.FinishedUtcTicks), "succeeded", null, terminal.Migration?.SourceHash ?? terminal.Descriptor.Blob.Value)
+                Instant(terminal.Completion.FinishedUtcTicks), "succeeded", null,
+                terminal.Migration?.SourceHash ?? terminal.Descriptor.Blob.Value)
         };
-        run.Artifacts.Add(new(runId, null, "historical-native-completion", HistoricalNumericalStore.CatalogPath(directory),
+        run.Artifacts.Add(new(runId, null, "historical-native-completion",
+            HistoricalNumericalStore.CatalogPath(directory),
             terminal.Descriptor.Blob.Value, null));
 
         int next = 0;
@@ -304,10 +352,12 @@ internal static class HistoricalHistoryReports
             {
                 throw new InvalidDataException("Native historical ordinals differ from the sealed measurement set.");
             }
+
             HistoricalScheduleItem item = schedule.Entries[observation.Ordinal];
             string label = item.Label;
             string workload = NativeWorkload(schedule, item);
-            run.Nodes.Add(new(runId, label, "historical-" + item.Kind, "succeeded", null, null, null, null, item.Profile));
+            run.Nodes.Add(new(runId, label, "historical-" + item.Kind, "succeeded", null, null, null, null,
+                item.Profile));
             if (observation.Timing is { } timing)
             {
                 Add("time_us", "us", timing.TimeUs, "timings.jsonl");
@@ -335,25 +385,29 @@ internal static class HistoricalHistoryReports
                 }
             }
         }
-        return next == terminal.Completion.ObservationCount ? run
+
+        return next == terminal.Completion.ObservationCount
+            ? run
             : throw new InvalidDataException("Native historical completion has missing measurements.");
     }
 
-    private static string NativeWorkload(HistoricalScheduleEvidence schedule, HistoricalScheduleItem item) => new JsonObject
-    {
-        ["seed"] = schedule.Seed,
-        ["prng"] = schedule.Algorithm,
-        ["prng_version"] = schedule.PrngVersion,
-        ["schedule_strategy"] = schedule.Strategy,
-        ["shuffle_scope"] = schedule.Scope,
-        ["measurement_set_sha256"] = schedule.MeasurementSetSha256,
-        ["block_id"] = item.Block,
-        ["pair_id"] = item.Pair,
-        ["workers"] = item.Workers,
-        ["scenario"] = item.Scenario
-    }.ToJsonString();
+    private static string NativeWorkload(HistoricalScheduleEvidence schedule, HistoricalScheduleItem item) =>
+        new JsonObject
+        {
+            ["seed"] = schedule.Seed,
+            ["prng"] = schedule.Algorithm,
+            ["prng_version"] = schedule.PrngVersion,
+            ["schedule_strategy"] = schedule.Strategy,
+            ["shuffle_scope"] = schedule.Scope,
+            ["measurement_set_sha256"] = schedule.MeasurementSetSha256,
+            ["block_id"] = item.Block,
+            ["pair_id"] = item.Pair,
+            ["workers"] = item.Workers,
+            ["scenario"] = item.Scenario
+        }.ToJsonString();
 
-    private static string Instant(long ticks) => new DateTime(ticks, DateTimeKind.Utc).ToString("O", CultureInfo.InvariantCulture);
+    private static string Instant(long ticks) =>
+        new DateTime(ticks, DateTimeKind.Utc).ToString("O", CultureInfo.InvariantCulture);
 
     private static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 

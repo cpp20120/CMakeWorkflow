@@ -24,7 +24,8 @@ internal sealed class WorkflowEventJournal : IAsyncDisposable
     private bool resumedEventEmitted;
     private long sequence;
 
-    private WorkflowEventJournal(string directory, bool stdout, Action<WorkflowEvent>? appendEvent, bool suppressFileEvidence)
+    private WorkflowEventJournal(string directory, bool stdout, Action<WorkflowEvent>? appendEvent,
+        bool suppressFileEvidence)
     {
         this.directory = directory;
         this.stdout = stdout;
@@ -35,7 +36,8 @@ internal sealed class WorkflowEventJournal : IAsyncDisposable
     internal static async Task<WorkflowEventJournal> OpenAsync(string directory, bool stdout, WorkflowReport? resumed,
         Action<WorkflowEvent>? appendEvent, long previousSequence, bool suppressFileEvidence)
     {
-        WorkflowEventJournal events = new(directory, stdout, appendEvent, suppressFileEvidence) { sequence = previousSequence };
+        WorkflowEventJournal events = new(directory, stdout, appendEvent, suppressFileEvidence)
+        { sequence = previousSequence };
         if (resumed is not null)
         {
             foreach (NodeResult node in resumed.Nodes.Where(n => n.Status == "succeeded"))
@@ -60,6 +62,7 @@ internal sealed class WorkflowEventJournal : IAsyncDisposable
         {
             await Console.Error.WriteLineAsync($"[CMakeWorkflow] Event journal unavailable: {error.Message}");
         }
+
         return events;
     }
 
@@ -98,11 +101,13 @@ internal sealed class WorkflowEventJournal : IAsyncDisposable
         if (!started)
         {
             started = true;
-            List<WorkflowArtifactView> paths = suppressFileEvidence ? [] : [new("report", Path.Combine(directory, "run.json"), null)];
+            List<WorkflowArtifactView> paths =
+                suppressFileEvidence ? [] : [new("report", Path.Combine(directory, "run.json"), null)];
             if (appendEvent is null)
             {
                 paths.Add(new("event-journal", Path.Combine(directory, "events.jsonl"), null));
             }
+
             await EmitAsync("workflow_started", null, "running", null, null, paths);
         }
 
@@ -199,6 +204,7 @@ internal sealed class WorkflowEventJournal : IAsyncDisposable
             {
                 return;
             }
+
             try
             {
                 await EventJournalFile.AppendAsync(journal,
@@ -216,7 +222,8 @@ internal sealed class WorkflowEventJournal : IAsyncDisposable
         {
             try
             {
-                await Console.Out.WriteLineAsync(JsonSerializer.Serialize(item, Serialization.WorkflowProtocolJson.Default.WorkflowEvent));
+                await Console.Out.WriteLineAsync(JsonSerializer.Serialize(item,
+                    Serialization.WorkflowProtocolJson.Default.WorkflowEvent));
             }
             catch (IOException)
             {

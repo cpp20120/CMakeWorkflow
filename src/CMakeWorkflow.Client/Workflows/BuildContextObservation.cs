@@ -23,7 +23,11 @@ public sealed record BuildContextObservation(
 
 /// <summary>A target observed in the CMake File API.</summary>
 public sealed record TargetObservation(
-    string Name, string Configuration, string Type, string? Executable, string Evidence);
+    string Name,
+    string Configuration,
+    string Type,
+    string? Executable,
+    string Evidence);
 
 /// <summary>Recorded provenance of a configure performed by CMakeWorkflow.</summary>
 public sealed record ConfigureObservation(

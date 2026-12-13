@@ -19,7 +19,8 @@ internal static class ProfilingSmoke
         PreparedWorkflow prepared = await client.Profiles.PrepareReplayAsync(options, ct);
         JsonElement plan = await client.Workflows.PlanAsync(prepared.Manifest, ct);
         if (!plan.GetProperty("valid").GetBoolean()
-            || !plan.GetProperty("nodes").EnumerateArray().All(n => n.GetProperty("kind").GetString() == "profile_snapshot")
+            || !plan.GetProperty("nodes").EnumerateArray()
+                .All(n => n.GetProperty("kind").GetString() == "profile_snapshot")
             || prepared != await client.Profiles.PrepareReplayAsync(options, ct))
         {
             throw new InvalidOperationException("Invalid native SDK replay preparation.");
@@ -29,9 +30,10 @@ internal static class ProfilingSmoke
         await WriteHistoricalArchiveAsync(archive, ct);
         RenderedHistoricalProfile report = await client.Profiles.RenderHistoricalAsync(new(archive), ct);
         if (report.SchemaVersion != 1 || report.FlamegraphCount != 24
-            || !File.Exists(report.IndexFile) || !File.Exists(report.SamplingSummaryFile)
-            || !File.Exists(report.FramePointerSummaryFile)
-            || Directory.GetFiles(archive, "flamegraph.svg", SearchOption.AllDirectories).Length != 24)
+                                      || !File.Exists(report.IndexFile) || !File.Exists(report.SamplingSummaryFile)
+                                      || !File.Exists(report.FramePointerSummaryFile)
+                                      || Directory.GetFiles(archive, "flamegraph.svg", SearchOption.AllDirectories)
+                                          .Length != 24)
         {
             throw new InvalidOperationException("Invalid native SDK historical render response.");
         }
@@ -76,7 +78,8 @@ internal static class ProfilingSmoke
             ["source_sha256"] = new JsonObject(),
             ["binaries"] = new JsonObject
             {
-                ["o3"] = new JsonObject { ["path"] = binary, ["sha256"] = Convert.ToHexStringLower(SHA256.HashData(payload)) }
+                ["o3"] = new JsonObject
+                { ["path"] = binary, ["sha256"] = Convert.ToHexStringLower(SHA256.HashData(payload)) }
             }
         };
         await File.WriteAllTextAsync(Path.Combine(directory, "manifest.json"), manifest.ToJsonString(), ct);
@@ -88,8 +91,11 @@ internal static class ProfilingSmoke
                 foreach (string scenario in new[] { "a", "b", "c", "d", "e", "f" })
                 {
                     JsonObject row = new() { ["profile"] = profile, ["workers"] = workers, ["scenario"] = scenario };
-                    foreach (string metric in new[] { "time_us", "cycles:u", "instructions:u", "branches:u",
-                                 "branch-misses:u", "cache-references:u", "cache-misses:u", "page-faults" })
+                    foreach (string metric in new[]
+                             {
+                                 "time_us", "cycles:u", "instructions:u", "branches:u",
+                                 "branch-misses:u", "cache-references:u", "cache-misses:u", "page-faults"
+                             })
                     {
                         row[metric] = 1;
                     }
@@ -97,7 +103,8 @@ internal static class ProfilingSmoke
                     rows.Add((JsonNode)row);
                     string profileDirectory = Directory.CreateDirectory(Path.Combine(directory, "profiles",
                         FormattableString.Invariant($"{profile}-{workers}-{scenario}"))).FullName;
-                    await File.WriteAllTextAsync(Path.Combine(profileDirectory, "flamegraph.json"), /*lang=json,strict*/ """
+                    await File.WriteAllTextAsync(Path.Combine(profileDirectory, "flamegraph.json"), /*lang=json,strict*/
+                        """
                         {"format":"flat-prefix-tree-v1","nodes":[{"p":-1,"n":"root","v":1}],
                          "metadata":{"samples":1,"missing_callchain_samples":0}}
                         """, ct);

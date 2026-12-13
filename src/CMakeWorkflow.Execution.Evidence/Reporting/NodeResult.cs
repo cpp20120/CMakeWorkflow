@@ -3,12 +3,14 @@ using CMakeWorkflow.CMake.Build;
 using System.Text.Json.Serialization;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Core;
+
 namespace CMakeWorkflow.CMake.Reporting;
 
 public sealed class NodeResult
 {
     public string Id { get; set; } = "";
     public string Kind { get; set; } = "";
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BenchmarkTrial? BenchmarkTrial { get; init; }
 
@@ -21,10 +23,13 @@ public sealed class NodeResult
     public DateTimeOffset? FinishedAt { get; set; }
     public double? DurationSeconds { get; set; }
     public double? ProcessDurationSeconds { get; set; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<BenchmarkMetricSample>? Metrics { get; set; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ProcessResourceUsage? ProcessResources { get; set; }
+
     public int? ExitCode { get; set; }
     public string? Executable { get; set; }
     public string? ExecutableSha256 { get; set; }
@@ -32,18 +37,25 @@ public sealed class NodeResult
     public List<string> Arguments { get; set; } = [];
     public string? EnvironmentOverrideHash { get; set; }
     public string? ToolchainFingerprint { get; set; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? BuildVariantId { get; set; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? KitLockSha256 { get; set; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CompilerCacheFingerprint { get; set; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CompilerCacheStatistics? CompilerCache { get; set; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ActionDigest { get; set; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? ActionCacheHit { get; set; }
+
     public string WorkingDirectory { get; set; } = "";
     public string? Stdout { get; set; }
     public string? Stderr { get; set; }

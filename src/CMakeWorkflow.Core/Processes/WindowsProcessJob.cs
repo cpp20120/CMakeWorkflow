@@ -46,6 +46,7 @@ internal sealed class WindowsProcessJob : IDisposable
                 // This does not close the pre-assignment descendant race; atomic
                 // supervision would require CREATE_SUSPENDED at process creation.
             }
+
             return job;
         }
         catch (Exception attachError)
@@ -59,7 +60,6 @@ internal sealed class WindowsProcessJob : IDisposable
             catch (InvalidOperationException) when (process.HasExited)
             {
             }
-
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
             catch (Exception killError)
             {
@@ -68,10 +68,15 @@ internal sealed class WindowsProcessJob : IDisposable
 #pragma warning restore CA1031
 
 
-            try { job.Dispose(); }
-
+            try
+            {
+                job.Dispose();
+            }
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
-            catch (Exception disposeError) { failures.Add(disposeError); }
+            catch (Exception disposeError)
+            {
+                failures.Add(disposeError);
+            }
 #pragma warning restore CA1031
 
 

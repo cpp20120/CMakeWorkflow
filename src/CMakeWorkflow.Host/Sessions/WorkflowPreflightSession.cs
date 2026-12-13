@@ -25,7 +25,8 @@ public sealed partial class DoctorSession
             throw new ApplicationRefusal("invalid_argument", "ManifestSha256 must be a SHA-256 hex digest.");
         }
 
-        (HistoryPolicyMode historyMode, string? historyDatabase) = WorkflowHistoryPolicy.Normalize(request.HistoryPolicy, paths);
+        (HistoryPolicyMode historyMode, string? historyDatabase) =
+            WorkflowHistoryPolicy.Normalize(request.HistoryPolicy, paths);
         string manifest = paths.Require(request.Manifest);
         string results = paths.Require(request.ResultsDirectory);
         paths.Read(manifest);
@@ -52,20 +53,25 @@ public sealed partial class DoctorSession
             {
                 throw new ApplicationRefusal("unsupported_kit_host", error.Message);
             }
+
             foreach ((string tree, WorkflowToolchainRuntime runtime) in tools)
             {
                 WorkflowToolchainAdmission.ValidateBuildTree(tree, runtime);
             }
         }
+
         WorkflowPlanView plan = WorkflowQueries.PlanView(loaded);
         return new WorkflowPreflightResult(1, manifest, digest, request.Jobs, results, plan.Valid,
-            [.. plan.Nodes.Select(node => new WorkflowPreflightNode(node.Id, node.Kind, node.Target,
+        [
+            .. plan.Nodes.Select(node => new WorkflowPreflightNode(node.Id, node.Kind, node.Target,
                 node.BuildDirectory, node.Configuration, [.. node.Dependencies],
                 [.. node.Resources], node.Exclusive, node.ObservedState,
-                [.. node.Diagnostics.Select(d => new WorkflowPreflightDiagnostic(d.Severity, d.Message))]))])
+                [.. node.Diagnostics.Select(d => new WorkflowPreflightDiagnostic(d.Severity, d.Message))]))
+        ])
         {
             Only = selection.Length == 0 ? null : selection,
-            HistoryPolicy = request.HistoryPolicy is null ? null
+            HistoryPolicy = request.HistoryPolicy is null
+                ? null
                 : new(historyMode, historyMode == HistoryPolicyMode.ExplicitDatabase ? historyDatabase : null)
         };
     }, cancellationToken);

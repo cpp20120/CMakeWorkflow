@@ -27,16 +27,21 @@ internal static class FormatCancellationTests
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        string[] arguments = ["format", "--project", root, "--language", "cmake", "--json", "--timeout-seconds",
-            timeout.ToString(CultureInfo.InvariantCulture), "--executable", QualityToolProbe.AppHost];
+        string[] arguments =
+        [
+            "format", "--project", root, "--language", "cmake", "--json", "--timeout-seconds",
+            timeout.ToString(CultureInfo.InvariantCulture), "--executable", QualityToolProbe.AppHost
+        ];
         foreach (string argument in arguments)
         {
             start.ArgumentList.Add(argument);
         }
+
         start.Environment[QualityToolProbe.ModeVariable] = "formatter";
         start.Environment[QualityToolProbe.MarkerVariable] = marker;
 
-        using Process cli = Process.Start(start) ?? throw new UnreachableException("Could not start formatter test CLI");
+        using Process cli = Process.Start(start) ??
+                            throw new UnreachableException("Could not start formatter test CLI");
         Task<string> stdout = cli.StandardOutput.ReadToEndAsync();
         Task<string> stderr = cli.StandardError.ReadToEndAsync();
         int[] pids = [];
@@ -45,9 +50,11 @@ internal static class FormatCancellationTests
             Stopwatch elapsed = Stopwatch.StartNew();
             while (!File.Exists(marker))
             {
-                Check(!cli.HasExited && elapsed.Elapsed < TimeSpan.FromSeconds(10), "Formatter never started its child");
+                Check(!cli.HasExited && elapsed.Elapsed < TimeSpan.FromSeconds(10),
+                    "Formatter never started its child");
                 await Task.Delay(20);
             }
+
             string processIds = await File.ReadAllTextAsync(marker);
             pids = [.. processIds.Split(' ').Select(pid => int.Parse(pid, CultureInfo.InvariantCulture))];
             Check(pids.Length == 2, "Expected formatter and child process IDs");
@@ -58,8 +65,10 @@ internal static class FormatCancellationTests
 
             await cli.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
             string[] outputs = await Task.WhenAll(stdout, stderr).WaitAsync(TimeSpan.FromSeconds(5));
-            Check(cli.ExitCode == expectedExit && S(J(outputs[0])["status"]) == expectedStatus, outputs[0] + outputs[1]);
-            Check(pids.All(pid => !IsProcessRunning(pid)), $"Formatter process tree survived: {string.Join(' ', pids)}");
+            Check(cli.ExitCode == expectedExit && S(J(outputs[0])["status"]) == expectedStatus,
+                outputs[0] + outputs[1]);
+            Check(pids.All(pid => !IsProcessRunning(pid)),
+                $"Formatter process tree survived: {string.Join(' ', pids)}");
         }
         finally
         {

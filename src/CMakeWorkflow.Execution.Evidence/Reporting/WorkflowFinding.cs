@@ -5,8 +5,7 @@ public sealed record WorkflowFinding(
     string Severity,
     string NodeId,
     string Message,
-
 #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract.
-string[] SuggestedProfiles
+    string[] SuggestedProfiles
 #pragma warning restore CA1819
 );

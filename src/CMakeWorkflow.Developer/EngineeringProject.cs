@@ -33,7 +33,8 @@ public sealed class EngineeringProject
         string config = BuildVariantConfiguration.CheckedPath(directory, "cmwf.config.json");
         IReadOnlyList<string> profiles = File.Exists(config)
             ? Array.AsReadOnly((await DeveloperLifecycle.ListConfigurationProfilesAsync(directory, ct))
-                .EnumerateObject().Select(entry => entry.Name).ToArray()) : [];
+                .EnumerateObject().Select(entry => entry.Name).ToArray())
+            : [];
         return new(project, sdk, await DeveloperLifecycle.ListKitsAsync(directory, ct),
             profiles, await DeveloperLifecycle.GetSelectedKitAsync(directory, ct: ct));
     }

@@ -15,7 +15,8 @@ namespace CMakeWorkflow.Host.Tests.Durability;
 
 internal static partial class BinaryWorkflowWireTests
 {
-    internal static async Task VerifyActionCacheAsync(string cli, string? previous = null, string? legacyProducer = null,
+    internal static async Task VerifyActionCacheAsync(string cli, string? previous = null,
+        string? legacyProducer = null,
         string? importFault = null)
     {
         using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(3));
@@ -32,6 +33,7 @@ internal static partial class BinaryWorkflowWireTests
             {
                 await RunCommandAsync(cli, ["cas", cas, "init-indexed"], ct);
             }
+
             string legacyCas = legacyProducer is null ? cas : Path.Combine(root, "legacy-cas");
             Environment.SetEnvironmentVariable("CMAKEWORKFLOW_ARTIFACT_CAS", legacyCas);
             string source = Directory.CreateDirectory(Path.Combine(root, "src")).FullName;
@@ -44,21 +46,21 @@ internal static partial class BinaryWorkflowWireTests
                 add_executable(worker worker.cpp)
                 """, ct);
             await File.WriteAllTextAsync(Path.Combine(source, "worker.cpp"), """
-                #include <cstdlib>
-                #include <fstream>
-                #include <string>
-                int main(int argc, char** argv) {
-                    if (argc != 5) return 2;
-                    std::ofstream marker(argv[4], std::ios::app);
-                    marker << "ran\n";
-                    std::ifstream input(argv[1]);
-                    std::string line;
-                    std::getline(input, line);
-                    std::ofstream output(argv[2]);
-                    output << line << argv[3] << std::getenv("CMWF_FIXTURE_MODE");
-                    return marker && input && output ? 0 : 3;
-                }
-                """, ct);
+                                                                             #include <cstdlib>
+                                                                             #include <fstream>
+                                                                             #include <string>
+                                                                             int main(int argc, char** argv) {
+                                                                                 if (argc != 5) return 2;
+                                                                                 std::ofstream marker(argv[4], std::ios::app);
+                                                                                 marker << "ran\n";
+                                                                                 std::ifstream input(argv[1]);
+                                                                                 std::string line;
+                                                                                 std::getline(input, line);
+                                                                                 std::ofstream output(argv[2]);
+                                                                                 output << line << argv[3] << std::getenv("CMWF_FIXTURE_MODE");
+                                                                                 return marker && input && output ? 0 : 3;
+                                                                             }
+                                                                             """, ct);
             await File.WriteAllTextAsync(input, "first", ct);
             if (legacyProducer is null)
             {
@@ -68,17 +70,24 @@ internal static partial class BinaryWorkflowWireTests
             {
                 await RunCommandAsync(legacyProducer, ["workflow", "init-binary", root], ct);
             }
+
             WorkflowDocument workflow = new()
             {
                 SchemaVersion = 2,
-                Contexts = { ["tree"] = new()
+                Contexts =
                 {
-                    SourceDirectory = "src", BuildDirectory = "build", Mode = "managed", Generator = "Ninja"
-                } },
+                    ["tree"] = new()
+                    {
+                        SourceDirectory = "src", BuildDirectory = "build", Mode = "managed", Generator = "Ninja"
+                    }
+                },
                 Nodes =
                 [
                     new() { Id = "configure", Kind = "configure", Context = "tree" },
-                    new() { Id = "worker", Kind = "build", Context = "tree", Target = "worker", DependsOn = ["configure"] },
+                    new()
+                    {
+                        Id = "worker", Kind = "build", Context = "tree", Target = "worker", DependsOn = ["configure"]
+                    },
                     new()
                     {
                         Id = "cached", Kind = "run", From = "worker", ActionCache = true,
@@ -99,11 +108,13 @@ internal static partial class BinaryWorkflowWireTests
             int attempt = 0;
             NodeResult legacy;
             using (Peer producer = await Peer.StartAsync(legacyProducer ?? cli, root, ct))
-            using (JsonRpc producerConnection = HostConnection.Create(await LocalTransport.ConnectAsync(producer.Endpoint, ct)))
+            using (JsonRpc producerConnection =
+                   HostConnection.Create(await LocalTransport.ConnectAsync(producer.Endpoint, ct)))
             {
                 IHostRpc producerRpc = await ConnectAsync(producerConnection, root, ct);
                 legacy = await RunAsync(producerRpc, binary: false, selected: [], "succeeded");
             }
+
             Require(legacy.ActionCacheHit == false, "Cold action unexpectedly hit the cache.");
             if (legacyProducer is not null)
             {
@@ -112,16 +123,19 @@ internal static partial class BinaryWorkflowWireTests
                 Directory.Move(Path.Combine(root, ".cmakeworkflow"), Path.Combine(root, "legacy-host-state"));
                 BinaryWorkflowSubmission.InitializeWorkspace(root);
             }
+
             if (legacyProducer is null)
             {
                 string index = Path.Combine(cas, "actions", "index.sqlite");
                 Require(File.Exists(index) && !Directory.EnumerateFiles(Path.Combine(cas, "actions"), "*.json").Any(),
                     "Default publication did not initialize the indexed Action Cache.");
             }
+
             if (previous is not null)
             {
                 await RunCommandRejectedAsync(previous, ["cas", cas, "gc", "--apply"], ct);
             }
+
             if (importFault is not null)
             {
                 string reference = Path.Combine(legacyCas, "actions", legacy.ActionDigest + ".json");
@@ -132,7 +146,8 @@ internal static partial class BinaryWorkflowWireTests
                 imports.Environment["CMAKEWORKFLOW_TEST_FAULT"] = "action-import-before-commit";
                 imports.Environment["CMAKEWORKFLOW_TEST_MARKER"] = marker;
                 _ = imports.Environment.Remove("CMAKEWORKFLOW_TEST_NODE");
-                using (Process interrupted = Process.Start(imports) ?? throw new UnreachableException("Could not start cached action import."))
+                using (Process interrupted = Process.Start(imports) ??
+                                             throw new UnreachableException("Could not start cached action import."))
                 {
                     try
                     {
@@ -145,21 +160,26 @@ internal static partial class BinaryWorkflowWireTests
                         {
                             interrupted.Kill(entireProcessTree: true);
                         }
+
                         await interrupted.WaitForExitAsync(CancellationToken.None);
                     }
                 }
+
                 using (Microsoft.Data.Sqlite.SqliteConnection index = new(
-                    "Data Source=" + Path.Combine(cas, "actions", "index.sqlite") + ";Mode=ReadOnly"))
+                           "Data Source=" + Path.Combine(cas, "actions", "index.sqlite") + ";Mode=ReadOnly"))
                 {
                     await index.OpenAsync(ct);
                     using Microsoft.Data.Sqlite.SqliteCommand rows = index.CreateCommand();
                     rows.CommandText = "SELECT count(*) FROM action_results;";
-                    Require((long)(await rows.ExecuteScalarAsync(ct))! == 0, "Interrupted import published cache metadata.");
+                    Require((long)(await rows.ExecuteScalarAsync(ct))! == 0,
+                        "Interrupted import published cache metadata.");
                 }
+
                 await RunCommandAsync(cli, ["cas", cas, "gc", "--apply"], ct);
                 await Task.WhenAll(RunCommandAsync(cli, import, ct), RunCommandAsync(cli, import, ct));
                 await RunCommandRejectedAsync(cli, ["cas", cas, "import-actions", legacyCas, "--key-policy", "2"], ct);
-                Require((await File.ReadAllBytesAsync(reference, ct)).SequenceEqual(exactReference), "Import mutated the legacy reference.");
+                Require((await File.ReadAllBytesAsync(reference, ct)).SequenceEqual(exactReference),
+                    "Import mutated the legacy reference.");
                 Environment.SetEnvironmentVariable("CMAKEWORKFLOW_ARTIFACT_CAS", cas);
             }
             else if (legacyProducer is not null)
@@ -188,10 +208,15 @@ internal static partial class BinaryWorkflowWireTests
             NodeResult variable = await RunAsync(rpc, binary: true, selected: ["cached"], "succeeded");
             await File.WriteAllTextAsync(input, "second", ct);
             NodeResult changedInput = await RunAsync(rpc, binary: true, selected: ["cached"], "succeeded");
-            Require(new[] { legacy.ActionDigest, argument.ActionDigest, variable.ActionDigest, changedInput.ActionDigest }.Distinct().Count() == 4 &&
-                argument.ActionCacheHit == false && variable.ActionCacheHit == false && changedInput.ActionCacheHit == false,
+            Require(new[]
+                    {
+                        legacy.ActionDigest, argument.ActionDigest, variable.ActionDigest, changedInput.ActionDigest
+                    }.Distinct().Count() == 4 &&
+                    argument.ActionCacheHit == false && variable.ActionCacheHit == false &&
+                    changedInput.ActionCacheHit == false,
                 "Effective arguments, environment or declared input bytes reused an unrelated action.");
-            Require(await File.ReadAllTextAsync(output, ct) == "secondBdifferent", "Action output differs from the executed inputs.");
+            Require(await File.ReadAllTextAsync(output, ct) == "secondBdifferent",
+                "Action output differs from the executed inputs.");
 
             string digest = Convert.ToHexStringLower(SHA256.HashData(await File.ReadAllBytesAsync(output, ct)));
             string blob = Path.Combine(cas, "blobs", digest);
@@ -207,7 +232,8 @@ internal static partial class BinaryWorkflowWireTests
                 Require(File.Exists(index) && !Directory.EnumerateFiles(Path.Combine(cas, "actions"), "*.json").Any(),
                     "Indexed Action Cache wrote a legacy reference.");
                 await RunCommandAsync(cli, ["cas", cas, "gc", "--apply"], ct);
-                string legacyBlob = Path.Combine(cas, "blobs", Convert.ToHexStringLower(SHA256.HashData("firstAclean"u8)));
+                string legacyBlob =
+                    Path.Combine(cas, "blobs", Convert.ToHexStringLower(SHA256.HashData("firstAclean"u8)));
                 Require(File.Exists(legacyBlob), "GC removed a retained indexed action.");
                 await RunCommandAsync(cli, ["cas", cas, "drop-action", legacy.ActionDigest!], ct);
                 await RunCommandAsync(cli, ["cas", cas, "gc", "--apply"], ct);
@@ -218,21 +244,24 @@ internal static partial class BinaryWorkflowWireTests
                 Require(!File.Exists(index), "Initialization replaced a missing committed Action Cache index.");
             }
 
-            async Task<NodeResult> RunAsync(IHostRpc target, bool binary, IReadOnlyList<string> selected, string expected)
+            async Task<NodeResult> RunAsync(IHostRpc target, bool binary, IReadOnlyList<string> selected,
+                string expected)
             {
                 File.Delete(output);
                 string id = "action-" + (++attempt).ToString(CultureInfo.InvariantCulture);
                 string manifest = Path.Combine(root, binary ? "action.capnp" : "action.json");
-                byte[] frame = binary ? CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(workflow)))
+                byte[] frame = binary
+                    ? CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(workflow)))
                     : JsonSerializer.SerializeToUtf8Bytes(workflow, WorkflowDefinitionJson.Default.WorkflowDocument);
                 await File.WriteAllBytesAsync(manifest, frame, ct);
                 string sha = Convert.ToHexString(SHA256.HashData(frame));
                 string results = Path.Combine(root, id);
                 OperationReference accepted = binary
-                    ? await target.ExecutionStartAsync(new(BinaryWorkflowSubmission.Domain, id, manifest, sha, 1, results)
-                    {
-                        Only = selected
-                    }, ct)
+                    ? await target.ExecutionStartAsync(
+                        new(BinaryWorkflowSubmission.Domain, id, manifest, sha, 1, results)
+                        {
+                            Only = selected
+                        }, ct)
                     : await target.WorkflowStartAsync(new(id, manifest, sha, 1, results), ct);
                 await WaitForAsync(async () => (await target.OperationGetAsync(new(accepted.OperationId), ct)).State
                     is "succeeded" or "failed" or "canceled", ct);
@@ -248,7 +277,8 @@ internal static partial class BinaryWorkflowWireTests
             temp.Delete(recursive: true);
         }
 
-        Console.WriteLine("Native action identity, legacy reuse, effective input misses, corrupt and missing blob refusal passed.");
+        Console.WriteLine(
+            "Native action identity, legacy reuse, effective input misses, corrupt and missing blob refusal passed.");
     }
 
     private static async Task VerifySharedCollectionRootsAsync(string root, bool indexed, CancellationToken ct)
@@ -256,7 +286,8 @@ internal static partial class BinaryWorkflowWireTests
         ArtifactStoreFiles files = new(root);
         byte[] bytes = "shared"u8.ToArray();
         string digest = Convert.ToHexStringLower(SHA256.HashData(bytes));
-        await using (ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(true, ct, requireIndexedActions: indexed))
+        await using (ArtifactStoreFiles.StoreLease lease =
+                     await files.OpenLeaseAsync(true, ct, requireIndexedActions: indexed))
         {
             await File.WriteAllBytesAsync(files.Blob(digest), bytes, ct);
             await PublishAsync(new(1, new string('1', 64), digest, bytes.Length));
@@ -268,7 +299,8 @@ internal static partial class BinaryWorkflowWireTests
             Require(roots.SetEquals([digest]), "Identical action roots must share one physical blob.");
 
             await PublishAsync(new(1, new string('3', 64), digest, bytes.Length + 1));
-            await ExpectInvalidAsync(() => CasActions.AddRootsAsync(files, roots, verification, verifyActions: true, ct));
+            await ExpectInvalidAsync(() =>
+                CasActions.AddRootsAsync(files, roots, verification, verifyActions: true, ct));
         }
 
         // The next lease must not trust the previous verification result.

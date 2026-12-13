@@ -13,7 +13,8 @@ internal static partial class HistoryReports
 {
     private const string NativeEvidenceSource = "execution-report.capnp";
 
-    internal static async Task<ParsedRun> ParseNativeWorkflowAsync(NativeExecutionReport terminal, NativeHistoryEvidence evidence,
+    internal static async Task<ParsedRun> ParseNativeWorkflowAsync(NativeExecutionReport terminal,
+        NativeHistoryEvidence evidence,
         Action<string> pathGuard, bool requireNativeProfileAnalysis, CancellationToken ct)
     {
         WorkflowReport report = terminal.Report;
@@ -29,18 +30,28 @@ internal static partial class HistoryReports
         HostEnvironment? end = report.EnvironmentAtEnd;
         ParsedRun run = new()
         {
-            Run = new(Id(directory), directory, "workflow", report.Workflow, report.ManifestHash, HistoryTime(report.StartedAt),
+            Run = new(Id(directory), directory, "workflow", report.Workflow, report.ManifestHash,
+                HistoryTime(report.StartedAt),
                 HistoryTime(report.FinishedAt.Value), report.Status, null, evidence.BlobId)
             {
                 SourceSnapshotId = report.SourceSnapshotId,
                 HostId = host?.HostId,
-                EnvironmentFingerprint = end is not null && (end.HostId != host?.HostId || end.Fingerprint != host?.Fingerprint)
-                    ? null : host?.Fingerprint,
-                Environment = host is null ? null : new(host.HostId, host.CpuModel, host.Architecture, host.LogicalProcessors,
-                    host.AvailableProcessors, host.PhysicalPackages, host.PhysicalCores, host.OperatingSystem, host.KernelVersion,
-                    host.Affinity, host.Governor, host.Fingerprint),
-                BuildEnvironments = [.. report.BuildEnvironments.Select(build => new HistoryBuildEnvironment(build.Directory,
-                    build.Configuration, build.Generator, build.Compiler, build.CompilerId, build.CompilerVersion, build.Flags, build.Fingerprint))]
+                EnvironmentFingerprint =
+                    end is not null && (end.HostId != host?.HostId || end.Fingerprint != host?.Fingerprint)
+                        ? null
+                        : host?.Fingerprint,
+                Environment = host is null
+                    ? null
+                    : new(host.HostId, host.CpuModel, host.Architecture, host.LogicalProcessors,
+                        host.AvailableProcessors, host.PhysicalPackages, host.PhysicalCores, host.OperatingSystem,
+                        host.KernelVersion,
+                        host.Affinity, host.Governor, host.Fingerprint),
+                BuildEnvironments =
+                [
+                    .. report.BuildEnvironments.Select(build => new HistoryBuildEnvironment(build.Directory,
+                        build.Configuration, build.Generator, build.Compiler, build.CompilerId, build.CompilerVersion,
+                        build.Flags, build.Fingerprint))
+                ]
             },
             NativeEvidence = evidence
         };
@@ -64,7 +75,8 @@ internal static partial class HistoryReports
             ApplyPackageTree(builds, buildKeys, toolchain.BuildDirectory, tree);
         }
 
-        bool typedProfileAnalysis = requireNativeProfileAnalysis || report.Nodes.Any(node => node.Profile?.Analysis is not null);
+        bool typedProfileAnalysis =
+            requireNativeProfileAnalysis || report.Nodes.Any(node => node.Profile?.Analysis is not null);
         LegacyTimingSampleIndices timingIndices = new();
         foreach (NodeResult node in report.Nodes)
         {
@@ -103,7 +115,8 @@ internal static partial class HistoryReports
                 AddArtifact(run, node.Id, "executable", path, node.ExecutableSha256);
             }
 
-            if (typedProfileAnalysis && node is { Kind: "profile" or "profile_snapshot", Status: "succeeded", Profile: null })
+            if (typedProfileAnalysis && node is
+                { Kind: "profile" or "profile_snapshot", Status: "succeeded", Profile: null })
             {
                 throw new InvalidDataException("A successful native profiler node is missing its capture evidence.");
             }
@@ -116,7 +129,8 @@ internal static partial class HistoryReports
                 if (typedProfileAnalysis)
                 {
                     WorkflowProfileAnalysis analysis = profile.Analysis ??
-                        throw new InvalidDataException("Native profiler capture lacks structured analysis evidence.");
+                                                       throw new InvalidDataException(
+                                                           "Native profiler capture lacks structured analysis evidence.");
                     if (analysis.Status == "unavailable")
                     {
                         throw new InvalidDataException("The native profiler capture could not be analyzed.");
@@ -126,16 +140,20 @@ internal static partial class HistoryReports
                     foreach (WorkflowProfileMeasurement sample in analysis.Measurements)
                     {
                         string? capture = profile is { Backend: "perf", Mode: "counters" } &&
-                            profile.CaptureId.StartsWith("counters_", StringComparison.Ordinal) ? null : profile.CaptureId;
+                                          profile.CaptureId.StartsWith("counters_", StringComparison.Ordinal)
+                            ? null
+                            : profile.CaptureId;
                         run.Measurements.Add(new(run.Run.Id, capture, sample.Name, sample.Unit,
-                            sample.Value, sample.Variant, profileScenario, NativeEvidenceSource, sample.Method, 0, workload, null));
+                            sample.Value, sample.Variant, profileScenario, NativeEvidenceSource, sample.Method, 0,
+                            workload, null));
                     }
                 }
             }
         }
 
-        foreach ((string build, string? configuration, string? kit, string? toolchain) in report.Nodes.Select(node => (node.BuildDirectory, node.Configuration,
-                     node.KitLockSha256, node.ToolchainFingerprint))
+        foreach ((string build, string? configuration, string? kit, string? toolchain) in report.Nodes.Select(node => (
+                         node.BuildDirectory, node.Configuration,
+                         node.KitLockSha256, node.ToolchainFingerprint))
                      .Where(node => node.KitLockSha256 is not null && node.ToolchainFingerprint is not null).Distinct())
         {
             string key = build + "\u001f" + configuration;
@@ -152,7 +170,9 @@ internal static partial class HistoryReports
     }
 
     private static bool IsDigest(string text) => text.Length == 64 && text.All(Uri.IsHexDigit);
-    private static string HistoryTime(DateTimeOffset time) => time.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+
+    private static string HistoryTime(DateTimeOffset time) =>
+        time.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
 
     private static void AddNativeMeasurements(ParsedRun run, NodeResult node, string arguments, string? scenario,
         LegacyTimingSampleIndices timingIndices)
@@ -163,7 +183,7 @@ internal static partial class HistoryReports
             resources.Scope is "visible-process-tree" or "direct-process" && !string.IsNullOrEmpty(resources.Method))
         {
             string method = resources.Method + "; scope=" + resources.Scope + "; interval-ms=" +
-                resources.SampleIntervalMilliseconds.ToString(CultureInfo.InvariantCulture);
+                            resources.SampleIntervalMilliseconds.ToString(CultureInfo.InvariantCulture);
             Add("peak_rss_bytes", "B", resources.PeakRssBytes, variant, scenario, method, arguments);
             Add("cpu_time", "s", resources.CpuSeconds, variant, scenario, method, arguments);
         }
@@ -173,7 +193,7 @@ internal static partial class HistoryReports
             if (node.ProcessDurationSeconds is { } duration && double.IsFinite(duration))
             {
                 int index = (node.BenchmarkTrial is null ? null : TimingSampleIndex(id)) ??
-                    timingIndices.Count(run, variant);
+                            timingIndices.Count(run, variant);
                 run.Measurements.Add(new(run.Run.Id, id, "process_wall_time", "s", duration, variant, scenario,
                     NativeEvidenceSource, "uninstrumented process wall time", index, arguments, null)
                 {
@@ -226,7 +246,8 @@ internal static partial class HistoryReports
         }
     }
 
-    private static void AddNativeBenchmarkMeasurements(ParsedRun run, BenchmarkTrial? trial, IReadOnlyList<BenchmarkMetricSample> metrics,
+    private static void AddNativeBenchmarkMeasurements(ParsedRun run, BenchmarkTrial? trial,
+        IReadOnlyList<BenchmarkMetricSample> metrics,
         string id, string? variant, string? scenario, string arguments)
     {
         if (metrics.Count is < 1 or > 32)
@@ -249,14 +270,16 @@ internal static partial class HistoryReports
         HashSet<string> names = new(StringComparer.Ordinal);
         foreach (BenchmarkMetricSample sample in metrics)
         {
-            if (sample.Name.Length == 0 || !names.Add(sample.Name) || sample.Unit.Length == 0 || sample.Path.Length == 0 ||
+            if (sample.Name.Length == 0 || !names.Add(sample.Name) || sample.Unit.Length == 0 ||
+                sample.Path.Length == 0 ||
                 sample.Direction is not ("lower-is-better" or "higher-is-better") || !double.IsFinite(sample.Value))
             {
                 throw new InvalidDataException($"Invalid benchmark metric for {id}.");
             }
 
             run.Measurements.Add(new(run.Run.Id, id, sample.Name, sample.Unit, sample.Value, variant, scenario,
-                NativeEvidenceSource, "benchmark stdout JSON: " + sample.Path, TimingSampleIndex(id) ?? 0, arguments, null)
+                NativeEvidenceSource, "benchmark stdout JSON: " + sample.Path, TimingSampleIndex(id) ?? 0, arguments,
+                null)
             {
                 Direction = sample.Direction,
                 BenchmarkTrial = trial

@@ -15,7 +15,8 @@ public sealed class LocalDeveloperHost : IAsyncDisposable
     private readonly CancellationTokenSource lifetime;
     private readonly Task listener;
 
-    private LocalDeveloperHost(DirectoryInfo transportDirectory, CancellationTokenSource lifetime, Task listener, CMakeWorkflowClient client)
+    private LocalDeveloperHost(DirectoryInfo transportDirectory, CancellationTokenSource lifetime, Task listener,
+        CMakeWorkflowClient client)
     {
         this.transportDirectory = transportDirectory;
         this.lifetime = lifetime;
@@ -30,13 +31,15 @@ public sealed class LocalDeveloperHost : IAsyncDisposable
 
     /// <summary>Opens an embedded Host borrowing the caller's diagnostic logger factory.</summary>
     /// <remarks>The caller retains the factory until this Host has been disposed.</remarks>
-    public static Task<LocalDeveloperHost> OpenAsync(ILoggerFactory loggerFactory, string workspace, CancellationToken ct = default)
+    public static Task<LocalDeveloperHost> OpenAsync(ILoggerFactory loggerFactory, string workspace,
+        CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(loggerFactory);
         return OpenCoreAsync(workspace, loggerFactory, ct);
     }
 
-    private static async Task<LocalDeveloperHost> OpenCoreAsync(string workspace, ILoggerFactory? loggerFactory, CancellationToken ct)
+    private static async Task<LocalDeveloperHost> OpenCoreAsync(string workspace, ILoggerFactory? loggerFactory,
+        CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         string root = Path.GetFullPath(workspace);
@@ -61,6 +64,7 @@ public sealed class LocalDeveloperHost : IAsyncDisposable
                     await Task.Delay(20, ct);
                 }
             }
+
             await listener;
             throw new IOException("The local Host stopped before initialization.");
         }
@@ -115,6 +119,7 @@ public sealed class LocalDeveloperHost : IAsyncDisposable
             {
                 return status;
             }
+
             await Task.Delay(TimeSpan.FromMilliseconds(200), ct);
         }
     }

@@ -33,17 +33,20 @@ internal sealed class WorkerWorkspace
         }
 
         string current = Root;
-        foreach (string segment in Path.GetRelativePath(Root, fullPath).Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        foreach (string segment in Path.GetRelativePath(Root, fullPath)
+                     .Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
         {
             current = Path.Combine(current, segment);
             if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
             {
-                throw new InvalidDataException("MSBuild project or solution path traverses a filesystem link: " + Relative(current));
+                throw new InvalidDataException("MSBuild project or solution path traverses a filesystem link: " +
+                                               Relative(current));
             }
         }
 
-        return File.Exists(fullPath) ? fullPath :
-            throw new FileNotFoundException("MSBuild project or solution file does not exist: " + Relative(fullPath));
+        return File.Exists(fullPath)
+            ? fullPath
+            : throw new FileNotFoundException("MSBuild project or solution file does not exist: " + Relative(fullPath));
     }
 
     internal string Identity(string path, ImmutableDictionary<string, string> globalProperties)
@@ -51,13 +54,16 @@ internal sealed class WorkerWorkspace
         string relative = Relative(path);
         string pathKey = pathComparison == StringComparison.OrdinalIgnoreCase ? relative.ToUpperInvariant() : relative;
         return Uri.EscapeDataString(pathKey).Replace("%2F", "/", StringComparison.Ordinal) + "?" +
-            string.Join("&", globalProperties.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase).Select(pair =>
-                Uri.EscapeDataString(pair.Key.ToUpperInvariant()) + "=" + Uri.EscapeDataString(IdentityValue(pair.Key, pair.Value))));
+               string.Join("&", globalProperties.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+                   .Select(pair =>
+                       Uri.EscapeDataString(pair.Key.ToUpperInvariant()) + "=" +
+                       Uri.EscapeDataString(IdentityValue(pair.Key, pair.Value))));
     }
 
     private string IdentityValue(string name, string value)
     {
-        if (name.Equals("SolutionDir", StringComparison.OrdinalIgnoreCase) || name.Equals("SolutionPath", StringComparison.OrdinalIgnoreCase))
+        if (name.Equals("SolutionDir", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("SolutionPath", StringComparison.OrdinalIgnoreCase))
         {
             return Relative(value);
         }
@@ -67,7 +73,9 @@ internal sealed class WorkerWorkspace
             XElement configurations = XElement.Parse(value);
             foreach (XAttribute projectPath in configurations.Elements().Attributes("AbsolutePath"))
             {
-                projectPath.Value = Contains(projectPath.Value) ? Relative(projectPath.Value) : Path.GetFileName(projectPath.Value);
+                projectPath.Value = Contains(projectPath.Value)
+                    ? Relative(projectPath.Value)
+                    : Path.GetFileName(projectPath.Value);
             }
 
             return configurations.ToString(SaveOptions.DisableFormatting);
@@ -88,7 +96,8 @@ internal sealed class WorkerWorkspace
 
         // A distinct sibling that happens to match the alternate spelling is not an alias.
         return Directory.Exists(Path.Combine(parent.FullName, alternate)) &&
-            !parent.EnumerateDirectories().Any(candidate => candidate.Name.Equals(alternate, StringComparison.Ordinal));
+               !parent.EnumerateDirectories()
+                   .Any(candidate => candidate.Name.Equals(alternate, StringComparison.Ordinal));
     }
 
     private static string? AlternateCase(string name)
@@ -98,8 +107,11 @@ internal sealed class WorkerWorkspace
             char character = name[index];
             if (char.IsAsciiLetter(character))
             {
-                char alternate = char.IsAsciiLetterUpper(character) ? char.ToLowerInvariant(character) : char.ToUpperInvariant(character);
-                return string.Concat(name.AsSpan(0, index), new ReadOnlySpan<char>(in alternate), name.AsSpan(index + 1));
+                char alternate = char.IsAsciiLetterUpper(character)
+                    ? char.ToLowerInvariant(character)
+                    : char.ToUpperInvariant(character);
+                return string.Concat(name.AsSpan(0, index), new ReadOnlySpan<char>(in alternate),
+                    name.AsSpan(index + 1));
             }
         }
 

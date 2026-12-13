@@ -27,8 +27,14 @@ public interface IWorkflowChildHost
 
 /// <summary>Identity returned by the Host's durable acceptance or lookup, not proof of execution.</summary>
 public sealed record WorkflowChildIdentity(
-    string OperationId, string ClientRequestId, string Kind, string ManifestSha256);
+    string OperationId,
+    string ClientRequestId,
+    string Kind,
+    string ManifestSha256);
 
 /// <summary>Host read projection; final report SHA-256 is authoritative only when IsFinalized is true.</summary>
 public sealed record WorkflowChildProgress(
-    WorkflowChildIdentity Identity, string State, bool IsFinalized, string? ReportSha256);
+    WorkflowChildIdentity Identity,
+    string State,
+    bool IsFinalized,
+    string? ReportSha256);

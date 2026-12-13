@@ -4,15 +4,23 @@ using CMakeWorkflow.Core;
 
 namespace CMakeWorkflow.Profiling.Analysis;
 
-internal sealed class TraceProcessingScheduleEvidence(TraceProcessingProtocol.Header header,
-    TraceProcessingSchedule.Result schedule, TraceProcessingAnalyzer.Target target)
+internal sealed class TraceProcessingScheduleEvidence(
+    TraceProcessingProtocol.Header header,
+    TraceProcessingSchedule.Result schedule,
+    TraceProcessingAnalyzer.Target target)
 {
-    internal const string Method = "Microsoft TraceProcessing ETW correlated scheduling within the target lifetime and capture window";
+    internal const string Method =
+        "Microsoft TraceProcessing ETW correlated scheduling within the target lifetime and capture window";
+
     private bool TargetResolved => header.Status is TraceProcessingProtocol.Availability.Available
         or TraceProcessingProtocol.Availability.MissingSamples;
+
     private bool HasEventLoss => header.LostEvents > 0 || header.LostBuffers > 0;
+
     private bool EventCoverageIncomplete => HasEventLoss || schedule.Unattributed > 0 ||
-        header.TraceStartUtcTicks > target.Started.UtcTicks || header.TraceEndUtcTicks < target.Finished.UtcTicks;
+                                            header.TraceStartUtcTicks > target.Started.UtcTicks ||
+                                            header.TraceEndUtcTicks < target.Finished.UtcTicks;
+
     private bool HasSwitches => TargetResolved && schedule.TargetThreadsResolved && schedule.HasSwitches;
     private bool HasReadyEvents => TargetResolved && schedule.TargetThreadsResolved && schedule.HasReadyEvents;
 
@@ -105,9 +113,9 @@ internal sealed class TraceProcessingScheduleEvidence(TraceProcessingProtocol.He
         long excludedRunning = ExcludedRunning(stats);
         long excludedReady = ExcludedReady(stats);
         bool hasRunning = HasSwitches && !HasEventLoss &&
-            (stats.RunningIntervals > 0 || (!EventCoverageIncomplete && excludedRunning == 0));
+                          (stats.RunningIntervals > 0 || (!EventCoverageIncomplete && excludedRunning == 0));
         bool hasLatency = HasSwitches && HasReadyEvents && !HasEventLoss &&
-            (stats.ReadyIntervals > 0 || (!EventCoverageIncomplete && excludedReady == 0));
+                          (stats.ReadyIntervals > 0 || (!EventCoverageIncomplete && excludedReady == 0));
 
         Count("contextSwitchesIn", "targetContextSwitchesIn", stats.In, HasSwitches);
         Count("contextSwitchesOut", "targetContextSwitchesOut", stats.Out, HasSwitches);
@@ -116,9 +124,11 @@ internal sealed class TraceProcessingScheduleEvidence(TraceProcessingProtocol.He
         Add("readyLatencySumMilliseconds", "ms", hasLatency ? Milliseconds(stats.ReadyNanoseconds) : null);
         Add("scheduledRunningMilliseconds", "ms", hasRunning ? Milliseconds(stats.RunningNanoseconds) : null);
         Add("readyLatencyMeanMilliseconds", "ms", hasLatency && stats.ReadyIntervals > 0
-            ? Milliseconds(stats.ReadyNanoseconds) / stats.ReadyIntervals : null);
+            ? Milliseconds(stats.ReadyNanoseconds) / stats.ReadyIntervals
+            : null);
         destination["readyLatencyMaxMilliseconds"] = hasLatency && stats.ReadyIntervals > 0
-            ? JsonValue.Create(Milliseconds(stats.MaxReadyNanoseconds), ProfileJson.Default.Double) : null;
+            ? JsonValue.Create(Milliseconds(stats.MaxReadyNanoseconds), ProfileJson.Default.Double)
+            : null;
         destination["completeRunningIntervalsObserved"] = HasSwitches ? stats.RunningIntervals : (long?)null;
         destination["incompleteRunningIntervals"] = HasSwitches ? excludedRunning : (long?)null;
         destination["unpairedReadyEvents"] = HasReadyEvents ? excludedReady : (long?)null;
@@ -139,7 +149,8 @@ internal sealed class TraceProcessingScheduleEvidence(TraceProcessingProtocol.He
     }
 
     private string Availability(bool observed) => !TargetResolved ? "target_unresolved"
-        : !schedule.TargetThreadsResolved ? "target_threads_unresolved" : observed ? "observed" : "no_provider_events";
+        : !schedule.TargetThreadsResolved ? "target_threads_unresolved"
+        : observed ? "observed" : "no_provider_events";
 
     private static long ExcludedRunning(TraceProcessingSchedule.Metrics stats) =>
         Math.Max(stats.IncompleteRunning, Math.Max(stats.In, stats.Out) - stats.RunningIntervals);
@@ -150,5 +161,6 @@ internal sealed class TraceProcessingScheduleEvidence(TraceProcessingProtocol.He
     private static double Milliseconds(long nanoseconds) => nanoseconds / 1_000_000.0;
 
     private static string? FormatUtc(long? ticks) => ticks is { } value
-        ? new DateTimeOffset(value, TimeSpan.Zero).ToString("O", CultureInfo.InvariantCulture) : null;
+        ? new DateTimeOffset(value, TimeSpan.Zero).ToString("O", CultureInfo.InvariantCulture)
+        : null;
 }

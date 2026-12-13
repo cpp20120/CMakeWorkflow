@@ -21,6 +21,7 @@ internal static class BinaryEcosystemEnvironmentLock
         {
             ManagedToolchainWire.WriteRelease(root.InitManagerDistribution(), manager);
         }
+
         root.SetManagerId(document.ManagerId);
         root.SetManagerVersion(document.ManagerVersion);
         root.SetRuntimeExecutable(document.RuntimeExecutable);
@@ -32,6 +33,7 @@ internal static class BinaryEcosystemEnvironmentLock
         {
             root.SetSdkWorkload(workload);
         }
+
         return CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
     }
 
@@ -40,8 +42,10 @@ internal static class BinaryEcosystemEnvironmentLock
 
     internal static EcosystemEnvironmentLock Decode(ReadOnlySpan<byte> frame)
     {
-        Wire.EcosystemEnvironmentLock.Reader root = Wire.EcosystemEnvironmentLock.ReadRoot(FrameCodec.Read(frame, ManagedToolchainWire.Limits));
-        if (root.FormatVersion != 1 || root.RuntimeExpandedByteLimit is < 0 or > 1024L * 1024 * 1024 || !Enum.TryParse(root.DecodePlatform(), out ToolPlatform platform) || !Enum.IsDefined(platform))
+        Wire.EcosystemEnvironmentLock.Reader root =
+            Wire.EcosystemEnvironmentLock.ReadRoot(FrameCodec.Read(frame, ManagedToolchainWire.Limits));
+        if (root.FormatVersion != 1 || root.RuntimeExpandedByteLimit is < 0 or > 1024L * 1024 * 1024 ||
+            !Enum.TryParse(root.DecodePlatform(), out ToolPlatform platform) || !Enum.IsDefined(platform))
         {
             throw new InvalidDataException("Unsupported ecosystem environment lock.");
         }
@@ -52,15 +56,18 @@ internal static class BinaryEcosystemEnvironmentLock
         string rid = ManagedComponentCatalog.Rid(ManagedComponentCatalog.Host(platform, architecture));
         ManagedToolRelease runtime = CheckRelease(ManagedToolchainWire.ReadRelease(root.Runtime), rid);
         ManagedToolRelease? manager = root.HasManagerDistribution
-            ? CheckRelease(ManagedToolchainWire.ReadRelease(root.ManagerDistribution), rid) : null;
+            ? CheckRelease(ManagedToolchainWire.ReadRelease(root.ManagerDistribution), rid)
+            : null;
         EcosystemEnvironmentLock document = new(Segment(root.DecodeEcosystem()), Segment(root.DecodeCatalogRevision()),
-            new(platform, architecture), runtime, manager, Segment(root.DecodeManagerId()), Segment(root.DecodeManagerVersion()),
+            new(platform, architecture), runtime, manager, Segment(root.DecodeManagerId()),
+            Segment(root.DecodeManagerVersion()),
             runtimePath, managerPath, root.RuntimeAllowsLinks, root.ManagerAllowsLinks, root.RuntimeExpandedByteLimit)
         {
             SdkWorkload = root.HasSdkWorkload ? Segment(root.DecodeSdkWorkload()) : null
         };
-        return frame.SequenceEqual(Encode(document)) ? document :
-            throw new InvalidDataException("Ecosystem environment lock is not canonical.");
+        return frame.SequenceEqual(Encode(document))
+            ? document
+            : throw new InvalidDataException("Ecosystem environment lock is not canonical.");
     }
 
     private static ManagedToolRelease CheckRelease(ManagedToolRelease release, string rid)
@@ -70,7 +77,9 @@ internal static class BinaryEcosystemEnvironmentLock
         ManagedEnvironmentLocks.RequireDigest(release.Sha256);
         ManagedEnvironmentLocks.RequireDigest(release.TreeSha256);
         _ = ArtifactSource.FromRelease(release);
-        return release.Platform == rid ? release : throw new InvalidDataException("Environment release targets a different host.");
+        return release.Platform == rid
+            ? release
+            : throw new InvalidDataException("Environment release targets a different host.");
     }
 
     private static string RelativePath(string? value)
@@ -79,15 +88,18 @@ internal static class BinaryEcosystemEnvironmentLock
         {
             throw new InvalidDataException("Environment executable path is missing or oversized.");
         }
+
         foreach (string part in value.Split('/'))
         {
             _ = Segment(part);
         }
+
         return value;
     }
 
     private static string Segment(string? value) =>
         value is { Length: > 0 and <= 128 } && value is not ("." or "..") &&
         value.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '_' or '-' or '+')
-            ? value : throw new InvalidDataException("Invalid environment lock path segment.");
+            ? value
+            : throw new InvalidDataException("Invalid environment lock path segment.");
 }

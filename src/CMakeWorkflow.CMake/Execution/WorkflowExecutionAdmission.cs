@@ -28,19 +28,19 @@ internal static class WorkflowExecutionAdmission
         }
 
         string allowed = File.ReadLines("/proc/self/status")
-                          .FirstOrDefault(line => line.StartsWith("Cpus_allowed_list:", StringComparison.Ordinal))?
-                          .Split(':', 2)[1].Trim()
-                      ?? throw new IOException("Linux allowed CPU set is unavailable.");
+                             .FirstOrDefault(line => line.StartsWith("Cpus_allowed_list:", StringComparison.Ordinal))?
+                             .Split(':', 2)[1].Trim()
+                         ?? throw new IOException("Linux allowed CPU set is unavailable.");
         if (!Parse(requested).IsSubsetOf(Parse(allowed)))
         {
             throw new InvalidOperationException($"Required CPU set {requested} is outside host allowance {allowed}.");
         }
 
         string launcher = (Environment.GetEnvironmentVariable("PATH") ?? "")
-                       .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-                       .Select(directory => Path.Combine(directory, "taskset"))
-                       .FirstOrDefault(File.Exists)
-                       ?? throw new FileNotFoundException("Required CPU affinity needs the taskset launcher.");
+                          .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+                          .Select(directory => Path.Combine(directory, "taskset"))
+                          .FirstOrDefault(File.Exists)
+                          ?? throw new FileNotFoundException("Required CPU affinity needs the taskset launcher.");
         result["cpuSetRequested"] = requested;
         result["cpuSetAllowedAtAdmission"] = allowed;
         result["cpuAffinityLauncher"] = Path.GetFullPath(launcher);
@@ -61,7 +61,9 @@ internal static class WorkflowExecutionAdmission
         {
             string[] bounds = piece.Split('-');
             int first = int.Parse(bounds[0], System.Globalization.CultureInfo.CurrentCulture);
-            int last = bounds.Length == 2 ? int.Parse(bounds[1], System.Globalization.CultureInfo.CurrentCulture) : first;
+            int last = bounds.Length == 2
+                ? int.Parse(bounds[1], System.Globalization.CultureInfo.CurrentCulture)
+                : first;
             for (int cpu = first; cpu <= last; cpu++)
             {
                 _ = result.Add(cpu);

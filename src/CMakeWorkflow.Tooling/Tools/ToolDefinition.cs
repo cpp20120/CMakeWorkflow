@@ -3,16 +3,14 @@ namespace CMakeWorkflow.Tooling.Tools;
 public sealed record ToolDefinition(
     string Id,
     string DisplayName,
-
 #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract.
-string[] Commands
+    string[] Commands
 #pragma warning restore CA1819
-,
-
+    ,
 #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract.
-string[] ProbeArguments
+    string[] ProbeArguments
 #pragma warning restore CA1819
-,
+    ,
     Version? MinimumVersion,
     IReadOnlyDictionary<PackageManagerKind, string[]> Packages,
     bool StandaloneCMake = false,

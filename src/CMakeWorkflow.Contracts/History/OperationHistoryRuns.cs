@@ -4,5 +4,8 @@ namespace CMakeWorkflow.Contracts.History;
 public sealed record IndexedRunIdentity(string RunId, string SourceHash);
 
 /// <summary>Run identities bound to an indexed durable operation in the initialized Host workspace.</summary>
-public sealed record OperationHistoryRuns(int SchemaVersion, string OperationId, string DatabasePath,
+public sealed record OperationHistoryRuns(
+    int SchemaVersion,
+    string OperationId,
+    string DatabasePath,
     IReadOnlyList<IndexedRunIdentity> Runs);

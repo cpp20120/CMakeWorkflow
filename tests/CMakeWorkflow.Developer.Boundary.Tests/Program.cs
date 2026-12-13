@@ -24,9 +24,11 @@ RequireOwner(typeof(BuildTreeOwnership).Assembly, "CMakeWorkflow.CMake.ProjectMo
 RequireOwner(typeof(SdkDescriptor).Assembly, "CMakeWorkflow.CMake.ProjectModel");
 RequireOwner(typeof(WorkflowToolchainProvider).Assembly, "CMakeWorkflow.CMake.ProjectModel");
 RequireOwner(typeof(WindowsWorkflowToolchainProvider).Assembly, "CMakeWorkflow.CMake.ProjectModel");
-VerifyClosure(projectModel, ["CMakeWorkflow", "CMakeWorkflow.CMake", "CMakeWorkflow.Host", "CMakeWorkflow.Hosting",
+VerifyClosure(projectModel, [
+    "CMakeWorkflow", "CMakeWorkflow.CMake", "CMakeWorkflow.Host", "CMakeWorkflow.Hosting",
     "CMakeWorkflow.Developer", "CMakeWorkflow.Workspace.Administration", "CMakeWorkflow.Operations.Persistence",
-    "CMakeWorkflow.Profiling", "CMakeWorkflow.Campaigns", "StreamJsonRpc"]);
+    "CMakeWorkflow.Profiling", "CMakeWorkflow.Campaigns", "StreamJsonRpc"
+]);
 Assembly authoring = typeof(WorkflowPlanner).Assembly;
 Assembly sourceTools = typeof(SourceFormatting).Assembly;
 RequireOwner(authoring, "CMakeWorkflow.CMake.Authoring");
@@ -42,28 +44,39 @@ if (!sourceToolFriends.SetEquals(["CMakeWorkflow.CMake", "CMakeWorkflow.Develope
 {
     throw new InvalidDataException("SourceTools must grant internals only to the executor and Developer.");
 }
+
 RequireOwner(typeof(FormatRequest).Assembly, "CMakeWorkflow.CMake.SourceTools");
 foreach (Assembly module in new[] { authoring, sourceTools })
 {
-    VerifyClosure(module, ["CMakeWorkflow", "CMakeWorkflow.CMake", "CMakeWorkflow.Host", "CMakeWorkflow.Hosting",
+    VerifyClosure(module, [
+        "CMakeWorkflow", "CMakeWorkflow.CMake", "CMakeWorkflow.Host", "CMakeWorkflow.Hosting",
         "CMakeWorkflow.Developer", "CMakeWorkflow.Workspace.Administration", "CMakeWorkflow.Operations.Persistence",
-        "CMakeWorkflow.Profiling", "CMakeWorkflow.Campaigns", "StreamJsonRpc"]);
+        "CMakeWorkflow.Profiling", "CMakeWorkflow.Campaigns", "StreamJsonRpc"
+    ]);
 }
+
 RequireOwner(hosting, "CMakeWorkflow.Hosting");
 RequireOwner(administration, "CMakeWorkflow.Workspace.Administration");
 RequireOwner(ledger, "CMakeWorkflow.Operations.Persistence");
 RequireOwner(typeof(WorkflowStorageFormats).Assembly, "CMakeWorkflow.Operations.Persistence");
-VerifyClosure(developer, ["CMakeWorkflow", "CMakeWorkflow.CMake", "CMakeWorkflow.Host", "CMakeWorkflow.Hosting",
-    "CMakeWorkflow.Workspace.Administration", "CMakeWorkflow.Operations.Persistence", "CMakeWorkflow.Storage.Documents", "CMakeWorkflow.Pipelines.Persistence",
+VerifyClosure(developer, [
+    "CMakeWorkflow", "CMakeWorkflow.CMake", "CMakeWorkflow.Host", "CMakeWorkflow.Hosting",
+    "CMakeWorkflow.Workspace.Administration", "CMakeWorkflow.Operations.Persistence", "CMakeWorkflow.Storage.Documents",
+    "CMakeWorkflow.Pipelines.Persistence",
     "CMakeWorkflow.History", "CMakeWorkflow.Campaigns", "CMakeWorkflow.Campaigns.Evidence",
-    "CMakeWorkflow.Profiling", "CMakeWorkflow.Sources"]);
+    "CMakeWorkflow.Profiling", "CMakeWorkflow.Sources"
+]);
 VerifyNoDirectRpc(developer);
 VerifyClosure(hosting, ["CMakeWorkflow", "CMakeWorkflow.Developer", "CMakeWorkflow.Workspace.Administration"]);
-VerifyClosure(administration, ["CMakeWorkflow", "CMakeWorkflow.Developer", "CMakeWorkflow.Hosting",
-    "CMakeWorkflow.Host"]);
+VerifyClosure(administration, [
+    "CMakeWorkflow", "CMakeWorkflow.Developer", "CMakeWorkflow.Hosting",
+    "CMakeWorkflow.Host"
+]);
 VerifyNoDirectRpc(administration);
-VerifyClosure(ledger, ["CMakeWorkflow", "CMakeWorkflow.Host", "CMakeWorkflow.Hosting", "CMakeWorkflow.Developer",
-    "CMakeWorkflow.Workspace.Administration", "CMakeWorkflow.Profiling", "CMakeWorkflow.Campaigns", "StreamJsonRpc"]);
+VerifyClosure(ledger, [
+    "CMakeWorkflow", "CMakeWorkflow.Host", "CMakeWorkflow.Hosting", "CMakeWorkflow.Developer",
+    "CMakeWorkflow.Workspace.Administration", "CMakeWorkflow.Profiling", "CMakeWorkflow.Campaigns", "StreamJsonRpc"
+]);
 Console.WriteLine("Developer, local hosting and workspace administration assembly boundaries passed.");
 Console.WriteLine("SourceTools friend boundary and SDK/evidence ownership passed.");
 
@@ -90,10 +103,13 @@ static void VerifyNoDirectRpc(Assembly root)
             {
                 continue;
             }
+
             if (name == "StreamJsonRpc" && assembly.GetName().Name != "CMakeWorkflow.Client")
             {
-                throw new InvalidDataException($"Unexpected RPC transport dependency: {assembly.GetName().Name} -> {name}.");
+                throw new InvalidDataException(
+                    $"Unexpected RPC transport dependency: {assembly.GetName().Name} -> {name}.");
             }
+
             if (name.StartsWith("CMakeWorkflow.", StringComparison.Ordinal) && visited.Add(name))
             {
                 pending.Enqueue(Assembly.Load(reference));
@@ -115,10 +131,13 @@ static void VerifyClosure(Assembly root, string[] forbidden)
             {
                 continue;
             }
+
             if (forbidden.Contains(name, StringComparer.Ordinal))
             {
-                throw new InvalidDataException($"{root.GetName().Name} reaches forbidden assembly: {assembly.GetName().Name} -> {name}.");
+                throw new InvalidDataException(
+                    $"{root.GetName().Name} reaches forbidden assembly: {assembly.GetName().Name} -> {name}.");
             }
+
             if (name.StartsWith("CMakeWorkflow.", StringComparison.Ordinal) && visited.Add(name))
             {
                 pending.Enqueue(Assembly.Load(reference));

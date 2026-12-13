@@ -58,8 +58,10 @@ public static class TwoTargetWorkflow
 
         BuildTreeOwnership.RejectController(workerDir, controllerBuildDir);
         using BuildTreeOwnership ownership = await BuildTreeOwnership.AcquireAsync([workerDir], ct);
-        CMakeTargetRef firstTarget = await CMakeConfiguration.ResolveAsync(new CMakeTargetRef(workerDir, first, config), ct);
-        CMakeTargetRef secondTarget = await CMakeConfiguration.ResolveAsync(new CMakeTargetRef(workerDir, second, config), ct);
+        CMakeTargetRef firstTarget =
+            await CMakeConfiguration.ResolveAsync(new CMakeTargetRef(workerDir, first, config), ct);
+        CMakeTargetRef secondTarget =
+            await CMakeConfiguration.ResolveAsync(new CMakeTargetRef(workerDir, second, config), ct);
 
         string results = CreateEvidenceDirectory(workerDir);
         OrderedCommandJournal journal = new(results);
@@ -93,6 +95,7 @@ public static class TwoTargetWorkflow
             DurableByteWriter.SyncDeploymentDirectory(parent);
             parent = next;
         }
+
         return parent;
     }
 
@@ -113,7 +116,8 @@ public static class TwoTargetWorkflow
         try
         {
             // Preserve the caller's terminal streams and inherited build ownership.
-            exitCode = await ProcessRunner.RunExitCodeAsync(executable, command.Arguments, command.WorkingDirectory, ct);
+            exitCode = await ProcessRunner.RunExitCodeAsync(executable, command.Arguments, command.WorkingDirectory,
+                ct);
             ProcessRunner.RequireSuccess(executable, exitCode.Value);
             artifact = await CMakeFileApi.ResolveExecutableAsync(resolved, ct);
             digest = await CommandExecution.Sha256Async(artifact.ExecutablePath, ct);
@@ -145,6 +149,7 @@ public static class TwoTargetWorkflow
         {
             throw new InvalidDataException("Sequence executable changed after its build.");
         }
+
         OrderedCommandJournal.Intent intent = OrderedCommandJournal.Prepare(label, artifact.ExecutablePath,
             args, artifact.TargetRef.BuildDirectory, null, null, new Dictionary<string, string>(),
             captureLogs: false, executableSha256: digest);
@@ -155,7 +160,8 @@ public static class TwoTargetWorkflow
         int? exitCode = null;
         try
         {
-            exitCode = await ProcessRunner.RunExitCodeAsync(artifact.ExecutablePath, args, artifact.TargetRef.BuildDirectory, ct);
+            exitCode = await ProcessRunner.RunExitCodeAsync(artifact.ExecutablePath, args,
+                artifact.TargetRef.BuildDirectory, ct);
             ProcessRunner.RequireSuccess(artifact.ExecutablePath, exitCode.Value);
         }
         finally

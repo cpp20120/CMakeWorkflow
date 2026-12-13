@@ -5,18 +5,25 @@ using CMakeWorkflow.Tooling.Tools;
 namespace CMakeWorkflow.Tooling.Provisioning;
 
 public readonly record struct ProvisioningComponentId(string Value);
+
 public readonly record struct ProvisioningProviderId(string Value);
 
 public sealed record ProvisioningHost(ToolPlatform Platform, string Architecture);
+
 public sealed record ProvisioningTarget(string OperatingSystem, string Architecture, string Abi)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Triple { get; init; }
 }
 
-public enum ProvisioningOrigin { System, Managed }
+public enum ProvisioningOrigin
+{
+    System,
+    Managed
+}
 
 public sealed record ProvisioningVersionRange(string? MinimumInclusive, string? MaximumExclusive);
+
 public sealed record ProvisioningValue(string Name, string Value);
 
 public sealed record ProvisioningRequirement(
@@ -85,9 +92,26 @@ public enum ProvisioningState
     Failed
 }
 
-public enum ProvisioningMechanism { ManagedArchive, PackageManager, SystemInstaller, Configuration }
-public enum ProvisioningPrivilege { CurrentUser, Administrator, InstallerManaged }
-public enum ProvisioningRecovery { InspectOnly, AtomicPublication }
+public enum ProvisioningMechanism
+{
+    ManagedArchive,
+    PackageManager,
+    SystemInstaller,
+    Configuration
+}
+
+public enum ProvisioningPrivilege
+{
+    CurrentUser,
+    Administrator,
+    InstallerManaged
+}
+
+public enum ProvisioningRecovery
+{
+    InspectOnly,
+    AtomicPublication
+}
 
 public sealed record ProvisioningInvocation(string Executable, ImmutableArray<string> Arguments);
 
@@ -112,32 +136,46 @@ public sealed record ProvisioningInstance(
     ImmutableArray<ProvisioningValue> Evidence);
 
 public sealed record ProvisioningObservation(
-    ProvisioningState State, ProvisioningInstance? Instance = null, string? Diagnostic = null, int? NativeExitCode = null);
+    ProvisioningState State,
+    ProvisioningInstance? Instance = null,
+    string? Diagnostic = null,
+    int? NativeExitCode = null);
 
 public sealed record ProvisioningRecipe(string Id, string Revision);
 
 public sealed record ProvisioningRequest(
-    Guid OperationId, ProvisioningRecipe Recipe, ImmutableArray<ProvisioningRequirement> Requirements)
+    Guid OperationId,
+    ProvisioningRecipe Recipe,
+    ImmutableArray<ProvisioningRequirement> Requirements)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool PreferInstalled { get; init; }
 }
 
 public sealed record ProvisioningPlanEntry(
-    ProvisioningCandidate Candidate, ProvisioningObservation Before, ProvisioningAction? Action);
+    ProvisioningCandidate Candidate,
+    ProvisioningObservation Before,
+    ProvisioningAction? Action);
 
 public sealed record ProvisioningPlan(
-    int SchemaVersion, ProvisioningHost Host, ProvisioningRequest Request, ImmutableArray<ProvisioningPlanEntry> Entries,
+    int SchemaVersion,
+    ProvisioningHost Host,
+    ProvisioningRequest Request,
+    ImmutableArray<ProvisioningPlanEntry> Entries,
     string ResourceDirectory);
 
 public sealed record ProvisioningOutcome(
-    ProvisioningComponentId Component, ProvisioningObservation Observation);
+    ProvisioningComponentId Component,
+    ProvisioningObservation Observation);
 
 public sealed record ProvisioningResult(
-    ImmutableArray<ProvisioningOutcome> Outcomes, ProvisioningBinding? Binding);
+    ImmutableArray<ProvisioningOutcome> Outcomes,
+    ProvisioningBinding? Binding);
 
 public sealed record ProvisioningInventoryItem(
-    ProvisioningCandidate Candidate, ProvisioningCapabilities Capabilities, ProvisioningObservation Observation);
+    ProvisioningCandidate Candidate,
+    ProvisioningCapabilities Capabilities,
+    ProvisioningObservation Observation);
 
 /// <summary>Trusted host-side adapter. Inspection and planning are read-only.</summary>
 public interface IProvisioningProvider
@@ -151,13 +189,15 @@ public interface IProvisioningProvider
         Task.FromResult<ProvisioningAction?>(null);
 
     Task<ProvisioningObservation> ApplyAsync(ProvisioningCandidate candidate, ProvisioningAction action,
-        CancellationToken cancellationToken) => Task.FromResult(new ProvisioningObservation(ProvisioningState.Unsupported));
+        CancellationToken cancellationToken) =>
+        Task.FromResult(new ProvisioningObservation(ProvisioningState.Unsupported));
 
     Task<ProvisioningObservation> VerifyAsync(ProvisioningCandidate candidate, ProvisioningAction action,
         CancellationToken cancellationToken) => InspectAsync(candidate, cancellationToken);
 
     Task<ProvisioningObservation> ReconcileAsync(ProvisioningCandidate candidate, ProvisioningAction action,
-        CancellationToken cancellationToken) => Task.FromResult(new ProvisioningObservation(ProvisioningState.Unsupported));
+        CancellationToken cancellationToken) =>
+        Task.FromResult(new ProvisioningObservation(ProvisioningState.Unsupported));
 
     Task<ImmutableArray<ProvisioningContribution>> BindAsync(ProvisioningCandidate candidate,
         ProvisioningInstance instance, CancellationToken cancellationToken) =>

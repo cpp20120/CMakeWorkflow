@@ -53,7 +53,8 @@ try
             throw new InvalidOperationException("Invalid initialize response.");
         }
 
-        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        StringComparison comparison =
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (!string.Equals(client.Host.WorkspaceDirectory, workspace, comparison))
         {
             throw new InvalidOperationException("Host bound a different workspace.");
@@ -83,7 +84,9 @@ try
                 ResolutionPolicy = HostToolResolutionPolicy.ManagedOnly
             }, ct);
             if (reviewed.Plan is not
-                { ResolutionPolicy: HostToolResolutionPolicy.ManagedOnly, PackageManager: HostPackageManagerKind.None } ||
+                {
+                    ResolutionPolicy: HostToolResolutionPolicy.ManagedOnly, PackageManager: HostPackageManagerKind.None
+                } ||
                 reviewed.Plan.Steps.Any(step => step.Release is null || step.Release.Sha256.Length != 64))
             {
                 throw new InvalidOperationException("NativeAOT managed tooling wire verification failed.");
@@ -150,10 +153,10 @@ try
 
         Console.WriteLine("PASS NativeAOT typed Profile, Test Matrix, Build Matrix and Benchmark Matrix preparation.");
         string manifest = Path.Combine(fixture, "workflow.json");
-        byte[] bytes = Encoding.UTF8.GetBytes(/*lang=json,strict*/ """
-                                           {"schemaVersion":2,"contexts":{"probe":{"buildDirectory":"unconfigured","mode":"observe"}},
-                                            "nodes":[{"id":"inspect","kind":"inspect","context":"probe"}]}
-                                           """);
+        byte[] bytes = Encoding.UTF8.GetBytes( /*lang=json,strict*/ """
+                                                                    {"schemaVersion":2,"contexts":{"probe":{"buildDirectory":"unconfigured","mode":"observe"}},
+                                                                     "nodes":[{"id":"inspect","kind":"inspect","context":"probe"}]}
+                                                                    """);
         await File.WriteAllBytesAsync(manifest, bytes, ct);
         JsonElement plan = await client.Workflows.PlanAsync(manifest, ct);
         if (!plan.GetProperty("valid").GetBoolean() || plan.GetProperty("nodes").GetArrayLength() != 1)
@@ -188,7 +191,8 @@ try
         OperationArtifactList artifacts = await operation.ListArtifactsAsync(ct);
         OperationArtifactInfo artifact = artifacts.Artifacts.First(a => a.Size > 0);
         OperationArtifactChunk chunk = await operation.ReadArtifactChunkAsync(artifact, 0, 256, ct);
-        string downloaded = await operation.DownloadArtifactAsync(artifact, Path.Combine(fixture, "downloaded-artifact"), ct: ct);
+        string downloaded =
+            await operation.DownloadArtifactAsync(artifact, Path.Combine(fixture, "downloaded-artifact"), ct: ct);
         byte[] downloadedBytes = await File.ReadAllBytesAsync(downloaded, ct);
         if (artifacts.OperationId != operation.OperationId || chunk.ArtifactId != artifact.ArtifactId ||
             chunk.Offset != 0 || chunk.TotalSize != artifact.Size || downloadedBytes.LongLength != artifact.Size ||
@@ -280,7 +284,6 @@ try
     Console.WriteLine("PASS NativeAOT SDK smoke: source-generated RPC, reconnect; JSON reflection disabled.");
     return 0;
 }
-
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
 catch (Exception error)
 {

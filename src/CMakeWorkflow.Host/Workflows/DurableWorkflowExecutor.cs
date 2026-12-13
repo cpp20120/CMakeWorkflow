@@ -36,7 +36,8 @@ public static class DurableWorkflowExecutor
         CancellationToken cancellationToken) => ExecuteResumedAsync(workspace, operationId, null, cancellationToken);
 
     internal static async Task<int> ExecuteResumedAsync(string workspace, string operationId,
-        int? buildParallelism, CancellationToken cancellationToken, Microsoft.Extensions.Logging.ILogger? diagnosticLogger = null)
+        int? buildParallelism, CancellationToken cancellationToken,
+        Microsoft.Extensions.Logging.ILogger? diagnosticLogger = null)
     {
         ArgumentNullException.ThrowIfNull(operationId);
         cancellationToken.ThrowIfCancellationRequested();
@@ -54,7 +55,7 @@ public static class DurableWorkflowExecutor
         AcceptedWorkflow accepted = store.Get(operationId) ?? throw new KeyNotFoundException("Unknown operation.");
         string? sourceId = store.GetSourceSnapshotId(operationId);
         string runDirectory = store.GetDispatchRunDirectory(operationId)
-                    ?? throw new InvalidOperationException("resume_checkpoint_missing");
+                              ?? throw new InvalidOperationException("resume_checkpoint_missing");
         string output = paths.Require(runDirectory);
         BinaryWorkflowInput? binary = store.ReadBinaryInput(operationId);
         WorkflowCheckpointPersistence? persistence = CheckpointPersistence(store, operationId, binary);
@@ -71,13 +72,15 @@ public static class DurableWorkflowExecutor
             string checkpointPath = paths.Require(Path.Combine(output, "run.json"));
             byte[] checkpoint = await File.ReadAllBytesAsync(checkpointPath, cancellationToken);
             saved = JsonSerializer.Deserialize(checkpoint, WorkflowJson.Default.WorkflowReport)
-                ?? throw new InvalidDataException("Invalid checkpoint.");
+                    ?? throw new InvalidDataException("Invalid checkpoint.");
             checkpointHash = Convert.ToHexString(SHA256.HashData(checkpoint));
         }
+
         if (!string.Equals(saved.SourceSnapshotId, sourceId, StringComparison.Ordinal))
         {
             throw new InvalidDataException("source_snapshot_resume_binding_mismatch");
         }
+
         string manifest = paths.Require(saved.Workflow);
         WorkflowPlan plan = await LoadPlanAsync(paths, store, accepted, binary, manifest, output, sourceId,
             cancellationToken, resume: true);
@@ -86,21 +89,27 @@ public static class DurableWorkflowExecutor
             throw new InvalidDataException("Resume snapshot mismatch.");
         }
 
-        IReadOnlyDictionary<string, WorkflowToolchainRuntime> toolchains = await WorkflowToolchainAdmission.ResolveAsync(plan,
-            new WorkflowToolchainProvider(sourceId, sourceId is null ? null :
-                WorkflowSourceSnapshotExecution.SourcePath(paths.WorkspaceDirectory, operationId)), cancellationToken);
+        IReadOnlyDictionary<string, WorkflowToolchainRuntime> toolchains =
+            await WorkflowToolchainAdmission.ResolveAsync(plan,
+                new WorkflowToolchainProvider(sourceId,
+                    sourceId is null
+                        ? null
+                        : WorkflowSourceSnapshotExecution.SourcePath(paths.WorkspaceDirectory, operationId)),
+                cancellationToken);
         foreach ((string? tree, WorkflowToolchainRuntime? selected) in toolchains)
         {
             WorkflowToolchainAdmission.ValidateBuildTree(tree, selected);
         }
 
         WorkflowToolchainAdmission.RequireSameIdentity(saved.Toolchains, toolchains);
-        Dictionary<string, CompilerCacheProfile> cache = await CompilerCacheProfile.ResolveAsync(plan, cancellationToken);
+        Dictionary<string, CompilerCacheProfile> cache =
+            await CompilerCacheProfile.ResolveAsync(plan, cancellationToken);
         CompilerCacheProfile.RequireSameIdentity(plan, saved, cache);
         (StoredPlanAuthorization? planAuthorization, DocumentSession? storedPlan) = binary is null
             ? (null, null)
             : await store.VerifyExecutionPlanAsync(operationId,
-                BinaryDispatchBinding.Encode(accepted, binary, plan, toolchains, cache, sourceId, store.UsesDocumentPlans),
+                BinaryDispatchBinding.Encode(accepted, binary, plan, toolchains, cache, sourceId,
+                    store.UsesDocumentPlans),
                 cancellationToken);
         using DocumentSession? planLease = storedPlan;
         // Permanent claim occurs before any runner mutation or external dispatch.
@@ -108,18 +117,24 @@ public static class DurableWorkflowExecutor
         DurableRunnerDispatchGate gate = new(paths.WorkspaceDirectory, operationId)
         {
             PlanAuthorization = planAuthorization,
-            PlanNodeIds = store.UsesIncrementalDispatch ? Array.AsReadOnly(plan.Nodes.Select(node => node.Definition.Id).ToArray()) : null
+            PlanNodeIds = store.UsesIncrementalDispatch
+                ? Array.AsReadOnly(plan.Nodes.Select(node => node.Definition.Id).ToArray())
+                : null
         };
         bool nativeEvents = binary is not null && store.UsesNativeWorkflowEvents;
         bool batchDispatch = binary is not null && store.UsesIncrementalWorkflowCheckpoints;
-        (int code, WorkflowReport? terminal) = await WorkflowRunner.RunWithEventJournalAsync(plan, 1, output, cancellationToken,
-            extension: new ProfileWorkflowExecutor(recordNativeEvidence: binary is not null && store.UsesNativeWorkflowReports,
+        (int code, WorkflowReport? terminal) = await WorkflowRunner.RunWithEventJournalAsync(plan, 1, output,
+            cancellationToken,
+            extension: new ProfileWorkflowExecutor(
+                recordNativeEvidence: binary is not null && store.UsesNativeWorkflowReports,
                 recordNativeAnalysis: binary is not null && store.UsesNativeProfileAnalysis), resume: true,
             beforeExternalDispatch: batchDispatch ? null : gate.ConfirmAsync, toolchains: toolchains,
-            sourceSnapshotId: sourceId, appendEvent: nativeEvents ? item => store.AppendWorkflowEvent(operationId, item) : null,
+            sourceSnapshotId: sourceId,
+            appendEvent: nativeEvents ? item => store.AppendWorkflowEvent(operationId, item) : null,
             previousEventSequence: nativeEvents ? store.LastWorkflowEventSequence(operationId) : 0,
             separateTerminalReport: binary is not null && store.UsesNativeWorkflowReports, checkpoint: persistence,
-            beforeExternalDispatchBatch: batchDispatch ? gate.ConfirmBatchAsync : null, buildParallelism: buildParallelism,
+            beforeExternalDispatchBatch: batchDispatch ? gate.ConfirmBatchAsync : null,
+            buildParallelism: buildParallelism,
             diagnosticLogger: diagnosticLogger);
         if (code is 0 or 1 or 130)
         {
@@ -140,7 +155,8 @@ public static class DurableWorkflowExecutor
         int jobs, string resultsDirectory, CancellationToken cancellationToken,
         Func<string, CancellationToken, Task>? faultBarrier = null) =>
         ExecuteAcceptedAsync(workspace, operationId,
-            new WorkflowStartRequest(clientRequestId, originalManifestPath, expectedManifestHash, jobs, resultsDirectory),
+            new WorkflowStartRequest(clientRequestId, originalManifestPath, expectedManifestHash, jobs,
+                resultsDirectory),
             null, faultBarrier, cancellationToken);
 
     internal static async Task<int> ExecuteAcceptedAsync(string workspace, string operationId,
@@ -175,9 +191,11 @@ public static class DurableWorkflowExecutor
             throw new InvalidOperationException(
                 "operation_already_authorized: inspect checkpoint/reconcile; never start again implicitly");
         }
+
         // A repeat cannot replace accepted parameters. Accept compares the original
         // request digest BEFORE reading the current manifest, including after edits.
-        AcceptedWorkflow verified = admitted ?? store.Accept(request with { Manifest = manifest, ResultsDirectory = output });
+        AcceptedWorkflow verified =
+            admitted ?? store.Accept(request with { Manifest = manifest, ResultsDirectory = output });
         if (verified.OperationId != operationId || verified.RequestDigest != existing.RequestDigest ||
             verified.ManifestBaseDirectory != Path.GetDirectoryName(manifest))
         {
@@ -192,7 +210,8 @@ public static class DurableWorkflowExecutor
 
         string? sourceId = store.GetSourceSnapshotId(operationId);
         Phase("executor_validation");
-        WorkflowPlan plan = await LoadPlanAsync(paths, store, existing, binary, manifest, output, sourceId, cancellationToken);
+        WorkflowPlan plan =
+            await LoadPlanAsync(paths, store, existing, binary, manifest, output, sourceId, cancellationToken);
         if (!string.Equals(plan.ManifestHash, existing.ManifestSha256, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException("Immutable snapshot hash changed.");
@@ -206,22 +225,30 @@ public static class DurableWorkflowExecutor
             throw new InvalidOperationException("run_directory_already_initialized");
         }
 
-        IReadOnlyDictionary<string, WorkflowToolchainRuntime> toolchains = await WorkflowToolchainAdmission.ResolveAsync(plan,
-            new WorkflowToolchainProvider(sourceId, sourceId is null ? null :
-                WorkflowSourceSnapshotExecution.SourcePath(paths.WorkspaceDirectory, operationId)), cancellationToken);
+        IReadOnlyDictionary<string, WorkflowToolchainRuntime> toolchains =
+            await WorkflowToolchainAdmission.ResolveAsync(plan,
+                new WorkflowToolchainProvider(sourceId,
+                    sourceId is null
+                        ? null
+                        : WorkflowSourceSnapshotExecution.SourcePath(paths.WorkspaceDirectory, operationId)),
+                cancellationToken);
         foreach ((string? tree, WorkflowToolchainRuntime? selected) in toolchains)
         {
             WorkflowToolchainAdmission.ValidateBuildTree(tree, selected);
         }
+
         Phase("toolchain_resolution");
         // Reserve before authorization so two distinct operations cannot use one
         // results tree, even if the first host dies before its runner starts.
         store.ReserveResultsDirectory(operationId, output);
         // From here onward, a crash must NOT permit a second implicit invocation.
         // The runner's write-ahead checkpoint is the next durable boundary.
-        byte[]? binding = binary is null ? null : BinaryDispatchBinding.Encode(existing, binary, plan, toolchains,
-            await CompilerCacheProfile.ResolveAsync(plan, cancellationToken), sourceId, store.UsesDocumentPlans);
-        StoredPlanAuthorization? planAuthorization = binding is null ? null
+        byte[]? binding = binary is null
+            ? null
+            : BinaryDispatchBinding.Encode(existing, binary, plan, toolchains,
+                await CompilerCacheProfile.ResolveAsync(plan, cancellationToken), sourceId, store.UsesDocumentPlans);
+        StoredPlanAuthorization? planAuthorization = binding is null
+            ? null
             : await store.PublishExecutionPlanAsync(operationId, binding, cancellationToken);
         _ = store.AuthorizeDispatch(operationId, binary, binding, planAuthorization);
         if (faultBarrier is not null)
@@ -233,32 +260,40 @@ public static class DurableWorkflowExecutor
         DurableRunnerDispatchGate gate = new(paths.WorkspaceDirectory, operationId)
         {
             PlanAuthorization = planAuthorization,
-            PlanNodeIds = store.UsesIncrementalDispatch ? Array.AsReadOnly(plan.Nodes.Select(node => node.Definition.Id).ToArray()) : null
+            PlanNodeIds = store.UsesIncrementalDispatch
+                ? Array.AsReadOnly(plan.Nodes.Select(node => node.Definition.Id).ToArray())
+                : null
         };
         bool batchDispatch = binary is not null && store.UsesIncrementalWorkflowCheckpoints;
-        (int exitCode, WorkflowReport? terminal) = await WorkflowRunner.RunWithEventJournalAsync(plan, jobs, output, cancellationToken,
-            extension: new ProfileWorkflowExecutor(recordNativeEvidence: binary is not null && store.UsesNativeWorkflowReports,
+        (int exitCode, WorkflowReport? terminal) = await WorkflowRunner.RunWithEventJournalAsync(plan, jobs, output,
+            cancellationToken,
+            extension: new ProfileWorkflowExecutor(
+                recordNativeEvidence: binary is not null && store.UsesNativeWorkflowReports,
                 recordNativeAnalysis: binary is not null && store.UsesNativeProfileAnalysis), toolchains: toolchains,
             sourceSnapshotId: sourceId,
             appendEvent: binary is not null && store.UsesNativeWorkflowEvents
-                ? item => store.AppendWorkflowEvent(operationId, item) : null,
-            beforeExternalDispatch: batchDispatch ? null : async (checkpoint, ct) =>
-            {
-                await gate.ConfirmAsync(checkpoint, ct);
-                if (faultBarrier is not null)
+                ? item => store.AppendWorkflowEvent(operationId, item)
+                : null,
+            beforeExternalDispatch: batchDispatch
+                ? null
+                : async (checkpoint, ct) =>
                 {
-                    await faultBarrier("checkpoint", ct);
-                }
-            }, separateTerminalReport: binary is not null && store.UsesNativeWorkflowReports,
+                    await gate.ConfirmAsync(checkpoint, ct);
+                    if (faultBarrier is not null)
+                    {
+                        await faultBarrier("checkpoint", ct);
+                    }
+                }, separateTerminalReport: binary is not null && store.UsesNativeWorkflowReports,
             checkpoint: CheckpointPersistence(store, operationId, binary),
-            beforeExternalDispatchBatch: batchDispatch ? async (checkpoint, batch, ct) =>
-            {
-                await gate.ConfirmBatchAsync(checkpoint, batch, ct);
-                if (faultBarrier is not null)
+            beforeExternalDispatchBatch: batchDispatch
+                ? async (checkpoint, batch, ct) =>
                 {
-                    await faultBarrier("checkpoint", ct);
+                    await gate.ConfirmBatchAsync(checkpoint, batch, ct);
+                    if (faultBarrier is not null)
+                    {
+                        await faultBarrier("checkpoint", ct);
+                    }
                 }
-            }
         : null, buildParallelism: buildParallelism, diagnosticLogger: diagnosticLogger);
         Phase("runner");
         // No finalization from catch/finally: a crash leaves the outcome unresolved.
@@ -277,6 +312,7 @@ public static class DurableWorkflowExecutor
             {
                 HostRuntimeLog.PhaseTiming(diagnosticLogger, operationId, name, phaseStarted, now);
             }
+
             phaseStarted = now;
         }
     }
@@ -284,10 +320,14 @@ public static class DurableWorkflowExecutor
     private static WorkflowCheckpointPersistence? CheckpointPersistence(DurableAcceptanceStore store, string operation,
         BinaryWorkflowInput? binary) =>
         binary is not null && store.UsesNativeWorkflowCheckpoints
-            ? new(() => store.ReadNativeCheckpoint(operation).State.Report, report => store.SaveNativeCheckpoint(operation, report),
-                SaveDirty: store.UsesIncrementalWorkflowCheckpoints ? (report, dirty) => store.SaveNativeCheckpoint(operation, report, dirty) : null,
+            ? new(() => store.ReadNativeCheckpoint(operation).State.Report,
+                report => store.SaveNativeCheckpoint(operation, report),
+                SaveDirty: store.UsesIncrementalWorkflowCheckpoints
+                    ? (report, dirty) => store.SaveNativeCheckpoint(operation, report, dirty)
+                    : null,
                 SaveDirtyRevision: store.UsesIncrementalWorkflowCheckpoints
-                    ? (report, dirty) => store.SaveNativeCheckpointRevision(operation, report, dirty) : null)
+                    ? (report, dirty) => store.SaveNativeCheckpointRevision(operation, report, dirty)
+                    : null)
             : null;
 
     private static async Task FinalizeAsync(DurableAcceptanceStore store, AcceptedWorkflow accepted,
@@ -296,7 +336,8 @@ public static class DurableWorkflowExecutor
         if (binary is not null && store.UsesNativeWorkflowReports)
         {
             await store.FinalizeNativeExecutionAsync(accepted, binary, output, exitCode,
-                terminal ?? throw new InvalidDataException("Runner did not return terminal evidence."), CancellationToken.None);
+                terminal ?? throw new InvalidDataException("Runner did not return terminal evidence."),
+                CancellationToken.None);
             return;
         }
 
@@ -327,9 +368,10 @@ public static class DurableWorkflowExecutor
         using DocumentSession session = await BinaryWorkflowSubmission.OpenVerifiedAsync(store, binary.Document, ct);
         WorkflowDocument document = session.Materialize();
         return sourceId is null
-            ? await WorkflowPlanner.LoadDocumentAsync(manifest, document, accepted.ManifestSha256, selection, null, ct, paths.Read)
+            ? await WorkflowPlanner.LoadDocumentAsync(manifest, document, accepted.ManifestSha256, selection, null, ct,
+                paths.Read)
             : await WorkflowSourceSnapshotExecution.PlanAsync(paths, accepted.OperationId, manifest, output,
-                document, accepted.ManifestSha256, sourceId, selection, ct, resume, store.AllowsSourceManifestArtifacts);
+                document, accepted.ManifestSha256, sourceId, selection, ct, resume,
+                store.AllowsSourceManifestArtifacts);
     }
-
 }

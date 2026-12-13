@@ -17,11 +17,12 @@ public static class SshNetHostProvisioner
 {
     private static readonly string[] ProbeToolNames =
     [
-    "cmake",
-    "ctest",
-    "ninja",
-    "c++"
-];
+        "cmake",
+        "ctest",
+        "ninja",
+        "c++"
+    ];
+
     private const string ExecutableName = "CMakeWorkflow";
 
     public static SshNetProvisionPlan Plan(SshNetProvisionOptions options, CancellationToken ct = default)
@@ -42,19 +43,24 @@ public static class SshNetHostProvisioner
         string machine = Run(ssh, "uname -m");
         if (system != "Linux" || machine != expected)
         {
-            throw new InvalidOperationException($"Remote target is {system}/{machine}; supplied publish RID is {options.RuntimeIdentifier}.");
+            throw new InvalidOperationException(
+                $"Remote target is {system}/{machine}; supplied publish RID is {options.RuntimeIdentifier}.");
         }
 
         _ = Run(ssh, "test -d " + Q(options.Workspace) + " && test -w " + Q(options.Workspace) +
-                 " && command -v sha256sum >/dev/null && command -v mv >/dev/null && command -v stat >/dev/null");
+                     " && command -v sha256sum >/dev/null && command -v mv >/dev/null && command -v stat >/dev/null");
         AssertInstallRoot(ssh, options.InstallRoot);
 
-        string[] tools = [.. ProbeToolNames.Select(tool =>
-            tool + ": " + Run(ssh, "if command -v " + tool + " >/dev/null 2>&1; then command -v " + tool +
-                "; else printf 'missing\\n'; fi"))];
+        string[] tools =
+        [
+            .. ProbeToolNames.Select(tool =>
+                tool + ": " + Run(ssh, "if command -v " + tool + " >/dev/null 2>&1; then command -v " + tool +
+                                       "; else printf 'missing\\n'; fi"))
+        ];
         string active = Run(ssh, "if [ -L " + Q(options.InstallRoot + "/current") + " ]; then readlink -- " +
-            Q(options.InstallRoot + "/current") + "; elif [ -e " + Q(options.InstallRoot + "/current") +
-            " ]; then exit 65; fi");
+                                 Q(options.InstallRoot + "/current") + "; elif [ -e " +
+                                 Q(options.InstallRoot + "/current") +
+                                 " ]; then exit 65; fi");
         string digest = Approval(options, manifest);
         return new(digest, options.RuntimeIdentifier, machine, options.InstallRoot,
             release, options.InstallRoot + "/current/" + ExecutableName,
@@ -68,8 +74,10 @@ public static class SshNetHostProvisioner
         ArgumentNullException.ThrowIfNull(approvedSha256);
         if (approvedSha256.Length != 64 || !approvedSha256.All(Uri.IsHexDigit))
         {
-            throw new ArgumentException("The approval digest must be 64 hexadecimal characters.", nameof(approvedSha256));
+            throw new ArgumentException("The approval digest must be 64 hexadecimal characters.",
+                nameof(approvedSha256));
         }
+
         // Re-plan before any mutations. In particular an edited local binary or
         // changed target rejects the previous approval before creating a directory.
         SshNetProvisionPlan plan = Plan(options, ct);
@@ -90,7 +98,7 @@ public static class SshNetHostProvisioner
         _ = Run(ssh, "mkdir -p -- " + Q(root) + " && chmod 700 -- " + Q(root));
         AssertInstallRoot(ssh, root);
         _ = Run(ssh, "mkdir -p -- " + Q(root + "/versions") +
-            " && test ! -L " + Q(root + "/versions"));
+                     " && test ! -L " + Q(root + "/versions"));
         bool locked = false;
         string? staging = null;
         try
@@ -101,8 +109,9 @@ public static class SshNetHostProvisioner
             locked = true;
             ct.ThrowIfCancellationRequested();
             bool versionExists = Run(ssh, "if [ -d " + Q(plan.ReleaseDirectory) + " ] && [ ! -L " +
-                Q(plan.ReleaseDirectory) + " ]; then printf 'yes\\n'; elif [ -e " + Q(plan.ReleaseDirectory) +
-                " ] || [ -L " + Q(plan.ReleaseDirectory) + " ]; then exit 66; fi") == "yes";
+                                          Q(plan.ReleaseDirectory) + " ]; then printf 'yes\\n'; elif [ -e " +
+                                          Q(plan.ReleaseDirectory) +
+                                          " ] || [ -L " + Q(plan.ReleaseDirectory) + " ]; then exit 66; fi") == "yes";
             if (!versionExists)
             {
                 staging = root + "/versions/.stage-" + Guid.NewGuid().ToString("N");
@@ -120,7 +129,8 @@ public static class SshNetHostProvisioner
                         // Do not silently deploy bytes that changed since plan.
                         if ((File.GetAttributes(fullPath) & FileAttributes.ReparsePoint) != 0)
                         {
-                            throw new InvalidDataException("Publish asset changed into a symlink: " + file.RelativePath);
+                            throw new InvalidDataException("Publish asset changed into a symlink: " +
+                                                           file.RelativePath);
                         }
 
                         using FileStream source = File.OpenRead(fullPath);
@@ -141,26 +151,30 @@ public static class SshNetHostProvisioner
                                 sftp.CreateDirectory(dir);
                             }
                         }
+
                         sftp.UploadFile(source, staging + "/" + file.RelativePath, canOverride: false);
                     }
+
                     using MemoryStream manifest = new(Encoding.UTF8.GetBytes(Manifest(plan.Files)));
                     sftp.UploadFile(manifest, staging + "/.files.sha256", canOverride: false);
                 }
+
                 // GNU sha256sum -c checks every byte before any activation.
                 Verify(ssh, staging);
                 _ = Run(ssh, "chmod -R u+rwX -- " + Q(staging) + " && chmod u+x -- " +
-                    Q(staging + "/" + ExecutableName));
+                             Q(staging + "/" + ExecutableName));
                 // A concurrent or interrupted installer must never overwrite a
                 // populated version directory. The lock covers the check and mv.
                 _ = Run(ssh, "test ! -e " + Q(plan.ReleaseDirectory) + " && test ! -L " +
-                    Q(plan.ReleaseDirectory) + " && mv -T -- " + Q(staging) + " " + Q(plan.ReleaseDirectory));
+                             Q(plan.ReleaseDirectory) + " && mv -T -- " + Q(staging) + " " + Q(plan.ReleaseDirectory));
                 staging = null;
             }
+
             Verify(ssh, plan.ReleaseDirectory);
             ct.ThrowIfCancellationRequested();
             string current = root + "/current";
             string active = Run(ssh, "if [ -L " + Q(current) + " ]; then readlink -- " + Q(current) +
-                "; elif [ -e " + Q(current) + " ]; then exit 67; fi");
+                                     "; elif [ -e " + Q(current) + " ]; then exit 67; fi");
             bool same = active == "versions/" + Path.GetFileName(plan.ReleaseDirectory);
             if (!same)
             {
@@ -168,8 +182,9 @@ public static class SshNetHostProvisioner
                 // Relative symlink preserves installation portability, while
                 // mv -T replaces the link atomically without disturbing live PIDs.
                 _ = Run(ssh, "ln -s -- " + Q("versions/" + Path.GetFileName(plan.ReleaseDirectory)) +
-                    " " + Q(newLink) + " && mv -Tf -- " + Q(newLink) + " " + Q(current));
+                             " " + Q(newLink) + " && mv -Tf -- " + Q(newLink) + " " + Q(current));
             }
+
             return new(plan.ApprovalSha256, plan.ReleaseDirectory, plan.Executable, same);
         }
         finally
@@ -209,7 +224,8 @@ public static class SshNetHostProvisioner
         if (!Path.IsPathFullyQualified(options.PublishDirectory) || !Directory.Exists(options.PublishDirectory) ||
             new DirectoryInfo(options.PublishDirectory).LinkTarget is not null)
         {
-            throw new ArgumentException("Specify an existing, nonsymlink, absolute local publish directory.", nameof(options));
+            throw new ArgumentException("Specify an existing, nonsymlink, absolute local publish directory.",
+                nameof(options));
         }
     }
 
@@ -230,7 +246,12 @@ public static class SshNetHostProvisioner
                     throw new InvalidDataException("Published files must not contain symlinks: " + entry);
                 }
 
-                if ((attributes & FileAttributes.Directory) != 0) { pending.Push(entry); continue; }
+                if ((attributes & FileAttributes.Directory) != 0)
+                {
+                    pending.Push(entry);
+                    continue;
+                }
+
                 if ((attributes & FileAttributes.Normal) == 0 && (attributes & FileAttributes.Device) != 0)
                 {
                     throw new InvalidDataException("Published artifact is not a regular file: " + entry);
@@ -251,6 +272,7 @@ public static class SshNetHostProvisioner
                 }
             }
         }
+
         found.Sort((a, b) => StringComparer.Ordinal.Compare(a.RelativePath, b.RelativePath));
         return !found.Any(f => f.RelativePath == ExecutableName)
             ? throw new InvalidDataException("Publish directory must contain the Linux CMakeWorkflow executable.")
@@ -262,7 +284,7 @@ public static class SshNetHostProvisioner
     // their canonical lowercase representation for the signed manifest.
     private static string Manifest(IEnumerable<SshNetProvisionFile> files) => string.Concat(
         files.Select(file => Convert.ToHexStringLower(Convert.FromHexString(file.Sha256))
-            + "  ./" + file.RelativePath + "\n"));
+                             + "  ./" + file.RelativePath + "\n"));
 
 
     private static string Approval(SshNetProvisionOptions options, string manifest)
@@ -329,7 +351,7 @@ public static class SshNetHostProvisioner
         string result = remote.Execute();
         return remote.ExitStatus != 0
             ? throw new IOException($"Remote preflight/provisioning command failed (exit {remote.ExitStatus}): " +
-                remote.Error.Trim())
+                                    remote.Error.Trim())
             : result.Trim();
     }
 

@@ -3,5 +3,6 @@ using CMakeWorkflow.Ecosystems;
 
 namespace CMakeWorkflow.Node.ProjectModel;
 
-public sealed record NodePackageGraph(ImmutableArray<NodeDependencyEdge> Edges,
+public sealed record NodePackageGraph(
+    ImmutableArray<NodeDependencyEdge> Edges,
     ImmutableArray<ImmutableArray<EcosystemProjectId>> Cycles);

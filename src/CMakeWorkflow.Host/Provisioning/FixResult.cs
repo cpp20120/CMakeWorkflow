@@ -8,11 +8,10 @@ public sealed record FixResult(
     string Status,
     ToolingResult? Installation,
     ToolingPlan? Verification,
-
 #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract.
-string[] Diagnostics
+    string[] Diagnostics
 #pragma warning restore CA1819
-,
+    ,
     bool ReadyToResume = false,
     VisualStudioSetupResult? VisualStudioInstallation = null,
     VisualStudioSetupPlan? VisualStudioVerification = null);

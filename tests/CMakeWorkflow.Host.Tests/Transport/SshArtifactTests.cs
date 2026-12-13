@@ -31,6 +31,7 @@ internal static class SshArtifactTests
             await fixture.WaitForStartAsync(ct);
             _ = await SshTransportTests.RejectAsync<RemoteInvocationException>(() => op.ListArtifactsAsync(ct));
         }
+
         fixture.Finish();
         using (SshWorkflowConnection bridge = new(host.Endpoint, fixture.Workspace))
         {
@@ -59,24 +60,26 @@ internal static class SshArtifactTests
                 Check(chunk.Eof == (offset == report.Size) &&
                       (chunk.Content.Length > 0 || chunk.Eof), "Chunk did not advance.");
             } while (offset < report.Size);
+
             Check(Convert.ToHexString(SHA256.HashData(received.ToArray())) == report.Sha256,
                 "Downloaded report digest mismatch.");
-            _ = await SshTransportTests.RejectAsync<RemoteInvocationException>(
-                () => op.ReadArtifactChunkAsync(report, -1, 10, ct));
-            _ = await SshTransportTests.RejectAsync<RemoteInvocationException>(
-                () => op.ReadArtifactChunkAsync(report, 0, 65537, ct));
-            _ = await SshTransportTests.RejectAsync<RemoteInvocationException>(
-                () => op.ReadArtifactChunkAsync(report with { ArtifactId = "../outside" }, 0, 10, ct));
+            _ = await SshTransportTests.RejectAsync<RemoteInvocationException>(() =>
+                op.ReadArtifactChunkAsync(report, -1, 10, ct));
+            _ = await SshTransportTests.RejectAsync<RemoteInvocationException>(() =>
+                op.ReadArtifactChunkAsync(report, 0, 65537, ct));
+            _ = await SshTransportTests.RejectAsync<RemoteInvocationException>(() =>
+                op.ReadArtifactChunkAsync(report with { ArtifactId = "../outside" }, 0, 10, ct));
 
             OperationArtifactInfo stdout = catalog.Artifacts.First(x => x.Kind == "stdout");
             string stdoutPath = Path.Combine(fixture.Request.ResultsDirectory,
                 stdout.RelativePath.Replace('/', Path.DirectorySeparatorChar));
             await File.AppendAllTextAsync(stdoutPath, "altered after listing", CancellationToken.None);
-            _ = await SshTransportTests.RejectAsync<RemoteInvocationException>(
-                () => op.ReadArtifactChunkAsync(stdout, 0, 16, ct));
+            _ = await SshTransportTests.RejectAsync<RemoteInvocationException>(() =>
+                op.ReadArtifactChunkAsync(stdout, 0, 16, ct));
             Check(fixture.Effects().SequenceEqual(["started", "finished"]),
                 "Reading artifacts redispatched the workflow.");
         }
+
         Console.WriteLine("SSH artifact tests passed: report digest, chunk ranges, stale files, IDs and reconnect.");
     }
 }

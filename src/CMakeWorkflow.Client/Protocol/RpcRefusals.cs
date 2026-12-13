@@ -5,7 +5,9 @@ using System.Diagnostics.CodeAnalysis;
 namespace CMakeWorkflow.Client.Protocol;
 
 /// <summary>A stable Host application refusal with a machine-readable code.</summary>
-[SuppressMessage("Design", "CA1032", Justification = "CMakeWorkflowRpcRefusalException carries the Host refusal Code and inner RPC failure for client decisions; generic constructors cannot supply that evidence.")]
+[SuppressMessage("Design", "CA1032",
+    Justification =
+        "CMakeWorkflowRpcRefusalException carries the Host refusal Code and inner RPC failure for client decisions; generic constructors cannot supply that evidence.")]
 public sealed class CMakeWorkflowRpcRefusalException(string code, string message, Exception inner)
     : Exception(message, inner)
 {
@@ -16,7 +18,10 @@ internal static class RpcRefusals
 {
     internal static async Task<T> TranslateAsync<T>(Func<Task<T>> call)
     {
-        try { return await call(); }
+        try
+        {
+            return await call();
+        }
         catch (RemoteInvocationException error) when (TryRead(error, out _, out _))
         {
             _ = TryRead(error, out string? code, out string? message);
@@ -54,6 +59,7 @@ internal static class RpcRefusals
             default:
                 break;
         }
+
         return !string.IsNullOrWhiteSpace(code) && !string.IsNullOrWhiteSpace(message);
     }
 }

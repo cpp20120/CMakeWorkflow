@@ -28,19 +28,23 @@ public sealed partial class DoctorSession
             throw new ApplicationRefusal("path_not_allowed", "Manifest base must not traverse a redirected directory.");
         }
 
-        string results = paths.Require(Path.IsPathFullyQualified(request.ResultsDirectory) ? request.ResultsDirectory
+        string results = paths.Require(Path.IsPathFullyQualified(request.ResultsDirectory)
+            ? request.ResultsDirectory
             : WorkspaceRelativePath(workspace, request.ResultsDirectory));
         string digest = new BlobId(request.Sha256).Value;
         string name = ".cmwf-workflow-" + digest + ".capnp";
         string destination = Path.Combine(directory, name);
-        if (WorkflowLedgerPath.InBinaryMetadata(workspace, destination) || WorkflowLedgerPath.InBinaryMetadata(workspace, results))
+        if (WorkflowLedgerPath.InBinaryMetadata(workspace, destination) ||
+            WorkflowLedgerPath.InBinaryMetadata(workspace, results))
         {
-            throw new ApplicationRefusal("path_not_allowed", "Submission and results paths must be outside execution metadata.");
+            throw new ApplicationRefusal("path_not_allowed",
+                "Submission and results paths must be outside execution metadata.");
         }
 
         if (request.ManifestBytes.IsEmpty)
         {
-            await using FileStream? existing = OperationArtifactFile.OpenCatalogFile(workspace, destination, optional: true);
+            await using FileStream? existing =
+                OperationArtifactFile.OpenCatalogFile(workspace, destination, optional: true);
             if (existing is null)
             {
                 return null;
@@ -63,7 +67,8 @@ public sealed partial class DoctorSession
         else
         {
             _ = VerifyFrame(request.ManifestBytes.Span, digest);
-            await OperationArtifactFile.PublishManifestAsync(workspace, directory, name, request.ManifestBytes, digest, token);
+            await OperationArtifactFile.PublishManifestAsync(workspace, directory, name, request.ManifestBytes, digest,
+                token);
         }
 
         return new WorkflowManifestPreparationReceipt(1, destination, digest, results);

@@ -7,20 +7,26 @@ namespace CMakeWorkflow.Binary.Capnp;
 public sealed record HistoricalSealedBatch(string Document, string Blob, string Canonical, long StoredLength);
 
 /// <summary>Canonical description of a complete historical numerical measurement set.</summary>
-public sealed record HistoricalMeasurementSeal(string ScheduleDocument, string ScheduleBlob,
-    string MeasurementSetSha256, string JournalSha256, IReadOnlyList<HistoricalSealedBatch> Batches,
+public sealed record HistoricalMeasurementSeal(
+    string ScheduleDocument,
+    string ScheduleBlob,
+    string MeasurementSetSha256,
+    string JournalSha256,
+    IReadOnlyList<HistoricalSealedBatch> Batches,
     IReadOnlyList<int> OrdinalBatchIndices)
 {
     private static readonly MessageLimits SealLimits = CapnpWire.ViewLimits with { MaxListElements = 48_000 };
 
     public byte[] Encode()
     {
-        if (!Digest(ScheduleDocument) || !Digest(ScheduleBlob) || !HistoricalAuthorityCodec.ScheduleDigest(MeasurementSetSha256) ||
+        if (!Digest(ScheduleDocument) || !Digest(ScheduleBlob) ||
+            !HistoricalAuthorityCodec.ScheduleDigest(MeasurementSetSha256) ||
             !Digest(JournalSha256) || OrdinalBatchIndices.Count is < 1 or > 48_000 ||
             Batches.Count is < 1 || Batches.Count > OrdinalBatchIndices.Count)
         {
             throw new InvalidDataException("Invalid historical measurement seal identity or length.");
         }
+
         HashSet<string> ids = new(StringComparer.Ordinal);
         foreach (HistoricalSealedBatch batch in Batches)
         {
@@ -30,6 +36,7 @@ public sealed record HistoricalMeasurementSeal(string ScheduleDocument, string S
                 throw new InvalidDataException("Invalid or duplicated sealed batch descriptor.");
             }
         }
+
         // Batches are ordered by the first ordinal that references them. This
         // permits sparse batches while giving the set a unique representation.
         int next = 0;
@@ -41,15 +48,18 @@ public sealed record HistoricalMeasurementSeal(string ScheduleDocument, string S
             {
                 throw new InvalidDataException("Invalid historical seal ordinal references.");
             }
+
             if (counts[index]++ == 0)
             {
                 next++;
             }
         }
+
         if (next != Batches.Count)
         {
             throw new InvalidDataException("Historical seal includes an unreferenced batch.");
         }
+
         MessageBuilder message = new(SealLimits);
         Wire.Seal.Builder root = Wire.Seal.InitRoot(message);
         root.SetVersion(1);
@@ -67,11 +77,13 @@ public sealed record HistoricalMeasurementSeal(string ScheduleDocument, string S
             batches[i].SetCanonical(batch.Canonical);
             batches[i].SetStoredLength((ulong)batch.StoredLength);
         }
+
         Wire.Seal.OrdinalBatchIndicesListBuilder ordinals = root.InitOrdinalBatchIndices(OrdinalBatchIndices.Count);
         for (int i = 0; i < OrdinalBatchIndices.Count; i++)
         {
             ordinals.Set(i, (uint)OrdinalBatchIndices[i]);
         }
+
         return CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
     }
 
@@ -83,6 +95,7 @@ public sealed record HistoricalMeasurementSeal(string ScheduleDocument, string S
         {
             throw new InvalidDataException("Unsupported or invalid historical measurement seal.");
         }
+
         List<HistoricalSealedBatch> batches = new(root.Batches.Count);
         foreach (Wire.Batch.Reader batch in root.Batches)
         {
@@ -90,17 +103,23 @@ public sealed record HistoricalMeasurementSeal(string ScheduleDocument, string S
             {
                 throw new InvalidDataException("Invalid sealed batch length.");
             }
+
             batches.Add(new(batch.DecodeDocument() ?? "", batch.DecodeBlob() ?? "", batch.DecodeCanonical() ?? "",
                 (long)batch.StoredLength));
         }
+
         List<int> ordinals = new(root.OrdinalBatchIndices.Count);
         foreach (uint index in root.OrdinalBatchIndices)
         {
             ordinals.Add(index <= int.MaxValue ? (int)index : -1);
         }
+
         HistoricalMeasurementSeal seal = new(root.DecodeScheduleDocument() ?? "", root.DecodeScheduleBlob() ?? "",
-            root.DecodeMeasurementSetSha256() ?? "", root.DecodeJournalSha256() ?? "", batches.AsReadOnly(), ordinals.AsReadOnly());
-        return frame.SequenceEqual(seal.Encode()) ? seal : throw new InvalidDataException("Noncanonical historical measurement seal.");
+            root.DecodeMeasurementSetSha256() ?? "", root.DecodeJournalSha256() ?? "", batches.AsReadOnly(),
+            ordinals.AsReadOnly());
+        return frame.SequenceEqual(seal.Encode())
+            ? seal
+            : throw new InvalidDataException("Noncanonical historical measurement seal.");
     }
 
     private static bool Digest(string value) => value.Length == 64 && value.All(char.IsAsciiHexDigitLower);

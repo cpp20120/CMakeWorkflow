@@ -23,24 +23,28 @@ internal static partial class SshNetLiveLifecycleTests
 {
     internal static async Task RunAsync(string? scenario)
     {
-        if (scenario is not (null or "handshake" or "workflow" or "persistent" or "experiment-stage" or "experiment-sdk" or "binary-recovery" or "binary-experiment" or "binary-source-artifacts" or "native-preparation"))
+        if (scenario is not (null or "handshake" or "workflow" or "persistent" or "experiment-stage" or "experiment-sdk"
+            or "binary-recovery" or "binary-experiment" or "binary-source-artifacts" or "native-preparation"))
         {
             throw new ArgumentException("Unknown SSH.NET live lifecycle scenario.");
         }
 
         static string Required(string name) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value
-            ? value : throw new ArgumentException("Missing SSH.NET live test setting: " + name);
+            ? value
+            : throw new ArgumentException("Missing SSH.NET live test setting: " + name);
 
         SshNetLaunchOptions options = new(
             Required("CMWF_SSHNET_HOST"), Required("CMWF_SSHNET_USER"), Required("CMWF_SSHNET_KEY"),
             Required("CMWF_SSHNET_PIN"), Required("CMWF_SSHNET_WORKSPACE"))
         {
             RemoteExecutable = Environment.GetEnvironmentVariable("CMWF_SSHNET_EXE") ?? "cmakeworkflow",
-            Port = int.Parse(Environment.GetEnvironmentVariable("CMWF_SSHNET_PORT") ?? "22", System.Globalization.CultureInfo.CurrentCulture),
+            Port = int.Parse(Environment.GetEnvironmentVariable("CMWF_SSHNET_PORT") ?? "22",
+                System.Globalization.CultureInfo.CurrentCulture),
             ConnectionTimeout = TimeSpan.FromSeconds(12)
         };
 
-        using CancellationTokenSource timeout = new(scenario == "binary-experiment" ? TimeSpan.FromMinutes(12) : TimeSpan.FromMinutes(2));
+        using CancellationTokenSource timeout =
+            new(scenario == "binary-experiment" ? TimeSpan.FromMinutes(12) : TimeSpan.FromMinutes(2));
         // The probe is independent from the channel controlled by LaunchSshNetAsync.
         // It also verifies the *same* pinned host identity, instead of bypassing SSH security.
         using Probe probe = new(options);
@@ -68,8 +72,10 @@ internal static partial class SshNetLiveLifecycleTests
 
         if (scenario == "experiment-sdk")
         {
-            await ExperimentSdkAsync(options, Required("CMWF_SSHNET_PLAN"), Required("CMWF_SSHNET_PLAN_ID"), timeout.Token);
+            await ExperimentSdkAsync(options, Required("CMWF_SSHNET_PLAN"), Required("CMWF_SSHNET_PLAN_ID"),
+                timeout.Token);
         }
+
         if (scenario == "binary-recovery")
         {
             await BinaryRecoveryAsync(probe, options, Required("CMWF_SSHNET_FAULT_EXE"), timeout.Token);
@@ -109,20 +115,21 @@ internal static partial class SshNetLiveLifecycleTests
         try
         {
             probe.UploadText(source + "/CMakeLists.txt", """
-                cmake_minimum_required(VERSION 3.26)
-                project(native_ssh NONE)
-                add_custom_target(a COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/a.cmake")
-                add_custom_target(b COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/b.cmake")
-                """);
+                                                         cmake_minimum_required(VERSION 3.26)
+                                                         project(native_ssh NONE)
+                                                         add_custom_target(a COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/a.cmake")
+                                                         add_custom_target(b COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/b.cmake")
+                                                         """);
             probe.UploadText(source + "/a.cmake", "file(APPEND \"${CMAKE_CURRENT_LIST_DIR}/effects\" \"a\\n\")\n");
             probe.UploadText(source + "/b.cmake", """
-                file(APPEND "${CMAKE_CURRENT_LIST_DIR}/effects" "b\n")
-                file(WRITE "${CMAKE_CURRENT_LIST_DIR}/../results/effect.txt" "recovered")
-                """);
+                                                  file(APPEND "${CMAKE_CURRENT_LIST_DIR}/effects" "b\n")
+                                                  file(WRITE "${CMAKE_CURRENT_LIST_DIR}/../results/effect.txt" "recovered")
+                                                  """);
             string query = build + "/.cmake/api/v1/query";
             _ = probe.Run("mkdir -p -- " + Quote(query) + " && touch -- " + Quote(query + "/codemodel-v2") +
-                " && cmake -S " + Quote(source) + " -B " + Quote(build) + " -G Ninja -DCMAKE_BUILD_TYPE=Debug" +
-                " && " + remote + " workflow init-binary " + Quote(workspace));
+                          " && cmake -S " + Quote(source) + " -B " + Quote(build) +
+                          " -G Ninja -DCMAKE_BUILD_TYPE=Debug" +
+                          " && " + remote + " workflow init-binary " + Quote(workspace));
 
             WorkflowDocument workflow = new()
             {
@@ -146,7 +153,8 @@ internal static partial class SshNetLiveLifecycleTests
                 Port = options.Port
             };
             pid = StartPersistentHost(probe, workspace, endpoint, faultExecutable,
-                "CMAKEWORKFLOW_TEST_FAULT=after-checkpoint CMAKEWORKFLOW_TEST_NODE=b CMAKEWORKFLOW_TEST_MARKER=" + Quote(marker));
+                "CMAKEWORKFLOW_TEST_FAULT=after-checkpoint CMAKEWORKFLOW_TEST_NODE=b CMAKEWORKFLOW_TEST_MARKER=" +
+                Quote(marker));
             string operationId;
             PreparedWorkflow staged;
             await using (CMakeWorkflowClient client = await CMakeWorkflowClient.ConnectSshNetAsync(persistent, ct))
@@ -167,7 +175,7 @@ internal static partial class SshNetLiveLifecycleTests
             }
 
             _ = probe.Run("i=0; until test -f " + Quote(marker) +
-                "; do i=$((i+1)); test \"$i\" -lt 100 || exit 1; sleep .1; done");
+                          "; do i=$((i+1)); test \"$i\" -lt 100 || exit 1; sleep .1; done");
             Check(probe.Read(effects) == "a\n", "Fault occurred outside the B pre-launch boundary.");
             _ = probe.Run("kill -KILL " + pid.ToString(System.Globalization.CultureInfo.InvariantCulture));
             await probe.WaitForExitAsync(pid, ct);
@@ -184,12 +192,14 @@ internal static partial class SshNetLiveLifecycleTests
             RecoverySnapshot reconciled = await handle.ReconcileBinaryRetryAsync(checkpoint.Revision, "b",
                 checkpoint.CheckpointSha256 ?? throw new InvalidDataException("Missing checkpoint."),
                 "Verified B stopped at the injected pre-launch boundary.", confirmedQuiescent: true, ct);
-            RecoverySnapshot admitted = await handle.AdmitResumeAsync(reconciled.Revision, confirmedQuiescent: true, ct);
+            RecoverySnapshot admitted =
+                await handle.AdmitResumeAsync(reconciled.Revision, confirmedQuiescent: true, ct);
             _ = await handle.ExecuteResumeAsync(admitted.Revision, ct);
             Check((await handle.WaitForCompletionAsync(ct: ct)).State == "succeeded",
                 "The restarted Host did not complete the binary workflow.");
             Check(probe.Read(effects) == "a\nb\n" &&
-                (await handle.ListArtifactsAsync(ct)).Artifacts.Any(artifact => artifact.RelativePath == "effect.txt"),
+                  (await handle.ListArtifactsAsync(ct)).Artifacts.Any(artifact =>
+                      artifact.RelativePath == "effect.txt"),
                 "Recovery repeated an effect or lost an output artifact.");
         }
         finally
@@ -199,18 +209,20 @@ internal static partial class SshNetLiveLifecycleTests
                 _ = probe.Run("kill -TERM " + pid.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 await probe.WaitForExitAsync(pid, ct);
             }
+
             _ = probe.Run("rm -rf -- " + Quote(workspace));
         }
-
     }
 
     private static int StartPersistentHost(Probe probe, string workspace, string endpoint, string executable,
         string environment)
     {
         string result = probe.Run("nohup env " + environment + " " + Quote(executable) + " host serve --endpoint " +
-            Quote(endpoint) + " >" + Quote(workspace + "/host.log") + " 2>&1 </dev/null & pid=$!; " +
-            "i=0; until test -S " + Quote(endpoint) + "; do i=$((i+1)); test \"$i\" -lt 100 || " +
-            "{ cat " + Quote(workspace + "/host.log") + " >&2; exit 1; }; sleep .1; done; echo \"$pid\"");
+                                  Quote(endpoint) + " >" + Quote(workspace + "/host.log") +
+                                  " 2>&1 </dev/null & pid=$!; " +
+                                  "i=0; until test -S " + Quote(endpoint) + "; do i=$((i+1)); test \"$i\" -lt 100 || " +
+                                  "{ cat " + Quote(workspace + "/host.log") +
+                                  " >&2; exit 1; }; sleep .1; done; echo \"$pid\"");
         return int.Parse(result, System.Globalization.CultureInfo.InvariantCulture);
     }
 
@@ -233,6 +245,7 @@ internal static partial class SshNetLiveLifecycleTests
             Check((await first.Toolchains.DiscoverAsync(ct)).SchemaVersion == 1,
                 "Persistent Host lost typed RPC compatibility.");
         }
+
         Check(probe.Alive(pid), "Closing an SSH.NET bridge terminated its persistent Host.");
         await using (CMakeWorkflowClient reconnected = await CMakeWorkflowClient.ConnectSshNetAsync(persistent, ct))
         {
@@ -241,11 +254,13 @@ internal static partial class SshNetLiveLifecycleTests
             Check((await reconnected.Toolchains.DiscoverAsync(ct)).SchemaVersion == 1,
                 "Persistent Host failed after SSH.NET reconnect.");
         }
+
         Check(probe.Alive(pid), "The second SSH.NET disconnect terminated the persistent Host.");
         Console.WriteLine("PASS SSH.NET persistent Host survives two SSH exec channels and reconnect");
     }
 
-    private static async Task ExperimentSdkAsync(SshNetLaunchOptions options, string path, string id, CancellationToken ct)
+    private static async Task ExperimentSdkAsync(SshNetLaunchOptions options, string path, string id,
+        CancellationToken ct)
     {
         PreparedExperimentPlan plan = await ExperimentService.ReadPlanAsync(path, id, ct);
         SshNetHostOptions persistent = new(options.Host, options.Username, options.PrivateKeyPath,
@@ -258,17 +273,21 @@ internal static partial class SshNetLiveLifecycleTests
         await using (CMakeWorkflowClient client = await CMakeWorkflowClient.ConnectSshNetAsync(persistent, ct))
         {
             ExperimentPlacement placement = plan.Placement
-                ?? throw new InvalidDataException("Resource selection evidence is missing from the SDK plan.");
+                                            ?? throw new InvalidDataException(
+                                                "Resource selection evidence is missing from the SDK plan.");
             try
             {
                 await client.Experiments.VerifyPlacementAsync(placement with { MinProcessors = int.MaxValue }, ct);
                 throw new InvalidDataException("The SDK accepted an unsatisfied approved CPU requirement.");
             }
-            catch (InvalidOperationException error) when (error.Message.Contains("no longer meets", StringComparison.Ordinal))
+            catch (InvalidOperationException error) when (error.Message.Contains("no longer meets",
+                                                              StringComparison.Ordinal))
             {
             }
+
             operationId = (await client.Experiments.StartApprovedAsync(plan, ct)).OperationId;
         }
+
         await using CMakeWorkflowClient reconnected = await CMakeWorkflowClient.ConnectSshNetAsync(persistent, ct);
         WorkflowOperation operation = await reconnected.Experiments.FindAsync(plan, ct);
         Check(operationId == operation.OperationId, "SDK resumed a different experiment operation.");
@@ -299,11 +318,16 @@ internal static partial class SshNetLiveLifecycleTests
 
         async Task RefusedAsync(ExperimentStageRequest invalid, string diagnostic)
         {
-            try { _ = await client.Workflows.StageExperimentAsync(invalid, ct); }
-            catch (CMakeWorkflowRpcRefusalException error) when (error.Message.Contains(diagnostic, StringComparison.Ordinal))
+            try
+            {
+                _ = await client.Workflows.StageExperimentAsync(invalid, ct);
+            }
+            catch (CMakeWorkflowRpcRefusalException error) when (error.Message.Contains(diagnostic,
+                                                                     StringComparison.Ordinal))
             {
                 return;
             }
+
             throw new InvalidDataException("Invalid stage was accepted: " + diagnostic);
         }
 
@@ -316,7 +340,8 @@ internal static partial class SshNetLiveLifecycleTests
         await RefusedAsync(request, "outside the initialized workspace");
         _ = probe.Run("rm -- " + Quote(stageRoot));
         ExperimentStageReceipt staged = await client.Workflows.StageExperimentAsync(request, ct);
-        Check(staged == await client.Workflows.StageExperimentAsync(request, ct), "Identical stage was not idempotent.");
+        Check(staged == await client.Workflows.StageExperimentAsync(request, ct),
+            "Identical stage was not idempotent.");
         string sourcePath = Path.GetDirectoryName(staged.Manifest)! + "/source/CMakeLists.txt";
         _ = probe.Run("printf corrupt > " + Quote(sourcePath));
         await RefusedAsync(request, "Materialized source changed");
@@ -331,18 +356,21 @@ internal static partial class SshNetLiveLifecycleTests
             pid = client.Host.ProcessId;
             Check(pid > 0 && client.Host.WorkspaceDirectory == options.Workspace,
                 "SSH.NET private Host handshake returned an unexpected process/workspace.");
-            Check(MemoryExtensions.Contains(client.Host.Capabilities, "workflow/start"), "Private Host lacks execution capability.");
+            Check(MemoryExtensions.Contains(client.Host.Capabilities, "workflow/start"),
+                "Private Host lacks execution capability.");
             Check((await client.Toolchains.DiscoverAsync(ct)).SchemaVersion == 1,
                 "Live SSH.NET RPC corrupts a typed response.");
             Check(probe.Alive(pid), "Private Host process was not alive during the RPC session.");
         }
+
         await probe.WaitForExitAsync(pid, ct);
         Console.WriteLine("PASS SSH.NET private Host: real SSH handshake, read RPC, EOF and remote process exit");
 
         // Mutate a *valid* SHA-256 pin, so validation succeeds but the SSH handshake
         // must fail before the remote executable is ever launched.
         string rawPin = options.HostKeySha256.StartsWith("SHA256:", StringComparison.Ordinal)
-            ? options.HostKeySha256[7..] : options.HostKeySha256;
+            ? options.HostKeySha256[7..]
+            : options.HostKeySha256;
         byte[] bytes = Convert.FromBase64String(rawPin + "=");
         bytes[0] ^= 0x80;
         string wrongPin = "SHA256:" + Convert.ToBase64String(bytes).TrimEnd('=');
@@ -370,6 +398,7 @@ internal static partial class SshNetLiveLifecycleTests
                 File.Delete(wrongKey);
             }
         }
+
         Console.WriteLine("PASS SSH.NET rejects an unauthorized private key");
 
         // Failure in exec/startup must have a bounded outcome, not hang forever
@@ -388,6 +417,7 @@ internal static partial class SshNetLiveLifecycleTests
         {
             refused = true;
         }
+
         Check(refused, "A missing remote executable was accepted or failed without a transport/startup diagnostic.");
         Console.WriteLine("PASS SSH.NET missing remote executable fails within the connection deadline");
     }
@@ -451,6 +481,7 @@ internal static partial class SshNetLiveLifecycleTests
                 // Do NOT issue operations/cancel. Closing the SSH exec channel
                 // must revoke this private coordinator's outstanding work.
             }
+
             await probe.WaitForExitAsync(pid, ct);
 
             // Release any accidentally surviving child. A finished marker now
@@ -460,7 +491,8 @@ internal static partial class SshNetLiveLifecycleTests
             string effects = probe.Read(marker);
             Check(effects.Split('\n', StringSplitOptions.RemoveEmptyEntries).SequenceEqual(["started"]),
                 "Private Host left a running child, duplicated an effect, or dispatched after disconnect: " + effects);
-            Console.WriteLine("PASS SSH.NET private workflow: accepted once, disconnected mid-execution, host/child stopped");
+            Console.WriteLine(
+                "PASS SSH.NET private workflow: accepted once, disconnected mid-execution, host/child stopped");
         }
         finally
         {
@@ -480,14 +512,12 @@ internal static partial class SshNetLiveLifecycleTests
 
                 _ = probe.Run("rm -rf -- " + Quote(root));
             }
-
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
             catch (Exception error)
             {
                 await Console.Error.WriteLineAsync("F3 cleanup incomplete for " + root + ": " + error.Message);
             }
 #pragma warning restore CA1031
-
         }
     }
 
@@ -501,6 +531,7 @@ internal static partial class SshNetLiveLifecycleTests
         {
             return;
         }
+
         throw new System.Diagnostics.UnreachableException("SSH.NET accepted incorrect authentication material.");
     }
 
@@ -529,7 +560,8 @@ internal static partial class SshNetLiveLifecycleTests
                 connected = new SshClient(options.Host, options.Port, options.Username, key);
                 connected.ConnectionInfo.Timeout = TimeSpan.FromSeconds(12);
                 string pin = options.HostKeySha256.StartsWith("SHA256:", StringComparison.Ordinal)
-                    ? options.HostKeySha256[7..] : options.HostKeySha256;
+                    ? options.HostKeySha256[7..]
+                    : options.HostKeySha256;
                 byte[] expected = Convert.FromBase64String(pin + "=");
                 connected.HostKeyReceived += (_, args) =>
                     args.CanTrust = CryptographicOperations.FixedTimeEquals(SHA256.HashData(args.HostKey), expected);
@@ -601,7 +633,8 @@ internal static partial class SshNetLiveLifecycleTests
                 using SshCommand command = client.CreateCommand("test -f " + Quote(marker) +
                                                                 " && grep -qx 'started' " + Quote(marker));
                 command.CommandTimeout = TimeSpan.FromSeconds(5);
-                using CancellationTokenSource commandTimeout = CancellationTokenSource.CreateLinkedTokenSource(wait.Token);
+                using CancellationTokenSource commandTimeout =
+                    CancellationTokenSource.CreateLinkedTokenSource(wait.Token);
                 commandTimeout.CancelAfter(command.CommandTimeout);
                 await command.ExecuteAsync(commandTimeout.Token);
                 if (command.ExitStatus == 0)

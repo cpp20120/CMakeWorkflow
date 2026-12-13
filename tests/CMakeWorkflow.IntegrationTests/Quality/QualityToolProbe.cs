@@ -34,9 +34,11 @@ internal static class QualityToolProbe
     {
         string database = tidy
             ? args[Array.IndexOf(args, "-p") + 1]
-            : args is ["-p", string directory, "-j", "2"] ? directory
+            : args is ["-p", string directory, "-j", "2"]
+                ? directory
                 : throw new UnreachableException($"Unexpected IWYU arguments: {string.Join(' ', args)}");
-        JsonArray commands = JsonNode.Parse(File.ReadAllText(Path.Combine(database, "compile_commands.json")))!.AsArray();
+        JsonArray commands =
+            JsonNode.Parse(File.ReadAllText(Path.Combine(database, "compile_commands.json")))!.AsArray();
         Check(commands.Count == 3 && commands.All(entry => S(entry?["output"]).Replace('\\', '/')
             .Contains("/runtime.dir/", StringComparison.Ordinal)), commands.ToJsonString());
 
@@ -54,6 +56,7 @@ internal static class QualityToolProbe
                 Thread.Sleep(30);
             }
         }
+
         return 0;
     }
 

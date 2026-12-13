@@ -49,8 +49,9 @@ internal sealed class SourceCases(string root)
                 {
                     Add("baseline", baseHeader, ["publication", "slot-publication", "last-item", "two-items"], ["SUCCESS"]);
                     string needle =
-                    "DAGFLOW_FUZZ_POINT(deque_before_publish);\n    bottom_.store(b + 1, rl::memory_order_release);";
-                    Add("deque-relax-publication", Once(baseHeader, needle, needle.Replace("release", "relaxed", StringComparison.Ordinal)),
+                        "DAGFLOW_FUZZ_POINT(deque_before_publish);\n    bottom_.store(b + 1, rl::memory_order_release);";
+                    Add("deque-relax-publication",
+                        Once(baseHeader, needle, needle.Replace("release", "relaxed", StringComparison.Ordinal)),
                         ["publication", "slot-publication"], Failure);
                     break;
                 }
@@ -96,7 +97,7 @@ internal sealed class SourceCases(string root)
                     Add("completion-gate-close-relaxed", Once(baseHeader, needle,
                         needle.Replace("acq_rel", "relaxed", StringComparison.Ordinal)), ["registration"], Failure);
                     string changed = Change(baseHeader, "void CompletionState::add_dependent(",
-                    "rl::memory_order_acquire);", "rl::memory_order_relaxed);");
+                        "rl::memory_order_acquire);", "rl::memory_order_relaxed);");
                     Add("completion-registration-failure-relaxed", changed, ["registration"], Failure);
                     needle = "dependent->credits.fetch_sub(1, rl::memory_order_acq_rel)";
                     changed = Change(baseHeader, "void CompletionState::model_finish_terminal(",
@@ -113,10 +114,12 @@ internal sealed class SourceCases(string root)
                     "wait", "multiple-waiters", "repeated-waiters"
                     ], ["SUCCESS"]);
                     string needle = "retired.store(previous + 1, rl::memory_order_release)";
-                    Add("idle-retire-relaxed", Once(baseHeader, needle, needle.Replace("release", "relaxed", StringComparison.Ordinal)),
+                    Add("idle-retire-relaxed",
+                        Once(baseHeader, needle, needle.Replace("release", "relaxed", StringComparison.Ordinal)),
                         ["visibility", "aggregate"], Failure);
                     needle = "retired_before.add(\n        workers_[worker_index].retired.load(rl::memory_order_acquire))";
-                    Add("idle-first-collect-relaxed", Once(baseHeader, needle, needle.Replace("acquire", "relaxed", StringComparison.Ordinal)),
+                    Add("idle-first-collect-relaxed",
+                        Once(baseHeader, needle, needle.Replace("acquire", "relaxed", StringComparison.Ordinal)),
                         ["handoff", "external-handoff"], Failure);
                     needle = "return retired_before == retired_after && published_total == retired_after;";
                     Add("idle-drop-stability-check", Once(baseHeader, needle,
@@ -128,13 +131,13 @@ internal sealed class SourceCases(string root)
                          })
                     {
                         Add("idle-drop-" + name + "-fence",
-                        Change(baseHeader, signature, "rl::atomic_thread_fence(rl::memory_order_seq_cst);",
-                            "/* missing announcement fence */"), ["wait"], LostWake);
+                            Change(baseHeader, signature, "rl::atomic_thread_fence(rl::memory_order_seq_cst);",
+                                "/* missing announcement fence */"), ["wait"], LostWake);
                     }
 
                     Add("idle-drop-cv-handoff", Once(baseHeader,
-                    "  {\n    rl::lock_guard<rl::mutex> lock(mutex_);\n  }",
-                    "  /* no CV enrollment handshake */"), ["wait"], LostWake);
+                        "  {\n    rl::lock_guard<rl::mutex> lock(mutex_);\n  }",
+                        "  /* no CV enrollment handshake */"), ["wait"], LostWake);
                     Add("idle-drop-notify", Once(baseHeader, "  cv_.notify_all();",
                         "  /* missing notify */"), ["wait"], LostWake);
                     Add("idle-notify-one", Once(baseHeader, "cv_.notify_all();", "cv_.notify_one();"),
@@ -164,7 +167,7 @@ internal sealed class SourceCases(string root)
                     }
 
                     string changed = Once(baseHeader, body, body.Replace("rl::memory_order_acquire",
-                    "rl::memory_order_relaxed", StringComparison.Ordinal));
+                        "rl::memory_order_relaxed", StringComparison.Ordinal));
                     Add("shutdown-relax-admission-acquire", changed, ["admission"], ["SUCCESS"]);
                     changed = Change(changed, "void IdleAccounting::wait(",
                         "rl::atomic_thread_fence(rl::memory_order_seq_cst);",

@@ -13,18 +13,25 @@ namespace CMakeWorkflow.Host.Execution;
 internal static class DotNetPackCacheClosure
 {
     private const int MaximumMetadataBytes = 1024 * 1024;
+
     private static readonly string[] UnverifiedAncestorInputs =
-        ["Directory.Build.props", "Directory.Build.targets", "Directory.Build.rsp", "Directory.Packages.props", "MSBuild.rsp", ".git", ".hg", ".svn"];
+    [
+        "Directory.Build.props", "Directory.Build.targets", "Directory.Build.rsp", "Directory.Packages.props",
+        "MSBuild.rsp", ".git", ".hg", ".svn"
+    ];
+
     private static readonly HashSet<string> ProjectProperties = new(StringComparer.OrdinalIgnoreCase)
     {
         "TargetFramework", "AssemblyName", "PackageId", "Version", "PackageVersion", "Description",
         "Authors", "RestorePackagesWithLockFile"
     };
+
     private static readonly HashSet<string> NuGetProperties = new(StringComparer.Ordinal)
     {
         "RestoreSuccess", "RestoreTool", "ProjectAssetsFile", "NuGetPackageRoot", "NuGetPackageFolders",
         "NuGetProjectStyle", "NuGetToolVersion"
     };
+
     private static readonly HashSet<string> EnvironmentVariables = new(StringComparer.OrdinalIgnoreCase)
     {
         "PATH", "SystemDrive", "SystemRoot", "WINDIR", "ComSpec", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432",
@@ -41,15 +48,18 @@ internal static class DotNetPackCacheClosure
     {
         string source = Path.GetDirectoryName(spec.Project)?.Replace(Path.DirectorySeparatorChar, '/') ?? "";
         string configuration = spec.Configuration ?? "Release";
-        if (source.Length == 0 || !Path.GetExtension(spec.Project).Equals(".csproj", StringComparison.OrdinalIgnoreCase) ||
+        if (source.Length == 0 ||
+            !Path.GetExtension(spec.Project).Equals(".csproj", StringComparison.OrdinalIgnoreCase) ||
             spec.Platform is not null || spec.RuntimeIdentifier is not null || !PathComponent(configuration) ||
-            spec.GlobalProperties?.Count != 2 || !spec.Inputs.Any(input => input.Path == DotNetProcessContract.InputTreePrefix + source))
+            spec.GlobalProperties?.Count != 2 ||
+            !spec.Inputs.Any(input => input.Path == DotNetProcessContract.InputTreePrefix + source))
         {
             return null;
         }
 
         string workspace = paths.WorkspaceDirectory;
-        Dictionary<string, string> declared = spec.Inputs.ToDictionary(input => input.Path, input => input.Sha256, StringComparer.Ordinal);
+        Dictionary<string, string> declared =
+            spec.Inputs.ToDictionary(input => input.Path, input => input.Sha256, StringComparer.Ordinal);
         string obj = source + "/obj/";
         string assetsPath = obj + "project.assets.json";
         string lockPath = source + "/packages.lock.json";
@@ -70,8 +80,10 @@ internal static class DotNetPackCacheClosure
                 return null;
             }
 
-            string assembly = properties.GetValueOrDefault("AssemblyName", Path.GetFileNameWithoutExtension(spec.Project));
-            if (!PathComponent(assembly) || !BuiltOutputsAreClosed(workspace, source, configuration, framework, assembly, declared))
+            string assembly =
+                properties.GetValueOrDefault("AssemblyName", Path.GetFileNameWithoutExtension(spec.Project));
+            if (!PathComponent(assembly) ||
+                !BuiltOutputsAreClosed(workspace, source, configuration, framework, assembly, declared))
             {
                 return null;
             }
@@ -88,19 +100,16 @@ internal static class DotNetPackCacheClosure
             string generated = obj + Path.GetFileName(spec.Project) + ".nuget.g.";
             byte[] props = await ReadAsync(workspace, generated + "props", cancellationToken);
             byte[] targets = await ReadAsync(workspace, generated + "targets", cancellationToken);
-            if (launch.Environment["NUGET_PACKAGES"] is not { } packageStore ||
-                !GeneratedImportsAreClosed(props, targets, packageStore))
-            {
-                return null;
-            }
-
-            return
-            [
+            return launch.Environment["NUGET_PACKAGES"] is not { } packageStore ||
+                !GeneratedImportsAreClosed(props, targets, packageStore)
+                ? null
+                : [
                 new(generated + "props", Convert.ToHexStringLower(SHA256.HashData(props))),
                 new(generated + "targets", Convert.ToHexStringLower(SHA256.HashData(targets)))
             ];
         }
-        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException or XmlException or JsonException)
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException or XmlException
+                                          or JsonException)
         {
             return null;
         }
@@ -115,7 +124,8 @@ internal static class DotNetPackCacheClosure
 
         // Restrict cached Pack to the SDK's own extensions. Machine-wide/user imports and response files
         // can read untracked files even when every project-declared input was verified.
-        launch.Environment["MSBuildUserExtensionsPath"] = Path.Combine(launch.Environment["CMWF_ARTIFACT_DIRECTORY"]!, "msbuild-user");
+        launch.Environment["MSBuildUserExtensionsPath"] =
+            Path.Combine(launch.Environment["CMWF_ARTIFACT_DIRECTORY"]!, "msbuild-user");
         launch.Environment["ImportUserLocationsByWildcardBeforeMicrosoftCommonProps"] = "false";
         launch.Environment["ImportUserLocationsByWildcardAfterMicrosoftCommonProps"] = "false";
         launch.Environment["ImportUserLocationsByWildcardBeforeMicrosoftCommonTargets"] = "false";
@@ -128,7 +138,9 @@ internal static class DotNetPackCacheClosure
 
     private static bool AncestorInputsAreClosed(string workspace, string source, Dictionary<string, string> declared)
     {
-        for (DirectoryInfo? directory = new(Path.Combine(workspace, source)); directory is not null; directory = directory.Parent)
+        for (DirectoryInfo? directory = new(Path.Combine(workspace, source));
+             directory is not null;
+             directory = directory.Parent)
         {
             if (UnverifiedAncestorInputs.Any(name => Path.Exists(Path.Combine(directory.FullName, name))))
             {
@@ -154,16 +166,19 @@ internal static class DotNetPackCacheClosure
             return false;
         }
 
-        HashSet<string> known = new(StringComparer.Ordinal) { assembly + ".dll", assembly + ".deps.json", assembly + ".pdb" };
+        HashSet<string> known = new(StringComparer.Ordinal)
+            { assembly + ".dll", assembly + ".deps.json", assembly + ".pdb" };
         return new DirectoryInfo(output).EnumerateFileSystemInfos().All(entry =>
-            entry is FileInfo && known.Contains(entry.Name) && declared.ContainsKey(PortableRelative(workspace, entry.FullName)));
+            entry is FileInfo && known.Contains(entry.Name) &&
+            declared.ContainsKey(PortableRelative(workspace, entry.FullName)));
     }
 
     private static Dictionary<string, string>? ReadProject(byte[] bytes)
     {
         XElement root = ParseXml(bytes);
-        if (root.Name != "Project" || root.Attributes().Select(attribute => (attribute.Name, attribute.Value)).ToArray() is not
-            [var sdk] || sdk.Name != "Sdk" || sdk.Value != "Microsoft.NET.Sdk")
+        if (root.Name != "Project" ||
+            root.Attributes().Select(attribute => (attribute.Name, attribute.Value)).ToArray() is not
+                [var sdk] || sdk.Name != "Sdk" || sdk.Value != "Microsoft.NET.Sdk")
         {
             return null;
         }
@@ -179,7 +194,8 @@ internal static class DotNetPackCacheClosure
             foreach (XElement value in group.Elements())
             {
                 if (value.HasAttributes || value.HasElements || value.Name.Namespace != XNamespace.None ||
-                    !ProjectProperties.Contains(value.Name.LocalName) || value.Value.AsSpan().ContainsAny('$', '@', '%') ||
+                    !ProjectProperties.Contains(value.Name.LocalName) ||
+                    value.Value.AsSpan().ContainsAny('$', '@', '%') ||
                     !properties.TryAdd(value.Name.LocalName, value.Value.Trim()))
                 {
                     return null;
@@ -196,13 +212,16 @@ internal static class DotNetPackCacheClosure
         XElement importProps = ParseXml(props);
         XElement importTargets = ParseXml(targets);
         return IsGeneratedProject(importTargets, msbuild) && !importTargets.HasElements &&
-            IsGeneratedProject(importProps, msbuild) &&
-            importProps.Elements().All(group => HasOnlyAttribute(group, "Condition", "'$(ExcludeRestorePackageImports)' != 'true'")) &&
-            importProps.Elements().All(group => group.Name == msbuild + "PropertyGroup"
-                ? group.Elements().All(property => IsGeneratedProperty(property, msbuild, packageStore))
-                : group.Name == msbuild + "ItemGroup" &&
-                  group.Elements().All(item => item.Name == msbuild + "SourceRoot" && !item.HasElements &&
-                      HasOnlyAttribute(item, "Include", Path.TrimEndingDirectorySeparator(packageStore) + Path.DirectorySeparatorChar)));
+               IsGeneratedProject(importProps, msbuild) &&
+               importProps.Elements().All(group =>
+                   HasOnlyAttribute(group, "Condition", "'$(ExcludeRestorePackageImports)' != 'true'")) &&
+               importProps.Elements().All(group => group.Name == msbuild + "PropertyGroup"
+                   ? group.Elements().All(property => IsGeneratedProperty(property, msbuild, packageStore))
+                   : group.Name == msbuild + "ItemGroup" &&
+                     group.Elements().All(item => item.Name == msbuild + "SourceRoot" && !item.HasElements &&
+                                                  HasOnlyAttribute(item, "Include",
+                                                      Path.TrimEndingDirectorySeparator(packageStore) +
+                                                      Path.DirectorySeparatorChar)));
     }
 
     private static bool IsGeneratedProject(XElement project, XNamespace msbuild) =>
@@ -225,7 +244,8 @@ internal static class DotNetPackCacheClosure
             "RestoreSuccess" => value == "True",
             "RestoreTool" => value == "NuGet",
             "ProjectAssetsFile" => value == "$(MSBuildThisFileDirectory)project.assets.json",
-            "NuGetPackageRoot" or "NuGetPackageFolders" => Path.TrimEndingDirectorySeparator(value) == Path.TrimEndingDirectorySeparator(packageStore),
+            "NuGetPackageRoot" or "NuGetPackageFolders" => Path.TrimEndingDirectorySeparator(value) ==
+                                                           Path.TrimEndingDirectorySeparator(packageStore),
             "NuGetProjectStyle" => value == "PackageReference",
             "NuGetToolVersion" => Version.TryParse(value, out _),
             _ => false
@@ -237,24 +257,27 @@ internal static class DotNetPackCacheClosure
 
     private static bool NoDependencies(byte[] bytes, string field, string framework, bool requireEmptyLibraries)
     {
-        using JsonDocument document = JsonDocument.Parse(bytes, new JsonDocumentOptions { AllowDuplicateProperties = false });
+        using JsonDocument document =
+            JsonDocument.Parse(bytes, new JsonDocumentOptions { AllowDuplicateProperties = false });
         JsonElement root = document.RootElement;
-        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty(field, out JsonElement byFramework) ||
-            byFramework.ValueKind != JsonValueKind.Object || byFramework.EnumerateObject().ToArray() is not [var target] ||
-            target.Name != framework || target.Value.ValueKind != JsonValueKind.Object || target.Value.EnumerateObject().Any())
-        {
-            return false;
-        }
-
-        return !requireEmptyLibraries || (root.TryGetProperty("libraries", out JsonElement libraries) &&
-            libraries.ValueKind == JsonValueKind.Object && !libraries.EnumerateObject().Any());
+        return root.ValueKind == JsonValueKind.Object && root.TryGetProperty(field, out JsonElement byFramework) &&
+            byFramework.ValueKind == JsonValueKind.Object &&
+            byFramework.EnumerateObject().ToArray() is [var target] &&
+            target.Name == framework && target.Value.ValueKind == JsonValueKind.Object &&
+!target.Value.EnumerateObject().Any() && (!requireEmptyLibraries || (root.TryGetProperty("libraries", out JsonElement libraries) &&
+                                          libraries.ValueKind == JsonValueKind.Object &&
+                                          !libraries.EnumerateObject().Any()));
     }
 
     private static XElement ParseXml(byte[] bytes)
     {
         using MemoryStream stream = new(bytes, writable: false);
-        using XmlReader reader = XmlReader.Create(stream, new() { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
-            MaxCharactersInDocument = MaximumMetadataBytes });
+        using XmlReader reader = XmlReader.Create(stream, new()
+        {
+            DtdProcessing = DtdProcessing.Prohibit,
+            XmlResolver = null,
+            MaxCharactersInDocument = MaximumMetadataBytes
+        });
         return XElement.Load(reader);
     }
 
@@ -268,12 +291,7 @@ internal static class DotNetPackCacheClosure
 
         byte[] bytes = new byte[(int)stream.Length];
         await stream.ReadExactlyAsync(bytes, cancellationToken);
-        if (stream.ReadByte() != -1)
-        {
-            throw new InvalidDataException("A Pack cache metadata input changed while it was read.");
-        }
-
-        return bytes;
+        return stream.ReadByte() != -1 ? throw new InvalidDataException("A Pack cache metadata input changed while it was read.") : bytes;
     }
 
     private static bool DigestMatches(byte[] bytes, string expected) =>

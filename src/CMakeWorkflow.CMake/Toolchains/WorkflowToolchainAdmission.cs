@@ -13,7 +13,8 @@ public static class WorkflowToolchainAdmission
     {
         ArgumentNullException.ThrowIfNull(plan);
         Dictionary<string, WorkflowToolchainRuntime> selected = new(WorkflowPlanner.PathComparer);
-        foreach (IGrouping<string, PlannedNode> tree in plan.Nodes.Where(n => n.Definition.Kind != "inspect" && n.Toolchain is not null)
+        foreach (IGrouping<string, PlannedNode> tree in plan.Nodes
+                     .Where(n => n.Definition.Kind != "inspect" && n.Toolchain is not null)
                      .GroupBy(n => n.Target.BuildDirectory, WorkflowPlanner.PathComparer))
         {
             if (provider is null)
@@ -40,37 +41,45 @@ public static class WorkflowToolchainAdmission
                                                         || !Path.IsPathFullyQualified(resolved.CMake) ||
                                                         !Path.IsPathFullyQualified(resolved.Compiler)
                                                         || (resolved.Ninja is not null &&
-                                                        !Path.IsPathFullyQualified(resolved.Ninja)))
+                                                            !Path.IsPathFullyQualified(resolved.Ninja)))
             {
                 throw new InvalidDataException("Toolchain provider returned an invalid or incompatible selection.");
             }
 
             if (resolved.Vcpkg is { } vcpkg && tree.Any(x => x.Requested.SourceDirectory is { } source &&
-                    !WorkflowPlanner.PathComparer.Equals(Path.TrimEndingDirectorySeparator(source), vcpkg.ManifestRoot)))
+                                                             !WorkflowPlanner.PathComparer.Equals(
+                                                                 Path.TrimEndingDirectorySeparator(source),
+                                                                 vcpkg.ManifestRoot)))
             {
-                throw new InvalidOperationException("The vcpkg dependency plan belongs to a different project directory.");
+                throw new InvalidOperationException(
+                    "The vcpkg dependency plan belongs to a different project directory.");
             }
 
             if (resolved.Vcpkg is { } packages && tree.Any(node => node.VariantBinding?.KitLockSha256 is not null))
             {
                 resolved = resolved with { Vcpkg = packages with { NativeKit = true } };
             }
+
             selected.Add(tree.Key, resolved);
         }
 
         return selected;
     }
 
-    [SuppressMessage("Design", "CA1002", Justification = "Produces the owned List assigned to WorkflowReport.Toolchains by WorkflowRunner; this is an internal report-building result.")]
+    [SuppressMessage("Design", "CA1002",
+        Justification =
+            "Produces the owned List assigned to WorkflowReport.Toolchains by WorkflowRunner; this is an internal report-building result.")]
     public static List<WorkflowToolchainIdentity> Identities(
         IReadOnlyDictionary<string, WorkflowToolchainRuntime> selected) =>
-        [.. selected.OrderBy(p => p.Key, WorkflowPlanner.PathComparer).Select(pair =>
+    [
+        .. selected.OrderBy(p => p.Key, WorkflowPlanner.PathComparer).Select(pair =>
             new WorkflowToolchainIdentity(pair.Key, pair.Value.CMake, pair.Value.Ninja,
                 pair.Value.Compiler, pair.Value.Sdk, pair.Value.EnvironmentProfileId,
                 pair.Value.Generator, pair.Value.Fingerprint)
             {
                 Linux = pair.Value.Linux
-            })];
+            })
+    ];
 
     public static void RequireSameIdentity(IReadOnlyList<WorkflowToolchainIdentity> recorded,
         IReadOnlyDictionary<string, WorkflowToolchainRuntime> selected)
@@ -110,7 +119,8 @@ public static class WorkflowToolchainAdmission
             }
         }
 
-        if (properties.TryGetValue(FingerprintProperty, out string? fingerprint) || selected?.RequireConfiguredFingerprint == true)
+        if (properties.TryGetValue(FingerprintProperty, out string? fingerprint) ||
+            selected?.RequireConfiguredFingerprint == true)
         {
             if (selected?.RequireConfiguredFingerprint != true || fingerprint != selected.Fingerprint ||
                 !properties.TryGetValue("CMAKE_COMMAND", out string? cmake) ||
@@ -132,7 +142,8 @@ public static class WorkflowToolchainAdmission
              properties.GetValueOrDefault("CMAKE_C_COMPILER_TARGET") != linux.TargetTriple ||
              properties.GetValueOrDefault("CMAKE_CXX_COMPILER_TARGET") != linux.TargetTriple))
         {
-            throw new InvalidOperationException("Configured Linux SDK, linker or target differs from the managed selection.");
+            throw new InvalidOperationException(
+                "Configured Linux SDK, linker or target differs from the managed selection.");
         }
 
         if ((selected.AppleArchitecture is not null || selected.EnvironmentProfileId == "macos-appleclang") &&
@@ -141,7 +152,8 @@ public static class WorkflowToolchainAdmission
              (selected.AppleDeploymentTarget is not null &&
               properties.GetValueOrDefault("CMAKE_OSX_DEPLOYMENT_TARGET") != selected.AppleDeploymentTarget)))
         {
-            throw new InvalidOperationException("Configured macOS SDK or architecture differs from the AppleClang Kit.");
+            throw new InvalidOperationException(
+                "Configured macOS SDK or architecture differs from the AppleClang Kit.");
         }
 
         if (selected.Vcpkg is { } vcpkg &&
@@ -153,7 +165,8 @@ public static class WorkflowToolchainAdmission
              properties.GetValueOrDefault("VCPKG_CHAINLOAD_TOOLCHAIN_FILE") != vcpkg.ChainloadToolchain ||
              properties.GetValueOrDefault("VCPKG_MANIFEST_INSTALL") != "OFF"))
         {
-            throw new InvalidOperationException("Configured vcpkg package selection differs from the approved project dependencies.");
+            throw new InvalidOperationException(
+                "Configured vcpkg package selection differs from the approved project dependencies.");
         }
 
         if (selected.Vcpkg is { NativeKit: true } &&
@@ -171,7 +184,8 @@ public static class WorkflowToolchainAdmission
         static bool EqualPath(string observed, string selected) =>
             WorkflowPlanner.PathComparer.Equals(Path.GetFullPath(observed), Path.GetFullPath(selected));
 
-        if (properties.TryGetValue("CMAKE_CXX_COMPILER", out string? compiler) && !EqualPath(compiler, selected.Compiler))
+        if (properties.TryGetValue("CMAKE_CXX_COMPILER", out string? compiler) &&
+            !EqualPath(compiler, selected.Compiler))
         {
             throw new InvalidOperationException(
                 "CMake cache compiler differs from selected toolchain; use a new build tree.");

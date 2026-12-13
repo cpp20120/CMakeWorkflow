@@ -28,6 +28,7 @@ internal static class NativeLoreSnapshot
             item.GetPointer(2).SetText(pointer.LoreHash);
             item.GetPointer(3).SetText(pointer.LoreContext);
         }
+
         byte[] segment = CanonicalMessage.CreateSegment(new MessageReader(message.CopySegment(), Limits));
         return FrameCodec.Write(new MessageReader(segment, Limits));
     }
@@ -41,6 +42,7 @@ internal static class NativeLoreSnapshot
         {
             throw new InvalidDataException("Unsupported native Lore snapshot format.");
         }
+
         string id = RequiredText(root, 0);
         ListReader files = root.GetPointer(1).AsList(ListElementSize.Composite);
         SnapshotFile[] entries = new SnapshotFile[files.Count];
@@ -53,6 +55,7 @@ internal static class NativeLoreSnapshot
             {
                 throw new InvalidDataException("Invalid native snapshot file size.");
             }
+
             string path = RequiredText(item, 0);
             entries[i] = new(path, RequiredText(item, 1), (long)size)
             {
@@ -60,10 +63,12 @@ internal static class NativeLoreSnapshot
             };
             pointers[i] = new(path, RequiredText(item, 2), RequiredText(item, 3));
         }
+
         SnapshotManifest manifest = new(SnapshotIdentity.SchemaVersion, entries);
         LoreBindings bindings = new(SnapshotIdentity.SchemaVersion, id, pointers);
         return frame.SequenceEqual(Encode(manifest, bindings))
-            ? (manifest, bindings) : throw new InvalidDataException("Noncanonical native Lore snapshot.");
+            ? (manifest, bindings)
+            : throw new InvalidDataException("Noncanonical native Lore snapshot.");
     }
 
     internal static async Task<byte[]> ReadBoundedAsync(string path, CancellationToken ct)
@@ -74,11 +79,13 @@ internal static class NativeLoreSnapshot
         {
             throw new InvalidDataException("Invalid native Lore snapshot length.");
         }
+
         byte[] bytes = new byte[(int)length];
         await stream.ReadExactlyAsync(bytes, ct);
         byte[] trailing = new byte[1];
         return await stream.ReadAsync(trailing, ct) == 0
-            ? bytes : throw new InvalidDataException("Native Lore snapshot changed during read.");
+            ? bytes
+            : throw new InvalidDataException("Native Lore snapshot changed during read.");
     }
 
     private static string RequiredText(StructReader item, int index) =>

@@ -7,6 +7,7 @@ namespace CMakeWorkflow.Tooling.Tools;
 internal static class ManagedReleases
 {
     internal const string Platform = "linux-x64";
+
     internal static ManagedToolRelease CMakeRelease { get; } = new("cmake", "4.1.2", Platform,
         "https://github.com/Kitware/CMake/releases/download/v4.1.2/cmake-4.1.2-linux-x86_64.tar.gz",
         "773cc679c3a7395413bd096523f8e5d6c39f8718af4e12eb4e4195f72f35e4ab",

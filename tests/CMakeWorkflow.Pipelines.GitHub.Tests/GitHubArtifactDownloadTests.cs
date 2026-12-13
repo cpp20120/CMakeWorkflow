@@ -28,7 +28,9 @@ internal static class GitHubArtifactDownloadTests
         {
             Directory.Delete(root, recursive: true);
         }
-        Console.WriteLine("P5b2 GitHub download: pinned ID, one-hop redirect, storage isolation and verified publication passed.");
+
+        Console.WriteLine(
+            "P5b2 GitHub download: pinned ID, one-hop redirect, storage isolation and verified publication passed.");
     }
 
     private static async Task SuccessAsync(string root)
@@ -42,17 +44,17 @@ internal static class GitHubArtifactDownloadTests
         GitHubArtifactExtractionReceipt receipt = await downloader.FetchAsync(
             fixture.Pipeline, "ci", artifact, destination);
         Check(receipt.Key == artifact.Key &&
-            receipt.ArchiveSha256 == Convert.ToHexString(SHA256.HashData(zip)) &&
-            receipt.Files.Count == 1 &&
-            await File.ReadAllTextAsync(Path.Combine(destination, "output.txt")) == "hello" &&
-            transport.ApiRequests == 1 && transport.StorageRequests == 1 &&
-            transport.ObservedToken == "SECRET" &&
-            transport.ObservedApi?.AbsoluteUri ==
-                "https://api.github.com/repos/CPP20120/CMAKEWORKFLOW/actions/artifacts/12/zip" &&
-            transport.ObservedStorage?.AbsoluteUri == StorageUrl,
+              receipt.ArchiveSha256 == Convert.ToHexString(SHA256.HashData(zip)) &&
+              receipt.Files.Count == 1 &&
+              await File.ReadAllTextAsync(Path.Combine(destination, "output.txt")) == "hello" &&
+              transport.ApiRequests == 1 && transport.StorageRequests == 1 &&
+              transport.ObservedToken == "SECRET" &&
+              transport.ObservedApi?.AbsoluteUri ==
+              "https://api.github.com/repos/CPP20120/CMAKEWORKFLOW/actions/artifacts/12/zip" &&
+              transport.ObservedStorage?.AbsoluteUri == StorageUrl,
             "Artifact bytes or pinned HTTP authority were not verified.");
         Check(receipt.Key.Origin == ArtifactOrigin.GitHubActions &&
-            artifact.ExecutionBinding == ArtifactExecutionBinding.RunOnly,
+              artifact.ExecutionBinding == ArtifactExecutionBinding.RunOnly,
             "Download invented attempt-specific provenance.");
     }
 
@@ -73,22 +75,22 @@ internal static class GitHubArtifactDownloadTests
             "Uncatalogued artifact reached the download transport.");
 
         foreach (string url in new[]
-        {
-            "http://productionresultssa0.blob.core.windows.net/data",
-            "https://127.0.0.1/data",
-            "https://localhost/data",
-            "https://productionresultssa0.blob.core.windows.net.attacker.example/data",
-            "https://user:pass@productionresultssa0.blob.core.windows.net/data",
-            "https://productionresultssa0.blob.core.windows.net:8443/data",
-            "https://productionresultssa0.blob.core.windows.net/data#fragment"
-        })
+                 {
+                     "http://productionresultssa0.blob.core.windows.net/data",
+                     "https://127.0.0.1/data",
+                     "https://localhost/data",
+                     "https://productionresultssa0.blob.core.windows.net.attacker.example/data",
+                     "https://user:pass@productionresultssa0.blob.core.windows.net/data",
+                     "https://productionresultssa0.blob.core.windows.net:8443/data",
+                     "https://productionresultssa0.blob.core.windows.net/data#fragment"
+                 })
         {
             FakeTransport transport = new() { Archive = zip, Redirect = new Uri(url) };
             GitHubActionsArtifactDownloader rejected = new(fixture.Catalog, transport, "SECRET");
             await RefusedAsync<InvalidDataException>(() => rejected.FetchAsync(
                 fixture.Pipeline, "ci", artifact, Path.Combine(root, "bad-redirect")));
             Check(transport.ApiRequests == 1 && transport.StorageRequests == 0 &&
-                !Directory.Exists(Path.Combine(root, "bad-redirect")),
+                  !Directory.Exists(Path.Combine(root, "bad-redirect")),
                 "Unsafe redirect was fetched or published.");
         }
     }
@@ -99,14 +101,16 @@ internal static class GitHubArtifactDownloadTests
         using CatalogFixture fixture = new(zip);
         FederatedArtifact artifact = await fixture.ArtifactAsync();
         foreach (HttpStatusCode apiStatus in new[]
-        {
-            HttpStatusCode.Gone, HttpStatusCode.OK, HttpStatusCode.Forbidden
-        })
+                 {
+                     HttpStatusCode.Gone, HttpStatusCode.OK, HttpStatusCode.Forbidden
+                 })
         {
             FakeTransport transport = new() { Archive = zip, ApiStatus = apiStatus };
             GitHubActionsArtifactDownloader rejected = new(fixture.Catalog, transport);
+
             Task Fetch() => rejected.FetchAsync(
                 fixture.Pipeline, "ci", artifact, Path.Combine(root, "api-failed"));
+
             if (apiStatus == HttpStatusCode.Gone)
             {
                 await RefusedAsync<InvalidOperationException>(Fetch);
@@ -119,9 +123,11 @@ internal static class GitHubArtifactDownloadTests
             {
                 await RefusedAsync<InvalidDataException>(Fetch);
             }
+
             Check(transport.ApiRequests == 1 && transport.StorageRequests == 0,
                 "Unexpected storage request on failed GitHub API hop.");
         }
+
         FakeTransport noLocation = new() { Archive = zip, OmitRedirect = true };
         await RefusedAsync<InvalidDataException>(() => new GitHubActionsArtifactDownloader(
             fixture.Catalog, noLocation).FetchAsync(fixture.Pipeline, "ci", artifact,
@@ -161,6 +167,7 @@ internal static class GitHubArtifactDownloadTests
             byte[] data = Encoding.UTF8.GetBytes("hello");
             target.Write(data);
         }
+
         return buffer.ToArray();
     }
 
@@ -170,20 +177,25 @@ internal static class GitHubArtifactDownloadTests
         {
             SchemaVersion = 1,
             Name = "test",
-            Stages = [new PipelineStage
-            {
-                Id = "ci", Kind = "github.actions",
-                GitHubActions = new PipelineGitHubActionsStage
+            Stages =
+            [
+                new PipelineStage
                 {
-                    Mode = "attach", Repository = "cpp20120/CMakeWorkflow", Workflow = "ci.yml",
-                    RunId = 99, RunAttempt = 2, ExpectedHeadSha = Sha
+                    Id = "ci", Kind = "github.actions",
+                    GitHubActions = new PipelineGitHubActionsStage
+                    {
+                        Mode = "attach", Repository = "cpp20120/CMakeWorkflow", Workflow = "ci.yml",
+                        RunId = 99, RunAttempt = 2, ExpectedHeadSha = Sha
+                    }
                 }
-            }]
+            ]
         }),
         2, PipelineStageStates.Succeeded,
-        [new PipelineStageSnapshot("ci", "github.actions", PipelineStageStates.Succeeded, 2,
-            null, null, "github:cpp20120/CMakeWorkflow:ci.yml:99:2:" + Sha,
-            "github-attempt:cpp20120/CMakeWorkflow:99:2:sha256:" + new string('B', 64))]);
+        [
+            new PipelineStageSnapshot("ci", "github.actions", PipelineStageStates.Succeeded, 2,
+                null, null, "github:cpp20120/CMakeWorkflow:ci.yml:99:2:" + Sha,
+                "github-attempt:cpp20120/CMakeWorkflow:99:2:sha256:" + new string('B', 64))
+        ]);
 
     private sealed class CatalogFixture : IDisposable
     {
@@ -233,7 +245,7 @@ internal static class GitHubArtifactDownloadTests
             CancellationToken cancellationToken)
         {
             Check(request.RequestUri?.AbsoluteUri ==
-                "https://api.github.com/repos/cpp20120/CMakeWorkflow/actions/runs/99/artifacts?per_page=100&page=1",
+                  "https://api.github.com/repos/cpp20120/CMakeWorkflow/actions/runs/99/artifacts?per_page=100&page=1",
                 "Catalog requested unexpected GitHub run.");
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
@@ -274,6 +286,7 @@ internal static class GitHubArtifactDownloadTests
             {
                 response.Headers.Location = Redirect;
             }
+
             return Task.FromResult(response);
         }
 
@@ -306,6 +319,7 @@ internal static class GitHubArtifactDownloadTests
         {
             return;
         }
+
         throw new UnreachableException("Expected failure " + typeof(T).Name);
     }
 }

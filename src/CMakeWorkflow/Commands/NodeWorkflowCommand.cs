@@ -17,9 +17,11 @@ internal static partial class NodeWorkflowCommand
             await using LocalDeveloperHost host = await LocalDeveloperHost.OpenAsync(inspectRoot, cancellationToken);
             NodeProjectInspection inspection = await host.Client.Executions.InspectNodeProjectsAsync(
                 new(selection.FirstOrDefault()), cancellationToken);
-            await Console.Out.WriteLineAsync(JsonSerializer.Serialize(inspection, CommandJson.Default.NodeProjectInspection));
+            await Console.Out.WriteLineAsync(JsonSerializer.Serialize(inspection,
+                CommandJson.Default.NodeProjectInspection));
             return 0;
         }
+
         if (args is ["tests", "failed", string evidence])
         {
             NodeTestEvidence report = await TestEvidenceAsync(evidence, cancellationToken);
@@ -27,6 +29,7 @@ internal static partial class NodeWorkflowCommand
                 NodeWorkflowJson.Default.ImmutableArrayString));
             return 0;
         }
+
         if (args is ["tests", "compare", string baseline, string current])
         {
             NodeTestEvidence before = await TestEvidenceAsync(baseline, cancellationToken);
@@ -35,6 +38,7 @@ internal static partial class NodeWorkflowCommand
                 NodeWorkflowJson.Default.ImmutableArrayNodeTestChange));
             return 0;
         }
+
         if (args is ["plan", string workspace, string manifest])
         {
             (_, byte[] bytes) = Read(workspace, manifest);
@@ -46,14 +50,17 @@ internal static partial class NodeWorkflowCommand
                 string project = paths.Require(Path.Combine(paths.WorkspaceDirectory, node.Project));
                 await NodeProcessAdapter.VerifyInputsAsync(node, project, paths, cancellationToken);
             }
+
             await Console.Out.WriteLineAsync(System.Text.Encoding.UTF8.GetString(bytes));
             return 0;
         }
+
         if (args is ["run", string root, string source, string results, string requestId, .. string[] options])
         {
             int jobs = ProcessWorkflowCommand.Jobs(options);
             (string path, byte[] bytes) = Read(root, source);
-            return await ProcessWorkflowCommand.RunAsync(root, path, bytes, results, requestId, jobs, cancellationToken);
+            return await ProcessWorkflowCommand.RunAsync(root, path, bytes, results, requestId, jobs,
+                cancellationToken);
         }
 
         return await ProcessWorkflowCommand.OperationAsync(args, cancellationToken);
@@ -68,7 +75,8 @@ internal static partial class NodeWorkflowCommand
             ["setup", string channel, "--yes", "--selection-sha", string sha] =>
                 await service.SetupAsync(Channel(channel), sha, cancellationToken),
             ["verify", string sha, "--offline"] => await service.VerifyAsync(sha, cancellationToken),
-            _ => throw new ArgumentException("tooling vscode plan CHANNEL | setup CHANNEL --yes --selection-sha SHA | verify SHA --offline")
+            _ => throw new ArgumentException(
+                "tooling vscode plan CHANNEL | setup CHANNEL --yes --selection-sha SHA | verify SHA --offline")
         };
         await Console.Out.WriteLineAsync(JsonSerializer.Serialize(result, CommandJson.Default.VsCodeToolchainStatus));
         return 0;
@@ -80,7 +88,7 @@ internal static partial class NodeWorkflowCommand
         return file.Length is < 1 or > 32 * 1024 * 1024
             ? throw new InvalidDataException("Expected a bounded normalized Node.js test artifact.")
             : await JsonSerializer.DeserializeAsync(file, NodeWorkflowJson.Default.NodeTestEvidence, cancellationToken)
-            ?? throw new InvalidDataException("Expected normalized Node.js test evidence.");
+              ?? throw new InvalidDataException("Expected normalized Node.js test evidence.");
     }
 
     private static VsCodeChannel Channel(string channel) => channel switch
@@ -94,7 +102,8 @@ internal static partial class NodeWorkflowCommand
     {
         WorkspaceReadPaths paths = new(Path.GetFullPath(root));
         (string path, byte[] bytes) = ProcessWorkflowCommand.Read(root, source);
-        NodeWorkflowDefinition manifest = JsonSerializer.Deserialize(bytes, NodeWorkflowJson.Default.NodeWorkflowDefinition)
+        NodeWorkflowDefinition manifest =
+            JsonSerializer.Deserialize(bytes, NodeWorkflowJson.Default.NodeWorkflowDefinition)
             ?? throw new InvalidDataException("Expected a typed Node.js workflow.");
         _ = ProcessWorkflowDomain.ReadPlan(bytes, paths);
         return manifest.Nodes.IsDefaultOrEmpty

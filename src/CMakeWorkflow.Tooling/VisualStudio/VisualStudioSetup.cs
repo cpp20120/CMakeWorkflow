@@ -84,7 +84,8 @@ public static class VisualStudioProfileCatalog
         {
             if (!Profiles.TryGetValue(name, out string[]? entries))
             {
-                throw new ArgumentException($"Unknown Visual Studio profile '{name}'. Available: {string.Join(", ", Names)}.");
+                throw new ArgumentException(
+                    $"Unknown Visual Studio profile '{name}'. Available: {string.Join(", ", Names)}.");
             }
 
             if (name.Equals("windows-cpp", StringComparison.OrdinalIgnoreCase))
@@ -112,8 +113,10 @@ public sealed class VisualStudioSetupService(IVisualStudioSetupBackend backend)
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(request.Profiles);
         VisualStudioSetupRequest snapshot = request with { Profiles = Array.AsReadOnly(request.Profiles.ToArray()) };
-        VisualStudioProvisioningProvider provider = new(backend, cancellationToken => PlanAsync(snapshot, cancellationToken));
-        return (provider, provider.Candidate(snapshot, new(ToolPlatform.Windows, RuntimeInformation.ProcessArchitecture.ToString())));
+        VisualStudioProvisioningProvider provider = new(backend,
+            cancellationToken => PlanAsync(snapshot, cancellationToken));
+        return (provider,
+            provider.Candidate(snapshot, new(ToolPlatform.Windows, RuntimeInformation.ProcessArchitecture.ToString())));
     }
 
     public async Task<VisualStudioSetupPlan> PlanAsync(VisualStudioSetupRequest request, CancellationToken ct)
@@ -134,7 +137,8 @@ public sealed class VisualStudioSetupService(IVisualStudioSetupBackend backend)
         VisualStudioInstance? selected = null;
         if (!string.IsNullOrWhiteSpace(request.InstanceId))
         {
-            selected = installed.SingleOrDefault(x => x.Id.Equals(request.InstanceId, StringComparison.OrdinalIgnoreCase))
+            selected = installed.SingleOrDefault(x =>
+                           x.Id.Equals(request.InstanceId, StringComparison.OrdinalIgnoreCase))
                        ?? throw new ArgumentException("Specified Visual Studio instance was not found.");
         }
         else if (!string.IsNullOrWhiteSpace(request.InstallPath))
@@ -148,12 +152,14 @@ public sealed class VisualStudioSetupService(IVisualStudioSetupBackend backend)
         }
         else if (installed.Count > 1)
         {
-            throw new ArgumentException("More than one Visual Studio installation found. Specify --instance or --install-path.");
+            throw new ArgumentException(
+                "More than one Visual Studio installation found. Specify --instance or --install-path.");
         }
 
         if (selected is null && (request.BootstrapperPath is null || request.InstallPath is null))
         {
-            throw new ArgumentException("No matching Visual Studio installation. For initial install specify --bootstrapper and --install-path.");
+            throw new ArgumentException(
+                "No matching Visual Studio installation. For initial install specify --bootstrapper and --install-path.");
         }
 
         if (selected is not null && request.BootstrapperPath is not null &&
@@ -168,9 +174,13 @@ public sealed class VisualStudioSetupService(IVisualStudioSetupBackend backend)
               || selected.InstallationPath.Contains("BuildTools", StringComparison.OrdinalIgnoreCase)
             : request.BuildTools;
         IReadOnlyList<string> requestedProfiles = request.Profiles.Count == 0
-            ? ["windows-cpp"] : request.Profiles;
-        string[] profiles = [.. requestedProfiles.Select(x => x.Trim().ToUpperInvariant())
-            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+            ? ["windows-cpp"]
+            : request.Profiles;
+        string[] profiles =
+        [
+            .. requestedProfiles.Select(x => x.Trim().ToUpperInvariant())
+                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
+        ];
         IReadOnlyList<string> components = VisualStudioProfileCatalog.Resolve(profiles, buildTools);
         List<string> missing = [];
         foreach (string component in components)
@@ -183,7 +193,9 @@ public sealed class VisualStudioSetupService(IVisualStudioSetupBackend backend)
 
         string mode = selected is null ? "install" : "modify";
         string path = selected?.InstallationPath ?? Path.GetFullPath(request.InstallPath!);
-        string installer = selected is null ? Path.GetFullPath(request.BootstrapperPath!) : backend.FindSetupExecutable() ?? "";
+        string installer = selected is null
+            ? Path.GetFullPath(request.BootstrapperPath!)
+            : backend.FindSetupExecutable() ?? "";
         bool ready = selected is not null && missing.Count == 0;
         List<string> arguments = [];
         if (!ready)
@@ -222,12 +234,14 @@ public sealed class VisualStudioSetupService(IVisualStudioSetupBackend backend)
     public async Task<VisualStudioSetupResult> ApplyAsync(VisualStudioSetupRequest request,
         string approvedSha256, CancellationToken ct)
     {
-        using ProvisioningResources lease = await ProvisioningResources.AcquireAsync(ProvisioningResources.DefaultDirectory,
+        using ProvisioningResources lease = await ProvisioningResources.AcquireAsync(
+            ProvisioningResources.DefaultDirectory,
             [ProvisioningResources.VisualStudioInstaller], ct);
         VisualStudioSetupPlan before = await PlanAsync(request, ct);
         if (!before.ApprovalSha256.Equals(approvedSha256, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException("Visual Studio plan changed. Run plan again and review the new SHA-256.");
+            throw new InvalidOperationException(
+                "Visual Studio plan changed. Run plan again and review the new SHA-256.");
         }
 
         if (before.Ready)
@@ -240,7 +254,8 @@ public sealed class VisualStudioSetupService(IVisualStudioSetupBackend backend)
             throw new InvalidOperationException(before.Diagnostic);
         }
 
-        VisualStudioProvisioningProvider provider = new(backend, cancellationToken => PlanAsync(request, cancellationToken));
+        VisualStudioProvisioningProvider provider = new(backend,
+            cancellationToken => PlanAsync(request, cancellationToken));
         ProvisioningCandidate candidate = provider.Candidate(request,
             new(ToolPlatform.Windows, RuntimeInformation.ProcessArchitecture.ToString()));
         ProvisioningObservation applied = await provider.ApplyAsync(candidate,
@@ -250,10 +265,13 @@ public sealed class VisualStudioSetupService(IVisualStudioSetupBackend backend)
         bool reboot = exit == 3010;
         VisualStudioSetupPlan verified = await PlanAsync(request, ct);
         bool successful = (exit is 0 or 3010) && verified.Ready;
-        string? diagnostic = successful ? null : reboot
-            ? "Installer requested reboot. Reboot, then run doctor; no automatic retry was performed."
-            : exit != 0 ? $"Visual Studio Installer returned {exit}."
-            : "Installer exited successfully but requested components are still missing.";
+        string? diagnostic = successful
+            ? null
+            : reboot
+                ? "Installer requested reboot. Reboot, then run doctor; no automatic retry was performed."
+                : exit != 0
+                    ? $"Visual Studio Installer returned {exit}."
+                    : "Installer exited successfully but requested components are still missing.";
         return new(1, successful, exit, reboot, verified, diagnostic);
     }
 }

@@ -14,9 +14,12 @@ internal static class WorkflowProcessCharacterization
     [
         "forged tree"
     ];
+
     private static readonly string TestAssembly = typeof(WorkflowProcessCharacterization).Assembly.Location;
+
     private static readonly string DotNet = Environment.ProcessPath
-                                            ?? throw new InvalidOperationException("The .NET host path is unavailable.");
+                                            ?? throw new InvalidOperationException(
+                                                "The .NET host path is unavailable.");
 
     public static async Task RunAsync(string root)
     {
@@ -34,7 +37,11 @@ internal static class WorkflowProcessCharacterization
             await PreCanceledCallCreatesLogsButDoesNotStart(root);
             await CancellationKillsParentAndDescendant(root);
         }
-        finally { Environment.SetEnvironmentVariable("PROCESS_CHARACTERIZATION_INHERITED", previousInherited); }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PROCESS_CHARACTERIZATION_INHERITED", previousInherited);
+        }
+
         Console.WriteLine("Original workflow process dispatcher characterization passed.");
     }
 
@@ -43,8 +50,10 @@ internal static class WorkflowProcessCharacterization
         string directory = NewDirectory(root, "arguments");
         string workingDirectory = Directory.CreateDirectory(Path.Combine(directory, "working directory")).FullName;
         string reportPath = Path.Combine(directory, "worker report.json");
-        NodeResult result = Result(workingDirectory, [TestAssembly, "--workflow-process-worker", "inspect", reportPath,
-            "plain", "value with spaces", "", "semi;colon", "quoted\"value"]);
+        NodeResult result = Result(workingDirectory, [
+            TestAssembly, "--workflow-process-worker", "inspect", reportPath,
+            "plain", "value with spaces", "", "semi;colon", "quoted\"value"
+        ]);
         result.EnvironmentOverrideHash = "domain-owned-node-value";
 
         int exitCode = await WorkflowProcessDispatcher.RunAsync(result,
@@ -56,7 +65,8 @@ internal static class WorkflowProcessCharacterization
         JsonElement details = JsonElement.Parse(await File.ReadAllTextAsync(reportPath));
         Check(details.GetProperty("workingDirectory").GetString() == workingDirectory,
             "Child working directory changed.");
-        Check(string.IsNullOrEmpty(details.GetProperty("stdin").GetString()), "Child stdin was not closed immediately.");
+        Check(string.IsNullOrEmpty(details.GetProperty("stdin").GetString()),
+            "Child stdin was not closed immediately.");
         Check(details.GetProperty("explicitValue").GetString() == "explicit value",
             "Explicit child environment was lost.");
         Check(details.GetProperty("inherited").GetString() == "inherited value",
@@ -81,16 +91,20 @@ internal static class WorkflowProcessCharacterization
         string? previousInheritedTrees = Environment.GetEnvironmentVariable("CMAKE_WORKFLOW_OWNED_TREES");
         string? previousController = Environment.GetEnvironmentVariable("CMAKE_WORKFLOW_CONTROLLER_BUILD_DIR");
         string? previousMarker = Environment.GetEnvironmentVariable("PROCESS_CHARACTERIZATION_INHERITED");
-        Environment.SetEnvironmentVariable("CMAKE_WORKFLOW_OWNED_TREES", JsonSerializer.Serialize(new[] { inheritedTree }));
+        Environment.SetEnvironmentVariable("CMAKE_WORKFLOW_OWNED_TREES",
+            JsonSerializer.Serialize(new[] { inheritedTree }));
         Environment.SetEnvironmentVariable("CMAKE_WORKFLOW_CONTROLLER_BUILD_DIR", ambientController);
         Environment.SetEnvironmentVariable("PROCESS_CHARACTERIZATION_INHERITED", "inherited value");
         try
         {
-            using BuildTreeOwnership ownership = await BuildTreeOwnership.AcquireAsync([ownedTree], CancellationToken.None);
+            using BuildTreeOwnership ownership =
+                await BuildTreeOwnership.AcquireAsync([ownedTree], CancellationToken.None);
             string explicitOutput = NewDirectory(directory, "explicit");
             NodeResult overridden = Result(directory,
-            [TestAssembly, "--workflow-process-worker", "ownership",
-                Path.Combine(directory, "explicit report.json"), ownedTree, explicitController]);
+            [
+                TestAssembly, "--workflow-process-worker", "ownership",
+                Path.Combine(directory, "explicit report.json"), ownedTree, explicitController
+            ]);
             int exitCode = await WorkflowProcessDispatcher.RunAsync(overridden,
                 new Dictionary<string, string>
                 {
@@ -99,7 +113,8 @@ internal static class WorkflowProcessCharacterization
                     ["PROCESS_CHARACTERIZATION_EXPLICIT"] = "explicit value"
                 }, explicitOutput, CancellationToken.None);
             Check(exitCode == 0, "Child with explicit controller environment failed.");
-            using (JsonDocument details = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "explicit report.json"))))
+            using (JsonDocument details =
+                   JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "explicit report.json"))))
             {
                 JsonElement rootElement = details.RootElement;
                 Check(rootElement.GetProperty("ownedTrees").EnumerateArray().Select(x => x.GetString())
@@ -110,22 +125,30 @@ internal static class WorkflowProcessCharacterization
                 Check(rootElement.GetProperty("inherited").GetString() == "inherited value"
                       && rootElement.GetProperty("explicitValue").GetString() == "explicit value",
                     "Inherited or explicit ordinary environment was lost.");
-                Check(rootElement.GetProperty("ownedRejection").GetString()?.Contains("already owned", StringComparison.Ordinal) == true,
+                Check(
+                    rootElement.GetProperty("ownedRejection").GetString()
+                        ?.Contains("already owned", StringComparison.Ordinal) == true,
                     "Inherited active-tree protection did not reach the child process.");
-                Check(rootElement.GetProperty("controllerRejection").GetString()?.Contains("identical", StringComparison.Ordinal) == true,
+                Check(
+                    rootElement.GetProperty("controllerRejection").GetString()
+                        ?.Contains("identical", StringComparison.Ordinal) == true,
                     "Explicit nested-controller protection did not reach the child process.");
             }
 
             NodeResult ambient = Result(directory,
-            [TestAssembly, "--workflow-process-worker", "ownership",
-                Path.Combine(directory, "ambient report.json"), ownedTree, ambientController]);
+            [
+                TestAssembly, "--workflow-process-worker", "ownership",
+                Path.Combine(directory, "ambient report.json"), ownedTree, ambientController
+            ]);
             string ambientOutput = NewDirectory(directory, "ambient");
             exitCode = await WorkflowProcessDispatcher.RunAsync(ambient,
                 new Dictionary<string, string>(), ambientOutput, CancellationToken.None);
             Check(exitCode == 0, "Child with inherited controller environment failed.");
-            using JsonDocument ambientDetails = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "ambient report.json")));
+            using JsonDocument ambientDetails =
+                JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, "ambient report.json")));
             Check(ambientDetails.RootElement.GetProperty("controller").GetString() == ambientController
-                  && ambientDetails.RootElement.GetProperty("controllerRejection").GetString()?.Contains("identical", StringComparison.Ordinal) == true,
+                  && ambientDetails.RootElement.GetProperty("controllerRejection").GetString()
+                      ?.Contains("identical", StringComparison.Ordinal) == true,
                 "Ambient controller rejection was not inherited by the child process.");
             Pass("inherited tree propagation, explicit environment precedence and child nested-tree rejection");
         }
@@ -171,8 +194,9 @@ internal static class WorkflowProcessCharacterization
         NodeResult result = Result(directory, []);
         result.Executable = executable;
 
-        MissingWorkflowToolException error = await Throws<MissingWorkflowToolException>(() => WorkflowProcessDispatcher.RunAsync(result,
-            new Dictionary<string, string>(), directory, CancellationToken.None));
+        MissingWorkflowToolException error = await Throws<MissingWorkflowToolException>(() =>
+            WorkflowProcessDispatcher.RunAsync(result,
+                new Dictionary<string, string>(), directory, CancellationToken.None));
         Check(error.Executable == executable && error.Message ==
             $"Required executable '{executable}' could not be started.",
             "Missing executable error projection changed.");
@@ -281,8 +305,14 @@ internal static class WorkflowProcessCharacterization
         finally
         {
             await cancellation.CancelAsync();
-            try { _ = await execution; }
-            catch (OperationCanceledException) { }
+            try
+            {
+                _ = await execution;
+            }
+            catch (OperationCanceledException)
+            {
+            }
+
             StopProcess(parentPid);
             StopProcess(childPid);
         }
@@ -329,7 +359,8 @@ internal static class WorkflowProcessCharacterization
 
         if (OperatingSystem.IsLinux())
         {
-            string stat = Path.Combine("/proc", processId.ToString(System.Globalization.CultureInfo.CurrentCulture), "stat");
+            string stat = Path.Combine("/proc", processId.ToString(System.Globalization.CultureInfo.CurrentCulture),
+                "stat");
             if (!File.Exists(stat))
             {
                 return false;
@@ -398,6 +429,7 @@ internal static class WorkflowProcessCharacterization
     }
 
     private static void Pass(string test) => Console.WriteLine("PASS process characterization: " + test);
+
     private static void Check(bool valid, string message)
     {
         if (!valid)
@@ -429,19 +461,21 @@ internal static class WorkflowProcessTestWorker
                             resident[i]++;
                         }
                     }
+
                     GC.KeepAlive(resident);
                     return 0;
                 }
             case "resource-parent":
                 {
                     ProcessStartInfo childInfo = new(Environment.ProcessPath
-                        ?? throw new InvalidOperationException("The .NET host path is unavailable."))
+                                                     ?? throw new InvalidOperationException(
+                                                         "The .NET host path is unavailable."))
                     { UseShellExecute = false };
                     childInfo.ArgumentList.Add(typeof(WorkflowProcessTestWorker).Assembly.Location);
                     childInfo.ArgumentList.Add("--workflow-process-worker");
                     childInfo.ArgumentList.Add("resource-burn");
                     using Process child = Process.Start(childInfo)
-                        ?? throw new UnreachableException("Cannot start resource worker.");
+                                          ?? throw new UnreachableException("Cannot start resource worker.");
                     await child.WaitForExitAsync();
                     return child.ExitCode;
                 }
@@ -472,8 +506,15 @@ internal static class WorkflowProcessTestWorker
                 {
                     static string? Rejection(string path)
                     {
-                        try { BuildTreeOwnership.RejectController(path, null); }
-                        catch (InvalidOperationException error) { return error.Message; }
+                        try
+                        {
+                            BuildTreeOwnership.RejectController(path, null);
+                        }
+                        catch (InvalidOperationException error)
+                        {
+                            return error.Message;
+                        }
+
                         return null;
                     }
 
@@ -521,25 +562,29 @@ internal static class WorkflowProcessTestWorker
                 await File.AppendAllTextAsync(args[1], "finished\n");
                 return 0;
             case "exit-output":
-                await File.WriteAllTextAsync(args[1], Environment.ProcessId.ToString(System.Globalization.CultureInfo.CurrentCulture));
+                await File.WriteAllTextAsync(args[1],
+                    Environment.ProcessId.ToString(System.Globalization.CultureInfo.CurrentCulture));
                 await Console.Out.WriteLineAsync("gated output");
                 return 0;
             case "quiet-pid":
-                await File.WriteAllTextAsync(args[1], Environment.ProcessId.ToString(System.Globalization.CultureInfo.CurrentCulture));
+                await File.WriteAllTextAsync(args[1],
+                    Environment.ProcessId.ToString(System.Globalization.CultureInfo.CurrentCulture));
                 return 0;
             case "wait":
                 await File.WriteAllTextAsync(args[1], "ready");
                 await Task.Delay(Timeout.InfiniteTimeSpan);
                 return 0;
             case "wait-pid":
-                await File.WriteAllTextAsync(args[1], Environment.ProcessId.ToString(System.Globalization.CultureInfo.CurrentCulture));
+                await File.WriteAllTextAsync(args[1],
+                    Environment.ProcessId.ToString(System.Globalization.CultureInfo.CurrentCulture));
                 await File.WriteAllTextAsync(args[2], "ready");
                 await Task.Delay(Timeout.InfiniteTimeSpan);
                 return 0;
             case "spawn":
                 {
                     ProcessStartInfo childInfo = new(Environment.ProcessPath
-                                                     ?? throw new InvalidOperationException("The .NET host path is unavailable."))
+                                                     ?? throw new InvalidOperationException(
+                                                         "The .NET host path is unavailable."))
                     { UseShellExecute = false };
                     foreach (string? argument in new[]
                              {
@@ -550,7 +595,8 @@ internal static class WorkflowProcessTestWorker
                         childInfo.ArgumentList.Add(argument);
                     }
 
-                    using Process child = Process.Start(childInfo) ?? throw new UnreachableException("Cannot start worker child.");
+                    using Process child = Process.Start(childInfo) ??
+                                          throw new UnreachableException("Cannot start worker child.");
                     await File.WriteAllTextAsync(args[1], Environment.ProcessId + "|" + child.Id);
                     await child.WaitForExitAsync();
                     return child.ExitCode;
@@ -558,7 +604,8 @@ internal static class WorkflowProcessTestWorker
             case "spawn-flood":
                 {
                     ProcessStartInfo childInfo = new(Environment.ProcessPath
-                                                     ?? throw new InvalidOperationException("The .NET host path is unavailable."))
+                                                     ?? throw new InvalidOperationException(
+                                                         "The .NET host path is unavailable."))
                     { UseShellExecute = false };
                     foreach (string? argument in new[]
                              {
@@ -569,7 +616,8 @@ internal static class WorkflowProcessTestWorker
                         childInfo.ArgumentList.Add(argument);
                     }
 
-                    using Process child = Process.Start(childInfo) ?? throw new UnreachableException("Cannot start worker child.");
+                    using Process child = Process.Start(childInfo) ??
+                                          throw new UnreachableException("Cannot start worker child.");
                     await File.WriteAllTextAsync(args[1], Environment.ProcessId + "|" + child.Id);
                     while (true)
                     {
@@ -581,5 +629,4 @@ internal static class WorkflowProcessTestWorker
                 throw new ArgumentException("Unknown workflow process worker mode: " + args[0]);
         }
     }
-
 }

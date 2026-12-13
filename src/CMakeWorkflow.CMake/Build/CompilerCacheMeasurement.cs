@@ -5,8 +5,12 @@ using CMakeWorkflow.Core;
 
 namespace CMakeWorkflow.CMake.Build;
 
-internal sealed class CompilerCacheMeasurement(CompilerCacheProfile profile, string output, string logStem,
-    string workingDirectory, IReadOnlyDictionary<string, string> inherited)
+internal sealed class CompilerCacheMeasurement(
+    CompilerCacheProfile profile,
+    string output,
+    string logStem,
+    string workingDirectory,
+    IReadOnlyDictionary<string, string> inherited)
 {
     private sealed record ServerCounters(long Requests, long Hits, long Misses, double? CompilerWorkSeconds);
 
@@ -43,7 +47,8 @@ internal sealed class CompilerCacheMeasurement(CompilerCacheProfile profile, str
                 result = ReadCcache(result, ct);
             }
             else if (before is { } first && await ReadSccacheAsync(ct) is { } last
-                     && last.Requests >= first.Requests && last.Hits >= first.Hits && last.Misses >= first.Misses)
+                                         && last.Requests >= first.Requests && last.Hits >= first.Hits &&
+                                         last.Misses >= first.Misses)
             {
                 result = result with
                 {
@@ -51,7 +56,9 @@ internal sealed class CompilerCacheMeasurement(CompilerCacheProfile profile, str
                     Hits = last.Hits - first.Hits,
                     Misses = last.Misses - first.Misses,
                     CompilerWorkSeconds = last.CompilerWorkSeconds is { } end
-                        && first.CompilerWorkSeconds is { } start && end >= start ? end - start : null
+                                          && first.CompilerWorkSeconds is { } start && end >= start
+                        ? end - start
+                        : null
                 };
             }
         }
@@ -131,8 +138,8 @@ internal sealed class CompilerCacheMeasurement(CompilerCacheProfile profile, str
                 Count(stats, "cache_misses"), Duration(stats));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception
-                                      or JsonException or KeyNotFoundException or InvalidOperationException
-                                      or FormatException or OverflowException)
+                                          or JsonException or KeyNotFoundException or InvalidOperationException
+                                          or FormatException or OverflowException)
         {
             return null;
         }
@@ -156,8 +163,10 @@ internal sealed class CompilerCacheMeasurement(CompilerCacheProfile profile, str
             }
 
             double? seconds = root.TryGetProperty("compileSeconds", out JsonElement time)
-                && time.ValueKind == JsonValueKind.Number && time.TryGetDouble(out double duration)
-                && double.IsFinite(duration) && duration >= 0 ? duration : null;
+                              && time.ValueKind == JsonValueKind.Number && time.TryGetDouble(out double duration)
+                              && double.IsFinite(duration) && duration >= 0
+                ? duration
+                : null;
             return result with
             {
                 BytesRead = NonnegativeInteger(root, "bytesRead"),
@@ -166,7 +175,7 @@ internal sealed class CompilerCacheMeasurement(CompilerCacheProfile profile, str
             };
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException
-                                      or InvalidOperationException)
+                                          or InvalidOperationException)
         {
             return result;
         }
@@ -184,5 +193,8 @@ internal sealed class CompilerCacheMeasurement(CompilerCacheProfile profile, str
 
     private static long? NonnegativeInteger(JsonElement root, string key) =>
         root.ValueKind == JsonValueKind.Object && root.TryGetProperty(key, out JsonElement value)
-        && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long parsed) && parsed >= 0 ? parsed : null;
+                                               && value.ValueKind == JsonValueKind.Number &&
+                                               value.TryGetInt64(out long parsed) && parsed >= 0
+            ? parsed
+            : null;
 }

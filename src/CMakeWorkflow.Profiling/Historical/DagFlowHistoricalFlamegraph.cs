@@ -125,6 +125,7 @@ public static partial class DagFlowHistoricalFlamegraph
             throw new InvalidDataException(
                 $"Incomplete period-weighted perf script: samples={samples}, rejected={rejected}.");
         }
+
         // Persist an indexed prefix tree, not nested { c: [...] } objects. A real
         // unwound call chain can contain thousands of frames; JSON depth must
         // not depend on the length of the captured call chain.
@@ -213,11 +214,11 @@ public static partial class DagFlowHistoricalFlamegraph
             }
 
             JsonArray nodes = tree["nodes"]?.AsArray()
-                        ?? throw new InvalidDataException("Missing indexed flamegraph nodes.");
+                              ?? throw new InvalidDataException("Missing indexed flamegraph nodes.");
             foreach (JsonNode? item in nodes)
             {
                 JsonObject node = item?.AsObject()
-                           ?? throw new InvalidDataException("Invalid indexed flamegraph node.");
+                                  ?? throw new InvalidDataException("Invalid indexed flamegraph node.");
                 int parent = node["p"]?.GetValue<int>()
                              ?? throw new InvalidDataException("Missing parent index.");
                 if (parent < -1 || (frames.Count == 0 ? parent != -1 : parent >= frames.Count || parent < 0))
@@ -226,9 +227,9 @@ public static partial class DagFlowHistoricalFlamegraph
                 }
 
                 string name = node["n"]?.GetValue<string>()
-                           ?? throw new InvalidDataException("Missing frame name.");
+                              ?? throw new InvalidDataException("Missing frame name.");
                 long weight = node["v"]?.GetValue<long>()
-                             ?? throw new InvalidDataException("Missing frame weight.");
+                              ?? throw new InvalidDataException("Missing frame weight.");
                 if (weight < 0)
                 {
                     throw new InvalidDataException("Negative flamegraph weight.");
@@ -245,9 +246,9 @@ public static partial class DagFlowHistoricalFlamegraph
             {
                 (JsonObject? node, int parent) = pending.Pop();
                 string name = node["n"]?.GetValue<string>()
-                           ?? throw new InvalidDataException("Missing legacy frame name.");
+                              ?? throw new InvalidDataException("Missing legacy frame name.");
                 long weight = node["v"]?.GetValue<long>()
-                             ?? throw new InvalidDataException("Missing legacy frame weight.");
+                              ?? throw new InvalidDataException("Missing legacy frame weight.");
                 if (weight < 0)
                 {
                     throw new InvalidDataException("Negative legacy flamegraph weight.");
@@ -256,7 +257,7 @@ public static partial class DagFlowHistoricalFlamegraph
                 int index = frames.Count;
                 frames.Add(new WeightedFrame(parent, name, weight));
                 JsonArray children = node["c"]?.AsArray()
-                               ?? throw new InvalidDataException("Missing legacy flamegraph children.");
+                                     ?? throw new InvalidDataException("Missing legacy flamegraph children.");
                 foreach (JsonNode? child in children.Reverse())
                 {
                     pending.Push((child?.AsObject()
@@ -265,7 +266,9 @@ public static partial class DagFlowHistoricalFlamegraph
             }
         }
 
-        return frames.Count == 0 ? throw new InvalidDataException("Empty flamegraph.") : (IReadOnlyList<WeightedFrame>)frames;
+        return frames.Count == 0
+            ? throw new InvalidDataException("Empty flamegraph.")
+            : (IReadOnlyList<WeightedFrame>)frames;
     }
 
     private sealed record DrawFrame(string Name, long X, int Depth, long Total);

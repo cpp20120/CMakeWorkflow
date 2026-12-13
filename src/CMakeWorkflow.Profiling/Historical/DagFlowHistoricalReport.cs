@@ -32,7 +32,8 @@ public static class DagFlowHistoricalReport
             (HistoricalNumericalStore store, VerifiedHistoricalCompletion? terminal) =
                 await HistoricalNumericalStore.ReadAuthorityAsync(directory, checkPath, ct);
             return await RenderNativeAsync(directory, store,
-                terminal ?? throw new InvalidDataException("The native historical capture has no committed completion."),
+                terminal ?? throw new InvalidDataException(
+                    "The native historical capture has no committed completion."),
                 checkPath, checkMetadataRead, ct);
         }
 
@@ -50,9 +51,11 @@ public static class DagFlowHistoricalReport
         {
             throw new InvalidDataException("A native historical projection cannot substitute for its authority.");
         }
+
         string snapshot = Path.Combine(directory, "source");
         foreach ((string? path, JsonNode? hashNode) in manifest["source_sha256"]?.AsObject()
-                                         ?? throw new InvalidDataException("Source snapshot identity is missing."))
+                                                       ?? throw new InvalidDataException(
+                                                           "Source snapshot identity is missing."))
         {
             string source = Path.GetFullPath(Path.Combine(snapshot, path));
             if (!source.StartsWith(snapshot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
@@ -68,7 +71,7 @@ public static class DagFlowHistoricalReport
         }
 
         foreach ((string? name, JsonNode? node) in manifest["binaries"]?.AsObject()
-                                     ?? throw new InvalidDataException("Binary identity is missing."))
+                                                   ?? throw new InvalidDataException("Binary identity is missing."))
         {
             JsonObject binary = node?.AsObject() ?? throw new InvalidDataException("Invalid binary: " + name);
             string binaryPath = binary["path"]!.GetValue<string>();
@@ -83,8 +86,8 @@ public static class DagFlowHistoricalReport
         if (manifest["diagnostic_frame_pointers"] is JsonObject fpIdentity)
         {
             foreach ((string? name, JsonNode? node) in fpIdentity["binaries"]?.AsObject()
-                                         ?? throw new InvalidDataException(
-                                             "Missing diagnostic frame-pointer binary identities."))
+                                                       ?? throw new InvalidDataException(
+                                                           "Missing diagnostic frame-pointer binary identities."))
             {
                 JsonObject binary = node?.AsObject() ?? throw new InvalidDataException("Invalid FP binary: " + name);
                 string binaryPath = binary["path"]!.GetValue<string>();
@@ -116,14 +119,18 @@ public static class DagFlowHistoricalReport
     }
 
     private static async Task<int> RenderNativeAsync(string directory, HistoricalNumericalStore store,
-        VerifiedHistoricalCompletion terminal, Action<string>? checkPath, Action<string>? checkMetadataRead, CancellationToken ct)
+        VerifiedHistoricalCompletion terminal, Action<string>? checkPath, Action<string>? checkMetadataRead,
+        CancellationToken ct)
     {
         OrderedCommandJournal journal = new(directory, historicalAuthority: true);
         IReadOnlyList<OrderedCommandJournal.Entry> entries = journal.ReadHistoricalDispatch(checkPath);
-        Dictionary<string, OrderedCommandJournal.Entry> commands = entries.ToDictionary(entry => entry.Intent.Label, StringComparer.Ordinal);
-        JsonArray rows = await DagFlowHistoricalCapture.ExportNativeAsync(directory, store, terminal, entries, checkPath, ct);
+        Dictionary<string, OrderedCommandJournal.Entry> commands =
+            entries.ToDictionary(entry => entry.Intent.Label, StringComparer.Ordinal);
+        JsonArray rows =
+            await DagFlowHistoricalCapture.ExportNativeAsync(directory, store, terminal, entries, checkPath, ct);
 
-        return await RenderCoreAsync(directory, rows, terminal.Result.FramePointers is not null, ReadTreeAsync, checkPath, ct);
+        return await RenderCoreAsync(directory, rows, terminal.Result.FramePointers is not null, ReadTreeAsync,
+            checkPath, ct);
 
         async Task<JsonObject?> ReadTreeAsync(string label, bool fp)
         {
@@ -138,7 +145,8 @@ public static class DagFlowHistoricalReport
             JsonObject tree = DagFlowHistoricalFlamegraph.Parse(input, ct);
             await WriteOutputAsync("flamegraph.json", tree.ToJsonString() + "\n");
             await WriteOutputAsync("hotspots.txt", await ReadOutputAsync(fp ? "fp-hotspots-" : "periodic-flat-"));
-            await WriteOutputAsync("callgraph.txt", await ReadOutputAsync(fp ? "fp-callgraph-" : "periodic-callgraph-"));
+            await WriteOutputAsync("callgraph.txt",
+                await ReadOutputAsync(fp ? "fp-callgraph-" : "periodic-callgraph-"));
             return tree;
 
             Task<string> ReadOutputAsync(string prefix) =>
@@ -183,14 +191,14 @@ public static class DagFlowHistoricalReport
         JsonObject release = [];
         JsonObject framePointers = [];
         StringBuilder body = new("""
-                                     <!doctype html><html lang="en"><meta charset="utf-8"><title>DagFlow O3 / Full LTO</title>
-                                     <style>body{font:15px system-ui;margin:2rem;color:#19212c}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:.5rem;text-align:right}td:first-child,td:nth-child(3){text-align:left}a{color:#145eb0}thead{background:#eee}</style>
-                                     <h1>bench/stress_harness.cpp: O3 versus O3 + Full LTO</h1>
-                                     <p>Timings and counters come from separate processes. Flamegraph widths are sums of sample periods, not elapsed time. Diagnostic frame-pointer builds are excluded from timing and counter tables. Frequency and host load are not attested.</p>
-                                     <p><a href="summary.csv">Counters (CSV)</a> · <a href="manifest.json">Manifest</a></p>
-                                     <table><thead><tr><th>Build</th><th>Workers</th><th>Scenario</th><th>Time, µs</th><th>Cycles, M</th><th>Instructions, M</th><th>Branches, M</th><th>Branch misses, M</th><th>Cache refs, M</th><th>Cache misses, M</th><th>Page faults</th><th>Samples</th><th>Profiles</th></tr></thead><tbody>
+                                 <!doctype html><html lang="en"><meta charset="utf-8"><title>DagFlow O3 / Full LTO</title>
+                                 <style>body{font:15px system-ui;margin:2rem;color:#19212c}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:.5rem;text-align:right}td:first-child,td:nth-child(3){text-align:left}a{color:#145eb0}thead{background:#eee}</style>
+                                 <h1>bench/stress_harness.cpp: O3 versus O3 + Full LTO</h1>
+                                 <p>Timings and counters come from separate processes. Flamegraph widths are sums of sample periods, not elapsed time. Diagnostic frame-pointer builds are excluded from timing and counter tables. Frequency and host load are not attested.</p>
+                                 <p><a href="summary.csv">Counters (CSV)</a> · <a href="manifest.json">Manifest</a></p>
+                                 <table><thead><tr><th>Build</th><th>Workers</th><th>Scenario</th><th>Time, µs</th><th>Cycles, M</th><th>Instructions, M</th><th>Branches, M</th><th>Branch misses, M</th><th>Cache refs, M</th><th>Cache misses, M</th><th>Page faults</th><th>Samples</th><th>Profiles</th></tr></thead><tbody>
 
-                                     """);
+                                 """);
         foreach (JsonNode? rowNode in rows)
         {
             ct.ThrowIfCancellationRequested();
@@ -213,7 +221,7 @@ public static class DagFlowHistoricalReport
 
             string path = Path.Combine(directory, "profiles", label);
             JsonObject tree = await readTree(label, false)
-                ?? throw new InvalidDataException("Missing historical flamegraph: " + label);
+                              ?? throw new InvalidDataException("Missing historical flamegraph: " + label);
             await WriteAsync(Path.Combine(path, "flamegraph.svg"), DagFlowHistoricalFlamegraph.Svg(tree, label));
             release[label] = Stats(tree);
             string fpPath = Path.Combine(directory, "profiles-fp", label);
@@ -268,16 +276,16 @@ public static class DagFlowHistoricalReport
         if (!File.Exists(readme))
         {
             await WriteAsync(readme, """
-                                                 # DagFlow O3 versus Full LTO
+                                     # DagFlow O3 versus Full LTO
 
-                                                 Open [index.html](index.html) for time, counters and sampled stacks.
-                                                 [summary.csv](summary.csv) contains exact metrics and [manifest.json](manifest.json)
-                                                 records source, binary identities and measurement settings.
+                                     Open [index.html](index.html) for time, counters and sampled stacks.
+                                     [summary.csv](summary.csv) contains exact metrics and [manifest.json](manifest.json)
+                                     records source, binary identities and measurement settings.
 
-                                                 Timings and counters come from distinct processes; frame-pointer captures
-                                                 are diagnostic and do not contribute to the timing or counter summary.
-                                                 CPU frequency, co-running system load and off-CPU time are not attested.
-                                                 """);
+                                     Timings and counters come from distinct processes; frame-pointer captures
+                                     are diagnostic and do not contribute to the timing or counter summary.
+                                     CPU frequency, co-running system load and off-CPU time are not attested.
+                                     """);
         }
 
         return release.Count + framePointers.Count;
@@ -315,13 +323,15 @@ public static class DagFlowHistoricalReport
                 ["sampled_cycles"] = total,
                 ["missing_callchain_samples"] = tree["metadata"]!["missing_callchain_samples"]!.GetValue<long>(),
                 ["max_depth"] = depth,
-                ["top_self"] = new JsonArray([.. self.OrderByDescending(x => x.Value).Take(15)
-                .Select(x => (JsonNode?)new JsonObject
-                {
-                    ["symbol"] = x.Key,
-                    ["sampled_cycles"] = x.Value,
-                    ["pct"] = 100.0 * x.Value / total
-                })])
+                ["top_self"] = new JsonArray([
+                    .. self.OrderByDescending(x => x.Value).Take(15)
+                        .Select(x => (JsonNode?)new JsonObject
+                        {
+                            ["symbol"] = x.Key,
+                            ["sampled_cycles"] = x.Value,
+                            ["pct"] = 100.0 * x.Value / total
+                        })
+                ])
             };
     }
 }

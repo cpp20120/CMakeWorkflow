@@ -13,8 +13,12 @@ namespace CMakeWorkflow.Campaigns;
 
 internal static class CampaignRecovery
 {
-    private sealed record Retained(CampaignRecoveryStatus Status, CampaignTrialEvidence.Snapshot Trial,
-        object Definition, CampaignTerminalEvidence? Terminal, byte[]? Projection);
+    private sealed record Retained(
+        CampaignRecoveryStatus Status,
+        CampaignTrialEvidence.Snapshot Trial,
+        object Definition,
+        CampaignTerminalEvidence? Terminal,
+        byte[]? Projection);
 
     internal static string Guard(string path, Action<string>? guard)
     {
@@ -33,6 +37,7 @@ internal static class CampaignRecovery
         {
             _ = Directory.CreateDirectory(root);
         }
+
         return File.Open(Guard(Path.Combine(root, ".lock"), guard), create ? FileMode.OpenOrCreate : FileMode.Open,
             FileAccess.ReadWrite, FileShare.None);
     }
@@ -54,9 +59,11 @@ internal static class CampaignRecovery
         byte[] frame = terminal.Encode();
         if (terminal.TrialJournal is { } id)
         {
-            string retained = Path.Combine(CampaignTrialEvidence.TrialDirectory(run, id), CampaignTerminalEvidence.FileName);
+            string retained = Path.Combine(CampaignTrialEvidence.TrialDirectory(run, id),
+                CampaignTerminalEvidence.FileName);
             await WriteExactAsync(retained, frame, guard, ct);
         }
+
         await WriteExactAsync(authority, frame, guard, ct);
         await RecoveryFaults.HitAsync("campaign-after-terminal", null, ct);
         await WriteAsync(Path.Combine(run, terminal.Report), projection, guard, ct);
@@ -64,7 +71,8 @@ internal static class CampaignRecovery
         {
             CampaignCompletion completion = new(2, terminal.Campaign, terminal.Report, terminal.ReportSha256,
                 terminal.StartedAt, terminal.FinishedAt, terminal.Status);
-            string json = JsonSerializer.Serialize(completion, CampaignCompletionJson.Default.CampaignCompletion) + "\n";
+            string json = JsonSerializer.Serialize(completion, CampaignCompletionJson.Default.CampaignCompletion) +
+                          "\n";
             await WriteAsync(Path.Combine(run, "campaign-completion.json"), Encoding.UTF8.GetBytes(json), guard, ct);
         }
     }
@@ -84,7 +92,8 @@ internal static class CampaignRecovery
         }
     }
 
-    internal static async Task<CampaignRecoveryStatus> InspectAsync(CampaignRecoveryRequest request, Action<string>? guard,
+    internal static async Task<CampaignRecoveryStatus> InspectAsync(CampaignRecoveryRequest request,
+        Action<string>? guard,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -99,7 +108,8 @@ internal static class CampaignRecovery
         }
     }
 
-    internal static async Task<CampaignRecoveryStatus> ResumeAsync(CampaignRecoveryRequest request, Action<string>? guard,
+    internal static async Task<CampaignRecoveryStatus> ResumeAsync(CampaignRecoveryRequest request,
+        Action<string>? guard,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -117,10 +127,13 @@ internal static class CampaignRecovery
                     Reason = "The selected trial no longer owns publication in this run directory."
                 };
             }
-            if (retained.Status.Action is CampaignRecoveryAction.PreserveForReconciliation or CampaignRecoveryAction.RepairEvidence)
+
+            if (retained.Status.Action is CampaignRecoveryAction.PreserveForReconciliation
+                or CampaignRecoveryAction.RepairEvidence)
             {
                 return retained.Status;
             }
+
             if (retained.Terminal is { } terminal && retained.Projection is { } projection)
             {
                 await PublishCompletionAsync(run, terminal, projection, guard, ct);
@@ -138,6 +151,7 @@ internal static class CampaignRecovery
                 string report = Guard(Path.Combine(run, retained.Trial.Admission["report"]!), guard);
                 _ = await CampaignService.ContinueMutationAsync(retained.Definition, report, retained.Trial, guard, ct);
             }
+
             return (await ReadAsync(run, request.TrialId, guard, ct)).Status;
         }
         catch (Exception error) when (IsEvidenceError(error))
@@ -163,15 +177,18 @@ internal static class CampaignRecovery
         string trialPath = Guard(Path.Combine(trial.Directory, CampaignTerminalEvidence.FileName), guard);
         CampaignTerminalEvidence? current = await ReadTerminalAsync(mainPath, ct);
         CampaignTerminalEvidence? terminal = await ReadTerminalAsync(trialPath, ct);
-        if (terminal is not null && (terminal.TrialJournal != id || (current?.TrialJournal == id && current != terminal)))
+        if (terminal is not null &&
+            (terminal.TrialJournal != id || (current?.TrialJournal == id && current != terminal)))
         {
             throw new InvalidDataException("Campaign completion conflicts with the selected trial.");
         }
+
         terminal ??= current?.TrialJournal == id ? current : null;
         if (terminal?.IsQueueMutation == true)
         {
             kind = "queue-mutation";
         }
+
         (DocumentCodec definitionCodec, DocumentCodec resultCodec) = kind switch
         {
             "mutation" => (DocumentCodec.MutationDefinitionCapnp, DocumentCodec.MutationResultCapnp),
@@ -180,12 +197,16 @@ internal static class CampaignRecovery
             "fuzz" => (DocumentCodec.FuzzDefinitionCapnp, DocumentCodec.FuzzResultCapnp),
             _ => throw new InvalidDataException("Unsupported campaign trial kind.")
         };
-        string store = campaign == "fuzz" ? FuzzRunDocuments.StorePath(run) : CampaignEvidenceDocuments.TrialStorePath(run, id);
-        string definitionId = trial.Admission.GetValueOrDefault("definitionDocumentId") ?? terminal?.DefinitionDocumentId ??
-            throw new InvalidDataException("The selected trial has no typed definition.");
+        string store = campaign == "fuzz"
+            ? FuzzRunDocuments.StorePath(run)
+            : CampaignEvidenceDocuments.TrialStorePath(run, id);
+        string definitionId = trial.Admission.GetValueOrDefault("definitionDocumentId") ??
+                              terminal?.DefinitionDocumentId ??
+                              throw new InvalidDataException("The selected trial has no typed definition.");
         string definitionBlob = trial.Admission.GetValueOrDefault("definitionBlobId") ?? terminal?.DefinitionBlobId ??
             throw new InvalidDataException("The selected trial has no typed definition payload.");
-        CampaignDocumentBinding definitionBinding = CampaignDocumentBinding.Parse(definitionId, definitionBlob, definitionCodec);
+        CampaignDocumentBinding definitionBinding =
+            CampaignDocumentBinding.Parse(definitionId, definitionBlob, definitionCodec);
         object definition = await CampaignEvidenceDocuments.ReadAsync<object>(store, "definition", definitionBinding,
             bytes => kind switch
             {
@@ -194,14 +215,21 @@ internal static class CampaignRecovery
                 "weak-memory" => WeakMemoryDefinitionEvidence.Decode(bytes),
                 _ => FuzzDefinition.Decode(bytes)
             }, guard, ct);
-        List<string> evidence = [Path.Combine(trial.Directory, OrderedCommandJournal.NamespaceName, "journal.sqlite"),
-            CampaignEvidenceDocuments.BlobPath(store, definitionBinding.Blob)];
-        DocumentDescriptor? result = await CampaignEvidenceDocuments.ResolveAsync(store, "result", resultCodec, guard, ct);
+        List<string> evidence =
+        [
+            Path.Combine(trial.Directory, OrderedCommandJournal.NamespaceName, "journal.sqlite"),
+            CampaignEvidenceDocuments.BlobPath(store, definitionBinding.Blob)
+        ];
+        DocumentDescriptor? result =
+            await CampaignEvidenceDocuments.ResolveAsync(store, "result", resultCodec, guard, ct);
         if (terminal is not null && (result is null || terminal.ResultDocumentId != result.Id.Value ||
-            terminal.ResultBlobId != result.Blob.Value || terminal.Report != report || terminal.Campaign != campaign))
+                                     terminal.ResultBlobId != result.Blob.Value || terminal.Report != report ||
+                                     terminal.Campaign != campaign))
         {
-            throw new InvalidDataException("Terminal evidence is missing its original result or conflicts with trial admission.");
+            throw new InvalidDataException(
+                "Terminal evidence is missing its original result or conflicts with trial admission.");
         }
+
         if (result is not null)
         {
             evidence.Add(CampaignEvidenceDocuments.BlobPath(store, result.Blob));
@@ -209,18 +237,25 @@ internal static class CampaignRecovery
             {
                 throw new InvalidDataException("A result was published for a trial with unresolved command intent.");
             }
+
             bool committed = terminal is not null;
             (terminal, byte[] projection) = definition is FuzzDefinition fuzz
                 ? await FuzzRunCampaign.RecoverResultAsync(run, trial, fuzz, result, terminal, guard, ct)
                 : await MutationNativeRun.RecoverResultAsync(run, trial, definition, result, terminal, guard, ct);
-            CampaignRecoveryState state = committed ? CampaignRecoveryState.Terminal : CampaignRecoveryState.PublishedResult;
-            CampaignRecoveryAction action = committed ? CampaignRecoveryAction.RestoreProjection : CampaignRecoveryAction.PublishCompletion;
+            CampaignRecoveryState state =
+                committed ? CampaignRecoveryState.Terminal : CampaignRecoveryState.PublishedResult;
+            CampaignRecoveryAction action = committed
+                ? CampaignRecoveryAction.RestoreProjection
+                : CampaignRecoveryAction.PublishCompletion;
             if (committed)
             {
                 evidence.Add(File.Exists(trialPath) ? trialPath : mainPath);
             }
-            return new(new(id, kind, state, action, null, evidence, null, terminal.Status), trial, definition, terminal, projection);
+
+            return new(new(id, kind, state, action, null, evidence, null, terminal.Status), trial, definition, terminal,
+                projection);
         }
+
         OrderedCommandJournal.Entry? last = trial.Commands.Count == 0 ? null : trial.Commands[^1];
         if (last is { RecoveryState: CampaignRecoveryState.UnknownExternalOutcome } unknown)
         {
@@ -230,19 +265,29 @@ internal static class CampaignRecovery
                 evidence.Add(Path.Combine(run, "corpus"));
                 evidence.Add(Path.Combine(run, "artifacts"));
             }
-            return new(new(id, kind, CampaignRecoveryState.UnknownExternalOutcome, CampaignRecoveryAction.PreserveForReconciliation,
-                unknown.Intent.Label, evidence, "Dispatch intent committed without a verified external outcome."), trial, definition, null, null);
+
+            return new(new(id, kind, CampaignRecoveryState.UnknownExternalOutcome,
+                    CampaignRecoveryAction.PreserveForReconciliation,
+                    unknown.Intent.Label, evidence, "Dispatch intent committed without a verified external outcome."),
+                trial, definition, null, null);
         }
+
         string operation = last?.Intent.Label ?? "trial-00000001";
-        CampaignRecoveryState incomplete = trial.Commands.Count == 0 ? CampaignRecoveryState.Admitted :
-            CampaignRecoveryState.CommittedOutcome;
+        CampaignRecoveryState incomplete = trial.Commands.Count == 0
+            ? CampaignRecoveryState.Admitted
+            : CampaignRecoveryState.CommittedOutcome;
         if (definition is FuzzDefinition && await FuzzRunCampaign.HasPartialEvidenceAsync(run, trial, guard, ct))
         {
             incomplete = CampaignRecoveryState.PartialDomainEvidence;
         }
+
         return new(new(id, kind, incomplete,
-            trial.CanResume ? CampaignRecoveryAction.VerifyAndContinue : CampaignRecoveryAction.PreserveForReconciliation,
-            operation, evidence, trial.CanResume ? null : "This admission predates retained execution inputs."), trial, definition, null, null);
+                trial.CanResume
+                    ? CampaignRecoveryAction.VerifyAndContinue
+                    : CampaignRecoveryAction.PreserveForReconciliation,
+                operation, evidence, trial.CanResume ? null : "This admission predates retained execution inputs."),
+            trial,
+            definition, null, null);
     }
 
     private static async Task<CampaignTerminalEvidence?> ReadTerminalAsync(string path, CancellationToken ct) =>

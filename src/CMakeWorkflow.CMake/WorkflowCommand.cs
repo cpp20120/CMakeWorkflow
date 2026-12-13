@@ -18,7 +18,8 @@ public static class WorkflowCommand
         byte[] native = StandaloneWorkflowEvidence.EncodeManifest(document);
         WorkflowPlan plan = await WorkflowPlanner.LoadDocumentAsync(originalPath, document,
             StandaloneWorkflowEvidence.Hex(bytes), [], null, ct);
-        PlanDiagnostic? error = plan.Nodes.SelectMany(node => node.Diagnostics).FirstOrDefault(item => item.Severity == "Error");
+        PlanDiagnostic? error = plan.Nodes.SelectMany(node => node.Diagnostics)
+            .FirstOrDefault(item => item.Severity == "Error");
         if (error is not null)
         {
             throw new InvalidOperationException(error.Message);
@@ -85,24 +86,30 @@ public static class WorkflowCommand
             throw new ArgumentException("--resume-dir only supports workflow run without --only/--results-dir.");
         }
 
-        using StandaloneWorkflowEvidence? retained = resumeDirectory is not null && StandaloneWorkflowEvidence.Exists(resumeDirectory)
-            ? StandaloneWorkflowEvidence.Open(resumeDirectory, writable: true) : null;
+        using StandaloneWorkflowEvidence? retained =
+            resumeDirectory is not null && StandaloneWorkflowEvidence.Exists(resumeDirectory)
+                ? StandaloneWorkflowEvidence.Open(resumeDirectory, writable: true)
+                : null;
         StandaloneWorkflowEvidence.Input? admitted = retained?.ReadInput();
         byte[]? encoded = null;
         WorkflowPlan plan;
         if (admitted is not null)
         {
             if (!WorkflowPlanner.PathComparer.Equals(Path.GetFullPath(args[0]), admitted.Source) ||
-                (controller is not null && !WorkflowPlanner.PathComparer.Equals(Path.GetFullPath(controller), admitted.Controller)))
+                (controller is not null &&
+                 !WorkflowPlanner.PathComparer.Equals(Path.GetFullPath(controller), admitted.Controller)))
             {
                 throw new InvalidDataException("Resume source or controller differs from admission.");
             }
-            plan = await StandaloneWorkflowAdmission.LoadPlanAsync(admitted, retained!.ReadCheckpoint(admitted).Report, ct);
+
+            plan = await StandaloneWorkflowAdmission.LoadPlanAsync(admitted, retained!.ReadCheckpoint(admitted).Report,
+                ct);
         }
         else if (command == "run" && resumeDirectory is null)
         {
             byte[] bytes = await File.ReadAllBytesAsync(args[0], ct);
-            WorkflowDocument document = JsonSerializer.Deserialize(bytes, WorkflowDefinitionJson.Default.WorkflowDocument)
+            WorkflowDocument document =
+                JsonSerializer.Deserialize(bytes, WorkflowDefinitionJson.Default.WorkflowDocument)
                 ?? throw new InvalidDataException("Empty workflow document.");
             encoded = StandaloneWorkflowEvidence.EncodeManifest(document);
             plan = await WorkflowPlanner.LoadDocumentAsync(args[0], document, StandaloneWorkflowEvidence.Hex(bytes),
@@ -112,21 +119,24 @@ public static class WorkflowCommand
         {
             plan = await WorkflowPlanner.LoadAsync(args[0], only, controller, ct);
         }
+
         if (json && command == "plan")
         {
             WorkflowPlanView view = WorkflowQueries.PlanView(plan);
-            await Console.Out.WriteLineAsync(JsonSerializer.Serialize(view, Serialization.WorkflowProtocolJson.Default.WorkflowPlanView));
+            await Console.Out.WriteLineAsync(JsonSerializer.Serialize(view,
+                Serialization.WorkflowProtocolJson.Default.WorkflowPlanView));
         }
         else
         {
             foreach (PlannedNode node in plan.Nodes)
             {
-                await Console.Error.WriteLineAsync($"{node.Definition.Id}: {node.Definition.Kind} {node.Target.Target} " +
-                                        $"[{node.Target.BuildDirectory}] requested-config={node.Requested.Configuration ?? "<unspecified>"} " +
-                                        $"requested-preset={node.Requested.ConfigurePreset ?? "<unspecified>"} " +
-                                        $"observed={node.Observed.State} configs=[{string.Join(", ", node.Observed.Configurations)}] " +
-                                        $"after=[{string.Join(", ", node.Dependencies)}] resources=[{string.Join(", ", node.Definition.Resources)}]" +
-                                        (node.Definition.Exclusive ? " exclusive" : ""));
+                await Console.Error.WriteLineAsync(
+                    $"{node.Definition.Id}: {node.Definition.Kind} {node.Target.Target} " +
+                    $"[{node.Target.BuildDirectory}] requested-config={node.Requested.Configuration ?? "<unspecified>"} " +
+                    $"requested-preset={node.Requested.ConfigurePreset ?? "<unspecified>"} " +
+                    $"observed={node.Observed.State} configs=[{string.Join(", ", node.Observed.Configurations)}] " +
+                    $"after=[{string.Join(", ", node.Dependencies)}] resources=[{string.Join(", ", node.Definition.Resources)}]" +
+                    (node.Definition.Exclusive ? " exclusive" : ""));
                 foreach (PlanDiagnostic diagnostic in node.Diagnostics)
                 {
                     await Console.Error.WriteLineAsync($"  {diagnostic.Severity}: {diagnostic.Message}");
@@ -139,6 +149,7 @@ public static class WorkflowCommand
             await Console.Error.WriteLineAsync(
                 "Scheduling: operations sharing a physical build tree or named resource conflict; exclusive nodes conflict with all nodes. Plain IDE/Ninja builds do not participate in tool locks.");
         }
+
         // Both plan and run must reject a known-invalid selected graph *before*
         // creating result files, acquiring leases or launching independent branches.
         // A configure predecessor can defer checks to runtime (Severity=Runtime).
@@ -163,16 +174,19 @@ public static class WorkflowCommand
         string output = resumeDirectory is null
             ? Path.Combine(Path.GetFullPath(results), $"{DateTimeOffset.UtcNow:yyyyMMddTHHmmssfffZ}-{Guid.NewGuid():N}")
             : Path.GetFullPath(resumeDirectory);
-        IReadOnlyDictionary<string, WorkflowToolchainRuntime> toolchains = await WorkflowToolchainAdmission.ResolveAsync(plan, toolchainProvider, ct);
+        IReadOnlyDictionary<string, WorkflowToolchainRuntime> toolchains =
+            await WorkflowToolchainAdmission.ResolveAsync(plan, toolchainProvider, ct);
         _ = Directory.CreateDirectory(output);
         if (encoded is not null)
         {
             await StandaloneWorkflowAdmission.PublishAsync(output, controller, plan, jobs, encoded, toolchains, ct);
         }
+
         onRunDirectory?.Invoke(output);
         await Console.Error.WriteLineAsync($"[CMakeWorkflow] Results: {output}");
         using StandaloneWorkflowEvidence? created = encoded is null
-            ? null : StandaloneWorkflowEvidence.Open(output, writable: true);
+            ? null
+            : StandaloneWorkflowEvidence.Open(output, writable: true);
         StandaloneWorkflowEvidence? evidence = retained ?? created;
         if (evidence is null)
         {
@@ -183,7 +197,8 @@ public static class WorkflowCommand
         StandaloneWorkflowEvidence.Input input = admitted ?? evidence.ReadInput();
         await StandaloneWorkflowAdmission.VerifyPlanAsync(evidence, input, plan, toolchains, ct);
         (int code, _) = await WorkflowRunner.RunWithEventJournalAsync(plan, admitted?.Jobs ?? jobs, output, ct,
-            extension, json, resume: admitted is not null, toolchains: toolchains, checkpoint: evidence.Persistence(input));
+            extension, json, resume: admitted is not null, toolchains: toolchains,
+            checkpoint: evidence.Persistence(input));
         return code;
     }
 }

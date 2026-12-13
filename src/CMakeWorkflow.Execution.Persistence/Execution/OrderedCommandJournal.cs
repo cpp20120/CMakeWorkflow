@@ -13,24 +13,41 @@ namespace CMakeWorkflow.CMake.Execution;
 // Request-owned ordered execution, not Host admission and not another scheduler.
 // Only the owner may dispatch. The SQLite intent must commit before an external
 // effect; an incomplete entry is never permission to launch it again.
-internal sealed partial class OrderedCommandJournal(string directory, bool historicalAuthority = false, string? journalPath = null)
+internal sealed partial class OrderedCommandJournal(
+    string directory,
+    bool historicalAuthority = false,
+    string? journalPath = null)
 {
     internal const string NamespaceName = "commands.native";
     private const int ApplicationId = 0x434D574A;
     private readonly string output = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
 
-    internal sealed record Intent(string Label, string StartedUtc, string[] Argv, string WorkingDirectory,
-        int? TimeoutSeconds, string? DeclaredOutput, string EnvironmentSha256, bool CaptureLogs,
+    internal sealed record Intent(
+        string Label,
+        string StartedUtc,
+        string[] Argv,
+        string WorkingDirectory,
+        int? TimeoutSeconds,
+        string? DeclaredOutput,
+        string EnvironmentSha256,
+        bool CaptureLogs,
         string? ExecutableSha256 = null);
 
-    internal sealed record Outcome(int? ReturnCode, bool? TimedOut, double ElapsedSeconds,
-        string? StdoutSha256 = null, string? StderrSha256 = null, string? OutputSha256 = null,
-        string? ObservedOutput = null, ProcessResourceUsage? Resources = null);
+    internal sealed record Outcome(
+        int? ReturnCode,
+        bool? TimedOut,
+        double ElapsedSeconds,
+        string? StdoutSha256 = null,
+        string? StderrSha256 = null,
+        string? OutputSha256 = null,
+        string? ObservedOutput = null,
+        ProcessResourceUsage? Resources = null);
 
     internal sealed record Entry(Intent Intent, Outcome? Outcome)
     {
         internal CampaignRecoveryState RecoveryState => Outcome is { ReturnCode: not null } or { TimedOut: true }
-            ? CampaignRecoveryState.CommittedOutcome : CampaignRecoveryState.UnknownExternalOutcome;
+            ? CampaignRecoveryState.CommittedOutcome
+            : CampaignRecoveryState.UnknownExternalOutcome;
 
         internal JsonObject Project()
         {
@@ -59,6 +76,7 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
                 result["processResources"] = JsonSerializer.SerializeToNode(outcome.Resources,
                     WorkflowJson.Default.ProcessResourceUsage);
             }
+
             return result;
         }
 
@@ -76,13 +94,17 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
         return Path.Exists(root) || new DirectoryInfo(root).LinkTarget is not null;
     }
 
-    internal static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    internal static string Hash(string value) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
     internal static string EnvironmentHash(IReadOnlyDictionary<string, string> environment) => Hash(new JsonArray(
-        [.. environment.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => (JsonNode?)new JsonArray(
-            JsonValue.Create(x.Key), JsonValue.Create(x.Value)))]).ToJsonString());
+    [
+        .. environment.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => (JsonNode?)new JsonArray(
+            JsonValue.Create(x.Key), JsonValue.Create(x.Value)))
+    ]).ToJsonString());
 
-    internal static Intent Prepare(string label, string executable, IEnumerable<string> arguments, string workingDirectory,
+    internal static Intent Prepare(string label, string executable, IEnumerable<string> arguments,
+        string workingDirectory,
         int? timeoutSeconds, string? declaredOutput, IReadOnlyDictionary<string, string> environment,
         bool captureLogs, string? executableSha256 = null) => new(label,
         DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture), [executable, .. arguments],
@@ -98,28 +120,29 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
         {
             throw new InvalidDataException("Ordered command evidence already exists; use a fresh directory.");
         }
+
         _ = Directory.CreateDirectory(root);
         using SqliteConnection db = Open(SqliteOpenMode.ReadWriteCreate);
         using SqliteTransaction tx = db.BeginTransaction();
         using SqliteCommand sql = db.CreateCommand();
         sql.Transaction = tx;
         sql.CommandText = """
-            CREATE TABLE metadata(id INTEGER PRIMARY KEY CHECK(id=1), directory TEXT NOT NULL,
-                command_count INTEGER NOT NULL CHECK(command_count>=0), schedule_sha TEXT) STRICT;
-            INSERT INTO metadata VALUES(1,$directory,0,NULL);
-            CREATE TABLE commands(seq INTEGER PRIMARY KEY CHECK(seq>0), label TEXT NOT NULL UNIQUE,
-                started TEXT NOT NULL, working_directory TEXT NOT NULL, timeout_seconds INTEGER,
-                declared_output TEXT, environment_sha TEXT NOT NULL, capture_logs INTEGER NOT NULL CHECK(capture_logs IN(0,1)),
-                executable_sha TEXT, arg_count INTEGER NOT NULL CHECK(arg_count>0),
-                completed INTEGER NOT NULL CHECK(completed IN(0,1)), return_code INTEGER, timed_out INTEGER CHECK(timed_out IN(0,1)),
-                elapsed REAL, stdout_sha TEXT, stderr_sha TEXT, output_sha TEXT, observed_output TEXT,
-                resource_version INTEGER, resource_scope TEXT, resource_method TEXT, resource_interval INTEGER,
-                resource_samples INTEGER, resource_peak INTEGER, resource_cpu REAL, digest TEXT NOT NULL) STRICT;
-            CREATE TABLE arguments(seq INTEGER NOT NULL REFERENCES commands(seq), position INTEGER NOT NULL CHECK(position>=0),
-                value TEXT NOT NULL, PRIMARY KEY(seq,position)) STRICT;
-            PRAGMA application_id=1129142090;
-            PRAGMA user_version=1;
-            """;
+                          CREATE TABLE metadata(id INTEGER PRIMARY KEY CHECK(id=1), directory TEXT NOT NULL,
+                              command_count INTEGER NOT NULL CHECK(command_count>=0), schedule_sha TEXT) STRICT;
+                          INSERT INTO metadata VALUES(1,$directory,0,NULL);
+                          CREATE TABLE commands(seq INTEGER PRIMARY KEY CHECK(seq>0), label TEXT NOT NULL UNIQUE,
+                              started TEXT NOT NULL, working_directory TEXT NOT NULL, timeout_seconds INTEGER,
+                              declared_output TEXT, environment_sha TEXT NOT NULL, capture_logs INTEGER NOT NULL CHECK(capture_logs IN(0,1)),
+                              executable_sha TEXT, arg_count INTEGER NOT NULL CHECK(arg_count>0),
+                              completed INTEGER NOT NULL CHECK(completed IN(0,1)), return_code INTEGER, timed_out INTEGER CHECK(timed_out IN(0,1)),
+                              elapsed REAL, stdout_sha TEXT, stderr_sha TEXT, output_sha TEXT, observed_output TEXT,
+                              resource_version INTEGER, resource_scope TEXT, resource_method TEXT, resource_interval INTEGER,
+                              resource_samples INTEGER, resource_peak INTEGER, resource_cpu REAL, digest TEXT NOT NULL) STRICT;
+                          CREATE TABLE arguments(seq INTEGER NOT NULL REFERENCES commands(seq), position INTEGER NOT NULL CHECK(position>=0),
+                              value TEXT NOT NULL, PRIMARY KEY(seq,position)) STRICT;
+                          PRAGMA application_id=1129142090;
+                          PRAGMA user_version=1;
+                          """;
         _ = sql.Parameters.AddWithValue("$directory", output);
         _ = sql.ExecuteNonQuery();
         if (campaignDefinition is not null)
@@ -136,11 +159,13 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
                 value.Value = (object?)item ?? DBNull.Value;
                 _ = sql.ExecuteNonQuery();
             }
+
             sql.Parameters.Clear();
             sql.CommandText = "UPDATE metadata SET schedule_sha=$sha WHERE id=1;";
             Bind(sql, "$sha", HashFields(campaignDefinition));
             _ = sql.ExecuteNonQuery();
         }
+
         tx.Commit();
         DurableByteWriter.SyncDeploymentDirectory(root);
         DurableByteWriter.SyncDeploymentDirectory(output);
@@ -155,10 +180,12 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
             guard?.Invoke(candidate);
             ArtifactStoreFiles.RequireUnredirected(candidate);
         }
+
         if (mode != SqliteOpenMode.ReadWriteCreate && !File.Exists(path))
         {
             throw new InvalidDataException("Missing native ordered command journal.");
         }
+
         SqliteConnection? db = null;
         try
         {
@@ -174,9 +201,9 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
             if (mode != SqliteOpenMode.ReadWriteCreate)
             {
                 sql.CommandText = """
-                    SELECT count(*) FROM pragma_application_id,pragma_user_version
-                    WHERE application_id=$id AND (user_version=$version OR ($admit=1 AND user_version=1));
-                    """;
+                                  SELECT count(*) FROM pragma_application_id,pragma_user_version
+                                  WHERE application_id=$id AND (user_version=$version OR ($admit=1 AND user_version=1));
+                                  """;
                 _ = sql.Parameters.AddWithValue("$id", ApplicationId);
                 _ = sql.Parameters.AddWithValue("$version", historicalAuthority ? 2 : 1);
                 _ = sql.Parameters.AddWithValue("$admit", admitHistorical ? 1 : 0);
@@ -184,13 +211,16 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
                 {
                     throw new InvalidDataException("Unrecognized native ordered command journal.");
                 }
+
                 sql.Parameters.Clear();
             }
+
             if (mode != SqliteOpenMode.ReadOnly)
             {
                 sql.CommandText = "PRAGMA synchronous=FULL;";
                 _ = sql.ExecuteNonQuery();
             }
+
             SqliteConnection result = db;
             db = null;
             return result;
@@ -208,16 +238,22 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
         _ = Read(db, tx);
         using SqliteCommand sql = db.CreateCommand();
         sql.Transaction = tx;
-        sql.CommandText = "UPDATE metadata SET schedule_sha=$sha WHERE id=1 AND schedule_sha IS NULL AND command_count=0;";
+        sql.CommandText =
+            "UPDATE metadata SET schedule_sha=$sha WHERE id=1 AND schedule_sha IS NULL AND command_count=0;";
         Bind(sql, "$sha", digest);
         if (sql.ExecuteNonQuery() != 1)
         {
             throw new InvalidDataException("Cannot bind an already admitted historical schedule.");
         }
+
         tx.Commit();
     }
 
-    internal sealed record HistoricalScheduleReference(string Document, string Blob, string PublicSha256, string? Approval = null);
+    internal sealed record HistoricalScheduleReference(
+        string Document,
+        string Blob,
+        string PublicSha256,
+        string? Approval = null);
 
     internal HistoricalScheduleReference? FindHistoricalSchedule(Action<string>? guard = null)
     {
@@ -235,13 +271,15 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
         {
             return null;
         }
+
         sql.CommandText = """
-            SELECT h.document,h.blob,h.public_sha,h.approval FROM historical_schedule h
-            JOIN metadata m ON m.schedule_sha=h.blob WHERE h.id=1 AND m.directory=$directory;
-            """;
+                          SELECT h.document,h.blob,h.public_sha,h.approval FROM historical_schedule h
+                          JOIN metadata m ON m.schedule_sha=h.blob WHERE h.id=1 AND m.directory=$directory;
+                          """;
         Bind(sql, "$directory", output);
         using SqliteDataReader row = sql.ExecuteReader();
-        return row.Read() ? new(row.GetString(0), row.GetString(1), row.GetString(2), Text(row, 3))
+        return row.Read()
+            ? new(row.GetString(0), row.GetString(1), row.GetString(2), Text(row, 3))
             : throw new InvalidDataException("Missing native historical schedule reference.");
     }
 
@@ -253,9 +291,9 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
         using SqliteCommand sql = db.CreateCommand();
         sql.Transaction = tx;
         sql.CommandText = """
-            UPDATE metadata SET schedule_sha=$blob WHERE id=1 AND
-            ((schedule_sha IS NULL AND $previous IS NULL AND command_count=0) OR schedule_sha=$previous);
-            """;
+                          UPDATE metadata SET schedule_sha=$blob WHERE id=1 AND
+                          ((schedule_sha IS NULL AND $previous IS NULL AND command_count=0) OR schedule_sha=$previous);
+                          """;
         Bind(sql, "$blob", reference.Blob);
         Bind(sql, "$previous", previous);
         if (sql.ExecuteNonQuery() != 1)
@@ -265,14 +303,14 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
 
         sql.Parameters.Clear();
         sql.CommandText = """
-            CREATE TABLE historical_schedule (
-                id INTEGER PRIMARY KEY CHECK(id=1),
-                document TEXT NOT NULL CHECK(length(document)=64),
-                blob TEXT NOT NULL CHECK(length(blob)=64),
-                public_sha TEXT NOT NULL CHECK(length(public_sha)=64),
-                approval TEXT CHECK(approval IS NULL OR length(approval)=64)
-            ) STRICT;
-            """;
+                          CREATE TABLE historical_schedule (
+                              id INTEGER PRIMARY KEY CHECK(id=1),
+                              document TEXT NOT NULL CHECK(length(document)=64),
+                              blob TEXT NOT NULL CHECK(length(blob)=64),
+                              public_sha TEXT NOT NULL CHECK(length(public_sha)=64),
+                              approval TEXT CHECK(approval IS NULL OR length(approval)=64)
+                          ) STRICT;
+                          """;
         _ = sql.ExecuteNonQuery();
         sql.CommandText = "INSERT INTO historical_schedule VALUES(1,$document,$blob,$sha,$approval);";
         Bind(sql, "$document", reference.Document);
@@ -302,7 +340,8 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
         return new JsonArray([.. Read(db, tx).Select(x => (JsonNode?)x.Project())]);
     }
 
-    internal static async Task<JsonArray> LoadProjectionAsync(string directory, bool requireNative, CancellationToken ct,
+    internal static async Task<JsonArray> LoadProjectionAsync(string directory, bool requireNative,
+        CancellationToken ct,
         Action<string>? guard = null, bool writable = false)
     {
         ct.ThrowIfCancellationRequested();
@@ -310,6 +349,7 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
         {
             return new OrderedCommandJournal(directory).ReadProjection(guard, writable);
         }
+
         string path = Path.Combine(directory, "commands.json");
         guard?.Invoke(path);
         JsonArray result = File.Exists(path)
@@ -324,7 +364,8 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
     {
         if (commands.OfType<JsonObject>().Any(x => x.ContainsKey("nativeJournalVersion")))
         {
-            throw new InvalidDataException("Native ordered command journal is missing; cannot use its JSON projection.");
+            throw new InvalidDataException(
+                "Native ordered command journal is missing; cannot use its JSON projection.");
         }
     }
 
@@ -340,8 +381,10 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
             {
                 throw new InvalidDataException("Ordered command journal belongs to another directory.");
             }
+
             count = row.GetInt32(1);
         }
+
         Dictionary<int, List<string>> arguments = [];
         sql.CommandText = "SELECT seq,position,value FROM arguments ORDER BY seq,position;";
         using (SqliteDataReader row = sql.ExecuteReader())
@@ -354,50 +397,62 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
                     values = [];
                     arguments.Add(seq, values);
                 }
+
                 if (row.GetInt32(1) != values.Count)
                 {
                     throw new InvalidDataException("Ordered command argument sequence is damaged.");
                 }
+
                 values.Add(row.GetString(2));
             }
         }
+
         sql.CommandText = """
-            SELECT seq,label,started,working_directory,timeout_seconds,declared_output,environment_sha,capture_logs,
-                executable_sha,arg_count,completed,return_code,timed_out,elapsed,stdout_sha,stderr_sha,output_sha,
-                observed_output,resource_version,resource_scope,resource_method,resource_interval,resource_samples,
-                resource_peak,resource_cpu,digest FROM commands ORDER BY seq;
-            """;
+                          SELECT seq,label,started,working_directory,timeout_seconds,declared_output,environment_sha,capture_logs,
+                              executable_sha,arg_count,completed,return_code,timed_out,elapsed,stdout_sha,stderr_sha,output_sha,
+                              observed_output,resource_version,resource_scope,resource_method,resource_interval,resource_samples,
+                              resource_peak,resource_cpu,digest FROM commands ORDER BY seq;
+                          """;
         List<Entry> entries = [];
         using SqliteDataReader reader = sql.ExecuteReader();
         while (reader.Read())
         {
             int seq = reader.GetInt32(0);
-            if (seq != entries.Count + 1 || !arguments.Remove(seq, out List<string>? argv) || argv.Count != reader.GetInt32(9))
+            if (seq != entries.Count + 1 || !arguments.Remove(seq, out List<string>? argv) ||
+                argv.Count != reader.GetInt32(9))
             {
                 throw new InvalidDataException("Ordered command journal sequence is damaged.");
             }
+
             Intent intent = new(reader.GetString(1), reader.GetString(2), [.. argv], reader.GetString(3),
                 reader.IsDBNull(4) ? null : reader.GetInt32(4), Text(reader, 5), reader.GetString(6),
                 reader.GetBoolean(7), Text(reader, 8));
             Outcome? outcome = null;
             if (reader.GetBoolean(10))
             {
-                ProcessResourceUsage? resources = reader.IsDBNull(18) ? null : new(reader.GetInt32(18), reader.GetString(19),
-                    reader.GetString(20), reader.GetInt32(21), reader.GetInt32(22),
-                    reader.IsDBNull(23) ? null : reader.GetInt64(23), reader.IsDBNull(24) ? null : reader.GetDouble(24));
+                ProcessResourceUsage? resources = reader.IsDBNull(18)
+                    ? null
+                    : new(reader.GetInt32(18), reader.GetString(19),
+                        reader.GetString(20), reader.GetInt32(21), reader.GetInt32(22),
+                        reader.IsDBNull(23) ? null : reader.GetInt64(23),
+                        reader.IsDBNull(24) ? null : reader.GetDouble(24));
                 outcome = new(reader.IsDBNull(11) ? null : reader.GetInt32(11),
                     reader.IsDBNull(12) ? null : reader.GetBoolean(12), reader.GetDouble(13),
                     Text(reader, 14), Text(reader, 15), Text(reader, 16), Text(reader, 17), resources);
             }
+
             Entry entry = new(intent, outcome);
             if (entry.Digest() != reader.GetString(25))
             {
                 throw new InvalidDataException("Ordered command evidence digest changed.");
             }
+
             entries.Add(entry);
         }
+
         return entries.Count != count || arguments.Count != 0
-            ? throw new InvalidDataException("Ordered command journal has missing or orphaned evidence.") : entries;
+            ? throw new InvalidDataException("Ordered command journal has missing or orphaned evidence.")
+            : entries;
     }
 
     // Definition and journal digests use a length-delimited binary preimage; no
@@ -417,6 +472,7 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
                 }
             }
         }
+
         return Convert.ToHexStringLower(SHA256.HashData(bytes.ToArray()));
     }
 
@@ -434,10 +490,11 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
                 definition.Add(row.GetString(0), Text(row, 1));
             }
         }
+
         string digest = HashFields(definition);
         sql.CommandText = "SELECT schedule_sha FROM metadata WHERE id=1;";
         return sql.ExecuteScalar() is not string stored || stored != digest ||
-            (expectedDigest is not null && digest != expectedDigest)
+               (expectedDigest is not null && digest != expectedDigest)
             ? throw new InvalidDataException("Campaign definition digest changed.")
             : definition;
     }
@@ -449,7 +506,8 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
         return ReadCampaignDefinition(db, tx);
     }
 
-    internal (string Digest, IReadOnlyList<Entry> Commands) ReadCampaign(string campaign, string report, bool requireComplete,
+    internal (string Digest, IReadOnlyList<Entry> Commands) ReadCampaign(string campaign, string report,
+        bool requireComplete,
         string? definitionDocument, string? definitionBlob, Action<string>? guard = null)
     {
         (Dictionary<string, string?> definition, IReadOnlyList<Entry> entries) = ReadCampaignSnapshot(guard);
@@ -460,6 +518,7 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
         {
             throw new InvalidDataException("Campaign journal does not match terminal evidence.");
         }
+
         using MemoryStream bytes = new();
         using (BinaryWriter writer = new(bytes, Encoding.UTF8, leaveOpen: true))
         {
@@ -471,6 +530,7 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
                 writer.Write(entry.Digest());
             }
         }
+
         return (Convert.ToHexStringLower(SHA256.HashData(bytes.ToArray())), entries);
     }
 
@@ -508,23 +568,30 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
             {
                 _ = ReadCampaignDefinition(db, tx, campaignDefinitionDigest);
             }
+
             if (entries.Count != expectedCount || entries.Any(x => x.Intent.Label == intent.Label ||
-                    (campaignDefinitionDigest is null
-                        ? x.Outcome is not { ReturnCode: 0, TimedOut: false }
-                        : x.Outcome is not { ReturnCode: not null, TimedOut: not null })))
+                                                                   (campaignDefinitionDigest is null
+                                                                       ? x.Outcome is not
+                                                                       { ReturnCode: 0, TimedOut: false }
+                                                                       : x.Outcome is not
+                                                                       {
+                                                                           ReturnCode: not null, TimedOut: not null
+                                                                       })))
             {
-                throw new InvalidDataException("Cannot append: ordered command journal changed or has an unresolved prior outcome.");
+                throw new InvalidDataException(
+                    "Cannot append: ordered command journal changed or has an unresolved prior outcome.");
             }
         }
+
         int seq = checked(expectedCount + 1);
         using SqliteCommand sql = db.CreateCommand();
         sql.Transaction = tx;
         sql.CommandText = """
-            INSERT INTO commands(seq,label,started,working_directory,timeout_seconds,declared_output,environment_sha,
-                capture_logs,executable_sha,arg_count,completed,digest)
-            VALUES($seq,$label,$started,$working,$timeout,$declared,$environment,$capture,$executable,$argc,0,$digest);
-            UPDATE metadata SET command_count=$seq WHERE id=1;
-            """;
+                          INSERT INTO commands(seq,label,started,working_directory,timeout_seconds,declared_output,environment_sha,
+                              capture_logs,executable_sha,arg_count,completed,digest)
+                          VALUES($seq,$label,$started,$working,$timeout,$declared,$environment,$capture,$executable,$argc,0,$digest);
+                          UPDATE metadata SET command_count=$seq WHERE id=1;
+                          """;
         Bind(sql, "$seq", seq);
         Bind(sql, "$label", intent.Label);
         Bind(sql, "$started", intent.StartedUtc);
@@ -548,16 +615,19 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
             value.Value = intent.Argv[i];
             _ = sql.ExecuteNonQuery();
         }
+
         tx.Commit();
     }
 
-    internal void Complete(Intent intent, Outcome outcome, int expectedCount, string? campaignDefinitionDigest = null) =>
+    internal void Complete(Intent intent, Outcome outcome, int expectedCount,
+        string? campaignDefinitionDigest = null) =>
         CompleteCore(intent, outcome, expectedCount, campaignDefinitionDigest, indexed: false);
 
     internal void CompleteHistorical(Intent intent, Outcome outcome, int expectedCount) =>
         CompleteCore(intent, outcome, expectedCount, null, indexed: true);
 
-    private void CompleteCore(Intent intent, Outcome outcome, int expectedCount, string? campaignDefinitionDigest, bool indexed)
+    private void CompleteCore(Intent intent, Outcome outcome, int expectedCount, string? campaignDefinitionDigest,
+        bool indexed)
     {
         using SqliteConnection db = Open(SqliteOpenMode.ReadWrite);
         using SqliteTransaction tx = db.BeginTransaction();
@@ -573,20 +643,22 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
             {
                 _ = ReadCampaignDefinition(db, tx, campaignDefinitionDigest);
             }
+
             if (entries.Count == 0 || entries.Count != expectedCount || entries[^1].Outcome is not null ||
                 entries[^1].Digest() != digest)
             {
                 throw new InvalidDataException("Ordered command completion does not match the committed intent.");
             }
         }
+
         using SqliteCommand sql = db.CreateCommand();
         sql.Transaction = tx;
         sql.CommandText = """
-            UPDATE commands SET completed=1,return_code=$code,timed_out=$timed,elapsed=$elapsed,stdout_sha=$stdout,
-                stderr_sha=$stderr,output_sha=$output,observed_output=$observed,resource_version=$version,
-                resource_scope=$scope,resource_method=$method,resource_interval=$interval,resource_samples=$samples,
-                resource_peak=$peak,resource_cpu=$cpu,digest=$digest WHERE seq=$seq AND completed=0;
-            """;
+                          UPDATE commands SET completed=1,return_code=$code,timed_out=$timed,elapsed=$elapsed,stdout_sha=$stdout,
+                              stderr_sha=$stderr,output_sha=$output,observed_output=$observed,resource_version=$version,
+                              resource_scope=$scope,resource_method=$method,resource_interval=$interval,resource_samples=$samples,
+                              resource_peak=$peak,resource_cpu=$cpu,digest=$digest WHERE seq=$seq AND completed=0;
+                          """;
         Bind(sql, "$seq", expectedCount);
         Bind(sql, "$code", outcome.ReturnCode);
         Bind(sql, "$timed", outcome.TimedOut);
@@ -607,6 +679,7 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
         {
             throw new InvalidDataException("Ordered command completion lost ownership.");
         }
+
         tx.Commit();
     }
 
@@ -637,5 +710,6 @@ internal sealed partial class OrderedCommandJournal(string directory, bool histo
     private static void Bind(SqliteCommand command, string name, object? value) =>
         _ = command.Parameters.AddWithValue(name, value ?? DBNull.Value);
 
-    private static string? Text(SqliteDataReader reader, int ordinal) => reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
+    private static string? Text(SqliteDataReader reader, int ordinal) =>
+        reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
 }

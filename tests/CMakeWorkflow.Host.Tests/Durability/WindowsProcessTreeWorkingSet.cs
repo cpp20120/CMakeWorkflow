@@ -21,7 +21,9 @@ internal static partial class WindowsProcessTreeWorkingSet
 
         Dictionary<int, List<int>> children = [];
         ProcessEntry entry = new() { Size = (uint)Marshal.SizeOf<ProcessEntry>() };
-        for (int present = Process32First(snapshot, ref entry); present != 0; present = Process32Next(snapshot, ref entry))
+        for (int present = Process32First(snapshot, ref entry);
+             present != 0;
+             present = Process32Next(snapshot, ref entry))
         {
             int parent = checked((int)entry.ParentProcessId);
             if (!children.TryGetValue(parent, out List<int>? list))

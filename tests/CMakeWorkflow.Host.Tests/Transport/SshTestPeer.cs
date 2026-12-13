@@ -36,7 +36,10 @@ internal static class SshTestPeer
         rpc.AddLocalRpcTarget(RpcTargetMetadata.FromShape<Protocol.IHostRpc>(), session, null);
         await using CancellationTokenRegistration canceled = stop.Token.Register(rpc.Dispose);
         rpc.StartListening();
-        try { await rpc.Completion; }
+        try
+        {
+            await rpc.Completion;
+        }
         finally
         {
             await stop.CancelAsync();

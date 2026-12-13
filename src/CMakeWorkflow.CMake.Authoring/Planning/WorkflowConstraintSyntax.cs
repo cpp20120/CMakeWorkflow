@@ -35,6 +35,8 @@ internal static class WorkflowConstraintSyntax
     }
 
     internal static bool ValidCompilerCacheProfileName(string value) => value.Length is >= 1 and <= 64
-        && char.IsAsciiLetterOrDigit(value[0])
-        && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
+                                                                        && char.IsAsciiLetterOrDigit(value[0])
+                                                                        && value.All(c =>
+                                                                            char.IsAsciiLetterOrDigit(c) ||
+                                                                            c is '_' or '-');
 }

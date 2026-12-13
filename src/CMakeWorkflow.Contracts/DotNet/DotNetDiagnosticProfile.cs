@@ -1,3 +1,8 @@
 namespace CMakeWorkflow.Contracts.DotNet;
 
-public enum DotNetDiagnosticProfile { None, Native, EventPipe }
+public enum DotNetDiagnosticProfile
+{
+    None,
+    Native,
+    EventPipe
+}

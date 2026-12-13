@@ -7,8 +7,12 @@ namespace CMakeWorkflow.DotNet.Tooling;
 
 public sealed record DotNetInstalledWorkload(string Id, string SdkFeatureBand, string RelativePath);
 
-public sealed record DotNetWorkloadManifest(string Id, string SdkFeatureBand, string Version,
-    string RelativePath, string Sha256);
+public sealed record DotNetWorkloadManifest(
+    string Id,
+    string SdkFeatureBand,
+    string Version,
+    string RelativePath,
+    string Sha256);
 
 public sealed record DotNetWorkloadSetFile(string SdkFeatureBand, string Version, string RelativePath, string Sha256);
 
@@ -22,9 +26,13 @@ public enum DotNetInstalledPackKind
 
 public sealed record DotNetInstalledPack(string Id, string Version, DotNetInstalledPackKind Kind, string RelativePath);
 
-public sealed record DotNetSdkInventory(string LockSha256, string SdkVersion,
-    ImmutableArray<DotNetInstalledWorkload> Workloads, ImmutableArray<DotNetWorkloadManifest> WorkloadManifests,
-    ImmutableArray<DotNetWorkloadSetFile> WorkloadSetFiles, ImmutableArray<DotNetInstalledPack> Packs)
+public sealed record DotNetSdkInventory(
+    string LockSha256,
+    string SdkVersion,
+    ImmutableArray<DotNetInstalledWorkload> Workloads,
+    ImmutableArray<DotNetWorkloadManifest> WorkloadManifests,
+    ImmutableArray<DotNetWorkloadSetFile> WorkloadSetFiles,
+    ImmutableArray<DotNetInstalledPack> Packs)
 {
     /// <summary>Reads the filesystem inventory of an SDK already verified by the managed tool store.</summary>
     public static async Task<DotNetSdkInventory> ReadAsync(DotNetToolchainInstallation installation,
@@ -40,7 +48,8 @@ public sealed record DotNetSdkInventory(string LockSha256, string SdkVersion,
         }
 
         Scan scan = new(sdk, cancellationToken);
-        ImmutableArray<DotNetInstalledWorkload>.Builder workloads = ImmutableArray.CreateBuilder<DotNetInstalledWorkload>();
+        ImmutableArray<DotNetInstalledWorkload>.Builder workloads =
+            ImmutableArray.CreateBuilder<DotNetInstalledWorkload>();
         DirectoryInfo metadata = ChildDirectory(sdk, "metadata");
         foreach (DirectoryInfo band in scan.Entries(ChildDirectory(metadata, "workloads")).OfType<DirectoryInfo>())
         {
@@ -50,7 +59,8 @@ public sealed record DotNetSdkInventory(string LockSha256, string SdkVersion,
             }
         }
 
-        ImmutableArray<DotNetWorkloadManifest>.Builder manifests = ImmutableArray.CreateBuilder<DotNetWorkloadManifest>();
+        ImmutableArray<DotNetWorkloadManifest>.Builder manifests =
+            ImmutableArray.CreateBuilder<DotNetWorkloadManifest>();
         ImmutableArray<DotNetWorkloadSetFile>.Builder sets = ImmutableArray.CreateBuilder<DotNetWorkloadSetFile>();
         foreach (DirectoryInfo band in scan.Entries(ChildDirectory(sdk, "sdk-manifests")).OfType<DirectoryInfo>())
         {
@@ -79,9 +89,11 @@ public sealed record DotNetSdkInventory(string LockSha256, string SdkVersion,
                 DirectoryInfo data = ChildDirectory(version, "data");
                 DotNetInstalledPackKind kind = FindFile(data, "FrameworkList.xml") is not null
                     ? DotNetInstalledPackKind.Targeting
-                    : FindFile(data, "RuntimeList.xml") is not null ? DotNetInstalledPackKind.Runtime
-                    : pack.Name.StartsWith("Microsoft.NETCore.App.Host.", StringComparison.OrdinalIgnoreCase)
-                        ? DotNetInstalledPackKind.Host : DotNetInstalledPackKind.Other;
+                    : FindFile(data, "RuntimeList.xml") is not null
+                        ? DotNetInstalledPackKind.Runtime
+                        : pack.Name.StartsWith("Microsoft.NETCore.App.Host.", StringComparison.OrdinalIgnoreCase)
+                            ? DotNetInstalledPackKind.Host
+                            : DotNetInstalledPackKind.Other;
                 packs.Add(new(pack.Name, version.Name, kind, scan.RelativePath(version)));
             }
         }
@@ -128,9 +140,11 @@ public sealed record DotNetSdkInventory(string LockSha256, string SdkVersion,
                 {
                     throw new InvalidDataException("Managed .NET SDK inventory exceeded its entry limit.");
                 }
+
                 ManagedToolStore.RejectLink(entry);
                 entries.Add(entry);
             }
+
             return entries.OrderBy(item => item.Name, StringComparer.Ordinal);
         }
 
@@ -154,13 +168,17 @@ public sealed record DotNetSdkInventory(string LockSha256, string SdkVersion,
                     CommentHandling = JsonCommentHandling.Skip
                 });
                 version = document.RootElement.ValueKind == JsonValueKind.Object &&
-                    document.RootElement.TryGetProperty("version", out JsonElement value) && value.ValueKind == JsonValueKind.String
-                    ? value.GetString() : null;
+                          document.RootElement.TryGetProperty("version", out JsonElement value) &&
+                          value.ValueKind == JsonValueKind.String
+                    ? value.GetString()
+                    : null;
                 if (string.IsNullOrEmpty(version))
                 {
-                    throw new InvalidDataException("Unversioned SDK manifest is missing its version: " + RelativePath(file));
+                    throw new InvalidDataException("Unversioned SDK manifest is missing its version: " +
+                                                   RelativePath(file));
                 }
             }
+
             manifests.Add(new(id, band, version, RelativePath(file), Convert.ToHexStringLower(SHA256.HashData(bytes))));
         }
 
@@ -170,10 +188,11 @@ public sealed record DotNetSdkInventory(string LockSha256, string SdkVersion,
             foreach (DirectoryInfo version in Entries(directory).OfType<DirectoryInfo>())
             {
                 foreach (FileInfo file in Entries(version).OfType<FileInfo>()
-                    .Where(file => file.Name.EndsWith(".workloadset.json", StringComparison.Ordinal)))
+                             .Where(file => file.Name.EndsWith(".workloadset.json", StringComparison.Ordinal)))
                 {
                     byte[] bytes = await ReadMetadataAsync(file);
-                    sets.Add(new(band, version.Name, RelativePath(file), Convert.ToHexStringLower(SHA256.HashData(bytes))));
+                    sets.Add(new(band, version.Name, RelativePath(file),
+                        Convert.ToHexStringLower(SHA256.HashData(bytes))));
                 }
             }
         }
@@ -186,10 +205,13 @@ public sealed record DotNetSdkInventory(string LockSha256, string SdkVersion,
             {
                 throw new InvalidDataException("Managed .NET SDK inventory exceeded its metadata size limit.");
             }
+
             byte[] bytes = new byte[(int)length];
             await stream.ReadExactlyAsync(bytes, cancellationToken);
-            return stream.ReadByte() == -1 ? bytes
-                : throw new InvalidDataException("Managed .NET SDK metadata changed during inspection: " + RelativePath(file));
+            return stream.ReadByte() == -1
+                ? bytes
+                : throw new InvalidDataException("Managed .NET SDK metadata changed during inspection: " +
+                                                 RelativePath(file));
         }
     }
 }

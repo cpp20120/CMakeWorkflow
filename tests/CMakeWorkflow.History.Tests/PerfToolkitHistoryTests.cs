@@ -19,14 +19,14 @@ internal static class PerfToolkitHistoryTests
             await File.WriteAllBytesAsync(raw, data);
             string digest = Convert.ToHexStringLower(SHA256.HashData(data));
             await File.WriteAllTextAsync(Path.Combine(run, capture + ".results.json"), $$"""
-                {"captureId":"{{capture}}","backend":"perf","mode":"cpu","status":"complete",
-                 "startedAt":"2026-01-01T00:00:00Z","finishedAt":"2026-01-01T00:00:01Z",
-                 "rawTrace":"{{capture}}.perf.data","rawTraceSha256":"{{digest}}","eventSource":"perf record"}
-                """);
-            await File.WriteAllTextAsync(Path.Combine(normalized, capture + ".stacks.json"), """{"schemaVersion":2}""");
+                  {"captureId":"{{capture}}","backend":"perf","mode":"cpu","status":"complete",
+                   "startedAt":"2026-01-01T00:00:00Z","finishedAt":"2026-01-01T00:00:01Z",
+                   "rawTrace":"{{capture}}.perf.data","rawTraceSha256":"{{digest}}","eventSource":"perf record"}
+                  """);
+            await File.WriteAllTextAsync(Path.Combine(normalized, capture + ".stacks.json"), /*lang=json,strict*/ """{"schemaVersion":2}""");
             await File.WriteAllTextAsync(Path.Combine(normalized, capture + ".perf-toolkit-stacks.json"), $$"""
-                {"schemaVersion":2,"captureId":"{{capture}}","rawTraceSha256":"{{digest}}","analysisStatus":"unavailable"}
-                """);
+                  {"schemaVersion":2,"captureId":"{{capture}}","rawTraceSha256":"{{digest}}","analysisStatus":"unavailable"}
+                  """);
             await File.WriteAllTextAsync(Path.Combine(normalized, capture + ".perf-toolkit-samples.jsonl"), "");
             analysis.Add(new JsonObject
             {
@@ -61,7 +61,8 @@ internal static class PerfToolkitHistoryTests
             detail.Artifacts.Count(artifact => artifact.Type == "perf-toolkit-stacks") != 2 ||
             detail.Artifacts.Count(artifact => artifact.Type == "perf-toolkit-samples") != 2)
         {
-            throw new UnreachableException("History lost the zero sample count, accepted the partial count, or mixed stack evidence.");
+            throw new UnreachableException(
+                "History lost the zero sample count, accepted the partial count, or mixed stack evidence.");
         }
 
         await File.WriteAllBytesAsync(Path.Combine(run, "zero.perf.data"), [4, 5, 6]);

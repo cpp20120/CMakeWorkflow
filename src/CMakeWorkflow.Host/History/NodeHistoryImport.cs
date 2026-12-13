@@ -22,11 +22,13 @@ internal static class NodeHistoryImport
         DateTimeOffset? started = source.Report.Nodes.Min(node => node.StartedAt);
         ParsedRun result = new()
         {
-            Run = new(id, directory, "process", input.Nodes.Any(node => node.DotNet is not null) ? "dotnet" : "nodejs", source.Report.SnapshotSha256, Timestamp(started),
+            Run = new(id, directory, "process", input.Nodes.Any(node => node.DotNet is not null) ? "dotnet" : "nodejs",
+                source.Report.SnapshotSha256, Timestamp(started),
                 Timestamp(source.Report.FinishedAt), source.Report.Status, operationId, source.Revision)
         };
 
-        Dictionary<string, ProcessWorkflowNode> steps = input.Nodes.ToDictionary(step => step.Id, StringComparer.Ordinal);
+        Dictionary<string, ProcessWorkflowNode> steps =
+            input.Nodes.ToDictionary(step => step.Id, StringComparer.Ordinal);
         foreach (ProcessNodeReport node in source.Report.Nodes)
         {
             ProcessWorkflowNode step = steps[node.Id];

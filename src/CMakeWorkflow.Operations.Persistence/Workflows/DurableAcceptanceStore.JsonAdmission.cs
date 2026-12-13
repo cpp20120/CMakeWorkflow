@@ -10,11 +10,11 @@ namespace CMakeWorkflow.Host.Workflows;
 public sealed partial class DurableAcceptanceStore
 {
     private const string NativeJsonAdmissionSchema = """
-        CREATE TABLE workflow_json_inputs (
-            operation_id TEXT PRIMARY KEY NOT NULL REFERENCES workflow_binary_inputs(operation_id),
-            source_sha256 TEXT NOT NULL CHECK(length(source_sha256)=64)
-        ) STRICT;
-        """;
+                                                     CREATE TABLE workflow_json_inputs (
+                                                         operation_id TEXT PRIMARY KEY NOT NULL REFERENCES workflow_binary_inputs(operation_id),
+                                                         source_sha256 TEXT NOT NULL CHECK(length(source_sha256)=64)
+                                                     ) STRICT;
+                                                     """;
 
     // JSON is an ingress format, not execution state. Keep the public SHA and request
     // identity intact while committing a separate, verified native document descriptor.
@@ -29,9 +29,11 @@ public sealed partial class DurableAcceptanceStore
         WorkspaceReadPaths paths = new(workspace);
         string source = normalized.SnapshotPath;
         string results = normalized.ResultsDirectory;
-        if (WorkflowLedgerPath.InBinaryMetadata(workspace, source) || WorkflowLedgerPath.InBinaryMetadata(workspace, results))
+        if (WorkflowLedgerPath.InBinaryMetadata(workspace, source) ||
+            WorkflowLedgerPath.InBinaryMetadata(workspace, results))
         {
-            throw new ArgumentException("Submission and results paths must be outside execution metadata.", nameof(request));
+            throw new ArgumentException("Submission and results paths must be outside execution metadata.",
+                nameof(request));
         }
 
         string expected = Convert.ToHexStringLower(Convert.FromHexString(normalized.SnapshotSha256));
@@ -42,7 +44,9 @@ public sealed partial class DurableAcceptanceStore
             {
                 throw new InvalidOperationException("request_id_conflict");
             }
-            using DocumentSession verified = await BinaryWorkflowAdmission.OpenVerifiedAsync(this, retained.Document, ct);
+
+            using DocumentSession verified =
+                await BinaryWorkflowAdmission.OpenVerifiedAsync(this, retained.Document, ct);
             return existing;
         }
 
@@ -51,6 +55,7 @@ public sealed partial class DurableAcceptanceStore
         {
             throw new InvalidDataException("Workflow JSON is outside the supported size range.");
         }
+
         byte[] bytes = new byte[(int)file.Length];
         await file.ReadExactlyAsync(bytes, ct);
         if (file.ReadByte() != -1 || !string.Equals(Hex(bytes), expected, StringComparison.OrdinalIgnoreCase))
@@ -59,7 +64,7 @@ public sealed partial class DurableAcceptanceStore
         }
 
         WorkflowDocument workflow = JsonSerializer.Deserialize(bytes, WorkflowDefinitionJson.Default.WorkflowDocument)
-            ?? throw new InvalidDataException("Empty workflow document.");
+                                    ?? throw new InvalidDataException("Empty workflow document.");
         string[] selection = WorkflowNodeSelection.Normalize(request.Only);
         if (normalized.SourceSnapshotId is { } snapshot)
         {
@@ -81,7 +86,8 @@ public sealed partial class DurableAcceptanceStore
         }
 
         DocumentStore documents = await OpenExecutionDocumentsAsync(ct);
-        DocumentDescriptor descriptor = await documents.ImportBinaryRetainedAsync(encoded.Bytes, "execution-json-input/" + expected, ct);
+        DocumentDescriptor descriptor =
+            await documents.ImportBinaryRetainedAsync(encoded.Bytes, "execution-json-input/" + expected, ct);
         ct.ThrowIfCancellationRequested();
         BinaryWorkflowInput admitted = new(descriptor, source, results, request.Jobs, expected);
         AcceptedWorkflow accepted = AcceptImmutableCanonical(normalized, admitted);

@@ -9,6 +9,7 @@ internal sealed class PerfettoBackend(IProfileProcess process) : IProfilerBacken
 {
     internal static string InstalledTracebox => Path.Combine(AppContext.BaseDirectory, "perfetto", "tracebox");
     private static readonly string[] TraceFsRoots = ["/sys/kernel/tracing", "/sys/kernel/debug/tracing"];
+
     private static readonly string[] Events =
     [
         "sched/sched_switch", "sched/sched_waking", "sched/sched_wakeup_new", "sched/sched_process_exit",
@@ -25,7 +26,8 @@ internal sealed class PerfettoBackend(IProfileProcess process) : IProfilerBacken
         string tracebox = InstalledTracebox;
         if (!File.Exists(tracebox))
         {
-            throw new InvalidOperationException("Perfetto capture requires tracebox v53.0 beside the CLI or Host in perfetto/.");
+            throw new InvalidOperationException(
+                "Perfetto capture requires tracebox v53.0 beside the CLI or Host in perfetto/.");
         }
 
         CommandResult version = await process.RunAsync(tracebox, ["--version"], request.WorkingDirectory,
@@ -50,14 +52,16 @@ internal sealed class PerfettoBackend(IProfileProcess process) : IProfilerBacken
         {
             await WaitForStartAsync(recorder.StandardOutput.BaseStream, cancellationToken);
             DateTimeOffset targetStart = DateTimeOffset.UtcNow;
-            CommandResult target = await process.RunAsync(request.Executable, request.Arguments, request.WorkingDirectory,
+            CommandResult target = await process.RunAsync(request.Executable, request.Arguments,
+                request.WorkingDirectory,
                 request.Timeout, ProfileEnvironment.Copy(request.Environment), cancellationToken);
             DateTimeOffset targetFinish = DateTimeOffset.UtcNow;
             await StopAsync(recorder, request.WorkingDirectory);
             string log = await diagnostics;
             return recorder.ExitCode == 0 && File.Exists(trace) && new FileInfo(trace).Length > 0
                 ? new("perfetto", request.Mode, target.ExitCode, trace, began, DateTimeOffset.UtcNow,
-                    target.TimedOut ? "targetTimedOut" : "complete", Capabilities, target.Output + log, target.ProcessId,
+                    target.TimedOut ? "targetTimedOut" : "complete", Capabilities, target.Output + log,
+                    target.ProcessId,
                     targetStart, targetFinish)
                 : throw new IOException("tracebox did not finalize a Perfetto trace: " + log);
         }
@@ -79,10 +83,12 @@ internal sealed class PerfettoBackend(IProfileProcess process) : IProfilerBacken
             .FirstOrDefault(path => File.Exists(Path.Combine(path, "events", "sched", "sched_switch", "format")));
         if (root is null || Events.Any(name => !File.Exists(Path.Combine(root, "events", name, "format"))))
         {
-            throw new InvalidOperationException("Perfetto scheduler capture requires readable tracefs scheduler and task providers.");
+            throw new InvalidOperationException(
+                "Perfetto scheduler capture requires readable tracefs scheduler and task providers.");
         }
 
-        using FileStream control = File.Open(Path.Combine(root, "tracing_on"), FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+        using FileStream control = File.Open(Path.Combine(root, "tracing_on"), FileMode.Open, FileAccess.Write,
+            FileShare.ReadWrite);
     }
 
     internal static async Task WaitForStartAsync(Stream status, CancellationToken ct)
@@ -120,7 +126,8 @@ internal sealed class PerfettoBackend(IProfileProcess process) : IProfilerBacken
             throw new IOException("tracebox exited before workload capture stopped.");
         }
 
-        CommandResult stop = await process.RunAsync("/usr/bin/kill", ["-TERM", recorder.Id.ToString(CultureInfo.InvariantCulture)],
+        CommandResult stop = await process.RunAsync("/usr/bin/kill",
+            ["-TERM", recorder.Id.ToString(CultureInfo.InvariantCulture)],
             directory, TimeSpan.FromSeconds(5), null, CancellationToken.None);
         ProfileEnvironment.RequireSuccess(stop, "signal tracebox to flush");
         using CancellationTokenSource flush = new(TimeSpan.FromSeconds(30));
@@ -131,18 +138,18 @@ internal sealed class PerfettoBackend(IProfileProcess process) : IProfilerBacken
     {
         string events = string.Join('\n', Events.Select(name => $"    ftrace_events: \"{name}\""));
         return FormattableString.Invariant($$"""
-            duration_ms: {{(long)timeout.TotalMilliseconds + 60_000}}
-            buffers { size_kb: 65536 fill_policy: DISCARD }
-            data_sources {
-              config { name: "linux.ftrace"
-                ftrace_config {
-            {{events}}
-                }
-              }
-            }
-            data_sources { config { name: "linux.process_stats"
-              process_stats_config { scan_all_processes_on_start: true }
-            } }
-            """);
+                                             duration_ms: {{(long)timeout.TotalMilliseconds + 60_000}}
+                                             buffers { size_kb: 65536 fill_policy: DISCARD }
+                                             data_sources {
+                                               config { name: "linux.ftrace"
+                                                 ftrace_config {
+                                             {{events}}
+                                                 }
+                                               }
+                                             }
+                                             data_sources { config { name: "linux.process_stats"
+                                               process_stats_config { scan_all_processes_on_start: true }
+                                             } }
+                                             """);
     }
 }

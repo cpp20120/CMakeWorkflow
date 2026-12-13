@@ -8,8 +8,12 @@ namespace CMakeWorkflow.Client.Experiments;
 namespace CMakeWorkflow.Tooling.Tools;
 #endif
 
-internal sealed record ManagedEnvironmentLock(int SchemaVersion, string Profile, string TargetTriple,
-    string Runtime, IReadOnlyList<ManagedToolRelease> Releases);
+internal sealed record ManagedEnvironmentLock(
+    int SchemaVersion,
+    string Profile,
+    string TargetTriple,
+    string Runtime,
+    IReadOnlyList<ManagedToolRelease> Releases);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = true)]
 [JsonSerializable(typeof(ManagedEnvironmentLock))]
@@ -23,7 +27,10 @@ internal static class ManagedEnvironmentIdentity
 
     internal static byte[] SerializeEnvironment() => JsonSerializer.SerializeToUtf8Bytes(
         new ManagedEnvironmentLock(1, "linux-managed-clang", TargetTriple, Runtime,
-            [ManagedReleases.CMakeRelease, ManagedReleases.NinjaRelease, ManagedReleases.LlvmRelease, ManagedReleases.SysrootRelease]),
+        [
+            ManagedReleases.CMakeRelease, ManagedReleases.NinjaRelease, ManagedReleases.LlvmRelease,
+            ManagedReleases.SysrootRelease
+        ]),
         ManagedPlanJson.Default.ManagedEnvironmentLock);
 
     internal static string Hash(ReadOnlySpan<byte> bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));

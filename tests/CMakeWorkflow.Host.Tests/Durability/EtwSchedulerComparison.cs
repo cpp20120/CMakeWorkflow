@@ -9,6 +9,7 @@ internal static class EtwSchedulerComparison
     internal const string Selector = "CMAKEWORKFLOW_ETW_SCHEDULER";
     internal const string TraceProcessing = "traceprocessing";
     private const int SamplingMilliseconds = 50;
+
     private static readonly (string Name, string Unit)[] Metrics =
     [
         ("targetCpuSamples", "samples"),
@@ -76,10 +77,13 @@ internal static class EtwSchedulerComparison
             ["pairs"] = pairs
         };
         _ = Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(reportPath))!);
-        await File.WriteAllTextAsync(reportPath, report.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), ct);
+        await File.WriteAllTextAsync(reportPath,
+            report.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), ct);
         if (!qualified)
         {
-            throw new InvalidDataException("A WPR analysis arm did not produce observable scheduling, ready latency, or equivalent artifacts. See " + reportPath);
+            throw new InvalidDataException(
+                "A WPR analysis arm did not produce observable scheduling, ready latency, or equivalent artifacts. See " +
+                reportPath);
         }
     }
 
@@ -112,7 +116,8 @@ internal static class EtwSchedulerComparison
         {
             string root = temp.FullName;
             string results = captureId + ".results.json";
-            using JsonDocument capture = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(captureDirectory, results), ct));
+            using JsonDocument capture =
+                JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(captureDirectory, results), ct));
             string rawPath = capture.RootElement.GetProperty("rawTrace").GetString()!;
             string raw = Path.Combine(root, rawPath);
             _ = Directory.CreateDirectory(Path.GetDirectoryName(raw)!);
@@ -132,7 +137,8 @@ internal static class EtwSchedulerComparison
             };
             start.Environment[Selector] = selector;
             Stopwatch timer = Stopwatch.StartNew();
-            using Process process = Process.Start(start) ?? throw new InvalidOperationException("Native profile analysis could not start.");
+            using Process process = Process.Start(start) ??
+                                    throw new InvalidOperationException("Native profile analysis could not start.");
             Task<string> stdout = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
             Task<string> stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
             long peak = 0;
@@ -170,7 +176,8 @@ internal static class EtwSchedulerComparison
             string normalized = Path.Combine(root, "traces", "normalized");
             string summaryPath = Path.Combine(normalized, captureId + ".etw.json");
             using JsonDocument? summary = File.Exists(summaryPath)
-                ? JsonDocument.Parse(await File.ReadAllTextAsync(summaryPath, ct)) : null;
+                ? JsonDocument.Parse(await File.ReadAllTextAsync(summaryPath, ct))
+                : null;
             JsonObject artifacts = [];
             long totalBytes = 0;
             bool hasArtifactSet = true;
@@ -211,7 +218,7 @@ internal static class EtwSchedulerComparison
 
     private static async Task VerifyDigestAsync(string trace, string digest, CancellationToken ct)
     {
-        if (await CMakeWorkflow.Core.CommandExecution.Sha256Async(trace, ct) != digest)
+        if (await Core.CommandExecution.Sha256Async(trace, ct) != digest)
         {
             throw new InvalidDataException("The scheduler comparison input differs from the original WPR capture.");
         }
@@ -231,13 +238,21 @@ internal static class EtwSchedulerComparison
         }
 
         return summary.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.Number &&
-            value.TryGetDouble(out double number) ? number : null;
+               value.TryGetDouble(out double number)
+            ? number
+            : null;
     }
 
     private static string? Text(JsonElement summary, string name) =>
         summary.ValueKind == JsonValueKind.Object && summary.TryGetProperty(name, out JsonElement value)
-            ? value.GetString() : null;
+            ? value.GetString()
+            : null;
 
-    private sealed record Observation(JsonElement Summary, JsonObject Details, int Samples, bool ObservedChildren,
-        bool HasArtifactSet, int ExitCode);
+    private sealed record Observation(
+        JsonElement Summary,
+        JsonObject Details,
+        int Samples,
+        bool ObservedChildren,
+        bool HasArtifactSet,
+        int ExitCode);
 }

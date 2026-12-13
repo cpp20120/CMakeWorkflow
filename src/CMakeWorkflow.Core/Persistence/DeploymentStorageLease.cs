@@ -15,6 +15,7 @@ internal static class DeploymentStorageLease
         {
             throw new InvalidDataException("Deployment lease is redirected: " + lockPath);
         }
+
         _ = Directory.CreateDirectory(Path.GetDirectoryName(lockPath)!);
         FileStream lease = new(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite,
             exclusive ? FileShare.None : FileShare.ReadWrite);
@@ -24,6 +25,7 @@ internal static class DeploymentStorageLease
             {
                 RequireAvailable(path);
             }
+
             return lease;
         }
         catch
@@ -44,10 +46,12 @@ internal static class DeploymentStorageLease
         {
             return;
         }
+
         if (!ownedCheckpoint.IsEmpty && CheckpointMatches(checkpoint, ownedCheckpoint))
         {
             return;
         }
+
         throw new InvalidOperationException("Deployment maintenance is pending: " + path);
     }
 
@@ -60,6 +64,7 @@ internal static class DeploymentStorageLease
         {
             return false;
         }
+
         using FileStream stream = File.OpenRead(checkpoint);
         Span<byte> actual = stackalloc byte[expected.Length];
         stream.ReadExactly(actual);

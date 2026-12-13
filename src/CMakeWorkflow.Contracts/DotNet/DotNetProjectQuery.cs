@@ -1,7 +1,10 @@
 namespace CMakeWorkflow.Contracts.DotNet;
 
 /// <summary>Controls static discovery and, only when authorized, out-of-process MSBuild inspection.</summary>
-public sealed record DotNetProjectQuery(string? Project = null, string? ToolchainLock = null, bool AuthorizeEvaluation = false)
+public sealed record DotNetProjectQuery(
+    string? Project = null,
+    string? ToolchainLock = null,
+    bool AuthorizeEvaluation = false)
 {
     public string? Configuration { get; init; }
     public string? Platform { get; init; }

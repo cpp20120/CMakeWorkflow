@@ -5,14 +5,22 @@ using static CMakeWorkflow.Node.ProjectModel.NodeManifestReader;
 
 namespace CMakeWorkflow.Node.ProjectModel;
 
-internal sealed class NodeTypeScriptInspector(EcosystemWorkspace workspace, ICollection<EcosystemDiagnostic> diagnostics)
+internal sealed class NodeTypeScriptInspector(
+    EcosystemWorkspace workspace,
+    ICollection<EcosystemDiagnostic> diagnostics)
 {
     private const int MaximumConfigurations = 4096;
     private const int MaximumDepth = 64;
+
     private readonly Dictionary<string, TypeScriptConfiguration?> configurations = new(
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-    private readonly HashSet<string> visiting = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-    private readonly HashSet<string> referenced = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+    private readonly HashSet<string> visiting =
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+    private readonly HashSet<string> referenced =
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
     private readonly Queue<string> pendingReferences = new();
 
     internal async Task<ImmutableArray<TypeScriptConfiguration>> CompleteAsync(CancellationToken cancellationToken)
@@ -23,7 +31,10 @@ internal sealed class NodeTypeScriptInspector(EcosystemWorkspace workspace, ICol
         }
 
         ImmutableArray<TypeScriptConfiguration> ordered =
-            [.. configurations.Values.OfType<TypeScriptConfiguration>().OrderBy(item => item.Path, StringComparer.Ordinal)];
+        [
+            .. configurations.Values.OfType<TypeScriptConfiguration>()
+                .OrderBy(item => item.Path, StringComparer.Ordinal)
+        ];
         InspectReferenceCycles(ordered, cancellationToken);
         return ordered;
     }
@@ -34,7 +45,8 @@ internal sealed class NodeTypeScriptInspector(EcosystemWorkspace workspace, ICol
         string relative = workspace.Relative(path);
         if (visiting.Contains(relative))
         {
-            diagnostics.Add(new("typescript-cycle", relative, "TypeScript configuration inheritance contains a cycle."));
+            diagnostics.Add(new("typescript-cycle", relative,
+                "TypeScript configuration inheritance contains a cycle."));
             return null;
         }
 
@@ -55,7 +67,8 @@ internal sealed class NodeTypeScriptInspector(EcosystemWorkspace workspace, ICol
             configurations.Add(relative, result);
             return result;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException
+                                          or InvalidDataException or ArgumentException)
         {
             diagnostics.Add(new("invalid-typescript-config", relative, error.Message));
             configurations.Add(relative, null);
@@ -74,14 +87,20 @@ internal sealed class NodeTypeScriptInspector(EcosystemWorkspace workspace, ICol
         JsonElement config = RequireObject(document.RootElement);
         string directory = Path.GetDirectoryName(path)!;
         TypeScriptCompilerOptions declared = Get(config, "compilerOptions") is { } options
-            ? CompilerOptions(RequireObject(options), directory) : new();
+            ? CompilerOptions(RequireObject(options), directory)
+            : new();
         ImmutableArray<string> extends = Get(config, "extends") is { ValueKind: JsonValueKind.String } parent
-            ? [parent.GetString()!] : Strings(Get(config, "extends"), "extends");
+            ? [parent.GetString()!]
+            : Strings(Get(config, "extends"), "extends");
         ImmutableArray<string> references = Get(config, "references") switch
         {
             null => [],
-            { ValueKind: JsonValueKind.Array } array => [.. array.EnumerateArray().Select(reference =>
-                Text(RequireObject(reference), "path") ?? throw new InvalidDataException("Project reference requires a path."))],
+            { ValueKind: JsonValueKind.Array } array =>
+            [
+                .. array.EnumerateArray().Select(reference =>
+                    Text(RequireObject(reference), "path") ??
+                    throw new InvalidDataException("Project reference requires a path."))
+            ],
             _ => throw new InvalidDataException("references must be an array.")
         };
 
@@ -91,13 +110,15 @@ internal sealed class NodeTypeScriptInspector(EcosystemWorkspace workspace, ICol
         bool validInheritance = true;
         foreach (string parentPath in extends)
         {
-            TypeScriptConfiguration? baseConfig = await InspectLinkAsync(path, directory, parentPath, true, parentPaths, cancellationToken);
+            TypeScriptConfiguration? baseConfig =
+                await InspectLinkAsync(path, directory, parentPath, true, parentPaths, cancellationToken);
             validInheritance &= baseConfig?.Effective is not null;
             if (baseConfig?.Effective is { } inherited)
             {
                 effective = effective.Overlay(inherited);
             }
         }
+
         foreach (string reference in references)
         {
             _ = await InspectLinkAsync(path, directory, reference, false, referencePaths, cancellationToken);
@@ -110,7 +131,8 @@ internal sealed class NodeTypeScriptInspector(EcosystemWorkspace workspace, ICol
     private async Task<TypeScriptConfiguration?> InspectLinkAsync(string configPath, string directory, string target,
         bool isExtends, List<string> paths, CancellationToken cancellationToken)
     {
-        if (isExtends && !(target.StartsWith("./", StringComparison.Ordinal) || target.StartsWith("../", StringComparison.Ordinal)))
+        if (isExtends && !(target.StartsWith("./", StringComparison.Ordinal) ||
+                           target.StartsWith("../", StringComparison.Ordinal)))
         {
             diagnostics.Add(new("unsupported-typescript-extends", workspace.Relative(configPath),
                 "Only relative TypeScript extends paths are supported: " + target));
@@ -156,16 +178,19 @@ internal sealed class NodeTypeScriptInspector(EcosystemWorkspace workspace, ICol
 
                 pendingReferences.Enqueue(resolved);
             }
+
             return null;
         }
-        catch (Exception error) when (error is InvalidDataException or ArgumentException or IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is InvalidDataException or ArgumentException or IOException
+                                          or UnauthorizedAccessException)
         {
             diagnostics.Add(new("invalid-typescript-reference", workspace.Relative(configPath), error.Message));
             return null;
         }
     }
 
-    private void InspectReferenceCycles(ImmutableArray<TypeScriptConfiguration> ordered, CancellationToken cancellationToken)
+    private void InspectReferenceCycles(ImmutableArray<TypeScriptConfiguration> ordered,
+        CancellationToken cancellationToken)
     {
         HashSet<string> visited = new(configurations.Comparer);
         HashSet<string> active = new(configurations.Comparer);
@@ -182,7 +207,8 @@ internal sealed class NodeTypeScriptInspector(EcosystemWorkspace workspace, ICol
                 }
                 else if (active.Contains(current.Path))
                 {
-                    diagnostics.Add(new("typescript-reference-cycle", current.Path, "TypeScript project references contain a cycle."));
+                    diagnostics.Add(new("typescript-reference-cycle", current.Path,
+                        "TypeScript project references contain a cycle."));
                 }
                 else if (visited.Add(current.Path) && configurations.GetValueOrDefault(current.Path) is { } source)
                 {
@@ -200,8 +226,10 @@ internal sealed class NodeTypeScriptInspector(EcosystemWorkspace workspace, ICol
     private TypeScriptCompilerOptions CompilerOptions(JsonElement options, string directory) => new(
         DirectoryOption(Text(options, "rootDir"), directory), DirectoryOption(Text(options, "outDir"), directory),
         Text(options, "module"), Text(options, "moduleResolution"), Text(options, "target"),
-        Boolean(options, "composite"), Boolean(options, "noEmit"), Boolean(options, "declaration"), Boolean(options, "incremental"));
+        Boolean(options, "composite"), Boolean(options, "noEmit"), Boolean(options, "declaration"),
+        Boolean(options, "incremental"));
 
     private string? DirectoryOption(string? value, string directory) => value is null
-        ? null : workspace.Relative(workspace.RequirePath(Path.Combine(directory, value)));
+        ? null
+        : workspace.Relative(workspace.RequirePath(Path.Combine(directory, value)));
 }

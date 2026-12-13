@@ -7,7 +7,8 @@ namespace CMakeWorkflow.Campaigns.FuzzCorpus;
 // A run owns its CAS; cross-run sharing and cross-store GC are deliberately absent.
 internal static class FuzzCorpusPayloads
 {
-    internal static string RootPath(string run) => Path.Combine(DirectoryIdentity.CanonicalExistingDirectory(run, allowMissing: true),
+    internal static string RootPath(string run) => Path.Combine(
+        DirectoryIdentity.CanonicalExistingDirectory(run, allowMissing: true),
         CampaignTerminalEvidence.DirectoryName, "corpus.cas");
 
     internal static string BlobPath(string run, string digest) => Path.Combine(RootPath(run), "blobs", digest);
@@ -21,42 +22,52 @@ internal static class FuzzCorpusPayloads
     private static ArtifactStoreFiles Store(string run, Action<string>? guard)
     {
         ArtifactStoreFiles files = new(RootPath(run));
-        foreach (string path in new[] { Path.GetDirectoryName(files.Root)!, files.Root, files.Blobs, files.Actions,
-                     files.Operations, files.Staging, Path.Combine(files.Root, ".lock"), Path.Combine(files.Root, ".cas-format"),
+        foreach (string path in new[]
+                 {
+                     Path.GetDirectoryName(files.Root)!, files.Root, files.Blobs, files.Actions,
+                     files.Operations, files.Staging, Path.Combine(files.Root, ".lock"),
+                     Path.Combine(files.Root, ".cas-format"),
                      Path.Combine(files.Root, ".cas-indexed-init"), Path.Combine(files.Root, ".cas-indexed-init.tmp"),
                      Path.Combine(files.Root, ".cas-format.tmp"), Path.Combine(files.Actions, "index.sqlite"),
                      Path.Combine(files.Root, ArtifactStoreFiles.DocumentCatalogName),
-                     files.Root + DeploymentStorageLease.LockSuffix })
+                     files.Root + DeploymentStorageLease.LockSuffix
+                 })
         {
             Guard(path, guard);
         }
+
         return files;
     }
 
     private static string Leaf(string name)
     {
         return string.IsNullOrEmpty(name) || name is "." or ".." || name != Path.GetFileName(name) ||
-            name.AsSpan().IndexOfAny('\\', '/', '\0') >= 0 || name.Contains(':', StringComparison.Ordinal)
-            ? throw new InvalidDataException("Unsafe corpus payload name: " + name) : name;
+               name.AsSpan().IndexOfAny('\\', '/', '\0') >= 0 || name.Contains(':', StringComparison.Ordinal)
+            ? throw new InvalidDataException("Unsafe corpus payload name: " + name)
+            : name;
     }
 
     internal static async Task PublishAsync(string run, string inventory, IReadOnlyDictionary<string, string> entries,
         Action<string>? guard, CancellationToken ct)
     {
-        if (Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(FuzzCorpusInventory.Encode(entries))) != inventory)
+        if (Convert.ToHexStringLower(
+                System.Security.Cryptography.SHA256.HashData(FuzzCorpusInventory.Encode(entries))) != inventory)
         {
             throw new InvalidDataException("Corpus payloads differ from the admitted inventory identity.");
         }
+
         string source = Path.Combine(DirectoryIdentity.CanonicalExistingDirectory(run, allowMissing: true), "corpus");
         Guard(source, guard);
         ArtifactStoreFiles files = Store(run, guard);
-        await using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(true, ct, requireIndexedActions: true);
+        await using ArtifactStoreFiles.StoreLease lease =
+            await files.OpenLeaseAsync(true, ct, requireIndexedActions: true);
         using CasReferenceIndex index = new(files);
         index.EnableCorpusRoots();
         if (index.ReadCorpusRoot() is { } retained && retained.Inventory != inventory)
         {
             throw new InvalidDataException("Corpus CAS already retains a different inventory.");
         }
+
         Dictionary<string, long> payloads = new(StringComparer.Ordinal);
         foreach ((string name, string digest) in entries.OrderBy(item => item.Key, StringComparer.Ordinal))
         {
@@ -93,6 +104,7 @@ internal static class FuzzCorpusPayloads
                     Directory.Delete(stage, recursive: true);
                 }
             }
+
             if (payloads.TryGetValue(digest, out long retainedSize))
             {
                 if (retainedSize != size)
@@ -105,10 +117,13 @@ internal static class FuzzCorpusPayloads
                 payloads.Add(digest, size);
             }
         }
-        if (!entries.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(Directory.GetFiles(source).Select(Path.GetFileName).OfType<string>()))
+
+        if (!entries.Keys.ToHashSet(StringComparer.Ordinal)
+                .SetEquals(Directory.GetFiles(source).Select(Path.GetFileName).OfType<string>()))
         {
             throw new InvalidDataException("Corpus names changed during publication.");
         }
+
         index.PublishCorpusRoot(inventory, payloads, ct);
     }
 
@@ -149,22 +164,28 @@ internal static class FuzzCorpusPayloads
         {
             throw new InvalidDataException("Missing indexed corpus terminal binding.");
         }
-        IReadOnlyDictionary<string, string> entries = await FuzzRunDocuments.ReadCorpusAsync(run, document, inventory, guard, ct);
+
+        IReadOnlyDictionary<string, string> entries =
+            await FuzzRunDocuments.ReadCorpusAsync(run, document, inventory, guard, ct);
         ArtifactStoreFiles files = Store(run, guard);
-        await using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(false, ct, requireIndexedActions: true);
+        await using ArtifactStoreFiles.StoreLease lease =
+            await files.OpenLeaseAsync(false, ct, requireIndexedActions: true);
         using CasReferenceIndex index = new(files);
-        CasReferenceIndex.CorpusRoot root = index.ReadCorpusRoot() ?? throw new InvalidDataException("Missing corpus retention root.");
+        CasReferenceIndex.CorpusRoot root = index.ReadCorpusRoot() ??
+                                            throw new InvalidDataException("Missing corpus retention root.");
         if (root.Inventory != inventory || entries.Count != report.FinalInputs ||
             !root.Payloads.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(entries.Values))
         {
             throw new InvalidDataException("Indexed corpus roots differ from the terminal inventory.");
         }
+
         foreach ((string digest, long size) in root.Payloads)
         {
             string blob = files.Blob(digest);
             Guard(blob, guard);
             await ArtifactStoreFiles.VerifyAsync(blob, digest, size, ct);
         }
+
         foreach ((string name, string digest) in entries)
         {
             string leaf = Leaf(name);

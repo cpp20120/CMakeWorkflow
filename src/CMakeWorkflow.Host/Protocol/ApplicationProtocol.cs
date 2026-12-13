@@ -20,10 +20,12 @@ namespace CMakeWorkflow.Host.Protocol;
 public partial interface IHostRpc
 {
     [JsonRpcMethod("workflow/prepareBinaryManifest")]
-    Task<WorkflowManifestPreparationReceipt?> PrepareBinaryManifestAsync(WorkflowManifestPreparation request, CancellationToken ct);
+    Task<WorkflowManifestPreparationReceipt?> PrepareBinaryManifestAsync(WorkflowManifestPreparation request,
+        CancellationToken ct);
 
     [JsonRpcMethod("workflow/prepareManifest")]
-    Task<WorkflowManifestPreparationReceipt> PrepareManifestAsync(WorkflowManifestPreparation request, CancellationToken ct);
+    Task<WorkflowManifestPreparationReceipt> PrepareManifestAsync(WorkflowManifestPreparation request,
+        CancellationToken ct);
 
     [JsonRpcMethod("workflow/preflight")]
     Task<WorkflowPreflightResult> WorkflowPreflightAsync(WorkflowPreflightRequest request,
@@ -33,7 +35,8 @@ public partial interface IHostRpc
     Task<NodeProjectInspection> InspectNodeProjectsAsync(NodeProjectQuery request, CancellationToken cancellationToken);
 
     [JsonRpcMethod("dotnet/inspect")]
-    Task<DotNetProjectInspection> InspectDotNetProjectsAsync(DotNetProjectQuery request, CancellationToken cancellationToken);
+    Task<DotNetProjectInspection> InspectDotNetProjectsAsync(DotNetProjectQuery request,
+        CancellationToken cancellationToken);
 
     [JsonRpcMethod("execution/report")]
     Task<System.Text.Json.JsonElement> ExecutionReportAsync(OperationGetRequest request,
@@ -166,22 +169,27 @@ public partial interface IHostRpc
         CancellationToken cancellationToken);
 
     [JsonRpcMethod("dagflow/recovery/inspect")]
-    Task<CampaignRecoveryStatus> CampaignInspectAsync(CampaignRecoveryRequest request, CancellationToken cancellationToken);
+    Task<CampaignRecoveryStatus> CampaignInspectAsync(CampaignRecoveryRequest request,
+        CancellationToken cancellationToken);
 
     [JsonRpcMethod("dagflow/recovery/resume")]
-    Task<CampaignRecoveryStatus> CampaignResumeAsync(CampaignRecoveryRequest request, CancellationToken cancellationToken);
+    Task<CampaignRecoveryStatus> CampaignResumeAsync(CampaignRecoveryRequest request,
+        CancellationToken cancellationToken);
 
     [JsonRpcMethod("runs/get")]
     Task<WorkflowReportSnapshot> RunGetAsync(RunGetRequest request, CancellationToken cancellationToken);
 
     [JsonRpcMethod("history/operationRuns")]
-    Task<OperationHistoryRuns> HistoryOperationRunsAsync(HistoryOperationRequest request, CancellationToken cancellationToken);
+    Task<OperationHistoryRuns> HistoryOperationRunsAsync(HistoryOperationRequest request,
+        CancellationToken cancellationToken);
 
     [JsonRpcMethod("history/indexStatus")]
-    Task<HistoryIndexStatus> HistoryIndexStatusAsync(HistoryOperationRequest request, CancellationToken cancellationToken);
+    Task<HistoryIndexStatus> HistoryIndexStatusAsync(HistoryOperationRequest request,
+        CancellationToken cancellationToken);
 
     [JsonRpcMethod("history/retryIndex")]
-    Task<HistoryIndexStatus> HistoryRetryIndexAsync(HistoryOperationRequest request, CancellationToken cancellationToken);
+    Task<HistoryIndexStatus> HistoryRetryIndexAsync(HistoryOperationRequest request,
+        CancellationToken cancellationToken);
 
     [JsonRpcMethod("history/import")]
     Task<HistoryImportResult> HistoryImportAsync(HistoryImportRequest request, CancellationToken cancellationToken);

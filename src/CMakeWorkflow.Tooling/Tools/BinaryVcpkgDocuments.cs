@@ -21,7 +21,8 @@ internal static class BinaryVcpkgDocuments
 
     internal static VcpkgProjectReceipt DecodeReceipt(ReadOnlySpan<byte> frame)
     {
-        Wire.ProvisioningReceipt.Reader root = Wire.ProvisioningReceipt.ReadRoot(FrameCodec.Read(frame, ManagedToolchainWire.Limits));
+        Wire.ProvisioningReceipt.Reader root =
+            Wire.ProvisioningReceipt.ReadRoot(FrameCodec.Read(frame, ManagedToolchainWire.Limits));
         Wire.DependencyPlan.Reader document = root.Plan;
         if (root.FormatVersion != 1 || document.FormatVersion != 1 || document.SchemaVersion is not (1 or 2))
         {
@@ -39,13 +40,16 @@ internal static class BinaryVcpkgDocuments
             HostTriplet = document.DecodeHostTriplet(),
             Registries = document.DecodeRegistries()
         };
-        VcpkgProjectReceipt receipt = new(plan, root.DecodeInstalledTreeSha256() ?? "", root.DecodeToolchainSha256() ?? "")
-        {
-            DownloadTreeSha256 = root.DecodeDownloadTreeSha256()
-        };
+        VcpkgProjectReceipt receipt =
+            new(plan, root.DecodeInstalledTreeSha256() ?? "", root.DecodeToolchainSha256() ?? "")
+            {
+                DownloadTreeSha256 = root.DecodeDownloadTreeSha256()
+            };
 
-        return root.DecodePlanIdentity() == BinaryVcpkgPlan.Identity(BinaryVcpkgPlan.Encode(plan)) && frame.SequenceEqual(EncodeReceipt(receipt))
-            ? receipt : throw new InvalidDataException("The native receipt is noncanonical or binds a different dependency plan.");
+        return root.DecodePlanIdentity() == BinaryVcpkgPlan.Identity(BinaryVcpkgPlan.Encode(plan)) &&
+               frame.SequenceEqual(EncodeReceipt(receipt))
+            ? receipt
+            : throw new InvalidDataException(
+                "The native receipt is noncanonical or binds a different dependency plan.");
     }
-
 }

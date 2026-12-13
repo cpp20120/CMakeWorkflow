@@ -19,6 +19,7 @@ internal static class DurableReplayTests
     {
         public List<string> Executed { get; } = [];
         public bool Supports(string kind) => kind == "profile";
+
         public Task<WorkflowOperationResult> ExecuteAsync(WorkflowOperationRequest request,
             CancellationToken cancellationToken)
         {
@@ -50,15 +51,18 @@ internal static class DurableReplayTests
             WorkflowReport report = new()
             {
                 Status = "succeeded",
-                Nodes = [new NodeResult
-                {
-                    Id = "benchmark", Kind = "run", Status = "succeeded",
-                    EnvironmentOverrideHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                    WorkingDirectory = runs[i],
-                    Arguments = ["--case", "sample"],
-                    Artifact = new ArtifactReference("build",
-                        new CMakeTargetRef(runs[i], "worker", null), executable, sha, "VerifiedAfterBuild")
-                }]
+                Nodes =
+                [
+                    new NodeResult
+                    {
+                        Id = "benchmark", Kind = "run", Status = "succeeded",
+                        EnvironmentOverrideHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                        WorkingDirectory = runs[i],
+                        Arguments = ["--case", "sample"],
+                        Artifact = new ArtifactReference("build",
+                            new CMakeTargetRef(runs[i], "worker", null), executable, sha, "VerifiedAfterBuild")
+                    }
+                ]
             };
             await File.WriteAllBytesAsync(Path.Combine(runs[i], "run.json"),
                 JsonSerializer.SerializeToUtf8Bytes(report, WorkflowJson.Default.WorkflowReport));
@@ -84,7 +88,8 @@ internal static class DurableReplayTests
         int code = await WorkflowRunner.RunAsync(plan, 4, output, CancellationToken.None, capture);
         Check(code == 0 && capture.Executed.SequenceEqual(manifest.Nodes.Select(x => x.Id)),
             "Replay passes must execute sequentially through the existing scheduler.");
-        WorkflowReport saved = JsonSerializer.Deserialize(await File.ReadAllBytesAsync(Path.Combine(output, "run.json")),
+        WorkflowReport saved = JsonSerializer.Deserialize(
+            await File.ReadAllBytesAsync(Path.Combine(output, "run.json")),
             WorkflowJson.Default.WorkflowReport)!;
         Check(saved.Status == "succeeded" && saved.Nodes.All(x => x.Artifact?.Materialization == "VerifiedSnapshot"),
             "Replay captures must persist immutable executable evidence.");
@@ -100,6 +105,7 @@ internal static class DurableReplayTests
         {
             saved.Nodes[i].Status = i == 0 ? "running" : "pending";
         }
+
         await File.WriteAllBytesAsync(Path.Combine(uncertainOutput, "run.json"),
             JsonSerializer.SerializeToUtf8Bytes(saved, WorkflowJson.Default.WorkflowReport));
         RecordingExecutor afterDisconnect = new();
@@ -144,7 +150,8 @@ internal static class DurableReplayTests
         string brokenOutput = Path.Combine(source, "tampered");
         RecordingExecutor tamperedCapture = new();
         code = await WorkflowRunner.RunAsync(plan, 1, brokenOutput, CancellationToken.None, tamperedCapture);
-        Check(code == 1 && tamperedCapture.Executed.Count == 0, "Changed snapshot executable must fail before dispatch.");
+        Check(code == 1 && tamperedCapture.Executed.Count == 0,
+            "Changed snapshot executable must fail before dispatch.");
         saved = JsonSerializer.Deserialize(await File.ReadAllBytesAsync(Path.Combine(brokenOutput, "run.json")),
             WorkflowJson.Default.WorkflowReport)!;
         Check(saved.Nodes[0].Status == "failed", "Tampering was not persisted as failure.");

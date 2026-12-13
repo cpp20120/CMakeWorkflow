@@ -28,10 +28,12 @@ public static class FuzzCorpusInventory
             {
                 throw new InvalidDataException("Invalid corpus input name or digest.");
             }
+
             Wire.CorpusInput.Builder entry = list[ordinal++];
             entry.SetName(name);
             entry.SetSha256(digest);
         }
+
         return CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
     }
 
@@ -42,11 +44,13 @@ public static class FuzzCorpusInventory
         {
             throw new InvalidDataException("Corpus inventory digest differs from its terminal binding.");
         }
+
         Wire.CorpusInventory.Reader root = Wire.CorpusInventory.ReadRoot(FrameCodec.Read(bytes, CapnpWire.ViewLimits));
         if (root.FormatVersion != 1)
         {
             throw new InvalidDataException("Unknown corpus inventory format.");
         }
+
         Dictionary<string, string> entries = new(StringComparer.Ordinal);
         foreach (Wire.CorpusInput.Reader entry in root.Entries)
         {
@@ -55,18 +59,22 @@ public static class FuzzCorpusInventory
                 throw new InvalidDataException("Duplicate corpus input name.");
             }
         }
+
         return bytes.SequenceEqual(Encode(entries))
-            ? entries : throw new InvalidDataException("Noncanonical corpus inventory.");
+            ? entries
+            : throw new InvalidDataException("Noncanonical corpus inventory.");
     }
 
     /// <summary>Reads a bounded inventory and verifies its digest and canonical encoding.</summary>
-    public static async Task<IReadOnlyDictionary<string, string>> ReadAsync(string path, string sha256, CancellationToken ct = default)
+    public static async Task<IReadOnlyDictionary<string, string>> ReadAsync(string path, string sha256,
+        CancellationToken ct = default)
     {
         using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (stream.Length is < 16 or > MaximumFrameBytes)
         {
             throw new InvalidDataException("Invalid corpus inventory length.");
         }
+
         byte[] bytes = new byte[(int)stream.Length];
         await stream.ReadExactlyAsync(bytes, ct);
         return Decode(bytes, sha256);

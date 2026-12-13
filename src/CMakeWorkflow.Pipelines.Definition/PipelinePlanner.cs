@@ -159,7 +159,8 @@ public static class PipelinePlanner
         else
         {
             string workflowFile = options.Workflow.StartsWith(".github/workflows/", StringComparison.Ordinal)
-                ? options.Workflow[".github/workflows/".Length..] : options.Workflow;
+                ? options.Workflow[".github/workflows/".Length..]
+                : options.Workflow;
             if (workflowFile.Contains('/', StringComparison.Ordinal))
             {
                 throw new ArgumentException("GitHub dispatch requires a workflow YAML filename.");
@@ -174,12 +175,13 @@ public static class PipelinePlanner
                 branchRef.Split('/').Any(static part => part is "" or "." or "..") ||
                 options.Inputs is { Count: > 24 })
             {
-                throw new ArgumentException("GitHub dispatch requires a bounded branch/tag ref, no run ID, and <=24 inputs.");
+                throw new ArgumentException(
+                    "GitHub dispatch requires a bounded branch/tag ref, no run ID, and <=24 inputs.");
             }
 
             int bytes = 0;
             foreach (KeyValuePair<string, string> input in options.Inputs ??
-                         new Dictionary<string, string>())
+                                                           new Dictionary<string, string>())
             {
                 if (input.Key == "cmwf_request_id" || input.Key.Length is < 1 or > 64 ||
                     !input.Key.All(static ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-') ||
@@ -189,7 +191,7 @@ public static class PipelinePlanner
                 }
 
                 bytes += System.Text.Encoding.UTF8.GetByteCount(input.Key) +
-                    System.Text.Encoding.UTF8.GetByteCount(input.Value);
+                         System.Text.Encoding.UTF8.GetByteCount(input.Value);
                 if (bytes > 64000)
                 {
                     throw new ArgumentException("GitHub dispatch input payload too large.");

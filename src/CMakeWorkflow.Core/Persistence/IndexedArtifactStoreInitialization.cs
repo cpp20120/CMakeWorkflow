@@ -46,6 +46,7 @@ internal static class IndexedArtifactStoreInitialization
             {
                 throw new InvalidDataException("Unrecognized document catalog during indexed CAS initialization.");
             }
+
             using SqliteTransaction transaction = database.BeginTransaction();
             sql.Transaction = transaction;
             sql.CommandText = DocumentCatalogSchema.Execution;

@@ -33,7 +33,8 @@ public class NodeRef
 /// <summary>A native build declaration that can supply an executable to run or profile.</summary>
 public sealed class TargetBuildRef : NodeRef
 {
-    internal TargetBuildRef(Workflow owner, string id, ContextRef context, NodeRef[] prerequisites, JsonElement definition)
+    internal TargetBuildRef(Workflow owner, string id, ContextRef context, NodeRef[] prerequisites,
+        JsonElement definition)
         : base(owner, id, context, prerequisites, definition)
     {
     }

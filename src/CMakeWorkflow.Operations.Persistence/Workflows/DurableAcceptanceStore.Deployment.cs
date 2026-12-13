@@ -15,20 +15,20 @@ public sealed partial class DurableAcceptanceStore
     // The value identifies the workflow evidence contract, including operations
     // originating before 11 whose canonical frames were carried into epoch 11.
     private const string IncrementalUpgradeSchema = """
-        CREATE TABLE IF NOT EXISTS deployment_workflow_evidence (
-            operation_id TEXT PRIMARY KEY NOT NULL REFERENCES operation_finalizations(operation_id),
-            evidence_epoch INTEGER NOT NULL CHECK(evidence_epoch IN (11,12))
-        ) STRICT, WITHOUT ROWID;
-        CREATE TRIGGER IF NOT EXISTS deployment_workflow_evidence_no_update BEFORE UPDATE ON deployment_workflow_evidence
-        BEGIN SELECT raise(ABORT,'Historical workflow evidence format is immutable'); END;
-        CREATE TRIGGER IF NOT EXISTS deployment_workflow_evidence_no_delete BEFORE DELETE ON deployment_workflow_evidence
-        BEGIN SELECT raise(ABORT,'Historical workflow evidence format is immutable'); END;
-        CREATE TABLE IF NOT EXISTS deployment_incremental_upgrades (
-            target_epoch INTEGER PRIMARY KEY CHECK(target_epoch IN (12,13)),
-            source_epoch INTEGER NOT NULL CHECK(source_epoch=target_epoch-1),
-            approval TEXT NOT NULL CHECK(length(approval)=64)
-        ) STRICT;
-        """;
+                                                    CREATE TABLE IF NOT EXISTS deployment_workflow_evidence (
+                                                        operation_id TEXT PRIMARY KEY NOT NULL REFERENCES operation_finalizations(operation_id),
+                                                        evidence_epoch INTEGER NOT NULL CHECK(evidence_epoch IN (11,12))
+                                                    ) STRICT, WITHOUT ROWID;
+                                                    CREATE TRIGGER IF NOT EXISTS deployment_workflow_evidence_no_update BEFORE UPDATE ON deployment_workflow_evidence
+                                                    BEGIN SELECT raise(ABORT,'Historical workflow evidence format is immutable'); END;
+                                                    CREATE TRIGGER IF NOT EXISTS deployment_workflow_evidence_no_delete BEFORE DELETE ON deployment_workflow_evidence
+                                                    BEGIN SELECT raise(ABORT,'Historical workflow evidence format is immutable'); END;
+                                                    CREATE TABLE IF NOT EXISTS deployment_incremental_upgrades (
+                                                        target_epoch INTEGER PRIMARY KEY CHECK(target_epoch IN (12,13)),
+                                                        source_epoch INTEGER NOT NULL CHECK(source_epoch=target_epoch-1),
+                                                        approval TEXT NOT NULL CHECK(length(approval)=64)
+                                                    ) STRICT;
+                                                    """;
 
     private bool hasWorkflowEvidenceEpochs;
 
@@ -56,11 +56,15 @@ public sealed partial class DurableAcceptanceStore
         WorkflowEvidenceEpoch(operationId, tx) == IncrementalDispatchLedgerVersion;
 
     // A terminal-only offline snapshot never copies an unresolved dispatch claim.
-    internal async Task VerifyDeploymentAsync(CancellationToken ct, string? externalHistory = null, bool externalSources = false)
+    internal async Task VerifyDeploymentAsync(CancellationToken ct, string? externalHistory = null,
+        bool externalSources = false)
     {
-        if (NativeFormatEpoch is not (NativeProfileLedgerVersion or NativeSelectionLedgerVersion or NativeJsonAdmissionLedgerVersion or IncrementalCheckpointLedgerVersion or IncrementalDispatchLedgerVersion))
+        if (NativeFormatEpoch is not (NativeProfileLedgerVersion or NativeSelectionLedgerVersion
+            or NativeJsonAdmissionLedgerVersion or IncrementalCheckpointLedgerVersion
+            or IncrementalDispatchLedgerVersion))
         {
-            throw new InvalidDataException("Deployment lifecycle supports native operation ledger epochs 9 through 13.");
+            throw new InvalidDataException(
+                "Deployment lifecycle supports native operation ledger epochs 9 through 13.");
         }
 
         CheckDatabase(connection);
@@ -68,18 +72,20 @@ public sealed partial class DurableAcceptanceStore
         using (SqliteCommand query = connection.CreateCommand())
         {
             query.CommandText = """
-                SELECT a.operation_id, f.run_directory, h.database_path
-                FROM accepted_workflows a
-                LEFT JOIN operation_finalizations f ON a.operation_id=f.operation_id
-                LEFT JOIN workflow_history_intents h ON a.operation_id=h.operation_id ORDER BY a.operation_id;
-                """;
+                                SELECT a.operation_id, f.run_directory, h.database_path
+                                FROM accepted_workflows a
+                                LEFT JOIN operation_finalizations f ON a.operation_id=f.operation_id
+                                LEFT JOIN workflow_history_intents h ON a.operation_id=h.operation_id ORDER BY a.operation_id;
+                                """;
             using System.Data.Common.DbDataReader rows = await query.ExecuteReaderAsync(ct);
             while (await rows.ReadAsync(ct))
             {
                 if (await rows.IsDBNullAsync(1, ct))
                 {
-                    throw new InvalidOperationException("Deployment contains an operation without a durable finalization.");
+                    throw new InvalidOperationException(
+                        "Deployment contains an operation without a durable finalization.");
                 }
+
                 RequireDeploymentPath(rows.GetString(1));
                 if (!await rows.IsDBNullAsync(2, ct))
                 {
@@ -93,6 +99,7 @@ public sealed partial class DurableAcceptanceStore
                         throw new InvalidDataException("External History database is missing.");
                     }
                 }
+
                 operations.Add(rows.GetString(0));
             }
         }
@@ -102,6 +109,7 @@ public sealed partial class DurableAcceptanceStore
         {
             await DocumentStore.VerifyProductionRetentionAsync(root, ct);
         }
+
         foreach (string operation in operations)
         {
             ct.ThrowIfCancellationRequested();
@@ -110,20 +118,23 @@ public sealed partial class DurableAcceptanceStore
             {
                 IReadOnlyList<IndexedRunIdentity> historyRuns = IndexedHistoryRuns(operation);
                 using HistoryStore history = new(historyPath, readOnly: true);
-                if (historyRuns.Count == 0 || historyRuns.Any(run => !history.ContainsIndexedRun(run.RunId, run.SourceHash)))
+                if (historyRuns.Count == 0 ||
+                    historyRuns.Any(run => !history.ContainsIndexedRun(run.RunId, run.SourceHash)))
                 {
                     throw new InvalidDataException("Indexed History provenance differs from its operation receipt.");
                 }
             }
+
             if (GetDomainKind(operation) == "process")
             {
                 Finalization finalized = GetFinalization(operation) ??
-                    throw new InvalidDataException("Missing process finalization.");
+                                         throw new InvalidDataException("Missing process finalization.");
                 _ = ReadProcessPlan(operation);
                 _ = ReadProcessCheckpoint(operation, finalized.RunDirectory, terminal: true);
                 _ = ReadProcessCheckpoint(operation, finalized.RunDirectory);
                 continue;
             }
+
             if (GetDomainKind(operation) != "workflow")
             {
                 throw new InvalidDataException("Unsupported deployment operation domain.");
@@ -131,11 +142,12 @@ public sealed partial class DurableAcceptanceStore
 
             AcceptedWorkflow accepted = Get(operation) ?? throw new InvalidDataException("Missing accepted operation.");
             BinaryWorkflowInput input = ReadBinaryInput(operation) ??
-                throw new InvalidDataException("Missing native accepted workflow input.");
+                                        throw new InvalidDataException("Missing native accepted workflow input.");
             if (!string.Equals(input.ManifestSha256, accepted.ManifestSha256, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidDataException("Retained workflow input digest differs from admission.");
             }
+
             RequireDeploymentPath(input.ResultsDirectory, requirePresent: false);
             DocumentStore documents = DocumentStore.OpenExistingReportStore(root);
             using DocumentSession verified = await documents.OpenAsync(input.Document.Id, ct: ct);
@@ -143,6 +155,7 @@ public sealed partial class DurableAcceptanceStore
             {
                 throw new InvalidDataException("Retained workflow identity differs from the admission.");
             }
+
             if (GetSourceSnapshotId(operation) is { } snapshot)
             {
                 if (externalSources)
@@ -157,17 +170,21 @@ public sealed partial class DurableAcceptanceStore
                     _ = await new LoreSnapshotStore(sourceRoot).VerifyAsync(snapshot, ct);
                 }
             }
-            _ = GetDispatchRunDirectory(operation) ?? throw new InvalidDataException("Missing finalized dispatch binding.");
+
+            _ = GetDispatchRunDirectory(operation) ??
+                throw new InvalidDataException("Missing finalized dispatch binding.");
             await VerifyStoredDispatchAsync(operation, ct);
             _ = ReadNativeCheckpoint(operation);
             if (UsesWorkflowReceipts(operation))
             {
                 VerifyRetainedDispatchReceipts(operation);
             }
+
             if (ReadNativeReportReference(operation) is not { } reference)
             {
                 throw new InvalidDataException("Missing finalized native workflow report.");
             }
+
             NativeExecutionReport report = await ReadNativeReportAsync(accepted, reference, ct);
             await OperationArtifactReader.VerifyTerminalArtifactsAsync(new WorkspaceReadPaths(workspace), report, ct);
         }
@@ -190,8 +207,10 @@ public sealed partial class DurableAcceptanceStore
         WorkspaceReadPaths paths = new(workspace);
         if (!paths.Contains(path))
         {
-            throw new InvalidOperationException("Deployment evidence outside the workspace requires separate storage coordination: " + path);
+            throw new InvalidOperationException(
+                "Deployment evidence outside the workspace requires separate storage coordination: " + path);
         }
+
         if (requirePresent && !Path.Exists(path))
         {
             throw new InvalidDataException("Finalized deployment evidence is missing: " + path);
@@ -206,6 +225,7 @@ public sealed partial class DurableAcceptanceStore
         {
             throw new InvalidDataException("Operation ledger failed SQLite integrity verification.");
         }
+
         check.CommandText = "PRAGMA foreign_key_check;";
         if (check.ExecuteScalar() is not null)
         {
@@ -229,15 +249,21 @@ public sealed partial class DurableAcceptanceStore
         {
             return null;
         }
+
         using SqliteCommand receipt = targetEpoch switch
         {
-            NativeSelectionLedgerVersion => new SqliteCommand("SELECT approval FROM deployment_upgrade WHERE source_epoch=9 AND target_epoch=10;", connection),
-            NativeJsonAdmissionLedgerVersion => new SqliteCommand("SELECT approval FROM deployment_json_upgrade WHERE source_epoch=10 AND target_epoch=11;", connection),
-            _ => new SqliteCommand("SELECT approval FROM deployment_incremental_upgrades WHERE target_epoch=$target AND source_epoch=$target-1;", connection)
+            NativeSelectionLedgerVersion => new SqliteCommand(
+                "SELECT approval FROM deployment_upgrade WHERE source_epoch=9 AND target_epoch=10;", connection),
+            NativeJsonAdmissionLedgerVersion => new SqliteCommand(
+                "SELECT approval FROM deployment_json_upgrade WHERE source_epoch=10 AND target_epoch=11;", connection),
+            _ => new SqliteCommand(
+                "SELECT approval FROM deployment_incremental_upgrades WHERE target_epoch=$target AND source_epoch=$target-1;",
+                connection)
         };
         _ = receipt.Parameters.AddWithValue("$target", targetEpoch);
         return receipt.ExecuteScalar() is string approval && ArtifactStoreFiles.IsCanonicalHex(approval, 64)
-            ? approval : throw new InvalidDataException("Deployment upgrade receipt is missing or invalid.");
+            ? approval
+            : throw new InvalidDataException("Deployment upgrade receipt is missing or invalid.");
     }
 
     internal static void RecoverInterruptedDeploymentUpgrade(string workspace)
@@ -267,6 +293,7 @@ public sealed partial class DurableAcceptanceStore
         {
             throw new ArgumentOutOfRangeException(nameof(targetEpoch));
         }
+
         using SqliteConnection database = OpenDeploymentConnection(WorkflowLedgerPath.Resolve(workspace));
         await database.OpenAsync(ct);
         using SqliteCommand sql = database.CreateCommand();
@@ -275,25 +302,28 @@ public sealed partial class DurableAcceptanceStore
         await using SqliteTransaction transaction = (SqliteTransaction)await database.BeginTransactionAsync(ct);
         sql.Transaction = transaction;
         sql.CommandText = """
-            SELECT user_version FROM pragma_user_version
-            WHERE (SELECT application_id FROM pragma_application_id) IN ($native,$migrated);
-            """;
+                          SELECT user_version FROM pragma_user_version
+                          WHERE (SELECT application_id FROM pragma_application_id) IN ($native,$migrated);
+                          """;
         _ = sql.Parameters.AddWithValue("$native", BinaryApplicationId);
         _ = sql.Parameters.AddWithValue("$migrated", targetEpoch == IncrementalDispatchLedgerVersion
-            ? MigratedBinaryApplicationId : BinaryApplicationId);
+            ? MigratedBinaryApplicationId
+            : BinaryApplicationId);
         if (await sql.ExecuteScalarAsync(ct) is not long sourceEpoch || sourceEpoch != targetEpoch - 1)
         {
             throw new InvalidDataException("Approved upgrade source epoch changed.");
         }
+
         sql.CommandText = "SELECT id FROM workspace_identity;";
         if (await sql.ExecuteScalarAsync(ct) is not string id || id != workspaceId)
         {
             throw new InvalidDataException("Approved upgrade workspace identity changed.");
         }
+
         sql.CommandText = """
-            SELECT 1 FROM accepted_workflows a LEFT JOIN operation_finalizations f ON a.operation_id=f.operation_id
-            WHERE f.operation_id IS NULL LIMIT 1;
-            """;
+                          SELECT 1 FROM accepted_workflows a LEFT JOIN operation_finalizations f ON a.operation_id=f.operation_id
+                          WHERE f.operation_id IS NULL LIMIT 1;
+                          """;
         if (await sql.ExecuteScalarAsync(ct) is not null)
         {
             throw new InvalidOperationException("Deployment gained an unfinalized operation.");
@@ -304,15 +334,17 @@ public sealed partial class DurableAcceptanceStore
             // Only the execution ledger changes. Verified documents and companion
             // stores retain their original bytes, references and identities.
             sql.CommandText = IncrementalUpgradeSchema +
-                (targetEpoch == IncrementalCheckpointLedgerVersion
-                    ? IncrementalCheckpointRows.Schema
-                    : WorkflowDispatchReceipts.Schema + WorkflowDispatchBindingSchema) + """
-                INSERT INTO deployment_workflow_evidence(operation_id,evidence_epoch)
-                SELECT b.operation_id,$source FROM workflow_binary_inputs b
-                WHERE NOT EXISTS (SELECT 1 FROM deployment_workflow_evidence e WHERE e.operation_id=b.operation_id);
-                INSERT INTO deployment_incremental_upgrades VALUES($target,$source,$approval);
-                PRAGMA application_id=0x434D574D;
-                """ + (targetEpoch == IncrementalCheckpointLedgerVersion ? "PRAGMA user_version=12;" : "PRAGMA user_version=13;");
+                              (targetEpoch == IncrementalCheckpointLedgerVersion
+                                  ? IncrementalCheckpointRows.Schema
+                                  : WorkflowDispatchReceipts.Schema + WorkflowDispatchBindingSchema) + """
+                                  INSERT INTO deployment_workflow_evidence(operation_id,evidence_epoch)
+                                  SELECT b.operation_id,$source FROM workflow_binary_inputs b
+                                  WHERE NOT EXISTS (SELECT 1 FROM deployment_workflow_evidence e WHERE e.operation_id=b.operation_id);
+                                  INSERT INTO deployment_incremental_upgrades VALUES($target,$source,$approval);
+                                  PRAGMA application_id=0x434D574D;
+                                  """ + (targetEpoch == IncrementalCheckpointLedgerVersion
+                                  ? "PRAGMA user_version=12;"
+                                  : "PRAGMA user_version=13;");
             _ = sql.Parameters.AddWithValue("$source", sourceEpoch);
             _ = sql.Parameters.AddWithValue("$target", targetEpoch);
             _ = sql.Parameters.AddWithValue("$approval", ArtifactStoreFiles.NormalizeDigest(approval));
@@ -327,15 +359,17 @@ public sealed partial class DurableAcceptanceStore
             // Existing native inputs are exact binary submissions; they have no
             // JSON-origin row. Never migrate a legacy authoritative snapshot by inference.
             sql.CommandText = """
-                SELECT 1 FROM accepted_workflows a
-                LEFT JOIN operation_domains d ON d.operation_id=a.operation_id
-                LEFT JOIN workflow_binary_inputs b ON b.operation_id=a.operation_id
-                WHERE COALESCE(d.domain_kind,'workflow')='workflow' AND b.operation_id IS NULL LIMIT 1;
-                """;
+                              SELECT 1 FROM accepted_workflows a
+                              LEFT JOIN operation_domains d ON d.operation_id=a.operation_id
+                              LEFT JOIN workflow_binary_inputs b ON b.operation_id=a.operation_id
+                              WHERE COALESCE(d.domain_kind,'workflow')='workflow' AND b.operation_id IS NULL LIMIT 1;
+                              """;
             if (await sql.ExecuteScalarAsync(ct) is not null)
             {
-                throw new InvalidDataException("Epoch 10 contains legacy workflow authority; JSON admission upgrade is unsupported.");
+                throw new InvalidDataException(
+                    "Epoch 10 contains legacy workflow authority; JSON admission upgrade is unsupported.");
             }
+
             sql.CommandText = NativeJsonAdmissionSchema + NativeProcessInputSchema + """
                 INSERT INTO process_admitted_inputs(operation_id,format)
                 SELECT operation_id,0 FROM operation_domains WHERE domain_kind='process';
@@ -357,31 +391,32 @@ public sealed partial class DurableAcceptanceStore
         // Epoch 9 stores normalized selection arrays. Copy their order verbatim
         // so request digests and exact-replay semantics survive the epoch change.
         sql.CommandText = NativeSelectionSchema + """
-            INSERT INTO native_workflow_selections(operation_id,node_count)
-            SELECT a.operation_id, COALESCE(json_array_length(s.node_ids), 0)
-            FROM accepted_workflows a LEFT JOIN workflow_selections s ON a.operation_id=s.operation_id;
-            INSERT INTO native_workflow_selection_nodes(operation_id,ordinal,node_id)
-            SELECT s.operation_id, n.key, n.value FROM workflow_selections s, json_each(s.node_ids) n;
-            CREATE TABLE deployment_upgrade (
-                source_epoch INTEGER PRIMARY KEY CHECK(source_epoch=9),
-                target_epoch INTEGER NOT NULL CHECK(target_epoch=10),
-                approval TEXT NOT NULL CHECK(length(approval)=64)
-            ) STRICT;
-            INSERT INTO deployment_upgrade VALUES(9,10,$approval);
-            PRAGMA user_version=10;
-            """;
+                                                  INSERT INTO native_workflow_selections(operation_id,node_count)
+                                                  SELECT a.operation_id, COALESCE(json_array_length(s.node_ids), 0)
+                                                  FROM accepted_workflows a LEFT JOIN workflow_selections s ON a.operation_id=s.operation_id;
+                                                  INSERT INTO native_workflow_selection_nodes(operation_id,ordinal,node_id)
+                                                  SELECT s.operation_id, n.key, n.value FROM workflow_selections s, json_each(s.node_ids) n;
+                                                  CREATE TABLE deployment_upgrade (
+                                                      source_epoch INTEGER PRIMARY KEY CHECK(source_epoch=9),
+                                                      target_epoch INTEGER NOT NULL CHECK(target_epoch=10),
+                                                      approval TEXT NOT NULL CHECK(length(approval)=64)
+                                                  ) STRICT;
+                                                  INSERT INTO deployment_upgrade VALUES(9,10,$approval);
+                                                  PRAGMA user_version=10;
+                                                  """;
         _ = sql.Parameters.AddWithValue("$approval", ArtifactStoreFiles.NormalizeDigest(approval));
         _ = await sql.ExecuteNonQueryAsync(ct);
         sql.CommandText = """
-            SELECT 1 FROM native_workflow_selections s
-            WHERE s.node_count != (
-                SELECT count(*) FROM native_workflow_selection_nodes n WHERE n.operation_id=s.operation_id
-            );
-            """;
+                          SELECT 1 FROM native_workflow_selections s
+                          WHERE s.node_count != (
+                              SELECT count(*) FROM native_workflow_selection_nodes n WHERE n.operation_id=s.operation_id
+                          );
+                          """;
         if (await sql.ExecuteScalarAsync(ct) is not null)
         {
             throw new InvalidDataException("Epoch 10 selections failed migration verification.");
         }
+
         await RecoveryFaults.HitAsync("deployment-upgrade-before-commit", null, ct);
         await transaction.CommitAsync(CancellationToken.None);
     }

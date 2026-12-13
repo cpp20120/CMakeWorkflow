@@ -13,9 +13,10 @@ internal static class DotNetLocalTools
         string direct = paths.Require(Path.Combine(projectDirectory, "dotnet-tools.json"));
         string[] manifests = [.. new[] { nested, direct }.Where(File.Exists)];
         if (manifests is not [string manifest] || !spec.Inputs.Any(input =>
-            input.Path == Path.GetRelativePath(paths.WorkspaceDirectory, manifest).Replace('\\', '/')))
+                input.Path == Path.GetRelativePath(paths.WorkspaceDirectory, manifest).Replace('\\', '/')))
         {
-            throw new InvalidDataException("Select a directory with exactly one fingerprinted local tool manifest: .config/dotnet-tools.json or dotnet-tools.json.");
+            throw new InvalidDataException(
+                "Select a directory with exactly one fingerprinted local tool manifest: .config/dotnet-tools.json or dotnet-tools.json.");
         }
 
         await ValidateManifestAsync(manifest, spec.Entry, paths, cancellationToken);
@@ -29,6 +30,7 @@ internal static class DotNetLocalTools
         {
             throw new InvalidDataException("The local .NET tool manifest is empty or exceeds 1 MiB.");
         }
+
         using JsonDocument document = await JsonDocument.ParseAsync(stream,
             new JsonDocumentOptions { AllowDuplicateProperties = false }, cancellationToken);
         JsonElement root = document.RootElement;
@@ -36,21 +38,27 @@ internal static class DotNetLocalTools
             isRoot.ValueKind != JsonValueKind.True || !root.TryGetProperty("tools", out JsonElement tools) ||
             tools.ValueKind != JsonValueKind.Object)
         {
-            throw new InvalidDataException("The local .NET tool manifest must declare isRoot: true and a tools object.");
+            throw new InvalidDataException(
+                "The local .NET tool manifest must declare isRoot: true and a tools object.");
         }
 
         HashSet<string> commands = new(StringComparer.OrdinalIgnoreCase);
         foreach (JsonProperty package in tools.EnumerateObject())
         {
-            if (package.Value.ValueKind != JsonValueKind.Object || !package.Value.TryGetProperty("version", out JsonElement version) ||
+            if (package.Value.ValueKind != JsonValueKind.Object ||
+                !package.Value.TryGetProperty("version", out JsonElement version) ||
                 version.ValueKind != JsonValueKind.String || !IsExactVersion(version.GetString()) ||
-                !package.Value.TryGetProperty("commands", out JsonElement entries) || entries.ValueKind != JsonValueKind.Array)
+                !package.Value.TryGetProperty("commands", out JsonElement entries) ||
+                entries.ValueKind != JsonValueKind.Array)
             {
-                throw new InvalidDataException("Every local .NET tool requires an exact package version and an explicit command list.");
+                throw new InvalidDataException(
+                    "Every local .NET tool requires an exact package version and an explicit command list.");
             }
+
             foreach (JsonElement entry in entries.EnumerateArray())
             {
-                if (entry.ValueKind != JsonValueKind.String || entry.GetString() is not { Length: > 0 } name || !commands.Add(name))
+                if (entry.ValueKind != JsonValueKind.String || entry.GetString() is not { Length: > 0 } name ||
+                    !commands.Add(name))
                 {
                     throw new InvalidDataException("Local .NET tool commands must be nonempty and unambiguous.");
                 }
@@ -59,7 +67,8 @@ internal static class DotNetLocalTools
 
         if (command is not null && !commands.Contains(command))
         {
-            throw new InvalidDataException("The requested .NET tool command is absent from the pinned local tool manifest.");
+            throw new InvalidDataException(
+                "The requested .NET tool command is absent from the pinned local tool manifest.");
         }
     }
 

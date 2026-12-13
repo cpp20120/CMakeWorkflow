@@ -26,8 +26,10 @@ internal static class ProfileWorkflowWireTests
         _ = Directory.CreateDirectory(source);
         _ = Directory.CreateDirectory(build);
         await File.WriteAllTextAsync(Path.Combine(source, "CMakeLists.txt"),
-            "cmake_minimum_required(VERSION 3.26)\nproject(profile_wire LANGUAGES CXX)\nadd_executable(worker worker.cpp)\n", CancellationToken.None);
-        await File.WriteAllTextAsync(Path.Combine(source, "worker.cpp"), "int main() { return 0; }\n", CancellationToken.None);
+            "cmake_minimum_required(VERSION 3.26)\nproject(profile_wire LANGUAGES CXX)\nadd_executable(worker worker.cpp)\n",
+            CancellationToken.None);
+        await File.WriteAllTextAsync(Path.Combine(source, "worker.cpp"), "int main() { return 0; }\n",
+            CancellationToken.None);
         string query = Path.Combine(build, ".cmake", "api", "v1", "query");
         _ = Directory.CreateDirectory(query);
         await File.WriteAllTextAsync(Path.Combine(query, "codemodel-v2"), "", CancellationToken.None);
@@ -96,11 +98,13 @@ internal static class ProfileWorkflowWireTests
             throw new UnreachableException("Profile capture fixture did not reach expected terminal failure.");
         }
 
-        WorkflowReport report = (await client.OperationReportAsync(new(accepted.OperationId), cancellationToken)).Report;
+        WorkflowReport report = (await client.OperationReportAsync(new(accepted.OperationId), cancellationToken))
+            .Report;
         if (File.Exists(Path.Combine(runDirectory, "run.json")))
         {
             throw new UnreachableException("Native profile workflow wrote a physical JSON report.");
         }
+
         NodeResult timing = report.Nodes.Single(node => node.Id == "timing_main_1");
         NodeResult capture = report.Nodes.Single(node => node.Id == "capture_main");
         if (timing.Status != "succeeded" || capture.Status != "failed" ||
@@ -108,6 +112,7 @@ internal static class ProfileWorkflowWireTests
         {
             throw new UnreachableException("Host did not route profile capture through ProfileWorkflowExecutor.");
         }
+
         // Native target UI uses typed prepare + the SAME durable workflow/start.
         TargetPreparation targetReady = await client.TargetPrepareAsync(new(Guid.NewGuid().ToString("N"),
             Path.Combine(workspace, "target-definitions"), "run", build, "worker"), cancellationToken);
@@ -121,7 +126,8 @@ internal static class ProfileWorkflowWireTests
         string targetOutput = Path.Combine(workspace, "target-run");
         OperationReference targetAccepted = await client.WorkflowStartAsync(new(Guid.NewGuid().ToString("N"),
             targetReady.Manifest, targetReady.ManifestSha256, 1, targetOutput), cancellationToken);
-        using CancellationTokenSource targetDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using CancellationTokenSource targetDeadline =
+            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         targetDeadline.CancelAfter(TimeSpan.FromSeconds(20));
         OperationReference targetState;
         do
@@ -145,7 +151,8 @@ internal static class ProfileWorkflowWireTests
         BenchmarkPreparation benchmarkReady = await client.BenchmarkPrepareAsync(new(Guid.NewGuid().ToString("N"),
                 Path.Combine(workspace, "benchmark definitions", "benchmark.json"), benchmarkRecipe),
             cancellationToken);
-        WorkflowPlanView benchmarkPlan = await client.WorkflowPlanAsync(new(benchmarkReady.Manifest), cancellationToken);
+        WorkflowPlanView benchmarkPlan =
+            await client.WorkflowPlanAsync(new(benchmarkReady.Manifest), cancellationToken);
         if (!benchmarkPlan.Valid || benchmarkPlan.Nodes.Count != 3)
         {
             throw new UnreachableException("Typed Benchmark preparation did not produce the expected DAG.");
@@ -154,7 +161,8 @@ internal static class ProfileWorkflowWireTests
         string benchmarkRun = Path.Combine(workspace, "benchmark-run");
         OperationReference benchmarkAccepted = await client.WorkflowStartAsync(new(Guid.NewGuid().ToString("N"),
             benchmarkReady.Manifest, benchmarkReady.ManifestSha256, 8, benchmarkRun), cancellationToken);
-        using CancellationTokenSource benchmarkDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using CancellationTokenSource benchmarkDeadline =
+            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         benchmarkDeadline.CancelAfter(TimeSpan.FromSeconds(20));
         OperationReference benchmarkState;
         do
@@ -169,17 +177,20 @@ internal static class ProfileWorkflowWireTests
             await Task.Delay(50, benchmarkDeadline.Token);
         } while (true);
 
-        WorkflowReport benchmarkReport = (await client.OperationReportAsync(new(benchmarkAccepted.OperationId), cancellationToken)).Report;
+        WorkflowReport benchmarkReport =
+            (await client.OperationReportAsync(new(benchmarkAccepted.OperationId), cancellationToken)).Report;
         if (File.Exists(Path.Combine(benchmarkRun, "run.json")))
         {
             throw new UnreachableException("Native benchmark workflow wrote a physical JSON report.");
         }
+
         if (benchmarkState.State != "succeeded" || benchmarkReport.Nodes.Count != 3
                                                 || benchmarkReport.Nodes.Count(n =>
                                                     n.Kind == "run" && n.Status == "succeeded") != 2)
         {
             throw new UnreachableException("Prepared Benchmark did not execute through the durable workflow runner.");
         }
+
         // The independently distributed .NET SDK uses its own source-generated
         // DTOs and must agree with the Host wire contract (including NativeAOT).
         await using (CMakeWorkflowClient sdk = await CMakeWorkflowClient.ConnectAsync(
@@ -206,7 +217,8 @@ internal static class ProfileWorkflowWireTests
                 throw new UnreachableException("Typed .NET SDK Benchmark preparation/plan mismatch.");
             }
 
-            string sdkPlatform = OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux";
+            string sdkPlatform =
+                OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux";
             PreparedRecipe sdkProfileRecipe = await sdk.Recipes.PrepareProfileAsync(new PrepareProfileRecipeOptions(
                     Guid.NewGuid().ToString("N"), Path.Combine(workspace, "sdk-profile-recipe.json"),
                     new ProfileRecipeV1("profile", 1,

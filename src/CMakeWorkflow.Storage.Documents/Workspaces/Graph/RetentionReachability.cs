@@ -7,6 +7,7 @@ namespace CMakeWorkflow.Storage.Documents.Workspaces.Graph;
 public static class RetentionReachability
 {
     private readonly record struct Arc(ResourceIdentity Resource, string Family);
+
     private readonly record struct Witness(int RootIndex, ResourceIdentity? Previous, string? Family);
 
     public static RetentionAnalysisResult Analyze(ResourceGraphResult observation, ResourceIdentity? explain = null,
@@ -23,13 +24,17 @@ public static class RetentionReachability
         List<GraphDiagnostic> diagnostics = [.. observation.Diagnostics];
         if (!sealedObservation)
         {
-            diagnostics.Add(new(observation.Generation is null ? GraphProblem.Uncoordinated : GraphProblem.InconsistentSnapshot,
+            diagnostics.Add(new(
+                observation.Generation is null ? GraphProblem.Uncoordinated : GraphProblem.InconsistentSnapshot,
                 "No valid coordinated inventory generation is available."));
         }
+
         if (observation.Scope?.HasOpenSharedAuthority == true)
         {
-            diagnostics.Add(new(GraphProblem.ScopeBoundary, "A shared authority can have consumers outside this catalog. Negative reachability is indeterminate."));
+            diagnostics.Add(new(GraphProblem.ScopeBoundary,
+                "A shared authority can have consumers outside this catalog. Negative reachability is indeterminate."));
         }
+
         bool complete = sealedObservation && observation.Complete && diagnostics.Count == 0;
 
         HashSet<ResourceIdentity> nodes = [.. observation.Resources];
@@ -45,11 +50,13 @@ public static class RetentionReachability
             {
                 continue;
             }
+
             ResourceIdentity target = new(domain, edge.Target.Kind, edge.Target.NativeId);
             if (!nodes.Contains(edge.Source) || !nodes.Contains(target))
             {
                 continue;
             }
+
             if (edge.Semantics == ReferenceSemantics.StrongRetaining && edge.Retention == TargetRetention.Retained &&
                 edge.Existence is TargetExistence.Required or TargetExistence.Optional)
             {
@@ -60,8 +67,8 @@ public static class RetentionReachability
                 }
             }
             else if (edge.Retention == TargetRetention.Unretained &&
-                edge.Semantics is ReferenceSemantics.NonRetaining or ReferenceSemantics.DerivedIndex &&
-                edge.Family is not ("domain-inventory" or "workspace-storage-binding" or "document-root"))
+                     edge.Semantics is ReferenceSemantics.NonRetaining or ReferenceSemantics.DerivedIndex &&
+                     edge.Family is not ("domain-inventory" or "workspace-storage-binding" or "document-root"))
             {
                 _ = nonRetaining.Add(target);
             }
@@ -76,17 +83,21 @@ public static class RetentionReachability
         Seed(RetentionProtection.Recovery);
         Traverse();
 
-        ImmutableArray<ResourceRetention>.Builder rows = ImmutableArray.CreateBuilder<ResourceRetention>(observation.Resources.Length);
+        ImmutableArray<ResourceRetention>.Builder rows =
+            ImmutableArray.CreateBuilder<ResourceRetention>(observation.Resources.Length);
         foreach (ResourceIdentity node in observation.Resources)
         {
             ct.ThrowIfCancellationRequested();
             rows.Add(Classify(node));
         }
+
         TimeSpan traversal = Stopwatch.GetElapsedTime(started);
         long explaining = Stopwatch.GetTimestamp();
         RetentionExplanationResult? explanation = explain is { } selected
-            ? Explain(selected, Classify(selected).Classification, reverse!, rootsByTarget!, maxExplanations, ct) : null;
-        return new(complete, sealedObservation ? observation.Generation : null, rows.MoveToImmutable(), explanation, [.. diagnostics],
+            ? Explain(selected, Classify(selected).Classification, reverse!, rootsByTarget!, maxExplanations, ct)
+            : null;
+        return new(complete, sealedObservation ? observation.Generation : null, rows.MoveToImmutable(), explanation,
+            [.. diagnostics],
             traversal, Stopwatch.GetElapsedTime(explaining))
         {
             GenerationVerification = verification
@@ -98,15 +109,18 @@ public static class RetentionReachability
             {
                 ct.ThrowIfCancellationRequested();
                 ObservedRetentionRoot root = observation.Roots[i];
-                if (root.Resolution != TargetResolution.Resolved || root.Root.Protection != protection || root.Root.Target.Domain is not { } domain)
+                if (root.Resolution != TargetResolution.Resolved || root.Root.Protection != protection ||
+                    root.Root.Target.Domain is not { } domain)
                 {
                     continue;
                 }
+
                 ResourceIdentity target = new(domain, root.Root.Target.Kind, root.Root.Target.NativeId);
                 if (!nodes.Contains(target))
                 {
                     continue;
                 }
+
                 if (rootsByTarget is not null)
                 {
                     if (!rootsByTarget.TryGetValue(target, out List<int>? rootIndices))
@@ -114,8 +128,10 @@ public static class RetentionReachability
                         rootIndices = [];
                         rootsByTarget.Add(target, rootIndices);
                     }
+
                     rootIndices.Add(i);
                 }
+
                 if (witnesses.TryAdd(target, new(i, null, null)))
                 {
                     pending.Enqueue(target);
@@ -132,6 +148,7 @@ public static class RetentionReachability
                 {
                     continue;
                 }
+
                 int index = witnesses[source].RootIndex;
                 foreach (Arc edge in outgoing)
                 {
@@ -148,13 +165,24 @@ public static class RetentionReachability
         {
             if (witnesses.TryGetValue(node, out Witness witness))
             {
-                RetentionClassification classification = observation.Roots[witness.RootIndex].Root.Protection == RetentionProtection.Authoritative
-                    ? RetentionClassification.Retained : RetentionClassification.Protected;
+                RetentionClassification classification =
+                    observation.Roots[witness.RootIndex].Root.Protection == RetentionProtection.Authoritative
+                        ? RetentionClassification.Retained
+                        : RetentionClassification.Protected;
                 return new(node, classification, witness.RootIndex, witness.Previous, witness.Family);
             }
-            return observation.Scope is not null && !domains.Contains(node.Domain) ? new(node, RetentionClassification.OutsideScope) :
-                !complete || !nodes.Contains(node) ? new(node, RetentionClassification.Indeterminate) :
-                new(node, nonRetaining.Contains(node) ? RetentionClassification.ReferencedOnly : RetentionClassification.UnreachableInVerifiedScope);
+
+            return observation.Scope is not null && !domains.Contains(node.Domain)
+                ?
+                new(node, RetentionClassification.OutsideScope)
+                :
+                !complete || !nodes.Contains(node)
+                    ? new(node, RetentionClassification.Indeterminate)
+                    :
+                    new(node,
+                        nonRetaining.Contains(node)
+                            ? RetentionClassification.ReferencedOnly
+                            : RetentionClassification.UnreachableInVerifiedScope);
         }
     }
 
@@ -165,11 +193,13 @@ public static class RetentionReachability
             entries = [];
             arcs.Add(node, entries);
         }
+
         entries.Add(edge);
     }
 
     private static RetentionExplanationResult Explain(ResourceIdentity target, RetentionClassification classification,
-        Dictionary<ResourceIdentity, List<Arc>> reverse, Dictionary<ResourceIdentity, List<int>> rootsByTarget, int maxExplanations,
+        Dictionary<ResourceIdentity, List<Arc>> reverse, Dictionary<ResourceIdentity, List<int>> rootsByTarget,
+        int maxExplanations,
         CancellationToken ct)
     {
         if (classification is not (RetentionClassification.Retained or RetentionClassification.Protected))
@@ -198,6 +228,7 @@ public static class RetentionReachability
                     }
                 }
             }
+
             if (reverse.TryGetValue(resource, out List<Arc>? incoming))
             {
                 foreach (Arc edge in incoming)
@@ -210,11 +241,13 @@ public static class RetentionReachability
                 }
             }
         }
+
         return new(target, classification, [.. explanations.OrderBy(static value => value.RootIndex)], truncated);
 
         bool AddPath(ResourceIdentity start, int index)
         {
-            ImmutableArray<RetentionExplanationStep>.Builder path = ImmutableArray.CreateBuilder<RetentionExplanationStep>();
+            ImmutableArray<RetentionExplanationStep>.Builder path =
+                ImmutableArray.CreateBuilder<RetentionExplanationStep>();
             ResourceIdentity from = start;
             while (from != target)
             {
@@ -223,10 +256,12 @@ public static class RetentionReachability
                 {
                     return false;
                 }
+
                 Arc edge = next[from];
                 path.Add(new(from, edge.Resource, edge.Family));
                 from = edge.Resource;
             }
+
             emittedSteps += path.Count;
             explanations.Add(new(index, path.ToImmutable()));
             return true;
