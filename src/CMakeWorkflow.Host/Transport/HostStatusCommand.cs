@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Host.Protocol;
@@ -8,8 +7,6 @@ namespace CMakeWorkflow.Host.Transport;
 
 internal static class HostStatusCommand
 {
-    [RequiresDynamicCode("Calls StreamJsonRpc.JsonRpc.Attach<T>()")]
-    [RequiresUnreferencedCode("Calls StreamJsonRpc.JsonRpc.Attach<T>()")]
     internal static async Task<int> ExecuteAsync(string[] args, CancellationToken ct)
     {
         string? endpoint = null;

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using CMakeWorkflow.Host.Protocol;
 using CMakeWorkflow.Host.Provisioning;
@@ -11,8 +10,6 @@ namespace CMakeWorkflow.Host;
 
 internal static class HostClientCommand
 {
-    [RequiresDynamicCode("Calls StreamJsonRpc.JsonRpc.Attach<T>()")]
-    [RequiresUnreferencedCode("Calls StreamJsonRpc.JsonRpc.Attach<T>()")]
     internal static async Task<int> ExecuteAsync(string[] args, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(args);
