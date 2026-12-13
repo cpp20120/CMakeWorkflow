@@ -1,6 +1,7 @@
 using CMakeWorkflow.Contracts.DotNet;
 using CMakeWorkflow.DotNet.ProjectModel;
 using CMakeWorkflow.Ecosystems;
+using CMakeWorkflow.IntegrationTests.Support;
 
 namespace CMakeWorkflow.IntegrationTests.Execution;
 
@@ -12,6 +13,8 @@ internal static class DotNetProjectModelTests
         _ = Directory.CreateDirectory(root);
         try
         {
+            // The worker is built with the repository SDK, and SDK resolution starts in this temporary workspace.
+            File.Copy(Path.Combine(TestHarness.Root, "global.json"), Path.Combine(root, "global.json"));
             await File.WriteAllTextAsync(Path.Combine(root, "A.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup><ProjectReference Include=\"B.fsproj\" Condition=\"'$(Configuration)' == 'Debug'\" /></ItemGroup></Project>");
             await File.WriteAllTextAsync(Path.Combine(root, "B.fsproj"), "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFrameworks>net9.0;net10.0</TargetFrameworks></PropertyGroup><ItemGroup><PackageReference Include=\"Contoso.Fake\" Version=\"1.2.3\" Condition=\"'$(Configuration)' == 'Debug'\" /></ItemGroup></Project>");
             await File.WriteAllTextAsync(Path.Combine(root, "solution.slnx"), "<Solution />");

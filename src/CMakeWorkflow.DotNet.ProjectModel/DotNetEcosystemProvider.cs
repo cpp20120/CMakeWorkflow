@@ -337,9 +337,10 @@ public sealed class DotNetEcosystemProvider : IEcosystemMultiProjectProvider
 
         string path = environment is not null && environment.TryGetValue("PATH", out string? configuredPath)
             ? configuredPath : Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        string fileName = OperatingSystem.IsWindows() && !Path.HasExtension(executable) ? executable + ".exe" : executable;
         foreach (string directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
-            string candidate = Path.Combine(directory, executable);
+            string candidate = Path.Combine(directory, fileName);
             if (File.Exists(candidate))
             {
                 FileInfo info = new(Path.GetFullPath(candidate));
