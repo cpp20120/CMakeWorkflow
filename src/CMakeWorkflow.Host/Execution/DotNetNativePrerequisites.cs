@@ -15,6 +15,7 @@ namespace CMakeWorkflow.Host.Execution;
 internal static class DotNetNativePrerequisites
 {
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(20);
+    private static readonly string[] LinuxRequiredLibraries = ["libc.so", "libz.so", "libstdc++.so", "crt1.o"];
 
     internal static async Task<ProcessArtifactEvidence?> BindAsync(DotNetExecutionSpec spec, ProcessStartInfo launch,
         WorkspaceReadPaths paths, string output, string log, CancellationToken cancellationToken)
@@ -137,7 +138,7 @@ internal static class DotNetNativePrerequisites
         }
 
         IReadOnlyList<(string, string)> libraries = await Task.WhenAll(
-            new[] { "libc.so", "libz.so", "libstdc++.so", "crt1.o" }
+            LinuxRequiredLibraries
                 .Select(async name => (name,
                     await ProbeAsync(compiler, ["--sysroot=/", "-print-file-name=" + name], launch,
                         cancellationToken))));

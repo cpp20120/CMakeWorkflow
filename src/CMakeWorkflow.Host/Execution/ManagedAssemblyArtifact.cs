@@ -41,7 +41,9 @@ internal static class ManagedAssemblyArtifact
                 foreach ((string relative, string source) in files)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+#pragma warning disable CA2000 // This using declaration owns the stream; PEReader uses LeaveOpen.
                     using FileStream input = OperationArtifactFile.OpenRead(paths.WorkspaceDirectory, source);
+#pragma warning restore CA2000
                     long length = input.Length;
                     if (length > MaximumContentBytes - total)
                     {
@@ -245,9 +247,10 @@ internal static class ManagedAssemblyArtifact
     private static void RequireRuntimeFiles(string assembly, IEnumerable<string> files)
     {
         string stem = Path.GetFileNameWithoutExtension(assembly);
-        if (!files.Contains(assembly, StringComparer.Ordinal) ||
-            !files.Contains(stem + ".deps.json", StringComparer.Ordinal) ||
-            !files.Contains(stem + ".runtimeconfig.json", StringComparer.Ordinal))
+        HashSet<string> names = new(files, StringComparer.Ordinal);
+        if (!names.Contains(assembly) ||
+            !names.Contains(stem + ".deps.json") ||
+            !names.Contains(stem + ".runtimeconfig.json"))
         {
             throw new InvalidDataException(
                 "Managed artifact requires its assembly, dependency manifest and runtime configuration.");

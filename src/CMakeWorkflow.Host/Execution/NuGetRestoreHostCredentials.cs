@@ -346,7 +346,7 @@ internal sealed class NuGetRestoreHostCredentials : IDisposable
 
     private static string CredentialField(JsonElement binding, string name) =>
         BindingValue(binding, name) is { Length: > 0 and <= MaximumValueLength } value &&
-        !value.Contains(';') && !value.Any(char.IsControl)
+        !value.Contains(';', StringComparison.Ordinal) && !value.Any(char.IsControl)
             ? value
             : throw new InvalidDataException("The execution host configured an invalid NuGet username or password.");
 

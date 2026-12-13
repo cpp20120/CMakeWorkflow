@@ -6,8 +6,10 @@ namespace CMakeWorkflow.Host.Execution;
 internal sealed class NuGetCredentialRedactingStream : Stream
 {
     private static ReadOnlySpan<byte> Replacement => "[redacted]"u8;
+#pragma warning disable CA2213 // Borrowed destination; ProcessWorkflowRunner owns and disposes stdout/stderr.
     private readonly Stream destination;
-    private readonly IReadOnlyDictionary<byte, byte[][]> patterns;
+#pragma warning restore CA2213
+    private readonly Dictionary<byte, byte[][]> patterns;
     private readonly byte[] pending;
     private int pendingCount;
 
@@ -37,7 +39,7 @@ internal sealed class NuGetCredentialRedactingStream : Stream
     public override void SetLength(long value) => throw new NotSupportedException();
 
     public override void Write(byte[] buffer, int offset, int count) =>
-        WriteAsync(buffer.AsMemory(offset, count)).GetAwaiter().GetResult();
+        WriteAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
 
     public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
         ForwardAsync(buffer, complete: false, cancellationToken);
@@ -76,7 +78,7 @@ internal sealed class NuGetCredentialRedactingStream : Stream
                 source.AsSpan(consumed, pendingCount).CopyTo(pending);
                 if (redacted.WrittenCount > 0)
                 {
-                    await destination.WriteAsync(redacted.WrittenMemory, cancellationToken);
+                    await destination.WriteAsync(redacted.WrittenMemory, cancellationToken).ConfigureAwait(false);
                 }
             }
             finally

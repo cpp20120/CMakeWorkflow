@@ -385,8 +385,10 @@ internal static class ProcessWorkflowRunner
                 {
                     string? binding =
                         Environment.GetEnvironmentVariable(NuGetRestoreHostCredentials.BindingFileVariable);
+#pragma warning disable CA2000 // Ownership is retained for exception redaction and disposed in the enclosing finally.
                     credentials =
                         await NuGetRestoreHostCredentials.BindAsync(restore, paths, info, binding, deadline.Token);
+#pragma warning restore CA2000
                 }
 
                 await using NuGetCredentialRedactingStream? protectedOutput = credentials?.Protect(stdout);

@@ -86,7 +86,7 @@ internal static class DotNetNativePacks
             package.GetProperty("sha512").GetString() is not { } hash
             ? throw new InvalidDataException("The selected NativeAOT restore target is missing required pack " + id +
                                            ".")
-            : (PackSelection)new(id, RequireVersion(matches[0].Name[prefix.Length..]), hash);
+            : new(id, RequireVersion(matches[0].Name[prefix.Length..]), hash);
     }
 
     private static PackSelection FromDownloads(JsonElement framework, string id)
@@ -113,8 +113,10 @@ internal static class DotNetNativePacks
     private static async Task<DotNetNativePackIdentity> VerifyPackAsync(WorkspaceReadPaths paths, string packages,
         PackSelection pack, string[] payloadDirectories, CancellationToken cancellationToken)
     {
+#pragma warning disable CA1308 // NuGet global-packages uses lowercase IDs and versions, including on case-sensitive filesystems.
         string id = pack.Id.ToLowerInvariant();
         string version = pack.Version.ToLowerInvariant();
+#pragma warning restore CA1308
         string folder = Path.Combine(packages, id, version);
         string archivePath = Path.Combine(folder, id + "." + version + ".nupkg");
         byte[] metadata =
@@ -168,9 +170,11 @@ internal static class DotNetNativePacks
             }
 
             expanded += entry.Length;
-            await using Stream compressed = entry.Open();
+            await using Stream compressed = await entry.OpenAsync(cancellationToken);
+#pragma warning disable CA2000 // The using declaration owns the stream throughout this iteration, including exceptional exits.
             using FileStream installed =
                 OperationArtifactFile.OpenRead(paths.WorkspaceDirectory, Path.Combine(folder, entry.FullName));
+#pragma warning restore CA2000
             bool matches = false;
             if (installed.Length == entry.Length)
             {
