@@ -6,6 +6,7 @@ using CMakeWorkflow.Client.Workflows;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Developer;
+using StreamJsonRpc;
 using BinaryWorkflowSubmission = CMakeWorkflow.Host.Workflows.BinaryWorkflowSubmission;
 
 namespace CMakeWorkflow.Commands;
@@ -56,7 +57,7 @@ internal static partial class ProcessWorkflowCommand
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            _ = await operation.RequestCancellationAsync(0, CancellationToken.None);
+            _ = await RequestCancellationAsync(operation, CancellationToken.None);
             return 130;
         }
 
@@ -81,7 +82,7 @@ internal static partial class ProcessWorkflowCommand
         if (args is ["cancel", string cancelRoot, string target])
         {
             await using LocalDeveloperHost host = await LocalDeveloperHost.OpenAsync(cancelRoot, cancellationToken);
-            CancellationReceipt receipt = await host.Client.Operations.GetHandle(target).RequestCancellationAsync(0, cancellationToken);
+            CancellationReceipt receipt = await RequestCancellationAsync(host.Client.Operations.GetHandle(target), cancellationToken);
             await Console.Out.WriteLineAsync(JsonSerializer.Serialize(receipt, ProcessWorkflowCliJson.Default.CancellationReceipt));
             return 0;
         }
@@ -105,6 +106,19 @@ internal static partial class ProcessWorkflowCommand
         }
 
         return CliUsage.Write();
+    }
+
+    private static async Task<CancellationReceipt> RequestCancellationAsync(WorkflowOperation operation,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await operation.RequestCancellationAsync(0, cancellationToken);
+        }
+        catch (RemoteInvocationException error) when (error.Message == "operation_revision_conflict")
+        {
+            return await operation.RequestCancellationAsync(1, cancellationToken);
+        }
     }
 
     [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]

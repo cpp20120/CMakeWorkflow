@@ -1,6 +1,6 @@
 # .NET workflow examples
 
-`workflow.cs` is a C# file-based app using `CMakeWorkflow.Scripting`. It emits a typed process-domain manifest; composing it does not restore packages, evaluate MSBuild, or execute builds.
+`workflow.cs` is a C# file-based app that uses `CMakeWorkflow.Scripting` to compose a typed process-domain manifest. The CLI executes the declared operations after submission.
 
 ## Console fixture
 
@@ -30,7 +30,7 @@ MANIFEST=$("${CLI[@]}" script compose examples/scripting/dotnet/workflow.cs --ou
 "${CLI[@]}" workflow dotnet run "$FIXTURE_ROOT" "$MANIFEST" "$FIXTURE_ROOT/results" console-acceptance --jobs 2
 ```
 
-The run command writes the durable operation id to standard error. Use it with `workflow dotnet report "$FIXTURE_ROOT" OPERATION_ID` and `workflow dotnet artifacts "$FIXTURE_ROOT" OPERATION_ID`; retrieve a verified artifact with `workflow dotnet artifacts "$FIXTURE_ROOT" OPERATION_ID ARTIFACT_ID DESTINATION`.
+The run command writes the durable operation id to standard error. Use it with `workflow dotnet report "$FIXTURE_ROOT" OPERATION_ID` and `workflow dotnet artifacts "$FIXTURE_ROOT" OPERATION_ID`. Retrieve a verified artifact with `workflow dotnet artifacts "$FIXTURE_ROOT" OPERATION_ID ARTIFACT_ID DESTINATION`.
 
 ## Scenarios
 
@@ -42,19 +42,19 @@ Change the `console` script argument in the `script compose` command to one of t
 | `solution` | `solution/CMakeWorkflow.Fixture.slnx` | Solution build and project reference |
 | `multitarget` | `multitarget/Library.csproj` | `net8.0` and `net10.0` build matrix |
 | `package` | `package/Package.csproj` | NuGet package creation |
-| `web` | `web/Web.csproj` | Restore, build, test, publish; does not start a development server |
+| `web` | `web/Web.csproj` | Restore, build, test and publish |
 | `aot` | `aot/Aot.csproj` | NativeAOT publish and native execution on the current RID |
 | `tests` | `tests/Tests.csproj` | Test framework and TFM matrix |
 | `selfhost` | repository root | Strict Release build, architecture validation, test assemblies, NativeAOT output |
 
-For `multitarget`, pass `net8.0 net10.0` after the lock; for `aot`, pass a RID such as `linux-x64`. Other RIDs require their matching host and toolchain and are not live-qualified by archive verification.
+For `multitarget`, pass `net8.0 net10.0` after the lock. For `aot`, pass a RID such as `linux-x64`. Other RIDs require their matching host and toolchain.
 
 ## Self-hosting
 
 Build the CLI before asking it to orchestrate its own workflow. Provision a separate workspace against the repository root and use its returned lock digest with the `selfhost` scenario:
 
 ```bash
-dotnet build CMakeWorkflow.slnx -c Release -warnaserror
+dotnet build src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -warnaserror
 mkdir -p "$PWD/out/dotnet-selfhost/bootstrap"
 cp -R "$PWD/src/CMakeWorkflow/bin/Release/net10.0/." "$PWD/out/dotnet-selfhost/bootstrap/"
 CLI=(dotnet "$PWD/out/dotnet-selfhost/bootstrap/CMakeWorkflow.dll")
@@ -64,10 +64,16 @@ SELFHOST_PLAN=$("${CLI[@]}" tooling dotnet plan "$SELFHOST_ID" "$PWD" CMakeWorkf
 SELFHOST_SELECTION=$(jq -r '.selectionSha256' <<<"$SELFHOST_PLAN")
 SELFHOST_SETUP=$("${CLI[@]}" tooling dotnet setup "$SELFHOST_ID" "$PWD" CMakeWorkflow.slnx --sdk-version 10.0.405 --yes --selection-sha "$SELFHOST_SELECTION" --json)
 SELFHOST_LOCK=$(jq -r '.lockSha256' <<<"$SELFHOST_SETUP")
+SELFHOST_DOTNET=$(jq -r '.dotNetExecutable' <<<"$SELFHOST_SETUP")
+export DOTNET_ROOT="$(dirname "$SELFHOST_DOTNET")"
+export PATH="$DOTNET_ROOT:$PATH"
+mkdir -p "$PWD/.cmakeworkflow/dotnet-packages"
+NUGET_PACKAGES="$PWD/.cmakeworkflow/dotnet-packages" "$SELFHOST_DOTNET" build CMakeWorkflow.slnx \
+  -c Release -warnaserror --disable-build-servers -p:TreatWarningsAsErrors=true
 SELFHOST_MANIFEST=$("${CLI[@]}" script compose examples/scripting/dotnet/workflow.cs --output-dir "$PWD/out/dotnet-selfhost" -- selfhost "$PWD" "$SELFHOST_LOCK" | sed -n 's/^SHA-256 [0-9a-f]*  //p')
 "${CLI[@]}" workflow dotnet plan "$PWD" "$SELFHOST_MANIFEST"
 "${CLI[@]}" workflow dotnet run "$PWD" "$SELFHOST_MANIFEST" "$PWD/out/dotnet-selfhost/results" selfhost-acceptance --jobs 2
 "${CLI[@]}" history runs --db "$PWD/.cmakeworkflow/history.sqlite" --json
 ```
 
-The NativeAOT output is written under the workflow run directory and the currently running CLI is never replaced. Cross-platform acceptance and historical performance campaigns are separate qualification work.
+The bootstrap CLI runs from its own directory. The admitted SDK builds the test assemblies before composition so the workflow can bind their exact bytes. The workflow publishes the new CLI under the run directory and verifies its executable as an artifact. The smoke step runs that executable by artifact reference and reads the NuGet dependency evidence produced by restore. The History command above runs from the complete bootstrap deployment.

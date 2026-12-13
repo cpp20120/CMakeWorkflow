@@ -31,7 +31,9 @@ jobs:
       - name: Build the Release acceptance harness
         run: dotnet build tests/CMakeWorkflow.IntegrationTests -c Release -warnaserror
       - name: Publish the NativeAOT CLI
-        run: dotnet publish src/CMakeWorkflow -c Release -r ${{ matrix.rid }} -o out/dotnet-qualification -warnaserror
+        run: >-
+          dotnet publish src/CMakeWorkflow -c Release -r ${{ matrix.rid }}
+          -o out/dotnet-qualification -warnaserror -p:TreatWarningsAsErrors=true
       - name: Exercise the managed SDK and .NET workflows
         run: >-
           dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll

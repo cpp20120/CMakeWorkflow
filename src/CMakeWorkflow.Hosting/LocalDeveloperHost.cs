@@ -81,6 +81,7 @@ public sealed class LocalDeveloperHost : IAsyncDisposable
     /// <remarks>An inactive unfinalized operation retains its durable recovery state.</remarks>
     public async Task<OperationOverview> WaitForOperationAsync(string operationId, CancellationToken ct = default)
     {
+        bool cancellationSignaled = false;
         while (true)
         {
             OperationOverview overview = await Client.Operations.GetOverviewAsync(operationId, ct);
@@ -88,6 +89,14 @@ public sealed class LocalDeveloperHost : IAsyncDisposable
             {
                 return overview;
             }
+
+            if (!cancellationSignaled && overview.Operation.State == "cancel_requested")
+            {
+                // Another embedded Host can persist the first request. Signal the owner using its committed revision.
+                _ = await Client.Operations.GetHandle(operationId).RequestCancellationAsync(1, ct);
+                cancellationSignaled = true;
+            }
+
             await Task.Delay(TimeSpan.FromMilliseconds(300), ct);
         }
     }

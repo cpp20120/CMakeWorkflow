@@ -9,11 +9,13 @@
         <ProjectReference Include="../CMakeWorkflow.Ecosystems/CMakeWorkflow.Ecosystems.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
-        <ProjectReference Include="../CMakeWorkflow.DotNet.MSBuildWorker/CMakeWorkflow.DotNet.MSBuildWorker.csproj" ReferenceOutputAssembly="false"/>
+        <ProjectReference Include="../CMakeWorkflow.DotNet.MSBuildWorker/CMakeWorkflow.DotNet.MSBuildWorker.csproj"
+                          ReferenceOutputAssembly="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;Platform;PlatformTarget"/>
     </ItemGroup>
     <Target Name="_ResolveDotNetWorkerContent" BeforeTargets="AssignTargetPaths">
         <MSBuild Projects="$(MSBuildThisFileDirectory)../CMakeWorkflow.DotNet.MSBuildWorker/CMakeWorkflow.DotNet.MSBuildWorker.csproj"
-                 Targets="GetTargetPath" Properties="Configuration=$(Configuration);TargetFramework=net10.0;RuntimeIdentifier=$(RuntimeIdentifier)">
+                 Targets="GetTargetPath" Properties="Configuration=$(Configuration);TargetFramework=net10.0"
+                 RemoveProperties="RuntimeIdentifier;SelfContained;Platform;PlatformTarget">
             <Output TaskParameter="TargetOutputs" ItemName="_DotNetWorkerAssembly"/>
         </MSBuild>
         <ItemGroup>

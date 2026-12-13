@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -82,6 +83,7 @@ internal static class DotNetWorkflowLiveTests
                 "The .NET workflow is missing from existing History.");
             _ = Command(Cli, ["tooling", "dotnet", "verify", id, "--lock", lockSha, "--offline", "--json"], timeoutSeconds: 180, environment: env);
             Pass(".NET console workflow, evaluation, NuGet evidence, artifact retrieval and History");
+            VerifyEmbeddedCancellationAsync(lockSha).GetAwaiter().GetResult();
             string publishDirectory = Path.Combine(workspace, "publish");
             if (Directory.Exists(publishDirectory))
             {
@@ -118,6 +120,75 @@ internal static class DotNetWorkflowLiveTests
                 Console.Error.WriteLine(File.ReadAllText(log));
             }
             throw;
+        }
+
+        async Task VerifyEmbeddedCancellationAsync(string lockSha)
+        {
+            const string entry = "console/bin/Release/net10.0/Hello.dll";
+            string marker = Path.Combine(workspace, "cancel-started");
+            string manifest = Path.Combine(workspace, "cancel-workflow.json");
+            DotNetExecutionSpec run = new(".", lockSha, DotNetOperationKind.ExecuteAssembly)
+            {
+                Entry = entry,
+                Inputs = [Fingerprint(entry)]
+            };
+            await File.WriteAllBytesAsync(manifest, JsonSerializer.SerializeToUtf8Bytes(
+                new DotNetWorkflowDefinition([new("wait", run) { Arguments = ["wait", marker] }]),
+                DotNetWorkflowJson.Default.DotNetWorkflowDefinition));
+
+            ProcessStartInfo start = new(Cli)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            foreach (string argument in new[] { "workflow", "dotnet", "run", workspace, manifest,
+                         Path.Combine(workspace, "run-dotnet-cancel"), "dotnet-cancel" })
+            {
+                start.ArgumentList.Add(argument);
+            }
+            foreach ((string key, string value) in env)
+            {
+                start.Environment[key] = value;
+            }
+
+            using Process process = Process.Start(start) ?? throw new UnreachableException("Could not start the workflow CLI.");
+            using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(60));
+            Task<string> stdout = process.StandardOutput.ReadToEndAsync(deadline.Token);
+            try
+            {
+                string? line;
+                do
+                {
+                    line = await process.StandardError.ReadLineAsync(deadline.Token);
+                    Check(line is not null, "The workflow exited before reporting its operation id.");
+                } while (!line!.StartsWith("Operation ", StringComparison.Ordinal));
+
+                string activeId = line!["Operation ".Length..];
+                Task<string> stderr = process.StandardError.ReadToEndAsync(deadline.Token);
+                while (!File.Exists(marker))
+                {
+                    await Task.Delay(50, deadline.Token);
+                }
+
+                string[] cancel = ["workflow", "dotnet", "cancel", workspace, activeId];
+                _ = Command(Cli, cancel, timeoutSeconds: 30, environment: env);
+                _ = Command(Cli, cancel, timeoutSeconds: 30, environment: env);
+                await process.WaitForExitAsync(deadline.Token);
+                string result = await stdout;
+                string diagnostic = await stderr;
+                Check(process.ExitCode == 130 && S(JsonNode.Parse(result)?["status"]) == "canceled",
+                    "Cancellation from a second embedded CLI did not finalize the running .NET workflow. " + result + diagnostic);
+                Pass(".NET cancellation from a second embedded CLI");
+            }
+            finally
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                    await process.WaitForExitAsync(CancellationToken.None);
+                }
+            }
         }
 
         void VerifyProjectScenarios(string lockSha)

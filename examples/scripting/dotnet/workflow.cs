@@ -120,7 +120,7 @@ DotNetOperationRef[] SelfHost(DotNetOperationRef dependency)
         globalProperties: ImmutableSortedDictionary<string, string>.Empty.Add("TreatWarningsAsErrors", "true"));
     DotNetOperationRef execute = Step("nativeaot-smoke", DotNetOperationKind.ExecuteNative, [publish],
         projectOverride: ".", entry: "@dep/nativeaot/host",
-        arguments: ["workspace", "list", "--json"]);
+        arguments: ["workflow", "dotnet", "dependencies", root, "src/CMakeWorkflow/obj/project.assets.json"]);
     return [execute];
 }
 
