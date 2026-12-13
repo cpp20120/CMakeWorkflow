@@ -54,7 +54,8 @@ internal static class EventPipeWorker
             output.Write(System.Text.Encoding.UTF8.GetString(response));
             return 0;
         }
-        catch (Exception failure) when (failure is IOException or InvalidOperationException or ArgumentException or NotSupportedException)
+        catch (Exception failure) when (failure is IOException or InvalidDataException or InvalidOperationException or
+            ArgumentException or NotSupportedException or FormatException)
         {
             // Trace data can be authored by the application. Do not copy parser messages to Host logs.
             error.WriteLine("eventpipe-inspection-failed");
@@ -132,9 +133,8 @@ internal static class EventPipeWorker
         if (name.StartsWith("GC/Start", StringComparison.Ordinal)) { return "gc-start"; }
         if (name.StartsWith("GC/Stop", StringComparison.Ordinal)) { return "gc-stop"; }
         if (name.StartsWith("GC/HeapStats", StringComparison.Ordinal)) { return "gc-heap-stats"; }
-        if (name.StartsWith("ThreadPool", StringComparison.Ordinal)) { return "thread-pool"; }
-        if (name.StartsWith("Contention", StringComparison.Ordinal)) { return "contention"; }
-        return null;
+        return name.StartsWith("ThreadPool", StringComparison.Ordinal) ? "thread-pool" :
+            name.StartsWith("Contention", StringComparison.Ordinal) ? "contention" : null;
     }
 
     private static ImmutableArray<string> Stack(TraceEvent item)
@@ -154,7 +154,7 @@ internal static class EventPipeWorker
     private static DotNetEventPipeCounter? ReadCounter(TraceEvent item)
     {
         if (item.PayloadByName("Payload") is not IDictionary<string, object> values ||
-            values.GetValueOrDefault("Name") is not string name ||
+            !values.TryGetValue("Name", out object? counterName) || counterName is not string name ||
             name is not ("cpu-usage" or "working-set" or "gc-heap-size" or "gen-0-gc-count" or "gen-1-gc-count" or
                 "gen-2-gc-count" or "time-in-gc" or "alloc-rate" or "threadpool-thread-count" or "threadpool-queue-length" or
                 "threadpool-completed-items-count" or "monitor-lock-contention-count"))
@@ -162,7 +162,7 @@ internal static class EventPipeWorker
             return null;
         }
         string aggregation = values.ContainsKey("Mean") ? "Mean" : "Increment";
-        return values.GetValueOrDefault(aggregation) is double value && double.IsFinite(value)
+        return values.TryGetValue(aggregation, out object? measurement) && measurement is double value && double.IsFinite(value)
             ? new(item.ProcessID, item.TimeStampRelativeMSec, name, aggregation, value) : null;
     }
 }

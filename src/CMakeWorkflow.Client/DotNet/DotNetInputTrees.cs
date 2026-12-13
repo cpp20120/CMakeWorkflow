@@ -13,6 +13,7 @@ public static class DotNetInputTrees
     public static async Task<NodeExecutionInput> CaptureAsync(string workspace, string directory,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(directory);
         string digest = await DotNetSourceTree.ComputeAsync(workspace, directory, static file => new FileStream(file,
             FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan),
             cancellationToken);

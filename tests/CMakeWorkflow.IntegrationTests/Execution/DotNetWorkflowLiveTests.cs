@@ -68,6 +68,27 @@ internal static class DotNetWorkflowLiveTests
             string downloaded = Path.Combine(workspace, "verified-publish");
             _ = Command(Cli, ["workflow", "dotnet", "artifacts", workspace, operationId, publishArtifact, downloaded], environment: env);
             Check(new FileInfo(downloaded).Length > 0, "Verified publish output was not downloaded.");
+            string leaf = S(Item(report, "publish")["artifacts"]![0]!["leaf"]);
+            Check(leaf == Path.GetFileName(leaf) && leaf.Length > 0, "The publish report has no confined artifact leaf.");
+            string snapshot = Path.Combine(workspace, "run-dotnet-console", leaf);
+            byte[] original = File.ReadAllBytes(snapshot);
+            byte[] modified = (byte[])original.Clone();
+            modified[^1] ^= 1;
+            string rejected = Path.Combine(workspace, "rejected-publish");
+            try
+            {
+                File.WriteAllBytes(snapshot, modified);
+                CommandResult tampering = Command(Cli, ["workflow", "dotnet", "artifacts", workspace, operationId, publishArtifact, rejected],
+                    expected: 1, environment: env);
+                Check(!File.Exists(rejected) && (tampering.StandardError.Contains("SHA-256", StringComparison.OrdinalIgnoreCase) ||
+                    tampering.StandardError.Contains("digest", StringComparison.OrdinalIgnoreCase)),
+                    "Same-length artifact tampering did not produce an integrity refusal. " + tampering.Output);
+            }
+            finally
+            {
+                File.WriteAllBytes(snapshot, original);
+            }
+
             JsonObject inspection = JsonNode.Parse(Command(Cli, ["workflow", "dotnet", "inspect", workspace,
                 "console/Hello.csproj", "--lock", lockSha, "--evaluate"], timeoutSeconds: 180, environment: env).StandardOutput)!.AsObject();
             Check(inspection["evaluationCompleted"]?.GetValue<bool>() == true &&
@@ -110,6 +131,8 @@ internal static class DotNetWorkflowLiveTests
             Pass(".NET NativeAOT publish and verified binary execution");
             VerifyPackageCache(lockSha);
             VerifyProjectScenarios(lockSha);
+            DotNetRunnerLiveTests.Run(workspace, lockSha, env);
+            DotNetDiagnosticsLiveTests.Run(workspace, lockSha, env);
             VerifyProcessFailures(lockSha);
             VerifyPhaseCancellationAsync(lockSha).GetAwaiter().GetResult();
             Pass(nameof(DotNetWorkflowLiveTests));
@@ -168,7 +191,7 @@ internal static class DotNetWorkflowLiveTests
             };
             await VerifyCancellationAsync("test", new("test", test)
             {
-                Environment = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal).Add("CMWF_DOTNET_FAULT_MARKER", marker)
+                Environment = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal).Add("CMWF_INPUT_FAULT_MARKER", marker)
             }, marker);
 
             await VerifyMsBuildBoundaryAsync("nativeaot-publish", restore with
@@ -267,6 +290,12 @@ internal static class DotNetWorkflowLiveTests
                 Task<string> stderr = process.StandardError.ReadToEndAsync(deadline.Token);
                 while (!File.Exists(marker))
                 {
+                    if (process.HasExited)
+                    {
+                        throw new UnreachableException("The .NET " + name + " operation exited before its fault boundary. " +
+                            await stdout + await stderr);
+                    }
+
                     await Task.Delay(50, deadline.Token);
                 }
 

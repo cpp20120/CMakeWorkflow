@@ -15,8 +15,15 @@
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="../CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+        <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="[4.0.0]"/>
         <Reference Include="Microsoft.Build" HintPath="$(MSBuildBinPath)/Microsoft.Build.dll" Private="false"/>
         <Reference Include="Microsoft.Build.Framework" HintPath="$(MSBuildBinPath)/Microsoft.Build.Framework.dll" Private="false"/>
         <Reference Include="Microsoft.Build.Utilities.Core" HintPath="$(MSBuildBinPath)/Microsoft.Build.Utilities.Core.dll" Private="false"/>
     </ItemGroup>
+    <Target Name="GetDotNetWorkerContent" DependsOnTargets="ResolveReferences;GetTargetPath" Returns="@(_DotNetWorkerContent)">
+        <ItemGroup>
+            <_DotNetWorkerContent Include="$(TargetPath);$(TargetDir)$(TargetName).deps.json;$(TargetDir)$(TargetName).runtimeconfig.json"/>
+            <_DotNetWorkerContent Include="@(ReferenceCopyLocalPaths)"/>
+        </ItemGroup>
+    </Target>
 </Project>

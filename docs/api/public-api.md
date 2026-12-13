@@ -66,8 +66,11 @@ and implementation records are listed in the [ecosystem provider API inventory](
 | --- | --- |
 | `ExecutionService.InspectDotNetProjectsAsync(DotNetProjectQuery, CancellationToken)` | Queries static project inventory or requests explicitly authorized MSBuild evaluation using an admitted SDK lock. The `dotnet/inspect` capability returns structured diagnostics and omits captured child console streams. |
 | `ExecutionService.StartAsync(ExecutionStartOptions, CancellationToken)` | Submits a prepared .NET manifest in the existing `process` domain. The operation handle exposes status, cancellation, recovery, events and artifact reads. |
-| `DotNetProjectQuery`, `DotNetProjectInspection`, `DotNetProjectSummary` | Select a project and evaluation dimensions, and describe evaluated properties, items and diagnostics. |
+| `DotNetProjectQuery`, `DotNetProjectInspection`, `DotNetProjectSummary`, `DotNetSolutionProject` | Select a project and evaluation dimensions, and describe evaluated properties, items and diagnostics. Solution project mappings identify configurations excluded from the build. |
 | `DotNetWorkflowDefinition`, `DotNetWorkflowStep`, `DotNetExecutionSpec` | Author schema-1 process workflows with SDK locks, .NET operations, input fingerprints, declared outputs and scheduling constraints. |
+| `DotNetNuGetCredentialReference` | Names a NuGet package source and a Host-owned credential binding for restore. `DotNetExecutionSpec.RestoreCredentials` carries references without credential values. |
+| `DotNetBinlogRetention` | `DotNetExecutionSpec.BinlogRetention` controls the retention of an opted-in MSBuild binlog. Local raw retention and publication each require an explicit policy. |
+| `DotNetProjectPropertiesJsonConverter` | Supplies deterministic property-map serialization for CLR consumers and source-generated JSON contexts in the CLI and Client. |
 | `DotNetWorkflowJson` | Source-generated serialization metadata for the typed .NET workflow. |
 | `DotNetBinlogInspection`, `DotNetBinlogEvent` | Describe the structured event stream emitted by the isolated MSBuild binary log reader. |
 

@@ -153,45 +153,63 @@ internal static class NodeTestNormalization
     private static ImmutableArray<NodeCoverageEntry> ReadCobertura(byte[] bytes)
     {
         XElement root = ReadRoot(bytes, "coverage", "Expected Cobertura coverage XML.");
-        return [.. root.Descendants().Where(item => item.Name.LocalName == "line").Select(item =>
+        return [.. root.Descendants().Where(item => item.Name.LocalName == "class").SelectMany(type =>
         {
-            string source = (string?)item.Ancestors().FirstOrDefault(parent => parent.Name.LocalName == "class")?.Attribute("filename") ?? "";
-            int line = Integer((string?)item.Attribute("number")) ?? throw new InvalidDataException("Cobertura line number is invalid.");
-            long hits = Long((string?)item.Attribute("hits")) ?? throw new InvalidDataException("Cobertura hit count is invalid.");
-            return line >= 1 && hits >= 0 && source.Length > 0
-                ? new NodeCoverageEntry(source, line, hits)
-                : throw new InvalidDataException("Invalid Cobertura line coverage.");
+            string source = (string?)type.Attribute("filename") ?? "";
+            XNamespace ns = type.Name.Namespace;
+            XElement[] summary = [.. Lines(type)];
+            // Producers such as Microsoft.CodeCoverage repeat method lines in a class-wide summary.
+            IEnumerable<XElement> lines = summary.Length > 0 ? summary :
+                type.Elements(ns + "methods").Elements(ns + "method").SelectMany(Lines);
+            return lines.Select(item =>
+            {
+                int line = Integer((string?)item.Attribute("number")) ?? throw new InvalidDataException("Cobertura line number is invalid.");
+                long hits = Long((string?)item.Attribute("hits")) ?? throw new InvalidDataException("Cobertura hit count is invalid.");
+                return line >= 1 && hits >= 0 && source.Length > 0
+                    ? new NodeCoverageEntry(source, line, hits)
+                    : throw new InvalidDataException("Invalid Cobertura line coverage.");
+            });
         })];
+
+        static IEnumerable<XElement> Lines(XElement parent)
+        {
+            XNamespace ns = parent.Name.Namespace;
+            return parent.Elements(ns + "lines").Elements(ns + "line");
+        }
     }
 
     private static ImmutableArray<NodeCoverageEntry> ReadOpenCover(byte[] bytes)
     {
         XElement root = ReadRoot(bytes, "CoverageSession", "Expected OpenCover coverage XML.");
-        Dictionary<string, string> files = root.Descendants().Where(item => item.Name.LocalName == "File")
-            .Where(item => (string?)item.Attribute("uid") is not null && (string?)item.Attribute("fullPath") is not null)
-            .ToDictionary(item => (string)item.Attribute("uid")!, item => (string)item.Attribute("fullPath")!, StringComparer.Ordinal);
         ImmutableArray<NodeCoverageEntry>.Builder entries = ImmutableArray.CreateBuilder<NodeCoverageEntry>();
-        foreach (XElement point in root.Descendants().Where(item => item.Name.LocalName == "SequencePoint"))
+        foreach (XElement module in root.Descendants().Where(item => item.Name.LocalName == "Module"))
         {
-            string fileId = (string?)point.Attribute("fileid") ?? "";
-            int line = Integer((string?)point.Attribute("sl")) ?? 0;
-            long hits = Long((string?)point.Attribute("vc")) ?? -1;
-            entries.Add(files.TryGetValue(fileId, out string? source) && line >= 1 && hits >= 0
-                ? new(source, line, hits)
-                : throw new InvalidDataException("Invalid OpenCover sequence point."));
-        }
-        foreach (XElement point in root.Descendants().Where(item => item.Name.LocalName == "BranchPoint"))
-        {
-            string fileId = (string?)point.Attribute("fileid") ?? "";
-            int line = Integer((string?)point.Attribute("sl")) ?? 0;
-            long hits = Long((string?)point.Attribute("vc")) ?? -1;
-            string branch = (string?)point.Attribute("offset") + ":" + (string?)point.Attribute("path");
-            entries.Add(files.TryGetValue(fileId, out string? source) && line >= 1 && hits >= 0 &&
-                point.Attribute("offset") is not null && point.Attribute("path") is not null
-                ? new(source, line, hits, branch)
-                : throw new InvalidDataException("Invalid OpenCover branch point."));
+            XNamespace ns = module.Name.Namespace;
+            Dictionary<string, string> files = module.Elements(ns + "Files").Elements(ns + "File")
+                .Where(item => (string?)item.Attribute("uid") is not null && (string?)item.Attribute("fullPath") is not null)
+                .ToDictionary(item => (string)item.Attribute("uid")!, item => (string)item.Attribute("fullPath")!, StringComparer.Ordinal);
+            foreach (XElement point in module.Descendants(ns + "SequencePoint"))
+            {
+                entries.Add(ReadPoint(point, files, null));
+            }
+            foreach (XElement point in module.Descendants(ns + "BranchPoint"))
+            {
+                string offset = (string?)point.Attribute("offset") ?? throw new InvalidDataException("OpenCover branch offset is missing.");
+                string path = (string?)point.Attribute("path") ?? throw new InvalidDataException("OpenCover branch path is missing.");
+                entries.Add(ReadPoint(point, files, offset + ":" + path));
+            }
         }
         return entries.ToImmutable();
+
+        static NodeCoverageEntry ReadPoint(XElement point, Dictionary<string, string> files, string? branch)
+        {
+            string fileId = (string?)point.Attribute("fileid") ?? "";
+            int line = Integer((string?)point.Attribute("sl")) ?? 0;
+            long hits = Long((string?)point.Attribute("vc")) ?? -1;
+            return files.TryGetValue(fileId, out string? source) && line >= 1 && hits >= 0
+                ? new(source, line, hits, branch)
+                : throw new InvalidDataException("Invalid OpenCover file identity or coverage count.");
+        }
     }
 
     private static XElement ReadXml(byte[] bytes)

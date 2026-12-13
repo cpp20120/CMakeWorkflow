@@ -7,20 +7,19 @@ internal static class WorkerMain
 {
     internal static int Run(string[] args)
     {
-        if (args.Length == 4 && args[0] == "--msbuild-bin" && args[2] == "--binlog")
+        if (args is ["--eventpipe", string trace])
         {
-            string binlogMsbuild = Path.GetFullPath(args[1]);
-            RegisterMsBuildResolver(binlogMsbuild);
-            return BinlogWorker.Run(args[3], Console.Out, Console.Error);
+            return EventPipeWorker.Run(trace, Console.Out, Console.Error);
         }
 
-        if (args.Length != 4 || args[0] != "--msbuild-bin" || args[2] != "--request-file")
+        if (args is not ["--msbuild-bin", string sdkDirectory, string mode, string input] ||
+            mode is not ("--request-file" or "--binlog" or "--binlog-metadata"))
         {
-            Console.Error.WriteLine("Expected --msbuild-bin <admitted SDK MSBuild directory> --request-file <request>.");
+            Console.Error.WriteLine("Expected --msbuild-bin <admitted SDK MSBuild directory> and --request-file, --binlog or --binlog-metadata. Alternatively use --eventpipe <trace>.");
             return 64;
         }
 
-        string msbuildBin = Path.GetFullPath(args[1]);
+        string msbuildBin = Path.GetFullPath(sdkDirectory);
         if (!Directory.Exists(msbuildBin) || !File.Exists(Path.Combine(msbuildBin, "Microsoft.Build.dll")))
         {
             Console.Error.WriteLine("The admitted SDK MSBuild directory is unavailable.");
@@ -29,7 +28,8 @@ internal static class WorkerMain
 
         RegisterMsBuildResolver(msbuildBin);
 
-        return WorkerRuntime.Run(args[3], msbuildBin, Console.Out, Console.Error);
+        return mode == "--request-file" ? WorkerRuntime.Run(input, msbuildBin, Console.Out, Console.Error) :
+            BinlogWorker.Run(input, mode == "--binlog", Console.Out, Console.Error);
     }
 
     private static void RegisterMsBuildResolver(string msbuildBin)
@@ -37,7 +37,7 @@ internal static class WorkerMain
         AssemblyLoadContext.Default.Resolving += (_, name) =>
         {
             if (name.Name is not { Length: > 0 } simpleName || !string.Equals(simpleName, Path.GetFileName(simpleName), StringComparison.Ordinal) ||
-                simpleName.Contains('/') || simpleName.Contains('\\') || simpleName.Contains(':'))
+                simpleName.AsSpan().ContainsAny('/', '\\', ':'))
             {
                 return null;
             }

@@ -51,29 +51,27 @@ For `multitarget`, pass `net8.0 net10.0` after the lock. For `aot`, pass a RID s
 
 ## Self-hosting
 
-Build the CLI before asking it to orchestrate its own workflow. Provision a separate workspace against the repository root and use its returned lock digest with the `selfhost` scenario:
+Use a complete bootstrap CLI deployment and a separate clean checkout. Compose from the bootstrap checkout so compiling the C# authoring script does not create build outputs in the target checkout.
 
 ```bash
-dotnet build src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -warnaserror
-mkdir -p "$PWD/out/dotnet-selfhost/bootstrap"
-cp -R "$PWD/src/CMakeWorkflow/bin/Release/net10.0/." "$PWD/out/dotnet-selfhost/bootstrap/"
-CLI=(dotnet "$PWD/out/dotnet-selfhost/bootstrap/CMakeWorkflow.dll")
+BOOTSTRAP_ROOT=$PWD
+TARGET=$(mktemp -d "${TMPDIR:-/tmp}/cmworkflow-selfhost.XXXXXXXX")
+git worktree add --detach "$TARGET" HEAD
+CLI=(/absolute/path/to/bootstrap/CMakeWorkflow)
 SELFHOST_JSON=$("${CLI[@]}" workspace create cmwf-selfhost --tenant 00000000-0000-0000-0000-000000000201 --owner 00000000-0000-0000-0000-000000000202 --operation 00000000-0000-0000-0000-000000000203 --json)
 SELFHOST_ID=$(jq -r '.workspace.id' <<<"$SELFHOST_JSON")
-SELFHOST_PLAN=$("${CLI[@]}" tooling dotnet plan "$SELFHOST_ID" "$PWD" CMakeWorkflow.slnx --sdk-version 10.0.405 --json)
+SELFHOST_PLAN=$("${CLI[@]}" tooling dotnet plan "$SELFHOST_ID" "$TARGET" CMakeWorkflow.slnx --sdk-version 10.0.405 --json)
 SELFHOST_SELECTION=$(jq -r '.selectionSha256' <<<"$SELFHOST_PLAN")
-SELFHOST_SETUP=$("${CLI[@]}" tooling dotnet setup "$SELFHOST_ID" "$PWD" CMakeWorkflow.slnx --sdk-version 10.0.405 --yes --selection-sha "$SELFHOST_SELECTION" --json)
+SELFHOST_SETUP=$("${CLI[@]}" tooling dotnet setup "$SELFHOST_ID" "$TARGET" CMakeWorkflow.slnx --sdk-version 10.0.405 --yes --selection-sha "$SELFHOST_SELECTION" --json)
 SELFHOST_LOCK=$(jq -r '.lockSha256' <<<"$SELFHOST_SETUP")
 SELFHOST_DOTNET=$(jq -r '.dotNetExecutable' <<<"$SELFHOST_SETUP")
 export DOTNET_ROOT="$(dirname "$SELFHOST_DOTNET")"
 export PATH="$DOTNET_ROOT:$PATH"
-mkdir -p "$PWD/.cmakeworkflow/dotnet-packages"
-NUGET_PACKAGES="$PWD/.cmakeworkflow/dotnet-packages" "$SELFHOST_DOTNET" build CMakeWorkflow.slnx \
-  -c Release -warnaserror --disable-build-servers -p:TreatWarningsAsErrors=true
-SELFHOST_MANIFEST=$("${CLI[@]}" script compose examples/scripting/dotnet/workflow.cs --output-dir "$PWD/out/dotnet-selfhost" -- selfhost "$PWD" "$SELFHOST_LOCK" | sed -n 's/^SHA-256 [0-9a-f]*  //p')
-"${CLI[@]}" workflow dotnet plan "$PWD" "$SELFHOST_MANIFEST"
-"${CLI[@]}" workflow dotnet run "$PWD" "$SELFHOST_MANIFEST" "$PWD/out/dotnet-selfhost/results" selfhost-acceptance --jobs 2
-"${CLI[@]}" history runs --db "$PWD/.cmakeworkflow/history.sqlite" --json
+mkdir -p "$TARGET/.cmakeworkflow/selfhost"
+SELFHOST_MANIFEST=$("${CLI[@]}" script compose "$BOOTSTRAP_ROOT/examples/scripting/dotnet/workflow.cs" --output-dir "$TARGET/.cmakeworkflow/selfhost" -- selfhost "$TARGET" "$SELFHOST_LOCK" | sed -n 's/^SHA-256 [0-9a-f]*  //p')
+"${CLI[@]}" workflow dotnet plan "$TARGET" "$SELFHOST_MANIFEST"
+"${CLI[@]}" workflow dotnet run "$TARGET" "$SELFHOST_MANIFEST" "$TARGET/.cmakeworkflow/selfhost/results" selfhost-acceptance --jobs 2
+"${CLI[@]}" history runs --db "$TARGET/.cmakeworkflow/history.sqlite" --json
 ```
 
-The bootstrap CLI runs from its own directory. The admitted SDK builds the test assemblies before composition so the workflow can bind their exact bytes. The workflow publishes the new CLI under the run directory and verifies its executable as an artifact. The smoke step runs that executable by artifact reference and reads the NuGet dependency evidence produced by restore. The History command above runs from the complete bootstrap deployment.
+The workflow fingerprints the target sources at composition and verifies them at dispatch. Its Release build produces the managed test assemblies. Each test consumes a verified producer bundle containing its assembly, runtime configuration, dependency manifest, and runtime dependencies. The NativeAOT publish writes to a separate run directory. The smoke step executes the verified native binary and reads NuGet dependency evidence from the target checkout.

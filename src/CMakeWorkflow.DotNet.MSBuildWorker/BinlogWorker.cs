@@ -14,7 +14,7 @@ internal static class BinlogWorker
     private const int MaximumText = 1024;
     private const int MaximumResponseBytes = 32 * 1024 * 1024;
 
-    internal static int Run(string binlogPath, TextWriter output, TextWriter error)
+    internal static int Run(string binlogPath, bool includeProjectMetadata, TextWriter output, TextWriter error)
     {
         try
         {
@@ -34,7 +34,7 @@ internal static class BinlogWorker
                 {
                     throw new InvalidDataException("MSBuild binary log exceeds the event limit.");
                 }
-                DotNetBinlogEvent evidence = Project(args);
+                DotNetBinlogEvent evidence = Project(args, includeProjectMetadata);
                 int textSize = (evidence.ProjectFile?.Length ?? 0) + (evidence.TargetName?.Length ?? 0) +
                     (evidence.TaskName?.Length ?? 0) + (evidence.DiagnosticCode?.Length ?? 0) +
                     (evidence.EvaluatedProperties?.Sum(property => property.Key.Length + property.Value.Length + 16) ?? 0);
@@ -64,54 +64,82 @@ internal static class BinlogWorker
         }
     }
 
-    private static DotNetBinlogEvent Project(BuildEventArgs args)
+    private static DotNetBinlogEvent Project(BuildEventArgs args, bool includeProjectMetadata)
     {
         BuildEventContext? context = args.BuildEventContext;
-        DotNetBinlogEvent item = new(args.GetType().Name, args.Timestamp, context?.NodeId, context?.ProjectContextId,
+        DotNetBinlogEvent item = new(EventKind(args), args.Timestamp, context?.NodeId, context?.ProjectContextId,
             context?.TargetId, context?.TaskId, string.Empty, args is BuildWarningEventArgs or BuildErrorEventArgs)
         {
             SubmissionId = context?.SubmissionId,
             ProjectInstanceId = context?.ProjectInstanceId
         };
-        // Avoid projecting free-text event messages, environment records, imported source,
-        // arbitrary property values or command lines. These can contain credentials verbatim.
+        // A workflow artifact includes only fixed event labels, IDs and outcomes.
+        // The separate explicit inspection can show bounded names and selected properties.
+        string? ReadMetadata(string? value) => includeProjectMetadata ? Bound(value) : null;
         return args switch
         {
             ProjectStartedEventArgs started => item with
             {
-                ProjectFile = Bound(started.ProjectFile),
+                ProjectFile = ReadMetadata(started.ProjectFile),
                 ParentProjectContextId = started.ParentProjectBuildEventContext?.ProjectContextId,
-                EvaluatedProperties = SelectedProperties(started.Properties)
+                EvaluatedProperties = includeProjectMetadata ? SelectedProperties(started.Properties) : null
             },
-            ProjectFinishedEventArgs finished => item with { ProjectFile = Bound(finished.ProjectFile), Succeeded = finished.Succeeded },
-            TargetStartedEventArgs started => item with { ProjectFile = Bound(started.ProjectFile), TargetName = Bound(started.TargetName) },
+            ProjectFinishedEventArgs finished => item with { ProjectFile = ReadMetadata(finished.ProjectFile), Succeeded = finished.Succeeded },
+            TargetStartedEventArgs started => item with { ProjectFile = ReadMetadata(started.ProjectFile), TargetName = ReadMetadata(started.TargetName) },
             TargetFinishedEventArgs finished => item with
             {
-                ProjectFile = Bound(finished.ProjectFile), TargetName = Bound(finished.TargetName), Succeeded = finished.Succeeded
+                ProjectFile = ReadMetadata(finished.ProjectFile),
+                TargetName = ReadMetadata(finished.TargetName),
+                Succeeded = finished.Succeeded
             },
-            TargetSkippedEventArgs skipped => item with { TargetName = Bound(skipped.TargetName), TargetSkipReason = skipped.SkipReason.ToString() },
-            TaskStartedEventArgs started => item with { ProjectFile = Bound(started.ProjectFile), TaskName = Bound(started.TaskName) },
+            TargetSkippedEventArgs skipped => item with { TargetName = ReadMetadata(skipped.TargetName), TargetSkipReason = skipped.SkipReason.ToString() },
+            TaskStartedEventArgs started => item with { ProjectFile = ReadMetadata(started.ProjectFile), TaskName = ReadMetadata(started.TaskName) },
             TaskFinishedEventArgs finished => item with
             {
-                ProjectFile = Bound(finished.ProjectFile), TaskName = Bound(finished.TaskName), Succeeded = finished.Succeeded
+                ProjectFile = ReadMetadata(finished.ProjectFile),
+                TaskName = ReadMetadata(finished.TaskName),
+                Succeeded = finished.Succeeded
             },
             TaskCommandLineEventArgs invocation when invocation.TaskName is "Csc" or "Vbc" or "Fsc" => item with
             {
-                TaskName = invocation.TaskName, CompilerInvocationObserved = true
+                TaskName = invocation.TaskName,
+                CompilerInvocationObserved = true
             },
             BuildErrorEventArgs error => item with
             {
-                ProjectFile = Bound(error.ProjectFile), DiagnosticCode = Bound(error.Code),
-                DiagnosticLine = error.LineNumber, DiagnosticColumn = error.ColumnNumber
+                ProjectFile = ReadMetadata(error.ProjectFile),
+                DiagnosticCode = ReadMetadata(error.Code),
+                DiagnosticLine = error.LineNumber,
+                DiagnosticColumn = error.ColumnNumber
             },
             BuildWarningEventArgs warning => item with
             {
-                ProjectFile = Bound(warning.ProjectFile), DiagnosticCode = Bound(warning.Code),
-                DiagnosticLine = warning.LineNumber, DiagnosticColumn = warning.ColumnNumber
+                ProjectFile = ReadMetadata(warning.ProjectFile),
+                DiagnosticCode = ReadMetadata(warning.Code),
+                DiagnosticLine = warning.LineNumber,
+                DiagnosticColumn = warning.ColumnNumber
             },
             _ => item
         };
     }
+
+    private static string EventKind(BuildEventArgs args) => args switch
+    {
+        BuildStartedEventArgs => nameof(BuildStartedEventArgs),
+        BuildFinishedEventArgs => nameof(BuildFinishedEventArgs),
+        ProjectStartedEventArgs => nameof(ProjectStartedEventArgs),
+        ProjectFinishedEventArgs => nameof(ProjectFinishedEventArgs),
+        TargetStartedEventArgs => nameof(TargetStartedEventArgs),
+        TargetFinishedEventArgs => nameof(TargetFinishedEventArgs),
+        TargetSkippedEventArgs => nameof(TargetSkippedEventArgs),
+        TaskStartedEventArgs => nameof(TaskStartedEventArgs),
+        TaskFinishedEventArgs => nameof(TaskFinishedEventArgs),
+        TaskCommandLineEventArgs => nameof(TaskCommandLineEventArgs),
+        BuildWarningEventArgs => nameof(BuildWarningEventArgs),
+        BuildErrorEventArgs => nameof(BuildErrorEventArgs),
+        BuildMessageEventArgs => nameof(BuildMessageEventArgs),
+        _ => nameof(BuildEventArgs)
+    };
 
     private static ImmutableSortedDictionary<string, string>? SelectedProperties(IEnumerable? properties)
     {

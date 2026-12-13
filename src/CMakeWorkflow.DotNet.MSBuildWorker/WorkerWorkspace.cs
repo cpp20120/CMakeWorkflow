@@ -42,12 +42,8 @@ internal sealed class WorkerWorkspace
             }
         }
 
-        if (!File.Exists(fullPath))
-        {
+        return File.Exists(fullPath) ? fullPath :
             throw new FileNotFoundException("MSBuild project or solution file does not exist: " + Relative(fullPath));
-        }
-
-        return fullPath;
     }
 
     internal string Identity(string path, ImmutableDictionary<string, string> globalProperties)

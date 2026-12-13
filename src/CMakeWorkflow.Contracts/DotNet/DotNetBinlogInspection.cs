@@ -3,7 +3,11 @@ using System.Collections.Immutable;
 namespace CMakeWorkflow.Contracts.DotNet;
 
 /// <summary>Structured MSBuild events replayed by the isolated admitted-SDK worker.</summary>
-public sealed record DotNetBinlogInspection(int SchemaVersion, long SourceBytes, ImmutableArray<DotNetBinlogEvent> Events);
+public sealed record DotNetBinlogInspection(int SchemaVersion, long SourceBytes, ImmutableArray<DotNetBinlogEvent> Events)
+{
+    /// <summary>SHA-256 of the snapshotted MSBuild binlog used for replay.</summary>
+    public string? SourceSha256 { get; init; }
+}
 
 public sealed record DotNetBinlogEvent(string Kind, DateTime Timestamp, int? NodeId, int? ProjectContextId,
     int? TargetId, int? TaskId, string Message, bool Diagnostic)

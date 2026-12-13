@@ -18,6 +18,7 @@ internal static class NodeExecutionTests
         NativeGraphPreservesOperationAndPolicies();
         DotNetGraphPreservesTypedOperation();
         await DotNetTestRunnerBindsArgumentsAsync();
+        await NuGetCredentialSecurityTests.RunAsync();
         RestorePoliciesAreManagerSpecific();
         await ReportsPreserveAttemptsAndRejectContradictionsAsync();
         Console.WriteLine("PASS Node.js operation wire, manager restore policies, and report normalization");
@@ -67,6 +68,15 @@ internal static class NodeExecutionTests
             Check(args.SequenceEqual(["--filter", filtered.TestFilter, "--list-tests", "--results-directory", workspace, "--logger", "trx;LogFileName=test.trx"]),
                 "VSTest evidence must preserve filtering and use its TRX logger.");
             ExpectInvalid(() => DotNetTestCommand.AddEvidenceArguments([], filtered, mtp, report));
+
+            string cobertura = Path.Combine(workspace, "coverage.xml");
+            DotNetExecutionSpec coverageSpec = spec with { ListTests = false, Framework = "net10.0" };
+            args.Clear();
+            DotNetTestCommand.AddEvidenceArguments(args, coverageSpec, mtp, null, cobertura);
+            Check(args.SequenceEqual(["--coverage", "--coverage-output", cobertura, "--coverage-output-format", "cobertura"]),
+                "Microsoft.Testing.Platform must bind the declared coverage artifact to its extension flags.");
+            ExpectInvalid(() => DotNetTestCommand.AddEvidenceArguments([], spec, mtp, null, cobertura));
+            ExpectInvalid(() => DotNetTestCommand.AddEvidenceArguments([], coverageSpec, vstest, null, cobertura));
         }
         finally
         {
@@ -131,8 +141,21 @@ internal static class NodeExecutionTests
         };
         Check(roundtrip.Executable is null && scalarFields == spec && decoded.PackageSources.SequenceEqual(spec.PackageSources) &&
             decoded.GlobalProperties!.SequenceEqual(spec.GlobalProperties!) && decoded.Targets.SequenceEqual(spec.Targets) &&
-            decoded.Inputs.SequenceEqual(spec.Inputs) && decoded.Artifacts.SequenceEqual(spec.Artifacts),
+            decoded.Inputs.SequenceEqual(spec.Inputs) && decoded.Artifacts.SequenceEqual(spec.Artifacts) &&
+            decoded.RestoreCredentials.IsDefault && decoded.BinlogRetention == DotNetBinlogRetention.SanitizedEvidence,
             "Native process persistence failed to preserve the typed .NET operation.");
+
+        // Wire evolution is independent of semantic validation. Raw binlogs and feed credentials cannot be used together at dispatch.
+        DotNetExecutionSpec extended = spec with
+        {
+            RestoreCredentials = [new("Private", "fixture")],
+            BinlogRetention = DotNetBinlogRetention.PublishRaw
+        };
+        ProcessWorkflowManifest extendedInput = input with { Nodes = [roundtrip with { DotNet = extended }] };
+        DotNetExecutionSpec extendedDecoded = NativeProcessInput.Decode(NativeProcessInput.Encode(extendedInput, Hash), Hash).Nodes.Single().DotNet!;
+        Check(extendedDecoded.RestoreCredentials.SequenceEqual(extended.RestoreCredentials) &&
+              extendedDecoded.BinlogRetention == DotNetBinlogRetention.PublishRaw,
+            "Native process persistence discarded a typed NuGet credential reference or binlog retention policy.");
         DotNetExecutionSpec valid = new("src/App/App.csproj", Hash, DotNetOperationKind.Build)
         {
             Inputs = [new("src/App/App.csproj", Hash)],
@@ -155,6 +178,24 @@ internal static class NodeExecutionTests
         ]), null);
         ExpectInvalid(() => ProcessWorkflowDomain.ValidatePlan(new(1, "process", [
             new("build", null, DotNet: valid), new("native", null, Dependencies: [], DotNet: native)
+        ]), null));
+
+        DotNetExecutionSpec external = new(".", Hash, DotNetOperationKind.Test)
+        {
+            TestRunner = DotNetTestRunner.External,
+            Entry = "bin/TestHost.exe",
+            Inputs = [new("bin/TestHost.exe", Hash)],
+            Artifacts = [new("tests", "@run/tests.trx", ReportFormat: NodeTestReportFormat.Trx)]
+        };
+        _ = ProcessWorkflowDomain.ValidatePlan(new(1, "process", [new("external", null, Arguments: ["--report-trx"], DotNet: external)]), null);
+        ExpectInvalid(() => ProcessWorkflowDomain.ValidatePlan(new(1, "process", [
+            new("external", null, DotNet: external with { Inputs = [new("config.json", Hash)] })
+        ]), null));
+        ExpectInvalid(() => ProcessWorkflowDomain.ValidatePlan(new(1, "process", [
+            new("external", null, DotNet: external with { Artifacts = [] })
+        ]), null));
+        ExpectInvalid(() => ProcessWorkflowDomain.ValidatePlan(new(1, "process", [
+            new("external", null, DotNet: external with { TestFilter = "FullyQualifiedName~Smoke" })
         ]), null));
         ExpectInvalid(() => ProcessWorkflowDomain.ValidatePlan(new(1, "process", [
             new("node", null, Node: new NodeExecutionSpec("apps/library", Hash, NodeOperationKind.Build)),
@@ -285,13 +326,28 @@ internal static class NodeExecutionTests
                 "TRX retry, error detail, duration, or safe attachment evidence was not preserved.");
 
             NodeCoverageEvidence cobertura = JsonSerializer.Deserialize(await Normalize("""
-                <coverage><packages><package><classes><class filename="src/Outer.cs"><classes><class filename="src/Inner.cs"><lines><line number="8" hits="0" /></lines></class></classes></class></classes></package></packages></coverage>
+                <coverage><packages><package><classes>
+                  <class filename="src/Outer.cs"><classes><class filename="src/Inner.cs">
+                    <methods><method><lines><line number="8" hits="0" /></lines></method></methods>
+                    <lines><line number="8" hits="0" /></lines>
+                  </class></classes></class>
+                  <class filename="src/MethodOnly.cs"><methods><method><lines><line number="13" hits="2" /></lines></method></methods></class>
+                </classes></package></packages></coverage>
                 """, NodeTestReportFormat.Cobertura), NodeWorkflowJson.Default.NodeCoverageEvidence)!;
             NodeCoverageEvidence openCover = JsonSerializer.Deserialize(await Normalize("""
-                <CoverageSession><Modules><Module><Files><File uid="1" fullPath="src/B.cs" /></Files><Classes><Class><Methods><Method><SequencePoints><SequencePoint vc="3" sl="9" fileid="1" /></SequencePoints><BranchPoints><BranchPoint vc="1" sl="9" fileid="1" offset="12" path="0" /></BranchPoints></Method></Methods></Class></Classes></Module></Modules></CoverageSession>
+                <CoverageSession><Modules>
+                  <Module><Files><File uid="1" fullPath="src/B.cs" /></Files><Classes><Class><Methods><Method>
+                    <SequencePoints><SequencePoint vc="3" sl="9" fileid="1" /></SequencePoints>
+                    <BranchPoints><BranchPoint vc="1" sl="9" fileid="1" offset="12" path="0" /></BranchPoints>
+                  </Method></Methods></Class></Classes></Module>
+                  <Module><Files><File uid="1" fullPath="src/C.cs" /></Files><Classes><Class><Methods><Method>
+                    <SequencePoints><SequencePoint vc="0" sl="2" fileid="1" /></SequencePoints>
+                  </Method></Methods></Class></Classes></Module>
+                </Modules></CoverageSession>
                 """, NodeTestReportFormat.OpenCover), NodeWorkflowJson.Default.NodeCoverageEvidence)!;
-            Check(cobertura.Entries is [{ Source: "src/Inner.cs", Line: 8, Hits: 0 }] &&
-                openCover.Entries is [{ Source: "src/B.cs", Line: 9, Hits: 3 }, { Source: "src/B.cs", Line: 9, Hits: 1, Branch: "12:0" }],
+            Check(cobertura.Entries is [{ Source: "src/Inner.cs", Line: 8, Hits: 0 }, { Source: "src/MethodOnly.cs", Line: 13, Hits: 2 }] &&
+                openCover.Entries is [{ Source: "src/B.cs", Line: 9, Hits: 3 }, { Source: "src/B.cs", Line: 9, Hits: 1, Branch: "12:0" },
+                    { Source: "src/C.cs", Line: 2, Hits: 0 }],
                 "Cobertura or OpenCover line and branch evidence was not normalized.");
         }
         finally

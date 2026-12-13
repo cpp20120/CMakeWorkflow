@@ -290,8 +290,12 @@ internal static class DotNetProcessAdapter
             if (spec.Kind == DotNetOperationKind.Test)
             {
                 NodeExecutionArtifact? trx = spec.Artifacts.SingleOrDefault(artifact => artifact.ReportFormat == NodeTestReportFormat.Trx);
+                NodeExecutionArtifact? cobertura = nativeMtp
+                    ? spec.Artifacts.SingleOrDefault(artifact => artifact.ReportFormat == NodeTestReportFormat.Cobertura)
+                    : null;
                 DotNetTestCommand.AddEvidenceArguments(args, spec, nativeMtp ? DotNetTestRunner.MicrosoftTestingPlatform : DotNetTestRunner.VSTest,
-                    trx is null ? null : ResolveDeclaredPath(trx.Path, paths, runInput));
+                    trx is null ? null : ResolveDeclaredPath(trx.Path, paths, runInput),
+                    cobertura is null ? null : ResolveDeclaredPath(cobertura.Path, paths, runInput));
             }
             if ((spec.Kind is DotNetOperationKind.Publish or DotNetOperationKind.Pack) && spec.OutputDirectory is { } dir)
             {
@@ -418,7 +422,8 @@ internal static class DotNetProcessAdapter
                 artifact.Path.EndsWith(".nettrace", StringComparison.OrdinalIgnoreCase)).Path[5..];
             start.Environment["DOTNET_EnableEventPipe"] = "1";
             start.Environment["DOTNET_EventPipeOutputPath"] = paths.Require(Path.Combine(runInput, trace));
-            start.Environment["DOTNET_EventPipeConfig"] = "Microsoft-DotNETCore-SampleProfiler,Microsoft-Windows-DotNETRuntime:0x4c14fccbd:5";
+            start.Environment["DOTNET_EventPipeConfig"] = "Microsoft-DotNETCore-SampleProfiler," +
+                "Microsoft-Windows-DotNETRuntime:0x4c14fccbd:5,System.Runtime:0:5:EventCounterIntervalSec=1";
             _ = Directory.CreateDirectory(Path.GetDirectoryName(start.Environment["DOTNET_EventPipeOutputPath"]!)!);
         }
         foreach ((string key, string value) in step.Environment ?? [])

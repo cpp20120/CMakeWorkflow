@@ -16,7 +16,7 @@ internal static class WorkerRuntime
     private const int MaximumEntryProjects = 2048;
     private const int MaximumGraphProjects = 8192;
     private static readonly string[] Properties =
-        ["MSBuildProjectFullPath", "MSBuildProjectName", "MSBuildProjectExtension", "MSBuildProjectDirectory", "MSBuildProjectExtensionsPath", "MSBuildProjectSdk", "TargetFramework", "TargetFrameworks", "RuntimeIdentifier", "RuntimeIdentifiers", "Configuration", "Platform", "OutputType", "AssemblyName", "OutputPath", "BaseOutputPath", "IntermediateOutputPath", "BaseIntermediateOutputPath", "PublishDir", "PublishAot", "PublishTrimmed", "PublishSingleFile", "IsTestProject", "TargetFrameworkIdentifier", "TargetFrameworkVersion", "MSBuildAllProjects"];
+        ["MSBuildProjectFullPath", "MSBuildProjectName", "MSBuildProjectExtension", "MSBuildProjectDirectory", "MSBuildProjectExtensionsPath", "MSBuildProjectSdk", "TargetFramework", "TargetFrameworks", "RuntimeIdentifier", "RuntimeIdentifiers", "Configuration", "Platform", "OutputType", "AssemblyName", "OutputPath", "BaseOutputPath", "IntermediateOutputPath", "BaseIntermediateOutputPath", "PublishDir", "PublishAot", "PublishTrimmed", "PublishSingleFile", "IsTestProject", "TargetFrameworkIdentifier", "TargetFrameworkVersion", "MSBuildAllProjects", "NuGetLockFilePath", "DirectoryPackagesPropsPath"];
 
     internal static int Run(string requestPath, string sdkDirectory, TextWriter output, TextWriter error)
     {
@@ -80,7 +80,8 @@ internal static class WorkerRuntime
             }
             catch (Exception exception) when (IsEvaluationError(exception))
             {
-                foreach (Exception cause in EvaluationCauses(exception).OrderBy(cause => cause.Message, StringComparer.Ordinal))
+                IEnumerable<Exception> causes = exception is AggregateException aggregate ? aggregate.Flatten().InnerExceptions : [exception];
+                foreach (Exception cause in causes.OrderBy(cause => cause.Message, StringComparer.Ordinal))
                 {
                     diagnostics.Add(new("graph-evaluation-failed", string.Empty, Bound(cause.Message), IsError: true));
                 }
@@ -188,12 +189,8 @@ internal static class WorkerRuntime
 
             InstanceEvidence details = new(evaluated.Xml.Sdk ?? string.Empty,
                 [.. imports.Distinct(workspace.PathComparer).Order(StringComparer.Ordinal)], [.. warnings.Order(StringComparer.Ordinal)]);
-            if (!evidence.TryAdd(instance, details))
-            {
+            return evidence.TryAdd(instance, details) ? instance :
                 throw new InvalidDataException("MSBuild reused a graph instance across evaluator callbacks.");
-            }
-
-            return instance;
         }
     }
 
@@ -212,9 +209,6 @@ internal static class WorkerRuntime
     private static bool IsEvaluationError(Exception exception) => exception is IOException or UnauthorizedAccessException or InvalidDataException or
         JsonException or ArgumentException or InvalidOperationException or AggregateException or InvalidProjectFileException or
         System.Xml.XmlException or CircularDependencyException;
-
-    private static IReadOnlyCollection<Exception> EvaluationCauses(Exception exception) => exception is AggregateException aggregate
-        ? aggregate.Flatten().InnerExceptions : [exception];
 
     internal static string Bound(string value) => value.Length <= 4096 ? value : value[..4096];
 

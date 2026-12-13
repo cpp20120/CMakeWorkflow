@@ -37,7 +37,7 @@ internal static class DotNetTestCommand
     }
 
     internal static void AddEvidenceArguments(List<string> args, DotNetExecutionSpec spec,
-        DotNetTestRunner runner, string? trxPath)
+        DotNetTestRunner runner, string? trxPath, string? coberturaPath = null)
     {
         if (runner == DotNetTestRunner.MicrosoftTestingPlatform && spec.TestFilter is not null)
         {
@@ -54,20 +54,29 @@ internal static class DotNetTestCommand
             args.Add("--list-tests");
         }
 
-        if (trxPath is null)
+        if (coberturaPath is not null)
         {
-            return;
+            if (runner != DotNetTestRunner.MicrosoftTestingPlatform || spec.ListTests || spec.Framework is null ||
+                Path.GetExtension(spec.Project).ToUpperInvariant() is not (".CSPROJ" or ".FSPROJ" or ".VBPROJ"))
+            {
+                throw new InvalidDataException("Automatic Cobertura collection requires Microsoft.Testing.Platform, a single test project, an explicit target framework, and an executed test run. The project must register Microsoft's CodeCoverage extension.");
+            }
+
+            args.AddRange(["--coverage", "--coverage-output", coberturaPath, "--coverage-output-format", "cobertura"]);
         }
 
-        args.AddRange(["--results-directory", Path.GetDirectoryName(trxPath)!]);
-        string filename = Path.GetFileName(trxPath);
-        if (runner == DotNetTestRunner.MicrosoftTestingPlatform)
+        if (trxPath is not null)
         {
-            args.AddRange(["--report-trx", "--report-trx-filename", filename]);
-        }
-        else
-        {
-            args.AddRange(["--logger", "trx;LogFileName=" + filename]);
+            args.AddRange(["--results-directory", Path.GetDirectoryName(trxPath)!]);
+            string filename = Path.GetFileName(trxPath);
+            if (runner == DotNetTestRunner.MicrosoftTestingPlatform)
+            {
+                args.AddRange(["--report-trx", "--report-trx-filename", filename]);
+            }
+            else
+            {
+                args.AddRange(["--logger", "trx;LogFileName=" + filename]);
+            }
         }
     }
 

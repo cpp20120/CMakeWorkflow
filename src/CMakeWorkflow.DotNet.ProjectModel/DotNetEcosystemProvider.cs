@@ -360,8 +360,21 @@ public sealed class DotNetEcosystemProvider : IEcosystemMultiProjectProvider
         [.. diagnostics.Distinct().OrderBy(item => item.Path, StringComparer.Ordinal).ThenBy(item => item.Code, StringComparer.Ordinal)
             .ThenBy(item => item.Message, StringComparer.Ordinal).ThenBy(item => item.IsError)];
 
-    private static Dictionary<string, string?> ToNullableEnvironment(IReadOnlyDictionary<string, string>? environment) =>
-        environment is null ? [] : environment.ToDictionary(pair => pair.Key, pair => (string?)pair.Value, StringComparer.Ordinal);
+    private static Dictionary<string, string?> ToNullableEnvironment(IReadOnlyDictionary<string, string>? environment)
+    {
+        Dictionary<string, string?> result = environment is null ? [] :
+            environment.ToDictionary(pair => pair.Key, pair => (string?)pair.Value, StringComparer.Ordinal);
+        foreach (string key in Environment.GetEnvironmentVariables().Keys.OfType<string>().Concat(result.Keys).ToArray())
+        {
+            if (key.StartsWith("NuGetPackageSourceCredentials_", StringComparison.OrdinalIgnoreCase) ||
+                key.Equals("CMAKEWORKFLOW_NUGET_CREDENTIALS_FILE", StringComparison.OrdinalIgnoreCase))
+            {
+                result[key] = null;
+            }
+        }
+
+        return result;
+    }
 
     private static string ResolveDotNetExecutable(string executable, IReadOnlyDictionary<string, string>? environment)
     {

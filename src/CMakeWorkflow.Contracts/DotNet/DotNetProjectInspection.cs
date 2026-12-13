@@ -30,7 +30,8 @@ public sealed record DotNetSolutionProject(string SolutionFile, string ProjectFi
 }
 public sealed record DotNetProjectDiagnostic(string Code, string Path, string Message, bool IsError = false);
 
-internal sealed class DotNetProjectPropertiesJsonConverter : JsonConverter<ImmutableDictionary<string, string>>
+/// <summary>Serializes MSBuild property maps in ordinal key order while preserving case-insensitive lookup.</summary>
+public sealed class DotNetProjectPropertiesJsonConverter : JsonConverter<ImmutableDictionary<string, string>>
 {
     public override ImmutableDictionary<string, string> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
@@ -55,6 +56,7 @@ internal sealed class DotNetProjectPropertiesJsonConverter : JsonConverter<Immut
 
     public override void Write(Utf8JsonWriter writer, ImmutableDictionary<string, string> value, JsonSerializerOptions options)
     {
+        ArgumentNullException.ThrowIfNull(writer);
         writer.WriteStartObject();
         foreach (KeyValuePair<string, string> property in value.OrderBy(property => property.Key, StringComparer.Ordinal))
         {

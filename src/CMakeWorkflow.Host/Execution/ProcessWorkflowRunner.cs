@@ -285,6 +285,7 @@ internal static class ProcessWorkflowRunner
         bool completed = false;
         bool unknown = false;
         ProcessStartInfo? launchInfo = null;
+        NuGetRestoreHostCredentials? credentials = null;
         void Observe(WorkflowProcessBackend.LifecycleObservation evidence)
         {
             started |= evidence.Stage == WorkflowProcessBackend.LifecycleStage.Started;
@@ -343,6 +344,12 @@ internal static class ProcessWorkflowRunner
             await using FileStream stdout = new(paths.Require(Path.Combine(output, state.Stdout!)), FileMode.CreateNew, FileAccess.Write, FileShare.Read);
             await using FileStream stderr = new(paths.Require(Path.Combine(output, state.Stderr!)), FileMode.CreateNew, FileAccess.Write, FileShare.Read);
             deadline.Token.ThrowIfCancellationRequested();
+            if (node.DotNet is not null)
+            {
+                NuGetRestoreHostCredentials.StripInheritedCredentials(info);
+                await DotNetProcessAdapter.VerifySdkResolutionAsync(node, info, deadline.Token);
+            }
+
             NodeActionCache? cache = node.Node is { Cache: true } ? NodeActionCache.Open(node, info, paths) :
                 node.DotNet is { Cache: true } ? NodeActionCache.OpenDotNet(node, info, paths) : null;
             bool hit = cache is not null && await cache.RestoreAsync(deadline.Token);
@@ -354,12 +361,15 @@ internal static class ProcessWorkflowRunner
             }
             else
             {
-                if (node.DotNet is not null)
+                if (node.DotNet is { } restore && !restore.RestoreCredentials.IsDefaultOrEmpty)
                 {
-                    await DotNetProcessAdapter.VerifySdkResolutionAsync(node, info, deadline.Token);
+                    string? binding = Environment.GetEnvironmentVariable(NuGetRestoreHostCredentials.BindingFileVariable);
+                    credentials = await NuGetRestoreHostCredentials.BindAsync(restore, paths, info, binding, deadline.Token);
                 }
 
-                WorkflowProcessBackend.Specification supervised = new(info, stdout, stderr,
+                await using NuGetCredentialRedactingStream? protectedOutput = credentials?.Protect(stdout);
+                await using NuGetCredentialRedactingStream? protectedError = credentials?.Protect(stderr);
+                WorkflowProcessBackend.Specification supervised = new(info, protectedOutput ?? (Stream)stdout, protectedError ?? (Stream)stderr,
                     resources => result.ProcessResources = resources, persistence is null ? null : Observe);
                 WorkflowProcessBackend.Outcome execution;
                 if (node.DotNet?.Profile == DotNetDiagnosticProfile.Native)
@@ -371,10 +381,16 @@ internal static class ProcessWorkflowRunner
                 {
                     execution = await WorkflowProcessBackend.RunAsync(supervised, null, _ => { }, ct: deadline.Token);
                 }
+                if (protectedOutput is not null && protectedError is not null)
+                {
+                    await protectedOutput.CompleteAsync(deadline.Token);
+                    await protectedError.CompleteAsync(deadline.Token);
+                }
+
                 result.ProcessResources = execution.Resources;
                 result.ExitCode = execution.ExitCode;
                 result.Status = execution.ExitCode == 0 && execution.StartError is null ? "succeeded" : "failed";
-                result.Error = execution.StartError?.Message ??
+                result.Error = credentials?.Redact(execution.StartError?.Message) ?? execution.StartError?.Message ??
                     (execution.ExitCode != 0 ? "Process exited with code " + execution.ExitCode : null);
             }
 
@@ -429,9 +445,14 @@ internal static class ProcessWorkflowRunner
                         output, state.Stdout!, deadline.Token));
                 }
                 if (await DotNetDiagnosticArtifacts.CollectBinlogAsync(dotnetProvider, paths, output, state.Stdout!,
-                        result.Status == "succeeded", deadline.Token) is { } binlog)
+                        result.Status == "succeeded", result.Artifacts, deadline.Token) is { } binlog)
                 {
                     result.Artifacts = result.Artifacts.Add(binlog);
+                }
+                if (await DotNetDiagnosticArtifacts.CollectEventPipeAsync(dotnetProvider, paths, output, state.Stdout!,
+                        result.Artifacts, deadline.Token) is { } eventPipe)
+                {
+                    result.Artifacts = result.Artifacts.Add(eventPipe);
                 }
             }
         }
@@ -446,11 +467,18 @@ internal static class ProcessWorkflowRunner
         catch (Exception error)
         {
             result.Status = "failed";
-            result.Error = error.Message;
+            result.Error = credentials?.Redact(error.Message) ?? error.Message;
         }
 #pragma warning restore CA1031
         finally
         {
+            try { credentials?.Dispose(); }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+            {
+                result.Status = "failed";
+                result.Error = (result.Error is null ? "" : result.Error + " ") + "The temporary NuGet configuration could not be removed.";
+            }
+
             if (!unknown && (!started || completed))
             {
                 try { DotNetDiagnosticArtifacts.DeleteTemporaryBinlog(node.DotNet, paths, output, state.Stdout!); }
