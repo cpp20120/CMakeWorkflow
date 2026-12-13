@@ -47,6 +47,7 @@ public static class NuGetEvidenceReader
     private const int MaximumInputBytes = 64 * 1024 * 1024;
     private const int MaximumMetadataBytes = 16 * 1024;
     private const long MaximumTotalInputBytes = 256L * 1024 * 1024;
+    private static readonly JsonElement EmptyObject = JsonElement.Parse("{}");
 
     public static async Task<NuGetRestoreEvidence> ReadAsync(string assetsPath, string? lockFilePath = null,
         IEnumerable<string>? additionalInputs = null, string? workspaceRoot = null,
@@ -147,8 +148,7 @@ public static class NuGetEvidenceReader
                     : [];
             string? commonRequest =
                 scopes.Select(item => item.RequestedVersion).Distinct(StringComparer.Ordinal).Take(2).ToArray() is
-                    [
-                        { } request]
+                    [{ } request]
                     ? request
                     : null;
             NuGetPackageEvidence package = new(id, commonRequest, version, hash, path,
@@ -275,8 +275,8 @@ public static class NuGetEvidenceReader
         return id.Length > 0 && version.Length > 0;
     }
 
-    private static IEnumerable<JsonProperty> Fields(JsonElement element) =>
-        element.ValueKind == JsonValueKind.Object ? element.EnumerateObject() : [];
+    private static JsonElement.ObjectEnumerator Fields(JsonElement element) =>
+        element.ValueKind == JsonValueKind.Object ? element.EnumerateObject() : EmptyObject.EnumerateObject();
 
     private static JsonElement ObjectProperty(JsonElement element, string property) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out JsonElement value)
@@ -293,12 +293,12 @@ public static class NuGetEvidenceReader
         {
             JsonValueKind.True => true,
             JsonValueKind.False => false,
-            JsonValueKind.Undefined => throw new NotImplementedException(),
-            JsonValueKind.Object => throw new NotImplementedException(),
-            JsonValueKind.Array => throw new NotImplementedException(),
-            JsonValueKind.String => throw new NotImplementedException(),
-            JsonValueKind.Number => throw new NotImplementedException(),
-            JsonValueKind.Null => throw new NotImplementedException(),
+            JsonValueKind.Undefined => null,
+            JsonValueKind.Object => null,
+            JsonValueKind.Array => null,
+            JsonValueKind.String => null,
+            JsonValueKind.Number => null,
+            JsonValueKind.Null => null,
             _ => null
         };
 
@@ -315,8 +315,8 @@ public static class NuGetEvidenceReader
     }
 
     private static bool WorkspaceRelativePackagePath(string path) => path.Length <= 512 &&
-                                                                     !path.Contains('\\') &&
-                                                                     !path.Contains(':') && path.Split('/').All(part =>
+                                                                     !path.Contains('\\', StringComparison.Ordinal) &&
+                                                                     !path.Contains(':', StringComparison.Ordinal) && path.Split('/').All(part =>
                                                                          part is not ("" or "." or "..") &&
                                                                          !part.Any(char.IsControl));
 

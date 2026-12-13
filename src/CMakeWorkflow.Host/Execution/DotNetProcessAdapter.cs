@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -396,7 +397,7 @@ internal static class DotNetProcessAdapter
         string workingDirectory = (nativeExecutable ?? managedExecutable) is { } executable
             ? Path.GetDirectoryName(executable)!
             : spec.Kind == DotNetOperationKind.RunFile
-                ? Path.GetDirectoryName(paths.Require(Path.Combine(paths.WorkspaceDirectory, spec.Entry)))!
+                ? Path.GetDirectoryName(paths.Require(Path.Combine(paths.WorkspaceDirectory, spec.Entry!)))!
                 : Directory.Exists(project)
                     ? project
                     : Path.GetDirectoryName(project)!;
@@ -527,7 +528,7 @@ internal static class DotNetProcessAdapter
         }
 
         Property(args, "Platform", spec.Platform);
-        foreach ((string name, string value) in spec.GlobalProperties ?? [])
+        foreach ((string name, string value) in spec.GlobalProperties ?? ImmutableSortedDictionary<string, string>.Empty)
         {
             Property(args, name, value);
         }

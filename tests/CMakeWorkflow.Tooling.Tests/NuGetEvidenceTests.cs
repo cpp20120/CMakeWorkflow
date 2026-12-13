@@ -13,7 +13,7 @@ internal static class NuGetEvidenceTests
         string packageRoot = Path.Combine(root, "packages");
         string metadata = Path.Combine(packageRoot, "contoso.core", "2.1.0", ".nupkg.metadata");
         _ = Directory.CreateDirectory(Path.GetDirectoryName(metadata)!);
-        await File.WriteAllTextAsync(assets, $$$"""
+        await File.WriteAllTextAsync(assets, $$$$"""
                                                 {
                                                   "targets": {
                                                     "net9.0": {"Contoso.Core/2.1.0":{}},
@@ -25,7 +25,7 @@ internal static class NuGetEvidenceTests
                                                     "Contoso.Runtime/3.2.0":{"type":"package","path":"contoso.runtime/3.2.0","sha512":"sha512-runtime"},
                                                     "Local.Project/1.0.0":{"type":"project"}
                                                   },
-                                                  "packageFolders": { {{{JsonSerializer.Serialize(packageRoot)}}}: {} },
+                                                  "packageFolders": { {{{{JsonSerializer.Serialize(packageRoot)}}}}: {} },
                                                   "project":{"frameworks": {
                                                     "net9.0":{"dependencies":{"Contoso.Core":{"version":"[2.0.0, )","versionCentrallyManaged":true}}},
                                                     "net10.0":{"dependencies":{"contoso.core":{"version":"[2.1.0, )","versionCentrallyManaged":false}}}

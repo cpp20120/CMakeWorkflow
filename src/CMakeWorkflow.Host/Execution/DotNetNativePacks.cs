@@ -171,9 +171,15 @@ internal static class DotNetNativePacks
             await using Stream compressed = entry.Open();
             using FileStream installed =
                 OperationArtifactFile.OpenRead(paths.WorkspaceDirectory, Path.Combine(folder, entry.FullName));
-            if (installed.Length != entry.Length || !CryptographicOperations.FixedTimeEquals(
-                    await SHA256.HashDataAsync(installed, cancellationToken),
-                    await HashEntryAsync(compressed, entry.Length, cancellationToken)))
+            bool matches = false;
+            if (installed.Length == entry.Length)
+            {
+                byte[] installedHash = await SHA256.HashDataAsync(installed, cancellationToken);
+                byte[] entryHash = await HashEntryAsync(compressed, entry.Length, cancellationToken);
+                matches = CryptographicOperations.FixedTimeEquals(installedHash, entryHash);
+            }
+
+            if (!matches)
             {
                 throw new InvalidDataException("Expanded NativeAOT pack files differ from the restored archive for " +
                                                pack.Id + ".");

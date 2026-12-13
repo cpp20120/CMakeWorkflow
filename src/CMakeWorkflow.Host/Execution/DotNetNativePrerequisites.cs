@@ -73,8 +73,11 @@ internal static class DotNetNativePrerequisites
         bool windows = OperatingSystem.IsWindows();
         string arch = rid.EndsWith("arm64", StringComparison.Ordinal) ? "arm64" : "x64";
         ProvisioningTarget target = windows
-            ? new("windows", arch, "msvc", "x86_64-pc-windows-msvc")
-            : new("macos", arch, "darwin", arch == "x64" ? "x86_64-apple-darwin" : "arm64-apple-darwin");
+            ? new("windows", arch, "msvc") { Triple = "x86_64-pc-windows-msvc" }
+            : new("macos", arch, "darwin")
+            {
+                Triple = arch == "x64" ? "x86_64-apple-darwin" : "arm64-apple-darwin"
+            };
         NativeToolchainProvisioning provisioned = await NativeToolchainProvisioning.DiscoverAsync(
             new(Guid.NewGuid(), target, windows ? NativeCompiler.Msvc : NativeCompiler.AppleClang,
                 SdkPolicy: NativeSdkPolicy.SystemOnly), cancellationToken);
@@ -220,7 +223,8 @@ internal static class DotNetNativePrerequisites
         }
 
         BindMsvcArguments(launch, linker, archiver);
-        return new("MSVC", env.GetValueOrDefault("VCToolsVersion")?.TrimEnd('\\', '/'), sdkVersion, null, fingerprints);
+        _ = env.TryGetValue("VCToolsVersion", out string? toolsVersion);
+        return new("MSVC", toolsVersion?.TrimEnd('\\', '/'), sdkVersion, null, fingerprints);
     }
 
     private static void BindMsvcArguments(ProcessStartInfo launch, string linker, string archiver)

@@ -253,7 +253,7 @@ internal sealed class NuGetRestoreHostCredentials : IDisposable
                 "The execution host's NuGet credential binding file must be private to the host account.");
         }
 
-        bool IsTrusted(SecurityIdentifier sid) => sid.Equals(hostAccount) ||
+        bool IsTrusted(SecurityIdentifier sid) => (hostAccount is not null && sid.Equals(hostAccount)) ||
                                                   sid.IsWellKnown(WellKnownSidType.LocalSystemSid) ||
                                                   sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid);
     }

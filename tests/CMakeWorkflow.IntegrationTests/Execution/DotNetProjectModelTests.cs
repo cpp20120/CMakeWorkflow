@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -152,7 +153,7 @@ internal static class DotNetProjectModelTests
             await WriteProjectAsync(Path.Combine(branches, branch), $"""
                                                                      <ItemGroup><ProjectReference Include="../Shared/Leaf.csproj" AdditionalProperties="Lane={lane}" /></ItemGroup>
                                                                      """);
-            _ = references.AppendLine($"<ProjectReference Include=\"Branches/{branch}\" />");
+            _ = references.AppendLine(CultureInfo.InvariantCulture, $"<ProjectReference Include=\"Branches/{branch}\" />");
         }
 
         await WriteProjectAsync(Path.Combine(root, "Entry.csproj"), $"""
