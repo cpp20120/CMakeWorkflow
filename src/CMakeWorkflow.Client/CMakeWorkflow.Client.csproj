@@ -18,6 +18,7 @@
         <Compile Include="../CMakeWorkflow.Sources/SourcePathPolicy.cs" Link="Planning/SourcePathPolicy.cs"/>
         <Compile Include="../CMakeWorkflow.Sources/SnapshotEvidence.cs" Link="Planning/SnapshotEvidence.cs"/>
         <Compile Include="../CMakeWorkflow.Sources/SnapshotIdentity.cs" Link="Planning/SnapshotIdentity.cs"/>
+        <Compile Include="../CMakeWorkflow.Sources/DotNetSourceTree.cs" Link="Planning/DotNetSourceTree.cs"/>
         <Compile Include="../CMakeWorkflow.Tooling/Tools/ManagedToolRelease.cs" Link="Planning/ManagedToolRelease.cs"/>
         <Compile Include="../CMakeWorkflow.Tooling/Tools/ManagedReleases.cs" Link="Planning/ManagedReleases.cs"/>
         <Compile Include="../CMakeWorkflow.Tooling/Tools/ManagedEnvironmentIdentity.cs" Link="Planning/ManagedEnvironmentIdentity.cs"/>

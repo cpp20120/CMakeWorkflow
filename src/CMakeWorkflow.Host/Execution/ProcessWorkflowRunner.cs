@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using CMakeWorkflow.CMake.Recovery;
+using CMakeWorkflow.Contracts.DotNet;
 using CMakeWorkflow.Core.Execution;
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Core.Processes;
@@ -345,6 +346,7 @@ internal static class ProcessWorkflowRunner
             NodeActionCache? cache = node.Node is { Cache: true } ? NodeActionCache.Open(node, info, paths) :
                 node.DotNet is { Cache: true } ? NodeActionCache.OpenDotNet(node, info, paths) : null;
             bool hit = cache is not null && await cache.RestoreAsync(deadline.Token);
+            DotNetNativeCapture? nativeProfile = null;
             if (hit)
             {
                 result.Status = "succeeded";
@@ -357,9 +359,18 @@ internal static class ProcessWorkflowRunner
                     await DotNetProcessAdapter.VerifySdkResolutionAsync(node, info, deadline.Token);
                 }
 
-                WorkflowProcessBackend.Outcome execution = await WorkflowProcessBackend.RunAsync(
-                    new(info, stdout, stderr, resources => result.ProcessResources = resources, persistence is null ? null : Observe),
-                    null, _ => { }, ct: deadline.Token);
+                WorkflowProcessBackend.Specification supervised = new(info, stdout, stderr,
+                    resources => result.ProcessResources = resources, persistence is null ? null : Observe);
+                WorkflowProcessBackend.Outcome execution;
+                if (node.DotNet?.Profile == DotNetDiagnosticProfile.Native)
+                {
+                    (execution, nativeProfile) = await DotNetNativeProfile.RunAsync(supervised, paths, output, state.Stdout!,
+                        node.TimeoutSeconds, deadline.Token);
+                }
+                else
+                {
+                    execution = await WorkflowProcessBackend.RunAsync(supervised, null, _ => { }, ct: deadline.Token);
+                }
                 result.ProcessResources = execution.Resources;
                 result.ExitCode = execution.ExitCode;
                 result.Status = execution.ExitCode == 0 && execution.StartError is null ? "succeeded" : "failed";
@@ -392,8 +403,8 @@ internal static class ProcessWorkflowRunner
             }
             else if (node.DotNet is { } dotnetProvider)
             {
-                NodeArtifactPublication published = await NodeArtifactPublisher.PublishAsync(dotnetProvider.Artifacts,
-                    paths, output, state.Stdout!, result.Status == "succeeded", false, deadline.Token);
+                NodeArtifactPublication published = await NodeArtifactPublisher.PublishDotNetAsync(dotnetProvider.Artifacts,
+                    paths, output, state.Stdout!, result.Status == "succeeded", deadline.Token);
                 result.Artifacts = published.Evidence;
                 if (published.Error is { } error)
                 {
@@ -411,6 +422,16 @@ internal static class ProcessWorkflowRunner
                         await cache.PublishAsync(paths.Require(Path.Combine(output, result.Artifacts[0].Leaf)),
                             result.Artifacts[0].Sha256, deadline.Token);
                     }
+                }
+                if (nativeProfile is not null)
+                {
+                    result.Artifacts = result.Artifacts.Add(await DotNetDiagnosticArtifacts.CollectNativeAsync(nativeProfile, paths,
+                        output, state.Stdout!, deadline.Token));
+                }
+                if (await DotNetDiagnosticArtifacts.CollectBinlogAsync(dotnetProvider, paths, output, state.Stdout!,
+                        result.Status == "succeeded", deadline.Token) is { } binlog)
+                {
+                    result.Artifacts = result.Artifacts.Add(binlog);
                 }
             }
         }
@@ -430,11 +451,26 @@ internal static class ProcessWorkflowRunner
 #pragma warning restore CA1031
         finally
         {
+            if (!unknown && (!started || completed))
+            {
+                try { DotNetDiagnosticArtifacts.DeleteTemporaryBinlog(node.DotNet, paths, output, state.Stdout!); }
+                catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    result.Status = "failed";
+                    result.Error = (result.Error is null ? "" : result.Error + " ") + "The temporary MSBuild binary log could not be removed.";
+                }
+            }
             if (!unknown && launchInfo?.Environment.TryGetValue("CMWF_NATIVE_STAGING", out string? staging) == true && staging is not null)
             {
                 try { File.Delete(paths.Require(staging)); }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
+            }
+            if (!unknown && launchInfo is not null && node.DotNet is { Kind: DotNetOperationKind.ExecuteAssembly } assembly &&
+                DotNetProcessContract.UsesDependencyEntry(assembly))
+            {
+                string runInput = Path.Combine(output, Path.GetFileNameWithoutExtension(state.Stdout!) + ".inputs");
+                ManagedAssemblyArtifact.TryDeleteDirectory(ManagedAssemblyArtifact.StagingDirectory(runInput));
             }
         }
 

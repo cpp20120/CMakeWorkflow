@@ -29,15 +29,22 @@ internal static class WorkerMain
 
         RegisterMsBuildResolver(msbuildBin);
 
-        return WorkerRuntime.Run(args[3], Console.Out, Console.Error);
+        return WorkerRuntime.Run(args[3], msbuildBin, Console.Out, Console.Error);
     }
 
     private static void RegisterMsBuildResolver(string msbuildBin)
     {
         AssemblyLoadContext.Default.Resolving += (_, name) =>
         {
-            string candidate = Path.Combine(msbuildBin, name.Name + ".dll");
-            return File.Exists(candidate) ? AssemblyLoadContext.Default.LoadFromAssemblyPath(candidate) : null;
+            if (name.Name is not { Length: > 0 } simpleName || !string.Equals(simpleName, Path.GetFileName(simpleName), StringComparison.Ordinal) ||
+                simpleName.Contains('/') || simpleName.Contains('\\') || simpleName.Contains(':'))
+            {
+                return null;
+            }
+
+            string candidate = Path.Combine(msbuildBin, simpleName + ".dll");
+            return File.Exists(candidate) && (File.GetAttributes(candidate) & FileAttributes.ReparsePoint) == 0
+                ? AssemblyLoadContext.Default.LoadFromAssemblyPath(candidate) : null;
         };
     }
 }

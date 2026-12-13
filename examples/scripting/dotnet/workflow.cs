@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using CMakeWorkflow.Client.DotNet;
 using CMakeWorkflow.Contracts.DotNet;
 using CMakeWorkflow.Contracts.Node;
 using CMakeWorkflow.Scripting;
@@ -28,6 +29,9 @@ string project = scenario switch
 
 Workflow workflow = Workflow.Define("dotnet-" + scenario, ".");
 string[] configurationFiles = ["Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props", "global.json"];
+ImmutableArray<NodeExecutionInput> selfHostInputs = scenario == "selfhost"
+    ? await SelfHostInputsAsync()
+    : [];
 DotNetOperationRef restore = Step("restore", DotNetOperationKind.Restore);
 DotNetOperationRef[] roots = scenario switch
 {
@@ -55,7 +59,7 @@ DotNetOperationRef[] NativeMatrix(string[] dimensions) =>
         DotNetOperationRef publish = Step(id, DotNetOperationKind.Publish, [nativeRestore], rid: dimension, nativeAot: true,
             outputDirectory: directory, artifacts: [Artifact("native", directory + "/" + executable)]);
         return dimension == Runtime() ? Step(id + "-run", DotNetOperationKind.ExecuteNative, [publish],
-            projectOverride: ".", entry: "@dep/" + id + "/native") : publish;
+            configuration: null, projectOverride: ".", entry: "@dep/" + id + "/native") : publish;
     })];
 
 DotNetOperationRef[] Matrix(string[] dimensions, DotNetOperationKind kind, DotNetOperationRef dependency) =>
@@ -90,10 +94,6 @@ DotNetOperationRef[] WebWorkflow()
 
 DotNetOperationRef[] SelfHost(DotNetOperationRef dependency)
 {
-    DotNetOperationRef build = Step("strict-release", DotNetOperationKind.Build, [dependency], configuration: "Release",
-        globalProperties: ImmutableSortedDictionary<string, string>.Empty.Add("TreatWarningsAsErrors", "true"));
-    DotNetOperationRef validate = Step("architecture-validation", DotNetOperationKind.MsBuild, [build],
-        projectOverride: "eng/Architecture.proj", targets: ["Validate"]);
     string cli = Path.Combine(root, "src/CMakeWorkflow/bin/Release/net10.0",
         OperatingSystem.IsWindows() ? "CMakeWorkflow.exe" : "CMakeWorkflow");
     (string Name, string Assembly, ImmutableArray<string> Arguments)[] testAssemblies =
@@ -107,8 +107,14 @@ DotNetOperationRef[] SelfHost(DotNetOperationRef dependency)
         ("tooling",
             "tests/CMakeWorkflow.Tooling.Tests/bin/Release/net10.0/CMakeWorkflow.Tooling.Tests.dll", [])
     ];
+    DotNetOperationRef build = Step("strict-release", DotNetOperationKind.Build, [dependency], configuration: "Release",
+        artifacts: [.. testAssemblies.Select(test => Artifact(test.Name, "@assembly/" + test.Assembly))],
+        globalProperties: ImmutableSortedDictionary<string, string>.Empty.Add("TreatWarningsAsErrors", "true"));
+    DotNetOperationRef validate = Step("architecture-validation", DotNetOperationKind.MsBuild, [build],
+        projectOverride: "eng/Architecture.proj", targets: ["Validate"]);
     DotNetOperationRef[] tests = [.. testAssemblies.Select(test => Step("test-" + test.Name,
-        DotNetOperationKind.ExecuteAssembly, [validate], projectOverride: ".", entry: test.Assembly,
+        DotNetOperationKind.ExecuteAssembly, [build, validate], configuration: null, projectOverride: ".",
+        entry: "@dep/strict-release/" + test.Name,
         arguments: test.Arguments))];
     const string cliProject = "src/CMakeWorkflow/CMakeWorkflow.csproj";
     const string output = "@run/native";
@@ -119,7 +125,7 @@ DotNetOperationRef[] SelfHost(DotNetOperationRef dependency)
         cliProject, rid: Runtime(), nativeAot: true, outputDirectory: output, artifacts: [Artifact("host", hostArtifact)],
         globalProperties: ImmutableSortedDictionary<string, string>.Empty.Add("TreatWarningsAsErrors", "true"));
     DotNetOperationRef execute = Step("nativeaot-smoke", DotNetOperationKind.ExecuteNative, [publish],
-        projectOverride: ".", entry: "@dep/nativeaot/host",
+        configuration: null, projectOverride: ".", entry: "@dep/nativeaot/host",
         arguments: ["workflow", "dotnet", "dependencies", root, "src/CMakeWorkflow/obj/project.assets.json"]);
     return [execute];
 }
@@ -135,7 +141,10 @@ DotNetOperationRef Step(string id, DotNetOperationKind kind, DotNetOperationRef[
     string selectedProject = projectOverride ?? project;
     DotNetExecutionSpec spec = new(selectedProject, toolchainLock, kind)
     {
-        Inputs = Fingerprint(selectedProject, kind == DotNetOperationKind.ExecuteAssembly ? entry : null),
+        Inputs = scenario == "selfhost" && selectedProject != "."
+            ? selfHostInputs.Add(ReadFingerprint(selectedProject))
+            : Fingerprint(selectedProject, kind == DotNetOperationKind.ExecuteAssembly &&
+                entry?.StartsWith("@dep/", StringComparison.Ordinal) != true ? entry : null),
         Configuration = configuration,
         Framework = framework,
         RuntimeIdentifier = rid,
@@ -159,6 +168,26 @@ DotNetOperationRef Step(string id, DotNetOperationKind kind, DotNetOperationRef[
 NodeExecutionArtifact Artifact(string name, string path) => new(name, path);
 
 static NodeExecutionArtifact TestReport() => new("tests", "@run/tests.trx", ReportFormat: NodeTestReportFormat.Trx);
+
+async Task<ImmutableArray<NodeExecutionInput>> SelfHostInputsAsync()
+{
+    ImmutableArray<NodeExecutionInput>.Builder inputs = ImmutableArray.CreateBuilder<NodeExecutionInput>();
+    foreach (string directory in new[] { "benchmarks", "eng", "examples", "fixtures", "schemas", "src", "tests", "tools" })
+    {
+        if (Directory.Exists(Path.Combine(root, directory)))
+        {
+            inputs.Add(await DotNetInputTrees.CaptureAsync(root, directory));
+        }
+    }
+
+    foreach (string path in configurationFiles.Concat([".editorconfig", "NuGet.Config", "nuget.config"])
+                 .Where(path => File.Exists(Path.Combine(root, path))).Distinct(StringComparer.OrdinalIgnoreCase))
+    {
+        inputs.Add(ReadFingerprint(path));
+    }
+
+    return inputs.ToImmutable();
+}
 
 ImmutableArray<NodeExecutionInput> Fingerprint(string selectedProject, string? assembly)
 {

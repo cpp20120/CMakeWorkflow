@@ -8,4 +8,5 @@ namespace CMakeWorkflow.Contracts.DotNet;
 [JsonSerializable(typeof(DotNetWorkflowDefinition))]
 [JsonSerializable(typeof(DotNetWorkflowStep))]
 [JsonSerializable(typeof(DotNetBinlogInspection))]
+[JsonSerializable(typeof(DotNetEventPipeInspection))]
 public partial class DotNetWorkflowJson : JsonSerializerContext;

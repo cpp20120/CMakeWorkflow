@@ -146,7 +146,7 @@ public static partial class DependencyPlan
 public static partial class EcosystemEnvironmentLock
 {
     public const ulong SchemaId = 0xCB19B4F096A560A9UL;
-    public static StructLayout Layout => new(2, 10);
+    public static StructLayout Layout => new(2, 11);
     public static Reader ReadRoot(MessageReader message) => new(message.Root.AsStruct());
     public static Builder InitRoot(MessageBuilder message) => new(message.InitRoot(Layout));
     public readonly ref struct Reader
@@ -185,6 +185,9 @@ public static partial class EcosystemEnvironmentLock
         public bool RuntimeAllowsLinks => wire.ReadScalar(16, 1, 0x0UL) != 0;
         public bool ManagerAllowsLinks => wire.ReadScalar(17, 1, 0x0UL) != 0;
         public long RuntimeExpandedByteLimit => unchecked((long)wire.ReadScalar(64, 64, 0x0UL));
+        public bool HasSdkWorkload => !(wire.GetPointer(10)).IsNull;
+        public ReadOnlySpan<byte> SdkWorkloadUtf8 => (wire.GetPointer(10)).AsText();
+        public string? DecodeSdkWorkload() => (wire.GetPointer(10)).DecodeText();
     }
     public readonly ref struct Builder
     {
@@ -214,6 +217,8 @@ public static partial class EcosystemEnvironmentLock
         public void SetRuntimeAllowsLinks(bool value) { wire.SetScalar(16, 1, value ? 1UL : 0UL, 0x0UL); }
         public void SetManagerAllowsLinks(bool value) { wire.SetScalar(17, 1, value ? 1UL : 0UL, 0x0UL); }
         public void SetRuntimeExpandedByteLimit(long value) { wire.SetScalar(64, 64, unchecked((ulong)value), 0x0UL); }
+        public void SetSdkWorkload(string? value) { wire.GetPointer(10).SetText(value); }
+        public void ClearSdkWorkload() { wire.GetPointer(10).Clear(); }
     }
 }
 

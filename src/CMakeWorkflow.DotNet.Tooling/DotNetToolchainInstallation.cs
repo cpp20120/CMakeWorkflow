@@ -10,6 +10,7 @@ public sealed record DotNetToolchainInstallation(string LockSha256, Provisioning
     public string? RuntimeVersion { get; init; }
     public string? RuntimeDotNetExecutable { get; init; }
     public string? RuntimeRoot { get; init; }
+    public DotNetSdkWorkload? Workload { get; init; }
 
     /// <summary>Creates explicit SDK and NuGet paths while retaining host system utilities.</summary>
     public IReadOnlyDictionary<string, string> CreateEnvironment(string cliHome, string packageStore)

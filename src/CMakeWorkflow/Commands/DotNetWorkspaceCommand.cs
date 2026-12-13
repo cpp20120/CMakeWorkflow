@@ -84,7 +84,8 @@ internal static partial class DotNetWorkspaceCommand
         DotNetToolchainRequirements requirements = new(selected.SdkVersion, workingDirectory)
         {
             Runtime = selected.Runtime,
-            RuntimeVersion = selected.RuntimeVersion
+            RuntimeVersion = selected.RuntimeVersion,
+            Workload = selected.Workload
         };
         DotNetToolchainService service = Toolchain(catalog, id, setup);
         if (setup)
@@ -183,7 +184,7 @@ internal static partial class DotNetWorkspaceCommand
     }
 
     private sealed record ToolOptions(string? SdkVersion, string? Lock, string? Approval, bool Yes,
-        DotNetRuntimeKind? Runtime, string? RuntimeVersion)
+        DotNetRuntimeKind? Runtime, string? RuntimeVersion, string? Workload)
     {
         internal static ToolOptions Parse(string[] args)
         {
@@ -193,6 +194,7 @@ internal static partial class DotNetWorkspaceCommand
             string? approval = null;
             DotNetRuntimeKind? runtime = null;
             string? runtimeVersion = null;
+            string? workload = null;
             for (int index = 0; index < args.Length; index++)
             {
                 string flag = args[index];
@@ -214,6 +216,7 @@ internal static partial class DotNetWorkspaceCommand
                     case "--sdk-version": version = args[index]; break;
                     case "--runtime": runtime = ParseRuntime(args[index]); break;
                     case "--runtime-version": runtimeVersion = args[index]; break;
+                    case "--workload": workload = args[index]; break;
                     case "--lock": toolchainLock = args[index]; break;
                     case "--selection-sha": approval = args[index]; break;
                     default: throw new ArgumentException("Unknown .NET tooling option: " + flag, nameof(args));
@@ -221,7 +224,7 @@ internal static partial class DotNetWorkspaceCommand
             }
             return runtime is null && runtimeVersion is not null
                 ? throw new ArgumentException("--runtime-version requires a --runtime identity.", nameof(args))
-                : new(version, toolchainLock, approval, flags.Contains("--yes"), runtime, runtimeVersion);
+                : new(version, toolchainLock, approval, flags.Contains("--yes"), runtime, runtimeVersion, workload);
         }
 
         private static DotNetRuntimeKind ParseRuntime(string value) => value switch

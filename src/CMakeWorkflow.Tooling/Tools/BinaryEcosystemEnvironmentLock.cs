@@ -28,6 +28,10 @@ internal static class BinaryEcosystemEnvironmentLock
         root.SetRuntimeAllowsLinks(document.RuntimeAllowsLinks);
         root.SetManagerAllowsLinks(document.ManagerAllowsLinks);
         root.SetRuntimeExpandedByteLimit(document.RuntimeExpandedByteLimit);
+        if (document.SdkWorkload is { } workload)
+        {
+            root.SetSdkWorkload(workload);
+        }
         return CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
     }
 
@@ -51,7 +55,10 @@ internal static class BinaryEcosystemEnvironmentLock
             ? CheckRelease(ManagedToolchainWire.ReadRelease(root.ManagerDistribution), rid) : null;
         EcosystemEnvironmentLock document = new(Segment(root.DecodeEcosystem()), Segment(root.DecodeCatalogRevision()),
             new(platform, architecture), runtime, manager, Segment(root.DecodeManagerId()), Segment(root.DecodeManagerVersion()),
-            runtimePath, managerPath, root.RuntimeAllowsLinks, root.ManagerAllowsLinks, root.RuntimeExpandedByteLimit);
+            runtimePath, managerPath, root.RuntimeAllowsLinks, root.ManagerAllowsLinks, root.RuntimeExpandedByteLimit)
+        {
+            SdkWorkload = root.HasSdkWorkload ? Segment(root.DecodeSdkWorkload()) : null
+        };
         return frame.SequenceEqual(Encode(document)) ? document :
             throw new InvalidDataException("Ecosystem environment lock is not canonical.");
     }

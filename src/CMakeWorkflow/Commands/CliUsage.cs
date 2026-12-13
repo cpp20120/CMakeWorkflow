@@ -89,7 +89,7 @@ internal static class CliUsage
         "       CMakeWorkflow workflow dotnet binlog ROOT BINLOG --lock SHA256\n" +
         "       CMakeWorkflow workflow dotnet dependencies ROOT ASSETS [--lockfile LOCKFILE]\n" +
         "       CMakeWorkflow tooling dotnet [--catalog DIR] <plan|setup> ID ROOT PROJECT [--sdk-version VERSION]\n" +
-        "              [--runtime microsoft-net|aspnetcore|windows-desktop [--runtime-version VERSION]]\n" +
+        "              [--runtime microsoft-net|aspnetcore|windows-desktop [--runtime-version VERSION]] [--workload ID]\n" +
         "       CMakeWorkflow tooling dotnet [--catalog DIR] verify ID --lock SHA256 --offline [--inventory] [--json]\n" +
         "       CMakeWorkflow tooling vscode <plan|setup> CHANNEL [--yes --selection-sha SHA256]\n" +
         "       CMakeWorkflow tooling vscode verify SHA256 --offline\n" +

@@ -4,10 +4,38 @@ using System;
 using Capnp.Managed;
 namespace Capnp.Generated.ProcessEvidence;
 
+public static partial class DotNetNuGetCredentialReference
+{
+    public const ulong SchemaId = 0xFF806675C6F88066UL;
+    public static StructLayout Layout => new(0, 2);
+    public static Reader ReadRoot(MessageReader message) => new(message.Root.AsStruct());
+    public static Builder InitRoot(MessageBuilder message) => new(message.InitRoot(Layout));
+    public readonly ref struct Reader
+    {
+        private readonly StructReader wire;
+        public Reader(StructReader wire) => this.wire = wire;
+        public bool HasSourceName => !(wire.GetPointer(0)).IsNull;
+        public ReadOnlySpan<byte> SourceNameUtf8 => (wire.GetPointer(0)).AsText();
+        public string? DecodeSourceName() => (wire.GetPointer(0)).DecodeText();
+        public bool HasBindingKey => !(wire.GetPointer(1)).IsNull;
+        public ReadOnlySpan<byte> BindingKeyUtf8 => (wire.GetPointer(1)).AsText();
+        public string? DecodeBindingKey() => (wire.GetPointer(1)).DecodeText();
+    }
+    public readonly ref struct Builder
+    {
+        private readonly StructBuilder wire;
+        public Builder(StructBuilder wire) => this.wire = wire;
+        public void SetSourceName(string? value) { wire.GetPointer(0).SetText(value); }
+        public void ClearSourceName() { wire.GetPointer(0).Clear(); }
+        public void SetBindingKey(string? value) { wire.GetPointer(1).SetText(value); }
+        public void ClearBindingKey() { wire.GetPointer(1).Clear(); }
+    }
+}
+
 public static partial class DotNetOperation
 {
     public const ulong SchemaId = 0xB466C06400429C64UL;
-    public static StructLayout Layout => new(2, 16);
+    public static StructLayout Layout => new(2, 17);
     public static Reader ReadRoot(MessageReader message) => new(message.Root.AsStruct());
     public static Builder InitRoot(MessageBuilder message) => new(message.InitRoot(Layout));
     public readonly ref struct PackageSourcesListReader
@@ -131,6 +159,29 @@ public static partial class DotNetOperation
         public int Count => wire.Count;
         public global::Capnp.Generated.ProcessEvidence.NodeArtifact.Builder this[int index] => new(wire.GetStruct(index));
     }
+    public readonly ref struct RestoreCredentialsListReader
+    {
+        private readonly ListReader wire;
+        public RestoreCredentialsListReader(ListReader wire) => this.wire = wire;
+        public int Count => wire.Count;
+        public global::Capnp.Generated.ProcessEvidence.DotNetNuGetCredentialReference.Reader this[int index] => new global::Capnp.Generated.ProcessEvidence.DotNetNuGetCredentialReference.Reader(wire.GetStruct(index));
+        public Enumerator GetEnumerator() => new(this);
+        public ref struct Enumerator
+        {
+            private readonly RestoreCredentialsListReader list;
+            private int index;
+            internal Enumerator(RestoreCredentialsListReader list) { this.list = list; index = -1; }
+            public bool MoveNext() => ++index < list.Count;
+            public global::Capnp.Generated.ProcessEvidence.DotNetNuGetCredentialReference.Reader Current => list[index];
+        }
+    }
+    public readonly ref struct RestoreCredentialsListBuilder
+    {
+        private readonly ListBuilder wire;
+        public RestoreCredentialsListBuilder(ListBuilder wire) => this.wire = wire;
+        public int Count => wire.Count;
+        public global::Capnp.Generated.ProcessEvidence.DotNetNuGetCredentialReference.Builder this[int index] => new(wire.GetStruct(index));
+    }
     public readonly ref struct Reader
     {
         private readonly StructReader wire;
@@ -195,6 +246,9 @@ public static partial class DotNetOperation
         public ushort Profile => unchecked((ushort)wire.ReadScalar(96, 16, 0x0UL));
         public bool Cache => wire.ReadScalar(42, 1, 0x0UL) != 0;
         public bool NoBuild => wire.ReadScalar(43, 1, 0x0UL) != 0;
+        public bool HasRestoreCredentials => !(wire.GetPointer(16)).IsNull;
+        public RestoreCredentialsListReader RestoreCredentials => new RestoreCredentialsListReader((wire.GetPointer(16)).AsList(ListElementSize.Composite));
+        public ushort BinlogRetention => unchecked((ushort)wire.ReadScalar(112, 16, 0x0UL));
     }
     public readonly ref struct Builder
     {
@@ -249,6 +303,9 @@ public static partial class DotNetOperation
         public void SetProfile(ushort value) { wire.SetScalar(96, 16, unchecked((ulong)value), 0x0UL); }
         public void SetCache(bool value) { wire.SetScalar(42, 1, value ? 1UL : 0UL, 0x0UL); }
         public void SetNoBuild(bool value) { wire.SetScalar(43, 1, value ? 1UL : 0UL, 0x0UL); }
+        public RestoreCredentialsListBuilder InitRestoreCredentials(int count) { return new(wire.GetPointer(16).InitStructList(count, global::Capnp.Generated.ProcessEvidence.DotNetNuGetCredentialReference.Layout)); }
+        public void ClearRestoreCredentials() { wire.GetPointer(16).Clear(); }
+        public void SetBinlogRetention(ushort value) { wire.SetScalar(112, 16, unchecked((ulong)value), 0x0UL); }
     }
 }
 

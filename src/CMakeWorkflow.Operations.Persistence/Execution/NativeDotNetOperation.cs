@@ -35,9 +35,20 @@ internal static class NativeDotNetOperation
         wire.SetTestFilter(spec.TestFilter);
         wire.SetListTests(spec.ListTests);
         wire.SetBinlog(spec.Binlog);
+        wire.SetBinlogRetention((ushort)spec.BinlogRetention);
         wire.SetProfile((ushort)spec.Profile);
         wire.SetCache(spec.Cache);
         wire.SetNoBuild(spec.NoBuild);
+        if (!spec.RestoreCredentials.IsDefaultOrEmpty)
+        {
+            Wire.DotNetOperation.RestoreCredentialsListBuilder credentials = wire.InitRestoreCredentials(spec.RestoreCredentials.Length);
+            for (int i = 0; i < credentials.Count; i++)
+            {
+                credentials[i].SetSourceName(spec.RestoreCredentials[i].SourceName);
+                credentials[i].SetBindingKey(spec.RestoreCredentials[i].BindingKey);
+            }
+        }
+
         Wire.DotNetOperation.PackageSourcesListBuilder sources = wire.InitPackageSources(spec.PackageSources.Length);
         for (int i = 0; i < sources.Count; i++)
         {
@@ -80,7 +91,8 @@ internal static class NativeDotNetOperation
     internal static DotNetExecutionSpec Read(Wire.DotNetOperation.Reader wire)
     {
         if (wire.PackageSources.Count > 64 || wire.GlobalProperties.Count > 256 || wire.Targets.Count > 128 ||
-            wire.Inputs.Count > 256 || wire.Artifacts.Count > 32 || wire.SelfContained > 2 || wire.MaxCpuCount > int.MaxValue)
+            wire.Inputs.Count > 256 || wire.Artifacts.Count > 32 || wire.RestoreCredentials.Count > 16 ||
+            wire.BinlogRetention > (ushort)DotNetBinlogRetention.PublishRaw || wire.SelfContained > 2 || wire.MaxCpuCount > int.MaxValue)
         {
             throw new InvalidDataException("Native .NET payload exceeds its field limits.");
         }
@@ -126,6 +138,7 @@ internal static class NativeDotNetOperation
             Entry = wire.DecodeEntry(),
             OutputDirectory = wire.DecodeOutputDirectory(),
             NuGetConfig = wire.DecodeNuGetConfig(),
+            RestoreCredentials = ReadCredentials(wire.RestoreCredentials),
             PackageSources = sources.ToImmutable(),
             GlobalProperties = wire.HasGlobalProperties ? globals.ToImmutable() : null,
             Targets = targets.ToImmutable(),
@@ -135,10 +148,27 @@ internal static class NativeDotNetOperation
             TestFilter = wire.DecodeTestFilter(),
             ListTests = wire.ListTests,
             Binlog = wire.DecodeBinlog(),
+            BinlogRetention = (DotNetBinlogRetention)wire.BinlogRetention,
             Profile = (DotNetDiagnosticProfile)wire.Profile,
             Cache = wire.Cache,
             NoBuild = wire.NoBuild
         };
+    }
+
+    private static ImmutableArray<DotNetNuGetCredentialReference> ReadCredentials(Wire.DotNetOperation.RestoreCredentialsListReader list)
+    {
+        if (list.Count == 0)
+        {
+            return default;
+        }
+
+        ImmutableArray<DotNetNuGetCredentialReference>.Builder values = ImmutableArray.CreateBuilder<DotNetNuGetCredentialReference>(list.Count);
+        foreach (Wire.DotNetNuGetCredentialReference.Reader item in list)
+        {
+            values.Add(new(Text(item.DecodeSourceName()), Text(item.DecodeBindingKey())));
+        }
+
+        return values.MoveToImmutable();
     }
 
     private static ImmutableArray<NodeExecutionInput> ReadInputs(Wire.DotNetOperation.InputsListReader list)

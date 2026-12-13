@@ -679,7 +679,8 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
     // This digest covers the archive payload, including CMake modules and executable bits.
     // It is pinned in the catalog independently of the archive digest.
     internal static async Task<string> TreeHashAsync(string root, bool allowLinks, bool excludeGit, CancellationToken ct, bool windowsPayload = false,
-        Action<long>? consumeBytes = null, long? maximumExpandedBytes = null, bool ignoreEmptySdkMetadata = false)
+        Action<long>? consumeBytes = null, long? maximumExpandedBytes = null, bool ignoreEmptySdkMetadata = false,
+        Func<FileInfo, CancellationToken, Task<byte[]>>? hashFileAsync = null)
     {
         long maximum = ExpansionLimit(maximumExpandedBytes);
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -754,8 +755,7 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
 
                 consumeBytes?.Invoke(file.Length);
                 hash.AppendData(Encoding.UTF8.GetBytes((execute ? "f:1:" : "f:0:") + relative + "\n"));
-                await using FileStream input = file.OpenRead();
-                hash.AppendData(await SHA256.HashDataAsync(input, ct));
+                hash.AppendData(await (hashFileAsync ?? HashFileAsync)(file, ct));
             }
             else
             {
@@ -764,6 +764,12 @@ internal sealed class ManagedToolStore(VerifiedCMakeInstaller installer)
         }
 
         return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
+    internal static async Task<byte[]> HashFileAsync(FileInfo file, CancellationToken cancellationToken)
+    {
+        await using FileStream input = file.OpenRead();
+        return await SHA256.HashDataAsync(input, cancellationToken);
     }
 
     private static long ExpansionLimit(long? requested) =>

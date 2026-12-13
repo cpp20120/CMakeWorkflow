@@ -27,7 +27,9 @@ public sealed class DotNetToolchainService
         ArgumentNullException.ThrowIfNull(requirements);
         cancellationToken.ThrowIfCancellationRequested();
         string rid = HostRid();
-        string requested = requirements.SdkVersion ?? DotNetReleaseCatalog.SdkVersion;
+        EcosystemEnvironmentLock? required = existingLockSha256 is null ? null :
+            await ManagedEnvironmentLocks.ReadEcosystemAsync(existingLockSha256, store, cancellationToken);
+        string requested = requirements.SdkVersion ?? required?.Runtime.Version ?? DotNetReleaseCatalog.SdkVersion;
         ManagedToolRelease? selectedRelease = DotNetReleaseCatalog.FindSdk(rid, requested);
         if (selectedRelease is null)
         {
@@ -52,9 +54,15 @@ public sealed class DotNetToolchainService
         {
             return Failure("runtime-version-without-kind", "Select a runtime kind when specifying a runtime version.");
         }
-        EcosystemEnvironmentLock? required = existingLockSha256 is null ? null :
-            await ManagedEnvironmentLocks.ReadEcosystemAsync(existingLockSha256, store, cancellationToken);
-        EcosystemEnvironmentLock document = Document(sdk, runtimeDistribution);
+        string? workloadRequest = requirements.Workload ?? required?.SdkWorkload;
+        DotNetSdkWorkload? workload = workloadRequest is null ? null :
+            DotNetSdkWorkload.Select(workloadRequest, sdk.Version, rid, locked: requirements.Workload is null);
+        if (workloadRequest is not null && workload is null)
+        {
+            return Failure("unsupported-dotnet-workload",
+                $"Workload {workloadRequest} is unavailable for SDK {sdk.Version} on {rid}. The catalog supports wasi-experimental with SDK 10.0.405 on Linux x64.");
+        }
+        EcosystemEnvironmentLock document = Document(sdk, runtimeDistribution, workload);
         if (required is not null && required != document)
         {
             return Failure("conflicting-dotnet-toolchain-lock", "The existing .NET environment lock differs from the requested SDK.");
@@ -63,10 +71,18 @@ public sealed class DotNetToolchainService
         string selectionDigest = BinaryEcosystemEnvironmentLock.Identity(BinaryEcosystemEnvironmentLock.Encode(document));
         (ProvisioningEngine engine, ProvisioningRequest request) = Engine(sdk);
         ProvisioningPlan plan = await engine.PlanAsync(request, cancellationToken);
-        if (requirements.WorkingDirectory is { } directory && plan.Entries.All(item => item.Before.State == ProvisioningState.AlreadySatisfied))
+        DotNetWorkloadProvider? workloadProvider = workload is null ? null : new(store, host, sdk, workload, installer);
+        ProvisioningPlan? workloadPlan = null;
+        if (workloadProvider is not null)
+        {
+            (ProvisioningEngine workloadEngine, ProvisioningRequest workloadRequirements) = Engine(workloadProvider);
+            workloadPlan = await workloadEngine.PlanAsync(workloadRequirements, cancellationToken);
+        }
+        bool installed = (workloadPlan ?? plan).Entries.All(item => item.Before.State == ProvisioningState.AlreadySatisfied);
+        if (requirements.WorkingDirectory is { } directory && installed)
         {
             DotNetSdkSelection selection = await DotNetSdkResolver.ResolveAsync(
-                Path.Combine(ManagedToolStore.Location(store, sdk), OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"), directory, cancellationToken);
+                Path.Combine(workloadProvider?.Location ?? ManagedToolStore.Location(store, sdk), MuxerName), directory, cancellationToken);
             if (!selection.Ready || selection.Version != requested)
             {
                 return Failure(selection.DiagnosticCode ?? "sdk-requirement-conflict",
@@ -74,6 +90,10 @@ public sealed class DotNetToolchainService
             }
         }
         List<ProvisioningOutcome> availability = [.. plan.Entries.Select(item => new ProvisioningOutcome(item.Candidate.Component, item.Before))];
+        if (workloadPlan is not null)
+        {
+            availability.AddRange(workloadPlan.Entries.Select(item => new ProvisioningOutcome(item.Candidate.Component, item.Before)));
+        }
         if (runtimeDistribution is not null)
         {
             (ProvisioningEngine runtimeEngine, ProvisioningRequest runtimeRequest) = Engine(runtimeDistribution.Release);
@@ -84,7 +104,8 @@ public sealed class DotNetToolchainService
             [.. availability], [], existingLockSha256 is null ? "Selected exact admitted official releases." : "Existing lock matches the admitted release set.")
         {
             Runtime = requirements.Runtime,
-            RuntimeVersion = runtimeDistribution?.Release.Version
+            RuntimeVersion = runtimeDistribution?.Release.Version,
+            Workload = workload
         };
 
         DotNetToolchainResolution Failure(string code, string message) => new(1, DotNetReleaseCatalog.Revision,
@@ -96,7 +117,9 @@ public sealed class DotNetToolchainService
     {
         ManagedEnvironmentLocks.RequireDigest(selectionSha256);
         DotNetToolchainResolution selection = await ResolveAsync(requirements, existingLockSha256, cancellationToken);
-        ManagedToolRelease release = DotNetReleaseCatalog.FindSdk(HostRid(), requirements.SdkVersion ?? DotNetReleaseCatalog.SdkVersion) ??
+        ManagedToolRelease release = selection.SdkVersion is null ?
+            throw new InvalidDataException(selection.Diagnostics.FirstOrDefault()?.Message ?? "The .NET SDK selection is unavailable.") :
+            DotNetReleaseCatalog.FindSdk(HostRid(), selection.SdkVersion) ??
             throw new InvalidDataException("The selected .NET SDK is no longer present in the admitted catalog.");
         if (selection.SelectionSha256 != selectionSha256 || selection.SdkVersion != release.Version)
         {
@@ -117,8 +140,22 @@ public sealed class DotNetToolchainService
             string.Join(" ", result.Outcomes.Select(item => item.Observation.Diagnostic)));
         }
 
-        string executable = Path.Combine(ManagedToolStore.Location(store, release), OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
+        string executable = Path.Combine(ManagedToolStore.Location(store, release), MuxerName);
         await VerifyMuxerAsync(executable, release.Version, cancellationToken);
+        if (selection.Workload is { } workload)
+        {
+            DotNetWorkloadProvider provider = new(store, host, release, workload, installer);
+            (ProvisioningEngine workloadEngine, ProvisioningRequest workloadRequirements) = Engine(provider);
+            ProvisioningPlan workloadPlan = await workloadEngine.PlanAsync(workloadRequirements, cancellationToken);
+            ProvisioningResult workloadResult = await workloadEngine.ApplyAsync(workloadPlan,
+                ProvisioningEngine.ApprovalSha256(workloadPlan), cancellationToken);
+            if (workloadResult.Binding is null)
+            {
+                throw new InvalidDataException("Managed .NET workload provisioning failed. " +
+                    string.Join(" ", workloadResult.Outcomes.Select(item => item.Observation.Diagnostic)));
+            }
+            executable = Path.Combine(provider.Location, MuxerName);
+        }
         if (requirements.WorkingDirectory is { } directory)
         {
             DotNetSdkSelection sdkSelection = await DotNetSdkResolver.ResolveAsync(executable, directory, cancellationToken);
@@ -147,13 +184,14 @@ public sealed class DotNetToolchainService
                 OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
             await VerifyRuntimeAsync(runtimeExecutable, runtimeDistribution, cancellationToken);
         }
-        string digest = await ManagedEnvironmentLocks.PublishEcosystemAsync(Document(release, runtimeDistribution), store, cancellationToken);
+        string digest = await ManagedEnvironmentLocks.PublishEcosystemAsync(Document(release, runtimeDistribution, selection.Workload), store, cancellationToken);
         return new DotNetToolchainInstallation(digest, host, release.Version, executable, Path.GetDirectoryName(executable)!)
         {
             Runtime = requirements.Runtime,
             RuntimeVersion = runtimeDistribution?.Release.Version,
             RuntimeDotNetExecutable = runtimeExecutable,
-            RuntimeRoot = runtimeExecutable is null ? null : Path.GetDirectoryName(runtimeExecutable)
+            RuntimeRoot = runtimeExecutable is null ? null : Path.GetDirectoryName(runtimeExecutable),
+            Workload = selection.Workload
         };
     }
 
@@ -172,10 +210,14 @@ public sealed class DotNetToolchainService
             throw new InvalidDataException("The .NET environment lock differs from the admitted host or SDK catalog.");
         }
 
-        (ProvisioningEngine engine, ProvisioningRequest request) = Engine(release);
+        DotNetSdkWorkload? workload = document.SdkWorkload is null ? null :
+            DotNetSdkWorkload.Select(document.SdkWorkload, release.Version, HostRid(), locked: true) ??
+                throw new InvalidDataException("The locked workload does not match the admitted SDK, host, or workload catalog.");
+        DotNetWorkloadProvider? provider = workload is null ? null : new(store, host, release, workload, installer);
+        (ProvisioningEngine engine, ProvisioningRequest request) = provider is null ? Engine(release) : Engine(provider);
         _ = await engine.BindInstalledAsync(request, cancellationToken) ??
-            throw new InvalidDataException("The locked .NET SDK is missing or failed installed-tree verification.");
-        string executable = Path.Combine(ManagedToolStore.Location(store, release), OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
+            throw new InvalidDataException("The locked .NET SDK or SDK workload is missing or failed installed-tree verification.");
+        string executable = Path.Combine(provider?.Location ?? ManagedToolStore.Location(store, release), MuxerName);
         await VerifyMuxerAsync(executable, release.Version, cancellationToken);
         string? runtimeExecutable = null;
         if (runtimeDistribution is not null)
@@ -199,14 +241,17 @@ public sealed class DotNetToolchainService
             },
             RuntimeVersion = runtimeDistribution?.Release.Version,
             RuntimeDotNetExecutable = runtimeExecutable,
-            RuntimeRoot = runtimeExecutable is null ? null : Path.GetDirectoryName(runtimeExecutable)
+            RuntimeRoot = runtimeExecutable is null ? null : Path.GetDirectoryName(runtimeExecutable),
+            Workload = workload
         };
     }
 
-    private EcosystemEnvironmentLock Document(ManagedToolRelease sdk, DotNetCatalogDistribution? runtime) =>
+    private EcosystemEnvironmentLock Document(ManagedToolRelease sdk, DotNetCatalogDistribution? runtime, DotNetSdkWorkload? workload) =>
         new("dotnet", DotNetReleaseCatalog.Revision, host, sdk, runtime?.Release,
             runtime?.Release.Id ?? "dotnet-sdk", runtime?.Release.Version ?? sdk.Version,
-            "dotnet", "dotnet", false, false, runtime?.MaximumExpandedBytes ?? 0);
+            "dotnet", "dotnet", false, false, runtime?.MaximumExpandedBytes ?? 0) { SdkWorkload = workload?.Identity };
+
+    private static string MuxerName => OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet";
 
     private static DotNetDistributionKind ToDistributionKind(DotNetRuntimeKind kind) => kind switch
     {
@@ -261,6 +306,14 @@ public sealed class DotNetToolchainService
             new Dictionary<string, ManagedArchiveLayout>(StringComparer.Ordinal) { [release.Sha256] = layout });
         return (new(new(host.Platform, host.Architecture), [provider], provider.Catalog, Path.Combine(store, "locks", "provisioning-resources")),
             new(Guid.NewGuid(), new("dotnet-managed-sdk", DotNetReleaseCatalog.Revision), [requirement]));
+    }
+
+    private (ProvisioningEngine Engine, ProvisioningRequest Request) Engine(DotNetWorkloadProvider provider)
+    {
+        ProvisioningCandidate candidate = provider.Candidate;
+        ProvisioningRequirement requirement = new(candidate.Component, candidate.Version, candidate.Provider, CandidateId: candidate.CandidateId);
+        return (new(host, [provider], [candidate], Path.Combine(store, "locks", "provisioning-resources")),
+            new(Guid.NewGuid(), new("dotnet-sdk-workload", DotNetReleaseCatalog.Revision), [requirement]));
     }
 
     private static async Task VerifyMuxerAsync(string executable, string version, CancellationToken cancellationToken)

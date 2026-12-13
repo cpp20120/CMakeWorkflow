@@ -9,6 +9,7 @@ public sealed record DotNetToolchainResolution(int SchemaVersion, string Catalog
 {
     public DotNetRuntimeKind? Runtime { get; init; }
     public string? RuntimeVersion { get; init; }
+    public DotNetSdkWorkload? Workload { get; init; }
     public bool OfflineAvailable => SelectionSha256 is not null && Availability.Length > 0 &&
         Availability.All(item => item.Observation.State == ProvisioningState.AlreadySatisfied);
 }

@@ -1,10 +1,12 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Runtime.InteropServices;
 using CMakeWorkflow.Contracts.DotNet;
 using CMakeWorkflow.Contracts.Node;
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.DotNet.Tooling;
+using CMakeWorkflow.Sources;
 
 namespace CMakeWorkflow.Host.Execution;
 
@@ -16,15 +18,20 @@ internal static class DotNetProcessAdapter
         foreach (NodeExecutionInput input in spec.Inputs)
         {
             ct.ThrowIfCancellationRequested();
-            string path = paths.Require(Path.Combine(paths.WorkspaceDirectory, input.Path));
-            if (!File.Exists(path))
+            string digest;
+            if (input.Path.StartsWith(DotNetProcessContract.InputTreePrefix, StringComparison.Ordinal))
             {
-                throw new FileNotFoundException("A declared .NET input is missing.", input.Path);
+                string directory = input.Path[DotNetProcessContract.InputTreePrefix.Length..];
+                digest = await DotNetSourceTree.ComputeAsync(paths.WorkspaceDirectory, directory,
+                    file => OperationArtifactFile.OpenRead(paths.WorkspaceDirectory, file), ct);
+            }
+            else
+            {
+                string path = paths.Require(Path.Combine(paths.WorkspaceDirectory, input.Path));
+                using FileStream stream = OperationArtifactFile.OpenRead(paths.WorkspaceDirectory, path);
+                digest = Convert.ToHexString(await SHA256.HashDataAsync(stream, ct));
             }
 
-            await using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536,
-                FileOptions.Asynchronous | FileOptions.SequentialScan);
-            string digest = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct));
             if (!CryptographicOperations.FixedTimeEquals(Convert.FromHexString(digest), Convert.FromHexString(input.Sha256)))
             {
                 throw new InvalidDataException("A declared .NET input changed: " + input.Path);
@@ -39,7 +46,9 @@ internal static class DotNetProcessAdapter
         DotNetExecutionSpec spec = step.DotNet!;
         await VerifyInputsAsync(spec, paths, ct);
         DotNetToolchainInstallation tools = await new DotNetToolchainService().VerifyAsync(spec.ToolchainLock, ct);
-        if (spec.Kind == DotNetOperationKind.RunFile &&
+        bool fileRestore = spec.Kind == DotNetOperationKind.Restore && Path.GetExtension(spec.Project).Equals(".cs", StringComparison.OrdinalIgnoreCase);
+        bool toolRestore = DotNetProcessContract.IsLocalToolRestore(spec);
+        if ((spec.Kind == DotNetOperationKind.RunFile || fileRestore) &&
             (!Version.TryParse(tools.SdkVersion, out Version? sdkVersion) || sdkVersion.Major < 10))
         {
             throw new InvalidDataException("File-based C# execution requires an admitted .NET 10 SDK or newer.");
@@ -47,14 +56,16 @@ internal static class DotNetProcessAdapter
 
         string project = spec.Project == "." ? paths.WorkspaceDirectory :
             paths.Require(Path.Combine(paths.WorkspaceDirectory, spec.Project));
-        bool fileExecution = spec.Kind is DotNetOperationKind.RunFile or DotNetOperationKind.Tool or DotNetOperationKind.ExecuteAssembly or DotNetOperationKind.ExecuteNative;
-        if (fileExecution ? !Directory.Exists(project) : !File.Exists(project) || !IsProject(project))
+        bool externalTest = DotNetProcessContract.IsExternalTest(spec);
+        bool fileExecution = externalTest || spec.Kind is DotNetOperationKind.RunFile or DotNetOperationKind.Tool or DotNetOperationKind.ExecuteAssembly or DotNetOperationKind.ExecuteNative;
+        if (fileExecution ? !Directory.Exists(project) : !File.Exists(project) || !(IsProject(project) || fileRestore || toolRestore))
         {
             throw new InvalidDataException(".NET operation must select a supported project, solution, or Workspace directory.");
         }
 
-        bool nativeMtp = spec.Kind == DotNetOperationKind.Test && await DotNetTestCommand.ResolveRunnerAsync(
+        bool nativeMtp = spec.Kind == DotNetOperationKind.Test && !externalTest && await DotNetTestCommand.ResolveRunnerAsync(
             project, tools.SdkVersion, spec.TestRunner, paths, ct) == DotNetTestRunner.MicrosoftTestingPlatform;
+        int cpuLimit = CpuLimit(spec.MaxCpuCount, Environment.ProcessorCount);
         string cliHome = paths.Require(Path.Combine(output, "dotnet-cli-home"));
         string packageStore = paths.Require(Path.Combine(paths.WorkspaceDirectory, ".cmakeworkflow", "dotnet-packages"));
         string runInput = paths.Require(Path.Combine(output, Path.GetFileNameWithoutExtension(log) + ".inputs"));
@@ -63,7 +74,7 @@ internal static class DotNetProcessAdapter
         _ = Directory.CreateDirectory(runInput);
         foreach (NodeExecutionArtifact artifact in spec.Artifacts)
         {
-            string declared = paths.Require(NodeArtifactPublisher.Source(artifact, paths, runInput));
+            string declared = paths.Require(NodeArtifactPublisher.DotNetSource(artifact, paths, runInput));
             if (Path.Exists(declared))
             {
                 throw new InvalidDataException("A declared .NET output already exists: " + artifact.Path);
@@ -79,7 +90,7 @@ internal static class DotNetProcessAdapter
         }
         string command = spec.Kind switch
         {
-            DotNetOperationKind.Restore => "restore",
+            DotNetOperationKind.Restore => toolRestore ? "tool" : "restore",
             DotNetOperationKind.Build => "build",
             DotNetOperationKind.Rebuild => "build",
             DotNetOperationKind.Clean => "clean",
@@ -97,9 +108,19 @@ internal static class DotNetProcessAdapter
             _ => throw new InvalidDataException("Unsupported .NET operation.")
         };
         string? nativeExecutable = null;
+        string? managedExecutable = null;
         if (spec.Kind == DotNetOperationKind.ExecuteNative)
         {
             nativeExecutable = await ResolveNativeEntryAsync(step, manifest, reports, paths, output, ct);
+        }
+        else if (externalTest)
+        {
+            nativeExecutable = paths.Require(Path.Combine(paths.WorkspaceDirectory, spec.Entry!));
+            if (!File.Exists(nativeExecutable) || OperatingSystem.IsWindows() &&
+                !Path.GetExtension(nativeExecutable).Equals(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException("External .NET test Entry must be a Workspace executable (.exe on Windows).");
+            }
         }
         else
         {
@@ -108,18 +129,45 @@ internal static class DotNetProcessAdapter
 
         if (spec.Kind == DotNetOperationKind.RunFile)
         {
-            args.Add("--disable-build-servers");
-            args.Add(paths.Require(Path.Combine(paths.WorkspaceDirectory, spec.Entry!)));
+            args.AddRange(["--disable-build-servers", "--no-launch-profile", "--no-restore", "--file",
+                paths.Require(Path.Combine(paths.WorkspaceDirectory, spec.Entry!))]);
             Add(args, "--configuration", spec.Configuration);
+            Add(args, "--framework", spec.Framework);
+            Add(args, "--runtime", spec.RuntimeIdentifier);
+            if (spec.NoBuild)
+            {
+                args.Add("--no-build");
+            }
+            AddBuildArguments(args, spec, cpuLimit);
             args.Add("--");
             args.AddRange(step.Arguments ?? []);
         }
+        else if (toolRestore)
+        {
+            await DotNetLocalTools.ValidateManifestAsync(project, null, paths, ct);
+            args.AddRange(["restore", "--tool-manifest", project, "--disable-parallel"]);
+            if (spec.NuGetConfig is { } config)
+            {
+                Add(args, "--configfile", paths.Require(Path.Combine(paths.WorkspaceDirectory, config)));
+            }
+            foreach (string source in spec.PackageSources)
+            {
+                Add(args, "--add-source", source);
+            }
+        }
         else if (spec.Kind is DotNetOperationKind.ExecuteAssembly or DotNetOperationKind.Tool)
         {
-            args.Add(spec.Kind == DotNetOperationKind.ExecuteAssembly
-                ? paths.Require(Path.Combine(paths.WorkspaceDirectory, spec.Entry!)) : "run");
-            if (spec.Kind == DotNetOperationKind.Tool)
+            if (spec.Kind == DotNetOperationKind.ExecuteAssembly)
             {
+                managedExecutable = DotNetProcessContract.UsesDependencyEntry(spec)
+                    ? await ResolveManagedEntryAsync(step, manifest, reports, paths, output, runInput, ct)
+                    : paths.Require(Path.Combine(paths.WorkspaceDirectory, spec.Entry!));
+                args.Add(managedExecutable);
+            }
+            else
+            {
+                await DotNetLocalTools.ValidateCommandAsync(spec, project, paths, ct);
+                args.Add("run");
                 args.Add(spec.Entry!);
             }
 
@@ -130,7 +178,7 @@ internal static class DotNetProcessAdapter
 
             args.AddRange(step.Arguments ?? []);
         }
-        else if (spec.Kind == DotNetOperationKind.ExecuteNative)
+        else if (nativeExecutable is not null)
         {
             args.AddRange(step.Arguments ?? []);
         }
@@ -154,8 +202,7 @@ internal static class DotNetProcessAdapter
             {
                 if (spec.Kind == DotNetOperationKind.Run)
                 {
-                    args.Add("--project");
-                    args.Add(project);
+                    args.AddRange(["--no-launch-profile", "--project", project]);
                 }
                 else if (nativeMtp)
                 {
@@ -208,11 +255,6 @@ internal static class DotNetProcessAdapter
                 args.Add("--disable-build-servers");
             }
 
-            if (spec.Kind == DotNetOperationKind.MsBuild)
-            {
-                args.Add("-nodeReuse:false");
-                Property(args, "UseSharedCompilation", "false");
-            }
             if (spec.Kind == DotNetOperationKind.Restore)
             {
                 if (spec.LockedRestore)
@@ -283,37 +325,23 @@ internal static class DotNetProcessAdapter
                     Property(args, "SelfContained", self ? "true" : "false");
                 }
             }
-            if (spec.MaxCpuCount is { } count)
+            if (spec.Binlog is not null)
             {
-                if (nativeMtp)
-                {
-                    throw new InvalidDataException("The Microsoft.Testing.Platform SDK test command does not forward MSBuild MaxCpuCount. Build separately with MaxCpuCount and use NoBuild for this test step.");
-                }
-
-                args.Add("-m:" + count.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            }
-
-            if (spec.Binlog is { } binlog)
-            {
-                args.Add("-bl:" + ResolveDeclaredPath(binlog, paths, runInput) + ";ProjectImports=None");
-            }
-
-            if (spec.Platform is { } platform)
-            {
-                Property(args, "Platform", platform);
-            }
-
-            if (spec.GlobalProperties is { } properties)
-            {
-                foreach ((string name, string value) in properties)
-                {
-                    Property(args, name, value);
-                }
+                args.Add("-bl:" + DotNetDiagnosticArtifacts.PrepareBinlog(spec, paths, runInput) + ";ProjectImports=None");
             }
 
             if (nativeMtp)
             {
-                Property(args, "UseSharedCompilation", "false");
+                if (spec.MaxCpuCount is not null)
+                {
+                    throw new InvalidDataException("The Microsoft.Testing.Platform SDK test command does not accept MSBuild MaxCpuCount. Build separately with MaxCpuCount and use NoBuild for this test step.");
+                }
+                args.AddRange(["--max-parallel-test-modules", cpuLimit.ToString(CultureInfo.InvariantCulture)]);
+                AddBuildArguments(args, spec, null);
+            }
+            else if (spec.Kind != DotNetOperationKind.FormatVerify)
+            {
+                AddBuildArguments(args, spec, cpuLimit);
             }
 
             if (spec.Kind == DotNetOperationKind.Run && step.Arguments is { Count: > 0 })
@@ -326,9 +354,9 @@ internal static class DotNetProcessAdapter
                 throw new InvalidDataException("Arguments are supported only for explicit run, assembly, file, and tool operations.");
             }
         }
-        string workingDirectory = spec.Kind == DotNetOperationKind.ExecuteNative && nativeExecutable is not null
-            ? Path.GetDirectoryName(nativeExecutable)!
-            : fileExecution && spec.Entry is not null && !spec.Entry.StartsWith("@dep/", StringComparison.Ordinal)
+        string workingDirectory = (nativeExecutable ?? managedExecutable) is { } executable
+            ? Path.GetDirectoryName(executable)!
+            : spec.Kind == DotNetOperationKind.RunFile
             ? Path.GetDirectoryName(paths.Require(Path.Combine(paths.WorkspaceDirectory, spec.Entry)))!
             : Directory.Exists(project) ? project : Path.GetDirectoryName(project)!;
         bool explicitRuntime = spec.Kind == DotNetOperationKind.ExecuteAssembly && tools.RuntimeDotNetExecutable is not null;
@@ -379,11 +407,11 @@ internal static class DotNetProcessAdapter
         start.Environment["DOTNET_NOLOGO"] = "1";
         start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en-US";
         start.Environment["CMWF_ARTIFACT_DIRECTORY"] = runInput;
-        if (nativeMtp)
-        {
-            start.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
-            start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
-        }
+        start.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
+        start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        start.Environment["UseSharedCompilation"] = "false";
+        start.Environment["UseRazorBuildServer"] = "false";
+        start.Environment["DOTNET_PROCESSOR_COUNT"] = cpuLimit.ToString(CultureInfo.InvariantCulture);
         if (spec.Profile == DotNetDiagnosticProfile.EventPipe)
         {
             string trace = spec.Artifacts.Single(artifact => artifact.Path.StartsWith("@run/", StringComparison.Ordinal) &&
@@ -408,7 +436,7 @@ internal static class DotNetProcessAdapter
 
     internal static async Task VerifySdkResolutionAsync(ProcessWorkflowNode step, ProcessStartInfo launch, CancellationToken ct)
     {
-        if (step.DotNet!.Kind == DotNetOperationKind.ExecuteNative ||
+        if (step.DotNet!.Kind == DotNetOperationKind.ExecuteNative || DotNetProcessContract.IsExternalTest(step.DotNet) ||
             (step.DotNet.Kind == DotNetOperationKind.ExecuteAssembly &&
             (await new DotNetToolchainService().VerifyAsync(step.DotNet.ToolchainLock, ct)).RuntimeDotNetExecutable is not null))
         {
@@ -424,6 +452,30 @@ internal static class DotNetProcessAdapter
     }
 
     private static bool IsProject(string path) => Path.GetExtension(path).ToUpperInvariant() is ".PROJ" or ".CSPROJ" or ".FSPROJ" or ".VBPROJ" or ".SLN" or ".SLNX" or ".SLNF";
+
+    internal static int CpuLimit(int? requested, int available)
+    {
+        int admitted = Math.Clamp(available, 1, 256);
+        return requested > admitted
+            ? throw new InvalidDataException($"The requested MSBuild MaxCpuCount exceeds the {admitted} processors available to the Host.")
+            : requested ?? admitted;
+    }
+
+    private static void AddBuildArguments(List<string> args, DotNetExecutionSpec spec, int? cpuLimit)
+    {
+        if (cpuLimit is { } count)
+        {
+            args.Add("-m:" + count.ToString(CultureInfo.InvariantCulture));
+        }
+        Property(args, "Platform", spec.Platform);
+        foreach ((string name, string value) in spec.GlobalProperties ?? [])
+        {
+            Property(args, name, value);
+        }
+        Property(args, "UseSharedCompilation", "false");
+        Property(args, "UseRazorBuildServer", "false");
+    }
+
     private static void Add(List<string> args, string name, string? value) { if (value is not null) { args.Add(name); args.Add(value); } }
     private static void Property(List<string> args, string name, string? value)
     {
@@ -437,6 +489,22 @@ internal static class DotNetProcessAdapter
             ? paths.Require(Path.Combine(runInput, value[5..]))
             : paths.Require(Path.Combine(paths.WorkspaceDirectory, value));
 
+    private static async Task<string> ResolveManagedEntryAsync(ProcessWorkflowNode step, ProcessWorkflowManifest manifest,
+        IReadOnlyDictionary<string, ProcessNodeReport> reports, WorkspaceReadPaths paths, string output,
+        string runInput, CancellationToken ct)
+    {
+        (NodeExecutionArtifact artifact, _, ProcessArtifactEvidence evidence) = RequireDependencyArtifact(step, manifest, reports);
+        if (!DotNetProcessContract.IsManagedAssemblyArtifact(artifact))
+        {
+            throw new InvalidDataException("Managed assembly dependency must have the managed assembly bundle format.");
+        }
+
+        string assembly = Path.GetFileName(DotNetProcessContract.ArtifactPayloadPath(artifact));
+        string bundle = Path.Combine(output, evidence.Leaf);
+        return await ManagedAssemblyArtifact.MaterializeAsync(paths, bundle, evidence, assembly,
+            paths.Require(ManagedAssemblyArtifact.StagingDirectory(runInput)), ct);
+    }
+
     private static async Task<string> ResolveNativeEntryAsync(ProcessWorkflowNode step, ProcessWorkflowManifest manifest,
         IReadOnlyDictionary<string, ProcessNodeReport> reports, WorkspaceReadPaths paths, string output, CancellationToken ct)
     {
@@ -446,25 +514,9 @@ internal static class DotNetProcessAdapter
             return paths.Require(Path.Combine(paths.WorkspaceDirectory, entry));
         }
 
-        string[] reference = entry.Split('/');
-        if (reference.Length != 3 || !step.Dependencies!.Contains(reference[1], StringComparer.Ordinal))
-        {
-            throw new InvalidDataException("Native executable dependency reference is malformed or undeclared.");
-        }
-
-        ProcessWorkflowNode producer = manifest.Nodes.Single(node => node.Id == reference[1]);
-        DotNetExecutionSpec producerSpec = producer.DotNet ?? throw new InvalidDataException("Native executable dependency must come from a typed .NET node.");
-        NodeExecutionArtifact artifact = producerSpec.Artifacts.SingleOrDefault(item => item.Name == reference[2] && item.Required)
-            ?? throw new InvalidDataException("Native executable dependency artifact is not declared as required.");
-        ProcessNodeReport report = reports[producer.Id];
-        if (report.Status != "succeeded")
-        {
-            throw new InvalidDataException("Native executable dependency did not succeed.");
-        }
-
-        ProcessArtifactEvidence evidence = report.Artifacts.SingleOrDefault(item => item.Name == artifact.Name)
-            ?? throw new InvalidDataException("Native executable dependency has no verified artifact evidence.");
-        if (report.Stdout is null)
+        (NodeExecutionArtifact artifact, ProcessNodeReport report, ProcessArtifactEvidence evidence) =
+            RequireDependencyArtifact(step, manifest, reports);
+        if (report.Stdout is null || DotNetProcessContract.IsManagedAssemblyArtifact(artifact))
         {
             throw new InvalidDataException("Native executable dependency has no execution record.");
         }
@@ -497,5 +549,33 @@ internal static class DotNetProcessAdapter
         return !CryptographicOperations.FixedTimeEquals(Convert.FromHexString(hash), Convert.FromHexString(evidence.Sha256))
             ? throw new InvalidDataException("Native executable dependency changed after verified artifact publication.")
             : destination;
+    }
+
+    private static (NodeExecutionArtifact Artifact, ProcessNodeReport Report, ProcessArtifactEvidence Evidence) RequireDependencyArtifact(
+        ProcessWorkflowNode step, ProcessWorkflowManifest manifest, IReadOnlyDictionary<string, ProcessNodeReport> reports)
+    {
+        string[] reference = step.DotNet!.Entry!.Split('/');
+        if (reference.Length != 3 || step.Dependencies?.Contains(reference[1], StringComparer.Ordinal) != true)
+        {
+            throw new InvalidDataException("Executable dependency reference is malformed or undeclared.");
+        }
+
+        ProcessWorkflowNode producer = manifest.Nodes.Single(node => node.Id == reference[1]);
+        DotNetExecutionSpec spec = producer.DotNet ?? throw new InvalidDataException("Executable dependency must come from a typed .NET node.");
+        NodeExecutionArtifact artifact = spec.Artifacts.SingleOrDefault(item => item.Name == reference[2] && item.Required)
+            ?? throw new InvalidDataException("Executable dependency artifact is not declared as required.");
+        if (!reports.TryGetValue(producer.Id, out ProcessNodeReport? report) || report.Status != "succeeded")
+        {
+            throw new InvalidDataException("Executable dependency did not succeed.");
+        }
+
+        ProcessArtifactEvidence evidence = report.Artifacts.SingleOrDefault(item => item.Name == artifact.Name)
+            ?? throw new InvalidDataException("Executable dependency has no verified artifact evidence.");
+        if (evidence.Leaf != Path.GetFileName(evidence.Leaf) || !evidence.Leaf.StartsWith("process-artifact-", StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("Executable dependency artifact evidence has an invalid snapshot path.");
+        }
+
+        return (artifact, report, evidence);
     }
 }

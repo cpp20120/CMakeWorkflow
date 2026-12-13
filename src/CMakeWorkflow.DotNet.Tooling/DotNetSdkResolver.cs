@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using CMakeWorkflow.Tooling.Tools;
 
 namespace CMakeWorkflow.DotNet.Tooling;
 
@@ -29,49 +30,53 @@ public static class DotNetSdkResolver
         start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en-US";
         start.Environment["DOTNET_NOLOGO"] = "1";
         start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
-        using Process process = new() { StartInfo = start };
+        start.Environment["DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE"] = "true";
+        start.Environment["DOTNET_ROOT"] = Path.GetDirectoryName(executable)!;
         try
         {
-            _ = process.Start();
-            Task<string> stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
-            Task<string> stderr = process.StandardError.ReadToEndAsync(cancellationToken);
-            using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(15));
-            await process.WaitForExitAsync(timeout.Token);
-            string output = await stdout;
-            string error = await stderr;
-            if (process.ExitCode != 0)
+            ManagedToolStore.CheckDirectoryPath(Path.GetDirectoryName(executable)!);
+            ManagedToolStore.RejectLink(new FileInfo(executable));
+            ToolCommandResult result = await SystemToolingRuntime.RunAsync(start, TimeSpan.FromSeconds(15), cancellationToken);
+            if (result.ExitCode != 0)
             {
-                return new(false, null, "sdk-resolution-failed", error.Trim());
+                return new(false, null, "sdk-resolution-failed", result.Error.Trim());
             }
 
-            string? version = output.Split('\n').Select(line => line.Trim()).FirstOrDefault(line => line.StartsWith("Version:", StringComparison.Ordinal));
-            string? baseLine = output.Split('\n').Select(line => line.Trim()).FirstOrDefault(line => line.StartsWith("Base Path:", StringComparison.Ordinal));
-            string resolvedVersion = version is null ? string.Empty : version["Version:".Length..].Trim();
-            string resolvedBase = baseLine is null ? string.Empty : baseLine["Base Path:".Length..].Trim();
-            string admittedSdkDirectory = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(executable)!, "sdk"));
-            string actualBase = string.IsNullOrEmpty(resolvedBase) ? string.Empty : Path.GetFullPath(resolvedBase);
-            bool insideAdmittedSdk = actualBase.StartsWith(Path.TrimEndingDirectorySeparator(admittedSdkDirectory) + Path.DirectorySeparatorChar,
-                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
-            return Version.TryParse(resolvedVersion, out _) && insideAdmittedSdk
-                ? new(true, resolvedVersion, null, null)
-                : new(false, null, "sdk-resolution-outside-managed-installation",
-                    "The SDK muxer selected a version outside the admitted managed SDK installation or returned invalid resolution data.");
+            string version = InfoField(result.Output, "Version:");
+            string basePath = InfoField(result.Output, "Base Path:");
+            if (IsSdkVersion(version) && Path.IsPathFullyQualified(basePath))
+            {
+                string admitted = Path.Combine(Path.GetDirectoryName(executable)!, "sdk", version);
+                string selected = Path.TrimEndingDirectorySeparator(Path.GetFullPath(basePath));
+                if (string.Equals(selected, admitted, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                {
+                    ManagedToolStore.CheckDirectoryPath(selected);
+                    return new(true, version, null, null);
+                }
+            }
+            return new(false, null, "sdk-resolution-outside-managed-installation",
+                "The admitted muxer found no compatible SDK in its verified installation. Check global.json version, rollForward, allowPrerelease, and paths.");
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (TimeoutException)
         {
-            try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
             return new(false, null, "sdk-resolution-timeout", "The managed SDK muxer did not finish SDK resolution within 15 seconds.");
         }
-        catch (OperationCanceledException)
-        {
-            try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-            throw;
-        }
-        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
         {
             return new(false, null, "sdk-resolution-failed", error.Message);
         }
+    }
+
+    private static string InfoField(string output, string prefix) => output.Split('\n')
+        .Select(line => line.Trim()).FirstOrDefault(line => line.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..].Trim() ?? "";
+
+    private static bool IsSdkVersion(string value)
+    {
+        int separator = value.IndexOf('-', StringComparison.Ordinal);
+        string version = separator < 0 ? value : value[..separator];
+        return value is { Length: > 0 and <= 128 } && Version.TryParse(version, out Version? parsed) &&
+            parsed.Build >= 0 && parsed.Revision < 0 && (separator < 0 || value[(separator + 1)..].Split('.')
+                .All(part => part.Length > 0 && part.All(character => char.IsAsciiLetterOrDigit(character) || character == '-')));
     }
 }
 

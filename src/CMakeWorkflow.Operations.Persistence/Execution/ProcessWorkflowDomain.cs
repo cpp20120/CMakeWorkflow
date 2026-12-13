@@ -1,6 +1,7 @@
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Contracts.DotNet;
+using CMakeWorkflow.Contracts.Node;
 using CMakeWorkflow.Host.History;
 using System.Security.Cryptography;
 using System.Text;
@@ -125,35 +126,20 @@ internal static class ProcessWorkflowDomain
         Dictionary<string, int> visited = new(StringComparer.Ordinal);
         Dictionary<string, ProcessWorkflowNode> table = manifest.Nodes.ToDictionary(x => x.Id, StringComparer.Ordinal);
         foreach (ProcessWorkflowNode node in manifest.Nodes.Where(node =>
-                     node.DotNet?.Kind == DotNetOperationKind.ExecuteNative && node.DotNet.Entry?.StartsWith("@dep/", StringComparison.Ordinal) == true))
+                     node.DotNet is { } spec && DotNetProcessContract.UsesDependencyEntry(spec)))
         {
-            string entry = node.DotNet!.Entry!;
-            List<(ProcessWorkflowNode Producer, string Artifact)> references = [];
-            foreach (string dependency in node.Dependencies ?? [])
+            string[] reference = node.DotNet!.Entry!.Split('/');
+            if (reference.Length != 3 || node.Dependencies?.Contains(reference[1], StringComparer.Ordinal) != true ||
+                !table.TryGetValue(reference[1], out ProcessWorkflowNode? dependency) || dependency.DotNet is not { } producer)
             {
-                if (!table.TryGetValue(dependency, out ProcessWorkflowNode? dependencyNode))
-                {
-                    continue;
-                }
-
-                string prefix = "@dep/" + dependency + "/";
-                if (!entry.StartsWith(prefix, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                string artifactName = entry[prefix.Length..];
-                if (artifactName.Length == 0 || artifactName.Contains('/', StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                references.Add((dependencyNode, artifactName));
+                throw new InvalidDataException("A .NET execution dependency must name a required artifact from a direct .NET dependency.");
             }
-            if (references.Count != 1 || references[0].Producer.DotNet is not { } producer ||
-                !producer.Artifacts.Any(artifact => artifact.Required && artifact.Name == references[0].Artifact))
+
+            NodeExecutionArtifact? artifact = producer.Artifacts.SingleOrDefault(item => item.Required && item.Name == reference[2]);
+            if (artifact is null || DotNetProcessContract.IsManagedAssemblyArtifact(artifact) !=
+                (node.DotNet.Kind == DotNetOperationKind.ExecuteAssembly))
             {
-                throw new InvalidDataException("A .NET native execution dependency must name one required artifact from a direct .NET dependency.");
+                throw new InvalidDataException("A .NET execution dependency must name a required artifact that matches the consumer's executable type.");
             }
         }
         void Visit(string id)

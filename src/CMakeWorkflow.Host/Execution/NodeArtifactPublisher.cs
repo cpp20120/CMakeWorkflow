@@ -11,17 +11,28 @@ namespace CMakeWorkflow.Host.Execution;
 internal static class NodeArtifactPublisher
 {
     internal static string Source(NodeExecutionArtifact artifact, WorkspaceReadPaths paths, string runInput) =>
-        artifact.Path.StartsWith("@run/", StringComparison.Ordinal)
-            ? Path.Combine(runInput, artifact.Path[5..])
-            : Path.Combine(paths.WorkspaceDirectory, artifact.Path);
+        Source(artifact.Path, paths, runInput);
+
+    internal static string DotNetSource(NodeExecutionArtifact artifact, WorkspaceReadPaths paths, string runInput) =>
+        Source(DotNetProcessContract.ArtifactPayloadPath(artifact), paths, runInput);
+
+    private static string Source(string path, WorkspaceReadPaths paths, string runInput) =>
+        path.StartsWith("@run/", StringComparison.Ordinal)
+            ? Path.Combine(runInput, path[5..])
+            : Path.Combine(paths.WorkspaceDirectory, path);
 
     internal static async Task<NodeArtifactPublication> PublishAsync(NodeExecutionSpec node,
         WorkspaceReadPaths paths, string output, string log, bool succeeded, CancellationToken cancellationToken)
-        => await PublishAsync(node.Artifacts, paths, output, log, succeeded, node.Kind == NodeOperationKind.Vsix, cancellationToken);
+        => await PublishAsync(node.Artifacts, paths, output, log, succeeded, node.Kind == NodeOperationKind.Vsix, false, cancellationToken);
 
-    internal static async Task<NodeArtifactPublication> PublishAsync(
+    internal static Task<NodeArtifactPublication> PublishDotNetAsync(
         ImmutableArray<NodeExecutionArtifact> artifacts, WorkspaceReadPaths paths,
-        string output, string log, bool succeeded, bool verifyVsix, CancellationToken cancellationToken)
+        string output, string log, bool succeeded, CancellationToken cancellationToken) =>
+        PublishAsync(artifacts, paths, output, log, succeeded, false, true, cancellationToken);
+
+    private static async Task<NodeArtifactPublication> PublishAsync(
+        ImmutableArray<NodeExecutionArtifact> artifacts, WorkspaceReadPaths paths,
+        string output, string log, bool succeeded, bool verifyVsix, bool dotnet, CancellationToken cancellationToken)
     {
         string stem = Path.GetFileNameWithoutExtension(log);
         string runInput = Path.Combine(output, stem + ".inputs");
@@ -34,6 +45,18 @@ internal static class NodeArtifactPublisher
             string leaf = "process-artifact-" + stem + "-" + i.ToString(CultureInfo.InvariantCulture);
             try
             {
+                if (dotnet && DotNetProcessContract.IsManagedAssemblyArtifact(artifact))
+                {
+                    if (succeeded)
+                    {
+                        string bundle = paths.Require(Path.Combine(output, leaf));
+                        (string digest, long length) = await ManagedAssemblyArtifact.PublishAsync(paths,
+                            DotNetSource(artifact, paths, runInput), bundle, cancellationToken);
+                        evidence.Add(new(artifact.Name, leaf, digest, length));
+                    }
+                    continue;
+                }
+
                 await using FileStream? input = OperationArtifactFile.OpenCatalogFile(paths.WorkspaceDirectory, source,
                     optional: !artifact.Required || !succeeded);
                 if (input is null)

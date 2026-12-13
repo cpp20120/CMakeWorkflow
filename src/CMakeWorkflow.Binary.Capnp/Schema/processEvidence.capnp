@@ -123,6 +123,13 @@ struct DotNetOperation {
   profile @30 :UInt16;
   cache @31 :Bool;
   noBuild @32 :Bool;
+  restoreCredentials @33 :List(DotNetNuGetCredentialReference);
+  binlogRetention @34 :UInt16;
+}
+
+struct DotNetNuGetCredentialReference {
+  sourceName @0 :Text;
+  bindingKey @1 :Text;
 }
 
 struct NodeArtifact {

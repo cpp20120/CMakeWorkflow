@@ -12,38 +12,7 @@ internal static class DotNetToolchainTests
         string root = Directory.CreateTempSubdirectory("cmwf-dotnet-tooling-tests-").FullName;
         try
         {
-            string assets = Path.Combine(root, "project.assets.json");
-            string lockFile = Path.Combine(root, "packages.lock.json");
-            await File.WriteAllTextAsync(assets,
-                """{"targets":{"net10.0":{"Contoso.Core/2.1.0":{},"Contoso.Runtime/3.2.0":{}},"net10.0/linux-x64":{"Contoso.Runtime/3.2.0":{}}},"libraries":{"Contoso.Core/2.1.0":{"type":"package","path":"contoso.core/2.1.0","sha512":"sha512-core"},"Contoso.Runtime/3.2.0":{"type":"package","path":"contoso.runtime/3.2.0","sha512":"sha512-runtime"},"Local.Project/1.0.0":{"type":"project"}}}""",
-                cancellationToken);
-            await File.WriteAllTextAsync(lockFile,
-                """{"dependencies":{"net10.0":{"Contoso.Core":{"type":"Transitive","requested":"[2.0.0, 3.0.0)","resolved":"2.1.0"},"Contoso.Runtime":{"type":"Transitive","requested":"[3.0.0, 4.0.0)","resolved":"3.2.0"}}}}""",
-                cancellationToken);
-            NuGetRestoreEvidence evidence = await NuGetEvidenceReader.ReadAsync(assets, lockFile,
-                workspaceRoot: root, cancellationToken: cancellationToken);
-            Check(evidence.Packages.Length == 2, "NuGet package-only evidence");
-            NuGetPackageEvidence core = evidence.Packages.Single(item => item.Id == "Contoso.Core");
-            Check(core.RequestedVersion == "[2.0.0, 3.0.0)" && core.ResolvedVersion == "2.1.0" &&
-                core.ContentHash == "sha512-core" && core.TargetFrameworks.SequenceEqual(["net10.0"]),
-                "NuGet request, resolution, hash, and framework evidence");
-            NuGetPackageEvidence runtime = evidence.Packages.Single(item => item.Id == "Contoso.Runtime");
-            Check(runtime.RuntimeIdentifiers.SequenceEqual(["linux-x64"]), "NuGet runtime identifier evidence");
-            Check(evidence.FingerprintSha256.Length == 64 && evidence.Inputs.Length == 2,
-                "NuGet evidence fingerprint includes declared inputs");
-
-            string outside = Path.Combine(Path.GetDirectoryName(root)!, "outside-lock.json");
-            await File.WriteAllTextAsync(outside, "{}", cancellationToken);
-            try
-            {
-                _ = await NuGetEvidenceReader.ReadAsync(assets, outside, workspaceRoot: root,
-                    cancellationToken: cancellationToken);
-                throw new InvalidOperationException("NuGet evidence accepted an input outside its workspace.");
-            }
-            catch (InvalidDataException)
-            {
-            }
-            File.Delete(outside);
+            await NuGetEvidenceTests.RunAsync(root, cancellationToken);
 
             DotNetToolchainService service = new();
             DotNetToolchainResolution sdk = await service.ResolveAsync(new(), null, cancellationToken);

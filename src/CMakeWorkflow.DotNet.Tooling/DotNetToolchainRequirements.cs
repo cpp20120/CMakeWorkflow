@@ -5,6 +5,7 @@ public sealed record DotNetToolchainRequirements(string? SdkVersion = null, stri
 {
     public DotNetRuntimeKind? Runtime { get; init; }
     public string? RuntimeVersion { get; init; }
+    public string? Workload { get; init; }
 }
 
 public enum DotNetRuntimeKind

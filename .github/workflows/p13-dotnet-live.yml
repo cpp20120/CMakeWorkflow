@@ -9,7 +9,9 @@ permissions:
 jobs:
   dotnet-live:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 75
+    env:
+      CMWF_LIVE_DOTNET_STORE: ${{ github.workspace }}/out/p13-tool-store
     strategy:
       fail-fast: false
       matrix:
@@ -28,13 +30,27 @@ jobs:
       - name: Install Linux NativeAOT prerequisites
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+      - name: Enable the target MSVC compiler
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.rid == 'win-arm64' && 'arm64' || 'x64' }}
       - name: Build the Release acceptance harness
         run: dotnet build tests/CMakeWorkflow.IntegrationTests -c Release -warnaserror
+      - name: Publish the framework-dependent CLI
+        run: >-
+          dotnet publish src/CMakeWorkflow -c Release -r ${{ matrix.rid }}
+          -o out/dotnet-qualification-managed -warnaserror -p:TreatWarningsAsErrors=true
+          -p:PublishAot=false --no-self-contained
+      - name: Qualify the managed CLI and verify managed SDK installation
+        run: >-
+          dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll
+          out/dotnet-qualification-managed/${{ matrix.executable }} --dotnet-live
       - name: Publish the NativeAOT CLI
         run: >-
           dotnet publish src/CMakeWorkflow -c Release -r ${{ matrix.rid }}
           -o out/dotnet-qualification -warnaserror -p:TreatWarningsAsErrors=true
-      - name: Exercise the managed SDK and .NET workflows
+      - name: Qualify the NativeAOT CLI and its managed MSBuild worker
         run: >-
           dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll
           out/dotnet-qualification/${{ matrix.executable }} --dotnet-live

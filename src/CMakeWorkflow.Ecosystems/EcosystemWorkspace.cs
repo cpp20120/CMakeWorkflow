@@ -89,6 +89,34 @@ public sealed class EcosystemWorkspace
             throw new InvalidDataException("Workspace metadata changed during inspection: " + Relative(path));
     }
 
+    /// <summary>Copies a bounded Workspace file through the same no-follow descriptor resolver as metadata reads.</summary>
+    public async Task CopyMetadataAsync(string path, Stream destination, long maximumBytes, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumBytes);
+        await using FileStream source = OpenMetadata(path);
+        long length = source.Length;
+        if (length > maximumBytes)
+        {
+            throw new InvalidDataException("Workspace metadata exceeds its size limit: " + Relative(path));
+        }
+
+        long stamp = File.GetLastWriteTimeUtc(source.SafeFileHandle).Ticks;
+        byte[] buffer = new byte[64 * 1024];
+        long remaining = length;
+        while (remaining > 0)
+        {
+            int count = Math.Min(buffer.Length, (int)Math.Min(int.MaxValue, remaining));
+            await source.ReadExactlyAsync(buffer.AsMemory(0, count), cancellationToken);
+            await destination.WriteAsync(buffer.AsMemory(0, count), cancellationToken);
+            remaining -= count;
+        }
+        if (source.Length != length || File.GetLastWriteTimeUtc(source.SafeFileHandle).Ticks != stamp)
+        {
+            throw new InvalidDataException("Workspace metadata changed during inspection: " + Relative(path));
+        }
+    }
+
     public IEnumerable<string> Directories(ICollection<EcosystemDiagnostic> diagnostics, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(diagnostics);

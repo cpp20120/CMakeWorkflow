@@ -35,7 +35,7 @@ internal static class DotNetWorkflowLiveTests
         {
             _ = Directory.CreateDirectory(directory);
         }
-        string[] fixtures = ["console", "aot", "package", "solution", "solution/App", "solution/Library", "multitarget", "web", "tests"];
+        string[] fixtures = ["console", "aot", "package", "solution", "solution/App", "solution/Library", "multitarget", "web", "tests", "faults"];
         foreach (string fixture in fixtures)
         {
             CopyFixture("dotnet/" + fixture, Path.Combine(workspace, fixture));
@@ -110,6 +110,8 @@ internal static class DotNetWorkflowLiveTests
             Pass(".NET NativeAOT publish and verified binary execution");
             VerifyPackageCache(lockSha);
             VerifyProjectScenarios(lockSha);
+            VerifyProcessFailures(lockSha);
+            VerifyPhaseCancellationAsync(lockSha).GetAwaiter().GetResult();
             Pass(nameof(DotNetWorkflowLiveTests));
         }
         catch
@@ -122,19 +124,116 @@ internal static class DotNetWorkflowLiveTests
             throw;
         }
 
-        async Task VerifyEmbeddedCancellationAsync(string lockSha)
+        Task VerifyEmbeddedCancellationAsync(string lockSha)
+        {
+            string marker = Path.Combine(workspace, "cancel-started");
+            string dependentMarker = Path.Combine(workspace, "cancel-dependent-started");
+            DotNetExecutionSpec run = ConsoleExecution(lockSha);
+            return VerifyCancellationAsync("assembly", new("wait", run) { Arguments = ["wait", marker] }, marker,
+                new("after", run) { Arguments = ["wait", dependentMarker], Dependencies = ["wait"] }, dependentMarker);
+        }
+
+        DotNetExecutionSpec ConsoleExecution(string lockSha)
         {
             const string entry = "console/bin/Release/net10.0/Hello.dll";
-            string marker = Path.Combine(workspace, "cancel-started");
-            string manifest = Path.Combine(workspace, "cancel-workflow.json");
-            DotNetExecutionSpec run = new(".", lockSha, DotNetOperationKind.ExecuteAssembly)
+            return new(".", lockSha, DotNetOperationKind.ExecuteAssembly)
             {
                 Entry = entry,
                 Inputs = [Fingerprint(entry)]
             };
-            await File.WriteAllBytesAsync(manifest, JsonSerializer.SerializeToUtf8Bytes(
-                new DotNetWorkflowDefinition([new("wait", run) { Arguments = ["wait", marker] }]),
+        }
+
+        async Task VerifyPhaseCancellationAsync(string lockSha)
+        {
+            const string project = "faults/Faults.csproj";
+            DotNetExecutionSpec restore = new(project, lockSha, DotNetOperationKind.Restore)
+            {
+                RuntimeIdentifier = RuntimeInformation.RuntimeIdentifier,
+                Configuration = "Release",
+                Inputs = [Fingerprint(project), Fingerprint("faults/Directory.Build.targets"), Fingerprint("faults/Program.cs")]
+            };
+            await VerifyMsBuildBoundaryAsync("restore", restore, "Restore");
+            _ = Execute(WriteWorkflow("fault-prepare-native", new("restore", restore)), "dotnet-fault-prepare-native");
+            await VerifyMsBuildBoundaryAsync("compile", restore with { Kind = DotNetOperationKind.Build, NoRestore = true }, "CoreCompile");
+
+            string marker = Path.Combine(workspace, "cancel-test-started");
+            const string testProject = "tests/Tests.csproj";
+            DotNetExecutionSpec test = new(testProject, lockSha, DotNetOperationKind.Test)
+            {
+                Configuration = "Release",
+                Inputs = [Fingerprint(testProject), Fingerprint("tests/Cancellation.cs")],
+                TestRunner = DotNetTestRunner.VSTest,
+                TestFilter = "FullyQualifiedName=CMakeWorkflow.Fixture.Tests.Cancellation.StartsBeforeCancellation",
+                NoRestore = true
+            };
+            await VerifyCancellationAsync("test", new("test", test)
+            {
+                Environment = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal).Add("CMWF_DOTNET_FAULT_MARKER", marker)
+            }, marker);
+
+            await VerifyMsBuildBoundaryAsync("nativeaot-publish", restore with
+            {
+                Kind = DotNetOperationKind.Publish,
+                NoRestore = true,
+                NativeAot = true,
+                OutputDirectory = "@run/native"
+            }, "IlcCompile");
+
+            Task VerifyMsBuildBoundaryAsync(string phase, DotNetExecutionSpec operation, string target)
+            {
+                string path = Path.Combine(workspace, "cancel-" + phase + "-started");
+                return VerifyCancellationAsync(phase, new(phase, operation with
+                {
+                    GlobalProperties = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal)
+                        .Add("P131FaultTarget", target).Add("P131FaultMarker", path)
+                }), path);
+            }
+        }
+
+        void VerifyProcessFailures(string lockSha)
+        {
+            DotNetExecutionSpec execute = ConsoleExecution(lockSha);
+            string timeoutMarker = Path.Combine(workspace, "timeout-started");
+            string timeoutManifest = WriteWorkflow("timeout", new("timeout", execute)
+            {
+                Arguments = ["wait", timeoutMarker],
+                TimeoutSeconds = 12
+            });
+            JsonObject timeout = Execute(timeoutManifest, "dotnet-timeout", expected: 1);
+            Check(File.Exists(timeoutMarker) && Status(timeout, "timeout") == "failed" &&
+                  S(Item(timeout, "timeout")["error"]).Contains("Timed out", StringComparison.Ordinal),
+                "The launched .NET assembly did not produce bounded timeout evidence. " + timeout.ToJsonString());
+
+            string crashManifest = WriteWorkflow("crash", new("crash", execute) { Arguments = ["crash"] });
+            JsonObject crash = Execute(crashManifest, "dotnet-crash", expected: 1);
+            Check(Status(crash, "crash") == "failed" && Item(crash, "crash")["exitCode"]?.GetValue<int>() is not (null or 0),
+                "The .NET assembly crash did not produce a failed process outcome. " + crash.ToJsonString());
+
+            string lockMarker = Path.Combine(workspace, "invalid-lock-started");
+            string invalidLock = WriteWorkflow("invalid-lock", new("invalid-lock", execute with { ToolchainLock = new string('f', 64) })
+            {
+                Arguments = ["wait", lockMarker]
+            });
+            JsonObject refused = Execute(invalidLock, "dotnet-invalid-lock", expected: 1);
+            Check(!File.Exists(lockMarker) && Status(refused, "invalid-lock") == "failed" &&
+                  S(Item(refused, "invalid-lock")["error"]).Contains("lock", StringComparison.OrdinalIgnoreCase),
+                "The workflow dispatched an assembly without the admitted toolchain lock. " + refused.ToJsonString());
+            Pass(".NET timeout, process crash and refusal of an unadmitted lock");
+        }
+
+        string WriteWorkflow(string name, DotNetWorkflowStep first, DotNetWorkflowStep? second = null)
+        {
+            string manifest = Path.Combine(workspace, name + "-workflow.json");
+            File.WriteAllBytes(manifest, JsonSerializer.SerializeToUtf8Bytes(
+                new DotNetWorkflowDefinition(second is null ? [first] : [first, second]),
                 DotNetWorkflowJson.Default.DotNetWorkflowDefinition));
+            return manifest;
+        }
+
+        async Task VerifyCancellationAsync(string name, DotNetWorkflowStep step, string marker,
+            DotNetWorkflowStep? dependent = null, string? dependentMarker = null)
+        {
+            string manifest = WriteWorkflow("cancel-" + name, step, dependent);
 
             ProcessStartInfo start = new(Cli)
             {
@@ -143,7 +242,7 @@ internal static class DotNetWorkflowLiveTests
                 RedirectStandardError = true
             };
             foreach (string argument in new[] { "workflow", "dotnet", "run", workspace, manifest,
-                         Path.Combine(workspace, "run-dotnet-cancel"), "dotnet-cancel" })
+                         Path.Combine(workspace, "run-dotnet-cancel-" + name), "dotnet-cancel-" + name })
             {
                 start.ArgumentList.Add(argument);
             }
@@ -153,7 +252,7 @@ internal static class DotNetWorkflowLiveTests
             }
 
             using Process process = Process.Start(start) ?? throw new UnreachableException("Could not start the workflow CLI.");
-            using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(60));
+            using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(3));
             Task<string> stdout = process.StandardOutput.ReadToEndAsync(deadline.Token);
             try
             {
@@ -177,9 +276,16 @@ internal static class DotNetWorkflowLiveTests
                 await process.WaitForExitAsync(deadline.Token);
                 string result = await stdout;
                 string diagnostic = await stderr;
-                Check(process.ExitCode == 130 && S(JsonNode.Parse(result)?["status"]) == "canceled",
-                    "Cancellation from a second embedded CLI did not finalize the running .NET workflow. " + result + diagnostic);
-                Pass(".NET cancellation from a second embedded CLI");
+                JsonObject report = J(result);
+                Check(process.ExitCode == 130 && S(report["status"]) == "canceled" && Status(report, step.Id) == "canceled",
+                    "Cancellation did not finalize the .NET " + name + " step. " + result + diagnostic);
+                if (dependent is not null)
+                {
+                    Check(!File.Exists(dependentMarker) && string.IsNullOrEmpty(S(Item(report, dependent.Id)["startedAt"])),
+                        "The canceled workflow dispatched the dependent .NET step.");
+                }
+
+                Pass(".NET cancellation during " + name);
             }
             finally
             {

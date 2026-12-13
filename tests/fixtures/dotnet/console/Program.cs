@@ -5,4 +5,9 @@ if (args is ["wait", string marker])
     return;
 }
 
+if (args is ["crash"])
+{
+    global::System.Diagnostics.Process.GetCurrentProcess().Kill();
+}
+
 global::System.Console.WriteLine("Hello from CMakeWorkflow's .NET fixture.");

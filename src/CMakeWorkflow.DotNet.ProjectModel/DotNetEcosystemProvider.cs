@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.ComponentModel;
 using System.Text;
 using System.Text.Json;
+using System.Xml;
 using System.Xml.Linq;
 using CMakeWorkflow.Contracts.DotNet;
 using CMakeWorkflow.Core;
@@ -48,86 +49,92 @@ public sealed class DotNetEcosystemProvider : IEcosystemMultiProjectProvider
         EcosystemDiscovery discovery = new EcosystemProviders(this).Discover(workspace, cancellationToken);
         List<DotNetProjectDiagnostic> diagnostics = [.. discovery.Diagnostics.Select(item => new DotNetProjectDiagnostic(item.Code, item.Path, item.Message, item.IsError))];
         string[] solutions = [.. workspace.Directories([], cancellationToken).SelectMany(directory =>
-            Directory.EnumerateFiles(directory).Where(file => SolutionExtensions.Contains(Path.GetExtension(file))))
+            Directory.EnumerateFiles(directory).Where(file => SolutionExtensions.Contains(Path.GetExtension(file)) && workspace.HasFile(file)))
             .Select(workspace.Relative).Order(StringComparer.Ordinal)];
         string[] configFiles = [.. workspace.Directories([], cancellationToken).SelectMany(directory =>
             Directory.EnumerateFiles(directory).Where(file => ConfigurationFiles.Contains(Path.GetFileName(file), StringComparer.OrdinalIgnoreCase)))
             .Select(workspace.Relative).Order(StringComparer.Ordinal)];
-        ImmutableArray<DotNetSolutionProject> solutionProjects = await ReadSolutionMembershipsAsync(workspace, solutions, diagnostics, cancellationToken);
-        Dictionary<string, string[]> solutionFilesByProject = solutionProjects.GroupBy(item => item.ProjectFile, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.Select(item => item.SolutionFile).Order(StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
-        IEnumerable<EcosystemProject> selected = discovery.Projects;
-        if (query.Project is not null)
+        string? selectedSolution = null;
+        string[] selectedProjects = [.. discovery.Projects.Select(project => project.Manifest)];
+        if (query.Project is { } projectPath)
         {
-            string requested = NormalizeRelative(query.Project);
-            if (solutions.Contains(requested, StringComparer.Ordinal))
+            string requested = workspace.Relative(workspace.RequirePath(projectPath.Replace('\\', Path.DirectorySeparatorChar)));
+            selectedSolution = FindDiscoveredPath(solutions, requested, workspace);
+            if (selectedSolution is null)
             {
-                HashSet<string> members = new(solutionProjects.Where(item => item.SolutionFile == requested)
-                    .Select(item => item.ProjectFile), StringComparer.Ordinal);
-                selected = selected.Where(project => members.Contains(project.Manifest));
-            }
-            else
-            {
-                selected = selected.Where(project => StringComparer.Ordinal.Equals(project.Manifest, requested));
-            }
-            if (!selected.Any())
-            {
-                throw new FileNotFoundException("The selected .NET project was not found in Workspace discovery.", query.Project);
+                string project = FindDiscoveredPath(selectedProjects, requested, workspace) ??
+                    throw new FileNotFoundException("The selected .NET project was not found in Workspace discovery.", projectPath);
+                selectedProjects = [project];
             }
         }
 
-        string[] selectedPaths = [.. selected.Select(project => workspace.RequirePath(project.Manifest)).Order(StringComparer.Ordinal)];
-        if (!query.AuthorizeEvaluation)
+        ImmutableArray<DotNetSolutionProject> solutionProjects = [];
+        if (!query.AuthorizeEvaluation || string.IsNullOrWhiteSpace(dotnetExecutable))
         {
-            return new(1, workspace.Id, [.. selectedPaths.Select(path => StaticSummary(workspace, path, query, solutionFilesByProject))],
-                [.. diagnostics.OrderBy(item => item.Path, StringComparer.Ordinal).ThenBy(item => item.Code, StringComparer.Ordinal)], false, false, [])
-            { WorkspaceConfigurationFiles = [.. configFiles], SolutionProjects = solutionProjects };
-        }
+            solutionProjects = await ReadStaticSolutionMembershipsAsync(workspace, solutions, diagnostics, cancellationToken);
+            if (!query.AuthorizeEvaluation)
+            {
+                if (selectedSolution is not null)
+                {
+                    HashSet<string> members = solutionProjects.Where(item => item.SolutionFile == selectedSolution)
+                        .Select(item => item.ProjectFile).ToHashSet(StringComparer.Ordinal);
+                    selectedProjects = [.. selectedProjects.Where(members.Contains)];
+                }
 
-        if (string.IsNullOrWhiteSpace(dotnetExecutable))
-        {
+                Dictionary<string, string[]> solutionFilesByProject = GroupSolutionFiles(solutionProjects);
+                ImmutableDictionary<string, string> globals = BuildGlobalProperties(query);
+                return new(1, workspace.Id, [.. selectedProjects.Order(StringComparer.Ordinal)
+                        .Select(path => StaticSummary(workspace, path, query, globals, solutionFilesByProject))],
+                    OrderedDiagnostics(diagnostics), false, false, [])
+                { WorkspaceConfigurationFiles = [.. configFiles], SolutionProjects = solutionProjects };
+            }
+
             diagnostics.Add(new("sdk-unavailable", string.Empty, "Evaluation was authorized but no explicitly admitted dotnet executable was supplied."));
-            return new(1, workspace.Id, [], [.. diagnostics], true, false, []);
+            return new(1, workspace.Id, [], OrderedDiagnostics(diagnostics), true, false, [])
+            { WorkspaceConfigurationFiles = [.. configFiles], SolutionProjects = solutionProjects };
         }
 
         ImmutableArray<DotNetProjectGraphEdge> edges = [];
         ImmutableArray<DotNetProjectSummary> summaries = [];
-        if (selectedPaths.Length > 0)
+        bool complete = false;
+        try
         {
-            try
-            {
-                (summaries, edges) = await EvaluateGraphAsync(workspace, selectedPaths, query, dotnetExecutable, environment, solutionFilesByProject, diagnostics, cancellationToken);
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or Win32Exception or InvalidOperationException)
-            {
-                diagnostics.Add(new("evaluation-failed", query.Project ?? string.Empty, error.Message));
-            }
+            string[] entries = selectedSolution is null ? selectedProjects : [selectedSolution];
+            DotNetMsBuildWorkerResponse result = await EvaluateGraphAsync(workspace, entries, solutions, query, dotnetExecutable, environment, cancellationToken);
+            (summaries, edges, solutionProjects) = NormalizeWorkerResponse(workspace, result);
+            diagnostics.AddRange(result.Diagnostics);
+            complete = result.EvaluationCompleted;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or Win32Exception or InvalidOperationException)
+        {
+            diagnostics.Add(new("evaluation-failed", query.Project ?? string.Empty, error.Message, IsError: true));
+            solutionProjects = await ReadStaticSolutionMembershipsAsync(workspace, solutions, diagnostics, cancellationToken);
         }
 
-        return new(1, workspace.Id, summaries,
-            [.. diagnostics.OrderBy(item => item.Path, StringComparer.Ordinal).ThenBy(item => item.Code, StringComparer.Ordinal)], true,
-            summaries.Length > 0, edges)
+        return new(1, workspace.Id, summaries, OrderedDiagnostics(diagnostics), true, complete, edges)
         { WorkspaceConfigurationFiles = [.. configFiles], SolutionProjects = solutionProjects };
     }
 
-    private static DotNetProjectSummary StaticSummary(EcosystemWorkspace workspace, string path, DotNetProjectQuery query,
+    private static DotNetProjectSummary StaticSummary(EcosystemWorkspace workspace, string path, DotNetProjectQuery query, ImmutableDictionary<string, string> globals,
         Dictionary<string, string[]> solutionFilesByProject)
     {
-        ImmutableDictionary<string, string> globals = BuildGlobalProperties(query);
-        return new(Identity(workspace, path, globals), workspace.Relative(path), query.Configuration, globals,
+        string identity = workspace.Id.ToString("N") + ":" + Uri.EscapeDataString(path).Replace("%2F", "/", StringComparison.Ordinal) + "?" +
+            string.Join("&", globals.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(pair => Uri.EscapeDataString(pair.Key.ToUpperInvariant()) + "=" + Uri.EscapeDataString(pair.Value)));
+        return new(identity, path, query.Configuration, globals,
             [], [], [], [], [], [],
-            [.. solutionFilesByProject.GetValueOrDefault(workspace.Relative(path), [])], false);
+            [.. solutionFilesByProject.GetValueOrDefault(path, [])], false);
     }
 
-    private static async Task<(ImmutableArray<DotNetProjectSummary> Projects, ImmutableArray<DotNetProjectGraphEdge> Edges)> EvaluateGraphAsync(
-        EcosystemWorkspace workspace, string[] selectedProjects, DotNetProjectQuery query, string executable,
-        IReadOnlyDictionary<string, string>? environment, Dictionary<string, string[]> solutionFilesByProject,
-        List<DotNetProjectDiagnostic> diagnostics, CancellationToken cancellationToken)
+    private static async Task<DotNetMsBuildWorkerResponse> EvaluateGraphAsync(
+        EcosystemWorkspace workspace, string[] entries, string[] solutions, DotNetProjectQuery query, string executable,
+        IReadOnlyDictionary<string, string>? environment, CancellationToken cancellationToken)
     {
         ImmutableDictionary<string, string> globals = BuildGlobalProperties(query);
         string host = ResolveDotNetExecutable(executable, environment);
-        CommandResult versionResult = await CommandExecution.RunAsync(host, ["--version"], workspace.Root,
-            TimeSpan.FromSeconds(20), ToNullableEnvironment(environment), cancellationToken);
+        Dictionary<string, string?> childEnvironment = ToNullableEnvironment(environment);
+        CommandResult versionResult = await CommandExecution.RunBoundedAsync(host, ["--version"], workspace.Root,
+            TimeSpan.FromSeconds(20), childEnvironment, 8192, 8192, cancellationToken);
         if (versionResult.TimedOut || versionResult.ExitCode != 0)
         {
             throw new InvalidDataException("The explicitly selected dotnet executable could not resolve an SDK in this Workspace.");
@@ -138,6 +145,12 @@ public sealed class DotNetEcosystemProvider : IEcosystemMultiProjectProvider
         {
             throw new InvalidDataException("The admitted SDK returned an invalid version string.");
         }
+
+        if (!version.StartsWith("10.", StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("The admitted SDK selected " + version + ". This evaluation worker requires a .NET 10 SDK. Select a compatible SDK in global.json or admit a compatible installation.");
+        }
+
         string sdkRoot = Path.GetDirectoryName(host)!;
         string sdkDirectory = Path.Combine(sdkRoot, "sdk", version);
         string workerDirectory = ResolveWorkerDirectory(AppContext.BaseDirectory);
@@ -149,28 +162,38 @@ public sealed class DotNetEcosystemProvider : IEcosystemMultiProjectProvider
             throw new InvalidDataException("The selected SDK or packaged MSBuild inspection worker is unavailable.");
         }
 
-        DotNetMsBuildWorkerRequest request = new([.. selectedProjects], globals, workspace.Root);
+        DotNetMsBuildWorkerRequest request = new([.. entries.Select(workspace.RequirePath)], globals, workspace.Root)
+        {
+            SolutionPaths = [.. solutions.Select(workspace.RequirePath)]
+        };
         byte[] requestBytes = JsonSerializer.SerializeToUtf8Bytes(request, DotNetWorkerJsonContext.Default.DotNetMsBuildWorkerRequest);
         if (requestBytes.Length > 4 * 1024 * 1024)
         {
             throw new InvalidDataException("MSBuild worker request exceeds its four MiB size limit.");
         }
 
-        string requestPath = Path.Combine(workspace.Root, ".cmwf-msbuild-request-" + Guid.NewGuid().ToString("N") + ".json");
+        DirectoryInfo temporary = Directory.CreateTempSubdirectory("cmwf-msbuild-");
+        string requestPath = Path.Combine(temporary.FullName, "request.json");
         CommandResult result;
         try
         {
             await File.WriteAllBytesAsync(requestPath, requestBytes, cancellationToken);
             List<string> args = ["exec", "--depsfile", deps, "--runtimeconfig", runtime, worker,
                 "--msbuild-bin", sdkDirectory, "--request-file", requestPath];
-            result = await CommandExecution.RunAsync(host, args, workspace.Root,
-                EvaluationTimeout, ToNullableEnvironment(environment), cancellationToken);
+            childEnvironment["MSBUILD_EXE_PATH"] = Path.Combine(sdkDirectory, "MSBuild.dll");
+            childEnvironment["MSBuildSDKsPath"] = Path.Combine(sdkDirectory, "Sdks");
+            childEnvironment["MSBUILDADDITIONALSDKRESOLVERSFOLDER"] = null;
+            childEnvironment["DOTNET_MSBUILD_SDK_RESOLVER_SDKS_DIR"] = null;
+            childEnvironment["DOTNET_MSBUILD_SDK_RESOLVER_SDKS_VER"] = null;
+            childEnvironment["DOTNET_MSBUILD_SDK_RESOLVER_CLI_DIR"] = null;
+            result = await CommandExecution.RunBoundedAsync(host, args, workspace.Root, EvaluationTimeout,
+                childEnvironment, 64 * 1024 * 1024, 8192, cancellationToken);
         }
         finally
         {
             try
             {
-                File.Delete(requestPath);
+                temporary.Delete(recursive: true);
             }
             catch (IOException)
             {
@@ -189,37 +212,50 @@ public sealed class DotNetEcosystemProvider : IEcosystemMultiProjectProvider
             throw new InvalidDataException("MSBuild worker failed (" + result.ExitCode + "): " + Bound(result.Stderr ?? string.Empty));
         }
 
-        DotNetMsBuildWorkerResponse response = JsonSerializer.Deserialize(result.Stdout ?? string.Empty, DotNetWorkerJsonContext.Default.DotNetMsBuildWorkerResponse)
+        return JsonSerializer.Deserialize(result.Stdout ?? string.Empty, DotNetWorkerJsonContext.Default.DotNetMsBuildWorkerResponse)
             ?? throw new InvalidDataException("MSBuild worker returned no structured response.");
+    }
+
+    private static (ImmutableArray<DotNetProjectSummary> Projects, ImmutableArray<DotNetProjectGraphEdge> Edges, ImmutableArray<DotNetSolutionProject> Solutions)
+        NormalizeWorkerResponse(EcosystemWorkspace workspace, DotNetMsBuildWorkerResponse response)
+    {
+        ImmutableArray<DotNetSolutionProject> solutions = [.. response.SolutionProjects.Select(item => item with
+        {
+            SolutionFile = workspace.Relative(workspace.RequirePath(item.SolutionFile)),
+            ProjectFile = workspace.Relative(workspace.RequirePath(item.ProjectFile))
+        })];
+        Dictionary<string, string[]> solutionFilesByProject = GroupSolutionFiles(solutions);
+        string prefix = workspace.Id.ToString("N") + ":";
         Dictionary<string, DotNetProjectSummary> identities = new(StringComparer.Ordinal);
         ImmutableArray<DotNetProjectSummary>.Builder projects = ImmutableArray.CreateBuilder<DotNetProjectSummary>();
         foreach (DotNetProjectSummary item in response.Projects)
         {
             string fullPath = workspace.RequirePath(item.ProjectPath);
-            ImmutableDictionary<string, string> itemGlobals = item.GlobalProperties;
-            string identity = Identity(workspace, fullPath, itemGlobals);
-            ImmutableArray<string> imports = [.. item.ImportedProjects.Where(workspace.HasFile).Select(workspace.Relative)
+            ImmutableArray<string> imports = [.. item.ImportedProjects.Where(workspace.HasFile).Select(path => workspace.Relative(workspace.RequirePath(path)))
                 .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
             DotNetProjectSummary normalized = item with
             {
-                Identity = identity,
+                Identity = prefix + item.Identity,
                 ProjectPath = workspace.Relative(fullPath),
                 ImportedProjects = imports,
                 SolutionFiles = [.. solutionFilesByProject.GetValueOrDefault(workspace.Relative(fullPath), [])]
             };
-            identities[item.Identity] = normalized;
+            identities.Add(item.Identity, normalized);
             projects.Add(normalized);
         }
 
+        if (response.Edges.Any(edge => !identities.ContainsKey(edge.From) || !identities.ContainsKey(edge.To)))
+        {
+            throw new InvalidDataException("MSBuild worker returned an edge whose endpoint is absent from the graph.");
+        }
+
         ImmutableArray<DotNetProjectGraphEdge> graphEdges = [.. response.Edges
-            .Where(edge => identities.ContainsKey(edge.From) && identities.ContainsKey(edge.To))
             .Select(edge => edge with { From = identities[edge.From].Identity, To = identities[edge.To].Identity })
             .OrderBy(edge => edge.From, StringComparer.Ordinal).ThenBy(edge => edge.To, StringComparer.Ordinal)];
-        diagnostics.AddRange(response.Diagnostics);
-        return (projects.ToImmutable(), graphEdges);
+        return ([.. projects.OrderBy(project => project.Identity, StringComparer.Ordinal)], graphEdges, solutions);
     }
 
-    private static async Task<ImmutableArray<DotNetSolutionProject>> ReadSolutionMembershipsAsync(EcosystemWorkspace workspace,
+    private static async Task<ImmutableArray<DotNetSolutionProject>> ReadStaticSolutionMembershipsAsync(EcosystemWorkspace workspace,
         string[] solutions, List<DotNetProjectDiagnostic> diagnostics, CancellationToken cancellationToken)
     {
         ImmutableArray<DotNetSolutionProject>.Builder result = ImmutableArray.CreateBuilder<DotNetSolutionProject>();
@@ -230,24 +266,31 @@ public sealed class DotNetEcosystemProvider : IEcosystemMultiProjectProvider
             {
                 byte[] bytes = await workspace.ReadAsync(solution, 1024 * 1024, cancellationToken);
                 string text = Encoding.UTF8.GetString(bytes);
+                string solutionDirectory = Path.GetDirectoryName(workspace.RequirePath(solution))!;
                 if (Path.GetExtension(solution).Equals(".slnx", StringComparison.OrdinalIgnoreCase))
                 {
-                    XDocument document = XDocument.Parse(text, LoadOptions.None);
+                    using MemoryStream stream = new(bytes);
+                    using XmlReader reader = XmlReader.Create(stream, new() { DtdProcessing = DtdProcessing.Prohibit });
+                    XDocument document = XDocument.Load(reader);
                     foreach (XElement project in document.Descendants().Where(element => element.Name.LocalName == "Project"))
                     {
                         if (project.Attribute("Path")?.Value is { } projectPath)
                         {
-                            Add(projectPath, []);
+                            Add(projectPath, solutionDirectory);
                         }
                     }
                 }
                 else if (Path.GetExtension(solution).Equals(".slnf", StringComparison.OrdinalIgnoreCase))
                 {
-                    using JsonDocument document = JsonDocument.Parse(bytes);
+                    using JsonDocument document = JsonDocument.Parse(bytes, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
                     JsonElement root = document.RootElement.GetProperty("solution");
                     string solutionPath = root.GetProperty("path").GetString() ?? string.Empty;
-                    string solutionDirectory = Path.GetDirectoryName(workspace.RequirePath(solution))!;
-                    string referencedSolutionPath = Path.GetFullPath(solutionPath.Replace('\\', Path.DirectorySeparatorChar), solutionDirectory);
+                    string referencedSolutionPath = workspace.RequirePath(Path.GetFullPath(NormalizeSeparators(solutionPath), solutionDirectory));
+                    if (!workspace.HasFile(referencedSolutionPath) || Path.GetExtension(referencedSolutionPath).Equals(".slnf", StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidDataException("Solution filter must reference a .sln or .slnx file inside the Workspace.");
+                    }
+
                     if (root.TryGetProperty("projects", out JsonElement projectList))
                     {
                         foreach (JsonElement project in projectList.EnumerateArray())
@@ -255,69 +298,67 @@ public sealed class DotNetEcosystemProvider : IEcosystemMultiProjectProvider
                             if (project.ValueKind == JsonValueKind.String)
                             {
                                 string projectPath = project.GetString() ?? string.Empty;
-                                string fullProjectPath = Path.GetFullPath(projectPath.Replace('\\', Path.DirectorySeparatorChar),
-                                    Path.GetDirectoryName(referencedSolutionPath)!);
-                                Add(Path.GetRelativePath(solutionDirectory, fullProjectPath), []);
+                                Add(projectPath, Path.GetDirectoryName(referencedSolutionPath)!);
                             }
                         }
                     }
                 }
                 else
                 {
-                    Dictionary<string, ImmutableDictionary<string, string>.Builder> mappings = new(StringComparer.OrdinalIgnoreCase);
-                    List<(string Path, string Guid)> members = [];
-                    string? currentProjectGuid = null;
                     foreach (string line in text.Split('\n'))
                     {
                         string trimmed = line.Trim();
                         if (trimmed.StartsWith("Project(\"", StringComparison.OrdinalIgnoreCase))
                         {
-                            string[] fields = trimmed.Split(',');
-                            if (fields.Length >= 3)
+                            string[] fields = trimmed.Split('"');
+                            if (fields.Length >= 7)
                             {
-                                string path = fields[1].Trim().Trim('"');
-                                if (ProjectExtensions.Contains(Path.GetExtension(path)))
-                                {
-                                    currentProjectGuid = fields[2].Trim().Trim('"', '{', '}');
-                                    _ = mappings.TryAdd(currentProjectGuid, ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal));
-                                    members.Add((path, currentProjectGuid));
-                                }
-                                else
-                                {
-                                    currentProjectGuid = null;
-                                }
+                                Add(fields[5], solutionDirectory);
                             }
                         }
-                        else if (currentProjectGuid is not null && trimmed.StartsWith("{" + currentProjectGuid + "}.", StringComparison.OrdinalIgnoreCase) &&
-                                 trimmed.Contains(".ActiveCfg = ", StringComparison.OrdinalIgnoreCase))
-                        {
-                            string[] parts = trimmed[(currentProjectGuid.Length + 3)..].Split(".ActiveCfg = ", StringSplitOptions.None);
-                            if (parts.Length == 2)
-                            {
-                                mappings[currentProjectGuid][parts[0]] = parts[1];
-                            }
-                        }
-                    }
-                    foreach ((string path, string guid) in members)
-                    {
-                        Add(path, mappings[guid].ToImmutable());
                     }
                 }
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or System.Xml.XmlException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or XmlException or
+                KeyNotFoundException or InvalidOperationException or ArgumentException)
             {
                 diagnostics.Add(new("invalid-solution", solution, error.Message));
             }
 
-            void Add(string path, ImmutableDictionary<string, string> configurations)
+            void Add(string path, string directory)
             {
-                string full = Path.GetFullPath(path.Replace('\\', Path.DirectorySeparatorChar), Path.GetDirectoryName(workspace.RequirePath(solution))!);
-                result.Add(new(workspace.Relative(solution), workspace.Relative(workspace.RequirePath(full)), configurations));
+                string extension = Path.GetExtension(path);
+                if (!ProjectExtensions.Contains(extension))
+                {
+                    if (extension.Length > 0)
+                    {
+                        diagnostics.Add(new("unsupported-solution-project-type", solution,
+                            "Solution contains an unsupported project type: " + extension + ". Select a .NET project or compatible solution filter."));
+                    }
+
+                    return;
+                }
+
+                string full = Path.GetFullPath(NormalizeSeparators(path), directory);
+                result.Add(new(solution, workspace.Relative(workspace.RequirePath(full)), []));
             }
         }
 
-        return [.. result.Distinct().OrderBy(item => item.SolutionFile, StringComparer.Ordinal).ThenBy(item => item.ProjectFile, StringComparer.Ordinal)];
+        return [.. result.DistinctBy(item => (item.SolutionFile, item.ProjectFile)).OrderBy(item => item.SolutionFile, StringComparer.Ordinal)
+            .ThenBy(item => item.ProjectFile, StringComparer.Ordinal)];
     }
+
+    private static string? FindDiscoveredPath(string[] paths, string requested, EcosystemWorkspace workspace) =>
+        paths.FirstOrDefault(path => path.Equals(requested, StringComparison.Ordinal)) ??
+        (workspace.HasFile(requested) ? paths.FirstOrDefault(path => path.Equals(requested, StringComparison.OrdinalIgnoreCase)) : null);
+
+    private static Dictionary<string, string[]> GroupSolutionFiles(ImmutableArray<DotNetSolutionProject> solutions) =>
+        solutions.GroupBy(item => item.ProjectFile, StringComparer.Ordinal).ToDictionary(group => group.Key,
+            group => group.Select(item => item.SolutionFile).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
+
+    private static ImmutableArray<DotNetProjectDiagnostic> OrderedDiagnostics(IEnumerable<DotNetProjectDiagnostic> diagnostics) =>
+        [.. diagnostics.Distinct().OrderBy(item => item.Path, StringComparer.Ordinal).ThenBy(item => item.Code, StringComparer.Ordinal)
+            .ThenBy(item => item.Message, StringComparer.Ordinal).ThenBy(item => item.IsError)];
 
     private static Dictionary<string, string?> ToNullableEnvironment(IReadOnlyDictionary<string, string>? environment) =>
         environment is null ? [] : environment.ToDictionary(pair => pair.Key, pair => (string?)pair.Value, StringComparer.Ordinal);
@@ -359,14 +400,19 @@ public sealed class DotNetEcosystemProvider : IEcosystemMultiProjectProvider
 
     private static ImmutableDictionary<string, string> BuildGlobalProperties(DotNetProjectQuery query)
     {
-        ImmutableDictionary<string, string>.Builder result = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
+        ImmutableDictionary<string, string>.Builder result = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach ((string key, string value) in query.GlobalProperties)
         {
             if (string.IsNullOrWhiteSpace(key) || key.StartsWith("MSBuild", StringComparison.OrdinalIgnoreCase))
             {
                 throw new ArgumentException("Global properties must have a non-MSBuild-reserved name.", nameof(query));
             }
-            result[key] = value;
+            if (result.TryGetValue(key, out string? previous) && previous != value)
+            {
+                throw new InvalidDataException("Conflicting values were specified for the case-insensitive MSBuild global property " + key + ".");
+            }
+
+            result[key.ToUpperInvariant()] = value;
         }
         Add("Configuration", query.Configuration);
         Add("Platform", query.Platform);
@@ -378,15 +424,11 @@ public sealed class DotNetEcosystemProvider : IEcosystemMultiProjectProvider
         {
             if (value is not null)
             {
-                result[name] = value;
+                result[name.ToUpperInvariant()] = value;
             }
         }
     }
 
-    private static string Identity(EcosystemWorkspace workspace, string path, ImmutableDictionary<string, string> globals) =>
-        workspace.Id.ToString("N") + ":" + workspace.Relative(path) + "?" + string.Join("&", globals.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-            .Select(pair => Uri.EscapeDataString(pair.Key) + "=" + Uri.EscapeDataString(pair.Value)));
-
-    private static string NormalizeRelative(string path) => path.Replace('\\', '/').TrimStart('/');
+    private static string NormalizeSeparators(string path) => path.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
     private static string Bound(string value) => value.Length <= 8192 ? value : value[..8192];
 }
