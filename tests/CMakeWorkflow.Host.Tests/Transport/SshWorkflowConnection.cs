@@ -16,7 +16,8 @@ internal sealed class SshWorkflowConnection : IDisposable
         string command = dropStartReply
             ? $"exec dotnet {assembly} --ssh-drop-start-worker {SshTestPrograms.Quote(endpoint)} {SshTestPrograms.Quote(LostReply)}"
             : $"shift 2\nexec dotnet {assembly} --bridge-worker \"$@\"";
-        string remote = files.Script("remote host ' executable", "test \"$1\" = host\ntest \"$2\" = bridge\n" + command);
+        string remote = files.Script("remote host ' executable",
+            "test \"$1\" = host\ntest \"$2\" = bridge\n" + command);
         Options = new("remote-workflow-fixture", endpoint, workspace)
         {
             RemoteExecutable = remote,

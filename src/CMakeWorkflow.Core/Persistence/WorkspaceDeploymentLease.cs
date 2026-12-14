@@ -17,6 +17,7 @@ internal static class WorkspaceDeploymentLease
         {
             DeploymentStorageLease.RequireAvailable(paths.WorkspaceDirectory);
         }
+
         _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         FileStream lease = new(file, FileMode.OpenOrCreate, FileAccess.ReadWrite,
             exclusive ? FileShare.None : FileShare.ReadWrite);
@@ -26,6 +27,7 @@ internal static class WorkspaceDeploymentLease
             {
                 DeploymentStorageLease.RequireAvailable(paths.WorkspaceDirectory);
             }
+
             return lease;
         }
         catch

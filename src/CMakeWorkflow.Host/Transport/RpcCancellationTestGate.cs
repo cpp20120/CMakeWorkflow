@@ -1,5 +1,4 @@
 #if RPC_CANCELLATION_TESTING
-
 using CMakeWorkflow.Core.Persistence;
 using System.Diagnostics;
 

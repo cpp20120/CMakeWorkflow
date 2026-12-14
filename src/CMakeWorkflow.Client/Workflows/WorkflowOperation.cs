@@ -20,7 +20,8 @@ public sealed class WorkflowOperation(CMakeWorkflowClient client, string operati
     /// <summary>Reads measurements from this operation's verified indexed runs.</summary>
     public Task<IReadOnlyList<History.HistoryMeasurement>> GetMeasurementsAsync(
         string? metric = null, string? variant = null, string? scenario = null, string? environment = null,
-        CancellationToken ct = default) => client.History.QueryOperationAsync(OperationId, metric, variant, scenario, environment, ct);
+        CancellationToken ct = default) =>
+        client.History.QueryOperationAsync(OperationId, metric, variant, scenario, environment, ct);
 
     /// <summary>Reads durable operation state; does not wait for completion.</summary>
     public Task<OperationSnapshot> GetSnapshotAsync(CancellationToken ct = default) =>
@@ -127,7 +128,8 @@ public sealed class WorkflowOperation(CMakeWorkflowClient client, string operati
 
     /// <summary>Records an operator-confirmed retry decision for one interrupted native binary node.</summary>
     /// <remarks>Pass the exact bound checkpoint hash. This does not admit resume or dispatch the node.</remarks>
-    public Task<RecoverySnapshot> ReconcileBinaryRetryAsync(long revision, string nodeId, string checkpointSha256, string note,
+    public Task<RecoverySnapshot> ReconcileBinaryRetryAsync(long revision, string nodeId, string checkpointSha256,
+        string note,
         bool confirmedQuiescent, CancellationToken ct = default)
     {
         client.RequireCapability("execution/cmake-capnp-v1");
@@ -188,7 +190,8 @@ public sealed class WorkflowOperation(CMakeWorkflowClient client, string operati
     /// <param name="ct">Cancels enumeration and its RPC reads only.</param>
     public async IAsyncEnumerable<JsonElement> WatchEventsAsync(long afterSequence = 0,
         TimeSpan? pollInterval = null,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+        [System.Runtime.CompilerServices.EnumeratorCancellation]
+        CancellationToken ct = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(afterSequence);
 
@@ -225,6 +228,7 @@ public sealed class WorkflowOperation(CMakeWorkflowClient client, string operati
             {
                 yield break;
             }
+
             if (operation.State is "succeeded" or "failed" or "canceled")
             {
                 // The journal is published before durable finalization; drain once
@@ -249,6 +253,7 @@ public sealed class WorkflowOperation(CMakeWorkflowClient client, string operati
 
                 continue;
             }
+
             RequireScheduled(operation);
             await Task.Delay(delay, ct);
         }

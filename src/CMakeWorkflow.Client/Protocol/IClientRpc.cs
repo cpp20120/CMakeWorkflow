@@ -1,4 +1,5 @@
 using CMakeWorkflow.Contracts.Node;
+using CMakeWorkflow.Contracts.DotNet;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Contracts.History;
 using System.Text.Json;
@@ -27,7 +28,8 @@ internal partial interface IClientRpc
     Task<HostDaemonStatus> HostStatusAsync(HostStatusRequest request, CancellationToken ct);
 
     [JsonRpcMethod("experiment/dependencies")]
-    Task<ExperimentDependencyResult> ExperimentDependenciesAsync(ExperimentDependencyRequest request, CancellationToken ct);
+    Task<ExperimentDependencyResult> ExperimentDependenciesAsync(ExperimentDependencyRequest request,
+        CancellationToken ct);
 
     [JsonRpcMethod("experiment/resources")]
     Task<ExperimentHostResources> GetExperimentResourcesAsync(ExperimentResourceRequest request, CancellationToken ct);
@@ -160,6 +162,9 @@ internal partial interface IClientRpc
     [JsonRpcMethod("node/inspect")]
     Task<NodeProjectInspection> InspectNodeProjectsAsync(NodeProjectQuery request, CancellationToken ct);
 
+    [JsonRpcMethod("dotnet/inspect")]
+    Task<DotNetProjectInspection> InspectDotNetProjectsAsync(DotNetProjectQuery request, CancellationToken ct);
+
     [JsonRpcMethod("execution/report")]
     Task<JsonElement> ExecutionReportAsync(OpIdRequest request, CancellationToken ct);
 
@@ -170,10 +175,12 @@ internal partial interface IClientRpc
     Task<OperationSnapshot> StartAsync(StartWorkflowOptions request, CancellationToken ct);
 
     [JsonRpcMethod("workflow/prepareBinaryManifest")]
-    Task<WorkflowManifestPreparationReceipt?> PrepareBinaryManifestAsync(WorkflowManifestPreparation request, CancellationToken ct);
+    Task<WorkflowManifestPreparationReceipt?> PrepareBinaryManifestAsync(WorkflowManifestPreparation request,
+        CancellationToken ct);
 
     [JsonRpcMethod("workflow/prepareManifest")]
-    Task<WorkflowManifestPreparationReceipt> PrepareManifestAsync(WorkflowManifestPreparation request, CancellationToken ct);
+    Task<WorkflowManifestPreparationReceipt> PrepareManifestAsync(WorkflowManifestPreparation request,
+        CancellationToken ct);
 
     [JsonRpcMethod("workflow/preflight")]
     Task<WorkflowPreflightResult> PreflightAsync(WorkflowPreflightOptions request, CancellationToken ct);

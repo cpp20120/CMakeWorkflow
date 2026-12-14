@@ -1,12 +1,13 @@
 using CMakeWorkflow.CMake.Execution;
+
 namespace CMakeWorkflow.CMake.Build;
 
 public sealed class ExternalCMakeBuildContext : ICMakeBuildContext
 {
-
     public async Task<BuiltArtifact> EnsureBuiltAsync(CMakeTargetRef target, CancellationToken cancellationToken)
     {
-        (CMakeTargetRef resolved, string executable, CMakeBuildCommand command) = await PrepareAsync(target, cancellationToken);
+        (CMakeTargetRef resolved, string executable, CMakeBuildCommand command) =
+            await PrepareAsync(target, cancellationToken);
         await ProcessRunner.RunAsync(executable, command.Arguments, command.WorkingDirectory, cancellationToken);
         return await CMakeFileApi.ResolveExecutableAsync(resolved, cancellationToken);
     }

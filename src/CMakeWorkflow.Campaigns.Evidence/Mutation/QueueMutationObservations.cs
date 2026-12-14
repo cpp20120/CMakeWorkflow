@@ -8,7 +8,8 @@ internal sealed class QueueMutationObservations
     internal List<QueueMutationObservationEvidence> Results { get; } = [];
     internal QueueMutationCompileFailureEvidence? CompileFailure { get; set; }
 
-    internal static byte[] Project(QueueMutationDefinitionEvidence definition, IReadOnlyList<QueueMutationObservationEvidence> results,
+    internal static byte[] Project(QueueMutationDefinitionEvidence definition,
+        IReadOnlyList<QueueMutationObservationEvidence> results,
         string newLine = "\n")
     {
         using MemoryStream bytes = new();
@@ -27,9 +28,11 @@ internal sealed class QueueMutationObservations
                 writer.WriteString("output", entry.Output);
                 writer.WriteEndObject();
             }
+
             writer.WriteEndObject();
             writer.WriteEndObject();
         }
+
         bytes.WriteByte((byte)'\n');
         return bytes.ToArray();
     }

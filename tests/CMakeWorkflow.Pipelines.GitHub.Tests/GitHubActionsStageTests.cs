@@ -14,7 +14,8 @@ internal static class GitHubActionsStageTests
 
     internal static async Task RunAsync()
     {
-        string root = Path.Combine(Path.GetTempPath(), "cmwf-p3-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
+        string root = Path.Combine(Path.GetTempPath(),
+            "cmwf-p3-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
         _ = Directory.CreateDirectory(root);
         try
         {
@@ -29,7 +30,8 @@ internal static class GitHubActionsStageTests
             Directory.Delete(root, recursive: true);
         }
 
-        Console.WriteLine("P3 GitHub attach/watch: pinned attempt, restart, verified outcome, API errors and CAS passed.");
+        Console.WriteLine(
+            "P3 GitHub attach/watch: pinned attempt, restart, verified outcome, API errors and CAS passed.");
     }
 
     private static PipelineDocument Document(bool dependent = false) => new()
@@ -98,7 +100,7 @@ internal static class GitHubActionsStageTests
             Check(attached.Stages[0].Status == PipelineStageStates.WaitingExternal && attached.Revision == 1,
                 "Attach did not record a durable external reference.");
             Check(attached.Stages[0].ExternalReference ==
-                "github:cpp20120/CMakeWorkflow:ci.yml:42297281115:1:" + Sha,
+                  "github:cpp20120/CMakeWorkflow:ci.yml:42297281115:1:" + Sha,
                 "Incorrect persisted GitHub binding.");
             Check((await coordinator.ObserveAsync(operation, "ci")).Revision == 1,
                 "Nonterminal attempt was finalized.");
@@ -116,7 +118,9 @@ internal static class GitHubActionsStageTests
         Check((await watcher.WatchUntilTerminalAsync(operation, "ci")).Revision == finished.Revision &&
               remote.Reads == reads, "Finalized stage was reinterpreted after rerun.");
         await RefusedAsync<ArgumentOutOfRangeException>(async () =>
-            { _ = await watcher.WatchUntilTerminalAsync(operation, "ci", TimeSpan.FromMilliseconds(50)); });
+        {
+            _ = await watcher.WatchUntilTerminalAsync(operation, "ci", TimeSpan.FromMilliseconds(50));
+        });
         Check(restarted.Events(operation).Select(e => e.Revision).SequenceEqual([0L, 1L, 2L]),
             "GitHub journal revisions are not contiguous.");
     }
@@ -128,7 +132,9 @@ internal static class GitHubActionsStageTests
         GitHubActionsStageWatcher watcher = new(ledger, remote);
         PipelineRunSnapshot accepted = ledger.Accept("github-dependency", Document(dependent: true));
         await RefusedAsync<InvalidOperationException>(async () =>
-            { _ = await watcher.AttachReadyAsync(accepted.OperationId, "release"); });
+        {
+            _ = await watcher.AttachReadyAsync(accepted.OperationId, "release");
+        });
         Check(remote.Reads == 0, "Blocked stage caused an unnecessary provider request.");
         _ = await watcher.AttachReadyAsync(accepted.OperationId, "ci");
         remote.Result = Attempt("completed", "cancelled");
@@ -136,7 +142,9 @@ internal static class GitHubActionsStageTests
         Check(outcome.Status == "failed" && outcome.Stages[0].Status == PipelineStageStates.Failed,
             "Canceled GitHub attempt must fail the pipeline stage.");
         await RefusedAsync<InvalidOperationException>(async () =>
-            { _ = await watcher.AttachReadyAsync(accepted.OperationId, "release"); });
+        {
+            _ = await watcher.AttachReadyAsync(accepted.OperationId, "release");
+        });
         Check(remote.Reads == 2, "Failure did not block dependent stage.");
     }
 
@@ -147,24 +155,28 @@ internal static class GitHubActionsStageTests
         FakeReader remote = new() { Result = Attempt() with { RunAttempt = 2 } };
         GitHubActionsStageWatcher watcher = new(ledger, remote);
         await RefusedAsync<InvalidDataException>(async () =>
-            { _ = await watcher.AttachReadyAsync(accepted.OperationId, "ci"); });
+        {
+            _ = await watcher.AttachReadyAsync(accepted.OperationId, "ci");
+        });
         Check(ledger.Get(accepted.OperationId).Revision == 0, "Incorrect attempt admitted.");
 
         foreach (GitHubRunAttempt mismatch in new[]
-        {
-            Attempt() with { RunId = 99 },
-            Attempt() with { Repository = "other/repo" },
-            Attempt() with { WorkflowPath = ".github/workflows/evil.yml" },
-            Attempt() with { HeadSha = new string('F', 40) },
-            Attempt() with { ResponseSha256 = "invalid" },
-            Attempt("completed", null),
-            Attempt("completed", "unknown_conclusion"),
-            Attempt("in_progress", "success")
-        })
+                 {
+                     Attempt() with { RunId = 99 },
+                     Attempt() with { Repository = "other/repo" },
+                     Attempt() with { WorkflowPath = ".github/workflows/evil.yml" },
+                     Attempt() with { HeadSha = new string('F', 40) },
+                     Attempt() with { ResponseSha256 = "invalid" },
+                     Attempt("completed", null),
+                     Attempt("completed", "unknown_conclusion"),
+                     Attempt("in_progress", "success")
+                 })
         {
             remote.Result = mismatch;
             await RefusedAsync<InvalidDataException>(async () =>
-                { _ = await watcher.AttachReadyAsync(accepted.OperationId, "ci"); });
+            {
+                _ = await watcher.AttachReadyAsync(accepted.OperationId, "ci");
+            });
             Check(ledger.Get(accepted.OperationId).Revision == 0, "Invalid API state mutated ledger.");
         }
 
@@ -172,7 +184,9 @@ internal static class GitHubActionsStageTests
         _ = await watcher.AttachReadyAsync(accepted.OperationId, "ci");
         remote.Result = Attempt("completed", "success") with { HeadSha = new string('F', 40) };
         await RefusedAsync<InvalidDataException>(async () =>
-            { _ = await watcher.ObserveAsync(accepted.OperationId, "ci"); });
+        {
+            _ = await watcher.ObserveAsync(accepted.OperationId, "ci");
+        });
         Check(ledger.Get(accepted.OperationId).Stages[0].Status == PipelineStageStates.WaitingExternal,
             "Mismatched observation incorrectly finalized stage.");
     }
@@ -190,13 +204,17 @@ internal static class GitHubActionsStageTests
         FakeReader remote = new() { Result = Attempt(), Fail = true };
         GitHubActionsStageWatcher watcher = new(ledger, remote);
         await RefusedAsync<HttpRequestException>(async () =>
-            { _ = await watcher.AttachReadyAsync(accepted.OperationId, "ci"); });
+        {
+            _ = await watcher.AttachReadyAsync(accepted.OperationId, "ci");
+        });
         Check(ledger.Get(accepted.OperationId).Revision == 0, "Network error changed pending stage.");
         remote.Fail = false;
         _ = await watcher.AttachReadyAsync(accepted.OperationId, "ci");
         remote.Fail = true;
         await RefusedAsync<HttpRequestException>(async () =>
-            { _ = await watcher.ObserveAsync(accepted.OperationId, "ci"); });
+        {
+            _ = await watcher.ObserveAsync(accepted.OperationId, "ci");
+        });
         Check(ledger.Get(accepted.OperationId).Revision == 1, "Network error finalized attached stage.");
         remote.Fail = false;
 
@@ -210,7 +228,9 @@ internal static class GitHubActionsStageTests
             remote.BeforeReturn = null;
         };
         await RefusedAsync<InvalidOperationException>(async () =>
-            { _ = await watcher.ObserveAsync(accepted.OperationId, "ci"); });
+        {
+            _ = await watcher.ObserveAsync(accepted.OperationId, "ci");
+        });
         Check(ledger.Get(accepted.OperationId).Stages[0].Status == PipelineStageStates.WaitingExternal &&
               ledger.Get(accepted.OperationId).Revision == 2, "Stale provider result bypassed ledger CAS.");
         _ = await watcher.ObserveAsync(accepted.OperationId, "ci");
@@ -229,21 +249,18 @@ internal static class GitHubActionsStageTests
         Check(snapshot.Status == "in_progress" && snapshot.Conclusion is null &&
               snapshot.WorkflowPath == ".github/workflows/ci.yml", "GitHub JSON parsing failed.");
         Check(handler.Method == HttpMethod.Get && handler.RequestAddress ==
-              "https://api.github.com/repos/cpp20120/CMakeWorkflow/actions/runs/42297281115/attempts/1",
+            "https://api.github.com/repos/cpp20120/CMakeWorkflow/actions/runs/42297281115/attempts/1",
             "Adapter did not request the pinned attempt endpoint.");
         Check(handler.Authorization?.Scheme == "Bearer" && handler.Authorization.Parameter == "read-token" &&
               handler.Accept == "application/vnd.github+json", "Missing GitHub API headers.");
 
         handler.ResponseStatus = HttpStatusCode.TooManyRequests;
-        await RefusedAsync<HttpRequestException>(async () =>
-            { _ = await adapter.GetAttemptAsync(expected); });
+        await RefusedAsync<HttpRequestException>(async () => { _ = await adapter.GetAttemptAsync(expected); });
         handler.ResponseStatus = HttpStatusCode.OK;
         handler.Body = new string('x', (1024 * 1024) + 1);
-        await RefusedAsync<InvalidDataException>(async () =>
-            { _ = await adapter.GetAttemptAsync(expected); });
+        await RefusedAsync<InvalidDataException>(async () => { _ = await adapter.GetAttemptAsync(expected); });
         handler.Body = /*lang=json,strict*/ "{\"id\":1}";
-        await RefusedAsync<KeyNotFoundException>(async () =>
-            { _ = await adapter.GetAttemptAsync(expected); });
+        await RefusedAsync<KeyNotFoundException>(async () => { _ = await adapter.GetAttemptAsync(expected); });
         Check(handler.Count == 4, "Unexpected extra provider requests.");
     }
 

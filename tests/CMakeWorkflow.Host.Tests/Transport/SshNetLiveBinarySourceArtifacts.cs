@@ -32,31 +32,31 @@ internal static partial class SshNetLiveLifecycleTests
             Dictionary<string, byte[]> files = new(StringComparer.Ordinal)
             {
                 ["CMakeLists.txt"] = """
-                    cmake_minimum_required(VERSION 3.26)
-                    project(mapped_source LANGUAGES CXX)
-                    add_executable(worker main.cpp)
-                    enable_testing()
-                    add_test(NAME smoke COMMAND worker)
-                    """u8.ToArray(),
+                                     cmake_minimum_required(VERSION 3.26)
+                                     project(mapped_source LANGUAGES CXX)
+                                     add_executable(worker main.cpp)
+                                     enable_testing()
+                                     add_test(NAME smoke COMMAND worker)
+                                     """u8.ToArray(),
                 ["CMakePresets.json"] = /*lang=json,strict*/ """
-                    {"version":3,"configurePresets":[{"name":"fixture","generator":"Ninja"}]}
-                    """u8.ToArray(),
+                                                             {"version":3,"configurePresets":[{"name":"fixture","generator":"Ninja"}]}
+                                                             """u8.ToArray(),
                 ["main.cpp"] = """
-                    #include <fstream>
-                    #include <string>
-                    int main(int argc, char** argv) {
-                        if (argc == 1) return 0;
-                        if (argc != 5) return 2;
-                        std::ifstream input(argv[1]);
-                        std::ofstream output(argv[2]);
-                        std::ofstream effects(argv[3], std::ios::app);
-                        std::string line;
-                        std::getline(input, line);
-                        output << line;
-                        effects << argv[4] << '\n';
-                        return input && output && effects ? 0 : 3;
-                    }
-                    """u8.ToArray(),
+                               #include <fstream>
+                               #include <string>
+                               int main(int argc, char** argv) {
+                                   if (argc == 1) return 0;
+                                   if (argc != 5) return 2;
+                                   std::ifstream input(argv[1]);
+                                   std::ofstream output(argv[2]);
+                                   std::ofstream effects(argv[3], std::ios::app);
+                                   std::string line;
+                                   std::getline(input, line);
+                                   output << line;
+                                   effects << argv[4] << '\n';
+                                   return input && output && effects ? 0 : 3;
+                               }
+                               """u8.ToArray(),
                 ["message.txt"] = "captured bytes\n"u8.ToArray()
             };
             string archive = Path.Combine(scratch.FullName, "source.zip");
@@ -71,19 +71,28 @@ internal static partial class SshNetLiveLifecycleTests
                 }
             }
 
-            string snapshot = LoreSnapshotStore.GetSnapshotId([.. files.Select(file =>
-                new SnapshotFile(file.Key, Convert.ToHexString(SHA256.HashData(file.Value)), file.Value.LongLength))]);
+            string snapshot = LoreSnapshotStore.GetSnapshotId([
+                .. files.Select(file =>
+                    new SnapshotFile(file.Key, Convert.ToHexString(SHA256.HashData(file.Value)), file.Value.LongLength))
+            ]);
             WorkflowDocument workflow = new()
             {
                 SchemaVersion = 2,
-                Contexts = { ["tree"] = new()
+                Contexts =
                 {
-                    SourceDirectory = "source", BuildDirectory = "build", Mode = "managed", ConfigurePreset = "fixture"
-                } },
+                    ["tree"] = new()
+                    {
+                        SourceDirectory = "source", BuildDirectory = "build", Mode = "managed",
+                        ConfigurePreset = "fixture"
+                    }
+                },
                 Nodes =
                 [
                     new() { Id = "configure", Kind = "configure", Context = "tree" },
-                    new() { Id = "worker", Kind = "build", Context = "tree", Target = "worker", DependsOn = ["configure"] },
+                    new()
+                    {
+                        Id = "worker", Kind = "build", Context = "tree", Target = "worker", DependsOn = ["configure"]
+                    },
                     new() { Id = "test", Kind = "ctest", Context = "tree", DependsOn = ["worker"] },
                     CopyNode("a", "test"),
                     CopyNode("b", "a")
@@ -105,9 +114,10 @@ internal static partial class SshNetLiveLifecycleTests
                 Port = options.Port
             };
             _ = probe.Run(remote + " workflow init-binary " + Quote(workspace) + " && " +
-                remote + " cas " + Quote(cas) + " init-indexed");
+                          remote + " cas " + Quote(cas) + " init-indexed");
             pid = StartPersistentHost(probe, workspace, endpoint, faultExecutable, environment +
-                " CMAKEWORKFLOW_TEST_FAULT=after-checkpoint CMAKEWORKFLOW_TEST_NODE=b CMAKEWORKFLOW_TEST_MARKER=" + Quote(marker));
+                " CMAKEWORKFLOW_TEST_FAULT=after-checkpoint CMAKEWORKFLOW_TEST_NODE=b CMAKEWORKFLOW_TEST_MARKER=" +
+                Quote(marker));
 
             string operation;
             ExperimentStageReceipt staged;
@@ -128,39 +138,51 @@ internal static partial class SshNetLiveLifecycleTests
             {
                 await Task.Delay(250, ct);
             }
-            Check(probe.Exists(marker) && probe.Read(effects) == "a\n", "Mapped workflow missed the B pre-launch boundary.");
+
+            Check(probe.Exists(marker) && probe.Read(effects) == "a\n",
+                "Mapped workflow missed the B pre-launch boundary.");
             _ = probe.Run("kill -KILL " + pid.ToString(CultureInfo.InvariantCulture));
             await probe.WaitForExitAsync(pid, ct);
             pid = 0;
             _ = probe.Run("rm -- " + Quote(staged.Manifest) + " " + Quote(endpoint));
-            using (JsonDocument layout = JsonDocument.Parse(probe.Run(remote + " workflow storage-inspect " + Quote(workspace))))
+            using (JsonDocument layout =
+                   JsonDocument.Parse(probe.Run(remote + " workflow storage-inspect " + Quote(workspace))))
             {
                 string sourceStore = layout.RootElement.GetProperty("sourceStore").GetString()
-                    ?? throw new InvalidDataException("Storage inspection did not find the source store.");
+                                     ?? throw new InvalidDataException(
+                                         "Storage inspection did not find the source store.");
                 _ = probe.Run(CopyAndRestore(workspace) + " && " + CopyAndRestore(sourceStore));
             }
+
             _ = probe.Run(remote + " cas " + Quote(workspace + "/.cmakeworkflow/execution-documents") + " gc --apply" +
-                " && " + remote + " cas " + Quote(cas) + " gc --apply");
+                          " && " + remote + " cas " + Quote(cas) + " gc --apply");
             pid = StartPersistentHost(probe, workspace, endpoint, options.RemoteExecutable, environment);
 
             await using CMakeWorkflowClient recovered = await CMakeWorkflowClient.ConnectSshNetAsync(persistent, ct);
-            Check((await recovered.Operations.FindAsync(requestId, ct)).OperationId == operation, "Mapped execution identity changed.");
+            Check((await recovered.Operations.FindAsync(requestId, ct)).OperationId == operation,
+                "Mapped execution identity changed.");
             WorkflowOperation handle = recovered.Operations.GetHandle(operation);
             RecoverySnapshot checkpoint = await handle.InspectRecoveryAsync(ct);
             RecoverySnapshot reconciled = await handle.ReconcileBinaryRetryAsync(checkpoint.Revision, "b",
                 checkpoint.CheckpointSha256 ?? throw new InvalidDataException("Missing mapped checkpoint."),
                 "Verified B stopped at the injected pre-launch boundary.", confirmedQuiescent: true, ct);
-            RecoverySnapshot admitted = await handle.AdmitResumeAsync(reconciled.Revision, confirmedQuiescent: true, ct);
+            RecoverySnapshot admitted =
+                await handle.AdmitResumeAsync(reconciled.Revision, confirmedQuiescent: true, ct);
             _ = await handle.ExecuteResumeAsync(admitted.Revision, ct);
             Check((await handle.WaitForCompletionAsync(ct: ct)).State == "succeeded" && probe.Read(effects) == "a\nb\n",
                 "Mapped recovery failed or repeated completed work.");
-            foreach (OperationArtifactInfo artifact in (await handle.ListArtifactsAsync(ct)).Artifacts.Where(a => a.Kind == "output"))
+            foreach (OperationArtifactInfo artifact in (await handle.ListArtifactsAsync(ct)).Artifacts.Where(a =>
+                         a.Kind == "output"))
             {
                 string destination = Path.Combine(scratch.FullName, artifact.NodeId + ".txt");
                 _ = await handle.DownloadArtifactAsync(artifact, destination, ct: ct);
-                Check(await File.ReadAllTextAsync(destination, ct) == "captured bytes", "Mapped output differs from Lore input.");
+                Check(await File.ReadAllTextAsync(destination, ct) == "captured bytes",
+                    "Mapped output differs from Lore input.");
             }
-            Check(File.Exists(Path.Combine(scratch.FullName, "a.txt")) && File.Exists(Path.Combine(scratch.FullName, "b.txt")),
+
+            Check(
+                File.Exists(Path.Combine(scratch.FullName, "a.txt")) &&
+                File.Exists(Path.Combine(scratch.FullName, "b.txt")),
                 "Mapped outputs were missing from the verified Host catalog.");
             Check(probe.Read(Path.GetDirectoryName(staged.Manifest)! + "/source/message.txt") == "changed live stage\n",
                 "Execution modified the stage source.");
@@ -173,15 +195,18 @@ internal static partial class SshNetLiveLifecycleTests
             {
                 await Console.Error.WriteLineAsync(probe.Read(workspace + "/host.log"));
             }
+
             if (probe.Exists(workspace + "/results/run.json"))
             {
                 await Console.Error.WriteLineAsync(probe.Read(workspace + "/results/run.json"));
             }
+
             string configureError = workspace + "/results/configure.stderr.log";
             if (probe.Exists(configureError))
             {
                 await Console.Error.WriteLineAsync(probe.Read(configureError));
             }
+
             throw;
         }
         finally
@@ -191,6 +216,7 @@ internal static partial class SshNetLiveLifecycleTests
                 _ = probe.Run("kill -TERM " + pid.ToString(CultureInfo.InvariantCulture));
                 await probe.WaitForExitAsync(pid, CancellationToken.None);
             }
+
             _ = probe.Run("rm -rf -- " + Quote(workspace));
             scratch.Delete(recursive: true);
         }

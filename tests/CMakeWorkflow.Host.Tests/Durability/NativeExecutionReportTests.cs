@@ -31,15 +31,15 @@ internal static partial class BinaryWorkflowWireTests
             string build = Path.Combine(root, "build");
             string effect = Path.Combine(root, "effects.txt");
             await File.WriteAllTextAsync(Path.Combine(src, "CMakeLists.txt"), """
-                cmake_minimum_required(VERSION 3.26)
-                project(terminal_evidence NONE)
-                add_custom_target(pass COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/effect.cmake")
-                add_custom_target(fail COMMAND "${CMAKE_COMMAND}" -E false)
-                add_custom_target(wait COMMAND "${CMAKE_COMMAND}" -E sleep 30)
-                """, ct);
+                                                                              cmake_minimum_required(VERSION 3.26)
+                                                                              project(terminal_evidence NONE)
+                                                                              add_custom_target(pass COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/effect.cmake")
+                                                                              add_custom_target(fail COMMAND "${CMAKE_COMMAND}" -E false)
+                                                                              add_custom_target(wait COMMAND "${CMAKE_COMMAND}" -E sleep 30)
+                                                                              """, ct);
             await File.WriteAllTextAsync(Path.Combine(src, "effect.cmake"), """
-                file(APPEND "${CMAKE_CURRENT_LIST_DIR}/../effects.txt" "ran\n")
-                """, ct);
+                                                                            file(APPEND "${CMAKE_CURRENT_LIST_DIR}/../effects.txt" "ran\n")
+                                                                            """, ct);
             string query = Directory.CreateDirectory(Path.Combine(build, ".cmake", "api", "v1", "query")).FullName;
             await File.WriteAllTextAsync(Path.Combine(query, "codemodel-v2"), "", ct);
             await RunCommandAsync("cmake", ["-S", src, "-B", build, "-G", "Ninja"], ct);
@@ -49,7 +49,8 @@ internal static partial class BinaryWorkflowWireTests
             ExecutionStartRequest cancellation = await RequestAsync("cancellation", "wait");
             string marker = Path.Combine(root, "faulted");
             string operation;
-            using (Peer stopped = await Peer.StartAsync(faultCli, root, ct, marker, "before-terminal-artifact-verification", node: null))
+            using (Peer stopped = await Peer.StartAsync(faultCli, root, ct, marker,
+                       "before-terminal-artifact-verification", node: null))
             using (JsonRpc connection = HostConnection.Create(await LocalTransport.ConnectAsync(stopped.Endpoint, ct)))
             {
                 IHostRpc rpc = await ConnectAsync(connection, root, ct);
@@ -67,7 +68,7 @@ internal static partial class BinaryWorkflowWireTests
                     {
                         DurableAcceptanceStore.RecoveryInspection inspected = ledger.InspectRecovery(operation);
                         Require(ledger.NativeFormatEpoch == 13 && ledger.UsesIncrementalDispatch &&
-                            inspected.DispatchReceiptSha256 is { Length: 64 },
+                                inspected.DispatchReceiptSha256 is { Length: 64 },
                             "Opt-in Host did not retain authenticated dispatch evidence.");
                     }
                     else if (Environment.GetEnvironmentVariable("CMAKEWORKFLOW_INCREMENTAL_CHECKPOINTS") == "1")
@@ -78,9 +79,10 @@ internal static partial class BinaryWorkflowWireTests
                     else
                     {
                         Require(ledger.NativeFormatEpoch == 11 && !ledger.UsesIncrementalWorkflowCheckpoints &&
-                            ledger.InspectRecovery(operation).DispatchReceiptSha256 is null,
+                                ledger.InspectRecovery(operation).DispatchReceiptSha256 is null,
                             "Fresh Host without feature flags did not use epoch 11 canonical dispatch.");
                     }
+
                     BoundNativeCheckpoint checkpoint = ledger.ReadNativeCheckpoint(operation);
                     byte[] checkpointFrame = NativeExecutionReportCodec.EncodeCheckpoint(checkpoint.State);
                     Require(Convert.ToHexString(SHA256.HashData(checkpointFrame)) == checkpoint.Digest,
@@ -91,6 +93,7 @@ internal static partial class BinaryWorkflowWireTests
                     Require(!File.Exists(Path.Combine(success.ResultsDirectory, "run.json")),
                         "Native checkpoint unexpectedly required a JSON file.");
                 }
+
                 await stopped.KillAsync(ct);
             }
 
@@ -103,7 +106,8 @@ internal static partial class BinaryWorkflowWireTests
             using JsonRpc connected = HostConnection.Create(await LocalTransport.ConnectAsync(current.Endpoint, ct));
             IHostRpc client = await ConnectAsync(connected, root, ct);
             OperationReference replay = await client.ExecutionStartAsync(success, ct);
-            Require(replay.OperationId == operation, $"Terminal report replay: expected operation {operation}, got {replay.OperationId}.");
+            Require(replay.OperationId == operation,
+                $"Terminal report replay: expected operation {operation}, got {replay.OperationId}.");
             Require(replay.State == "succeeded", $"Terminal report replay: expected succeeded, got {replay.State}.");
             await RequireEffectRecordsAsync(effect, "After terminal report replay", ["ran"], ct);
             Require((await client.ExecutionStartAsync(success, ct)).OperationId == operation,
@@ -112,30 +116,36 @@ internal static partial class BinaryWorkflowWireTests
             WorkflowReportSnapshot report = await client.OperationReportAsync(new(operation), ct);
             OperationArtifactList artifacts = await client.OperationArtifactListAsync(new(operation), ct);
             Require(report.Report.Status == "succeeded" && artifacts.ReportSha256 == report.Revision &&
-                artifacts.NativeReportDocumentId is not null && artifacts.NativeReportBlobId is not null,
+                    artifacts.NativeReportDocumentId is not null && artifacts.NativeReportBlobId is not null,
                 "Public report and artifact views lost retained native provenance.");
             OperationArtifactInfo projection = artifacts.Artifacts.Single(a => a.ArtifactId == "report");
             OperationArtifactChunk chunk = await client.OperationArtifactReadAsync(new(operation, "report", 0,
                 checked((int)projection.Size), projection.Size, projection.LastWriteUtcTicks), ct);
-            Require(Convert.ToHexString(SHA256.HashData(chunk.Content)) == report.Revision && !File.Exists(Path.Combine(success.ResultsDirectory, "run.json")),
+            Require(
+                Convert.ToHexString(SHA256.HashData(chunk.Content)) == report.Revision &&
+                !File.Exists(Path.Combine(success.ResultsDirectory, "run.json")),
                 "Public JSON projection required a persisted report.");
             string blob = Path.Combine(cas, "blobs", artifacts.NativeReportBlobId!);
             await VerifyOfficialFrameAsync(capnp, schema, blob, ct);
 
             string stash = Path.Combine(root, "stash");
             await RunCommandAsync(cli, ["cas", stash, "init-indexed"], ct);
-            await RunCommandAsync(cli, ["remote", "stash", "--transport", "local", "--endpoint", current.Endpoint,
-                "--workspace", root, "--operation", operation, "--store", stash], ct);
+            await RunCommandAsync(cli, [
+                "remote", "stash", "--transport", "local", "--endpoint", current.Endpoint,
+                "--workspace", root, "--operation", operation, "--store", stash
+            ], ct);
             ArtifactStoreFiles artifactFiles = new(stash);
             using (ArtifactStoreFiles.StoreLease lease = await artifactFiles.OpenLeaseAsync(false, ct))
             {
                 using CasReferenceIndex index = new(artifactFiles);
                 CasReferenceIndex.ReceiptReference indexed = index.FindReceipt(operation)
-                    ?? throw new InvalidDataException("Indexed stash did not publish a manifest.");
+                                                             ?? throw new InvalidDataException(
+                                                                 "Indexed stash did not publish a manifest.");
                 string artifactSchema = Path.Combine(Path.GetDirectoryName(schema)!, "artifactEvidence.capnp");
                 await VerifyOfficialFrameAsync(capnp, artifactSchema, artifactFiles.Blob(indexed.Blob), ct,
                     rootType: "ArtifactManifest");
             }
+
             byte[] retainedFrame = await File.ReadAllBytesAsync(artifactFiles.Blob(artifacts.NativeReportBlobId!), ct);
             Require(Convert.ToHexStringLower(SHA256.HashData(retainedFrame)) == artifacts.NativeReportBlobId,
                 "Indexed stash did not retain exact native report bytes.");
@@ -163,17 +173,20 @@ internal static partial class BinaryWorkflowWireTests
             await WaitForAsync(async () => (await client.OperationEventsAsync(new(canceledId), ct)).Events
                 .Any(item => item.Type == "node_started"), ct);
             _ = await client.OperationCancelAsync(new(canceledId, 0), ct);
-            await WaitForAsync(async () => (await client.OperationGetAsync(new(canceledId), ct)).State == "canceled", ct);
+            await WaitForAsync(async () => (await client.OperationGetAsync(new(canceledId), ct)).State == "canceled",
+                ct);
             OperationArtifactList canceledCatalog = await client.OperationArtifactListAsync(new(canceledId), ct);
             string canceledBlob = Path.Combine(cas, "blobs", canceledCatalog.NativeReportBlobId!);
-            NativeExecutionReport canceled = NativeExecutionReportCodec.Decode(await File.ReadAllBytesAsync(canceledBlob, ct));
+            NativeExecutionReport canceled =
+                NativeExecutionReportCodec.Decode(await File.ReadAllBytesAsync(canceledBlob, ct));
             Require(canceled.ExitCode == 130 && canceled.OperatorCancellationRequestedAt is not null,
                 "Canceled operation lost native cancellation provenance.");
 
             ExecutionStartRequest beforePublication = await RequestAsync("before-publication", "pass");
             string unpublishedMarker = Path.Combine(root, "report-unpublished");
             string unpublished;
-            using (Peer stopped = await Peer.StartAsync(faultCli, root, ct, unpublishedMarker, "before-report-publication", node: null))
+            using (Peer stopped = await Peer.StartAsync(faultCli, root, ct, unpublishedMarker,
+                       "before-report-publication", node: null))
             using (JsonRpc connection = HostConnection.Create(await LocalTransport.ConnectAsync(stopped.Endpoint, ct)))
             {
                 IHostRpc rpc = await ConnectAsync(connection, root, ct);
@@ -192,22 +205,28 @@ internal static partial class BinaryWorkflowWireTests
 
             ExecutionStartRequest postCommit = (await RequestAsync("post-commit-history", "pass")) with
             {
-                HistoryPolicy = new(HistoryPolicyMode.ExplicitDatabase, Path.Combine(root, "post-commit-history.sqlite"))
+                HistoryPolicy = new(HistoryPolicyMode.ExplicitDatabase,
+                    Path.Combine(root, "post-commit-history.sqlite"))
             };
-            using (Peer faulted = await Peer.StartAsync(faultCli, root, ct, node: null, failure: "after-terminal-commit"))
+            using (Peer faulted =
+                   await Peer.StartAsync(faultCli, root, ct, node: null, failure: "after-terminal-commit"))
             using (JsonRpc connection = HostConnection.Create(await LocalTransport.ConnectAsync(faulted.Endpoint, ct)))
             {
                 IHostRpc rpc = await ConnectAsync(connection, root, ct);
                 string completed = (await rpc.ExecutionStartAsync(postCommit, ct)).OperationId;
                 // The worker throws after its irreversible ledger commit. The same Host must
                 // activate the admitted History intent without another connection or redispatch.
-                await WaitForAsync(async () => (await rpc.OperationGetAsync(new(completed), ct)).State == "succeeded", ct);
-                await WaitForAsync(async () => (await rpc.HistoryIndexStatusAsync(new(completed), ct)).State == HistoryIndexState.Indexed, ct);
+                await WaitForAsync(async () => (await rpc.OperationGetAsync(new(completed), ct)).State == "succeeded",
+                    ct);
+                await WaitForAsync(
+                    async () => (await rpc.HistoryIndexStatusAsync(new(completed), ct)).State ==
+                                HistoryIndexState.Indexed, ct);
                 Require((await rpc.OperationReportAsync(new(completed), ct)).Report.Status == "succeeded",
                     "Post-commit background failure lost verified execution evidence.");
                 Require((await rpc.ExecutionStartAsync(postCommit, ct)).OperationId == completed,
                     "Post-commit retry duplicated an operation.");
-                await RequireEffectRecordsAsync(effect, "After post-commit History recovery", ["ran", "ran", "ran"], ct);
+                await RequireEffectRecordsAsync(effect, "After post-commit History recovery", ["ran", "ran", "ran"],
+                    ct);
             }
 
             if (Environment.GetEnvironmentVariable("CMWF_TEST_NATIVE_HISTORY") == "1")
@@ -239,7 +258,8 @@ internal static partial class BinaryWorkflowWireTests
             fixture.Delete(recursive: true);
         }
 
-        Console.WriteLine("Native terminal report publication, kill/retry, artifact and JSON projection, corruption refusal and official canonicalization passed.");
+        Console.WriteLine(
+            "Native terminal report publication, kill/retry, artifact and JSON projection, corruption refusal and official canonicalization passed.");
     }
 
     private static async Task VerifyNativeHistoryAsync(string root, string cas, ExecutionStartRequest nativeRequest,
@@ -259,7 +279,8 @@ internal static partial class BinaryWorkflowWireTests
             [legacyPath, "--results-dir", Path.Combine(root, "legacy-history")], ct,
             onRunDirectory: directory => legacyRun = directory);
         Require(legacyExit == 0 && legacyRun is not null, "Historical History fixture failed.");
-        using (CMakeWorkflow.History.Storage.HistoryStore historyStore = new(Path.Combine(root, ".cmakeworkflow", "history.sqlite")))
+        using (CMakeWorkflow.History.Storage.HistoryStore historyStore =
+               new(Path.Combine(root, ".cmakeworkflow", "history.sqlite")))
         {
             _ = await historyStore.ImportAsync(legacyRun!, false, ct: ct);
         }
@@ -267,7 +288,8 @@ internal static partial class BinaryWorkflowWireTests
         string marker = Path.Combine(root, "history-committed");
         string operation;
         string raw;
-        using (Peer faulted = await Peer.StartAsync(faultCli, root, ct, marker, "after-native-history-commit", node: null))
+        using (Peer faulted =
+               await Peer.StartAsync(faultCli, root, ct, marker, "after-native-history-commit", node: null))
         using (JsonRpc connection = HostConnection.Create(await LocalTransport.ConnectAsync(faulted.Endpoint, ct)))
         {
             IHostRpc rpc = await ConnectAsync(connection, root, ct);
@@ -286,7 +308,7 @@ internal static partial class BinaryWorkflowWireTests
         try
         {
             Require((await current.HistoryRetryIndexAsync(new(operation), ct)).State == HistoryIndexState.Failed &&
-                (await current.OperationGetAsync(new(operation), ct)).State == "succeeded",
+                    (await current.OperationGetAsync(new(operation), ct)).State == "succeeded",
                 "Failed History verification changed execution completion.");
         }
         finally
@@ -297,19 +319,21 @@ internal static partial class BinaryWorkflowWireTests
         Require((await current.HistoryRetryIndexAsync(new(operation), ct)).State == HistoryIndexState.Indexed,
             "History did not retry the same native evidence without a JSON report.");
         string database = Path.Combine(root, ".cmakeworkflow", "history.sqlite");
-        await using SqliteConnection sql = new(new SqliteConnectionStringBuilder { DataSource = database, Mode = SqliteOpenMode.ReadOnly }.ToString());
+        await using SqliteConnection sql = new(new SqliteConnectionStringBuilder
+        { DataSource = database, Mode = SqliteOpenMode.ReadOnly }.ToString());
         await sql.OpenAsync(ct);
         await using SqliteCommand query = sql.CreateCommand();
         query.CommandText = """
-            SELECT count(*) FROM runs AS run JOIN workflow_native_sources AS source ON source.run_id=run.id
-            WHERE source.operation_id=$operation AND source.blob_id=$blob;
-            """;
+                            SELECT count(*) FROM runs AS run JOIN workflow_native_sources AS source ON source.run_id=run.id
+                            WHERE source.operation_id=$operation AND source.blob_id=$blob;
+                            """;
         _ = query.Parameters.AddWithValue("$operation", operation);
         _ = query.Parameters.AddWithValue("$blob", Path.GetFileName(raw));
         Require((long?)await query.ExecuteScalarAsync(ct) == 1, "History lost or duplicated the typed evidence link.");
         query.CommandText = "SELECT count(*) FROM runs;";
         Require((long?)await query.ExecuteScalarAsync(ct) == 2, "Native and legacy History runs did not coexist.");
-        Console.WriteLine("Native History commit/ack interruption, missing evidence refusal, retry and mixed-format rows passed.");
+        Console.WriteLine(
+            "Native History commit/ack interruption, missing evidence refusal, retry and mixed-format rows passed.");
     }
 
     private static void VerifyReportWireFields(string directory)
@@ -343,19 +367,22 @@ internal static partial class BinaryWorkflowWireTests
                 }
             ]
         };
-        NativeExecutionReport input = new("workspace", new string('a', 32), digest, digest, digest, digest, directory, 0, report);
+        NativeExecutionReport input = new("workspace", new string('a', 32), digest, digest, digest, digest, directory,
+            0, report);
         byte[] encoded = NativeExecutionReportCodec.Encode(input);
         NativeExecutionReport decoded = NativeExecutionReportCodec.Decode(encoded);
         NodeResult node = decoded.Report.Nodes.Single();
         LinuxToolchainIdentity? linux = decoded.Report.Toolchains.Single().Linux;
         Require(linux is { CMake.Origin: null, CTest.Origin: "system", Ninja.Origin: "" } &&
-            linux.CMake.BinarySha256 == digest, "Native report changed optional tool provenance or binary identity.");
+                linux.CMake.BinarySha256 == digest,
+            "Native report changed optional tool provenance or binary identity.");
         Require(decoded.Report.StartedAt.EqualsExact(time) &&
-            BitConverter.DoubleToInt64Bits(node.ProcessDurationSeconds!.Value) == BitConverter.DoubleToInt64Bits(-0.0) &&
-            node.DurationSeconds is null && node.ProcessResources is { PeakRssBytes: null, CpuSeconds: 0 } &&
-            node is { ActionCacheHit: false, Error: "" } && node.Outputs.Keys.SequenceEqual(["second", "first"]) &&
-            node.Metrics!.Single().Value == 0.1 && node.BenchmarkTrial!.Axes[0].Role is null &&
-            encoded.AsSpan().SequenceEqual(NativeExecutionReportCodec.Encode(decoded)),
+                BitConverter.DoubleToInt64Bits(node.ProcessDurationSeconds!.Value) ==
+                BitConverter.DoubleToInt64Bits(-0.0) &&
+                node.DurationSeconds is null && node.ProcessResources is { PeakRssBytes: null, CpuSeconds: 0 } &&
+                node is { ActionCacheHit: false, Error: "" } && node.Outputs.Keys.SequenceEqual(["second", "first"]) &&
+                node.Metrics!.Single().Value == 0.1 && node.BenchmarkTrial!.Axes[0].Role is null &&
+                encoded.AsSpan().SequenceEqual(NativeExecutionReportCodec.Encode(decoded)),
             "Native encoding changed ordered, nullable or numeric report evidence.");
     }
 
@@ -371,7 +398,8 @@ internal static partial class BinaryWorkflowWireTests
         {
             ProcessStartInfo info = StartInfo(cli, ["convert", conversion, schema, rootType]);
             info.RedirectStandardInput = true;
-            using Process process = Process.Start(info) ?? throw new InvalidOperationException("Official Cap'n Proto did not launch.");
+            using Process process = Process.Start(info) ??
+                                    throw new InvalidOperationException("Official Cap'n Proto did not launch.");
             Task<string> error = process.StandardError.ReadToEndAsync(ct);
             using MemoryStream output = new();
             await Task.WhenAll(process.StandardOutput.BaseStream.CopyToAsync(output, ct), WriteAsync());

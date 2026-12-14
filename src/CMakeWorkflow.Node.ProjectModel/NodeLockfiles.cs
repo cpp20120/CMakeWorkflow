@@ -12,9 +12,12 @@ namespace CMakeWorkflow.Node.ProjectModel;
 internal static class NodeLockfiles
 {
     private const int MaximumLockBytes = 32 * 1024 * 1024;
-    private static readonly string[] Names = ["npm-shrinkwrap.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock"];
 
-    internal static async Task<ImmutableArray<NodeLockfile>> InspectAsync(EcosystemWorkspace workspace, EcosystemProject project,
+    private static readonly string[] Names =
+        ["npm-shrinkwrap.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock"];
+
+    internal static async Task<ImmutableArray<NodeLockfile>> InspectAsync(EcosystemWorkspace workspace,
+        EcosystemProject project,
         ICollection<EcosystemDiagnostic> diagnostics, CancellationToken cancellationToken)
     {
         ImmutableArray<NodeLockfile>.Builder locks = ImmutableArray.CreateBuilder<NodeLockfile>();
@@ -53,13 +56,16 @@ internal static class NodeLockfiles
                     (kind, version, supported) = Identify(kind, bytes, cancellationToken);
                     if (!supported)
                     {
-                        diagnostics.Add(new("unsupported-lockfile", relative, $"Unsupported lockfile format version '{version}'."));
+                        diagnostics.Add(new("unsupported-lockfile", relative,
+                            $"Unsupported lockfile format version '{version}'."));
                     }
                 }
-                catch (Exception error) when (error is JsonException or YamlException or DecoderFallbackException or InvalidDataException)
+                catch (Exception error) when (error is JsonException or YamlException or DecoderFallbackException
+                                                  or InvalidDataException)
                 {
                     diagnostics.Add(new("invalid-lockfile", relative, error.Message));
                 }
+
                 locks.Add(new(project.Id, relative, kind, manager, fingerprint, version, supported));
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -71,15 +77,19 @@ internal static class NodeLockfiles
         return locks.ToImmutable();
     }
 
-    private static (NodeLockfileKind Kind, string? Version, bool Supported) Identify(NodeLockfileKind kind, byte[] bytes,
+    private static (NodeLockfileKind Kind, string? Version, bool Supported) Identify(NodeLockfileKind kind,
+        byte[] bytes,
         CancellationToken cancellationToken)
     {
         if (kind is NodeLockfileKind.Npm or NodeLockfileKind.NpmShrinkwrap)
         {
             using JsonDocument document = NodeManifestReader.Parse(bytes);
             JsonElement root = NodeManifestReader.RequireObject(document.RootElement);
-            int? npmVersion = NodeManifestReader.Get(root, "lockfileVersion") is { ValueKind: JsonValueKind.Number } number &&
-                number.TryGetInt32(out int parsed) ? parsed : null;
+            int? npmVersion = NodeManifestReader.Get(root, "lockfileVersion") is
+            { ValueKind: JsonValueKind.Number } number &&
+                              number.TryGetInt32(out int parsed)
+                ? parsed
+                : null;
             return (kind, npmVersion?.ToString(CultureInfo.InvariantCulture), npmVersion is 1 or 2 or 3);
         }
 
@@ -104,7 +114,9 @@ internal static class NodeLockfiles
         }
 
         string? yarnVersion = NodeYaml.Get(rootMap, "__metadata") is YamlMappingNode metadata
-            ? (NodeYaml.Get(metadata, "version") as YamlScalarNode)?.Value : null;
-        return (yarnVersion is null ? kind : NodeLockfileKind.YarnModern, yarnVersion, yarnVersion is "4" or "5" or "6" or "8");
+            ? (NodeYaml.Get(metadata, "version") as YamlScalarNode)?.Value
+            : null;
+        return (yarnVersion is null ? kind : NodeLockfileKind.YarnModern, yarnVersion,
+            yarnVersion is "4" or "5" or "6" or "8");
     }
 }

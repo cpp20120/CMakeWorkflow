@@ -29,7 +29,9 @@ internal static class P5c2AcceptanceTests
         {
             Directory.Delete(root, recursive: true);
         }
-        Console.WriteLine("P5c2 federation: ledger restart, explicit reconnect, stage isolation, expiry and read-only integrity passed.");
+
+        Console.WriteLine(
+            "P5c2 federation: ledger restart, explicit reconnect, stage isolation, expiry and read-only integrity passed.");
     }
 
     private static async Task ReconnectAndStageIsolationAsync(string root)
@@ -66,6 +68,7 @@ internal static class P5c2AcceptanceTests
                 current = initial.RecordOutcome(current.OperationId, stage, current.Revision, true,
                     "report:sha256:" + new string('F', 64));
             }
+
             operationId = current.OperationId;
             expectedRevision = current.Revision;
             expectedEvents = initial.Events(operationId).Count;
@@ -80,14 +83,18 @@ internal static class P5c2AcceptanceTests
         FederatedArtifact compileArtifact = (await coordinator.ListAsync(operationId, "compile", compile)).Single();
         FederatedArtifact packageArtifact = (await coordinator.ListAsync(operationId, "package", package)).Single();
         Check(compileArtifact.Key != packageArtifact.Key &&
-            compileArtifact.Key.StageId == "compile" && packageArtifact.Key.StageId == "package",
+              compileArtifact.Key.StageId == "compile" && packageArtifact.Key.StageId == "package",
             "Two stages with the same artifact name/digest must have different keys.");
 
         await RefusedAsync<InvalidOperationException>(async () =>
-            { _ = await coordinator.InspectAsync(compileArtifact.Key, package); });
+        {
+            _ = await coordinator.InspectAsync(compileArtifact.Key, package);
+        });
         FakeHost wrongIdentity = new(ArtifactOrigin.HostSsh, "host-B/workspace-1", "child-compile", content);
         await RefusedAsync<KeyNotFoundException>(async () =>
-            { _ = await coordinator.InspectAsync(compileArtifact.Key, wrongIdentity); });
+        {
+            _ = await coordinator.InspectAsync(compileArtifact.Key, wrongIdentity);
+        });
         Check(package.Downloads == 0 && wrongIdentity.Downloads == 0,
             "Cross-stage or cross-host lookup reached download.");
 
@@ -97,7 +104,9 @@ internal static class P5c2AcceptanceTests
         };
         string target = Path.Combine(root, "reconnected.bin");
         await RefusedAsync<IOException>(async () =>
-            { _ = await coordinator.FetchAsync(compileArtifact, target, disconnected); });
+        {
+            _ = await coordinator.FetchAsync(compileArtifact, target, disconnected);
+        });
         Check(!File.Exists(target) && disconnected.Downloads == 1,
             "Interrupted transfer published a final destination.");
 
@@ -117,7 +126,9 @@ internal static class P5c2AcceptanceTests
         await cancelled.CancelAsync();
         int lists = reconnected.Lists;
         await RefusedAsync<OperationCanceledException>(async () =>
-            { _ = await coordinator.ListAsync(operationId, "compile", reconnected, cancelled.Token); });
+        {
+            _ = await coordinator.ListAsync(operationId, "compile", reconnected, cancelled.Token);
+        });
         Check(reconnected.Lists == lists, "Cancellation caused provider I/O.");
     }
 
@@ -128,15 +139,18 @@ internal static class P5c2AcceptanceTests
         {
             SchemaVersion = 1,
             Name = "github-expiry",
-            Stages = [new PipelineStage
-            {
-                Id = "ci", Kind = "github.actions",
-                GitHubActions = new PipelineGitHubActionsStage
+            Stages =
+            [
+                new PipelineStage
                 {
-                    Mode = "attach", Repository = "cpp20120/CMakeWorkflow", Workflow = "ci.yml",
-                    RunId = 99, RunAttempt = 2, ExpectedHeadSha = CommitSha
+                    Id = "ci", Kind = "github.actions",
+                    GitHubActions = new PipelineGitHubActionsStage
+                    {
+                        Mode = "attach", Repository = "cpp20120/CMakeWorkflow", Workflow = "ci.yml",
+                        RunId = 99, RunAttempt = 2, ExpectedHeadSha = CommitSha
+                    }
                 }
-            }]
+            ]
         });
         AttemptReader reader = new();
         GitHubActionsStageWatcher watcher = new(ledger, reader);
@@ -156,7 +170,9 @@ internal static class P5c2AcceptanceTests
         Check(nowExpired.Expired, "Expiry was not observed on reinspection.");
         string destination = Path.Combine(root, "expired-github");
         await RefusedAsync<InvalidDataException>(async () =>
-            { _ = await coordinator.FetchAsync(artifact, destination); });
+        {
+            _ = await coordinator.FetchAsync(artifact, destination);
+        });
         Check(!Directory.Exists(destination) && handler.Requests == 3,
             "Expired artifact was published or bypassed the catalog recheck.");
         Check(ledger.Get(terminal.OperationId).Revision == revision &&
@@ -171,15 +187,18 @@ internal static class P5c2AcceptanceTests
         {
             SchemaVersion = 1,
             Name = "github-archive",
-            Stages = [new PipelineStage
-            {
-                Id = "ci", Kind = "github.actions",
-                GitHubActions = new PipelineGitHubActionsStage
+            Stages =
+            [
+                new PipelineStage
                 {
-                    Mode = "attach", Repository = "cpp20120/CMakeWorkflow", Workflow = "ci.yml",
-                    RunId = 99, RunAttempt = 2, ExpectedHeadSha = CommitSha
+                    Id = "ci", Kind = "github.actions",
+                    GitHubActions = new PipelineGitHubActionsStage
+                    {
+                        Mode = "attach", Repository = "cpp20120/CMakeWorkflow", Workflow = "ci.yml",
+                        RunId = 99, RunAttempt = 2, ExpectedHeadSha = CommitSha
+                    }
                 }
-            }]
+            ]
         });
         AttemptReader reader = new();
         GitHubActionsStageWatcher watcher = new(ledger, reader);
@@ -223,6 +242,7 @@ internal static class P5c2AcceptanceTests
             byte[] bytes = Encoding.UTF8.GetBytes("verified GitHub artifact");
             stream.Write(bytes);
         }
+
         return buffer.ToArray();
     }
 
@@ -244,6 +264,7 @@ internal static class P5c2AcceptanceTests
         {
             return;
         }
+
         throw new UnreachableException("Expected " + typeof(T).Name);
     }
 
@@ -262,8 +283,10 @@ internal static class P5c2AcceptanceTests
             cancellationToken.ThrowIfCancellationRequested();
             Lists++;
             return Task.FromResult(new OperationArtifactList(OperationId, new string('A', 64),
-            [new OperationArtifactInfo("artifact", "log", null, "results/shared.log", bytes.Length,
-                638900000000000000, Convert.ToHexString(SHA256.HashData(bytes)))]));
+            [
+                new OperationArtifactInfo("artifact", "log", null, "results/shared.log", bytes.Length,
+                    638900000000000000, Convert.ToHexString(SHA256.HashData(bytes)))
+            ]));
         }
 
         public async Task<string> DownloadAsync(OperationArtifactInfo artifact, string destinationPath,
@@ -277,6 +300,7 @@ internal static class P5c2AcceptanceTests
                 FailNextDownload = false;
                 throw new IOException("Simulated disconnected transport.");
             }
+
             await File.WriteAllBytesAsync(destinationPath, bytes, cancellationToken);
             return Path.GetFullPath(destinationPath);
         }
@@ -305,7 +329,7 @@ internal static class P5c2AcceptanceTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             Check(request.RequestUri?.AbsoluteUri ==
-                "https://api.github.com/repos/cpp20120/CMakeWorkflow/actions/runs/99/artifacts?per_page=100&page=1",
+                  "https://api.github.com/repos/cpp20120/CMakeWorkflow/actions/runs/99/artifacts?per_page=100&page=1",
                 "Artifact catalog escaped the pinned GitHub run.");
             Requests++;
             string json = JsonSerializer.Serialize(new
@@ -342,9 +366,9 @@ internal static class P5c2AcceptanceTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             Check(string.Equals(uri.AbsoluteUri,
-                "https://api.github.com/repos/cpp20120/CMakeWorkflow/actions/artifacts/42/zip",
-                StringComparison.OrdinalIgnoreCase) &&
-                token == "TOKEN", "Artifact fetch escaped pinned API identity.");
+                      "https://api.github.com/repos/cpp20120/CMakeWorkflow/actions/artifacts/42/zip",
+                      StringComparison.OrdinalIgnoreCase) &&
+                  token == "TOKEN", "Artifact fetch escaped pinned API identity.");
             ApiRequests++;
             HttpResponseMessage response = new(HttpStatusCode.Redirect);
             response.Headers.Location = new Uri(

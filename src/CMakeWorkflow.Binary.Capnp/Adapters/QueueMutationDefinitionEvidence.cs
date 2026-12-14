@@ -4,8 +4,15 @@ using Wire = Capnp.Generated.QueueMutationEvidence;
 namespace CMakeWorkflow.Binary.Capnp;
 
 /// <summary>Queue mutation admission; source and catalog digests are absent only for historical imports.</summary>
-public sealed record QueueMutationDefinitionEvidence(string SourceDirectory, string Compiler, string Seed,
-    int Cases, int Steps, int TimeoutSeconds, string? CatalogSha256, string? SourceTextSha256)
+public sealed record QueueMutationDefinitionEvidence(
+    string SourceDirectory,
+    string Compiler,
+    string Seed,
+    int Cases,
+    int Steps,
+    int TimeoutSeconds,
+    string? CatalogSha256,
+    string? SourceTextSha256)
 {
     public byte[] Encode()
     {
@@ -13,10 +20,11 @@ public sealed record QueueMutationDefinitionEvidence(string SourceDirectory, str
             Cases is < 1 or > 100000 || Steps is < 1 or > 100000 || TimeoutSeconds is < 1 or > 86400 ||
             (CatalogSha256 is null) != (SourceTextSha256 is null) ||
             (CatalogSha256 is not null && (!MutationResultEvidence.IsDigest(CatalogSha256) ||
-                !MutationResultEvidence.IsDigest(SourceTextSha256))))
+                                           !MutationResultEvidence.IsDigest(SourceTextSha256))))
         {
             throw new InvalidDataException("Invalid queue mutation definition.");
         }
+
         MessageBuilder message = new(CapnpWire.Limits);
         Wire.Definition.Builder root = Wire.Definition.InitRoot(message);
         root.SetVersion(1);
@@ -37,7 +45,8 @@ public sealed record QueueMutationDefinitionEvidence(string SourceDirectory, str
         QueueMutationDefinitionEvidence value = new(root.DecodeSourceDirectory() ?? "", root.DecodeCompiler() ?? "",
             root.DecodeSeed() ?? throw new InvalidDataException("Missing queue mutation seed."), root.Cases,
             root.Steps, root.TimeoutSeconds, root.DecodeCatalogSha256(), root.DecodeSourceTextSha256());
-        return root.Version == 1 && frame.SequenceEqual(value.Encode()) ? value
+        return root.Version == 1 && frame.SequenceEqual(value.Encode())
+            ? value
             : throw new InvalidDataException("Noncanonical queue mutation definition.");
     }
 }

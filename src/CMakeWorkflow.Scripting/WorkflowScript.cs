@@ -20,7 +20,8 @@ public static class WorkflowScript
         string? path = Environment.GetEnvironmentVariable(ResponseVariable);
         if (path is null || !Path.IsPathFullyQualified(path))
         {
-            throw new InvalidOperationException("Run this application through CMakeWorkflow script to export a manifest.");
+            throw new InvalidOperationException(
+                "Run this application through CMakeWorkflow script to export a manifest.");
         }
 
         byte[] bytes = manifest.CopyBytes();
@@ -28,12 +29,14 @@ public static class WorkflowScript
         {
             throw new InvalidDataException("The script manifest exceeds 1 MiB.");
         }
+
         await using FileStream output = new(path, FileMode.Open, FileAccess.Write, FileShare.Read,
             4096, FileOptions.Asynchronous);
         if (output.Length != 0)
         {
             throw new InvalidOperationException("This invocation already has a script response.");
         }
+
         await JsonSerializer.SerializeAsync(output, new ScriptExport(1, PathMode, manifest.Sha256, bytes),
             ScriptExportJson.Default.ScriptExport, ct);
         return 0;
@@ -46,6 +49,7 @@ public static class WorkflowScript
         {
             throw new InvalidDataException("The script did not write a response.");
         }
+
         if (size > MaxResponseBytes)
         {
             throw new InvalidDataException("The script response size is invalid.");
@@ -69,21 +73,32 @@ public static class WorkflowScript
         {
             throw new InvalidDataException("Invalid script response version, path mode or manifest payload.");
         }
+
         if (Convert.ToHexStringLower(SHA256.HashData(export.ManifestBytes)) != export.Sha256)
         {
             throw new InvalidDataException("The exported manifest SHA-256 does not match its bytes.");
         }
+
         using JsonDocument document = JsonDocument.Parse(export.ManifestBytes);
         if (document.RootElement.TryGetProperty("domain", out JsonElement domain) &&
             domain.ValueKind == JsonValueKind.String && domain.GetString() == "process")
         {
-            WorkflowManifest node = new("script", export.ManifestBytes, "process");
-            return node.ToNodeDefinition() is { SchemaVersion: 1, Nodes.Length: > 0 }
-                ? node : throw new InvalidDataException("The response does not contain a typed Node.js workflow.");
+            WorkflowManifest process = new("script", export.ManifestBytes, "process");
+            bool dotnet = document.RootElement.TryGetProperty("nodes", out JsonElement nodes) &&
+                          nodes.ValueKind == JsonValueKind.Array && nodes.GetArrayLength() > 0 &&
+                          nodes[0].ValueKind == JsonValueKind.Object && nodes[0].TryGetProperty("dotNet", out _);
+            bool valid = dotnet
+                ? process.ToDotNetDefinition() is { SchemaVersion: 1, Nodes.Length: > 0 }
+                : process.ToNodeDefinition() is { SchemaVersion: 1, Nodes.Length: > 0 };
+            return valid
+                ? process
+                : throw new InvalidDataException("The response does not contain a typed process workflow.");
         }
+
         WorkflowManifest manifest = new("script", export.ManifestBytes);
         return manifest.ToDefinition() is { SchemaVersion: 1 or 2, Contexts: not null, Nodes.Count: > 0 }
-            ? manifest : throw new InvalidDataException("The response does not contain a standard workflow manifest.");
+            ? manifest
+            : throw new InvalidDataException("The response does not contain a standard workflow manifest.");
     }
 }
 

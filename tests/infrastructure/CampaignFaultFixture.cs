@@ -7,11 +7,13 @@ internal static class CampaignFaultFixture
     {
         CommandResult command = await CommandExecution.RunAsync(cli, arguments, root,
             TimeSpan.FromMinutes(1), null, ct);
-        return command.ExitCode == 0 && !command.TimedOut ? command.Output.Trim()
+        return command.ExitCode == 0 && !command.TimedOut
+            ? command.Output.Trim()
             : throw new UnreachableException(string.Join(" ", arguments) + ": " + command.Output + command.Stderr);
     }
 
-    internal static async Task InterruptAsync(string cli, string root, string[] arguments, string point, CancellationToken ct,
+    internal static async Task InterruptAsync(string cli, string root, string[] arguments, string point,
+        CancellationToken ct,
         string? operation = null, Func<Task>? beforeKill = null)
     {
         string marker = Path.Combine(root, Guid.NewGuid().ToString("N"));
@@ -25,6 +27,7 @@ internal static class CampaignFaultFixture
         {
             start.ArgumentList.Add(argument);
         }
+
         start.Environment["CMAKEWORKFLOW_TEST_FAULT"] = point;
         start.Environment["CMAKEWORKFLOW_TEST_MARKER"] = marker;
         if (operation is null)
@@ -35,6 +38,7 @@ internal static class CampaignFaultFixture
         {
             start.Environment["CMAKEWORKFLOW_TEST_NODE"] = operation;
         }
+
         using Process child = Process.Start(start) ?? throw new UnreachableException("Cannot start recovery fixture.");
         try
         {
@@ -42,11 +46,14 @@ internal static class CampaignFaultFixture
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(20), ct);
             }
+
             if (child.HasExited || !File.Exists(marker))
             {
-                throw new UnreachableException($"Fault CLI missed {point}/{operation}: " + await child.StandardOutput.ReadToEndAsync(ct) +
-                    await child.StandardError.ReadToEndAsync(ct));
+                throw new UnreachableException($"Fault CLI missed {point}/{operation}: " +
+                                               await child.StandardOutput.ReadToEndAsync(ct) +
+                                               await child.StandardError.ReadToEndAsync(ct));
             }
+
             if (beforeKill is not null)
             {
                 await beforeKill();
@@ -58,6 +65,7 @@ internal static class CampaignFaultFixture
             {
                 child.Kill(entireProcessTree: true);
             }
+
             await child.WaitForExitAsync(CancellationToken.None);
         }
     }

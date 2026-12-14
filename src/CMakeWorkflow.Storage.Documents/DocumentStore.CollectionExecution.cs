@@ -14,15 +14,18 @@ public sealed partial class DocumentStore
         DocumentStore store = OpenExistingProductionStore(domain.Location);
         RequireCollectionNamespace(domain, store.files);
         string database = WorkspaceStorageProbe.Canonical(store.database);
-        if (Path.Exists(WorkspaceStorageProbe.Canonical(database + "-wal")) || Path.Exists(WorkspaceStorageProbe.Canonical(database + "-shm")))
+        if (Path.Exists(WorkspaceStorageProbe.Canonical(database + "-wal")) ||
+            Path.Exists(WorkspaceStorageProbe.Canonical(database + "-shm")))
         {
             using Catalog catalog = new(database, Catalog.WorkflowVersion);
             catalog.CheckpointCollection();
         }
+
         WorkspaceStorageProbe.RequireQuiescentDatabase(database);
     }
 
-    internal static async Task PruneCollectionUnitAsync(WorkspaceStorageDomain domain, CollectionUnit unit, bool reconciledDescriptors,
+    internal static async Task PruneCollectionUnitAsync(WorkspaceStorageDomain domain, CollectionUnit unit,
+        bool reconciledDescriptors,
         Func<string, CancellationToken, Task> fault)
     {
         DocumentStore store = OpenExistingProductionStore(domain.Location);
@@ -50,6 +53,7 @@ public sealed partial class DocumentStore
             {
                 throw new InvalidDataException("Native pruning disagrees with the verified descriptor set.");
             }
+
             await fault("before-prune-commit", CancellationToken.None).ConfigureAwait(false);
             await tx.CommitAsync(CancellationToken.None).ConfigureAwait(false);
             await fault("after-prune-commit", CancellationToken.None).ConfigureAwait(false);
@@ -60,7 +64,8 @@ public sealed partial class DocumentStore
         }
     }
 
-    internal static async Task ReclaimCollectionBlobAsync(WorkspaceStorageDomain domain, CollectionUnit unit, bool reconciledMissing,
+    internal static async Task ReclaimCollectionBlobAsync(WorkspaceStorageDomain domain, CollectionUnit unit,
+        bool reconciledMissing,
         Func<string, CancellationToken, Task> fault)
     {
         DocumentStore store = OpenExistingProductionStore(domain.Location);
@@ -69,7 +74,8 @@ public sealed partial class DocumentStore
         string path = WorkspaceStorageProbe.Canonical(store.files.Blob(unit.Blob.NativeId));
         using (Catalog catalog = new(store.database, Catalog.WorkflowVersion, graphReadOnly: true))
         {
-            if (!catalog.CollectionBlobDocuments(unit.Blob.NativeId).IsEmpty || catalog.CollectionBlobRetained(unit.Blob.NativeId) ||
+            if (!catalog.CollectionBlobDocuments(unit.Blob.NativeId).IsEmpty ||
+                catalog.CollectionBlobRetained(unit.Blob.NativeId) ||
                 catalog.GraphEquivalence(CancellationToken.None).Any())
             {
                 throw new InvalidDataException("A native consumer still protects the blob.");
@@ -80,8 +86,10 @@ public sealed partial class DocumentStore
         {
             if (Path.Exists(path))
             {
-                throw new InvalidDataException("A completed physical effect no longer matches the observed native state.");
+                throw new InvalidDataException(
+                    "A completed physical effect no longer matches the observed native state.");
             }
+
             DurableByteWriter.SyncDeploymentDirectory(store.files.Blobs);
             return;
         }
@@ -94,6 +102,7 @@ public sealed partial class DocumentStore
         {
             throw new IOException("The approved physical blob was not reclaimed.");
         }
+
         DurableByteWriter.SyncDeploymentDirectory(store.files.Blobs);
     }
 
@@ -108,7 +117,8 @@ public sealed partial class DocumentStore
         // Cooperative readers take the deployment lease before opening a blob. The exclusive
         // deployment fence stays held across this handle check, hashing, pruning and removal.
         await using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.None);
-        string actual = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, CancellationToken.None).ConfigureAwait(false));
+        string actual =
+            Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, CancellationToken.None).ConfigureAwait(false));
         if (actual != unit.Blob.NativeId || stream.Length != unit.ByteLength)
         {
             throw new InvalidDataException("The approved physical blob digest or length changed.");
@@ -120,19 +130,21 @@ internal sealed partial class Catalog
 {
     internal ImmutableArray<DocumentId> CollectionBlobDocuments(string blob)
     {
-        using SqliteCommand command = Command("SELECT id FROM documents WHERE blob=$blob ORDER BY id;", null, ("$blob", blob));
+        using SqliteCommand command = Command("SELECT id FROM documents WHERE blob=$blob ORDER BY id;", null,
+            ("$blob", blob));
         using SqliteDataReader row = command.ExecuteReader();
         ImmutableArray<DocumentId>.Builder ids = ImmutableArray.CreateBuilder<DocumentId>();
         while (row.Read())
         {
             ids.Add(new(WorkspaceIdentity.RequireDigest(row.GetString(0))));
         }
+
         return ids.ToImmutable();
     }
 
     internal bool CollectionBlobRetained(string blob) => Exists("""
-        SELECT 1 FROM retention JOIN documents ON documents.id=retention.document WHERE documents.blob=$blob LIMIT 1;
-        """, ("$blob", blob));
+                                                                SELECT 1 FROM retention JOIN documents ON documents.id=retention.document WHERE documents.blob=$blob LIMIT 1;
+                                                                """, ("$blob", blob));
 
     internal void CheckpointCollection()
     {

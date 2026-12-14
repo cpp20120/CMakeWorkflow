@@ -26,5 +26,6 @@ public sealed record MessageLimits
         }
     }
 
-    internal int MaxFrameBytes => (int)Math.Min(int.MaxValue, (long)MaxMessageBytes + FrameCodec.HeaderBytes(MaxSegments));
+    internal int MaxFrameBytes =>
+        (int)Math.Min(int.MaxValue, (long)MaxMessageBytes + FrameCodec.HeaderBytes(MaxSegments));
 }

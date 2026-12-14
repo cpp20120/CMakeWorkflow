@@ -13,11 +13,12 @@ internal sealed class WeakMemoryObservations
     internal string? InfrastructureError { get; set; }
 
     internal bool HasEvidence => RelacyRevision is not null || CompilerVersion is not null || Sources.Count != 0 ||
-        Checks.Count != 0 || BuildFailure is not null || InfrastructureError is not null;
+                                 Checks.Count != 0 || BuildFailure is not null || InfrastructureError is not null;
 
     internal WeakMemoryResultEvidence Result(string trial, string definition, string status, string hash) =>
         new(trial, definition, status, hash, RelacyRevision, CompilerVersion,
-            [.. Sources.Select(item => new WeakMemorySourceEvidence(item.Key, item.Value))], Checks, BuildFailure, InfrastructureError);
+            [.. Sources.Select(item => new WeakMemorySourceEvidence(item.Key, item.Value))], Checks, BuildFailure,
+            InfrastructureError);
 
     internal byte[] Project(WeakMemoryDefinitionEvidence definition) => Project(definition,
         Result("", "", "", ""));
@@ -37,6 +38,7 @@ internal sealed class WeakMemoryObservations
             {
                 writer.WriteString(source.Path, source.Sha256);
             }
+
             writer.WriteEndObject();
             writer.WriteStartObject("checks");
             foreach (WeakMemoryCheckEvidence check in result.Checks)
@@ -50,6 +52,7 @@ internal sealed class WeakMemoryObservations
                 {
                     writer.WriteStringValue(value);
                 }
+
                 writer.WriteEndArray();
                 writer.WriteNumber("exit_code", check.ExitCode);
                 Optional(writer, "executions", check.Executions);
@@ -60,15 +63,18 @@ internal sealed class WeakMemoryObservations
                 writer.WriteString("output", check.Output);
                 writer.WriteEndObject();
             }
+
             writer.WriteEndObject();
             if (result.RelacyRevision is not null)
             {
                 writer.WriteString("relacy_revision", result.RelacyRevision);
             }
+
             if (result.CompilerVersion is not null)
             {
                 writer.WriteString("compiler_version", result.CompilerVersion);
             }
+
             if (result.BuildFailure is { } failure)
             {
                 writer.WriteStartObject("build_error");
@@ -77,12 +83,15 @@ internal sealed class WeakMemoryObservations
                 writer.WriteBoolean("timed_out", failure.TimedOut);
                 writer.WriteEndObject();
             }
+
             if (result.InfrastructureError is not null)
             {
                 writer.WriteString("infrastructure_error", result.InfrastructureError);
             }
+
             writer.WriteEndObject();
         }
+
         bytes.WriteByte((byte)'\n');
         return bytes.ToArray();
     }

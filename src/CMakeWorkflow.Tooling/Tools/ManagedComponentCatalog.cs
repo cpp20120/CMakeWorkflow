@@ -1,10 +1,28 @@
 namespace CMakeWorkflow.Tooling.Tools;
 
-internal enum ComponentKind { BuildTools, Compiler, PlatformSdk, DependencyProvider, Registry }
-internal enum ComponentArchive { TarGzip, TarXz, ZipExecutable, RawExecutable, ZipTree, NuGet }
+internal enum ComponentKind
+{
+    BuildTools,
+    Compiler,
+    PlatformSdk,
+    DependencyProvider,
+    Registry
+}
+
+internal enum ComponentArchive
+{
+    TarGzip,
+    TarXz,
+    ZipExecutable,
+    RawExecutable,
+    ZipTree,
+    NuGet
+}
 
 internal sealed record ToolchainHost(string Os, string Architecture);
+
 internal sealed record ToolchainTarget(string Os, string Architecture, string Abi, string Triple);
+
 internal sealed record ComponentRequirement(string Id, string Version);
 
 internal sealed record ManagedComponent(
@@ -28,18 +46,20 @@ internal static class ManagedComponentCatalog
     internal static ToolchainTarget LinuxTarget { get; } = new("linux", "x64", "gnu", ManagedLinuxSdk.TargetTriple);
 
     // Preserve ManagedToolRelease as the wire/store identity used by approved plans and the SDK.
-    internal static IReadOnlyList<ManagedComponent> Components { get; } = Array.AsReadOnly<ManagedComponent>(
+    internal static IReadOnlyList<ManagedComponent> Components { get; } = Array.AsReadOnly(
     [
         new(ManagedReleases.CMakeRelease, ComponentKind.BuildTools, LinuxHost, [], ComponentArchive.TarGzip,
             ["cmake", "ctest", "cpack"], ["bin/cmake", "bin/ctest", "bin/cpack"], [], []),
         new(ManagedReleases.NinjaRelease, ComponentKind.BuildTools, LinuxHost, [], ComponentArchive.ZipExecutable,
             ["ninja"], ["bin/ninja"], [], []),
         new(ManagedReleases.LlvmRelease, ComponentKind.Compiler, LinuxHost, [LinuxTarget], ComponentArchive.TarXz,
-            ["clang", "clang++", "ld.lld"], ["bin/clang", "bin/clang++", "bin/ld.lld", "bin/llvm-ar", "bin/llvm-ranlib"],
+            ["clang", "clang++", "ld.lld"],
+            ["bin/clang", "bin/clang++", "bin/ld.lld", "bin/llvm-ar", "bin/llvm-ranlib"],
             [new("sysroot", ManagedReleases.SysrootRelease.Version)], ["glibc >= 2.31"]),
         new(ManagedReleases.SysrootRelease, ComponentKind.PlatformSdk, LinuxHost, [LinuxTarget], ComponentArchive.TarXz,
             ["sysroot"], [], [], []),
-        new(ManagedReleases.VcpkgRelease, ComponentKind.DependencyProvider, LinuxHost, [], ComponentArchive.RawExecutable,
+        new(ManagedReleases.VcpkgRelease, ComponentKind.DependencyProvider, LinuxHost, [],
+            ComponentArchive.RawExecutable,
             ["vcpkg"], ["bin/vcpkg"], [new("vcpkg-registry", ManagedReleases.VcpkgCommit)], ["glibc", "git"]),
         new(ManagedReleases.VcpkgRegistry, ComponentKind.Registry, LinuxHost, [], ComponentArchive.TarGzip,
             ["vcpkg-registry"], [], [], ["git"]),
@@ -47,8 +67,9 @@ internal static class ManagedComponentCatalog
     ]);
 
     internal static ManagedToolRelease? DefaultForTool(string tool, ToolchainHost? host = null) =>
-        Components.SingleOrDefault(component => component.ProfileDefault && component.Host == (host ?? ExecutionHost()) &&
-            component.Tools.Contains(tool, StringComparer.Ordinal))?.Release;
+        Components.SingleOrDefault(component => component.ProfileDefault &&
+                                                component.Host == (host ?? ExecutionHost()) &&
+                                                component.Tools.Contains(tool, StringComparer.Ordinal))?.Release;
 
     internal static ToolchainHost Host(ToolPlatform platform, string architecture) =>
         new(platform switch
@@ -77,5 +98,5 @@ internal static class ManagedComponentCatalog
 
     internal static ManagedComponent? Find(string id, string version, ToolchainHost? host = null) =>
         Components.SingleOrDefault(component => component.Release.Id == id && component.Release.Version == version &&
-            component.Host == (host ?? LinuxHost));
+                                                component.Host == (host ?? LinuxHost));
 }

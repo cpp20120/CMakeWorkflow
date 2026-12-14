@@ -9,14 +9,15 @@ namespace CMakeWorkflow.Pipelines.Persistence;
 public sealed partial class PipelineLedger
 {
     private const string MigrationMagic = "cmwf-pipeline-migration-v1";
+
     private const string MigrationReceipts = """
-        CREATE TABLE pipeline_migration (
-            receipt INTEGER PRIMARY KEY CHECK(receipt=1),
-            approval TEXT NOT NULL CHECK(length(approval)=64),
-            backup_path TEXT NOT NULL,
-            backup_sha256 TEXT NOT NULL CHECK(length(backup_sha256)=64)
-        ) STRICT;
-        """;
+                                             CREATE TABLE pipeline_migration (
+                                                 receipt INTEGER PRIMARY KEY CHECK(receipt=1),
+                                                 approval TEXT NOT NULL CHECK(length(approval)=64),
+                                                 backup_path TEXT NOT NULL,
+                                                 backup_sha256 TEXT NOT NULL CHECK(length(backup_sha256)=64)
+                                             ) STRICT;
+                                             """;
 
     internal static async Task<string> PlanMigrationAsync(string ledger, string plan, CancellationToken ct)
     {
@@ -32,11 +33,13 @@ public sealed partial class PipelineLedger
             writer.Write(NativeVersion);
             writer.Write(fingerprint);
         }
+
         byte[] bytes = payload.ToArray();
         if (bytes.Length > 16_384)
         {
             throw new InvalidDataException("Pipeline migration path exceeds the plan length limit.");
         }
+
         string temporary = plan + "." + Guid.NewGuid().ToString("N");
         try
         {
@@ -87,6 +90,7 @@ public sealed partial class PipelineLedger
         {
             throw new InvalidDataException("Pipeline migration plan belongs to another ledger.");
         }
+
         int originalVersion = input.ReadInt32();
         int target = input.ReadInt32();
         string fingerprint = input.ReadString();
@@ -96,41 +100,65 @@ public sealed partial class PipelineLedger
             throw new InvalidDataException("Unsupported pipeline migration plan.");
         }
 
-        using FileStream ownership = DeploymentStorageLease.Open(ExperimentStorageRoot(ledger) ?? ledger, exclusive: true);
+        using FileStream ownership =
+            DeploymentStorageLease.Open(ExperimentStorageRoot(ledger) ?? ledger, exclusive: true);
         using SqliteConnection source = OpenMigrationConnection(ledger, SqliteOpenMode.ReadWrite);
-        using SqliteTransaction write = source.BeginTransaction();
-        (long schema, long application) = ReadFormat(source, write);
-        if (schema == NativeVersion && application == ApplicationId)
+        bool alreadyMigrated;
+        using (SqliteTransaction read = source.BeginTransaction(deferred: true))
         {
-            VerifyCommittedMigration(source, write, approval, backup, fingerprint, ct);
-            write.Commit();
-        }
-        else
-        {
-            if (application != 0 || schema != originalVersion || Fingerprint(source, write, ct) != fingerprint)
+            (long schema, long application) = ReadFormat(source, read);
+            alreadyMigrated = schema == NativeVersion && application == ApplicationId;
+            if (alreadyMigrated)
             {
-                throw new InvalidDataException("Pipeline ledger changed since the approved plan.");
+                VerifyCommittedMigration(source, read, approval, backup, fingerprint, ct);
+            }
+            else
+            {
+                RequireApprovedSource(source, read, originalVersion, fingerprint, ct);
             }
 
+            read.Commit();
+        }
+
+        if (!alreadyMigrated)
+        {
+            // Offline cutover commits directly to the ledger. A process killed after
+            // commit leaves no WAL or shared-memory state for the next opener to recover.
+            using (SqliteCommand journal = MigrationQuery(source, null,
+                       static sql => sql.CommandText = "PRAGMA journal_mode=DELETE;"))
+            {
+                if (journal.ExecuteScalar() is not "delete")
+                {
+                    throw new InvalidDataException("Offline pipeline migration requires exclusive access to switch the ledger to rollback journaling.");
+                }
+            }
+
+            using SqliteTransaction write = source.BeginTransaction();
+            RequireApprovedSource(source, write, originalVersion, fingerprint, ct);
             string backupDigest = PublishBackup(ledger, backup, fingerprint, ct);
             DocumentStore destination = DocumentStore.InitializePipelineStoreAsync(DocumentPath(ledger), ct)
                 .GetAwaiter().GetResult();
-            MigrateCommand(source, write, static sql => sql.CommandText = ManifestReferences + ProviderSchema + MigrationReceipts);
+            MigrateCommand(source, write,
+                static sql => sql.CommandText = ManifestReferences + ProviderSchema + MigrationReceipts);
             TransferManifests(source, write, destination, ct);
             MigrateCommand(source, write, static sql => sql.CommandText = """
-                ALTER TABLE pipeline_runs DROP COLUMN manifest_json;
-                ALTER TABLE pipeline_stages DROP COLUMN external_reference;
-                """ + StateSchema + ResultSchema + ReportDocumentSchema + ResultWriterFence);
+                                                                          ALTER TABLE pipeline_runs DROP COLUMN manifest_json;
+                                                                          ALTER TABLE pipeline_stages DROP COLUMN external_reference;
+                                                                          """ + StateSchema + ResultSchema +
+                                                                          ReportDocumentSchema + ResultWriterFence);
             using (SqliteCommand receipt = MigrationQuery(source, write,
-                static sql => sql.CommandText = "INSERT INTO pipeline_migration VALUES(1,$approval,$backup,$digest);"))
+                       static sql =>
+                           sql.CommandText = "INSERT INTO pipeline_migration VALUES(1,$approval,$backup,$digest);"))
             {
                 Add(receipt, "$approval", approval);
                 Add(receipt, "$backup", backup);
                 Add(receipt, "$digest", backupDigest);
                 _ = receipt.ExecuteNonQuery();
             }
+
             MigrateCommand(source, write, static sql => sql.CommandText = NativeMarker);
-            using (SqliteCommand check = MigrationQuery(source, write, static sql => sql.CommandText = "PRAGMA foreign_key_check;"))
+            using (SqliteCommand check =
+                   MigrationQuery(source, write, static sql => sql.CommandText = "PRAGMA foreign_key_check;"))
             using (SqliteDataReader invalid = check.ExecuteReader())
             {
                 if (invalid.Read())
@@ -147,7 +175,8 @@ public sealed partial class PipelineLedger
 
         using PipelineLedger migrated = OpenReadOnly(ledger);
         using SqliteTransaction reopen = migrated.db.BeginTransaction(deferred: true);
-        using SqliteCommand operations = migrated.Command("SELECT operation_id FROM pipeline_runs ORDER BY operation_id;", reopen);
+        using SqliteCommand operations =
+            migrated.Command("SELECT operation_id FROM pipeline_runs ORDER BY operation_id;", reopen);
         using SqliteDataReader rows = operations.ExecuteReader();
         while (rows.Read())
         {
@@ -156,11 +185,23 @@ public sealed partial class PipelineLedger
         }
     }
 
+    private static void RequireApprovedSource(SqliteConnection source, SqliteTransaction transaction,
+        int originalVersion, string fingerprint, CancellationToken ct)
+    {
+        (long schema, long application) = ReadFormat(source, transaction);
+        if (application != 0 || schema != originalVersion || Fingerprint(source, transaction, ct) != fingerprint)
+        {
+            throw new InvalidDataException("Pipeline ledger changed since the approved plan.");
+        }
+    }
+
     private static void TransferManifests(SqliteConnection source, SqliteTransaction tx, DocumentStore? destination,
         CancellationToken ct)
     {
         using SqliteCommand query = MigrationQuery(source, tx,
-            static sql => sql.CommandText = "SELECT operation_id,manifest_json,manifest_sha256,name FROM pipeline_runs ORDER BY operation_id;");
+            static sql =>
+                sql.CommandText =
+                    "SELECT operation_id,manifest_json,manifest_sha256,name FROM pipeline_runs ORDER BY operation_id;");
         using SqliteDataReader row = query.ExecuteReader();
         while (row.Read())
         {
@@ -171,7 +212,8 @@ public sealed partial class PipelineLedger
             byte[] frame = PipelineNativeManifest.Encode(historical);
             PipelineDocument decoded = PipelineNativeManifest.Decode(frame);
             PipelinePlan planned = PipelinePlanner.Plan(decoded);
-            if (planned.Name != row.GetString(3) || PipelineManifest.ToJson(historical) != PipelineManifest.ToJson(decoded))
+            if (planned.Name != row.GetString(3) ||
+                PipelineManifest.ToJson(historical) != PipelineManifest.ToJson(decoded))
             {
                 throw new InvalidDataException("Historical pipeline differs from its native representation.");
             }
@@ -188,7 +230,8 @@ public sealed partial class PipelineLedger
     private static void VerifyHistoricalStages(SqliteConnection source, SqliteTransaction tx, string operation,
         PipelineDocument document, PipelinePlan plan, bool migrating)
     {
-        Dictionary<string, string> expected = plan.Stages.ToDictionary(stage => stage.Id, stage => stage.Kind, StringComparer.Ordinal);
+        Dictionary<string, string> expected =
+            plan.Stages.ToDictionary(stage => stage.Id, stage => stage.Kind, StringComparer.Ordinal);
         using SqliteCommand query = MigrationQuery(source, tx, static sql => sql.CommandText = """
             SELECT stage_id,kind,external_reference,status FROM pipeline_stages WHERE operation_id=$operation;
             """);
@@ -212,7 +255,8 @@ public sealed partial class PipelineLedger
                 }
             }
             else if (kind == "github.actions" &&
-                rows.GetString(3) is PipelineStageStates.WaitingExternal or PipelineStageStates.Succeeded or PipelineStageStates.Failed)
+                     rows.GetString(3) is PipelineStageStates.WaitingExternal or PipelineStageStates.Succeeded
+                         or PipelineStageStates.Failed)
             {
                 throw new InvalidDataException("Historical GitHub stage is missing its provider binding.");
             }
@@ -235,17 +279,20 @@ public sealed partial class PipelineLedger
                 using (SqliteConnection to = OpenMigrationConnection(temporary, SqliteOpenMode.ReadWriteCreate))
                 {
                     from.BackupDatabase(to);
-                    using SqliteCommand journal = MigrationQuery(to, null, static sql => sql.CommandText = "PRAGMA journal_mode=DELETE;");
+                    using SqliteCommand journal = MigrationQuery(to, null,
+                        static sql => sql.CommandText = "PRAGMA journal_mode=DELETE;");
                     if (journal.ExecuteScalar() is not "delete")
                     {
                         throw new InvalidDataException("Pipeline backup must be a self-contained SQLite file.");
                     }
                 }
+
                 _ = VerifyBackup(temporary, fingerprint, ct);
                 using (FileStream flushed = File.Open(temporary, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
                 {
                     RandomAccess.FlushToDisk(flushed.SafeFileHandle);
                 }
+
                 ct.ThrowIfCancellationRequested();
                 DurableByteWriter.PublishNewFile(temporary, backup);
             }
@@ -254,6 +301,7 @@ public sealed partial class PipelineLedger
                 File.Delete(temporary);
             }
         }
+
         return VerifyBackup(backup, fingerprint, ct);
     }
 
@@ -266,6 +314,7 @@ public sealed partial class PipelineLedger
         {
             throw new InvalidDataException("Pipeline backup differs from the approved historical ledger.");
         }
+
         using FileStream bytes = File.OpenRead(backup);
         return Convert.ToHexStringLower(SHA256.HashData(bytes));
     }
@@ -273,12 +322,18 @@ public sealed partial class PipelineLedger
     private static void VerifyCommittedMigration(SqliteConnection db, SqliteTransaction tx, string approval,
         string backup, string fingerprint, CancellationToken ct)
     {
-        using SqliteCommand exists = MigrationQuery(db, tx, static sql => sql.CommandText = "SELECT count(*) FROM sqlite_schema WHERE name='pipeline_migration' AND type='table';");
+        using SqliteCommand exists = MigrationQuery(db, tx,
+            static sql =>
+                sql.CommandText =
+                    "SELECT count(*) FROM sqlite_schema WHERE name='pipeline_migration' AND type='table';");
         if (exists.ExecuteScalar() is not 1L)
         {
             throw new InvalidDataException("Pipeline ledger has no matching migration receipt.");
         }
-        using SqliteCommand query = MigrationQuery(db, tx, static sql => sql.CommandText = "SELECT approval,backup_path,backup_sha256 FROM pipeline_migration WHERE receipt=1;");
+
+        using SqliteCommand query = MigrationQuery(db, tx,
+            static sql =>
+                sql.CommandText = "SELECT approval,backup_path,backup_sha256 FROM pipeline_migration WHERE receipt=1;");
         using SqliteDataReader row = query.ExecuteReader();
         if (!row.Read() || row.GetString(0) != approval || !PathEquals(backup, row.GetString(1)) ||
             row.GetString(2) != VerifyBackup(backup, fingerprint, ct))
@@ -299,8 +354,8 @@ public sealed partial class PipelineLedger
         bytes.Write(application);
         List<string> tables = [];
         using (SqliteCommand schema = MigrationQuery(db, tx, static sql => sql.CommandText = """
-            SELECT type,name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name;
-            """))
+                   SELECT type,name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name;
+                   """))
         using (SqliteDataReader rows = schema.ExecuteReader())
         {
             while (rows.Read())
@@ -317,6 +372,7 @@ public sealed partial class PipelineLedger
                 }
             }
         }
+
         bytes.Write(false);
         foreach (string table in tables)
         {
@@ -332,6 +388,7 @@ public sealed partial class PipelineLedger
                     WriteSqliteValue(bytes, rows.GetValue(i));
                 }
             }
+
             bytes.Write(false);
         }
 
@@ -343,14 +400,23 @@ public sealed partial class PipelineLedger
     private static SqliteCommand MigrationRows(SqliteConnection db, SqliteTransaction tx, string table) =>
         table switch
         {
-            "pipeline_runs" => MigrationQuery(db, tx, static sql => sql.CommandText = "SELECT * FROM pipeline_runs ORDER BY operation_id;"),
-            "pipeline_stages" => MigrationQuery(db, tx, static sql => sql.CommandText = "SELECT * FROM pipeline_stages ORDER BY operation_id,stage_id;"),
-            "pipeline_events" => MigrationQuery(db, tx, static sql => sql.CommandText = "SELECT * FROM pipeline_events ORDER BY operation_id,revision;"),
-            "pipeline_child_launches" => MigrationQuery(db, tx, static sql => sql.CommandText = "SELECT * FROM pipeline_child_launches ORDER BY operation_id,stage_id;"),
-            "experiment_controller_approvals" => MigrationQuery(db, tx, static sql => sql.CommandText = "SELECT * FROM experiment_controller_approvals ORDER BY plan_id;"),
-            "experiment_results" => MigrationQuery(db, tx, static sql => sql.CommandText = "SELECT * FROM experiment_results ORDER BY plan_id;"),
-            "experiment_result_artifacts" => MigrationQuery(db, tx, static sql => sql.CommandText = "SELECT * FROM experiment_result_artifacts ORDER BY plan_id,ordinal;"),
-            "experiment_result_documents" => MigrationQuery(db, tx, static sql => sql.CommandText = "SELECT * FROM experiment_result_documents ORDER BY plan_id;"),
+            "pipeline_runs" => MigrationQuery(db, tx,
+                static sql => sql.CommandText = "SELECT * FROM pipeline_runs ORDER BY operation_id;"),
+            "pipeline_stages" => MigrationQuery(db, tx,
+                static sql => sql.CommandText = "SELECT * FROM pipeline_stages ORDER BY operation_id,stage_id;"),
+            "pipeline_events" => MigrationQuery(db, tx,
+                static sql => sql.CommandText = "SELECT * FROM pipeline_events ORDER BY operation_id,revision;"),
+            "pipeline_child_launches" => MigrationQuery(db, tx,
+                static sql =>
+                    sql.CommandText = "SELECT * FROM pipeline_child_launches ORDER BY operation_id,stage_id;"),
+            "experiment_controller_approvals" => MigrationQuery(db, tx,
+                static sql => sql.CommandText = "SELECT * FROM experiment_controller_approvals ORDER BY plan_id;"),
+            "experiment_results" => MigrationQuery(db, tx,
+                static sql => sql.CommandText = "SELECT * FROM experiment_results ORDER BY plan_id;"),
+            "experiment_result_artifacts" => MigrationQuery(db, tx,
+                static sql => sql.CommandText = "SELECT * FROM experiment_result_artifacts ORDER BY plan_id,ordinal;"),
+            "experiment_result_documents" => MigrationQuery(db, tx,
+                static sql => sql.CommandText = "SELECT * FROM experiment_result_documents ORDER BY plan_id;"),
             _ => throw new InvalidDataException("Unknown table in historical pipeline ledger: " + table)
         };
 
@@ -385,7 +451,9 @@ public sealed partial class PipelineLedger
 
     private static (long Version, long Application) ReadFormat(SqliteConnection db, SqliteTransaction tx)
     {
-        using SqliteCommand query = MigrationQuery(db, tx, static sql => sql.CommandText = "SELECT user_version,application_id FROM pragma_user_version,pragma_application_id;");
+        using SqliteCommand query = MigrationQuery(db, tx,
+            static sql =>
+                sql.CommandText = "SELECT user_version,application_id FROM pragma_user_version,pragma_application_id;");
         using SqliteDataReader row = query.ExecuteReader();
         _ = row.Read();
         return (row.GetInt64(0), row.GetInt64(1));
@@ -394,7 +462,8 @@ public sealed partial class PipelineLedger
     private static int RequireHistorical(SqliteConnection db, SqliteTransaction tx)
     {
         (long version, long application) = ReadFormat(db, tx);
-        return version is >= 1 and <= 4 && application == 0 ? (int)version
+        return version is >= 1 and <= 4 && application == 0
+            ? (int)version
             : throw new InvalidDataException("Pipeline migration requires a historical ledger in format 1 through 4.");
     }
 
@@ -416,6 +485,7 @@ public sealed partial class PipelineLedger
             {
                 MigrateCommand(db, null, static sql => sql.CommandText = "PRAGMA synchronous=FULL;");
             }
+
             return db;
         }
         catch
@@ -425,7 +495,8 @@ public sealed partial class PipelineLedger
         }
     }
 
-    private static SqliteCommand MigrationQuery(SqliteConnection db, SqliteTransaction? tx, Action<SqliteCommand> configure)
+    private static SqliteCommand MigrationQuery(SqliteConnection db, SqliteTransaction? tx,
+        Action<SqliteCommand> configure)
     {
         SqliteCommand command = db.CreateCommand();
         command.Transaction = tx;
@@ -448,12 +519,14 @@ public sealed partial class PipelineLedger
         {
             throw new InvalidDataException("Pipeline migration output overlaps the ledger or its document store.");
         }
+
         ArtifactStoreFiles.RequireUnredirected(absolute);
         return absolute;
     }
 
     private static bool PathEquals(string first, string second) =>
-        string.Equals(first, second, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        string.Equals(first, second,
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     private static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 }

@@ -27,8 +27,8 @@ public sealed class GitHubActionsHttpReader(HttpClient client, string? token = n
         }
 
         string uri = "https://api.github.com/repos/" + expected.Repository + "/actions/runs/" +
-            expected.RunId.ToString(CultureInfo.InvariantCulture) + "/attempts/" +
-            expected.RunAttempt.ToString(CultureInfo.InvariantCulture);
+                     expected.RunId.ToString(CultureInfo.InvariantCulture) + "/attempts/" +
+                     expected.RunAttempt.ToString(CultureInfo.InvariantCulture);
         using HttpRequestMessage request = new(HttpMethod.Get, uri);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         request.Headers.UserAgent.ParseAdd("CMakeWorkflow-Pipelines/1.0");
@@ -92,38 +92,43 @@ public sealed class GitHubActionsHttpReader(HttpClient client, string? token = n
         return conclusion.ValueKind is not (JsonValueKind.Null or JsonValueKind.String)
             ? throw new InvalidDataException("Invalid GitHub run conclusion.")
             : new GitHubRunAttempt(id, (int)attempt, Text(repository, "full_name"), path,
-            Text(root, "head_sha"), Text(root, "status"),
-            conclusion.ValueKind == JsonValueKind.Null ? null : conclusion.GetString(),
-            Convert.ToHexString(SHA256.HashData(body)),
-            OptionalText(root, "event"), OptionalText(root, "display_title"));
+                Text(root, "head_sha"), Text(root, "status"),
+                conclusion.ValueKind == JsonValueKind.Null ? null : conclusion.GetString(),
+                Convert.ToHexString(SHA256.HashData(body)),
+                OptionalText(root, "event"), OptionalText(root, "display_title"));
     }
 
     private static JsonElement Object(JsonElement parent, string property)
     {
         JsonElement child = parent.GetProperty(property);
-        return child.ValueKind == JsonValueKind.Object ? child :
-            throw new InvalidDataException($"GitHub field '{property}' must be an object.");
+        return child.ValueKind == JsonValueKind.Object
+            ? child
+            : throw new InvalidDataException($"GitHub field '{property}' must be an object.");
     }
 
     private static string Text(JsonElement parent, string property)
     {
         JsonElement child = parent.GetProperty(property);
         return child.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(child.GetString())
-            ? child.GetString()! : throw new InvalidDataException($"GitHub field '{property}' must be a nonempty string.");
+            ? child.GetString()!
+            : throw new InvalidDataException($"GitHub field '{property}' must be a nonempty string.");
     }
 
     private static string? OptionalText(JsonElement parent, string property)
     {
         return !parent.TryGetProperty(property, out JsonElement value) || value.ValueKind == JsonValueKind.Null
-            ? null : value.ValueKind == JsonValueKind.String
-                ? value.GetString() : throw new InvalidDataException($"Invalid GitHub field '{property}'.");
+            ? null
+            : value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : throw new InvalidDataException($"Invalid GitHub field '{property}'.");
     }
 
     private static long Number(JsonElement parent, string property)
     {
         JsonElement child = parent.GetProperty(property);
         return child.ValueKind == JsonValueKind.Number && child.TryGetInt64(out long value)
-            ? value : throw new InvalidDataException($"GitHub field '{property}' must be an integer.");
+            ? value
+            : throw new InvalidDataException($"GitHub field '{property}' must be an integer.");
     }
 
     private static bool SafeRepository(string? value)

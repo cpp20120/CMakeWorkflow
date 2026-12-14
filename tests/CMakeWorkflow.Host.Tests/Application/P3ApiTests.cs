@@ -51,8 +51,11 @@ internal static class P3ApiTests
                 _ = result.CreateStartOptions("should-not-start");
                 throw new System.Diagnostics.UnreachableException("Invalid preflight result was accepted for start");
             }
-            catch (InvalidOperationException) { }
+            catch (InvalidOperationException)
+            {
+            }
         }
+
         Check(!Directory.Exists(nonexistentOutput), "create start options performed dispatch");
 
         BuildContextObservation observed = await sdk.Targets.InspectContextAsync(result.Nodes[0].BuildDirectory, ct);
@@ -91,6 +94,7 @@ internal static class P3ApiTests
         {
             refused = true;
         }
+
         Check(refused, "expected stable manifest_changed refusal");
         Check(!Directory.Exists(nonexistentOutput), "digest refusal created output directory");
 
@@ -104,6 +108,7 @@ internal static class P3ApiTests
         {
             refused = true;
         }
+
         Check(refused, "outside workspace was not rejected");
 
         // Doctor and PlanFix inspect only; never call ApplyFix for a real plan
@@ -124,8 +129,15 @@ internal static class P3ApiTests
         {
             _ = await sdk.Provisioning.ApplyFixAsync(new("p3-apply-refusal", "no-such-plan"), ct);
         }
-        catch (RemoteInvocationException) { invalidPlanRejected = true; }
-        catch (CMakeWorkflowRpcRefusalException) { invalidPlanRejected = true; }
+        catch (RemoteInvocationException)
+        {
+            invalidPlanRejected = true;
+        }
+        catch (CMakeWorkflowRpcRefusalException)
+        {
+            invalidPlanRejected = true;
+        }
+
         Check(invalidPlanRejected, "invalid plan was accepted for installation");
         Check(!Directory.Exists(nonexistentOutput), "Doctor/Fix inspection dispatched workflow");
         Console.WriteLine("P3 API wire checks passed: preflight, digest, isolation, Doctor, planFix, explicit apply.");

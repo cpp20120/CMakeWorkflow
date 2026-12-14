@@ -6,9 +6,11 @@ namespace CMakeWorkflow.Storage.Documents;
 
 internal static class HistoricalScheduleDocuments
 {
-    private static string Store(string run) => Path.Combine(DirectoryIdentity.CanonicalExistingDirectory(run, allowMissing: true), "historical.documents");
+    private static string Store(string run) =>
+        Path.Combine(DirectoryIdentity.CanonicalExistingDirectory(run, allowMissing: true), "historical.documents");
 
-    internal static string BlobPath(string run, string digest) => CampaignEvidenceDocuments.BlobPath(Store(run), new(digest));
+    internal static string BlobPath(string run, string digest) =>
+        CampaignEvidenceDocuments.BlobPath(Store(run), new(digest));
 
     internal static async Task<OrderedCommandJournal.HistoricalScheduleReference> PublishAsync(string run,
         HistoricalScheduleEvidence schedule, CancellationToken ct)
@@ -25,6 +27,7 @@ internal static class HistoricalScheduleDocuments
             CampaignDocumentBinding.Parse(binding.Document, binding.Blob, DocumentCodec.HistoricalScheduleCapnp),
             HistoricalScheduleEvidence.Decode, guard, ct);
         return schedule.PublicSha256 == binding.PublicSha256
-            ? schedule : throw new InvalidDataException("Historical schedule identity mismatch.");
+            ? schedule
+            : throw new InvalidDataException("Historical schedule identity mismatch.");
     }
 }

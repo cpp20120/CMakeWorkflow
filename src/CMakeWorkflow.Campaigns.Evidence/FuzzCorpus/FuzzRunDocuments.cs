@@ -8,7 +8,8 @@ internal static class FuzzRunDocuments
     internal static string StorePath(string run) =>
         CampaignEvidenceDocuments.RunStorePath(run);
 
-    internal static string BlobPath(string run, string digest) => CampaignEvidenceDocuments.BlobPath(StorePath(run), new(digest));
+    internal static string BlobPath(string run, string digest) =>
+        CampaignEvidenceDocuments.BlobPath(StorePath(run), new(digest));
 
     internal static Task<DocumentDescriptor> PublishDefinitionAsync(string run, FuzzDefinition definition,
         Action<string>? pathGuard, CancellationToken ct) =>
@@ -18,8 +19,10 @@ internal static class FuzzRunDocuments
         Action<string>? pathGuard, CancellationToken ct, string reference = "corpus") =>
         PublishAsync(run, FuzzCorpusInventory.Encode(entries), DocumentCodec.FuzzCorpusCapnp, reference, pathGuard, ct);
 
-    internal static Task<DocumentDescriptor> PublishResultAsync(string run, FuzzRunReport report, Action<string>? pathGuard,
-        CancellationToken ct) => PublishAsync(run, FuzzNativeResult.Encode(report), DocumentCodec.FuzzResultCapnp, "result", pathGuard, ct);
+    internal static Task<DocumentDescriptor> PublishResultAsync(string run, FuzzRunReport report,
+        Action<string>? pathGuard,
+        CancellationToken ct) => PublishAsync(run, FuzzNativeResult.Encode(report), DocumentCodec.FuzzResultCapnp,
+        "result", pathGuard, ct);
 
     private static Task<DocumentDescriptor> PublishAsync(string run, byte[] frame, DocumentCodec codec,
         string reference, Action<string>? pathGuard, CancellationToken ct) =>
@@ -42,11 +45,13 @@ internal static class FuzzRunDocuments
         FuzzRunReport report = await ReadAsync(run, "result", DocumentCodec.FuzzResultCapnp, id, blob,
             FuzzNativeResult.Decode, pathGuard, ct);
         if (report.StartedAt != terminal.StartedAt || report.FinishedAt != terminal.FinishedAt ||
-            report.Status != terminal.Status || report.NativeEvidenceVersion != (terminal.TrialJournal is null ? 1 : 2) ||
+            report.Status != terminal.Status ||
+            report.NativeEvidenceVersion != (terminal.TrialJournal is null ? 1 : 2) ||
             (report.Status == "succeeded" && terminal.FinalCorpusDocumentId is null))
         {
             throw new InvalidDataException("Native fuzz result differs from terminal evidence.");
         }
+
         if (terminal.DefinitionDocumentId is { } definitionId && terminal.DefinitionBlobId is { } definitionBlob)
         {
             FuzzDefinition definition = await ReadAsync(run, "definition", DocumentCodec.FuzzDefinitionCapnp,

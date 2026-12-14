@@ -16,13 +16,16 @@ public static class ExperimentPlanner
     public static Task<PreparedExperimentPlan> CreateAsync(ExperimentPlanOptions options, string storeDirectory,
         CancellationToken ct = default) => CreateAsync(options, storeDirectory, null, ct);
 
-    internal sealed record BinaryPlanning(string? EnvironmentLockIdentity, Func<WorkflowDocument, byte[]> EncodeWorkflow,
+    internal sealed record BinaryPlanning(
+        string? EnvironmentLockIdentity,
+        Func<WorkflowDocument, byte[]> EncodeWorkflow,
         Func<VcpkgProjectPlan, byte[]> EncodeDependencyPlan)
     {
         internal ControllerPlanning? Controller { get; init; }
     }
 
-    internal sealed record ControllerPlanning(string FileName,
+    internal sealed record ControllerPlanning(
+        string FileName,
         Func<ExperimentPlan, string, CancellationToken, Task<(string Id, byte[] Frame)>> EncodeAsync,
         Func<string, string, CancellationToken, Task<ExperimentPlan>> ReadAsync);
 
@@ -45,27 +48,36 @@ public static class ExperimentPlanner
         if ((options.ConfigurePreset is null && options.Configuration is null) ||
             (options.ConfigurePreset is not null && options.Vcpkg))
         {
-            throw new ArgumentException("Select a configure preset, or specify a managed Clang configuration. Vcpkg requires managed Clang.", nameof(options));
+            throw new ArgumentException(
+                "Select a configure preset, or specify a managed Clang configuration. Vcpkg requires managed Clang.",
+                nameof(options));
         }
+
         bool needsNativeLock = native is not null && options.ConfigurePreset is null;
         if (needsNativeLock
-            ? native?.EnvironmentLockIdentity is not { Length: 64 } identity || !identity.All(char.IsAsciiHexDigitLower)
-            : native?.EnvironmentLockIdentity is not null)
+                ? native?.EnvironmentLockIdentity is not { Length: 64 } identity ||
+                  !identity.All(char.IsAsciiHexDigitLower)
+                : native?.EnvironmentLockIdentity is not null)
         {
-            throw new ArgumentException("Native managed experiments require an approved binary environment lock identity.", nameof(options));
+            throw new ArgumentException(
+                "Native managed experiments require an approved binary environment lock identity.", nameof(options));
         }
+
         string[] args = [.. options.BenchmarkArguments];
         string[] targets = [.. options.BuildTargets];
         if (options.Repeats is < 1 or > 200 ||
             args.Any(argument => argument is null || argument.Contains('\0', StringComparison.Ordinal)))
         {
-            throw new ArgumentException("Benchmark repeats must be 1 to 200 and arguments must not contain NUL characters.", nameof(options));
+            throw new ArgumentException(
+                "Benchmark repeats must be 1 to 200 and arguments must not contain NUL characters.", nameof(options));
         }
+
         ExperimentHost host = options.Host.Normalize();
         string root = Path.GetFullPath(storeDirectory);
         _ = Directory.CreateDirectory(root);
         string scratch = Path.Combine(root, ".experiment-" + Guid.NewGuid().ToString("N"));
-        _ = Directory.CreateDirectory(scratch, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        _ = Directory.CreateDirectory(scratch,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         try
         {
@@ -105,10 +117,12 @@ public static class ExperimentPlanner
                     ? await ExperimentPlan.ReadAsync(stored, id, ct)
                     : await controller.ReadAsync(stored, id, ct);
                 PreparedExperimentPlan existing = PreparedExperimentPlan.FromPlan(existingPlan, id, stored);
-                await using FileStream archive = await ExperimentService.OpenVerifiedArchiveAsync(existing.Stage.Bundle!,
+                await using FileStream archive = await ExperimentService.OpenVerifiedArchiveAsync(
+                    existing.Stage.Bundle!,
                     existing.ArchivePath, ct);
                 return existing;
             }
+
             return PreparedExperimentPlan.FromPlan(plan, id, Path.Combine(destination, file));
         }
         finally
@@ -126,11 +140,13 @@ public static class ExperimentPlanner
         CancellationToken ct)
     {
         if (!Uri.TryCreate(repository, UriKind.Absolute, out Uri? uri) ||
-            (uri.Scheme != "https" && !(uri.IsFile && uri.Host.Length == 0 && repository.StartsWith("file:///", StringComparison.Ordinal))) ||
+            (uri.Scheme != "https" && !(uri.IsFile && uri.Host.Length == 0 &&
+                                        repository.StartsWith("file:///", StringComparison.Ordinal))) ||
             uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0)
         {
             throw new ArgumentException("Use a public HTTPS Git URL or an absolute file:/// Git URL.");
         }
+
         if (revision.Length is 0 or > 256 || revision.StartsWith('-') || revision.Any(c =>
                 !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_' or '/' or '.')) ||
             revision.Contains("..", StringComparison.Ordinal))
@@ -142,18 +158,22 @@ public static class ExperimentPlanner
         {
             RequireLiteral(preset, "preset");
         }
+
         if (configuration is not null)
         {
             RequireLiteral(configuration, "configuration");
         }
+
         if (targets.Length > 16)
         {
             throw new ArgumentException("An experiment supports at most 16 explicit build targets.");
         }
+
         foreach (string target in targets)
         {
             RequireLiteral(target, "build target");
         }
+
         if (benchmark is not null)
         {
             RequireLiteral(benchmark, "benchmark target");
@@ -168,9 +188,12 @@ public static class ExperimentPlanner
         {
             Dictionary<string, string?> environment = GetGitEnvironment();
             _ = await GitAsync(checkout.FullName, ["init", "--template="], environment, ct);
-            _ = await GitAsync(checkout.FullName, ["fetch", "--depth=1", "--no-tags", "--no-recurse-submodules",
-                "--", uri.AbsoluteUri, revision], environment, ct);
-            string commit = await GitAsync(checkout.FullName, ["rev-parse", "--verify", "FETCH_HEAD^{commit}"], environment, ct);
+            _ = await GitAsync(checkout.FullName, [
+                "fetch", "--depth=1", "--no-tags", "--no-recurse-submodules",
+                "--", uri.AbsoluteUri, revision
+            ], environment, ct);
+            string commit = await GitAsync(checkout.FullName, ["rev-parse", "--verify", "FETCH_HEAD^{commit}"],
+                environment, ct);
             _ = await GitAsync(checkout.FullName, ["checkout", "--detach", commit], environment, ct);
 
             GitSourceSelection selected = await new GitSourceSelector("git", environment)
@@ -180,20 +203,26 @@ public static class ExperimentPlanner
             {
                 throw new InvalidDataException("Incomplete, changed or oversized Git source selection.");
             }
+
             if (!selected.Files.Contains("CMakeLists.txt", StringComparer.Ordinal))
             {
                 throw new InvalidDataException("The selected commit needs CMakeLists.txt at the repository root.");
             }
+
             if (preset is not null && !selected.Files.Contains("CMakePresets.json", StringComparer.Ordinal))
             {
-                throw new InvalidDataException("Add a committed root CMakePresets.json with a Linux configure preset, or use --managed-clang --config Release.");
+                throw new InvalidDataException(
+                    "Add a committed root CMakePresets.json with a Linux configure preset, or use --managed-clang --config Release.");
             }
 
-            IReadOnlySet<string> executable = await VerifyCheckoutAsync(checkout.FullName, selected.Files, environment, ct);
+            IReadOnlySet<string> executable =
+                await VerifyCheckoutAsync(checkout.FullName, selected.Files, environment, ct);
             List<SnapshotFile> evidence = [];
             long total = 0;
-            await using FileStream archive = File.Open(archivePath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
-            await using (ZipArchive zip = await ZipArchive.CreateAsync(archive, ZipArchiveMode.Create, leaveOpen: true, entryNameEncoding: null, cancellationToken: ct))
+            await using FileStream archive =
+                File.Open(archivePath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+            await using (ZipArchive zip = await ZipArchive.CreateAsync(archive, ZipArchiveMode.Create, leaveOpen: true,
+                             entryNameEncoding: null, cancellationToken: ct))
             {
                 foreach (string relative in selected.Files.Order(StringComparer.Ordinal))
                 {
@@ -202,8 +231,10 @@ public static class ExperimentPlanner
                     if (file.LinkTarget is not null || file.Length > ExperimentSourceBundle.MaximumFileBytes ||
                         file.Length > ExperimentSourceBundle.MaximumSourceBytes - total)
                     {
-                        throw new InvalidDataException($"Unsupported file or source size exceeds transfer limit: {relative}");
+                        throw new InvalidDataException(
+                            $"Unsupported file or source size exceeds transfer limit: {relative}");
                     }
+
                     await using FileStream input = file.OpenRead();
                     ReadOnlyMemory<byte> lfsSignature = "version https://git-lfs.github.com/spec/v1"u8.ToArray();
                     if (input.Length >= lfsSignature.Length)
@@ -215,6 +246,7 @@ public static class ExperimentPlanner
                             throw new InvalidDataException($"Git LFS pointers are unsupported: {relative}");
                         }
                     }
+
                     input.Position = 0;
                     string hash = Convert.ToHexString(await SHA256.HashDataAsync(input, ct));
                     total += input.Length;
@@ -224,15 +256,19 @@ public static class ExperimentPlanner
                     input.Position = 0;
                     ZipArchiveEntry entry = zip.CreateEntry(relative, CompressionLevel.NoCompression);
                     entry.LastWriteTime = DateTimeOffset.UnixEpoch.AddYears(10);
-                    entry.ExternalAttributes = canExecute ? ExperimentSourceBundle.ExecutableFile : ExperimentSourceBundle.RegularFile;
+                    entry.ExternalAttributes = canExecute
+                        ? ExperimentSourceBundle.ExecutableFile
+                        : ExperimentSourceBundle.RegularFile;
                     await using Stream output = await entry.OpenAsync(ct);
                     await input.CopyToAsync(output, ct);
                 }
             }
+
             if (archive.Length > ExperimentSourceBundle.MaximumArchiveBytes)
             {
                 throw new InvalidDataException("Source ZIP exceeds the archive size limit, including file metadata.");
             }
+
             archive.Position = 0;
             string archiveHash = Convert.ToHexString(await SHA256.HashDataAsync(archive, ct));
             string snapshotId = SnapshotIdentity.GetId(evidence);
@@ -244,15 +280,21 @@ public static class ExperimentPlanner
             {
                 dependencies = dependencies with { EnvironmentSha256 = environmentLock! };
             }
-            string? dependencyDigest = dependencies is null ? null : native is not null
-                ? ExperimentPlan.NativeDependencyIdentity(native.EncodeDependencyPlan(dependencies))
-                : ManagedEnvironmentIdentity.Hash(VcpkgProjectPlanning.Serialize(dependencies));
-            WorkflowDocument document = CreateManifest(preset, configuration, targets, benchmark, repeats, arguments, profile,
+
+            string? dependencyDigest = dependencies is null
+                ? null
+                : native is not null
+                    ? ExperimentPlan.NativeDependencyIdentity(native.EncodeDependencyPlan(dependencies))
+                    : ManagedEnvironmentIdentity.Hash(VcpkgProjectPlanning.Serialize(dependencies));
+            WorkflowDocument document = CreateManifest(preset, configuration, targets, benchmark, repeats, arguments,
+                profile,
                 dependencyDigest, environmentLock ?? dependencies?.EnvironmentSha256);
             byte[]? frame = native?.EncodeWorkflow(document);
-            string manifest = native is not null ? "" : JsonSerializer.Serialize(document, ExperimentPlanJson.Default.WorkflowDocument) + "\n";
+            string manifest = native is not null
+                ? ""
+                : JsonSerializer.Serialize(document, ExperimentPlanJson.Default.WorkflowDocument) + "\n";
             return manifest.Length <= ExperimentStageRequest.MaximumManifestCharacters &&
-                (frame is null || frame.Length <= WorkflowManifestPreparation.MaximumBytes)
+                   (frame is null || frame.Length <= WorkflowManifestPreparation.MaximumBytes)
                 ? new(native is not null ? 3 : 2, uri.AbsoluteUri, revision, commit, host, snapshotId,
                     ExperimentPlan.Hash(frame ?? Encoding.UTF8.GetBytes(manifest)), manifest, [])
                 {
@@ -260,7 +302,8 @@ public static class ExperimentPlanner
                     DependencyPlanSha256 = dependencyDigest,
                     BinaryManifest = frame is null ? (ReadOnlyMemory<byte>?)null : (ReadOnlyMemory<byte>)frame
                 }
-                : throw new ArgumentException("Generated manifest is too large. Reduce benchmark arguments or repetitions.");
+                : throw new ArgumentException(
+                    "Generated manifest is too large. Reduce benchmark arguments or repetitions.");
         }
         finally
         {
@@ -283,31 +326,38 @@ public static class ExperimentPlanner
             string path = entry[(tab + 1)..];
             if (fields[0] is not ("100644" or "100755"))
             {
-                throw new InvalidDataException($"Unsupported Git mode {fields[0]}: {path}. Experiment snapshots require regular files.");
+                throw new InvalidDataException(
+                    $"Unsupported Git mode {fields[0]}: {path}. Experiment snapshots require regular files.");
             }
+
             if (path.Length > 1024)
             {
                 throw new InvalidDataException($"Experiment source path exceeds 1024 characters: {path}");
             }
+
             ids.Add(path, fields[1]);
             if (fields[0] == "100755")
             {
                 _ = executable.Add(path);
             }
         }
+
         foreach (string[] batch in files.Chunk(32))
         {
             string hashes = await GitAsync(root, ["hash-object", "--no-filters", "--", .. batch], environment, ct);
             if (!hashes.Split('\n', StringSplitOptions.TrimEntries).SequenceEqual(batch.Select(path => ids[path])))
             {
-                throw new InvalidDataException("Git checkout differs from committed blobs. Remove checkout-transforming attributes or use a revision with byte-identical checkout.");
+                throw new InvalidDataException(
+                    "Git checkout differs from committed blobs. Remove checkout-transforming attributes or use a revision with byte-identical checkout.");
             }
         }
+
         return executable;
     }
 
     private static WorkflowDocument CreateManifest(string? preset, string? configuration, string[] targets,
-        string? benchmark, int repeats, string[] arguments, bool profile, string? dependencyDigest, string? environmentDigest)
+        string? benchmark, int repeats, string[] arguments, bool profile, string? dependencyDigest,
+        string? environmentDigest)
     {
         const string context = "experiment";
         WorkflowContext build = new()
@@ -318,7 +368,8 @@ public static class ExperimentPlanner
             Configuration = configuration,
             Mode = "managed",
             Toolchain = preset is null
-                ? new WorkflowToolchainBinding(EnvironmentProfileId: "linux-managed-clang", Generator: "Ninja Multi-Config")
+                ? new WorkflowToolchainBinding(EnvironmentProfileId: "linux-managed-clang",
+                    Generator: "Ninja Multi-Config")
                 {
                     VcpkgProjectSha256 = dependencyDigest,
                     EnvironmentLockSha256 = environmentDigest
@@ -331,9 +382,11 @@ public static class ExperimentPlanner
         foreach (string target in targets.Length == 0 ? ["all"] : targets)
         {
             string id = "build_" + document.Nodes.Count.ToString(CultureInfo.InvariantCulture);
-            document.Nodes.Add(new() { Id = id, Kind = "invoke", Context = context, Target = target, DependsOn = [prerequisite] });
+            document.Nodes.Add(new()
+            { Id = id, Kind = "invoke", Context = context, Target = target, DependsOn = [prerequisite] });
             prerequisite = id;
         }
+
         document.Nodes.Add(new() { Id = "ctest", Kind = "ctest", Context = context, DependsOn = [prerequisite] });
         if (benchmark is not null)
         {
@@ -351,6 +404,7 @@ public static class ExperimentPlanner
                     timing.DependsOn[0] = binary.Id;
                 }
             }
+
             document.Nodes.AddRange(benchmarkNodes);
             if (profile)
             {
@@ -366,6 +420,7 @@ public static class ExperimentPlanner
                 });
             }
         }
+
         return document;
     }
 
@@ -378,6 +433,7 @@ public static class ExperimentPlanner
         {
             environment[name] = null;
         }
+
         environment["GIT_CONFIG_NOSYSTEM"] = "1";
         environment["GIT_CONFIG_GLOBAL"] = "/dev/null";
         environment["GIT_ATTR_NOSYSTEM"] = "1";
@@ -393,7 +449,8 @@ public static class ExperimentPlanner
             ["-c", "core.hooksPath=/dev/null", "-c", "core.attributesFile=/dev/null", .. arguments],
             root, TimeSpan.FromMinutes(2), environment, ct);
         return result.TimedOut || result.ExitCode != 0
-            ? throw new IOException($"Git {arguments[0]} failed. Verify the URL, ref, and repository access. {result.Stderr?.Trim()}")
+            ? throw new IOException(
+                $"Git {arguments[0]} failed. Verify the URL, ref, and repository access. {result.Stderr?.Trim()}")
             : (result.Stdout ?? "").Trim();
     }
 
@@ -406,7 +463,6 @@ public static class ExperimentPlanner
         }
     }
 }
-
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = true)]
 [JsonSerializable(typeof(ExperimentPlan))]

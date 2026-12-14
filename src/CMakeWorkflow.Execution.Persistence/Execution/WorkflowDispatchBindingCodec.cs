@@ -9,16 +9,30 @@ namespace CMakeWorkflow.CMake.Execution;
 // Wire-only projection: no resolved environment, planner or executor types cross this boundary.
 internal sealed record DispatchArtifactBinding(string OutputRoot, string InputPrefix);
 
-internal sealed record DispatchDependencyBinding(string Triplet, string ManifestRoot, string InstalledDirectory,
-    string VcpkgToolchain, string ChainloadToolchain);
+internal sealed record DispatchDependencyBinding(
+    string Triplet,
+    string ManifestRoot,
+    string InstalledDirectory,
+    string VcpkgToolchain,
+    string ChainloadToolchain);
 
-internal sealed record DispatchRuntimeBinding(string Fingerprint, string EnvironmentSha256,
-    string? EnvironmentLockIdentity, string? DependencyPlanIdentity, string? DependencyReceiptIdentity,
+internal sealed record DispatchRuntimeBinding(
+    string Fingerprint,
+    string EnvironmentSha256,
+    string? EnvironmentLockIdentity,
+    string? DependencyPlanIdentity,
+    string? DependencyReceiptIdentity,
     DispatchDependencyBinding? Vcpkg);
 
-internal sealed record DispatchBindingNode(string Id, string Kind, CMakeTargetRef Target,
-    RequestedBuildContext Requested, string WorkingDirectory, IReadOnlyList<string> Dependencies,
-    string? CompilerCacheFingerprint, DispatchRuntimeBinding? Runtime);
+internal sealed record DispatchBindingNode(
+    string Id,
+    string Kind,
+    CMakeTargetRef Target,
+    RequestedBuildContext Requested,
+    string WorkingDirectory,
+    IReadOnlyList<string> Dependencies,
+    string? CompilerCacheFingerprint,
+    DispatchRuntimeBinding? Runtime);
 
 // A bounded immutable dispatch record. Secrets remain in the resolved runtime.
 internal static class WorkflowDispatchBindingCodec
@@ -53,6 +67,7 @@ internal static class WorkflowDispatchBindingCodec
             root.SetManifestArtifactRoot(artifacts.OutputRoot);
             root.SetManifestInputPrefix(artifacts.InputPrefix);
         }
+
         Binding.DispatchBinding.NodesListBuilder nodes = root.InitNodes(planNodes.Count);
         for (int i = 0; i < nodes.Count; i++)
         {
@@ -90,6 +105,7 @@ internal static class WorkflowDispatchBindingCodec
                     value.SetDependencyPlanIdentity(runtime.DependencyPlanIdentity);
                     value.SetDependencyReceiptIdentity(runtime.DependencyReceiptIdentity);
                 }
+
                 if (runtime.Vcpkg is { } vcpkg)
                 {
                     value.SetDependencyTriplet(vcpkg.Triplet);
@@ -108,7 +124,8 @@ internal static class WorkflowDispatchBindingCodec
     {
         using IncrementalHash digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         digest.AppendData(documentPlan
-            ? "cmwf-cmake-dispatch-binding-v2\n"u8 : "cmwf-cmake-dispatch-binding-v1\n"u8);
+            ? "cmwf-cmake-dispatch-binding-v2\n"u8
+            : "cmwf-cmake-dispatch-binding-v1\n"u8);
         digest.AppendData(bytes);
         return Convert.ToHexStringLower(digest.GetHashAndReset());
     }

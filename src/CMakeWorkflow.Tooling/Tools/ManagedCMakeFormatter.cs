@@ -33,8 +33,9 @@ internal static class ManagedCMakeFormatter
 
     internal static ManagedToolRelease? ForHost(ToolPlatform platform, Architecture architecture)
     {
-        bool gnu = platform == ToolPlatform.Linux && System.Version.TryParse(ManagedLinuxSdk.ReadGlibcVersion(), out Version? glibc)
-            && glibc >= MinimumGlibc;
+        bool gnu = platform == ToolPlatform.Linux && System.Version.TryParse(ManagedLinuxSdk.ReadGlibcVersion(),
+                                                      out Version? glibc)
+                                                  && glibc >= MinimumGlibc;
         string? rid = (platform, architecture) switch
         {
             (ToolPlatform.Linux, Architecture.X64) => gnu ? "linux-x64" : "linux-musl-x64",
@@ -51,7 +52,8 @@ internal static class ManagedCMakeFormatter
     {
         string root = $"{Id}-{Version}-{triple}";
         string extension = platform == "win-x64" ? ".zip" : ".tar.gz";
-        return new(Id, Version, platform, $"https://github.com/cmakefmt/cmakefmt/releases/download/v{Version}/{root}{extension}",
+        return new(Id, Version, platform,
+            $"https://github.com/cmakefmt/cmakefmt/releases/download/v{Version}/{root}{extension}",
             hash, tree, root);
     }
 }

@@ -9,6 +9,7 @@ namespace CMakeWorkflow.Storage.Documents.Workspaces;
 internal static class WorkspaceRetentionWire
 {
     internal const int MaximumBytes = 256 * 1024;
+
     private static readonly MessageLimits Limits = MessageLimits.Default with
     {
         MaxMessageBytes = MaximumBytes - 8,
@@ -37,6 +38,7 @@ internal static class WorkspaceRetentionWire
         {
             root.SetOwner(WorkspaceIdentity.Encode(owner.Value));
         }
+
         if (intent.Subject is { } subject)
         {
             Write(root.InitTarget(), subject.Resource);
@@ -45,16 +47,21 @@ internal static class WorkspaceRetentionWire
                 Write(root.InitBinding(), binding);
             }
         }
+
         if (intent.Reason is { } reason)
         {
             root.SetReason(reason);
         }
+
         root.SetDuration(intent.Duration?.Ticks ?? 0);
         if (!intent.Rules.IsDefaultOrEmpty)
         {
-            RetentionRule[] rules = [.. intent.Rules.OrderBy(static rule => rule.Family)
-                .ThenBy(static rule => rule.Target?.Domain.Value).ThenBy(static rule => rule.Target?.Kind)
-                .ThenBy(static rule => rule.Target?.NativeId, StringComparer.Ordinal)];
+            RetentionRule[] rules =
+            [
+                .. intent.Rules.OrderBy(static rule => rule.Family)
+                    .ThenBy(static rule => rule.Target?.Domain.Value).ThenBy(static rule => rule.Target?.Kind)
+                    .ThenBy(static rule => rule.Target?.NativeId, StringComparer.Ordinal)
+            ];
             Wire.RetentionMutation.RulesListBuilder list = root.InitRules(rules.Length);
             for (int i = 0; i < rules.Length; i++)
             {
@@ -68,6 +75,7 @@ internal static class WorkspaceRetentionWire
                 }
             }
         }
+
         return Finish(message);
     }
 
@@ -78,20 +86,28 @@ internal static class WorkspaceRetentionWire
         {
             throw new InvalidDataException("Unsupported retention intent frame.");
         }
+
         ImmutableArray<RetentionRule>.Builder rules = ImmutableArray.CreateBuilder<RetentionRule>(root.Rules.Count);
         for (int i = 0; i < root.Rules.Count; i++)
         {
             Wire.Rule.Reader rule = root.Rules[i];
-            rules.Add(new((RetentionFamily)rule.Family, (RetentionMode)rule.Mode, rule.HasTarget ? Read(rule.Target) : null,
+            rules.Add(new((RetentionFamily)rule.Family, (RetentionMode)rule.Mode,
+                rule.HasTarget ? Read(rule.Target) : null,
                 rule.Duration == 0 ? null : TimeSpan.FromTicks(rule.Duration)));
         }
+
         RetentionIntent intent = new(WorkspaceIdentity.Parse(root.DecodeCatalog()),
             new(new(WorkspaceIdentity.Parse(root.DecodeWorkspace())), new(root.WorkspaceRevision)),
-            new(WorkspaceIdentity.Parse(root.DecodeOperation())), (RetentionMutationKind)root.Action, WorkspaceIdentity.Parse(root.DecodeSubjectId()),
-            root.ExpectedRevision, root.ExpectedActive, root.DecodeOwner() is { } owner ? new(WorkspaceIdentity.Parse(owner)) : null,
-            root.HasTarget ? new(Read(root.Target), root.HasBinding ? Read(root.Binding) : null) : null, root.DecodeReason(),
+            new(WorkspaceIdentity.Parse(root.DecodeOperation())), (RetentionMutationKind)root.Action,
+            WorkspaceIdentity.Parse(root.DecodeSubjectId()),
+            root.ExpectedRevision, root.ExpectedActive,
+            root.DecodeOwner() is { } owner ? new(WorkspaceIdentity.Parse(owner)) : null,
+            root.HasTarget ? new(Read(root.Target), root.HasBinding ? Read(root.Binding) : null) : null,
+            root.DecodeReason(),
             root.Duration == 0 ? null : TimeSpan.FromTicks(root.Duration), rules.MoveToImmutable());
-        return bytes.SequenceEqual(Encode(intent)) ? intent : throw new InvalidDataException("Retention intent is not canonical.");
+        return bytes.SequenceEqual(Encode(intent))
+            ? intent
+            : throw new InvalidDataException("Retention intent is not canonical.");
     }
 
     internal static byte[] EncodeReceipt(string intent, RetentionReceiptData data)
@@ -115,10 +131,13 @@ internal static class WorkspaceRetentionWire
     {
         Wire.RetentionReceipt.Reader root = Wire.RetentionReceipt.ReadRoot(FrameCodec.Read(bytes, Limits));
         RetentionReceiptData data = new((RetentionObligationState)root.Status, root.Revision, root.ActiveRevision,
-            new(WorkspaceIdentity.Parse(root.DecodeAcquired())), new(root.Created, TimeSpan.Zero), new(root.Observed, TimeSpan.Zero),
-            root.Expires == 0 ? null : new DateTimeOffset(root.Expires, TimeSpan.Zero), WorkspaceIdentity.RequireText(root.DecodeDetail(), 512));
+            new(WorkspaceIdentity.Parse(root.DecodeAcquired())), new(root.Created, TimeSpan.Zero),
+            new(root.Observed, TimeSpan.Zero),
+            root.Expires == 0 ? null : new DateTimeOffset(root.Expires, TimeSpan.Zero),
+            WorkspaceIdentity.RequireText(root.DecodeDetail(), 512));
         return root.Version == 1 && root.DecodeIntent() == intent && data.State != RetentionObligationState.None &&
-            Enum.IsDefined(data.State) && bytes.SequenceEqual(EncodeReceipt(intent, data)) ? data
+               Enum.IsDefined(data.State) && bytes.SequenceEqual(EncodeReceipt(intent, data))
+            ? data
             : throw new InvalidDataException("Retention receipt does not match canonical authority evidence.");
     }
 
@@ -126,28 +145,34 @@ internal static class WorkspaceRetentionWire
     {
         _ = WorkspaceIdentity.Revision(intent.Scope.ExpectedRevision.Value);
         if (intent.Kind == RetentionMutationKind.None || !Enum.IsDefined(intent.Kind) ||
-            intent.ExpectedRevision < 0 || intent.ExpectedActive < 0 || intent.Rules is { IsDefault: false, Length: > 256 })
+            intent.ExpectedRevision < 0 || intent.ExpectedActive < 0 ||
+            intent.Rules is { IsDefault: false, Length: > 256 })
         {
             throw new ArgumentException("Invalid retention mutation shape.", nameof(intent));
         }
+
         bool publish = intent.Kind == RetentionMutationKind.PublishPolicy;
         bool policy = publish || intent.Kind == RetentionMutationKind.ActivatePolicy;
         bool create = intent.Kind is RetentionMutationKind.AddPin or RetentionMutationKind.AcquireLease;
         bool limited = intent.Kind is RetentionMutationKind.AcquireLease or RetentionMutationKind.RenewLease;
-        if (publish == intent.Rules.IsDefaultOrEmpty || (intent.Subject is not null) != create || (intent.Owner is not null) == policy ||
+        if (publish == intent.Rules.IsDefaultOrEmpty || (intent.Subject is not null) != create ||
+            (intent.Owner is not null) == policy ||
             (intent.Reason is not null) != (publish || create) || (intent.Duration is not null) != limited ||
             (!create && !publish && intent.ExpectedRevision == 0))
         {
             throw new ArgumentException("Retention mutation fields do not match the action.", nameof(intent));
         }
+
         if (intent.Reason is { } reason)
         {
             _ = WorkspaceIdentity.RequireText(reason, 256);
         }
+
         if (intent.Duration is { } duration)
         {
             ValidateDuration(duration);
         }
+
         if (publish)
         {
             HashSet<(RetentionFamily, ResourceIdentity?)> keys = [];
@@ -155,10 +180,12 @@ internal static class WorkspaceRetentionWire
             {
                 if (!Enum.IsDefined(rule.Family) || rule.Mode == RetentionMode.None || !Enum.IsDefined(rule.Mode) ||
                     (rule.Target is not null && rule.Family == RetentionFamily.None) ||
-                    (rule.Duration is not null) != (rule.Mode == RetentionMode.Duration) || !keys.Add((rule.Family, rule.Target)))
+                    (rule.Duration is not null) != (rule.Mode == RetentionMode.Duration) ||
+                    !keys.Add((rule.Family, rule.Target)))
                 {
                     throw new ArgumentException("Invalid or duplicate retention rule.", nameof(intent));
                 }
+
                 if (rule.Duration is { } interval)
                 {
                     ValidateDuration(interval);
@@ -171,7 +198,8 @@ internal static class WorkspaceRetentionWire
     {
         if (time <= TimeSpan.Zero || time > TimeSpan.FromDays(3650))
         {
-            throw new ArgumentOutOfRangeException(nameof(time), "Retention durations must be positive and at most 3650 days.");
+            throw new ArgumentOutOfRangeException(nameof(time),
+                "Retention durations must be positive and at most 3650 days.");
         }
     }
 
@@ -184,7 +212,9 @@ internal static class WorkspaceRetentionWire
     }
 
     private static ResourceIdentity Read(Wire.Resource.Reader reader) =>
-        new(new(WorkspaceIdentity.Parse(reader.DecodeDomain())), (ResourceKind)reader.Kind, WorkspaceIdentity.RequireText(reader.DecodeIdentity()));
+        new(new(WorkspaceIdentity.Parse(reader.DecodeDomain())), (ResourceKind)reader.Kind,
+            WorkspaceIdentity.RequireText(reader.DecodeIdentity()));
 
-    private static byte[] Finish(MessageBuilder message) => CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
+    private static byte[] Finish(MessageBuilder message) =>
+        CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
 }

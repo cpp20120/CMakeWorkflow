@@ -24,8 +24,7 @@ public sealed class PipelineStage
 
     public PipelineWorkflowStage? Workflow { get; init; }
 
-    [JsonPropertyName("githubActions")]
-    public PipelineGitHubActionsStage? GitHubActions { get; init; }
+    [JsonPropertyName("githubActions")] public PipelineGitHubActionsStage? GitHubActions { get; init; }
 }
 
 /// <summary>A reference to an existing local CMake workflow manifest.</summary>

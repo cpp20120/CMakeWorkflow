@@ -2,8 +2,10 @@ using System.Collections.Immutable;
 
 namespace CMakeWorkflow.Tooling.Provisioning;
 
-internal sealed record NativeInstallation(ProvisioningCandidate Candidate,
-    ImmutableArray<ProvisioningContribution> Contributions, ImmutableArray<ProvisioningValue> Evidence,
+internal sealed record NativeInstallation(
+    ProvisioningCandidate Candidate,
+    ImmutableArray<ProvisioningContribution> Contributions,
+    ImmutableArray<ProvisioningValue> Evidence,
     ProvisioningObservation? Blocker = null);
 
 internal sealed class NativeInstalledProvider(ProvisioningProviderId id, IEnumerable<NativeInstallation> installed)
@@ -16,7 +18,8 @@ internal sealed class NativeInstalledProvider(ProvisioningProviderId id, IEnumer
     public ProvisioningCapabilities Capabilities => ProvisioningCapabilities.Bind;
     internal IEnumerable<ProvisioningCandidate> Catalog => installed.Values.Select(item => item.Candidate);
 
-    public Task<ProvisioningObservation> InspectAsync(ProvisioningCandidate candidate, CancellationToken cancellationToken)
+    public Task<ProvisioningObservation> InspectAsync(ProvisioningCandidate candidate,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         NativeInstallation item = installed[candidate.CandidateId];

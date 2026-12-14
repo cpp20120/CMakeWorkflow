@@ -15,7 +15,8 @@ internal static class GitHubActionsDispatchTests
 
     internal static async Task RunAsync()
     {
-        string root = Path.Combine(Path.GetTempPath(), "cmwf-p4-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
+        string root = Path.Combine(Path.GetTempPath(),
+            "cmwf-p4-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
         _ = Directory.CreateDirectory(root);
         try
         {
@@ -31,7 +32,9 @@ internal static class GitHubActionsDispatchTests
         {
             Directory.Delete(root, recursive: true);
         }
-        Console.WriteLine("P4 GitHub dispatch: one-shot intent, receipt, correlation, restart, no redispatch and HTTP passed.");
+
+        Console.WriteLine(
+            "P4 GitHub dispatch: one-shot intent, receipt, correlation, restart, no redispatch and HTTP passed.");
     }
 
     private static PipelineDocument Document(bool dependent = false) => new()
@@ -79,8 +82,15 @@ internal static class GitHubActionsDispatchTests
 
     private static async Task RefusedAsync<T>(Func<Task> call) where T : Exception
     {
-        try { await call(); }
-        catch (T) { return; }
+        try
+        {
+            await call();
+        }
+        catch (T)
+        {
+            return;
+        }
+
         throw new UnreachableException("Expected " + typeof(T).Name);
     }
 
@@ -99,13 +109,18 @@ internal static class GitHubActionsDispatchTests
             Check(post.Posts == 1 && bound.Revision == 2 && stage.Status == PipelineStageStates.WaitingExternal,
                 "One dispatch must create intent and bound receipt.");
             request = stage.ChildRequestId!;
-            Check(post.LastCorrelation == request && stage.ExternalReference!.Contains(":12345:1:", StringComparison.Ordinal),
+            Check(
+                post.LastCorrelation == request &&
+                stage.ExternalReference!.Contains(":12345:1:", StringComparison.Ordinal),
                 "Receipt or correlation not pinned.");
             Check(ledger.Events(op).Select(e => e.Kind).SequenceEqual([
-                "accepted", "github_dispatch_reserved", "github_dispatch_bound"]),
+                    "accepted", "github_dispatch_reserved", "github_dispatch_bound"
+                ]),
                 "Expected durable write-ahead journal.");
             await RefusedAsync<InvalidOperationException>(async () =>
-                { _ = await coordinator.DispatchReadyAsync(op, "ci"); });
+            {
+                _ = await coordinator.DispatchReadyAsync(op, "ci");
+            });
             Check(post.Posts == 1, "Repeat request issued a second dispatch.");
         }
 
@@ -145,20 +160,25 @@ internal static class GitHubActionsDispatchTests
         using PipelineLedger reopened = new(file);
         GitHubActionsDispatchCoordinator recovered = new(reopened, post, remote);
         await RefusedAsync<InvalidOperationException>(async () =>
-            { _ = await recovered.DispatchReadyAsync(op, "ci"); });
-        await RefusedAsync<InvalidOperationException>(async () =>
-            { _ = await recovered.ObserveAsync(op, "ci"); });
+        {
+            _ = await recovered.DispatchReadyAsync(op, "ci");
+        });
+        await RefusedAsync<InvalidOperationException>(async () => { _ = await recovered.ObserveAsync(op, "ci"); });
         Check(post.Posts == 1, "Lost response triggered a second POST.");
         remote.Result = Attempt(12345, correlation) with { DisplayTitle = "wrong" };
         await RefusedAsync<InvalidDataException>(async () =>
-            { _ = await recovered.ReconcileKnownRunAsync(op, "ci", 12345); });
+        {
+            _ = await recovered.ReconcileKnownRunAsync(op, "ci", 12345);
+        });
         Check(reopened.Get(op).Revision == 1, "Uncorrelated candidate was incorrectly accepted.");
         remote.Result = Attempt(12345, correlation);
         PipelineRunSnapshot resolved = await recovered.ReconcileKnownRunAsync(op, "ci", 12345);
         Check(resolved.Revision == 2 && resolved.Stages.Single().Status == PipelineStageStates.WaitingExternal &&
               post.Posts == 1, "Read-only reconciliation did not pin original run.");
         await RefusedAsync<InvalidOperationException>(async () =>
-            { _ = await recovered.ReconcileKnownRunAsync(op, "ci", 12345); });
+        {
+            _ = await recovered.ReconcileKnownRunAsync(op, "ci", 12345);
+        });
     }
 
     private static async Task BeforeDispatchCrashAsync(string file)
@@ -170,12 +190,15 @@ internal static class GitHubActionsDispatchTests
             op = accepted.OperationId;
             _ = ledger.ReserveGitHubDispatch(op, "ci", accepted.Revision);
         }
+
         FakeDispatcher post = new();
         FakeReader remote = new();
         using PipelineLedger reopened = new(file);
         GitHubActionsDispatchCoordinator coordinator = new(reopened, post, remote);
         await RefusedAsync<InvalidOperationException>(async () =>
-            { _ = await coordinator.DispatchReadyAsync(op, "ci"); });
+        {
+            _ = await coordinator.DispatchReadyAsync(op, "ci");
+        });
         Check(post.Posts == 0 && reopened.Get(op).Revision == 1,
             "Crash before POST cannot authorize another dispatch.");
     }
@@ -188,7 +211,9 @@ internal static class GitHubActionsDispatchTests
         string op = ledger.Accept("blocked", Document(dependent: true)).OperationId;
         GitHubActionsDispatchCoordinator coordinator = new(ledger, post, remote);
         await RefusedAsync<InvalidOperationException>(async () =>
-            { _ = await coordinator.DispatchReadyAsync(op, "ci"); });
+        {
+            _ = await coordinator.DispatchReadyAsync(op, "ci");
+        });
         try
         {
             _ = ledger.WatchExistingGitHub(op, "ci", 0);
@@ -197,6 +222,7 @@ internal static class GitHubActionsDispatchTests
         catch (InvalidOperationException)
         {
         }
+
         Check(post.Posts == 0 && ledger.Get(op).Revision == 0, "Blocked dependency caused POST.");
         PipelineRunSnapshot allowed = ledger.ReserveWorkflow(op, "build", 0);
         _ = ledger.BindChild(op, "build", allowed.Revision, "child-id");
@@ -204,11 +230,9 @@ internal static class GitHubActionsDispatchTests
         PipelineRunSnapshot bound = await coordinator.DispatchReadyAsync(op, "ci");
         string correlation = bound.Stages.Single(s => s.Id == "ci").ChildRequestId!;
         remote.Result = Attempt(12345, correlation) with { HeadSha = new string('F', 40) };
-        await RefusedAsync<InvalidDataException>(async () =>
-            { _ = await coordinator.ObserveAsync(op, "ci"); });
+        await RefusedAsync<InvalidDataException>(async () => { _ = await coordinator.ObserveAsync(op, "ci"); });
         remote.Result = Attempt(12345, correlation) with { Event = "push" };
-        await RefusedAsync<InvalidDataException>(async () =>
-            { _ = await coordinator.ObserveAsync(op, "ci"); });
+        await RefusedAsync<InvalidDataException>(async () => { _ = await coordinator.ObserveAsync(op, "ci"); });
         Check(ledger.Get(op).Stages.Single(s => s.Id == "ci").Status == PipelineStageStates.WaitingExternal,
             "Mismatched provider identity changed durable stage.");
         remote.Result = Attempt(12345, correlation, "completed", "cancelled");
@@ -238,7 +262,9 @@ internal static class GitHubActionsDispatchTests
             _ = concurrent.ReserveWorkflow(op, "build", current.Revision);
         };
         await RefusedAsync<InvalidOperationException>(async () =>
-            { _ = await coordinator.DispatchReadyAsync(op, "ci"); });
+        {
+            _ = await coordinator.DispatchReadyAsync(op, "ci");
+        });
         PipelineRunSnapshot after = primary.Get(op);
         string correlation = after.Stages.Single(s => s.Id == "ci").ChildRequestId!;
         Check(post.Posts == 1 && after.Revision == 2 &&
@@ -258,7 +284,8 @@ internal static class GitHubActionsDispatchTests
         PipelineGitHubActionsStage options = Remote().GitHubActions!;
         GitHubDispatchReceipt receipt = await dispatcher.DispatchOnceAsync(options, "pipeline:corr");
         Check(receipt.RunId == 12345 && handler.Posts == 1 && handler.Method == HttpMethod.Post &&
-              handler.Address == "https://api.github.com/repos/cpp20120/CMakeWorkflow/actions/workflows/ci.yml/dispatches" &&
+              handler.Address ==
+              "https://api.github.com/repos/cpp20120/CMakeWorkflow/actions/workflows/ci.yml/dispatches" &&
               handler.Authorization?.Scheme == "Bearer" && handler.Authorization.Parameter == "test-write-token" &&
               handler.Accept == "application/vnd.github+json", "Dispatch HTTP contract mismatch.");
         using (JsonDocument doc = JsonDocument.Parse(handler.Body!))
@@ -269,24 +296,35 @@ internal static class GitHubActionsDispatchTests
                   root.GetProperty("inputs").GetProperty("cmwf_request_id").GetString() == "pipeline:corr" &&
                   root.GetProperty("inputs").GetProperty("target").GetString() == "linux", "POST JSON mismatch.");
         }
+
         handler.Status = HttpStatusCode.NoContent;
         await RefusedAsync<InvalidDataException>(async () =>
-            { _ = await dispatcher.DispatchOnceAsync(options, "corr"); });
+        {
+            _ = await dispatcher.DispatchOnceAsync(options, "corr");
+        });
         handler.Status = HttpStatusCode.OK;
-        handler.ResponseBody = /*lang=json,strict*/ "{\"workflow_run_id\":12345,\"run_url\":\"https://evil.example/foo\"}";
+        handler.ResponseBody = /*lang=json,strict*/
+            "{\"workflow_run_id\":12345,\"run_url\":\"https://evil.example/foo\"}";
         await RefusedAsync<InvalidDataException>(async () =>
-            { _ = await dispatcher.DispatchOnceAsync(options, "corr"); });
+        {
+            _ = await dispatcher.DispatchOnceAsync(options, "corr");
+        });
         handler.ResponseBody = "{}";
         await RefusedAsync<InvalidDataException>(async () =>
-            { _ = await dispatcher.DispatchOnceAsync(options, "corr"); });
+        {
+            _ = await dispatcher.DispatchOnceAsync(options, "corr");
+        });
         handler.Status = HttpStatusCode.TooManyRequests;
         await RefusedAsync<HttpRequestException>(async () =>
-            { _ = await dispatcher.DispatchOnceAsync(options, "corr"); });
+        {
+            _ = await dispatcher.DispatchOnceAsync(options, "corr");
+        });
         Check(handler.Posts == 5, "Dispatcher retried an ambiguous response.");
 
         // Real HTTP parsing must surface the correlation fields, not just fake reader data.
         handler.Status = HttpStatusCode.OK;
-        handler.ResponseBody = "{\"id\":12345,\"run_attempt\":1,\"repository\":{\"full_name\":\"cpp20120/CMakeWorkflow\"}," +
+        handler.ResponseBody =
+            "{\"id\":12345,\"run_attempt\":1,\"repository\":{\"full_name\":\"cpp20120/CMakeWorkflow\"}," +
             "\"path\":\".github/workflows/ci.yml@refs/heads/main\",\"head_sha\":\"" + Sha +
             "\",\"status\":\"queued\",\"conclusion\":null,\"event\":\"workflow_dispatch\"," +
             "\"display_title\":\"cmwf-pipeline:corr\"}";
@@ -308,20 +346,35 @@ internal static class GitHubActionsDispatchTests
     {
         PipelineGitHubActionsStage valid = Remote().GitHubActions!;
         foreach (PipelineGitHubActionsStage invalid in new[]
-        {
-            new PipelineGitHubActionsStage { Mode = "dispatch", Repository = valid.Repository,
-                Workflow = valid.Workflow, ExpectedHeadSha = valid.ExpectedHeadSha },
-            new PipelineGitHubActionsStage { Mode = "dispatch", Repository = valid.Repository,
-                Workflow = valid.Workflow, ExpectedHeadSha = valid.ExpectedHeadSha, Ref = valid.Ref,
-                RunId = 7 },
-            new PipelineGitHubActionsStage { Mode = "dispatch", Repository = valid.Repository,
-                Workflow = valid.Workflow, ExpectedHeadSha = valid.ExpectedHeadSha, Ref = valid.Ref,
-                Inputs = new Dictionary<string, string> { ["cmwf_request_id"] = "spoof" } },
-            new PipelineGitHubActionsStage { Mode = "dispatch", Repository = valid.Repository,
-                Workflow = "evil/path/ci.yml", ExpectedHeadSha = valid.ExpectedHeadSha, Ref = valid.Ref },
-            new PipelineGitHubActionsStage { Mode = "dispatch", Repository = valid.Repository,
-                Workflow = valid.Workflow, ExpectedHeadSha = "bad", Ref = valid.Ref }
-        })
+                 {
+                     new PipelineGitHubActionsStage
+                     {
+                         Mode = "dispatch", Repository = valid.Repository,
+                         Workflow = valid.Workflow, ExpectedHeadSha = valid.ExpectedHeadSha
+                     },
+                     new PipelineGitHubActionsStage
+                     {
+                         Mode = "dispatch", Repository = valid.Repository,
+                         Workflow = valid.Workflow, ExpectedHeadSha = valid.ExpectedHeadSha, Ref = valid.Ref,
+                         RunId = 7
+                     },
+                     new PipelineGitHubActionsStage
+                     {
+                         Mode = "dispatch", Repository = valid.Repository,
+                         Workflow = valid.Workflow, ExpectedHeadSha = valid.ExpectedHeadSha, Ref = valid.Ref,
+                         Inputs = new Dictionary<string, string> { ["cmwf_request_id"] = "spoof" }
+                     },
+                     new PipelineGitHubActionsStage
+                     {
+                         Mode = "dispatch", Repository = valid.Repository,
+                         Workflow = "evil/path/ci.yml", ExpectedHeadSha = valid.ExpectedHeadSha, Ref = valid.Ref
+                     },
+                     new PipelineGitHubActionsStage
+                     {
+                         Mode = "dispatch", Repository = valid.Repository,
+                         Workflow = valid.Workflow, ExpectedHeadSha = "bad", Ref = valid.Ref
+                     }
+                 })
         {
             try
             {
@@ -336,6 +389,7 @@ internal static class GitHubActionsDispatchTests
             {
                 continue;
             }
+
             throw new UnreachableException("Invalid GitHub dispatch manifest accepted.");
         }
     }
@@ -354,8 +408,9 @@ internal static class GitHubActionsDispatchTests
             Posts++;
             LastCorrelation = correlationId;
             BeforeReturn?.Invoke();
-            return LoseReply ? throw new IOException("Response lost after GitHub accepted dispatch.") :
-                Task.FromResult(new GitHubDispatchReceipt(12345));
+            return LoseReply
+                ? throw new IOException("Response lost after GitHub accepted dispatch.")
+                : Task.FromResult(new GitHubDispatchReceipt(12345));
         }
     }
 
@@ -363,6 +418,7 @@ internal static class GitHubActionsDispatchTests
     {
         public int Reads { get; private set; }
         public GitHubRunAttempt Result { get; set; } = Attempt(12345, "unused");
+
         public Task<GitHubRunAttempt> GetAttemptAsync(PipelineGitHubActionsStage expected,
             CancellationToken cancellationToken = default)
         {
@@ -375,9 +431,11 @@ internal static class GitHubActionsDispatchTests
     private sealed class DispatchHandler : HttpMessageHandler
     {
         public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
+
         public string ResponseBody { get; set; } =
             "{\"workflow_run_id\":12345,\"run_url\":\"https://api.github.com/repos/cpp20120/CMakeWorkflow/actions/runs/12345\"," +
             "\"html_url\":\"https://github.com/cpp20120/CMakeWorkflow/actions/runs/12345\"}";
+
         public string? Address { get; private set; }
         public string? Body { get; private set; }
         public HttpMethod? Method { get; private set; }

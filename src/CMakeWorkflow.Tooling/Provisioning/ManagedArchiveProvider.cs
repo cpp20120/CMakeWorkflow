@@ -4,9 +4,13 @@ using CMakeWorkflow.Tooling.Tools;
 
 namespace CMakeWorkflow.Tooling.Provisioning;
 
-internal sealed class ManagedArchiveProvider(IToolingRuntime runtime, VerifiedCMakeInstaller? installer,
-    string directory, IEnumerable<ManagedToolRelease> releases,
-    ProvisioningProviderId? providerId = null, IReadOnlyDictionary<string, ArtifactSource>? sources = null,
+internal sealed class ManagedArchiveProvider(
+    IToolingRuntime runtime,
+    VerifiedCMakeInstaller? installer,
+    string directory,
+    IEnumerable<ManagedToolRelease> releases,
+    ProvisioningProviderId? providerId = null,
+    IReadOnlyDictionary<string, ArtifactSource>? sources = null,
     IReadOnlyDictionary<string, ManagedArchiveLayout>? layouts = null) : IProvisioningProvider
 {
     internal static readonly ProvisioningProviderId ProviderId = new("managed-release");
@@ -14,16 +18,19 @@ internal sealed class ManagedArchiveProvider(IToolingRuntime runtime, VerifiedCM
     private readonly Dictionary<string, ManagedToolRelease> releases =
         releases.Distinct().ToDictionary(release => release.Sha256, StringComparer.Ordinal);
 
-    private readonly Dictionary<string, ArtifactSource> sourceOverrides = sources is null ? [] : new(sources, StringComparer.Ordinal);
+    private readonly Dictionary<string, ArtifactSource> sourceOverrides =
+        sources is null ? [] : new(sources, StringComparer.Ordinal);
 
     public ProvisioningProviderId Id => providerId ?? ProviderId;
+
     public ProvisioningCapabilities Capabilities =>
         ProvisioningCapabilities.Install | ProvisioningCapabilities.Bind | ProvisioningCapabilities.Reconcile;
 
     internal static ManagedArchiveProvider ForHost(IToolingRuntime runtime, VerifiedCMakeInstaller? installer,
         string directory, Architecture architecture, IReadOnlyDictionary<string, ArtifactSource>? sources = null)
     {
-        ToolchainHost host = ManagedComponentCatalog.Host(runtime.Platform, ManagedComponentCatalog.ArchitectureName(architecture));
+        ToolchainHost host =
+            ManagedComponentCatalog.Host(runtime.Platform, ManagedComponentCatalog.ArchitectureName(architecture));
         IEnumerable<ManagedToolRelease> releases = ManagedComponentCatalog.Components
             .Where(component => component.Host == host && component.Provider == ProviderId.Value)
             .Select(component => component.Release);
@@ -43,32 +50,51 @@ internal sealed class ManagedArchiveProvider(IToolingRuntime runtime, VerifiedCM
         ProvisioningTarget? target = ToProvisioningTarget(metadata?.Targets, release.Platform);
         ManagedArchiveLayout? layout = Layout(release);
         return new(new(release.Id), Id, release.Sha256, release.Version, layout?.Host, target,
-            layout?.Dependencies ?? (metadata is null ? [] : [.. metadata.Requires.Select(requirement =>
-                new ProvisioningRequirement(new(requirement.Id), requirement.Version, Id))]),
-            [new("store", directory), new("source", release.Source), new("archive-sha256", release.Sha256),
+            layout?.Dependencies ?? (metadata is null
+                ? []
+                :
+                [
+                    .. metadata.Requires.Select(requirement =>
+                        new ProvisioningRequirement(new(requirement.Id), requirement.Version, Id))
+                ]),
+            [
+                new("store", directory), new("source", release.Source), new("archive-sha256", release.Sha256),
                 new("tree-sha256", release.TreeSha256), new("archive-root", release.TarRoot ?? ""),
                 .. sourceOverrides.TryGetValue(release.Sha256, out ArtifactSource? source)
-                    ? new ProvisioningValue[] { new("acquisition-source", source.Location.AbsoluteUri), new("acquisition-kind", source.Kind.ToString()) }
+                    ? new ProvisioningValue[]
+                    {
+                        new("acquisition-source", source.Location.AbsoluteUri),
+                        new("acquisition-kind", source.Kind.ToString())
+                    }
                     : [],
-                .. (metadata?.RuntimeRequirements ?? []).Select(requirement => new ProvisioningValue("runtime-requirement", requirement))],
+                .. (metadata?.RuntimeRequirements ?? []).Select(requirement =>
+                    new ProvisioningValue("runtime-requirement", requirement))
+            ],
             ["immutable-content", "release-layout"])
         {
             Origin = layout is null && release.Platform == "linux-x64" ? null : ProvisioningOrigin.Managed,
             CompatibleTargets = metadata is { Targets.Length: > 1 }
-                ? [.. metadata.Targets.Select(item => new ProvisioningTarget(item.Os, item.Architecture, item.Abi)
-                {
-                    Triple = item.Triple
-                })] : default
+                ?
+                [
+                    .. metadata.Targets.Select(item => new ProvisioningTarget(item.Os, item.Architecture, item.Abi)
+                    {
+                        Triple = item.Triple
+                    })
+                ]
+                : default
         };
     }
 
     private static ProvisioningTarget? ToProvisioningTarget(ToolchainTarget[]? targets, string platform) =>
-        targets is { Length: 1 } ? new(targets[0].Os, targets[0].Architecture, targets[0].Abi)
-        {
-            Triple = platform == "linux-x64" ? null : targets[0].Triple
-        } : null;
+        targets is { Length: 1 }
+            ? new(targets[0].Os, targets[0].Architecture, targets[0].Abi)
+            {
+                Triple = platform == "linux-x64" ? null : targets[0].Triple
+            }
+            : null;
 
-    public async Task<ProvisioningObservation> InspectAsync(ProvisioningCandidate candidate, CancellationToken cancellationToken)
+    public async Task<ProvisioningObservation> InspectAsync(ProvisioningCandidate candidate,
+        CancellationToken cancellationToken)
     {
         ManagedToolRelease release = releases[candidate.CandidateId];
         if (candidate.Target is { OperatingSystem: "linux", Architecture: "x64", Abi: "gnu" })
@@ -83,8 +109,9 @@ internal sealed class ManagedArchiveProvider(IToolingRuntime runtime, VerifiedCM
             }
         }
 
-        return await ManagedToolStore.IsInstalledAsync(directory, release, cancellationToken, allowLinks: Layout(release)?.AllowLinks,
-                maximumExpandedBytes: Layout(release)?.MaximumExpandedBytes)
+        return await ManagedToolStore.IsInstalledAsync(directory, release, cancellationToken,
+            allowLinks: Layout(release)?.AllowLinks,
+            maximumExpandedBytes: Layout(release)?.MaximumExpandedBytes)
             ? new(ProvisioningState.AlreadySatisfied, new(candidate.Component, Id,
                 ManagedToolStore.Location(directory, release), candidate.Version,
                 [new("tree-sha256", release.TreeSha256), new("archive-sha256", release.Sha256)]))
@@ -103,7 +130,8 @@ internal sealed class ManagedArchiveProvider(IToolingRuntime runtime, VerifiedCM
         CancellationToken cancellationToken)
     {
         VerifiedCMakeInstaller verified = installer ??
-            throw new InvalidOperationException("Managed tools require the verified release installer.");
+                                          throw new InvalidOperationException(
+                                              "Managed tools require the verified release installer.");
         ManagedToolRelease release = releases[candidate.CandidateId];
         await new ManagedToolStore(verified).InstallAsync(directory, release, runtime, cancellationToken,
             sourceOverrides.GetValueOrDefault(release.Sha256), Layout(release));
@@ -118,14 +146,16 @@ internal sealed class ManagedArchiveProvider(IToolingRuntime runtime, VerifiedCM
     public Task<ImmutableArray<ProvisioningContribution>> BindAsync(ProvisioningCandidate candidate,
         ProvisioningInstance instance, CancellationToken cancellationToken)
     {
-        ImmutableArray<ProvisioningContribution>.Builder contributions = ImmutableArray.CreateBuilder<ProvisioningContribution>();
+        ImmutableArray<ProvisioningContribution>.Builder contributions =
+            ImmutableArray.CreateBuilder<ProvisioningContribution>();
         ManagedToolRelease release = releases[candidate.CandidateId];
         if (Layout(release) is { } layout)
         {
             return Task.FromResult(layout.Bind(instance.InstanceId));
         }
 
-        string bin = Path.GetDirectoryName(ManagedToolStore.ReleaseExecutable(instance.InstanceId, release, release.Id))!;
+        string bin =
+            Path.GetDirectoryName(ManagedToolStore.ReleaseExecutable(instance.InstanceId, release, release.Id))!;
         if (candidate.Component.Value != PortableMsvcProvider.Component && Directory.Exists(bin))
         {
             contributions.Add(new(ProvisioningContributionKind.ExecutablePath, candidate.Component.Value, bin));

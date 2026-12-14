@@ -47,7 +47,8 @@ internal static class ManagedToolTests
             await RejectAsync<ArgumentException>(() => service.PlanAsync([], PackageManagerKind.Apt, true,
                 null, default, resolutionPolicy: ToolResolutionPolicy.ManagedOnly));
             ToolingService unsupported = new(system, installer) { ManagedArchitecture = Architecture.Arm64 };
-            await RejectAsync<PlatformNotSupportedException>(() => PlanAsync(unsupported, ToolResolutionPolicy.ManagedOnly));
+            await RejectAsync<PlatformNotSupportedException>(() =>
+                PlanAsync(unsupported, ToolResolutionPolicy.ManagedOnly));
             Check(system.Calls.All(c => c.Executable != "apt-get"), "Managed planning invoked a package manager");
             Check(!Directory.Exists(store) && downloads.Calls == 0, "Managed planning modified the store");
 
@@ -64,7 +65,8 @@ internal static class ManagedToolTests
             await RejectAsync<InvalidDataException>(() => managed.ExecuteAsync(
                 pinned with { PackageManager = PackageManagerKind.Apt }, default));
             ToolingStep mutated = pinned.Steps[0] with { Release = release with { Sha256 = new('0', 64) } };
-            await RejectAsync<InvalidDataException>(() => managed.ExecuteAsync(pinned with { Steps = [mutated] }, default));
+            await RejectAsync<InvalidDataException>(() =>
+                managed.ExecuteAsync(pinned with { Steps = [mutated] }, default));
             Check(downloads.Calls == 0, "A mutated approval acquired a release");
 
             ManagedToolStore storage = new(installer);
@@ -76,21 +78,26 @@ internal static class ManagedToolTests
             ToolingPlan formatter = await service.PlanAsync(["cmakefmt"], PackageManagerKind.None, false, null, default,
                 resolutionPolicy: ToolResolutionPolicy.ManagedOnly);
             ManagedToolRelease pinnedFormatter = formatter.Steps.Single().Release ??
-                throw new InvalidOperationException("Missing managed cmakefmt release.");
+                                                 throw new InvalidOperationException(
+                                                     "Missing managed cmakefmt release.");
             int attempts = downloads.Calls;
-            await RejectAsync<InvalidDataException>(() => storage.InstallAsync(store, pinnedFormatter, runtime, default));
+            await RejectAsync<InvalidDataException>(() =>
+                storage.InstallAsync(store, pinnedFormatter, runtime, default));
             Check(downloads.Calls == attempts + 1 && runtime.Probes == 0 &&
                   !Directory.Exists(ManagedToolStore.Location(store, pinnedFormatter)),
                 "Non-matching cmakefmt archive was executed or published");
             system.Add("cmakefmt", "cmakefmt 2.3.0");
-            ToolingPlan incompatible = await service.PlanAsync(["cmakefmt"], PackageManagerKind.None, false, null, default,
+            ToolingPlan incompatible = await service.PlanAsync(["cmakefmt"], PackageManagerKind.None, false, null,
+                default,
                 resolutionPolicy: ToolResolutionPolicy.AllowSystem);
             Check(incompatible.Steps.Single().Release == pinnedFormatter &&
                   incompatible.Tools.Single().SystemResolution == "incompatible", "Older cmakefmt was accepted");
             system.Add("cmakefmt", "cmakefmt 2.4.0");
-            ToolingPlan compatible = await service.PlanAsync(["cmakefmt"], PackageManagerKind.None, false, null, default,
+            ToolingPlan compatible = await service.PlanAsync(["cmakefmt"], PackageManagerKind.None, false, null,
+                default,
                 resolutionPolicy: ToolResolutionPolicy.AllowSystem);
-            Check(compatible.Ready && compatible.Tools.Single().Origin == "system", "Compatible cmakefmt was not selected");
+            Check(compatible.Ready && compatible.Tools.Single().Origin == "system",
+                "Compatible cmakefmt was not selected");
 
             runtime.WrongVersion = true;
             await RejectAsync<InvalidDataException>(() => storage.InstallAsync(store, release, runtime, default));
@@ -107,7 +114,8 @@ internal static class ManagedToolTests
             await canceled.CancelAsync();
             await RejectAsync<OperationCanceledException>(() => interrupted);
             downloads.Pause = null;
-            Check(!Directory.Exists(Path.Combine(store, "staging", release.Sha256)), "Cancellation left a staging release");
+            Check(!Directory.Exists(Path.Combine(store, "staging", release.Sha256)),
+                "Cancellation left a staging release");
 
             string abandoned = Path.Combine(store, "staging", release.Sha256);
             _ = Directory.CreateDirectory(abandoned);
@@ -124,7 +132,8 @@ internal static class ManagedToolTests
             Check((await apply).Success && downloads.Calls == before + 1,
                 "Concurrent installations did not coalesce after publication");
             await storage.InstallAsync(store, release, runtime, default);
-            Check(downloads.Calls == before + 1 && !Directory.Exists(abandoned), "Reinstall mutated a completed release");
+            Check(downloads.Calls == before + 1 && !Directory.Exists(abandoned),
+                "Reinstall mutated a completed release");
 
             string binary = ManagedToolStore.Executable(ManagedToolStore.Location(store, release), "ninja");
             await File.WriteAllTextAsync(binary, "tampered", CancellationToken.None);
@@ -151,7 +160,8 @@ internal static class ManagedToolTests
                     Sha256 = Convert.ToHexStringLower(SHA256.HashData(tar))
                 };
                 int probes = runtime.Probes;
-                await RejectAsync<InvalidDataException>(() => tarStore.InstallAsync(store, malicious, runtime, default));
+                await RejectAsync<InvalidDataException>(() =>
+                    tarStore.InstallAsync(store, malicious, runtime, default));
                 Check(runtime.Probes == probes && !Directory.Exists(ManagedToolStore.Location(store, malicious)),
                     "Unsafe tar entries reached executable publication");
             }
@@ -178,28 +188,32 @@ internal static class ManagedToolTests
         _ = Directory.CreateDirectory(project);
         string manifest = Path.Combine(project, "vcpkg.json");
         string configuration = Path.Combine(project, "vcpkg-configuration.json");
-        await File.WriteAllTextAsync(manifest, /*lang=json,strict*/ """{"dependencies":["expected-lite"]}""", CancellationToken.None);
+        await File.WriteAllTextAsync(manifest, /*lang=json,strict*/ """{"dependencies":["expected-lite"]}""",
+            CancellationToken.None);
         VcpkgProjectPlan original = await VcpkgProjects.PlanAsync(project, default);
         Check(original.EnvironmentSha256 == digest && original.Checkout.Version == ToolCatalog.VcpkgCommit &&
               original.ConfigurationSha256 is null, "Project plan lost pinned dependencies or SDK identity");
-        await File.WriteAllTextAsync(configuration, /*lang=json,strict*/ """{"registries":[]}""", CancellationToken.None);
+        await File.WriteAllTextAsync(configuration, /*lang=json,strict*/ """{"registries":[]}""",
+            CancellationToken.None);
         VcpkgProjectPlan configured = await VcpkgProjects.PlanAsync(project, default);
         Check(configured.ConfigurationSha256 is not null &&
               ManagedEnvironmentLocks.Hash(VcpkgProjects.Serialize(configured)) !=
-              ManagedEnvironmentLocks.Hash(VcpkgProjects.Serialize(original)), "Registry input did not affect approval");
+              ManagedEnvironmentLocks.Hash(VcpkgProjects.Serialize(original)),
+            "Registry input did not affect approval");
         await RejectAsync<InvalidDataException>(() => VcpkgProjects.ResolveAsync(
             ManagedEnvironmentLocks.Hash(VcpkgProjects.Serialize(configured)), default));
 
         await File.WriteAllTextAsync(configuration,
-                                 /*lang=json,strict*/
-                                 """{"default-registry":{"kind":"git","repository":"https://example.invalid/registry","baseline":"main"}}""",
+            /*lang=json,strict*/
+            """{"default-registry":{"kind":"git","repository":"https://example.invalid/registry","baseline":"main"}}""",
             CancellationToken.None);
         await RejectAsync<InvalidDataException>(() => VcpkgProjects.PlanAsync(project, default));
 
         string commit = new('a', 40);
         string snapshot = new('B', 64);
         File.Delete(configuration);
-        await RejectAsync<InvalidDataException>(() => VcpkgProjects.PlanSnapshotAsync(project, commit, snapshot, default));
+        await RejectAsync<InvalidDataException>(() =>
+            VcpkgProjects.PlanSnapshotAsync(project, commit, snapshot, default));
         string pinned = $$"""{"builtin-baseline":"{{ToolCatalog.VcpkgCommit}}","dependencies":["expected-lite"]}""";
         await File.WriteAllTextAsync(manifest, pinned, CancellationToken.None);
         VcpkgProjectPlan experiment = await VcpkgProjects.PlanSnapshotAsync(project, commit, snapshot, default);
@@ -212,7 +226,8 @@ internal static class ManagedToolTests
         await File.WriteAllTextAsync(relocatedManifest, pinned + "\n", CancellationToken.None);
         Check(experiment != await VcpkgProjects.PlanSnapshotAsync(relocated, commit, snapshot, default),
             "Experiment dependency digest ignored exact manifest bytes");
-        await File.WriteAllTextAsync(manifest, /*lang=json,strict*/ """{"dependencies":["expected-lite"]}""", CancellationToken.None);
+        await File.WriteAllTextAsync(manifest, /*lang=json,strict*/ """{"dependencies":["expected-lite"]}""",
+            CancellationToken.None);
         await File.WriteAllTextAsync(configuration,
             $$$"""{"default-registry":{"kind":"git","repository":"https://example.invalid/registry","baseline":"{{{commit}}}","reference":"{{{commit}}}"}}""",
             CancellationToken.None);
@@ -222,7 +237,8 @@ internal static class ManagedToolTests
         await File.WriteAllTextAsync(configuration,
             $$$"""{"default-registry":{"kind":"git","repository":"https://example.invalid/registry","baseline":"{{{commit}}}","reference":"main"}}""",
             CancellationToken.None);
-        await RejectAsync<InvalidDataException>(() => VcpkgProjects.PlanSnapshotAsync(project, commit, snapshot, default));
+        await RejectAsync<InvalidDataException>(() =>
+            VcpkgProjects.PlanSnapshotAsync(project, commit, snapshot, default));
 
         string path = Path.Combine(ManagedToolStore.GetRoot(), "manifests", digest + ".capnp");
         await File.WriteAllTextAsync(path, "tampered", CancellationToken.None);
@@ -305,13 +321,15 @@ internal static class ManagedToolTests
         internal TaskCompletionSource? Pause { get; set; }
         internal TaskCompletionSource? Continue { get; set; }
 
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+            CancellationToken cancellationToken)
         {
             _ = Interlocked.Increment(ref calls);
             if (Pause is not null)
             {
                 _ = Pause.TrySetResult();
-                await (Continue?.Task ?? Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken)).WaitAsync(cancellationToken);
+                await (Continue?.Task ?? Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken)).WaitAsync(
+                    cancellationToken);
             }
 
             return new(HttpStatusCode.OK) { Content = new ByteArrayContent(payload) };
@@ -326,6 +344,7 @@ internal static class ManagedToolTests
         internal bool FailFunctional { get; set; }
         public ToolPlatform Platform => ToolPlatform.Linux;
         public bool IsAdministrator => false;
+
         public string? Resolve(string command, string installDirectory) =>
             throw new System.Diagnostics.UnreachableException("ManagedOnly probed PATH.");
 

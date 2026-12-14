@@ -9,7 +9,8 @@ namespace CMakeWorkflow.Campaigns;
 internal static class CampaignRecoveryInputs
 {
     internal static async Task<string> FingerprintAsync(string workingDirectory, IEnumerable<string> tools,
-        IEnumerable<string> trees, IReadOnlyDictionary<string, string?>? domain, Action<string>? guard, CancellationToken ct,
+        IEnumerable<string> trees, IReadOnlyDictionary<string, string?>? domain, Action<string>? guard,
+        CancellationToken ct,
         IReadOnlySet<string>? exclude = null)
     {
         Dictionary<string, string?> identities = new(StringComparer.Ordinal)
@@ -27,15 +28,18 @@ internal static class CampaignRecoveryInputs
                 identities.Add("env:" + key, (string?)value.Value);
             }
         }
+
         foreach (string tool in tools.Distinct(StringComparer.Ordinal))
         {
             string path = CampaignTrialEvidence.ResolveExecutable(tool, workingDirectory);
             identities.Add("tool:" + tool, path + ":" + await CommandExecution.Sha256Async(path, ct));
         }
+
         foreach (string tree in trees.Distinct(StringComparer.Ordinal))
         {
             await AddTreeAsync(Path.GetFullPath(tree), identities, guard, exclude, ct);
         }
+
         if (domain is not null)
         {
             foreach ((string key, string? value) in domain)
@@ -43,6 +47,7 @@ internal static class CampaignRecoveryInputs
                 identities.Add("domain:" + key, value);
             }
         }
+
         return OrderedCommandJournal.HashFields(identities);
     }
 
@@ -53,6 +58,7 @@ internal static class CampaignRecoveryInputs
         {
             return;
         }
+
         guard?.Invoke(tree);
         ArtifactStoreFiles.RequireUnredirected(tree);
         if (!Directory.Exists(tree))
@@ -60,6 +66,7 @@ internal static class CampaignRecoveryInputs
             identities.Add("tree:" + tree, null);
             return;
         }
+
         identities.Add("tree:" + tree, "");
         foreach (string path in Directory.EnumerateFileSystemEntries(tree))
         {
@@ -68,6 +75,7 @@ internal static class CampaignRecoveryInputs
             {
                 continue;
             }
+
             guard?.Invoke(path);
             ArtifactStoreFiles.RequireUnredirected(path);
             if (Directory.Exists(path))

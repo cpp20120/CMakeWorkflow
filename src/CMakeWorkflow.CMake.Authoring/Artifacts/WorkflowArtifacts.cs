@@ -35,7 +35,6 @@ internal static class WorkflowArtifacts
             await using FileStream stream = OpenSequentialRead(path);
 
             return Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct));
-
         }
 
         if (!Directory.Exists(path))
@@ -54,7 +53,6 @@ internal static class WorkflowArtifacts
 
 
         return Convert.ToHexStringLower(hash.GetHashAndReset());
-
     }
 
     /// <summary>Copies declared evidence into an initially absent destination without rollback on interruption.</summary>

@@ -19,7 +19,9 @@ finally
 {
     Directory.Delete(directory, recursive: true);
 }
-Console.WriteLine("P5c1 federation: Host local/SSH binding, discovery, fetch, reverify, tamper and cross-operation refusal passed.");
+
+Console.WriteLine(
+    "P5c1 federation: Host local/SSH binding, discovery, fetch, reverify, tamper and cross-operation refusal passed.");
 
 static void Check(bool condition, string message)
 {
@@ -39,6 +41,7 @@ static async Task RefusedAsync<T>(Func<Task> work) where T : Exception
     {
         return;
     }
+
     throw new UnreachableException("Expected " + typeof(T).Name);
 }
 
@@ -48,11 +51,14 @@ static PipelineRunSnapshot Prepare(PipelineLedger ledger)
     {
         SchemaVersion = 1,
         Name = "federated",
-        Stages = [new PipelineStage
-        {
-            Id = "compile", Kind = "workflow",
-            Workflow = new PipelineWorkflowStage { Manifest = "samples/build.json" }
-        }]
+        Stages =
+        [
+            new PipelineStage
+            {
+                Id = "compile", Kind = "workflow",
+                Workflow = new PipelineWorkflowStage { Manifest = "samples/build.json" }
+            }
+        ]
     });
     PipelineRunSnapshot reserved = ledger.ReserveWorkflow(pending.OperationId, "compile", pending.Revision);
     PipelineRunSnapshot attached = ledger.BindChild(pending.OperationId, "compile", reserved.Revision, "child-1");
@@ -70,25 +76,29 @@ static async Task HostCatalogAndFetchAsync(string root)
     FederatedArtifactCoordinator coordinator = new(ledger);
     IReadOnlyList<FederatedArtifact> found = await coordinator.ListAsync(pipeline.OperationId, "compile", host);
     Check(found.Count == 1 && found[0].Key.Origin == ArtifactOrigin.HostSsh &&
-        found[0].ExecutionBinding == ArtifactExecutionBinding.ExactOperation &&
-        found[0].Key.SourceIdentity.Contains("host:", StringComparison.Ordinal),
+          found[0].ExecutionBinding == ArtifactExecutionBinding.ExactOperation &&
+          found[0].Key.SourceIdentity.Contains("host:", StringComparison.Ordinal),
         "Host binding lost provenance.");
     FederatedArtifact selected = await coordinator.InspectAsync(found[0].Key, host);
     Check(selected == found[0], "Inspect mutated host identity.");
     FederatedArtifactFetchReceipt receipt = await coordinator.FetchAsync(
         selected, Path.Combine(root, "fetched.bin"), host);
     Check(!receipt.IsDirectory && await FederatedArtifactCoordinator.VerifyAsync(receipt) &&
-        host.Downloads == 1, "Host fetched bytes were not verified.");
+          host.Downloads == 1, "Host fetched bytes were not verified.");
     await File.WriteAllTextAsync(receipt.Path, "tampered");
     Check(!await FederatedArtifactCoordinator.VerifyAsync(receipt),
         "Tampered bytes passed post-download integrity verification.");
 
     FakeHost another = new(ArtifactOrigin.HostSsh, "ssh-host-B/workspace-1", "child-1", data);
     await RefusedAsync<KeyNotFoundException>(async () =>
-        { _ = await coordinator.InspectAsync(found[0].Key, another); });
+    {
+        _ = await coordinator.InspectAsync(found[0].Key, another);
+    });
     FederatedArtifact invalidDigest = found[0] with { Sha256 = new string('0', 64) };
     await RefusedAsync<InvalidDataException>(async () =>
-        { _ = await coordinator.FetchAsync(invalidDigest, Path.Combine(root, "wrong.bin"), host); });
+    {
+        _ = await coordinator.FetchAsync(invalidDigest, Path.Combine(root, "wrong.bin"), host);
+    });
     Check(another.Downloads == 0 && host.Downloads == 1,
         "A rejected operation had download side effects.");
 }
@@ -101,9 +111,13 @@ static async Task RefuseUnboundHostAsync(string root)
     FakeHost wrong = new(ArtifactOrigin.HostLocal, "localhost/workspace-1", "child-other",
         Encoding.UTF8.GetBytes("data"));
     await RefusedAsync<InvalidOperationException>(async () =>
-        { _ = await coordinator.ListAsync(pipeline.OperationId, "compile", wrong); });
+    {
+        _ = await coordinator.ListAsync(pipeline.OperationId, "compile", wrong);
+    });
     await RefusedAsync<InvalidOperationException>(async () =>
-        { _ = await coordinator.ListAsync(pipeline.OperationId, "compile"); });
+    {
+        _ = await coordinator.ListAsync(pipeline.OperationId, "compile");
+    });
     Check(wrong.Lists == 0, "Mismatched child reached Host RPC.");
 }
 
@@ -121,8 +135,10 @@ file sealed class FakeHost(ArtifactOrigin origin, string identity, string operat
         cancellationToken.ThrowIfCancellationRequested();
         Lists++;
         return Task.FromResult(new OperationArtifactList(OperationId, new string('A', 64),
-        [new OperationArtifactInfo("log", "log", null, "logs/stdout.log", bytes.Length,
-            638900000000000000, Convert.ToHexString(SHA256.HashData(bytes)))]));
+        [
+            new OperationArtifactInfo("log", "log", null, "logs/stdout.log", bytes.Length,
+                638900000000000000, Convert.ToHexString(SHA256.HashData(bytes)))
+        ]));
     }
 
     public async Task<string> DownloadAsync(OperationArtifactInfo artifact, string destinationPath,

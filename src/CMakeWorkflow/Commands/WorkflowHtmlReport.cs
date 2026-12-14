@@ -11,11 +11,14 @@ namespace CMakeWorkflow.Commands;
 internal static class WorkflowHtmlReport
 {
     private const int MaximumPerfReportCharacters = 128 * 1024;
+
     private static readonly string[] NodeFields =
     [
         "id", "kind", "target", "configuration", "status",
-        "durationSeconds", "processDurationSeconds", "metrics", "processResources", "actionCacheHit", "arguments", "benchmarkTrial"
+        "durationSeconds", "processDurationSeconds", "metrics", "processResources", "actionCacheHit", "arguments",
+        "benchmarkTrial"
     ];
+
     private static readonly string[] CaptureFields =
     [
         "captureId", "backend", "mode", "captureStatus", "analysisStatus", "analysisError",
@@ -59,7 +62,8 @@ internal static class WorkflowHtmlReport
                 {
                     try
                     {
-                        await HistoryReports.ImportDagFlowHarnessAsync(directory, harness, serialized, node.Id, GuardSnapshot, ct);
+                        await HistoryReports.ImportDagFlowHarnessAsync(directory, harness, serialized, node.Id,
+                            GuardSnapshot, ct);
                     }
                     catch (Exception error) when (error is IOException or InvalidDataException or JsonException)
                     {
@@ -73,7 +77,8 @@ internal static class WorkflowHtmlReport
         JsonNode? analysis = await ReadJsonAsync(directory, "analysis.json", ct);
         if (journal is null && analysis is null)
         {
-            throw new FileNotFoundException("The report requires run.json or analysis.json in the run directory.", directory);
+            throw new FileNotFoundException("The report requires run.json or analysis.json in the run directory.",
+                directory);
         }
 
         JsonArray captures = [];
@@ -98,7 +103,8 @@ internal static class WorkflowHtmlReport
             ["captures"] = captures,
             ["warnings"] = warnings,
             ["analysisLink"] = ArtifactLink(directory, "analysis.json"),
-            ["measurements"] = JsonSerializer.SerializeToNode(harness.Measurements, HistoryJson.Default.ListHistoryMeasurement)
+            ["measurements"] =
+                JsonSerializer.SerializeToNode(harness.Measurements, HistoryJson.Default.ListHistoryMeasurement)
         };
         await WriteAsync(Path.Combine(directory, "report.html"), data, ct);
         return 0;
@@ -115,18 +121,21 @@ internal static class WorkflowHtmlReport
     internal static async Task WriteAsync(string output, JsonObject data, CancellationToken ct)
     {
         output = Path.GetFullPath(output);
-        using Stream template = typeof(WorkflowHtmlReport).Assembly.GetManifestResourceStream("CMakeWorkflow.WorkflowReport.html")
+        using Stream template =
+            typeof(WorkflowHtmlReport).Assembly.GetManifestResourceStream("CMakeWorkflow.WorkflowReport.html")
             ?? throw new InvalidOperationException("Missing embedded HTML report template.");
         using StreamReader reader = new(template);
         string html = await reader.ReadToEndAsync(ct);
         foreach (string part in new[] { "Profile", "Charts" })
         {
             using Stream script = typeof(WorkflowHtmlReport).Assembly
-                .GetManifestResourceStream($"CMakeWorkflow.Report{part}.js")
-                ?? throw new InvalidOperationException($"Missing embedded report script: {part}.");
+                                      .GetManifestResourceStream($"CMakeWorkflow.Report{part}.js")
+                                  ?? throw new InvalidOperationException($"Missing embedded report script: {part}.");
             using StreamReader source = new(script);
-            html = html.Replace($"/*REPORT_{part.ToUpperInvariant()}*/", await source.ReadToEndAsync(ct), StringComparison.Ordinal);
+            html = html.Replace($"/*REPORT_{part.ToUpperInvariant()}*/", await source.ReadToEndAsync(ct),
+                StringComparison.Ordinal);
         }
+
         // Neutralize HTML-significant '<' even if a JsonNode retains raw source tokens.
         string payload = data.ToJsonString().Replace("<", "\\u003c", StringComparison.Ordinal);
         string parent = Path.GetDirectoryName(output)!;
@@ -134,7 +143,8 @@ internal static class WorkflowHtmlReport
         string staging = Path.Combine(parent, $".report-{Guid.NewGuid():N}.tmp");
         try
         {
-            await File.WriteAllTextAsync(staging, html.Replace("/*REPORT_DATA*/", payload, StringComparison.Ordinal), ct);
+            await File.WriteAllTextAsync(staging, html.Replace("/*REPORT_DATA*/", payload, StringComparison.Ordinal),
+                ct);
             ct.ThrowIfCancellationRequested();
             File.Move(staging, output, overwrite: true);
         }
@@ -158,7 +168,7 @@ internal static class WorkflowHtmlReport
         // a downloaded analysis document cannot select files for publication.
         string? id = capture["captureId"]?.GetValue<string>();
         if (string.IsNullOrEmpty(id) || id.Length > 200
-            || !id.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.'))
+                                     || !id.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.'))
         {
             return row;
         }
@@ -194,8 +204,9 @@ internal static class WorkflowHtmlReport
         }
 
         if (capture["backend"]?.GetValue<string>() == "perf" && capture["mode"]?.GetValue<string>() != "counters"
-            && capture["report"] is not null
-            && FindArtifact(directory, id + ".perf-report.txt") is { } perfReport)
+                                                             && capture["report"] is not null
+                                                             && FindArtifact(directory, id + ".perf-report.txt") is
+                                                             { } perfReport)
         {
             row["perfReportLink"] = ArtifactLink(directory, id + ".perf-report.txt");
             await using FileStream stream = File.OpenRead(perfReport);
@@ -268,5 +279,6 @@ internal static class WorkflowHtmlReport
     }
 
     private static string? ArtifactLink(string directory, string relative) => FindArtifact(directory, relative) is null
-        ? null : string.Join('/', relative.Split(Path.DirectorySeparatorChar).Select(Uri.EscapeDataString));
+        ? null
+        : string.Join('/', relative.Split(Path.DirectorySeparatorChar).Select(Uri.EscapeDataString));
 }

@@ -47,7 +47,10 @@ internal static class ManagedVcpkgCheckout
             ["GIT_TERMINAL_PROMPT"] = "0",
             ["GIT_OPTIONAL_LOCKS"] = "0"
         };
-        foreach (string key in new[] { "https_proxy", "HTTPS_PROXY", "no_proxy", "NO_PROXY", "SSL_CERT_FILE", "SystemRoot", "TEMP", "TMP" })
+        foreach (string key in new[]
+                 {
+                     "https_proxy", "HTTPS_PROXY", "no_proxy", "NO_PROXY", "SSL_CERT_FILE", "SystemRoot", "TEMP", "TMP"
+                 })
         {
             if (System.Environment.GetEnvironmentVariable(key) is { } value)
             {

@@ -12,7 +12,11 @@ public sealed class WindowsEtwBackend(IProfileProcess process) : IProfilerBacken
         [".etl"]);
 
     internal ProfileCapabilities ForMode(string mode) => mode == "counters"
-        ? Capabilities with { EventSource = "ETW PMC overflow samples", Attribution = "target PID, thread lifetime and launch time window; direct process only" }
+        ? Capabilities with
+        {
+            EventSource = "ETW PMC overflow samples",
+            Attribution = "target PID, thread lifetime and launch time window; direct process only"
+        }
         : Capabilities;
 
     public async Task<ProfileResult> CaptureAsync(ProfileRequest request, CancellationToken cancellationToken)
@@ -24,7 +28,7 @@ public sealed class WindowsEtwBackend(IProfileProcess process) : IProfilerBacken
         }
 
         if (request.Mode != "counters" && (request.PmcEvents is not null
-            || request.MemoryStallEvent is not null || request.PmcInterval != 65536))
+                                           || request.MemoryStallEvent is not null || request.PmcInterval != 65536))
         {
             throw new ArgumentException("PMC options require ETW counters mode.");
         }
@@ -69,8 +73,10 @@ public sealed class WindowsEtwBackend(IProfileProcess process) : IProfilerBacken
             string profile = "CPU";
             if (request.Mode == "counters")
             {
-                (profile, configuration) = await WindowsPmcConfiguration.PrepareAsync(process, request, raw, cancellationToken);
+                (profile, configuration) =
+                    await WindowsPmcConfiguration.PrepareAsync(process, request, raw, cancellationToken);
             }
+
             // A canceled start can leave a live WPR session even if the child
             // process has not returned. Cancel only our unique instance.
             started = true;
@@ -91,9 +97,9 @@ public sealed class WindowsEtwBackend(IProfileProcess process) : IProfilerBacken
             return !File.Exists(trace)
                 ? throw new IOException("WPR returned success without an ETL artifact.")
                 : new ProfileResult("etw", request.Mode, target.ExitCode, trace,
-                began, DateTimeOffset.UtcNow, target.TimedOut ? "targetTimedOut" : "complete",
-                ForMode(request.Mode), target.Output + stop.Output,
-                target.ProcessId, targetStartedAt, targetFinishedAt, configuration);
+                    began, DateTimeOffset.UtcNow, target.TimedOut ? "targetTimedOut" : "complete",
+                    ForMode(request.Mode), target.Output + stop.Output,
+                    target.ProcessId, targetStartedAt, targetFinishedAt, configuration);
         }
         finally
         {
@@ -104,16 +110,14 @@ public sealed class WindowsEtwBackend(IProfileProcess process) : IProfilerBacken
                     _ = await process.RunAsync("wpr", ["-cancel", "-instancename", session],
                         request.WorkingDirectory, TimeSpan.FromSeconds(30), null, CancellationToken.None);
                 }
-
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
                 catch (Exception error)
                 {
-                    await Console.Error.WriteLineAsync($"[CMakeWorkflow] WPR cleanup for {session} failed: {error.Message}");
+                    await Console.Error.WriteLineAsync(
+                        $"[CMakeWorkflow] WPR cleanup for {session} failed: {error.Message}");
                 }
 #pragma warning restore CA1031
-
             }
-
         }
     }
 }

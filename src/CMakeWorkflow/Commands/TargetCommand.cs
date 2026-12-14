@@ -86,14 +86,18 @@ internal static class TargetCommand
         return 0;
     }
 
-    private static async Task<int> RunStandaloneAsync(string command, string buildDir, string target, string? configuration,
+    private static async Task<int> RunStandaloneAsync(string command, string buildDir, string target,
+        string? configuration,
         List<string> arguments, CancellationToken ct)
     {
         string buildNode = command == "invoke" ? "invoke" : "build";
         WorkflowDocument request = new()
         {
             SchemaVersion = 2,
-            Contexts = { ["target"] = new() { BuildDirectory = buildDir, Mode = "adopt", Configuration = configuration } },
+            Contexts =
+            {
+                ["target"] = new() { BuildDirectory = buildDir, Mode = "adopt", Configuration = configuration }
+            },
             Nodes = [new() { Id = buildNode, Kind = buildNode, Context = "target", Target = target }]
         };
         if (command == "run")
@@ -127,5 +131,4 @@ internal static class TargetCommand
             }
         }
     }
-
 }

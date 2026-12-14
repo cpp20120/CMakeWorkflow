@@ -70,16 +70,20 @@ internal static class OperationOverviewReader
                 : new OperationOverview(1, operation, true, verified.RunDirectory, verified.Revision,
                     verified.Report.StartedAt, verified.Report.FinishedAt, verified.Report.Error,
                     verified.Report.Environment?.HostId, verified.Report.Environment?.Fingerprint,
-                    [.. verified.Report.Nodes.Select(n => new OperationNodeView(n.Id, n.Kind, n.Status,
-                        [.. n.Dependencies], n.StartedAt, n.FinishedAt,
-                        n.ExitCode, n.Error, n.Stdout, n.Stderr))])
+                    [
+                        .. verified.Report.Nodes.Select(n => new OperationNodeView(n.Id, n.Kind, n.Status,
+                            [.. n.Dependencies], n.StartedAt, n.FinishedAt,
+                            n.ExitCode, n.Error, n.Stdout, n.Stderr))
+                    ])
                 {
                     SourceSnapshotId = sourceId
                 };
         }
+
         if (operation.Kind == "process")
         {
-            ProcessOperationReportReader.Verified verified = await ProcessOperationReportReader.ReadVerifiedAsync(paths, operationId, ct);
+            ProcessOperationReportReader.Verified verified =
+                await ProcessOperationReportReader.ReadVerifiedAsync(paths, operationId, ct);
             // The immutable admission snapshot is the authority for DAG edges;
             // the terminal process report intentionally records outcomes only.
             using DurableAcceptanceStore store = new(paths.WorkspaceDirectory, readOnly: true);
@@ -91,19 +95,24 @@ internal static class OperationOverviewReader
                 throw new ApplicationRefusal("report_changed", "Process report does not match the accepted graph.");
             }
 
-            Dictionary<string, ProcessWorkflowNode> declared = plan.Nodes.ToDictionary(n => n.Id, StringComparer.Ordinal);
+            Dictionary<string, ProcessWorkflowNode> declared =
+                plan.Nodes.ToDictionary(n => n.Id, StringComparer.Ordinal);
             return verified.Report.Nodes.Any(n => !declared.ContainsKey(n.Id)) ||
-                verified.Report.Nodes.Select(n => n.Id).Distinct(StringComparer.Ordinal).Count() != declared.Count
-                ? throw new ApplicationRefusal("report_changed", "Process report node identities differ from admission.")
+                   verified.Report.Nodes.Select(n => n.Id).Distinct(StringComparer.Ordinal).Count() != declared.Count
+                ? throw new ApplicationRefusal("report_changed",
+                    "Process report node identities differ from admission.")
                 : new OperationOverview(1, operation, true, verified.Directory, verified.Revision,
-                null, verified.Report.FinishedAt, verified.Report.Error, null, null,
-                [.. verified.Report.Nodes.Select(n => new OperationNodeView(n.Id, "process", n.Status,
-                    [.. declared[n.Id].Dependencies ?? []], n.StartedAt, n.FinishedAt,
-                    n.ExitCode, n.Error, n.Stdout, n.Stderr))])
+                    null, verified.Report.FinishedAt, verified.Report.Error, null, null,
+                    [
+                        .. verified.Report.Nodes.Select(n => new OperationNodeView(n.Id, "process", n.Status,
+                            [.. declared[n.Id].Dependencies ?? []], n.StartedAt, n.FinishedAt,
+                            n.ExitCode, n.Error, n.Stdout, n.Stderr))
+                    ])
                 {
                     SourceSnapshotId = sourceId
                 };
         }
+
         throw new ApplicationRefusal("unknown_execution_domain", "Unsupported durable operation domain.");
     }
 }

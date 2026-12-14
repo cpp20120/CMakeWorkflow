@@ -6,11 +6,44 @@ using CMakeWorkflow.Contracts.Kits;
 
 namespace CMakeWorkflow.CMake.Build;
 
-internal enum VariantConfiguration { Debug, Release, RelWithDebInfo, MinSizeRel }
-internal enum VariantLinkage { Default, Static, Shared }
-internal enum VariantOptimization { Default, None, Speed, Size }
-internal enum VariantSwitch { Default, Enabled, Disabled }
-internal enum VariantInstrumentation { None, Address, Undefined, AddressUndefined, Thread }
+internal enum VariantConfiguration
+{
+    Debug,
+    Release,
+    RelWithDebInfo,
+    MinSizeRel
+}
+
+internal enum VariantLinkage
+{
+    Default,
+    Static,
+    Shared
+}
+
+internal enum VariantOptimization
+{
+    Default,
+    None,
+    Speed,
+    Size
+}
+
+internal enum VariantSwitch
+{
+    Default,
+    Enabled,
+    Disabled
+}
+
+internal enum VariantInstrumentation
+{
+    None,
+    Address,
+    Undefined,
+    AddressUndefined,
+    Thread
+}
 
 internal sealed record VariantSettings(
     VariantConfiguration Configuration = VariantConfiguration.Release,
@@ -21,17 +54,32 @@ internal sealed record VariantSettings(
     VariantSwitch Lto = VariantSwitch.Default,
     bool Testing = true);
 
-internal sealed record VariantEnvironment(string HostOs, string HostArchitecture, string TargetOs,
-    string TargetArchitecture, string Abi, string Generator, string? EnvironmentLockSha256);
+internal sealed record VariantEnvironment(
+    string HostOs,
+    string HostArchitecture,
+    string TargetOs,
+    string TargetArchitecture,
+    string Abi,
+    string Generator,
+    string? EnvironmentLockSha256);
 
-internal sealed record VariantIdentity(string EvaluatorVersion, string SdkSha256, string ProjectType,
-    IReadOnlyDictionary<string, string> Inputs, VariantSettings Effective, VariantEnvironment Environment)
+internal sealed record VariantIdentity(
+    string EvaluatorVersion,
+    string SdkSha256,
+    string ProjectType,
+    IReadOnlyDictionary<string, string> Inputs,
+    VariantSettings Effective,
+    VariantEnvironment Environment)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? VcpkgProjectSha256 { get; init; }
 }
 
-internal sealed record EvaluatedVariant(string Name, string Id, VariantSettings Effective, VariantEnvironment Environment,
+internal sealed record EvaluatedVariant(
+    string Name,
+    string Id,
+    VariantSettings Effective,
+    VariantEnvironment Environment,
     IReadOnlyDictionary<string, string> Origins)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -41,8 +89,13 @@ internal sealed record EvaluatedVariant(string Name, string Id, VariantSettings 
     public string? VcpkgProjectSha256 { get; init; }
 }
 
-internal sealed record VariantLock(int SchemaVersion, string EvaluatorVersion, string SdkSha256, string ProjectType,
-    IReadOnlyDictionary<string, string> Inputs, EvaluatedVariant[] Variants)
+internal sealed record VariantLock(
+    int SchemaVersion,
+    string EvaluatorVersion,
+    string SdkSha256,
+    string ProjectType,
+    IReadOnlyDictionary<string, string> Inputs,
+    EvaluatedVariant[] Variants)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? KitLockSha256 { get; init; }
@@ -81,13 +134,17 @@ internal static class BuildVariantConfiguration
         "out/build/" + variant.Effective.Configuration + "-" + variant.Id;
 
     internal static WorkflowToolchainBinding? Toolchain(VariantEnvironment environment) =>
-        environment.EnvironmentLockSha256 is { } digest ? new(EnvironmentProfileId: "linux-managed-clang",
-            Generator: environment.Generator, HostArchitecture: environment.HostArchitecture,
-            TargetArchitecture: environment.TargetArchitecture)
-        { EnvironmentLockSha256 = digest } : null;
+        environment.EnvironmentLockSha256 is { } digest
+            ? new(EnvironmentProfileId: "linux-managed-clang",
+                    Generator: environment.Generator, HostArchitecture: environment.HostArchitecture,
+                    TargetArchitecture: environment.TargetArchitecture)
+            { EnvironmentLockSha256 = digest }
+            : null;
 
     internal static WorkflowToolchainBinding? Toolchain(EvaluatedVariant variant) =>
-        variant.Kit is { } kit ? EngineeringKitEvidence.Toolchain(kit, variant.VcpkgProjectSha256) : Toolchain(variant.Environment);
+        variant.Kit is { } kit
+            ? EngineeringKitEvidence.Toolchain(kit, variant.VcpkgProjectSha256)
+            : Toolchain(variant.Environment);
 
     internal static VariantEnvironment SdkEnvironment(JsonElement effective) =>
         effective.TryGetProperty("toolchain", out JsonElement toolchain)
@@ -95,16 +152,19 @@ internal static class BuildVariantConfiguration
                 toolchain.GetProperty("environmentLockSha256").GetString()!)
             : new("native", "native", "native", "native", "ambient", "Ninja", null);
 
-    internal static void MatchContext(EvaluatedVariant variant, WorkflowToolchainBinding? toolchain, string? configuration, string? generator)
+    internal static void MatchContext(EvaluatedVariant variant, WorkflowToolchainBinding? toolchain,
+        string? configuration, string? generator)
     {
         if (toolchain != Toolchain(variant) || generator != variant.Environment.Generator ||
             configuration != variant.Effective.Configuration.ToString())
         {
-            throw new InvalidDataException("variant-context-mismatch: configuration, generator or toolchain differs from the lock.");
+            throw new InvalidDataException(
+                "variant-context-mismatch: configuration, generator or toolchain differs from the lock.");
         }
     }
 
-    internal static void Validate(VariantSettings settings, VariantEnvironment environment, SdkDescriptor sdk, EngineeringKitLock? kit = null)
+    internal static void Validate(VariantSettings settings, VariantEnvironment environment, SdkDescriptor sdk,
+        EngineeringKitLock? kit = null)
     {
         if (!Enum.IsDefined(settings.Configuration) || !Enum.IsDefined(settings.Linkage) ||
             !Enum.IsDefined(settings.Optimization) || !Enum.IsDefined(settings.DebugInformation) ||
@@ -114,8 +174,10 @@ internal static class BuildVariantConfiguration
         }
 
         ProjectSdkCatalog.RequireAvailable(sdk);
-        if ((settings.Linkage == VariantLinkage.Static && !sdk.Capabilities.Linkage.Contains("static", StringComparer.Ordinal)) ||
-            (settings.Linkage == VariantLinkage.Shared && !sdk.Capabilities.Linkage.Contains("shared", StringComparer.Ordinal)))
+        if ((settings.Linkage == VariantLinkage.Static &&
+             !sdk.Capabilities.Linkage.Contains("static", StringComparer.Ordinal)) ||
+            (settings.Linkage == VariantLinkage.Shared &&
+             !sdk.Capabilities.Linkage.Contains("shared", StringComparer.Ordinal)))
         {
             throw new InvalidDataException("unsupported-linkage: explicit linkage is unavailable for " + sdk.Id + ".");
         }
@@ -126,10 +188,12 @@ internal static class BuildVariantConfiguration
         }
 
         bool ambient = environment.EnvironmentLockSha256 is null;
-        if (!sdk.Capabilities.ExecutionModes.Contains(ambient ? "ambient" : "linux-managed-clang", StringComparer.Ordinal))
+        if (!sdk.Capabilities.ExecutionModes.Contains(ambient ? "ambient" : "linux-managed-clang",
+                StringComparer.Ordinal))
         {
             throw new InvalidDataException("unsupported-sdk-environment: " + sdk.Id);
         }
+
         bool supported = kit is not null || (ambient
             ? environment is
             {
@@ -144,19 +208,23 @@ internal static class BuildVariantConfiguration
               });
         if (!supported)
         {
-            throw new InvalidDataException("incompatible-environment: target, ABI or generator differs from the selected environment.");
+            throw new InvalidDataException(
+                "incompatible-environment: target, ABI or generator differs from the selected environment.");
         }
 
         if (settings.Instrumentation == VariantInstrumentation.Thread ||
-            ((!ambient || !sdk.Capabilities.Sanitizers || (kit is not null && kit.Provider != KitProvider.AmbientGcc)) &&
-              settings.Instrumentation != VariantInstrumentation.None))
+            ((!ambient || !sdk.Capabilities.Sanitizers ||
+              (kit is not null && kit.Provider != KitProvider.AmbientGcc)) &&
+             settings.Instrumentation != VariantInstrumentation.None))
         {
-            throw new InvalidDataException("unsupported-instrumentation: the selected profile has no admitted sanitizer runtime.");
+            throw new InvalidDataException(
+                "unsupported-instrumentation: the selected profile has no admitted sanitizer runtime.");
         }
 
         if (settings.Instrumentation != VariantInstrumentation.None && settings.Lto == VariantSwitch.Enabled)
         {
-            throw new InvalidDataException("incompatible-instrumentation: IPO and sanitizer instrumentation cannot be combined.");
+            throw new InvalidDataException(
+                "incompatible-instrumentation: IPO and sanitizer instrumentation cannot be combined.");
         }
     }
 
@@ -166,6 +234,7 @@ internal static class BuildVariantConfiguration
         {
             throw new InvalidDataException("unsafe-input-link: project root");
         }
+
         string path = root;
         foreach (string segment in relative.Split('/'))
         {
@@ -177,7 +246,8 @@ internal static class BuildVariantConfiguration
 
             path = Path.Combine(path, segment);
             FileInfo info = new(path);
-            if (info.LinkTarget is not null || (Path.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0))
+            if (info.LinkTarget is not null ||
+                (Path.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0))
             {
                 throw new InvalidDataException("unsafe-input-link: " + relative);
             }
@@ -208,7 +278,8 @@ internal static class BuildVariantConfiguration
         return stream.ReadByte() == -1 ? bytes : throw new InvalidDataException("configuration-input-changed");
     }
 
-    internal static async Task<EvaluatedVariant> LoadAsync(string source, WorkflowVariantBinding binding, CancellationToken ct,
+    internal static async Task<EvaluatedVariant> LoadAsync(string source, WorkflowVariantBinding binding,
+        CancellationToken ct,
         Action<string>? readGuard = null)
     {
         if (!IsDigest(binding.Id) || !IsDigest(binding.LockSha256))
@@ -235,7 +306,8 @@ internal static class BuildVariantConfiguration
         }
 
         EvaluatedVariant selected = plan.Variants.SingleOrDefault(item => item?.Id == binding.Id)
-            ?? throw new InvalidDataException("unknown-variant: ID is absent from approved configuration lock.");
+                                    ?? throw new InvalidDataException(
+                                        "unknown-variant: ID is absent from approved configuration lock.");
         if (selected.Effective is null || selected.Environment is null ||
             Identity(plan, selected.Effective, selected.Environment, selected.VcpkgProjectSha256) != binding.Id)
         {
@@ -247,6 +319,7 @@ internal static class BuildVariantConfiguration
         {
             throw new InvalidDataException("configuration-input-changed: " + SdkLock);
         }
+
         using JsonDocument document = JsonDocument.Parse(sdkBytes);
         JsonElement policy = document.RootElement;
         SdkDescriptor sdk = ProjectSdkCatalog.Resolve(policy.GetProperty("sdk").GetString() ?? "",
@@ -255,11 +328,16 @@ internal static class BuildVariantConfiguration
         {
             throw new InvalidDataException("configuration-sdk-mismatch");
         }
+
         if (!sdk.Legacy && (policy.GetProperty("descriptorSha256").GetString() != ProjectSdkCatalog.Digest(sdk) ||
-            sdk.Modules.Any(module => plan.Inputs.GetValueOrDefault(module.Path) != Hash(ProjectSdkCatalog.ReadResource(module.Resource)))))
+                            sdk.Modules.Any(module =>
+                                plan.Inputs.GetValueOrDefault(module.Path) !=
+                                Hash(ProjectSdkCatalog.ReadResource(module.Resource)))))
         {
-            throw new InvalidDataException("configuration-sdk-evidence-mismatch: descriptor or shipped module differs.");
+            throw new InvalidDataException(
+                "configuration-sdk-evidence-mismatch: descriptor or shipped module differs.");
         }
+
         VariantEnvironment sdkEnvironment = SdkEnvironment(policy.GetProperty("effective"));
         if (plan.KitLockSha256 is { } kitDigest)
         {
@@ -272,10 +350,12 @@ internal static class BuildVariantConfiguration
                 throw new InvalidDataException("configuration-kit-environment-mismatch");
             }
         }
-        else if (selected.Kit is not null || selected.VcpkgProjectSha256 is not null || selected.Environment != sdkEnvironment)
+        else if (selected.Kit is not null || selected.VcpkgProjectSha256 is not null ||
+                 selected.Environment != sdkEnvironment)
         {
             throw new InvalidDataException("configuration-sdk-environment-mismatch");
         }
+
         Validate(selected.Effective, selected.Environment, sdk, selected.Kit);
         foreach ((string path, string digest) in plan.Inputs)
         {
@@ -290,7 +370,9 @@ internal static class BuildVariantConfiguration
 
     private static void RequireKitProjectEvidence(VariantLock plan, JsonElement policy)
     {
-        using Stream module = typeof(BuildVariantConfiguration).Assembly.GetManifestResourceStream("CMakeWorkflow.Configuration.Variant.v1")
+        using Stream module =
+            typeof(BuildVariantConfiguration).Assembly.GetManifestResourceStream(
+                "CMakeWorkflow.Configuration.Variant.v1")
             ?? throw new InvalidOperationException("The built-in variant module is unavailable.");
         using StreamReader reader = new(module);
         string hash = Hash(System.Text.Encoding.UTF8.GetBytes(reader.ReadToEnd().ReplaceLineEndings("\n")));
@@ -302,8 +384,8 @@ internal static class BuildVariantConfiguration
 
         foreach (string collection in new[] { "inputs", "modules" })
         {
-            if (policy.GetProperty(collection).EnumerateObject().Any(
-                input => plan.Inputs.GetValueOrDefault(input.Name) != input.Value.GetString()))
+            if (policy.GetProperty(collection).EnumerateObject().Any(input =>
+                    plan.Inputs.GetValueOrDefault(input.Name) != input.Value.GetString()))
             {
                 throw new InvalidDataException("configuration-kit-sdk-input-mismatch");
             }
@@ -314,7 +396,8 @@ internal static class BuildVariantConfiguration
     {
         VariantSettings settings = variant.Effective;
         string configurationVariable = variant.Environment.Generator == "Ninja Multi-Config"
-            ? "CMAKE_CONFIGURATION_TYPES" : "CMAKE_BUILD_TYPE";
+            ? "CMAKE_CONFIGURATION_TYPES"
+            : "CMAKE_BUILD_TYPE";
         return
         [
             "-DCMWF_VARIANT_ID:STRING=" + variant.Id,
@@ -335,6 +418,7 @@ internal static class BuildVariantConfiguration
         {
             throw new InvalidDataException("unsafe-variant-cache: the configured cache must not be a link.");
         }
+
         if (!required && !File.Exists(cache))
         {
             return;
@@ -344,7 +428,8 @@ internal static class BuildVariantConfiguration
         if (!entries.Contains("CMWF_VARIANT_APPLIED:INTERNAL=" + variant.Id) ||
             CacheArguments(variant).Any(arg => !entries.Contains(arg[2..])))
         {
-            throw new InvalidDataException("configured-variant-changed: CMake tree does not carry its approved build policy.");
+            throw new InvalidDataException(
+                "configured-variant-changed: CMake tree does not carry its approved build policy.");
         }
     }
 }

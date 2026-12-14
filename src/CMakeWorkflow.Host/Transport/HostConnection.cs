@@ -21,7 +21,6 @@ public static class HostConnection
     /// </remarks>
     public static JsonRpc Create(Stream input, Stream output)
     {
-
 #pragma warning disable CA2000 // The handler transfers to ApplicationRpc after construction succeeds.
         HeaderDelimitedMessageHandler handler = new(output, input, CreateFormatter());
 #pragma warning restore CA2000

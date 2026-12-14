@@ -6,11 +6,19 @@ using Wire = Capnp.Generated.NativeToolchain;
 
 namespace CMakeWorkflow.Tooling.Tools;
 
-internal sealed record NativeComponentIdentity(string Id, string Provider, string Version,
-    ProvisioningOrigin Origin, string? Archive, string? Tree);
+internal sealed record NativeComponentIdentity(
+    string Id,
+    string Provider,
+    string Version,
+    ProvisioningOrigin Origin,
+    string? Archive,
+    string? Tree);
 
-internal sealed record NativeEnvironmentLock(ProvisioningHost Host, NativeToolchainOptions Options,
-    ImmutableArray<NativeComponentIdentity> Components, string ExecutionFingerprint);
+internal sealed record NativeEnvironmentLock(
+    ProvisioningHost Host,
+    NativeToolchainOptions Options,
+    ImmutableArray<NativeComponentIdentity> Components,
+    string ExecutionFingerprint);
 
 internal static class BinaryNativeEnvironmentLock
 {
@@ -44,10 +52,12 @@ internal static class BinaryNativeEnvironmentLock
 
     internal static NativeEnvironmentLock Decode(ReadOnlySpan<byte> frame)
     {
-        Wire.ExecutionLock.Reader root = Wire.ExecutionLock.ReadRoot(FrameCodec.Read(frame, ManagedToolchainWire.Limits));
+        Wire.ExecutionLock.Reader root =
+            Wire.ExecutionLock.ReadRoot(FrameCodec.Read(frame, ManagedToolchainWire.Limits));
         Wire.PortableEnvironment.Reader portable = root.Portable;
         if (root.FormatVersion != 1 || portable.FormatVersion != 1 || portable.Components.Count is < 2 or > 16 ||
-            !Enum.TryParse(portable.DecodeHostOs(), out ToolPlatform platform) || platform is not (ToolPlatform.MacOS or ToolPlatform.Windows) ||
+            !Enum.TryParse(portable.DecodeHostOs(), out ToolPlatform platform) ||
+            platform is not (ToolPlatform.MacOS or ToolPlatform.Windows) ||
             !Enum.TryParse(portable.DecodeCompiler(), out NativeCompiler compiler))
         {
             throw new InvalidDataException("Unsupported native execution lock.");
@@ -55,7 +65,8 @@ internal static class BinaryNativeEnvironmentLock
 
         string fingerprint = root.DecodeExecutionFingerprint() ?? "";
         ManagedEnvironmentLocks.RequireDigest(fingerprint);
-        ImmutableArray<NativeComponentIdentity>.Builder components = ImmutableArray.CreateBuilder<NativeComponentIdentity>();
+        ImmutableArray<NativeComponentIdentity>.Builder components =
+            ImmutableArray.CreateBuilder<NativeComponentIdentity>();
         foreach (Wire.ComponentIdentity.Reader item in portable.Components)
         {
             string? archive = item.DecodeArchiveSha256();
@@ -64,6 +75,7 @@ internal static class BinaryNativeEnvironmentLock
             {
                 throw new InvalidDataException("Unknown native component origin.");
             }
+
             if (origin == ProvisioningOrigin.Managed)
             {
                 ManagedEnvironmentLocks.RequireDigest(archive ?? "");
@@ -73,24 +85,29 @@ internal static class BinaryNativeEnvironmentLock
             {
                 throw new InvalidDataException("Installed SDK identity cannot claim a managed payload digest.");
             }
-            components.Add(new(item.DecodeId() ?? "", item.DecodeProvider() ?? "", item.DecodeVersion() ?? "", origin, archive, tree));
+
+            components.Add(new(item.DecodeId() ?? "", item.DecodeProvider() ?? "", item.DecodeVersion() ?? "", origin,
+                archive, tree));
         }
 
         ProvisioningHost host = new(platform, portable.DecodeHostArchitecture() ?? "");
         ProvisioningTarget target = new(portable.DecodeTargetOs() ?? "", portable.DecodeTargetArchitecture() ?? "",
-            portable.DecodeTargetAbi() ?? "")
+                portable.DecodeTargetAbi() ?? "")
         { Triple = portable.DecodeTargetTriple() };
         string compilerId = root.ManagedCompiler ? "llvm" : "native-compiler";
         NativeComponentIdentity selected = components.Single(item => item.Id == compilerId);
         NativeToolchainOptions options = new(new("11111111-1111-4111-8111-111111111111"), target, compiler,
-            selected.Version, root.DecodeSdkVersion(), SdkPolicy: root.ManagedSdk ? NativeSdkPolicy.ManagedOnly : NativeSdkPolicy.SystemOnly,
+            selected.Version, root.DecodeSdkVersion(),
+            SdkPolicy: root.ManagedSdk ? NativeSdkPolicy.ManagedOnly : NativeSdkPolicy.SystemOnly,
             VisualStudioInstance: root.DecodeVisualStudioInstance(), MsvcToolset: root.DecodeMsvcToolset(),
             DeveloperDirectory: root.DecodeDeveloperDirectory(), DeploymentTarget: portable.DecodeDeploymentTarget(),
             StandaloneCompiler: root.DecodeStandaloneCompiler(), IncludeManagedBuildTools: root.ManagedBuildTools,
             UseManagedCompiler: root.ManagedCompiler);
         NativeToolchainProvisioning.Validate(options, host);
         NativeEnvironmentLock document = new(host, options, components.ToImmutable(), fingerprint);
-        return frame.SequenceEqual(Encode(document)) ? document : throw new InvalidDataException("Noncanonical native environment lock.");
+        return frame.SequenceEqual(Encode(document))
+            ? document
+            : throw new InvalidDataException("Noncanonical native environment lock.");
     }
 
     private static void WritePortable(Wire.PortableEnvironment.Builder value, NativeEnvironmentLock document)

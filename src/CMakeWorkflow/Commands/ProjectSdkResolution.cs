@@ -15,14 +15,18 @@ internal static class ProjectSdkResolution
                 ProjectSdkCatalogJson.Default.SdkCatalogDocument));
             return 0;
         }
+
         if (args is ["list"])
         {
             foreach (SdkDescriptor item in DeveloperLifecycle.ListSdks().Sdks.Where(item => item.Status != "abstract"))
             {
-                await Console.Out.WriteLineAsync(item.Id + " " + item.Version + (item.Status == "available" ? "" : " " + item.Status));
+                await Console.Out.WriteLineAsync(item.Id + " " + item.Version +
+                                                 (item.Status == "available" ? "" : " " + item.Status));
             }
+
             return 0;
         }
+
         if (args is ["show", ..] or ["requirements", _, ..])
         {
             SdkDescriptor descriptor = args switch
@@ -32,16 +36,20 @@ internal static class ProjectSdkResolution
                 ["show", string id, "--version", string version] => DeveloperLifecycle.GetSdk(id, version),
                 ["show", string id, "--version", string version, "--json"] => DeveloperLifecycle.GetSdk(id, version),
                 ["requirements", string directory] => await DeveloperLifecycle.GetProjectSdkAsync(directory, ct),
-                ["requirements", string directory, "--json"] => await DeveloperLifecycle.GetProjectSdkAsync(directory, ct),
-                _ => throw new ArgumentException("Usage: project sdk show SDK [--version VERSION] [--json] | requirements DIRECTORY")
+                ["requirements", string directory, "--json"] => await DeveloperLifecycle.GetProjectSdkAsync(directory,
+                    ct),
+                _ => throw new ArgumentException(
+                    "Usage: project sdk show SDK [--version VERSION] [--json] | requirements DIRECTORY")
             };
-            await Console.Out.WriteLineAsync(JsonSerializer.Serialize(descriptor, ProjectSdkCatalogJson.Default.SdkDescriptor));
+            await Console.Out.WriteLineAsync(JsonSerializer.Serialize(descriptor,
+                ProjectSdkCatalogJson.Default.SdkDescriptor));
             return 0;
         }
 
         if (args is not (["plan" or "verify" or "workflow", _] or ["lock", _, "--plan-sha", _]))
         {
-            throw new ArgumentException("Usage: project sdk list | plan DIRECTORY | verify DIRECTORY | workflow DIRECTORY | lock DIRECTORY --plan-sha SHA256");
+            throw new ArgumentException(
+                "Usage: project sdk list | plan DIRECTORY | verify DIRECTORY | workflow DIRECTORY | lock DIRECTORY --plan-sha SHA256");
         }
 
         string root = Path.GetFullPath(args[1]);
@@ -64,7 +72,7 @@ internal static class ProjectSdkResolution
         {
             await Console.Out.WriteLineAsync("SDK lock SHA-256: " + current.Sha256);
         }
+
         return 0;
     }
-
 }

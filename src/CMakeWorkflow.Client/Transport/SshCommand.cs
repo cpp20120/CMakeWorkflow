@@ -85,9 +85,10 @@ internal static class SshCommand
     {
         Text(path, name);
         if (!path.StartsWith('/') || path.StartsWith("//", StringComparison.Ordinal)
-            || path.Split('/').Any(component => component is "." or ".."))
+                                  || path.Split('/').Any(component => component is "." or ".."))
         {
-            throw new ArgumentException("Specify an absolute Linux remote path without dot segments; local paths are not translated.", name);
+            throw new ArgumentException(
+                "Specify an absolute Linux remote path without dot segments; local paths are not translated.", name);
         }
     }
 }

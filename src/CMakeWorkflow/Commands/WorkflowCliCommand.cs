@@ -21,8 +21,10 @@ internal static class WorkflowCliCommand
     {
         ["reconcile", .. string[] tail] => WorkflowReconcileCommand.ExecuteAsync(tail, ct),
         ["node", .. string[] tail] => NodeWorkflowCommand.ExecuteAsync(tail, ct),
+        ["dotnet", .. string[] tail] => DotNetWorkflowCommand.ExecuteAsync(tail, ct),
         ["binary-info", string workspace, string operation] => ReadBinaryAsync(workspace, operation, export: false, ct),
-        ["binary-export-json", string workspace, string operation] => ReadBinaryAsync(workspace, operation, export: true, ct),
+        ["binary-export-json", string workspace, string operation] => ReadBinaryAsync(workspace, operation,
+            export: true, ct),
         ["init" or "init-binary", string workspace] => InitializeBinaryAsync(workspace),
         ["storage", .. string[] tail] => WorkflowDeploymentCommand.ExecuteAsync(tail, ct),
         ["storage-inspect", string workspace] => InspectStorageAsync(workspace, ct),
@@ -49,9 +51,11 @@ internal static class WorkflowCliCommand
         return 0;
     }
 
-    private static async Task<int> ReadBinaryAsync(string workspace, string operation, bool export, CancellationToken ct)
+    private static async Task<int> ReadBinaryAsync(string workspace, string operation, bool export,
+        CancellationToken ct)
     {
-        using DocumentSession input = await BinaryWorkflowSubmission.OpenAcceptedDocumentAsync(Path.GetFullPath(workspace), operation, ct);
+        using DocumentSession input =
+            await BinaryWorkflowSubmission.OpenAcceptedDocumentAsync(Path.GetFullPath(workspace), operation, ct);
         if (export)
         {
             using Stream stdout = Console.OpenStandardOutput();
@@ -60,7 +64,8 @@ internal static class WorkflowCliCommand
         else
         {
             DocumentDescriptor descriptor = input.Descriptor;
-            await Console.Out.WriteLineAsync($"document={descriptor.Id} blob={descriptor.Blob} canonical={descriptor.Canonical} schema={descriptor.SchemaVersion}");
+            await Console.Out.WriteLineAsync(
+                $"document={descriptor.Id} blob={descriptor.Blob} canonical={descriptor.Canonical} schema={descriptor.SchemaVersion}");
         }
 
         return 0;
@@ -81,13 +86,14 @@ internal static class WorkflowCliCommand
         }
 
         WorkflowDocument workflow = await JsonSerializer.DeserializeAsync(
-            input, WorkflowDefinitionJson.Default.WorkflowDocument, ct)
-            ?? throw new InvalidDataException("Workflow document is empty.");
+                                        input, WorkflowDefinitionJson.Default.WorkflowDocument, ct)
+                                    ?? throw new InvalidDataException("Workflow document is empty.");
         await Console.Out.WriteLineAsync(await PublishBinaryFrameAsync(workflow, frame, ct));
         return 0;
     }
 
-    internal static async Task<string> PublishBinaryFrameAsync(WorkflowDocument workflow, string frame, CancellationToken ct)
+    internal static async Task<string> PublishBinaryFrameAsync(WorkflowDocument workflow, string frame,
+        CancellationToken ct)
     {
         byte[] segment = CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(workflow));
         byte[] bytes = CapnpWire.Frame(segment);
@@ -119,7 +125,8 @@ internal static class WorkflowCliCommand
         string root = Path.GetFullPath(workspace);
         using DurableExecutionCoordinator coordinator = new(ct);
         OperationReference accepted = await BinaryWorkflowSubmission.StartAsync(coordinator, root,
-            new(BinaryWorkflowSubmission.Domain, requestId, Path.GetFullPath(frame), sha, 1, Path.GetFullPath(results)), ct);
+            new(BinaryWorkflowSubmission.Domain, requestId, Path.GetFullPath(frame), sha, 1, Path.GetFullPath(results)),
+            ct);
         await Console.Out.WriteLineAsync(accepted.OperationId);
         await coordinator.DrainAsync();
         using DurableAcceptanceStore ledger = new(root, readOnly: true);
@@ -128,8 +135,10 @@ internal static class WorkflowCliCommand
 
     private static async Task<int> ArchiveAsync(string workspace, string operation, string store, CancellationToken ct)
     {
-        MigrationResult result = await WorkflowArchive.ArchiveAcceptedAsync(Path.GetFullPath(workspace), operation, store, ct);
-        await Console.Out.WriteLineAsync($"workflowDocument={result.Binary.Id} legacyDocument={result.Legacy.Id} legacySha256={result.Legacy.Legacy}");
+        MigrationResult result =
+            await WorkflowArchive.ArchiveAcceptedAsync(Path.GetFullPath(workspace), operation, store, ct);
+        await Console.Out.WriteLineAsync(
+            $"workflowDocument={result.Binary.Id} legacyDocument={result.Legacy.Id} legacySha256={result.Legacy.Legacy}");
         return 0;
     }
 
@@ -150,6 +159,7 @@ internal static class WorkflowCliCommand
         {
             throw new InvalidDataException("Invalid run report: " + error.Message, error);
         }
+
         return await WorkflowCommand.ExecuteAsync("run", [saved.Workflow, "--resume-dir", directory], ct,
             new ProfileWorkflowExecutor(), toolchainProvider: new WorkflowToolchainProvider());
     }
@@ -160,17 +170,19 @@ internal static class WorkflowCliCommand
         return await CliHistory.RunAndIndexAsync(async onRun =>
         {
             string? runDirectory = null;
-            int code = await WorkflowCommand.ExecuteAsync("run", commandArgs, ct, new ProfileWorkflowExecutor(), directory =>
-            {
-                runDirectory = directory;
-                onRun(directory);
-            }, toolchainProvider: new WorkflowToolchainProvider());
+            int code = await WorkflowCommand.ExecuteAsync("run", commandArgs, ct, new ProfileWorkflowExecutor(),
+                directory =>
+                {
+                    runDirectory = directory;
+                    onRun(directory);
+                }, toolchainProvider: new WorkflowToolchainProvider());
 
             // Analyze captured profile passes before indexing; ordinary workflows never invoke the analyzer.
             if (code == 0 && runDirectory is not null && Directory.EnumerateFiles(runDirectory, "*.results.json").Any())
             {
                 code = await ProfileAnalyzer.AnalyzeAsync(runDirectory, ct, emitResultPath: false);
-                await Console.Error.WriteLineAsync($"[CMakeWorkflow] Profile analysis: {Path.Combine(runDirectory, "analysis.json")}");
+                await Console.Error.WriteLineAsync(
+                    $"[CMakeWorkflow] Profile analysis: {Path.Combine(runDirectory, "analysis.json")}");
             }
 
             return code;

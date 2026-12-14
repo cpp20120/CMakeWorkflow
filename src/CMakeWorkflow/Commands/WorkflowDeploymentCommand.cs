@@ -9,7 +9,8 @@ internal static class WorkflowDeploymentCommand
             PlanAsync(workspace, plan, includeExternal: true, ct),
         ["apply", string workspace, string plan, string approval, string backup, "--offline"] =>
             ApplyAsync(workspace, plan, approval, backup, ct),
-        ["backup", string workspace, string backup, "--offline"] => BackupAsync(workspace, backup, includeExternal: false, ct),
+        ["backup", string workspace, string backup, "--offline"] => BackupAsync(workspace, backup,
+            includeExternal: false, ct),
         ["backup", string workspace, string backup, "--offline", "--include-external"] =>
             BackupAsync(workspace, backup, includeExternal: true, ct),
         ["verify", string backup, string approval] => VerifyAsync(backup, approval, ct),
@@ -22,17 +23,20 @@ internal static class WorkflowDeploymentCommand
     {
         DeploymentManifest manifest = await DeploymentMaintenance.PlanAsync(workspace, plan, includeExternal, ct);
         PrintManifest(manifest, Digest(manifest));
-        Console.WriteLine(FormattableString.Invariant($"Upgrade requires a verified pre-upgrade backup and externally stopped historical writers. Epoch {manifest.UpgradeTargetEpoch} fences previous writers."));
+        Console.WriteLine(FormattableString.Invariant(
+            $"Upgrade requires a verified pre-upgrade backup and externally stopped historical writers. Epoch {manifest.UpgradeTargetEpoch} fences previous writers."));
         return 0;
     }
 
-    private static async Task<int> ApplyAsync(string workspace, string plan, string approval, string backup, CancellationToken ct)
+    private static async Task<int> ApplyAsync(string workspace, string plan, string approval, string backup,
+        CancellationToken ct)
     {
         Console.WriteLine(await DeploymentMaintenance.ApplyAsync(workspace, plan, approval, backup, ct));
         return 0;
     }
 
-    private static async Task<int> BackupAsync(string workspace, string backup, bool includeExternal, CancellationToken ct)
+    private static async Task<int> BackupAsync(string workspace, string backup, bool includeExternal,
+        CancellationToken ct)
     {
         DeploymentManifest manifest = await DeploymentMaintenance.BackupAsync(workspace, backup, includeExternal, ct);
         PrintManifest(manifest, Digest(manifest));
@@ -57,7 +61,8 @@ internal static class WorkflowDeploymentCommand
     private static void PrintManifest(DeploymentManifest manifest, string digest)
     {
         Console.WriteLine($"workspace={manifest.Workspace}");
-        Console.WriteLine($"workspaceId={manifest.WorkspaceId} ledger={manifest.LedgerFormat} catalog={manifest.CatalogVersion} targetEpoch={manifest.UpgradeTargetEpoch}");
+        Console.WriteLine(
+            $"workspaceId={manifest.WorkspaceId} ledger={manifest.LedgerFormat} catalog={manifest.CatalogVersion} targetEpoch={manifest.UpgradeTargetEpoch}");
         Console.WriteLine($"approvalSha256={digest} entries={manifest.Entries.Count} runtime={manifest.RuntimeId}");
         Console.WriteLine($"source={manifest.Roots.Source}");
         Console.WriteLine($"tooling={manifest.Roots.Tooling}");

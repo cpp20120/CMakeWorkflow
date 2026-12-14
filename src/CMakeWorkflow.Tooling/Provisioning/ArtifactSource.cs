@@ -1,6 +1,13 @@
 namespace CMakeWorkflow.Tooling.Provisioning;
 
-public enum ArtifactSourceKind { Https, GitHubRelease, NuGet, Local, TrustedMirror }
+public enum ArtifactSourceKind
+{
+    Https,
+    GitHubRelease,
+    NuGet,
+    Local,
+    TrustedMirror
+}
 
 /// <summary>Acquisition location. A release must independently pin its content and expanded payload.</summary>
 public sealed record ArtifactSource
@@ -10,18 +17,20 @@ public sealed record ArtifactSource
         ArgumentNullException.ThrowIfNull(location);
         if (!Enum.IsDefined(kind) || !location.IsAbsoluteUri || location.Fragment.Length != 0 ||
             location.UserInfo.Length != 0 || location.Query.Length != 0 ||
-            (kind == ArtifactSourceKind.Local ? !location.IsFile || location.IsUnc : location.Scheme != Uri.UriSchemeHttps))
+            (kind == ArtifactSourceKind.Local
+                ? !location.IsFile || location.IsUnc
+                : location.Scheme != Uri.UriSchemeHttps))
         {
             throw new ArgumentException("Expected a pinned HTTPS URL or an absolute local file URI.", nameof(location));
         }
 
         if ((kind == ArtifactSourceKind.GitHubRelease &&
-            (location.Host != "github.com" ||
-             !location.AbsolutePath.Contains("/releases/download/", StringComparison.Ordinal))) ||
+             (location.Host != "github.com" ||
+              !location.AbsolutePath.Contains("/releases/download/", StringComparison.Ordinal))) ||
             (kind == ArtifactSourceKind.NuGet &&
-            (location.Host != "api.nuget.org" ||
-             !location.AbsolutePath.StartsWith("/v3-flatcontainer/", StringComparison.Ordinal) ||
-             !location.AbsolutePath.EndsWith(".nupkg", StringComparison.Ordinal))))
+             (location.Host != "api.nuget.org" ||
+              !location.AbsolutePath.StartsWith("/v3-flatcontainer/", StringComparison.Ordinal) ||
+              !location.AbsolutePath.EndsWith(".nupkg", StringComparison.Ordinal))))
         {
             throw new ArgumentException("The artifact URL does not match the official service.", nameof(location));
         }

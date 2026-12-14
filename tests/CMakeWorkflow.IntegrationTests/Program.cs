@@ -19,10 +19,13 @@ if (args is [string scriptCli, "--script-cancellation", string script])
     return await ScriptCancellationTests.RunAsync(scriptCli, script);
 }
 
-if (args.Length is < 1 or > 2 || !File.Exists(args[0]) || (args.Length == 2 && args[1] is not ("--recovery" or "--remote-cli" or "--workflow" or "--process-boundaries" or "--artifacts" or "--clang-tools" or "--format-cancellation" or "--node-foundation" or "--node-live" or "--node-workflow-live")))
+if (args.Length is < 1 or > 2 || !File.Exists(args[0]) || (args.Length == 2 && args[1] is not ("--recovery"
+        or "--remote-cli" or "--workflow" or "--process-boundaries" or "--artifacts" or "--clang-tools"
+        or "--format-cancellation" or "--node-foundation" or "--node-live" or "--node-workflow-live"
+        or "--dotnet-authoring" or "--dotnet-live" or "--dotnet-model")))
 {
     await Console.Error.WriteLineAsync(
-        "Usage: dotnet run --project tests/CMakeWorkflow.IntegrationTests/CMakeWorkflow.IntegrationTests.csproj -- /path/to/CMakeWorkflow [--recovery|--remote-cli|--workflow|--process-boundaries|--artifacts|--clang-tools|--format-cancellation|--node-foundation|--node-live|--node-workflow-live]");
+        "Usage: dotnet run --project tests/CMakeWorkflow.IntegrationTests/CMakeWorkflow.IntegrationTests.csproj -- /path/to/CMakeWorkflow [--recovery|--remote-cli|--workflow|--process-boundaries|--artifacts|--clang-tools|--format-cancellation|--node-foundation|--node-live|--node-workflow-live|--dotnet-authoring|--dotnet-live|--dotnet-model]");
     return 2;
 }
 
@@ -46,21 +49,43 @@ try
         NodeWorkflowLiveTests.Run();
         return 0;
     }
+
+    if (args is [_, "--dotnet-authoring"])
+    {
+        DotNetWorkflowAuthoringTests.Run();
+        return 0;
+    }
+
+    if (args is [_, "--dotnet-live"])
+    {
+        DotNetWorkflowLiveTests.Run();
+        return 0;
+    }
+
+    if (args is [_, "--dotnet-model"])
+    {
+        await DotNetProjectModelTests.RunAsync();
+        return 0;
+    }
+
     if (args is [_, "--node-foundation" or "--node-live"])
     {
         NodeWorkspaceTests.Run(live: args[1] == "--node-live");
         return 0;
     }
+
     if (args.Length == 2 && args[1] == "--clang-tools")
     {
         ClangToolTests.Run();
         return 0;
     }
+
     if (args.Length == 2 && args[1] == "--format-cancellation")
     {
         await FormatCancellationTests.RunAsync();
         return 0;
     }
+
     if (args.Length == 2 && args[1] == "--process-boundaries")
     {
         BoundaryTests.Run();
@@ -68,24 +93,28 @@ try
         Console.WriteLine("All workflow process boundary checks passed.");
         return 0;
     }
+
     if (args.Length == 2 && args[1] == "--workflow")
     {
         WorkflowTests.Run();
         Console.WriteLine("All workflow integration checks passed.");
         return 0;
     }
+
     if (args.Length == 2 && args[1] == "--artifacts")
     {
         ArtifactTests.Run();
         Console.WriteLine("All workflow artifact checks passed.");
         return 0;
     }
+
     if (args.Length == 2 && args[1] == "--remote-cli")
     {
         RemoteCliTests.Run();
         Console.WriteLine("Remote CLI argument validation passed.");
         return 0;
     }
+
     if (args.Length == 2)
     {
         RecoveryTests.Run();
@@ -98,6 +127,8 @@ try
     ReportTests.Run();
     BenchmarkRecipeTests.Run();
     TypedRecipeIntegrationTests.Run();
+    DotNetWorkflowAuthoringTests.Run();
+    await DotNetProjectModelTests.RunAsync();
     ProtocolTests.Run();
     WorkflowTests.Run();
     ArtifactTests.Run();
@@ -106,7 +137,6 @@ try
     Console.WriteLine("All integration checks passed.");
     return 0;
 }
-
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
 catch (Exception error)
 {

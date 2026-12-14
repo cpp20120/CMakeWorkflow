@@ -20,8 +20,9 @@ internal static partial class OperationArtifactFile
     /// </remarks>
     /// <param name="workspace">Workspace directory used as the open root.</param>
     /// <param name="path">Full artifact path lexically beneath that root.</param>
+    /// <param name="readSecurityDescriptor">Allow access checks on the returned Windows handle.</param>
     /// <returns>Read-only stream owning the final native file handle.</returns>
-    internal static FileStream OpenRead(string workspace, string path)
+    internal static FileStream OpenRead(string workspace, string path, bool readSecurityDescriptor = false)
     {
         string root = Path.GetFullPath(workspace);
         string full = Path.GetFullPath(path);
@@ -41,10 +42,10 @@ internal static partial class OperationArtifactFile
 
 #pragma warning disable CA2000 // Ownership transfers to the returned object or connection task; surrounding using/catch/finally paths release failures.
         SafeFileHandle handle = OperatingSystem.IsWindows()
-                    ? OpenWindows(root, components)
-                    : OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()
-                        ? OpenUnix(root, components)
-                        : throw new PlatformNotSupportedException("Secure artifact reads are unsupported on this OS.");
+            ? OpenWindows(root, components, readSecurityDescriptor)
+            : OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()
+                ? OpenUnix(root, components)
+                : throw new PlatformNotSupportedException("Secure artifact reads are unsupported on this OS.");
 #pragma warning restore CA2000
 
         try
@@ -54,6 +55,7 @@ internal static partial class OperationArtifactFile
             {
                 throw new ApplicationRefusal("path_not_allowed", "Artifact is not a regular, unlinked file.");
             }
+
             // The descriptor is the authority for all subsequent reads and metadata.
             FileStream stream = new(handle, FileAccess.Read, 64 * 1024, isAsync: handle.IsAsync);
             if (!stream.CanSeek)
@@ -61,6 +63,7 @@ internal static partial class OperationArtifactFile
                 stream.Dispose();
                 throw new ApplicationRefusal("path_not_allowed", "Artifact is not a seekable regular file.");
             }
+
             return stream;
         }
         catch
@@ -92,11 +95,9 @@ internal static partial class OperationArtifactFile
     private static SafeFileHandle OpenUnix(string root, string[] components)
     {
         // Linux and Darwin have different O_DIRECTORY/O_NOFOLLOW/O_CLOEXEC bits.
-        int directoryFlags = OperatingSystem.IsLinux() ? 0x10000 | 0x20000 | 0x80000 :
-            0x100000 | 0x100 | 0x1000000;
+        int directoryFlags = OperatingSystem.IsLinux() ? 0x10000 | 0x20000 | 0x80000 : 0x100000 | 0x100 | 0x1000000;
         // NONBLOCK prevents a malicious FIFO leaf from stalling the Host in open().
-        int fileFlags = OperatingSystem.IsLinux() ? 0x20000 | 0x80000 | 0x800 :
-            0x100 | 0x1000000 | 0x4;
+        int fileFlags = OperatingSystem.IsLinux() ? 0x20000 | 0x80000 | 0x800 : 0x100 | 0x1000000 | 0x4;
         int fd = UnixOpen(root, directoryFlags);
         if (fd == -1)
         {
@@ -118,8 +119,11 @@ internal static partial class OperationArtifactFile
                 parent.Dispose();
                 parent = next;
             }
+
             fd = UnixOpenAt(parent.DangerousGetHandle().ToInt32(), components[^1], fileFlags);
-            return fd == -1 ? throw UnixOpenError(Marshal.GetLastPInvokeError()) : new SafeFileHandle(new IntPtr(fd), ownsHandle: true);
+            return fd == -1
+                ? throw UnixOpenError(Marshal.GetLastPInvokeError())
+                : new SafeFileHandle(new IntPtr(fd), ownsHandle: true);
         }
         finally
         {
@@ -137,7 +141,7 @@ internal static partial class OperationArtifactFile
 
     // Anchor the only absolute Win32 open to the workspace. All subsequent names
     // are single components relative to a held directory handle via NtCreateFile.
-    private static SafeFileHandle OpenWindows(string root, string[] components)
+    private static SafeFileHandle OpenWindows(string root, string[] components, bool readSecurityDescriptor)
     {
         const uint readAttributes = 0x80, traverse = 0x20, synchronize = 0x00100000;
         const uint shareAll = 1 | 2 | 4;
@@ -151,18 +155,29 @@ internal static partial class OperationArtifactFile
             parent.Dispose();
             throw new IOException($"Cannot anchor artifact workspace (win32={error}).", new Win32Exception(error));
         }
+
         try
         {
             RequireRealDirectory(parent);
             foreach (string part in components[..^1])
             {
                 SafeFileHandle next = OpenWindowsChild(parent, part, directory: true);
-                try { RequireRealDirectory(next); }
-                catch { next.Dispose(); throw; }
+                try
+                {
+                    RequireRealDirectory(next);
+                }
+                catch
+                {
+                    next.Dispose();
+                    throw;
+                }
+
                 parent.Dispose();
                 parent = next;
             }
-            return OpenWindowsChild(parent, components[^1], directory: false);
+
+            return OpenWindowsChild(parent, components[^1], directory: false,
+                readSecurityDescriptor: readSecurityDescriptor);
         }
         finally
         {
@@ -180,14 +195,16 @@ internal static partial class OperationArtifactFile
         }
     }
 
-    private static SafeFileHandle OpenWindowsChild(SafeFileHandle parent, string part, bool directory, uint share = 7)
+    private static SafeFileHandle OpenWindowsChild(SafeFileHandle parent, string part, bool directory, uint share = 7,
+        bool readSecurityDescriptor = false)
     {
         // A relative OBJECT_ATTRIBUTES RootDirectory binds this lookup to the
         // opened ancestor, so swapping the named ancestor cannot redirect it.
         // OBJ_DONT_REPARSE + FILE_OPEN_REPARSE_POINT reject reparse traversal.
         const uint objectCaseInsensitive = 0x40, objectDontReparse = 0x1000;
         // FILE_TRAVERSE is requested only for directory components, not data files.
-        uint access = 1u | 0x80u | 0x00100000u | (directory ? 0x20u : 0u);
+        uint access = 1u | 0x80u | 0x00100000u | (directory ? 0x20u : 0u) |
+                      (readSecurityDescriptor ? 0x00020000u : 0u);
         const uint openExisting = 1; // FILE_OPEN (NT create disposition)
         const uint synchronous = 0x20, openReparsePoint = 0x00200000;
         nint data = Marshal.StringToHGlobalUni(part);
@@ -225,11 +242,13 @@ internal static partial class OperationArtifactFile
 
                 throw new IOException($"Secure artifact open failed (NTSTATUS=0x{status:X8}).");
             }
+
             if (handle.IsInvalid)
             {
                 handle.Dispose();
                 throw new IOException("Secure artifact open returned an invalid handle.");
             }
+
             return handle;
         }
         finally

@@ -23,20 +23,28 @@ namespace CMakeWorkflow.Host.Sessions;
 
 public sealed partial class DoctorSession
 {
-
     private static readonly string[] CompletedReportNames =
     [
-    "run.json",
-    "report.json",
-    "campaign-completion.json"
-];
+        "run.json",
+        "report.json",
+        "campaign-completion.json"
+    ];
+
     private static readonly string[] ReadCapabilities =
     [
-        "context/inspect", "target/resolve", "workflow/plan", "workflow/preflight", "workflow/prepareManifest", "workflow/prepareBinaryManifest", "workflow/nativePreparation-v1", "runs/get",
-        "profile/prepare", "profileReplay/prepare", "benchmark/prepare", "profileRecipe/prepare", "testMatrix/prepare", "buildMatrix/prepare",
-        "benchmarkMatrix/prepare", "profile/analyze", "profile/renderHistorical", "operations/find", "operations/get", "operations/list", "operations/cancel",
-        "workflow/start", "workflow/nodeSelection", "workflow/compilerCacheProfile", "workflow/actionCache", "execution/start", "execution/cmake-capnp-v1", "execution/report", "node/inspect", "workflow/recoveryInspect", "workflow/reconcile", "workflow/resume", "workflow/resumeExecute",
-        "operations/events", "operations/overview", "operations/report", "operations/artifacts/list", "operations/artifacts/readChunk", "operations/artifacts/timestampText", "history/import", "history/indexStatus", "history/operationRuns", "history/environmentFilter", "history/selectedCompare", "history/retryIndex", "workflow/historyPolicy", "history/runs", "history/show", "history/metrics", "history/query",
+        "context/inspect", "target/resolve", "workflow/plan", "workflow/preflight", "workflow/prepareManifest",
+        "workflow/prepareBinaryManifest", "workflow/nativePreparation-v1", "runs/get",
+        "profile/prepare", "profileReplay/prepare", "benchmark/prepare", "profileRecipe/prepare", "testMatrix/prepare",
+        "buildMatrix/prepare",
+        "benchmarkMatrix/prepare", "profile/analyze", "profile/renderHistorical", "operations/find", "operations/get",
+        "operations/list", "operations/cancel",
+        "workflow/start", "workflow/nodeSelection", "workflow/compilerCacheProfile", "workflow/actionCache",
+        "execution/start", "execution/cmake-capnp-v1", "execution/report", "node/inspect", "workflow/recoveryInspect",
+        "workflow/reconcile", "workflow/resume", "workflow/resumeExecute",
+        "operations/events", "operations/overview", "operations/report", "operations/artifacts/list",
+        "operations/artifacts/readChunk", "operations/artifacts/timestampText", "history/import", "history/indexStatus",
+        "history/operationRuns", "history/environmentFilter", "history/selectedCompare", "history/retryIndex",
+        "workflow/historyPolicy", "history/runs", "history/show", "history/metrics", "history/query", "dotnet/inspect",
         "history/compare", "history/detect", "history/runsPage", "toolchains/discover", "toolchains/resolve",
         "toolchains/inspectEnvironment", "target/prepare", "profile/replay", "dagflow/mutation/run",
         "dagflow/weakMemory/run", "dagflow/fuzz/seed", "dagflow/fuzz/run", "dagflow/fuzz/triage", "dagflow/fuzz/merge",
@@ -74,6 +82,7 @@ public sealed partial class DoctorSession
         {
             throw new InvalidOperationException("native_preparation_requires_binary_admission");
         }
+
         // Accept commits the immutable manifest before any response or scheduling.
         // Request cancellation is intentionally not propagated after acceptance.
         try
@@ -86,7 +95,8 @@ public sealed partial class DoctorSession
             throw new LocalRpcException(error.Message)
             { ErrorCode = 1001, ErrorData = new ApplicationError(error.Code, error.Message) };
         }
-        catch (InvalidOperationException error) when (error.Message is "request_id_conflict" or "stale_manifest" or DurableAcceptanceStore.NativeAdmissionRequired)
+        catch (InvalidOperationException error) when (error.Message is "request_id_conflict" or "stale_manifest"
+                                                          or DurableAcceptanceStore.NativeAdmissionRequired)
         {
             throw new LocalRpcException(error.Message)
             { ErrorCode = 1001, ErrorData = new ApplicationError(error.Message, error.Message) };
@@ -114,7 +124,8 @@ public sealed partial class DoctorSession
         }
 
         WorkspaceReadPaths paths = new(workspace);
-        DurableAcceptanceStore.CancellationDecision result = durableExecutions.Cancel(paths.WorkspaceDirectory, request.OperationId, request.ExpectedRevision);
+        DurableAcceptanceStore.CancellationDecision result =
+            durableExecutions.Cancel(paths.WorkspaceDirectory, request.OperationId, request.ExpectedRevision);
         return Task.FromResult(new OperationCancelResult(result.OperationId, result.State, result.Revision,
             result.Requested));
     }
@@ -173,6 +184,7 @@ public sealed partial class DoctorSession
         {
             throw new InvalidOperationException("operation_execution_active");
         }
+
         // Cross-process lease is held by the executor for its entire lifetime.
         // A departed host cannot prove that orphaned grandchildren have exited:
         // ConfirmedQuiescent is an explicit operator assertion, not automatic detection.
@@ -182,13 +194,15 @@ public sealed partial class DoctorSession
             throw new ArgumentException("Invalid operation ID.");
         }
 
-        string lockDirectory = paths.Require(Path.Combine(paths.WorkspaceDirectory, ".cmakeworkflow", "execution-locks"));
+        string lockDirectory =
+            paths.Require(Path.Combine(paths.WorkspaceDirectory, ".cmakeworkflow", "execution-locks"));
         _ = Directory.CreateDirectory(lockDirectory);
         string lockFile = paths.Require(Path.Combine(lockDirectory, request.OperationId + ".lock"));
         using FileStream lease = new(lockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         return request.RetryBinaryNode is not null || request.ExpectedCheckpointSha256 is not null
             ? RecoveryView(await BinaryWorkflowRecovery.ReconcileRetryAsync(paths, store, request, cancellationToken))
-            : RecoveryView(store.Reconcile(request.OperationId, request.ExpectedRevision, request.Decision, request.Note));
+            : RecoveryView(store.Reconcile(request.OperationId, request.ExpectedRevision, request.Decision,
+                request.Note));
     }
 
     /// <summary>Admits resume under explicit quiescence confirmation without launching workers.</summary>
@@ -235,7 +249,8 @@ public sealed partial class DoctorSession
             throw new ArgumentException("Invalid operation ID.");
         }
 
-        string lockDirectory = paths.Require(Path.Combine(paths.WorkspaceDirectory, ".cmakeworkflow", "execution-locks"));
+        string lockDirectory =
+            paths.Require(Path.Combine(paths.WorkspaceDirectory, ".cmakeworkflow", "execution-locks"));
         _ = Directory.CreateDirectory(lockDirectory);
         string lockFile = paths.Require(Path.Combine(lockDirectory, request.OperationId + ".lock"));
         using FileStream lease = new(lockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
@@ -255,7 +270,8 @@ public sealed partial class DoctorSession
             BoundNativeCheckpoint checkpoint = store.ReadNativeCheckpoint(request.OperationId);
             string? original = checkpoint.State.Report.Reconciliations.LastOrDefault()?.CheckpointSha256;
             _ = CMakeWorkflowCheckpointEvidenceCodec.ResumeEvidence(checkpoint.State.Report, original);
-            if (original is null || !string.Equals(original, current.CheckpointSha256, StringComparison.OrdinalIgnoreCase))
+            if (original is null ||
+                !string.Equals(original, current.CheckpointSha256, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException("native_resume_binding_changed");
             }
@@ -318,7 +334,8 @@ public sealed partial class DoctorSession
             await store.VerifyStoredDispatchAsync(request.OperationId, cancellationToken);
         }
 
-        string RunDirectory = inspected.RunDirectory ?? throw new InvalidOperationException("resume_checkpoint_missing");
+        string RunDirectory =
+            inspected.RunDirectory ?? throw new InvalidOperationException("resume_checkpoint_missing");
         string? CheckpointSha256 = inspected.CheckpointSha256;
         if (binary && store.UsesNativeWorkflowCheckpoints)
         {
@@ -328,6 +345,7 @@ public sealed partial class DoctorSession
         {
             _ = paths.Require(Path.Combine(RunDirectory, "run.json"));
         }
+
         if (!durableExecutions.IsActive(store.WorkspaceId, request.OperationId))
         {
             if (request.OperationId.Length != 32 || !request.OperationId.All(Uri.IsHexDigit))
@@ -335,7 +353,8 @@ public sealed partial class DoctorSession
                 throw new ArgumentException("Invalid operation ID.");
             }
 
-            string lockDirectory = paths.Require(Path.Combine(paths.WorkspaceDirectory, ".cmakeworkflow", "execution-locks"));
+            string lockDirectory =
+                paths.Require(Path.Combine(paths.WorkspaceDirectory, ".cmakeworkflow", "execution-locks"));
             _ = Directory.CreateDirectory(lockDirectory);
             using FileStream lease = new(paths.Require(Path.Combine(lockDirectory, request.OperationId + ".lock")),
                 FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
@@ -343,7 +362,8 @@ public sealed partial class DoctorSession
             {
                 // Read-only verification here: admission prepared the checkpoint.
                 // Claim and all mutation stay inside the executor's leases.
-                byte[] bytes = await store.ReadProcessEvidenceAsync(paths, request.OperationId, RunDirectory, cancellationToken);
+                byte[] bytes =
+                    await store.ReadProcessEvidenceAsync(paths, request.OperationId, RunDirectory, cancellationToken);
                 OperationCheckpointEvidence evidence = store.ProcessEvidenceCodec.ForResume(bytes);
                 if (!string.Equals(evidence.ResumeSourceCheckpointSha256, CheckpointSha256,
                         StringComparison.OrdinalIgnoreCase))
@@ -352,6 +372,7 @@ public sealed partial class DoctorSession
                 }
             }
         }
+
         // The coordinator owns execution beyond this RPC connection. An already
         // active attempt is an idempotent retry, not a second dispatch.
         durableExecutions.Resume(paths.WorkspaceDirectory, request.OperationId);
@@ -376,6 +397,7 @@ public sealed partial class DoctorSession
                     ? throw new ArgumentException("Cursor does not belong to this workspace.")
                     : Task.FromResult(new OperationListPage(1, [], null));
             }
+
             _ = paths.Database(storePath);
             using DurableAcceptanceStore store = new(paths.WorkspaceDirectory, readOnly: true);
             return Task.FromResult(store.ListOperations(request, ct));
@@ -399,6 +421,7 @@ public sealed partial class DoctorSession
         {
             throw new ArgumentException("Operation identifier must contain 1..128 non-whitespace characters.");
         }
+
         // A query must never initialize an operations store or mutate workspace state.
         string storePath = WorkflowLedgerPath.Resolve(paths.WorkspaceDirectory);
         if (!File.Exists(storePath))
@@ -409,10 +432,11 @@ public sealed partial class DoctorSession
         _ = paths.Database(storePath);
         using DurableAcceptanceStore store = new(paths.WorkspaceDirectory, readOnly: true);
         AcceptedWorkflow accepted = (byRequestId ? store.Find(id) : store.Get(id))
-            ?? throw new KeyNotFoundException("Unknown operation.");
+                                    ?? throw new KeyNotFoundException("Unknown operation.");
         bool? scheduled = durableExecutions?.IsActive(accepted.WorkspaceId, accepted.OperationId);
-        if (scheduled == false && accepted.State is "accepted_not_dispatched" or "dispatch_authorized" or "cancel_requested"
-            && !accepted.CanceledBeforeDispatch)
+        if (scheduled == false && accepted.State is "accepted_not_dispatched" or "dispatch_authorized"
+                                   or "cancel_requested"
+                               && !accepted.CanceledBeforeDispatch)
         {
             // Re-read after observing the worker leave so a terminal commit wins over an older snapshot.
             accepted = store.Get(accepted.OperationId) ?? throw new KeyNotFoundException("Unknown operation.");
@@ -440,6 +464,7 @@ public sealed partial class DoctorSession
                 overview = await OperationOverviewReader.ReadAsync(paths, request.OperationId, ct);
                 scheduled = durableExecutions?.IsActive(overview.Operation.WorkspaceId, request.OperationId);
             }
+
             return overview with { IsScheduledOnHost = scheduled };
         }, cancellationToken);
 
@@ -454,12 +479,14 @@ public sealed partial class DoctorSession
 
     public Task<OperationArtifactList> OperationArtifactListAsync(OperationArtifactListRequest request,
         CancellationToken cancellationToken) =>
-        ReadAsync(request, (paths, ct) => OperationArtifactReader.ListAsync(paths, request.OperationId, request.CandidateOffset, ct),
+        ReadAsync(request,
+            (paths, ct) => OperationArtifactReader.ListAsync(paths, request.OperationId, request.CandidateOffset, ct),
             cancellationToken);
 
     public Task<OperationArtifactChunk> OperationArtifactReadAsync(OperationArtifactChunkRequest request,
         CancellationToken cancellationToken) =>
-        ReadAsync(request, (paths, ct) => OperationArtifactReader.ReadChunkAsync(paths, request.NormalizeTimestamp(), ct),
+        ReadAsync(request,
+            (paths, ct) => OperationArtifactReader.ReadChunkAsync(paths, request.NormalizeTimestamp(), ct),
             cancellationToken);
 
     public Task<ObservedBuildContext> ContextInspectAsync(ContextInspectRequest request,
@@ -505,7 +532,8 @@ public sealed partial class DoctorSession
             IReadOnlyList<IndexedRunIdentity> runs = store.IndexedHistoryRuns(request.OperationId);
             if (runs.Count == 0)
             {
-                throw new ApplicationRefusal("history_mapping_unavailable", "This operation predates indexed run receipts.");
+                throw new ApplicationRefusal("history_mapping_unavailable",
+                    "This operation predates indexed run receipts.");
             }
 
             _ = await OperationArtifactReader.ReportAsync(paths, request.OperationId, ct);
@@ -514,9 +542,11 @@ public sealed partial class DoctorSession
             {
                 throw new ApplicationRefusal("history_database_changed", "The admitted History database path changed.");
             }
+
             using HistoryStore history = new(checkedDatabase, readOnly: true);
             return runs.Any(run => !history.ContainsIndexedRun(run.RunId, run.SourceHash))
-                ? throw new ApplicationRefusal("history_run_changed", "An indexed run is missing or its source identity changed.")
+                ? throw new ApplicationRefusal("history_run_changed",
+                    "An indexed run is missing or its source identity changed.")
                 : new OperationHistoryRuns(1, request.OperationId, database, runs);
         }, cancellationToken);
 
@@ -527,16 +557,19 @@ public sealed partial class DoctorSession
             using DurableAcceptanceStore store = DurableHistoryIndexer.OpenReadOnly(paths);
             HistoryIndexStatus status = store.GetHistoryIndexStatus(request.OperationId);
             return Task.FromResult(status.DatabasePath is { } database && !paths.Contains(database)
-                ? status with { DatabasePath = null } : status);
+                ? status with { DatabasePath = null }
+                : status);
         }, cancellationToken);
 
     public Task<HistoryIndexStatus> HistoryRetryIndexAsync(HistoryOperationRequest request,
         CancellationToken cancellationToken) =>
         ApplicationCallAsync(request, async (paths, ct) =>
         {
-            HistoryIndexStatus status = await DurableHistoryIndexer.IndexAsync(paths, request.OperationId, retry: true, ct);
+            HistoryIndexStatus status =
+                await DurableHistoryIndexer.IndexAsync(paths, request.OperationId, retry: true, ct);
             return status.DatabasePath is { } database && !paths.Contains(database)
-                ? status with { DatabasePath = null } : status;
+                ? status with { DatabasePath = null }
+                : status;
         }, cancellationToken);
 
     public Task<HistoryImportResult> HistoryImportAsync(HistoryImportRequest request,
@@ -558,6 +591,7 @@ public sealed partial class DoctorSession
                     {
                         return;
                     }
+
                     foreach (string? name in CompletedReportNames)
                     {
                         _ = paths.Require(Path.Combine(candidate, name));
@@ -630,7 +664,8 @@ public sealed partial class DoctorSession
                 _ = db.GetRun(request.RunId, path => paths.Require(path));
             }
 
-            return Task.FromResult(db.Metrics(request.RunId, request.Metric, request.Variant, request.Scenario, request.Environment,
+            return Task.FromResult(db.Metrics(request.RunId, request.Metric, request.Variant, request.Scenario,
+                request.Environment,
                 paths.Contains, MeasurementLimit, ct));
         }, cancellationToken);
 
@@ -674,8 +709,8 @@ public sealed partial class DoctorSession
             ? null
             : !DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal,
                 out DateTimeOffset parsed)
-            ? throw new ArgumentException("History time filters require ISO timestamps.")
-            : parsed.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+                ? throw new ArgumentException("History time filters require ISO timestamps.")
+                : parsed.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
     }
 
     private Task<T> ReadAsync<T>(object request, Func<WorkspaceReadPaths, CancellationToken, Task<T>> query,

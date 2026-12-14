@@ -7,7 +7,9 @@ public sealed class MessageBuilder
 {
     private readonly WordArena arena;
 
-    public MessageBuilder(MessageLimits? limits = null) : this(limits, 256) { }
+    public MessageBuilder(MessageLimits? limits = null) : this(limits, 256)
+    {
+    }
 
     /// <summary>Reserves initial arena capacity up to the configured output limits.</summary>
     public MessageBuilder(MessageLimits? limits, int initialCapacityBytes)
@@ -182,7 +184,8 @@ public readonly ref struct ListBuilder
     {
         Wire.CheckIndex(index, Count);
         return size == ListElementSize.Composite
-            ? new(arena, limits, new(new(default, new(start + (index * (layout.DataWords + layout.PointerWords)))), layout))
+            ? new(arena, limits,
+                new(new(default, new(start + (index * (layout.DataWords + layout.PointerWords)))), layout))
             : throw new InvalidOperationException("This builder does not hold a struct list.");
     }
 

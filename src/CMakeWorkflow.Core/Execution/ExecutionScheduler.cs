@@ -47,10 +47,10 @@ internal static class ExecutionScheduler
         List<int>?[] dependents = new List<int>?[count];
         SortedSet<int> ready = [];
         ResourceReadyQueue? resources = hooks.ResourceIds is { } resourceIds
-          ? new ResourceReadyQueue(
-         [.. nodes.Select(node => (int[])[.. resourceIds(node).Distinct()])],
-         ready)
-     : null;
+            ? new ResourceReadyQueue(
+                [.. nodes.Select(node => (int[])[.. resourceIds(node).Distinct()])],
+                ready)
+            : null;
         SortedSet<int> exclusiveReady = [];
         Queue<int> blocked = new();
         int remaining = 0;
@@ -211,8 +211,9 @@ internal static class ExecutionScheduler
                 }
 
                 List<(ExecutionNode<TPayload> Node, TReservation Reservation)> dispatch = [];
+
                 bool CanAdmit() => !cancellation.IsCancellationRequested &&
-                    active.Count + dispatch.Count < jobs && !needsAttention;
+                                   active.Count + dispatch.Count < jobs && !needsAttention;
 
                 async Task ReserveAsync(int index)
                 {
@@ -359,8 +360,7 @@ internal static class ExecutionScheduler
                             resources.Release(index);
                         }
                     }
-                }
-                while (--completedBudget > 0 && completions.Reader.TryRead(out completedId!));
+                } while (--completedBudget > 0 && completions.Reader.TryRead(out completedId!));
 
                 await hooks.PersistCheckpoint();
             }

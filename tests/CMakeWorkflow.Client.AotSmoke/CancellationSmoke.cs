@@ -64,10 +64,10 @@ internal static class CancellationSmoke
         }
 
         string manifest = Path.Combine(fixture, "cancel.json");
-        byte[] bytes = Encoding.UTF8.GetBytes(/*lang=json,strict*/ """
-                                                                   {"schemaVersion":1,"contexts":{"probe":{"buildDirectory":"cancel build","mode":"adopt"}},
-                                                                    "nodes":[{"id":"effect","kind":"invoke","context":"probe","target":"effect"}]}
-                                                                   """);
+        byte[] bytes = Encoding.UTF8.GetBytes( /*lang=json,strict*/ """
+                                                                    {"schemaVersion":1,"contexts":{"probe":{"buildDirectory":"cancel build","mode":"adopt"}},
+                                                                     "nodes":[{"id":"effect","kind":"invoke","context":"probe","target":"effect"}]}
+                                                                    """);
         await File.WriteAllBytesAsync(manifest, bytes, ct);
         StartWorkflowOptions options = new("aot-cancel-" + Guid.NewGuid().ToString("N"), manifest,
             Convert.ToHexString(SHA256.HashData(bytes)), 1, Path.Combine(fixture, "cancel results"));
@@ -83,6 +83,7 @@ internal static class CancellationSmoke
             {
                 await Task.Delay(30, started.Token);
             }
+
             // Cancellation intent has its own CAS revision, independent of the
             // reconciliation revision returned by InspectRecoveryAsync.
             CancellationReceipt receipt = await operation.RequestCancellationAsync(0, ct);
@@ -117,6 +118,7 @@ internal static class CancellationSmoke
                 throw new InvalidOperationException(
                     "Retry after cancellation did not preserve operation identity/outcome.");
             }
+
             // Do not treat a transient Windows sharing violation as an
             // execution failure. Still require the complete, exact effect log;
             // a writer that never releases the file must fail this smoke.
@@ -149,14 +151,12 @@ internal static class CancellationSmoke
                     _ = await operation.RequestCancellationAsync(state.CancellationRequested ? 1 : 0, cleanup.Token);
                 }
             }
-
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
             catch (Exception error)
             {
                 await Console.Error.WriteLineAsync("Cancellation fixture cleanup failed: " + error.Message);
             }
 #pragma warning restore CA1031
-
         }
     }
 

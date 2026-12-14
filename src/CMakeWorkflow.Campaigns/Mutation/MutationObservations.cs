@@ -26,6 +26,7 @@ internal sealed class MutationObservations
                 writer.WriteString("output", entry.Output);
                 writer.WriteEndObject();
             }
+
             writer.WriteEndObject();
             writer.WriteStartObject("mutants");
             foreach (MutationObservationEvidence entry in Mutants)
@@ -38,9 +39,11 @@ internal sealed class MutationObservations
                 writer.WriteString("output", entry.Output);
                 writer.WriteEndObject();
             }
+
             writer.WriteEndObject();
             writer.WriteEndObject();
         }
+
         bytes.WriteByte((byte)'\n');
         return bytes.ToArray();
     }

@@ -17,7 +17,8 @@ public static class ProfileAnalyzer
         // A single, unscaled header is the only exact total in the text report.
         MatchCollection headers = Regex.Matches(output, @"(?m)^#[ \t]*Samples:[ \t]*([0-9]+)([KMGTPE]?)(?=\s|$)");
         int? exactCount = headers.Count == 1 && headers[0].Groups[2].Length == 0 &&
-                          int.TryParse(headers[0].Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int count)
+                          int.TryParse(headers[0].Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture,
+                              out int count)
             ? count
             : null;
         return (exactCount, headers.Any(header => header.Groups[1].ValueSpan.ContainsAnyExcept('0')));
@@ -43,8 +44,10 @@ public static class ProfileAnalyzer
 
             NormalizedTraceEvidence normalized = new(evidence.Backend, id, evidence.RawTrace, digest);
             string status = evidence.Backend == "lttng"
-                ? await LttngTraceAnalyzer.AnalyzeAsync(trace, directory, id, digest, normalized, evidence.TargetProcessId, ct)
-                : await PerfettoTraceAnalyzer.AnalyzeAsync(trace, directory, id, digest, normalized, evidence.TargetProcessId, ct);
+                ? await LttngTraceAnalyzer.AnalyzeAsync(trace, directory, id, digest, normalized,
+                    evidence.TargetProcessId, ct)
+                : await PerfettoTraceAnalyzer.AnalyzeAsync(trace, directory, id, digest, normalized,
+                    evidence.TargetProcessId, ct);
             return new(status, normalized.Measurements);
         }
 
@@ -54,13 +57,19 @@ public static class ProfileAnalyzer
             bool comparison = id.StartsWith("counters_", StringComparison.Ordinal);
             string? variant = comparison ? id["counters_".Length..]
                 : id.StartsWith("capture_", StringComparison.Ordinal) ? id["capture_".Length..] : null;
-            List<WorkflowProfileMeasurement> measurements = [.. counters.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-                .Select(pair => new WorkflowProfileMeasurement(pair.Key, pair.Value.Unit, pair.Value.Value, variant, "perf stat"))];
+            List<WorkflowProfileMeasurement> measurements =
+            [
+                .. counters.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                    .Select(pair =>
+                        new WorkflowProfileMeasurement(pair.Key, pair.Value.Unit, pair.Value.Value, variant,
+                            "perf stat"))
+            ];
             if (comparison)
             {
                 foreach ((string name, Counter counter) in DeriveCounters(counters))
                 {
-                    measurements.Add(new(name, counter.Unit, counter.Value, variant, "perf stat derived " + counter.Domain));
+                    measurements.Add(new(name, counter.Unit, counter.Value, variant,
+                        "perf stat derived " + counter.Domain));
                 }
             }
 
@@ -84,14 +93,16 @@ public static class ProfileAnalyzer
             }
 
             List<WorkflowProfileMeasurement> measurements = [];
-            _ = await EtwPmcAnalyzer.AnalyzeAsync(trace, directory, id, configuration, pid, start, finish, ct, measurements.Add);
+            _ = await EtwPmcAnalyzer.AnalyzeAsync(trace, directory, id, configuration, pid, start, finish, ct,
+                measurements.Add);
             return new("complete", measurements);
         }
 
         if (evidence is { Backend: "etw", Mode: "cpu" or "scheduler" })
         {
             EtwAnalysisResult result = await AnalyzeEtwAsync(trace, directory, evidence.RawTraceSha256, evidence.Mode,
-                id, evidence.Executable, evidence.TargetProcessId, evidence.TargetStartedAt, evidence.TargetFinishedAt, ct);
+                id, evidence.Executable, evidence.TargetProcessId, evidence.TargetStartedAt, evidence.TargetFinishedAt,
+                ct);
             return result.Analysis ?? throw new InvalidDataException("ETW analysis has no typed evidence.");
         }
 
@@ -103,8 +114,8 @@ public static class ProfileAnalyzer
         CancellationToken ct)
     {
         bool scheduler = mode == "scheduler" &&
-            Environment.GetEnvironmentVariable(TraceProcessingScheduleProtocol.EnvironmentVariable) ==
-            TraceProcessingScheduleProtocol.OptIn;
+                         Environment.GetEnvironmentVariable(TraceProcessingScheduleProtocol.EnvironmentVariable) ==
+                         TraceProcessingScheduleProtocol.OptIn;
         if (OperatingSystem.IsWindows() && (mode == "cpu" || scheduler) && digest is { Length: 64 } &&
             pid is > 0 && started is { } start && finished is { } end && end >= start)
         {
@@ -118,8 +129,10 @@ public static class ProfileAnalyzer
         }
 
         return scheduler
-            ? throw new InvalidOperationException("TraceProcessing scheduling requires a scheduler-capable Windows helper and verified capture attribution.")
-            : await new EtwTraceAnalyzer().AnalyzeAsync(trace, directory, captureId, executable, pid, started, finished, ct);
+            ? throw new InvalidOperationException(
+                "TraceProcessing scheduling requires a scheduler-capable Windows helper and verified capture attribution.")
+            : await new EtwTraceAnalyzer().AnalyzeAsync(trace, directory, captureId, executable, pid, started, finished,
+                ct);
     }
 
     public static Task<int> AnalyzeAsync(string directory, CancellationToken ct, bool emitResultPath = true) =>
@@ -195,24 +208,31 @@ public static class ProfileAnalyzer
                     : "unknown",
                 ["crossPlatformMetricEquivalence"] = false
             };
-            NormalizedTraceEvidence? traceEvidence = digest is null ? null : new(backend,
-                item["captureId"]!.GetValue<string>(), Path.GetRelativePath(directory, raw), digest);
+            NormalizedTraceEvidence? traceEvidence = digest is null
+                ? null
+                : new(backend,
+                    item["captureId"]!.GetValue<string>(), Path.GetRelativePath(directory, raw), digest);
             if (importedFormat)
             {
                 string id = item["captureId"]!.GetValue<string>();
-                if (digest is null || traceEvidence is null || mode is not ("trace" or "scheduler") || id.Length == 0 || Path.GetFileName(id) != id)
+                if (digest is null || traceEvidence is null || mode is not ("trace" or "scheduler") || id.Length == 0 ||
+                    Path.GetFileName(id) != id)
                 {
-                    throw new InvalidDataException("Imported trace analysis requires a stable capture ID and trace digest.");
+                    throw new InvalidDataException(
+                        "Imported trace analysis requires a stable capture ID and trace digest.");
                 }
 
                 try
                 {
                     int? target = root.TryGetProperty("targetProcessId", out JsonElement processId)
-                        && processId.ValueKind == JsonValueKind.Number && processId.TryGetInt32(out int pid) && pid > 0
-                        ? pid : null;
+                                  && processId.ValueKind == JsonValueKind.Number &&
+                                  processId.TryGetInt32(out int pid) && pid > 0
+                        ? pid
+                        : null;
                     string status = backend == "lttng"
                         ? await LttngTraceAnalyzer.AnalyzeAsync(raw, directory, id, digest, traceEvidence, target, ct)
-                        : await PerfettoTraceAnalyzer.AnalyzeAsync(raw, directory, id, digest, traceEvidence, target, ct);
+                        : await PerfettoTraceAnalyzer.AnalyzeAsync(raw, directory, id, digest, traceEvidence, target,
+                            ct);
                     item["analysisStatus"] = status;
                     if (status == "unavailable")
                     {
@@ -221,9 +241,11 @@ public static class ProfileAnalyzer
                     }
                 }
                 catch (Exception error) when (error is IOException or InvalidOperationException or InvalidDataException
-                                              or System.ComponentModel.Win32Exception or JsonException or FormatException)
+                                                  or System.ComponentModel.Win32Exception or JsonException
+                                                  or FormatException)
                 {
-                    traceEvidence.Add("trace", backend == "lttng" ? LttngTraceAnalyzer.Method : PerfettoTraceAnalyzer.Method,
+                    traceEvidence.Add("trace",
+                        backend == "lttng" ? LttngTraceAnalyzer.Method : PerfettoTraceAnalyzer.Method,
                         "whole capture", null, "failed", []);
                     item["analysisStatus"] = "failed";
                     item["analysisError"] = error.Message;
@@ -297,8 +319,9 @@ public static class ProfileAnalyzer
                             item["toolkitAnalysis"] = toolkit;
                         }
                     }
-                    catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException
-                                                  or System.ComponentModel.Win32Exception)
+                    catch (Exception error) when (error is IOException or InvalidDataException
+                                                      or InvalidOperationException
+                                                      or System.ComponentModel.Win32Exception)
                     {
                         item["toolkitAnalysis"] = new JsonObject
                         {
@@ -321,9 +344,11 @@ public static class ProfileAnalyzer
                     if (mode == "cpu")
                     {
                         string id = item["captureId"]!.GetValue<string>();
-                        (string stacks, string? modules) = await PerfStackAnalyzer.AnalyzeWithModulesAsync(raw, directory,
+                        (string stacks, string? modules) = await PerfStackAnalyzer.AnalyzeWithModulesAsync(raw,
+                            directory,
                             id, expectedHash.ValueKind == JsonValueKind.String && Path.GetFileName(id) == id
-                                ? expectedHash.GetString() : null, symbols, ct);
+                                ? expectedHash.GetString()
+                                : null, symbols, ct);
                         item["stacks"] = Path.GetRelativePath(directory, stacks);
                         if (modules is not null)
                         {
@@ -412,8 +437,10 @@ public static class ProfileAnalyzer
                         string timeline;
                         if (expectedHash.ValueKind == JsonValueKind.String && Path.GetFileName(id) == id)
                         {
-                            bool incomplete = item["toolkitAnalysis"]?["analysisStatus"]?.GetValue<string>() == "partial"
-                                || Regex.IsMatch(result.Output, @"(?m)^#[ \t]*Total Lost Samples:[ \t]*[1-9]");
+                            bool incomplete = item["toolkitAnalysis"]?["analysisStatus"]?.GetValue<string>() ==
+                                              "partial"
+                                              || Regex.IsMatch(result.Output,
+                                                  @"(?m)^#[ \t]*Total Lost Samples:[ \t]*[1-9]");
                             try
                             {
                                 (string file, JsonObject scheduler) = await PerfSchedulerAnalyzer.AnalyzeEvidenceAsync(
@@ -466,10 +493,11 @@ public static class ProfileAnalyzer
                 string prefix = directory + Path.DirectorySeparatorChar;
                 if (!configuration.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
                     || await ProfileArtifactHash.Sha256Async(configuration, ct)
-                        != root.GetProperty("counterConfigurationSha256").GetString())
+                    != root.GetProperty("counterConfigurationSha256").GetString())
                 {
                     throw new InvalidDataException("PMC configuration is outside the capture or its digest changed.");
                 }
+
                 string report = await EtwPmcAnalyzer.AnalyzeAsync(raw, directory, captureId, configuration,
                     root.GetProperty("targetProcessId").GetInt32(),
                     root.GetProperty("targetStartedAt").GetDateTimeOffset(),
@@ -488,14 +516,14 @@ public static class ProfileAnalyzer
                 using JsonDocument manifest = JsonDocument.Parse(await File.ReadAllTextAsync(captureManifest, ct));
                 string executable = manifest.RootElement.GetProperty("executable").GetString()!;
                 int? pid = root.TryGetProperty("targetProcessId", out JsonElement pidElement)
-                          && pidElement.ValueKind == JsonValueKind.Number
+                           && pidElement.ValueKind == JsonValueKind.Number
                     ? pidElement.GetInt32()
                     : null;
 
                 static DateTimeOffset? Timestamp(JsonElement record, string key) =>
                     record.TryGetProperty(key, out JsonElement value) && value.ValueKind == JsonValueKind.String
-                                                              && DateTimeOffset.TryParse(value.GetString(),
-                                                                  out DateTimeOffset time)
+                                                                      && DateTimeOffset.TryParse(value.GetString(),
+                                                                          out DateTimeOffset time)
                         ? time
                         : null;
 
@@ -519,6 +547,7 @@ public static class ProfileAnalyzer
                         analysisFailed = true;
                     }
                 }
+
                 item["targetProcessId"] = pid;
                 if (traceEvidence is not null)
                 {
@@ -561,7 +590,8 @@ public static class ProfileAnalyzer
         // A failed or interrupted capture has a manifest and a runs.jsonl
         // record, but intentionally has no *.results.json. Iterating only
         // successful captures would falsely describe such a run as complete.
-        Dictionary<string, (string? Status, string? Error)> captureJournal = await ReadCaptureJournalAsync(directory, ct);
+        Dictionary<string, (string? Status, string? Error)> captureJournal =
+            await ReadCaptureJournalAsync(directory, ct);
         foreach (string? manifestPath in Directory.GetFiles(directory, "*.manifest.json")
                      .Order(StringComparer.Ordinal))
         {
@@ -655,7 +685,7 @@ public static class ProfileAnalyzer
                 }
 
                 string? error = root.TryGetProperty("error", out JsonElement message)
-                            && message.ValueKind == JsonValueKind.String
+                                && message.ValueKind == JsonValueKind.String
                     ? message.GetString()
                     : null;
                 journal[id.GetString()!] = (status.GetString(), error);
@@ -837,8 +867,11 @@ public static class ProfileAnalyzer
             (Suffix: "", Name: "unspecified"),
             (Suffix: ":u", Name: "user"), (Suffix: ":k", Name: "kernel")
         ];
-        (string Suffix, string Name)[] matching = [.. domains.Where(d => raw.ContainsKey("instructions" + d.Suffix)
-                                          && raw.ContainsKey("cycles" + d.Suffix))];
+        (string Suffix, string Name)[] matching =
+        [
+            .. domains.Where(d => raw.ContainsKey("instructions" + d.Suffix)
+                                  && raw.ContainsKey("cycles" + d.Suffix))
+        ];
         if (matching.Length != 1)
         {
             return result;
@@ -902,9 +935,9 @@ public static class ProfileAnalyzer
 
         List<string> orderedNames = await ReadBuildVariantOrderAsync(directory, ct);
         string baselineName = orderedNames.FirstOrDefault(variants.ContainsKey)
-                           ?? (variants.ContainsKey("before")
-                               ? "before"
-                               : variants.Keys.Order(StringComparer.Ordinal).First());
+                              ?? (variants.ContainsKey("before")
+                                  ? "before"
+                                  : variants.Keys.Order(StringComparer.Ordinal).First());
         KeyValuePair<string, Dictionary<string, Counter>> baseline = new(
             baselineName, variants[baselineName]);
         JsonArray rows = [];
@@ -919,8 +952,8 @@ public static class ProfileAnalyzer
             foreach ((string? eventName, Counter? counter) in counters.OrderBy(x => x.Key, StringComparer.Ordinal))
             {
                 bool compatible = baseline.Value.TryGetValue(eventName, out Counter? reference)
-                                 && reference.Unit == counter.Unit && reference.Value > 0
-                                 && reference.RunningPercent == 100 && counter.RunningPercent == 100;
+                                  && reference.Unit == counter.Unit && reference.Value > 0
+                                  && reference.RunningPercent == 100 && counter.RunningPercent == 100;
                 events[eventName] = new JsonObject
                 {
                     ["value"] = JsonValue.Create(counter.Value, ProfileJson.Default.Double),
@@ -940,8 +973,9 @@ public static class ProfileAnalyzer
             {
                 Counter? reference = baselineDerived.GetValueOrDefault(metric);
                 double? ratio = reference is not null && reference.Value > 0
-                                                  && reference.Unit == signal.Unit && reference.Domain == signal.Domain
-                                                  && reference.RunningPercent == 100 && signal.RunningPercent == 100
+                                                      && reference.Unit == signal.Unit &&
+                                                      reference.Domain == signal.Domain
+                                                      && reference.RunningPercent == 100 && signal.RunningPercent == 100
                     ? signal.Value / reference.Value
                     : null;
                 derived[metric] = new JsonObject
@@ -988,14 +1022,18 @@ public static class ProfileAnalyzer
         }
 
         JsonElement report = await ReadWorkflowProjectionAsync(directory, path, ct);
-        return [.. report.GetProperty("nodes").EnumerateArray()
-            .Where(x => x.GetProperty("kind").GetString() == "build")
-            .Select(x => x.GetProperty("id").GetString()!)
-            .Where(x => x.StartsWith("build_", StringComparison.Ordinal))
-            .Select(x => x["build_".Length..])];
+        return
+        [
+            .. report.GetProperty("nodes").EnumerateArray()
+                .Where(x => x.GetProperty("kind").GetString() == "build")
+                .Select(x => x.GetProperty("id").GetString()!)
+                .Where(x => x.StartsWith("build_", StringComparison.Ordinal))
+                .Select(x => x["build_".Length..])
+        ];
     }
 
-    private static async Task<JsonElement> ReadWorkflowProjectionAsync(string directory, string path, CancellationToken ct)
+    private static async Task<JsonElement> ReadWorkflowProjectionAsync(string directory, string path,
+        CancellationToken ct)
     {
         if (StandaloneWorkflowEvidence.Exists(directory))
         {
@@ -1006,5 +1044,4 @@ public static class ProfileAnalyzer
         using JsonDocument document = JsonDocument.Parse(await File.ReadAllBytesAsync(path, ct));
         return document.RootElement.Clone();
     }
-
 }

@@ -13,10 +13,12 @@ internal static class ProjectConfiguration
 {
     private const string Manifest = "cmwf.config.json";
     private const int MaxVariants = 32;
+
     private static readonly string[] Fields =
         ["configuration", "linkage", "optimization", "debugInformation", "instrumentation", "lto", "testing"];
 
     private sealed record Layer(VariantSettings Settings, Dictionary<string, string> Origins);
+
     private sealed record VariantCandidate(string Name, Layer Policy);
 
     internal static async Task<JsonElement> ReadProfilesAsync(string root, CancellationToken ct)
@@ -25,25 +27,32 @@ internal static class ProjectConfiguration
         return ReadManifest(document).GetProperty("profiles").Clone();
     }
 
-    internal static async Task<VariantLock> EvaluateAsync(string root, ConfigurationSelection selection, CancellationToken ct)
+    internal static async Task<VariantLock> EvaluateAsync(string root, ConfigurationSelection selection,
+        CancellationToken ct)
     {
         byte[] sdk = await ProjectSdkResolution.ReadVerifiedAsync(root, ct);
         using JsonDocument sdkDocument = JsonDocument.Parse(sdk);
         string sdkIdentity = BuildVariantConfiguration.Hash(sdk);
         string kind = sdkDocument.RootElement.GetProperty("sdk").GetString()!;
-        SdkDescriptor descriptor = ProjectSdkCatalog.Resolve(kind, sdkDocument.RootElement.GetProperty("sdkVersion").GetString());
-        VariantEnvironment environment = BuildVariantConfiguration.SdkEnvironment(sdkDocument.RootElement.GetProperty("effective"));
+        SdkDescriptor descriptor =
+            ProjectSdkCatalog.Resolve(kind, sdkDocument.RootElement.GetProperty("sdkVersion").GetString());
+        VariantEnvironment environment =
+            BuildVariantConfiguration.SdkEnvironment(sdkDocument.RootElement.GetProperty("effective"));
         EngineeringKitPlan? kitPlan = null;
         if (selection.Kit is { } kitId)
         {
             kitPlan = await DeveloperLifecycle.PlanKitCoreAsync(root, kitId, sdkDocument.RootElement, ct);
             if (!kitPlan.Approved)
             {
-                throw new InvalidDataException($"kit-lock-unavailable: run kit lock {kitId} --plan-sha {kitPlan.Lock.Sha256}.");
+                throw new InvalidDataException(
+                    $"kit-lock-unavailable: run kit lock {kitId} --plan-sha {kitPlan.Lock.Sha256}.");
             }
+
             environment = EngineeringKitEvidence.Compose(kitPlan.Environment, environment, descriptor);
         }
-        SortedDictionary<string, string> inputs = new(StringComparer.Ordinal) { [BuildVariantConfiguration.SdkLock] = sdkIdentity };
+
+        SortedDictionary<string, string> inputs = new(StringComparer.Ordinal)
+        { [BuildVariantConfiguration.SdkLock] = sdkIdentity };
         foreach (string collection in new[] { "inputs", "modules" })
         {
             foreach (JsonProperty entry in sdkDocument.RootElement.GetProperty(collection).EnumerateObject())
@@ -56,18 +65,21 @@ internal static class ProjectConfiguration
         byte[] expectedModule = await ResourceAsync("Variant.cmake", ct);
         if (!module.AsSpan().SequenceEqual(expectedModule))
         {
-            throw new InvalidDataException("configuration-module-changed: vendored module differs from configuration extension v1.");
+            throw new InvalidDataException(
+                "configuration-module-changed: vendored module differs from configuration extension v1.");
         }
 
         using JsonDocument config = JsonDocument.Parse(await ReadEvidenceAsync(root, Manifest, inputs, ct));
         JsonElement project = ReadManifest(config);
-        Layer baseline = new(new VariantSettings(), Fields.ToDictionary(key => key, _ => "extension-default", StringComparer.Ordinal));
+        Layer baseline = new(new VariantSettings(),
+            Fields.ToDictionary(key => key, _ => "extension-default", StringComparer.Ordinal));
         if (project.TryGetProperty("policyFiles", out JsonElement layers))
         {
             if (layers.ValueKind != JsonValueKind.Array || layers.GetArrayLength() > 32)
             {
                 throw new InvalidDataException("configuration-layers-limit: expected at most 32 policy files.");
             }
+
             foreach (JsonElement path in layers.EnumerateArray())
             {
                 string name = path.GetString() ?? "";
@@ -75,6 +87,7 @@ internal static class ProjectConfiguration
                 baseline = Overlay(baseline, layer.RootElement, "policy:" + name);
             }
         }
+
         if (project.TryGetProperty("settings", out JsonElement settings))
         {
             baseline = Overlay(baseline, settings, "project");
@@ -86,6 +99,7 @@ internal static class ProjectConfiguration
         {
             throw new InvalidDataException("configuration-profiles-limit: expected at most 64 profiles.");
         }
+
         Dictionary<string, Layer> evaluated = new(StringComparer.Ordinal);
         foreach (JsonProperty profile in profiles.EnumerateObject())
         {
@@ -93,6 +107,7 @@ internal static class ProjectConfiguration
             {
                 throw new InvalidDataException("invalid-profile-name: " + profile.Name);
             }
+
             evaluated.Add(profile.Name, Overlay(baseline, profile.Value, "profile:" + profile.Name));
         }
 
@@ -105,19 +120,23 @@ internal static class ProjectConfiguration
         {
             string name = selection.Profile ?? "release";
             candidates = evaluated.TryGetValue(name, out Layer? selected)
-                ? [new(name, selected)] : throw new InvalidDataException("unknown-configuration-profile: " + name);
+                ? [new(name, selected)]
+                : throw new InvalidDataException("unknown-configuration-profile: " + name);
         }
 
-        using JsonDocument? overrides = selection.Overrides is null ? null :
-            JsonDocument.Parse(await ReadEvidenceAsync(root, selection.Overrides, inputs, ct));
+        using JsonDocument? overrides = selection.Overrides is null
+            ? null
+            : JsonDocument.Parse(await ReadEvidenceAsync(root, selection.Overrides, inputs, ct));
         if (kitPlan is not null && !inputs.TryAdd(kitPlan.Lock.Path, kitPlan.Lock.Sha256))
         {
             throw new InvalidDataException("duplicate-configuration-kit-input");
         }
-        string? dependencyDigest = kitPlan is null ? null :
-            await ReadKitDependenciesAsync(root, kitPlan.Environment, inputs, ct);
-        VariantLock plan = kitPlan is null ? new(1, BuildVariantConfiguration.Version, sdkIdentity, kind, inputs, []) :
-            new VariantLock(2, BuildVariantConfiguration.KitVersion, sdkIdentity, kind, inputs, [])
+
+        string? dependencyDigest =
+            kitPlan is null ? null : await ReadKitDependenciesAsync(root, kitPlan.Environment, inputs, ct);
+        VariantLock plan = kitPlan is null
+            ? new(1, BuildVariantConfiguration.Version, sdkIdentity, kind, inputs, [])
+            : new VariantLock(2, BuildVariantConfiguration.KitVersion, sdkIdentity, kind, inputs, [])
             {
                 KitLockSha256 = kitPlan.Lock.Sha256
             };
@@ -125,7 +144,9 @@ internal static class ProjectConfiguration
         List<EvaluatedVariant> variants = [];
         foreach (VariantCandidate candidate in candidates)
         {
-            Layer effective = overrides is null ? candidate.Policy : Overlay(candidate.Policy, overrides.RootElement, "override:" + selection.Overrides);
+            Layer effective = overrides is null
+                ? candidate.Policy
+                : Overlay(candidate.Policy, overrides.RootElement, "override:" + selection.Overrides);
             try
             {
                 BuildVariantConfiguration.Validate(effective.Settings, environment, descriptor, kitPlan?.Environment);
@@ -134,17 +155,21 @@ internal static class ProjectConfiguration
             {
                 throw new InvalidDataException(candidate.Name + ": " + error.Message, error);
             }
+
             string id = BuildVariantConfiguration.Identity(plan, effective.Settings, environment, dependencyDigest);
             if (!ids.Add(id))
             {
-                throw new InvalidDataException("duplicate-variant: " + candidate.Name + " resolves to a previously selected configuration.");
+                throw new InvalidDataException("duplicate-variant: " + candidate.Name +
+                                               " resolves to a previously selected configuration.");
             }
+
             variants.Add(new(candidate.Name, id, effective.Settings, environment, effective.Origins)
             {
                 Kit = kitPlan?.Environment,
                 VcpkgProjectSha256 = dependencyDigest
             });
         }
+
         return plan with { Variants = [.. variants] };
     }
 
@@ -157,6 +182,7 @@ internal static class ProjectConfiguration
         {
             return null;
         }
+
         if (kit.Provider != KitProvider.ManagedClang)
         {
             throw new InvalidDataException("unsupported-kit-dependencies: vcpkg requires a managed Linux Clang Kit.");
@@ -168,8 +194,9 @@ internal static class ProjectConfiguration
         {
             _ = await ReadEvidenceAsync(root, configuration, inputs, ct);
         }
+
         return inputs.GetValueOrDefault(manifest) == plan.ManifestSha256 &&
-            inputs.GetValueOrDefault(configuration) == plan.ConfigurationSha256
+               inputs.GetValueOrDefault(configuration) == plan.ConfigurationSha256
             ? BuildVariantConfiguration.Hash(VcpkgProjects.Serialize(plan))
             : throw new InvalidDataException("The vcpkg project plan changed during configuration evaluation.");
     }
@@ -178,8 +205,9 @@ internal static class ProjectConfiguration
     {
         JsonElement root = document.RootElement;
         ProjectSdkResolution.CheckObject(root, "schemaVersion", "policyFiles", "profiles", "settings", "matrix");
-        return root.GetProperty("schemaVersion").GetInt32() == 1 ? root :
-            throw new InvalidDataException("unsupported-configuration-schema");
+        return root.GetProperty("schemaVersion").GetInt32() == 1
+            ? root
+            : throw new InvalidDataException("unsupported-configuration-schema");
     }
 
     private static bool ValidName(string name) =>
@@ -193,6 +221,7 @@ internal static class ProjectConfiguration
         {
             current = Set(current, value.Name, value.Value, origin);
         }
+
         return current;
     }
 
@@ -219,7 +248,8 @@ internal static class ProjectConfiguration
         string? text = value.ValueKind == JsonValueKind.String ? value.GetString() : null;
         return Enum.TryParse(text, ignoreCase: true, out T result) && Enum.IsDefined(result) &&
                string.Equals(result.ToString(), text, StringComparison.OrdinalIgnoreCase)
-            ? result : throw new InvalidDataException("invalid-configuration-value: " + field);
+            ? result
+            : throw new InvalidDataException("invalid-configuration-value: " + field);
     }
 
     private static VariantSwitch Switch(JsonElement value, string field) =>
@@ -233,6 +263,7 @@ internal static class ProjectConfiguration
         {
             return EnumValue<VariantInstrumentation>(value, "instrumentation");
         }
+
         HashSet<VariantInstrumentation> entries = [];
         foreach (JsonElement item in value.EnumerateArray())
         {
@@ -241,13 +272,16 @@ internal static class ProjectConfiguration
                 throw new InvalidDataException("duplicate-instrumentation");
             }
         }
+
         return entries.Count switch
         {
             0 => VariantInstrumentation.None,
             1 => entries.Single(),
-            2 when entries.Contains(VariantInstrumentation.Address) && entries.Contains(VariantInstrumentation.Undefined) =>
+            2 when entries.Contains(VariantInstrumentation.Address) &&
+                   entries.Contains(VariantInstrumentation.Undefined) =>
                 VariantInstrumentation.AddressUndefined,
-            _ => throw new InvalidDataException("incompatible-instrumentation: only address and undefined can be combined.")
+            _ => throw new InvalidDataException(
+                "incompatible-instrumentation: only address and undefined can be combined.")
         };
     }
 
@@ -255,7 +289,8 @@ internal static class ProjectConfiguration
     {
         ProjectSdkResolution.CheckObject(matrix, "profile", "axes", "include", "exclude");
         Layer seed = matrix.TryGetProperty("profile", out JsonElement profile)
-            ? profiles.GetValueOrDefault(profile.GetString() ?? "") ?? throw new InvalidDataException("unknown-matrix-profile")
+            ? profiles.GetValueOrDefault(profile.GetString() ?? "") ??
+              throw new InvalidDataException("unknown-matrix-profile")
             : baseline;
         List<Layer> combinations = [seed];
         JsonElement axes = matrix.GetProperty("axes");
@@ -267,24 +302,33 @@ internal static class ProjectConfiguration
             if (axis.Value.ValueKind != JsonValueKind.Array || axis.Value.GetArrayLength() == 0 ||
                 (long)combinations.Count * axis.Value.GetArrayLength() > MaxVariants)
             {
-                throw new InvalidDataException("matrix-expansion-limit: axes must be nonempty and produce at most 32 combinations.");
+                throw new InvalidDataException(
+                    "matrix-expansion-limit: axes must be nonempty and produce at most 32 combinations.");
             }
-            combinations = [.. combinations.SelectMany(layer => axis.Value.EnumerateArray()
-                .Select(value => Set(layer, axis.Name, value, "matrix:" + axis.Name)))];
+
+            combinations =
+            [
+                .. combinations.SelectMany(layer => axis.Value.EnumerateArray()
+                    .Select(value => Set(layer, axis.Name, value, "matrix:" + axis.Name)))
+            ];
         }
+
         if (axisCount == 0 && !matrix.TryGetProperty("include", out _))
         {
             throw new InvalidDataException("empty-configuration-matrix");
         }
+
         JsonElement[] includes = Rules(matrix, "include");
         if (axisCount == 0)
         {
             combinations.Clear();
         }
+
         if (combinations.Count + includes.Length > MaxVariants)
         {
             throw new InvalidDataException("matrix-expansion-limit: include rules exceed the 32-variant limit.");
         }
+
         combinations.AddRange(includes.Select(rule => Overlay(seed, rule, "matrix:include")));
         foreach (JsonElement rule in Rules(matrix, "exclude"))
         {
@@ -293,22 +337,31 @@ internal static class ProjectConfiguration
             {
                 throw new InvalidDataException("empty-matrix-exclude");
             }
+
             _ = combinations.RemoveAll(layer => Overlay(layer, rule, "matrix:exclude").Settings == layer.Settings);
         }
-        return combinations.Count == 0 ? throw new InvalidDataException("empty-configuration-matrix") :
-            [.. combinations.Select((layer, index) => new VariantCandidate(
-                "variant-" + (index + 1).ToString("D2", CultureInfo.InvariantCulture), layer))];
+
+        return combinations.Count == 0
+            ? throw new InvalidDataException("empty-configuration-matrix")
+            :
+            [
+                .. combinations.Select((layer, index) => new VariantCandidate(
+                    "variant-" + (index + 1).ToString("D2", CultureInfo.InvariantCulture), layer))
+            ];
     }
 
     private static JsonElement[] Rules(JsonElement matrix, string name) =>
-        !matrix.TryGetProperty(name, out JsonElement rules) ? [] :
-        rules.ValueKind == JsonValueKind.Array && rules.GetArrayLength() <= MaxVariants
-            ? [.. rules.EnumerateArray()] : throw new InvalidDataException("matrix-rule-limit: " + name);
+        !matrix.TryGetProperty(name, out JsonElement rules)
+            ? []
+            : rules.ValueKind == JsonValueKind.Array && rules.GetArrayLength() <= MaxVariants
+                ? [.. rules.EnumerateArray()]
+                : throw new InvalidDataException("matrix-rule-limit: " + name);
 
     internal static WorkflowDocument CreateWorkflow(VariantLock plan, string digest, string? only)
     {
         WorkflowDocument document = new() { SchemaVersion = 2 };
-        foreach (EvaluatedVariant variant in plan.Variants.Where(item => only is null || item.Id == only || item.Name == only))
+        foreach (EvaluatedVariant variant in plan.Variants.Where(item =>
+                     only is null || item.Id == only || item.Name == only))
         {
             string context = variant.Name;
             document.Contexts.Add(context, new WorkflowContext
@@ -322,12 +375,21 @@ internal static class ProjectConfiguration
                 BuildVariant = new(variant.Id, digest) { KitLockSha256 = plan.KitLockSha256 }
             });
             document.Nodes.Add(new() { Id = context + "-configure", Kind = "configure", Context = context });
-            document.Nodes.Add(new() { Id = context + "-build", Kind = "invoke", Context = context, Target = "all", DependsOn = [context + "-configure"] });
+            document.Nodes.Add(new()
+            {
+                Id = context + "-build",
+                Kind = "invoke",
+                Context = context,
+                Target = "all",
+                DependsOn = [context + "-configure"]
+            });
             if (variant.Effective.Testing)
             {
-                document.Nodes.Add(new() { Id = context + "-test", Kind = "ctest", Context = context, DependsOn = [context + "-build"] });
+                document.Nodes.Add(new()
+                { Id = context + "-test", Kind = "ctest", Context = context, DependsOn = [context + "-build"] });
             }
         }
+
         return document.Contexts.Count > 0 ? document : throw new InvalidDataException("unknown-workflow-variant");
     }
 
@@ -341,12 +403,14 @@ internal static class ProjectConfiguration
         {
             await File.WriteAllBytesAsync(configuration, await ResourceAsync("config.json", ct), ct);
         }
+
         await File.AppendAllTextAsync(Path.Combine(root, ".gitattributes"), "cmake/cmwf-config/v1/* text eol=lf\n", ct);
     }
 
     internal static async Task<byte[]> ResourceAsync(string name, CancellationToken ct)
     {
-        using Stream input = Assembly.GetExecutingAssembly().GetManifestResourceStream("CMakeWorkflow.ProjectSdk.config-v1." + name)
+        using Stream input =
+            Assembly.GetExecutingAssembly().GetManifestResourceStream("CMakeWorkflow.ProjectSdk.config-v1." + name)
             ?? throw new InvalidOperationException("Missing configuration extension resource: " + name);
         using StreamReader reader = new(input);
         return Encoding.UTF8.GetBytes((await reader.ReadToEndAsync(ct)).ReplaceLineEndings("\n"));
@@ -355,12 +419,14 @@ internal static class ProjectConfiguration
     private static Task<byte[]> ReadAsync(string root, string path, CancellationToken ct) =>
         BuildVariantConfiguration.ReadBoundedAsync(BuildVariantConfiguration.CheckedPath(root, path), ct);
 
-    private static async Task<byte[]> ReadEvidenceAsync(string root, string path, SortedDictionary<string, string> inputs, CancellationToken ct)
+    private static async Task<byte[]> ReadEvidenceAsync(string root, string path,
+        SortedDictionary<string, string> inputs, CancellationToken ct)
     {
         if (inputs.Keys.Contains(path, StringComparer.OrdinalIgnoreCase))
         {
             throw new InvalidDataException("duplicate-configuration-input: " + path);
         }
+
         byte[] bytes = await ReadAsync(root, path, ct);
         inputs.Add(path, BuildVariantConfiguration.Hash(bytes));
         return bytes;

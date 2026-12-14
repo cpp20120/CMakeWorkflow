@@ -48,14 +48,14 @@ public sealed partial class DoctorSession
             string hash = Convert.ToHexString(SHA256.HashData(bytes));
 
             string manifest = paths.Require(Path.Combine(output,
-                            "target-workflow-" + CanonicalRequestId(request.RequestId) + ".json"));
+                "target-workflow-" + CanonicalRequestId(request.RequestId) + ".json"));
 
             string bindingDirectory = paths.Require(Path.Combine(paths.WorkspaceDirectory,
                 ".cmakeworkflow", "target-preparations"));
             _ = Directory.CreateDirectory(bindingDirectory);
 
             string binding = paths.Require(Path.Combine(bindingDirectory,
-                            CanonicalRequestId(request.RequestId) + ".json"));
+                CanonicalRequestId(request.RequestId) + ".json"));
 
             TargetPreparation prepared = new(1, manifest, hash, output);
             await CommitOnceAsync(binding,
@@ -92,12 +92,13 @@ public sealed partial class DoctorSession
                 request.Suite == "queue" ? "out/queue-mutations/report.json" : "out/protocol-mutations/report.json"));
             _ = paths.Require(Path.Combine(Path.GetDirectoryName(report)!, "campaign-completion.json"));
             _ = paths.Require(Path.Combine(Path.GetDirectoryName(report)!, "campaign-completion.json.tmp"));
-            string native = paths.Require(Path.Combine(Path.GetDirectoryName(report)!, CampaignTerminalEvidence.DirectoryName));
+            string native =
+                paths.Require(Path.Combine(Path.GetDirectoryName(report)!, CampaignTerminalEvidence.DirectoryName));
             _ = paths.Require(Path.Combine(native, CampaignTerminalEvidence.FileName));
             _ = paths.Require(Path.Combine(native, CampaignTerminalEvidence.FileName + ".tmp"));
             _ = paths.Require(Path.Combine(native, ".lock"));
             int code = await CampaignService.MutationAsync(new MutationOptions(source, request.Suite,
-                request.Compiler, request.Seed, request.Cases, request.Steps, request.TimeoutSeconds, report), ct,
+                    request.Compiler, request.Seed, request.Cases, request.Steps, request.TimeoutSeconds, report), ct,
                 path => { _ = paths.Require(path); });
             return Result("mutation", code, Path.GetDirectoryName(report));
         }, cancellationToken);
@@ -111,12 +112,13 @@ public sealed partial class DoctorSession
             string report = paths.Require(request.ReportPath ?? Path.Combine(source, "out/weak-memory/report.json"));
             _ = paths.Require(Path.Combine(Path.GetDirectoryName(report)!, "campaign-completion.json"));
             _ = paths.Require(Path.Combine(Path.GetDirectoryName(report)!, "campaign-completion.json.tmp"));
-            string native = paths.Require(Path.Combine(Path.GetDirectoryName(report)!, CampaignTerminalEvidence.DirectoryName));
+            string native =
+                paths.Require(Path.Combine(Path.GetDirectoryName(report)!, CampaignTerminalEvidence.DirectoryName));
             _ = paths.Require(Path.Combine(native, CampaignTerminalEvidence.FileName));
             _ = paths.Require(Path.Combine(native, CampaignTerminalEvidence.FileName + ".tmp"));
             _ = paths.Require(Path.Combine(native, ".lock"));
             int code = await CampaignService.WeakMemoryAsync(new WeakMemoryOptions(source,
-                request.Protocol, relacy, request.Compiler, request.TimeoutSeconds, report), ct,
+                    request.Protocol, relacy, request.Compiler, request.TimeoutSeconds, report), ct,
                 path => { _ = paths.Require(path); });
             return Result("weak-memory", code, Path.GetDirectoryName(report));
         }, cancellationToken);
@@ -172,13 +174,17 @@ public sealed partial class DoctorSession
             return Result("fuzz-merge", code, directory);
         }, cancellationToken);
 
-    public Task<CampaignRecoveryStatus> CampaignInspectAsync(CampaignRecoveryRequest request, CancellationToken cancellationToken) =>
+    public Task<CampaignRecoveryStatus> CampaignInspectAsync(CampaignRecoveryRequest request,
+        CancellationToken cancellationToken) =>
         ApplicationCallAsync(request, (paths, ct) => CampaignService.InspectAsync(
-            request with { RunDirectory = paths.Require(request.RunDirectory) }, ct, path => { _ = paths.Require(path); }),
+                request with { RunDirectory = paths.Require(request.RunDirectory) }, ct,
+                path => { _ = paths.Require(path); }),
             cancellationToken);
 
-    public Task<CampaignRecoveryStatus> CampaignResumeAsync(CampaignRecoveryRequest request, CancellationToken cancellationToken) =>
+    public Task<CampaignRecoveryStatus> CampaignResumeAsync(CampaignRecoveryRequest request,
+        CancellationToken cancellationToken) =>
         ApplicationCallAsync(request, (paths, ct) => CampaignService.ResumeAsync(
-            request with { RunDirectory = paths.Require(request.RunDirectory) }, ct, path => { _ = paths.Require(path); }),
+                request with { RunDirectory = paths.Require(request.RunDirectory) }, ct,
+                path => { _ = paths.Require(path); }),
             cancellationToken);
 }

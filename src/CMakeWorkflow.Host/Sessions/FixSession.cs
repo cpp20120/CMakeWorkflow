@@ -38,13 +38,15 @@ public sealed partial class DoctorSession
             throw new ArgumentException("Unknown package manager.");
         }
 
-        using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, disconnected);
+        using CancellationTokenSource lifetime =
+            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, disconnected);
         await gate.WaitAsync(lifetime.Token);
         try
         {
             pendingFix = null;
             ToolingPlan plan = await createTooling(workspace!).PlanAsync(request.Profiles, request.PackageManager,
-                request.AllowFallback, request.InstallDirectory, lifetime.Token, resolutionPolicy: request.ResolutionPolicy);
+                request.AllowFallback, request.InstallDirectory, lifetime.Token,
+                resolutionPolicy: request.ResolutionPolicy);
             DateTimeOffset expires = (timeProvider ?? TimeProvider.System).GetUtcNow().AddMinutes(10);
             string id = Guid.NewGuid().ToString("N");
             pendingFix = new(id, expires, request with { Profiles = [.. request.Profiles] }, Snapshot(plan),
@@ -62,7 +64,8 @@ public sealed partial class DoctorSession
         ArgumentNullException.ThrowIfNull(request);
         RequireWorkspace();
         ValidateOperation(request.OperationId);
-        using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, disconnected);
+        using CancellationTokenSource lifetime =
+            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, disconnected);
         await gate.WaitAsync(lifetime.Token);
         try
         {
@@ -136,7 +139,8 @@ public sealed partial class DoctorSession
                     else
                     {
                         ToolingService service = createTooling(workspace!);
-                        ToolingPlan current = await service.PlanAsync(saved.Request.Profiles, saved.Request.PackageManager,
+                        ToolingPlan current = await service.PlanAsync(saved.Request.Profiles,
+                            saved.Request.PackageManager,
                             saved.Request.AllowFallback, saved.Request.InstallDirectory, lifetime.Token,
                             resolutionPolicy: saved.Request.ResolutionPolicy);
                         if (Snapshot(current) != saved.Snapshot)
@@ -192,10 +196,10 @@ public sealed partial class DoctorSession
                             }
 
                             bool ready = !canceled && installation?.Success == true && verification?.Ready == true
-                                        && (saved.RunSnapshot is null || await RecoveryRunBinding.MatchesAsync(
-                                            workspace!, saved.Request.RunDirectory!, saved.Request.Profiles,
-                                            saved.RunSnapshot,
-                                            CancellationToken.None));
+                                         && (saved.RunSnapshot is null || await RecoveryRunBinding.MatchesAsync(
+                                             workspace!, saved.Request.RunDirectory!, saved.Request.Profiles,
+                                             saved.RunSnapshot,
+                                             CancellationToken.None));
                             result = new(1, canceled ? "canceled" : ready ? "succeeded" : "failed",
                                 installation, verification, [.. diagnostics],
                                 ready && saved.RunSnapshot is not null);

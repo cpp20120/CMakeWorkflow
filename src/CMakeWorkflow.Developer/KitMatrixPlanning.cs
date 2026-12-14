@@ -9,7 +9,8 @@ namespace CMakeWorkflow.Developer;
 
 public static partial class DeveloperLifecycle
 {
-    private static async Task<DeveloperOperationPlan> PlanKitMatrixAsync(DeveloperOperationRequest request, CancellationToken ct)
+    private static async Task<DeveloperOperationPlan> PlanKitMatrixAsync(DeveloperOperationRequest request,
+        CancellationToken ct)
     {
         ValidateOperation(request);
         if (request.Kind != DeveloperOperationKind.Benchmark || request.Configuration.Kit is not null ||
@@ -17,7 +18,9 @@ public static partial class DeveloperLifecycle
             request.KitMatrix.Distinct(StringComparer.Ordinal).Count() != request.KitMatrix.Count ||
             (request.Repeats + 2) * request.KitMatrix.Count > 1000)
         {
-            throw new ArgumentException("A benchmark Kit matrix requires 2–8 distinct Kits, no --kit, and at most 1000 nodes.", nameof(request));
+            throw new ArgumentException(
+                "A benchmark Kit matrix requires 2–8 distinct Kits, no --kit, and at most 1000 nodes.",
+                nameof(request));
         }
 
         DiscoveredProject project = await DiscoverProjectAsync(request.Location, ct);
@@ -37,6 +40,7 @@ public static partial class DeveloperLifecycle
             {
                 throw new InvalidDataException("A Kit matrix requires Kits on the same execution platform.");
             }
+
             DeveloperOperationPlan branch = await PlanOperationCoreAsync(request with
             {
                 Location = new(project.Directory) { ProjectDirectory = project.Directory },
@@ -49,11 +53,13 @@ public static partial class DeveloperLifecycle
                 throw new InvalidDataException("The SDK changed while composing the Kit matrix.");
             }
 
-            WorkflowDocument graph = JsonSerializer.Deserialize(branch.ManifestJson.Span, WorkflowJson.Default.WorkflowDocument)!;
+            WorkflowDocument graph =
+                JsonSerializer.Deserialize(branch.ManifestJson.Span, WorkflowJson.Default.WorkflowDocument)!;
             if (combined.Nodes.Count + graph.Nodes.Count > 1000 || variants.Count + graph.Contexts.Count > 32)
             {
                 throw new InvalidDataException("The Kit matrix exceeds 1000 nodes or 32 build variants.");
             }
+
             string prefix = "kit-" + selections.Count.ToString("D2", CultureInfo.InvariantCulture) + "-";
             foreach ((string key, WorkflowContext context) in graph.Contexts)
             {
@@ -61,11 +67,15 @@ public static partial class DeveloperLifecycle
                 {
                     throw new InvalidDataException("The Kit matrix contains duplicate build environments.");
                 }
+
                 combined.Contexts.Add(prefix + key, context);
             }
-            Dictionary<string, string> nodeIds = graph.Nodes.ToDictionary(node => node.Id, node => node.BenchmarkTrial is null
-                ? prefix + node.Id
-                : "timing_" + prefix + node.From![..^"-build".Length] + "_" + node.Id[(node.Id.LastIndexOf('_') + 1)..], StringComparer.Ordinal);
+
+            Dictionary<string, string> nodeIds = graph.Nodes.ToDictionary(node => node.Id, node =>
+                node.BenchmarkTrial is null
+                    ? prefix + node.Id
+                    : "timing_" + prefix + node.From![..^"-build".Length] + "_" +
+                      node.Id[(node.Id.LastIndexOf('_') + 1)..], StringComparer.Ordinal);
             foreach (WorkflowNode node in graph.Nodes)
             {
                 node.Id = nodeIds[node.Id];
@@ -75,11 +85,13 @@ public static partial class DeveloperLifecycle
                 if (node.BenchmarkTrial is { } trial)
                 {
                     baseline ??= prefix + trial.BaselineVariant;
-                    BenchmarkTrial matrixTrial = new(baseline, trial.ExecutionOrder, [new("kit", "", kit, null), .. trial.Axes]);
+                    BenchmarkTrial matrixTrial = new(baseline, trial.ExecutionOrder,
+                        [new("kit", "", kit, null), .. trial.Axes]);
                     if (previousTrial is not null && !node.DependsOn.Contains(previousTrial, StringComparer.Ordinal))
                     {
                         node.DependsOn.Add(previousTrial);
                     }
+
                     previousTrial = node.Id;
                     combined.Nodes.Add(new()
                     {
@@ -100,10 +112,12 @@ public static partial class DeveloperLifecycle
                     combined.Nodes.Add(node);
                 }
             }
+
             if (branch.KitLockSha256 is null)
             {
                 throw new InvalidDataException("A Kit matrix branch must have approved Kit evidence.");
             }
+
             selections.Add(new(kit, branch.KitLockSha256, branch.ConfigurationLock));
             variants.AddRange(branch.Variants.Select(variant => variant with { Name = prefix + variant.Name }));
         }

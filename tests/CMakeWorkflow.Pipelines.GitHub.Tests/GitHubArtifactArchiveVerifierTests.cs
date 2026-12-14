@@ -24,7 +24,9 @@ internal static class GitHubArtifactArchiveVerifierTests
         {
             Directory.Delete(root, recursive: true);
         }
-        Console.WriteLine("P5b GitHub archive: SHA-256, atomic publish, zip-slip, symlink and collision refusal passed.");
+
+        Console.WriteLine(
+            "P5b GitHub archive: SHA-256, atomic publish, zip-slip, symlink and collision refusal passed.");
     }
 
     private static FederatedArtifact Artifact(byte[] archive, string? hash = null) => new(
@@ -44,11 +46,13 @@ internal static class GitHubArtifactArchiveVerifierTests
                 {
                     entry.ExternalAttributes = unchecked((int)0xA0000000);
                 }
+
                 using Stream stream = entry.Open();
                 byte[] content = Encoding.UTF8.GetBytes(body);
                 stream.Write(content);
             }
         }
+
         return buffer.ToArray();
     }
 
@@ -60,10 +64,10 @@ internal static class GitHubArtifactArchiveVerifierTests
         GitHubArtifactExtractionReceipt receipt = await GitHubArtifactArchiveVerifier.ExtractAsync(
             Artifact(archive), source, destination);
         Check(receipt.Files.Count == 2 && receipt.ArchiveSha256 == Convert.ToHexString(SHA256.HashData(archive)) &&
-            receipt.Key.ArtifactId == "12" &&
-            await File.ReadAllTextAsync(Path.Combine(destination, "out", "result.txt")) == "hello" &&
-            receipt.Files.Single(f => f.RelativePath == "out/result.txt").Sha256 ==
-                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("hello"))),
+              receipt.Key.ArtifactId == "12" &&
+              await File.ReadAllTextAsync(Path.Combine(destination, "out", "result.txt")) == "hello" &&
+              receipt.Files.Single(f => f.RelativePath == "out/result.txt").Sha256 ==
+              Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("hello"))),
             "Archive was not independently verified and published.");
         using MemoryStream replay = new(archive);
         await RefusedAsync<IOException>(() => GitHubArtifactArchiveVerifier.ExtractAsync(
@@ -139,6 +143,7 @@ internal static class GitHubArtifactArchiveVerifierTests
         {
             return;
         }
+
         throw new UnreachableException("Expected refusal " + typeof(T).Name);
     }
 }

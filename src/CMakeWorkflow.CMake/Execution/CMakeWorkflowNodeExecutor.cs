@@ -48,14 +48,18 @@ internal static class CMakeWorkflowNodeExecutor
     /// <param name="ct">Node execution lifetime supplied by the runner, linked here to TimeoutSeconds.</param>
     /// <param name="buildParallelism">Optional cooperative limit for CMake build and CTest commands.</param>
     internal static async Task<NodeResult> ExecuteAsync(PlannedNode node, NodeResult? prerequisite,
-        bool snapshotExecutable, BuildContextSession session, string output, string logStem, IWorkflowOperationExecutor? extension, WorkflowToolchainRuntime? toolchain,
+        bool snapshotExecutable, BuildContextSession session, string output, string logStem,
+        IWorkflowOperationExecutor? extension, WorkflowToolchainRuntime? toolchain,
         CompilerCacheProfile? compilerCache, string manifest,
         IReadOnlyDictionary<string, NodeResult> artifactSources, CancellationToken ct, int? buildParallelism = null)
     {
         WorkflowNode definition = node.Definition;
         SourceBoundManifestArtifacts? manifestArtifacts = node.ManifestArtifacts;
+
         string OutputPath(WorkflowArtifactOutput declared) => manifestArtifacts?.ResolveOutput(declared, output)
-            ?? WorkflowArtifacts.OutputPath(manifest, output, declared);
+                                                              ?? WorkflowArtifacts.OutputPath(manifest, output,
+                                                                  declared);
+
         NodeResult result = new()
         {
             Id = definition.Id,
@@ -98,7 +102,8 @@ internal static class CMakeWorkflowNodeExecutor
         try
         {
             EvaluatedVariant? variant = node.VariantBinding is { } binding
-                ? await BuildVariantConfiguration.LoadAsync(node.Requested.SourceDirectory!, binding, deadline.Token, node.ReadGuard)
+                ? await BuildVariantConfiguration.LoadAsync(node.Requested.SourceDirectory!, binding, deadline.Token,
+                    node.ReadGuard)
                 : null;
             if (variant is not null)
             {
@@ -107,13 +112,16 @@ internal static class CMakeWorkflowNodeExecutor
                 BuildVariantConfiguration.VerifyTree(tree, variant, required: definition.Kind != "configure");
                 if (definition.Kind != "configure" && node.Observed.ManagedConfigure?.BuildVariantId != variant.Id)
                 {
-                    ObservedBuildContext current = await CMakeInspection.InspectAsync(node.Target.BuildDirectory, deadline.Token);
+                    ObservedBuildContext current =
+                        await CMakeInspection.InspectAsync(node.Target.BuildDirectory, deadline.Token);
                     if (current.ManagedConfigure?.BuildVariantId != variant.Id)
                     {
-                        throw new InvalidDataException("variant-provenance-mismatch: configure the approved variant first.");
+                        throw new InvalidDataException(
+                            "variant-provenance-mismatch: configure the approved variant first.");
                     }
                 }
             }
+
             if (toolchain is not null || (OperatingSystem.IsLinux() && definition.Kind != "inspect"))
             {
                 WorkflowToolchainAdmission.ValidateBuildTree(node.Target.BuildDirectory, toolchain);
@@ -130,14 +138,15 @@ internal static class CMakeWorkflowNodeExecutor
                 WorkflowArtifactInput input = definition.Inputs[index];
                 NodeResult? producer = input.From is null ? null : artifactSources[input.From];
                 WorkflowArtifactEvidence? produced = producer?.DeclaredArtifacts.SingleOrDefault(x =>
-                                   x.Role == "output" && x.Name == input.Artifact)
-                               ?? (input.From is null
-                                   ? null
-                                   : throw new InvalidDataException(
-                                       $"{definition.Id}: producer output '{input.Artifact}' has no verified evidence."));
+                                                         x.Role == "output" && x.Name == input.Artifact)
+                                                     ?? (input.From is null
+                                                         ? null
+                                                         : throw new InvalidDataException(
+                                                             $"{definition.Id}: producer output '{input.Artifact}' has no verified evidence."));
                 string path = input.Path is null
                     ? produced!.Path
-                    : manifestArtifacts?.Input(input.Path) ?? WorkflowArtifacts.ManifestPath(Path.GetDirectoryName(manifest)!, input.Path);
+                    : manifestArtifacts?.Input(input.Path) ??
+                      WorkflowArtifacts.ManifestPath(Path.GetDirectoryName(manifest)!, input.Path);
                 manifestArtifacts?.RequireUnredirected(path);
                 string sha = await WorkflowArtifacts.HashAsync(path, deadline.Token);
                 if ((input.Sha256 is { } expected && !sha.Equals(expected, StringComparison.OrdinalIgnoreCase))
@@ -151,7 +160,8 @@ internal static class CMakeWorkflowNodeExecutor
                 string? snapshot = null;
                 if (input.Snapshot)
                 {
-                    snapshot = Path.Combine(output, "artifacts", definition.Id, "inputs", index.ToString(System.Globalization.CultureInfo.CurrentCulture));
+                    snapshot = Path.Combine(output, "artifacts", definition.Id, "inputs",
+                        index.ToString(CultureInfo.CurrentCulture));
                     await WorkflowArtifacts.CopySnapshotAsync(path, snapshot, deadline.Token);
                     if (await WorkflowArtifacts.HashAsync(snapshot, deadline.Token) != sha)
                     {
@@ -159,11 +169,13 @@ internal static class CMakeWorkflowNodeExecutor
                     }
                 }
 
-                result.DeclaredArtifacts.Add(new(input.Artifact ?? index.ToString(System.Globalization.CultureInfo.CurrentCulture), path, sha,
+                result.DeclaredArtifacts.Add(new(
+                    input.Artifact ?? index.ToString(CultureInfo.CurrentCulture), path, sha,
                     "input", input.From, snapshot));
             }
 
-            foreach (WorkflowArtifactOutput declared in definition.Outputs.Where(x => x.Fresh || manifestArtifacts is not null))
+            foreach (WorkflowArtifactOutput declared in definition.Outputs.Where(x =>
+                         x.Fresh || manifestArtifacts is not null))
             {
                 string path = OutputPath(declared);
                 if (declared.Fresh && (File.Exists(path) || Directory.Exists(path)))
@@ -191,7 +203,8 @@ internal static class CMakeWorkflowNodeExecutor
             else if (definition.Kind == "configure")
             {
                 session.BeginConfigure();
-                await ConfigureAsync(node, result, session, output, toolchain, compilerCache, variant, ct: deadline.Token);
+                await ConfigureAsync(node, result, session, output, toolchain, compilerCache, variant,
+                    ct: deadline.Token);
             }
             else
             {
@@ -216,6 +229,7 @@ internal static class CMakeWorkflowNodeExecutor
                         {
                             result.Arguments.AddRange(["--parallel", buildJobs.ToString(CultureInfo.InvariantCulture)]);
                         }
+
                         break;
                     case "run":
                     case "profile":
@@ -233,7 +247,8 @@ internal static class CMakeWorkflowNodeExecutor
                                 "Generation changed since the referenced build verification; add a new build before Run. Artifact existence does not verify the new buildsystem.");
                         }
 
-                        NativeTargetObservation item = CMakeInspection.RequireTarget(result.ObservedContext, target, executableOnly: true);
+                        NativeTargetObservation item =
+                            CMakeInspection.RequireTarget(result.ObservedContext, target, executableOnly: true);
                         if (item.Executable is null)
                         {
                             throw new InvalidOperationException(
@@ -260,7 +275,7 @@ internal static class CMakeWorkflowNodeExecutor
                         result.Artifact = new ArtifactReference(definition.From!, target, item.Executable,
                             currentHash, "VerifiedAgainstBuild");
                         result.Arguments = manifestArtifacts?.Arguments(definition, result.DeclaredArtifacts, output)
-                            ?? [.. definition.Arguments];
+                                           ?? [.. definition.Arguments];
                         break;
                     case "ctest":
                         result.Executable = toolchain?.CTest ?? result.ObservedContext.CTestExecutable ?? "ctest";
@@ -270,6 +285,7 @@ internal static class CMakeWorkflowNodeExecutor
                         {
                             result.Arguments.AddRange(["--parallel", testJobs.ToString(CultureInfo.InvariantCulture)]);
                         }
+
                         if (!string.IsNullOrEmpty(target.Configuration))
                         {
                             result.Arguments.AddRange(["-C", target.Configuration]);
@@ -328,7 +344,8 @@ internal static class CMakeWorkflowNodeExecutor
                         DagFlowHarnessSnapshot.RequireFresh(node.Target.BuildDirectory, definition.HarnessDirectory);
                     }
 
-                    IReadOnlyDictionary<string, string> environment = MergeEnvironment(toolchain, definition.Environment);
+                    IReadOnlyDictionary<string, string> environment =
+                        MergeEnvironment(toolchain, definition.Environment);
                     CompilerCacheMeasurement? cacheMeasurement = null;
                     if (compilerCache is not null && definition.Kind is "build" or "invoke")
                     {
@@ -341,7 +358,8 @@ internal static class CMakeWorkflowNodeExecutor
                     if (definition.ActionCache)
                     {
                         string cachedOutput = OutputPath(definition.Outputs[0]);
-                        actionCache = WorkflowActionCache.Create(result, cachedOutput, environment, manifestArtifacts?.SourceSnapshotId);
+                        actionCache = WorkflowActionCache.Create(result, cachedOutput, environment,
+                            manifestArtifacts?.SourceSnapshotId);
                         result.ActionDigest = actionCache.Key;
                         result.ActionCacheHit = await actionCache.TryRestoreAsync(deadline.Token);
                     }
@@ -358,6 +376,7 @@ internal static class CMakeWorkflowNodeExecutor
                             elapsed => Console.Error.WriteLine(
                                 $"[CMakeWorkflow] RUNNING {result.Id} {elapsed:hh\\:mm\\:ss} elapsed"));
                     }
+
                     if (cacheMeasurement is not null)
                     {
                         result.CompilerCache = await cacheMeasurement.FinishAsync(deadline.Token);
@@ -369,6 +388,7 @@ internal static class CMakeWorkflowNodeExecutor
                 {
                     result.Error ??= $"Process exited with code {result.ExitCode}.";
                 }
+
                 // The command's result remains factual even if subsequent context
                 // validation rejects the node and blocks dependent execution.
                 if (definition.Kind is "run" or "ctest" or "invoke")
@@ -378,7 +398,8 @@ internal static class CMakeWorkflowNodeExecutor
 
                 if (definition.Kind == "build")
                 {
-                    int nativeExitCode = result.ExitCode ?? throw new InvalidOperationException("Native build returned no exit code.");
+                    int nativeExitCode = result.ExitCode ??
+                                         throw new InvalidOperationException("Native build returned no exit code.");
                     result.BuildVerification = new(target, nativeExitCode == 0 ? "BackendSucceeded" : "BackendFailed",
                         nativeExitCode, result.ObservedContext.IndexFile,
                         GenerationObservation.From(result.ObservedContext));
@@ -390,6 +411,7 @@ internal static class CMakeWorkflowNodeExecutor
                         {
                             await compilerCache.RequireConfiguredAsync(result.ObservationAfter, deadline.Token);
                         }
+
                         result.BuildVerification = result.BuildVerification with
                         {
                             ObservationIndex = result.ObservationAfter.IndexFile,
@@ -398,18 +420,21 @@ internal static class CMakeWorkflowNodeExecutor
                         result.SessionAfter = session.Observe(node.Requested, result.ObservationAfter, "AfterBuild");
                         // Classify actual target/configuration conflicts before applying
                         // provenance policy; a new generation alone is not a mismatch.
-                        CMakeTargetRef after = CMakeInspection.Resolve(BuildContextSession.ResolutionRequest(node.Requested) with
-                        {
-                            ProvenancePolicy = "allowUnverified"
-                        }, result.ObservationAfter, target.Target);
+                        CMakeTargetRef after = CMakeInspection.Resolve(
+                            BuildContextSession.ResolutionRequest(node.Requested) with
+                            {
+                                ProvenancePolicy = "allowUnverified"
+                            }, result.ObservationAfter, target.Target);
                         if (after != target)
                         {
                             throw new InvalidOperationException(
                                 "Build regenerated a different configuration; dependent execution is blocked.");
                         }
 
-                        NativeTargetObservation builtTarget = CMakeInspection.RequireTarget(result.ObservationAfter, after);
-                        NativeTargetObservation beforeTarget = CMakeInspection.RequireTarget(result.ObservedContext, target);
+                        NativeTargetObservation builtTarget =
+                            CMakeInspection.RequireTarget(result.ObservationAfter, after);
+                        NativeTargetObservation beforeTarget =
+                            CMakeInspection.RequireTarget(result.ObservedContext, target);
                         if (builtTarget.Type != beforeTarget.Type || builtTarget.Executable != beforeTarget.Executable)
                         {
                             throw new InvalidOperationException(
@@ -432,10 +457,11 @@ internal static class CMakeWorkflowNodeExecutor
                 {
                     result.ObservationAfter = await CMakeInspection.InspectAsync(target.BuildDirectory, deadline.Token);
                     result.SessionAfter = session.Observe(node.Requested, result.ObservationAfter, "AfterInvoke");
-                    CMakeTargetRef after = CMakeInspection.Resolve(BuildContextSession.ResolutionRequest(node.Requested) with
-                    {
-                        ProvenancePolicy = "allowUnverified"
-                    }, result.ObservationAfter, target.Target);
+                    CMakeTargetRef after = CMakeInspection.Resolve(
+                        BuildContextSession.ResolutionRequest(node.Requested) with
+                        {
+                            ProvenancePolicy = "allowUnverified"
+                        }, result.ObservationAfter, target.Target);
                     if (after != target)
                     {
                         throw new InvalidOperationException(
@@ -478,6 +504,7 @@ internal static class CMakeWorkflowNodeExecutor
                     {
                         throw new InvalidDataException($"Mapped manifest output must be a file: {path}");
                     }
+
                     string sha = await WorkflowArtifacts.HashAsync(path, deadline.Token);
                     result.DeclaredArtifacts.Add(new(declared.Name, path, sha, "output"));
                     if (actionCache is not null && result.ActionCacheHit == false)
@@ -509,7 +536,6 @@ internal static class CMakeWorkflowNodeExecutor
                 result.ExperimentResult = ct.IsCancellationRequested ? "canceled" : "timedOut";
             }
         }
-
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
         catch (Exception error)
         {
@@ -554,12 +580,17 @@ internal static class CMakeWorkflowNodeExecutor
         try
         {
             FormatResult report = await SourceFormatting.RunAsync(request, deadline);
-            await using (FileStream log = new(Path.Combine(output, result.Stdout!), FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+            await using (FileStream log = new(Path.Combine(output, result.Stdout!), FileMode.CreateNew,
+                             FileAccess.Write, FileShare.Read))
             {
-                await System.Text.Json.JsonSerializer.SerializeAsync(log, report, FormatReportJson.Default.FormatResult, CancellationToken.None);
+                await System.Text.Json.JsonSerializer.SerializeAsync(log, report, FormatReportJson.Default.FormatResult,
+                    CancellationToken.None);
             }
+
             result.Stderr = null;
-            result.ExitCode = report.Status == FormatStatus.Cancelled && !ct.IsCancellationRequested ? 2 : report.ExitCode;
+            result.ExitCode = report.Status == FormatStatus.Cancelled && !ct.IsCancellationRequested
+                ? 2
+                : report.ExitCode;
             result.Status = result.ExitCode switch
             {
                 0 => "succeeded",
@@ -569,7 +600,8 @@ internal static class CMakeWorkflowNodeExecutor
             if (result.ExitCode != 0)
             {
                 result.Error = report.Status == FormatStatus.Cancelled && !ct.IsCancellationRequested
-                    ? "Formatting check timed out." : $"Formatting check: {report.Status}.";
+                    ? "Formatting check timed out."
+                    : $"Formatting check: {report.Status}.";
             }
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
@@ -577,6 +609,7 @@ internal static class CMakeWorkflowNodeExecutor
             result.Status = "failed";
             result.Error = error.Message;
         }
+
         result.FinishedAt = DateTimeOffset.UtcNow;
         result.DurationSeconds = timer.Elapsed.TotalSeconds;
         return result;
@@ -638,8 +671,8 @@ internal static class CMakeWorkflowNodeExecutor
             result.ExperimentResult = cancellationToken.IsCancellationRequested ? "canceled" : "timedOut";
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException
-                                      or InvalidOperationException or ArgumentException or NotSupportedException
-                                      or MissingWorkflowToolException)
+                                          or InvalidOperationException or ArgumentException or NotSupportedException
+                                          or MissingWorkflowToolException)
         {
             result.Status = "failed";
             result.Error = error.Message;
@@ -668,6 +701,7 @@ internal static class CMakeWorkflowNodeExecutor
         {
             throw new InvalidOperationException("Configure requires an existing context.sourceDirectory.");
         }
+
         // Context paths are explicit CLI arguments; CMake interprets the named preset.
         // No cache variables, preset inheritance or toolchain rules are reconstructed.
         _ = Directory.CreateDirectory(request.BuildDirectory);
@@ -752,7 +786,8 @@ internal static class CMakeWorkflowNodeExecutor
 
             if (toolchain.RequireConfiguredFingerprint)
             {
-                result.Arguments.Add("-D" + WorkflowToolchainAdmission.FingerprintProperty + ":INTERNAL=" + toolchain.Fingerprint);
+                result.Arguments.Add("-D" + WorkflowToolchainAdmission.FingerprintProperty + ":INTERNAL=" +
+                                     toolchain.Fingerprint);
             }
 
             if (toolchain.Ninja is not null)
@@ -768,8 +803,10 @@ internal static class CMakeWorkflowNodeExecutor
             {
                 result.Arguments.AddRange(["-G", variant.Environment.Generator]);
             }
+
             result.Arguments.AddRange(BuildVariantConfiguration.CacheArguments(variant));
         }
+
         if (compilerCache is not null)
         {
             result.Arguments.AddRange([
@@ -777,20 +814,23 @@ internal static class CMakeWorkflowNodeExecutor
                 "-DCMAKE_CXX_COMPILER_LAUNCHER:FILEPATH=" + compilerCache.Executable
             ]);
         }
+
         result.Configure.Executable = result.Executable;
         result.Configure.WorkingDirectory = result.WorkingDirectory;
         result.Configure.Arguments = [.. result.Arguments];
         await CMakeInspection.WriteProvenanceAsync(request.BuildDirectory, result.Configure);
         try
         {
-            string query = Path.Combine(request.BuildDirectory, ".cmake", "api", "v1", "query", "client-cmake-workflow");
+            string query = Path.Combine(request.BuildDirectory, ".cmake", "api", "v1", "query",
+                "client-cmake-workflow");
             _ = Directory.CreateDirectory(query);
             foreach (string? kind in new[] { "codemodel-v2", "cache-v2", "toolchains-v1" })
             {
                 await File.WriteAllTextAsync(Path.Combine(query, kind), "", ct);
             }
 
-            IReadOnlyDictionary<string, string> environment = MergeEnvironment(toolchain, new Dictionary<string, string>());
+            IReadOnlyDictionary<string, string> environment =
+                MergeEnvironment(toolchain, new Dictionary<string, string>());
             result.ExitCode = await WorkflowProcessDispatcher.RunAsync(result,
                 compilerCache?.EnvironmentFor(environment) ?? environment, output, ct,
                 elapsed => Console.Error.WriteLine(
@@ -817,14 +857,17 @@ internal static class CMakeWorkflowNodeExecutor
                 {
                     BuildVariantConfiguration.VerifyTree(request.BuildDirectory, variant, required: true);
                 }
+
                 if (toolchain?.RequireConfiguredFingerprint == true)
                 {
                     WorkflowToolchainAdmission.ValidateBuildTree(request.BuildDirectory, toolchain);
                 }
+
                 if (compilerCache is not null)
                 {
                     await compilerCache.RequireConfiguredAsync(result.ObservationAfter, ct);
                 }
+
                 if (request.Configuration is not null || result.ObservationAfter.MultiConfig == false)
                 {
                     result.Configuration = CMakeInspection.Resolve(request, result.ObservationAfter).Configuration;
@@ -859,7 +902,8 @@ internal static class CMakeWorkflowNodeExecutor
             return overrides;
         }
 
-        Dictionary<string, string> values = toolchain.Variables.ToDictionary(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> values =
+            toolchain.Variables.ToDictionary(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase);
         // A run recipe may override application variables, but not silently
         // replace the compiler/SDK activation promised by its build context.
         HashSet<string> protectedKeys = new(StringComparer.OrdinalIgnoreCase)

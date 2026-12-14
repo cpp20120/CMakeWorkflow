@@ -3,17 +3,61 @@ namespace CMakeWorkflow.Profiling.Analysis;
 internal sealed class LinuxSchedulerReconstruction(int? targetPid = null)
 {
     private const int ProjectionLimit = 10_000;
-    internal enum Kind { Running, Ready, Blocked, WakeupLatency }
-    internal enum SwitchOut { Unknown, Runnable, Sleeping }
+
+    internal enum Kind
+    {
+        Running,
+        Ready,
+        Blocked,
+        WakeupLatency
+    }
+
+    internal enum SwitchOut
+    {
+        Unknown,
+        Runnable,
+        Sleeping
+    }
+
     internal readonly record struct Interval(int Pid, int Tid, int Generation, Kind Kind, long Start, long End);
+
     internal readonly record struct Totals(long Count, long Nanoseconds, long Maximum);
-    internal sealed record Result(long Switches, long Wakeups, long LossRecords, long RejectedRecords, long Unattributed,
-        long Incomplete, bool Unsafe, bool SwitchSource, bool WakeSource, Totals[] Totals, Interval[] Intervals,
-        TaskRow[] Tasks, ProcessRow[] Processes, long OmittedIntervals, long OmittedLifetimes,
-        long TargetGenerations, Totals[] TargetTotals);
-    internal readonly record struct TaskRow(int Pid, int Tid, int Generation, int? ProcessGeneration, long? Start, long? Exit,
-        long? Superseded, bool ExecBoundary);
-    internal readonly record struct ProcessRow(int Pid, int Generation, long? Start, long? LeaderExit, long? Superseded);
+
+    internal sealed record Result(
+        long Switches,
+        long Wakeups,
+        long LossRecords,
+        long RejectedRecords,
+        long Unattributed,
+        long Incomplete,
+        bool Unsafe,
+        bool SwitchSource,
+        bool WakeSource,
+        Totals[] Totals,
+        Interval[] Intervals,
+        TaskRow[] Tasks,
+        ProcessRow[] Processes,
+        long OmittedIntervals,
+        long OmittedLifetimes,
+        long TargetGenerations,
+        Totals[] TargetTotals);
+
+    internal readonly record struct TaskRow(
+        int Pid,
+        int Tid,
+        int Generation,
+        int? ProcessGeneration,
+        long? Start,
+        long? Exit,
+        long? Superseded,
+        bool ExecBoundary);
+
+    internal readonly record struct ProcessRow(
+        int Pid,
+        int Generation,
+        long? Start,
+        long? LeaderExit,
+        long? Superseded);
 
     private readonly Dictionary<int, TaskState> live = [];
     private readonly Dictionary<int, ProcessState> process = [];
@@ -28,7 +72,12 @@ internal sealed class LinuxSchedulerReconstruction(int? targetPid = null)
     private bool unsafeClock, commonClock, capped, hasSwitch, hasWake;
     private long targetGenerations;
 
-    internal void Providers(bool @switch, bool wake) { hasSwitch |= @switch; hasWake |= wake; }
+    internal void Providers(bool @switch, bool wake)
+    {
+        hasSwitch |= @switch;
+        hasWake |= wake;
+    }
+
     internal void MarkUnsafeClock() => unsafeClock = true;
     internal void UseCommonClock() => commonClock = true;
     internal void ObserveLost() => loss++;
@@ -248,10 +297,15 @@ internal sealed class LinuxSchedulerReconstruction(int? targetPid = null)
         bool unsafeIntervals = externalLoss || unsafeClock || capped || loss > 0 || rejected > 0;
         return new(switches, wakeups, loss, rejected, missing, incomplete + open, unsafeIntervals, hasSwitch, hasWake,
             unsafeIntervals ? new Totals[4] : totals, unsafeIntervals ? [] : [.. intervals],
-            [.. tasks.Select(task => new TaskRow(task.Pid, task.Tid, task.Generation, task.Process?.Generation,
-                task.ObservedStart == 0 || task.ExecBoundary || task.Snapshot ? null : task.ObservedStart,
-                task.Exit, task.Superseded, task.ExecBoundary))],
-            [.. processes.Select(group => new ProcessRow(group.Pid, group.Generation, group.Start, group.LeaderExit, group.Superseded))],
+            [
+                .. tasks.Select(task => new TaskRow(task.Pid, task.Tid, task.Generation, task.Process?.Generation,
+                    task.ObservedStart == 0 || task.ExecBoundary || task.Snapshot ? null : task.ObservedStart,
+                    task.Exit, task.Superseded, task.ExecBoundary))
+            ],
+            [
+                .. processes.Select(group =>
+                    new ProcessRow(group.Pid, group.Generation, group.Start, group.LeaderExit, group.Superseded))
+            ],
             unsafeIntervals ? 0 : observedIntervals - intervals.Count, omittedLifetimes, targetGenerations,
             unsafeIntervals || targetGenerations != 1 ? new Totals[4] : targetTotals);
     }
@@ -309,13 +363,15 @@ internal sealed class LinuxSchedulerReconstruction(int? targetPid = null)
         }
 
         Totals current = totals[(int)kind];
-        totals[(int)kind] = new(current.Count + 1, checked(current.Nanoseconds + duration), Math.Max(current.Maximum, duration));
+        totals[(int)kind] = new(current.Count + 1, checked(current.Nanoseconds + duration),
+            Math.Max(current.Maximum, duration));
         if (task.Pid == targetPid && task.Process is not null)
         {
             Totals target = targetTotals[(int)kind];
             targetTotals[(int)kind] = new(target.Count + 1, checked(target.Nanoseconds + duration),
                 Math.Max(target.Maximum, duration));
         }
+
         observedIntervals++;
         if (intervals.Count < ProjectionLimit)
         {
@@ -347,8 +403,14 @@ internal sealed class LinuxSchedulerReconstruction(int? targetPid = null)
         internal HashSet<TaskState> Members { get; } = [];
     }
 
-    private sealed class TaskState(int pid, int tid, int generation, long observedStart, bool execBoundary,
-        ProcessState? owner, bool snapshot)
+    private sealed class TaskState(
+        int pid,
+        int tid,
+        int generation,
+        long observedStart,
+        bool execBoundary,
+        ProcessState? owner,
+        bool snapshot)
     {
         internal int Pid { get; } = pid;
         internal int Tid { get; } = tid;

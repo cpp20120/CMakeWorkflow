@@ -42,7 +42,7 @@ internal sealed class WordArena
     {
         int start = Allocate(layout.DataWords + layout.PointerWords);
         Write(pointer, (layout.DataWords + layout.PointerWords == 0 ? Offset(-1) : Offset(start - pointer - 1))
-            | Wire.EncodeLayout(layout));
+                       | Wire.EncodeLayout(layout));
         return new(new(default, new(start)), layout);
     }
 

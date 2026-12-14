@@ -45,19 +45,21 @@ internal static class OperationArtifactReader
         _ = paths.Database(WorkflowLedgerPath.Resolve(paths.WorkspaceDirectory));
         using DurableAcceptanceStore store = new(paths.WorkspaceDirectory, readOnly: true);
         AcceptedWorkflow accepted = store.Get(operationId)
-                       ?? throw new KeyNotFoundException("Unknown operation.");
+                                    ?? throw new KeyNotFoundException("Unknown operation.");
         if (store.GetDomainKind(operationId) != "workflow")
         {
             throw new ApplicationRefusal("wrong_domain", "Use execution/report for process operations.");
         }
 
         DurableAcceptanceStore.Finalization finalized = store.GetFinalization(operationId)
-                        ?? throw new ApplicationRefusal("not_finalized", "No durable terminal report yet.");
+                                                        ?? throw new ApplicationRefusal("not_finalized",
+                                                            "No durable terminal report yet.");
         string directory = paths.Require(finalized.RunDirectory);
         if (store.UsesNativeWorkflowReports && store.ReadBinaryInput(operationId) is not null)
         {
             NativeReportReference reference = store.ReadNativeReportReference(operationId)
-                ?? throw new ApplicationRefusal("report_changed", "Native terminal report reference is absent.");
+                                              ?? throw new ApplicationRefusal("report_changed",
+                                                  "Native terminal report reference is absent.");
             NativeExecutionReport evidence = await store.ReadNativeReportAsync(accepted, reference, ct);
             return evidence.Report.Status != finalized.State || evidence.ExitCode != finalized.ExitCode ||
                    !string.Equals(evidence.RunDirectory, directory, StringComparison.Ordinal)
@@ -76,9 +78,9 @@ internal static class OperationArtifactReader
         await reportFile.CopyToAsync(buffer, ct);
         WorkflowReportSnapshot report = WorkflowQueries.ReportFromBytes(directory, buffer.ToArray());
         return !string.Equals(report.Revision, finalized.ReportSha256, StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(report.Report.Status, finalized.State, StringComparison.Ordinal) ||
-            !string.Equals(report.Report.ManifestHash, accepted.ManifestSha256,
-                StringComparison.OrdinalIgnoreCase) || report.Report.FinishedAt is null
+               !string.Equals(report.Report.Status, finalized.State, StringComparison.Ordinal) ||
+               !string.Equals(report.Report.ManifestHash, accepted.ManifestSha256,
+                   StringComparison.OrdinalIgnoreCase) || report.Report.FinishedAt is null
             ? throw new ApplicationRefusal("report_changed", "The durable report failed verification.")
             : (report, null);
     }
@@ -116,6 +118,7 @@ internal static class OperationArtifactReader
                 byte[] projection = VerifiedReportProjection(report);
                 result.Add(new("report", "report", null, "run.json", projection.LongLength, stamp, report.Revision));
             }
+
             if (start <= 1)
             {
                 result.Add(new("native-report", "native-report", null, "execution-report.capnp", native.StoredLength,
@@ -133,6 +136,7 @@ internal static class OperationArtifactReader
             {
                 continue;
             }
+
             if (current - start >= MaximumCatalogEntries)
             {
                 if (!candidateOffset.HasValue)
@@ -152,6 +156,7 @@ internal static class OperationArtifactReader
             {
                 continue; // A node not dispatched has no logs.
             }
+
             long size = file.Length;
             long stamp = File.GetLastWriteTimeUtc(file.SafeFileHandle).Ticks;
             string sha = Convert.ToHexString(await SHA256.HashDataAsync(file, ct));
@@ -159,14 +164,18 @@ internal static class OperationArtifactReader
             {
                 throw new ApplicationRefusal("artifact_changed", "Artifact changed during catalog creation.");
             }
-            if (candidate.ExpectedDigest is { } digest && !string.Equals(sha, digest, StringComparison.OrdinalIgnoreCase))
+
+            if (candidate.ExpectedDigest is { } digest &&
+                !string.Equals(sha, digest, StringComparison.OrdinalIgnoreCase))
             {
-                throw new ApplicationRefusal("artifact_changed", "A saved artifact no longer matches the report digest.");
+                throw new ApplicationRefusal("artifact_changed",
+                    "A saved artifact no longer matches the report digest.");
             }
 
             result.Add(new(candidate.Id, candidate.Kind, candidate.NodeId,
                 Path.GetRelativePath(report.RunDirectory, path).Replace('\\', '/'), size, stamp, sha));
         }
+
         return new(operationId, report.Revision, result)
         {
             NativeReportDocumentId = native?.Document.Value,
@@ -196,7 +205,8 @@ internal static class OperationArtifactReader
             return await ProcessArtifactReader.ReadChunkAsync(paths, request, ct);
         }
 
-        (WorkflowReportSnapshot report, NativeReportReference? native) = await ReadReportAsync(paths, request.OperationId, ct);
+        (WorkflowReportSnapshot report, NativeReportReference? native) =
+            await ReadReportAsync(paths, request.OperationId, ct);
         if (native is not null && request.ArtifactId == "report")
         {
             byte[] projection = VerifiedReportProjection(report);
@@ -231,7 +241,7 @@ internal static class OperationArtifactReader
 
         // The artifact ID is opaque; it selects a known report-bound file, never a path.
         Candidate candidate = Candidates(report, native is null).FirstOrDefault(c => c.Id == request.ArtifactId)
-                        ?? throw new ApplicationRefusal("not_found", "Unknown operation artifact.");
+                              ?? throw new ApplicationRefusal("not_found", "Unknown operation artifact.");
         string path = WithinResults(paths, report.RunDirectory, candidate.Path);
         await using FileStream file = OperationArtifactFile.OpenRead(paths.WorkspaceDirectory, path);
         long size = file.Length;
@@ -254,7 +264,8 @@ internal static class OperationArtifactReader
     {
         byte[] projection = DurableAcceptanceStore.ProjectWorkflowReport(report.Report);
         return Convert.ToHexString(SHA256.HashData(projection)) == report.Revision
-            ? projection : throw new ApplicationRefusal("report_changed", "Native report projection differs from finalization.");
+            ? projection
+            : throw new ApplicationRefusal("report_changed", "Native report projection differs from finalization.");
     }
 
     internal static async Task VerifyTerminalArtifactsAsync(WorkspaceReadPaths paths, NativeExecutionReport terminal,
@@ -304,7 +315,8 @@ internal static class OperationArtifactReader
                 yield return new("stderr:" + node.Id, "stderr", node.Id, node.Stderr);
             }
 
-            if (node.Artifact is { Executable: { } executable } artifact && IsLexicallyWithin(report.RunDirectory, executable))
+            if (node.Artifact is { Executable: { } executable } artifact &&
+                IsLexicallyWithin(report.RunDirectory, executable))
             {
                 yield return new("binary:" + node.Id, "binary", node.Id, executable, artifact.Sha256);
             }
@@ -332,7 +344,9 @@ internal static class OperationArtifactReader
                 {
                     string relative = Path.GetRelativePath(report.RunDirectory, evidence.Path);
                     bool bound = !includePhysicalReport || (report.Report.SourceSnapshotId is not null &&
-                        relative.StartsWith(SourceBoundArtifactLayout.OutputDirectory + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+                                                            relative.StartsWith(
+                                                                SourceBoundArtifactLayout.OutputDirectory +
+                                                                Path.DirectorySeparatorChar, StringComparison.Ordinal));
                     string? digest = bound ? evidence.Sha256 : null;
                     yield return new($"output:{node.Id}:{i}", "output", node.Id, evidence.Path, digest);
                 }
@@ -348,7 +362,8 @@ internal static class OperationArtifactReader
         }
 
         string full = Path.GetFullPath(Path.IsPathFullyQualified(candidate)
-            ? candidate : Path.Combine(runDirectory, candidate));
+            ? candidate
+            : Path.Combine(runDirectory, candidate));
         string relative = Path.GetRelativePath(runDirectory, full);
         return !Path.IsPathRooted(relative) && relative != ".." &&
                !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
@@ -362,7 +377,8 @@ internal static class OperationArtifactReader
         }
 
         string path = Path.GetFullPath(Path.IsPathFullyQualified(candidate)
-            ? candidate : Path.Combine(runDirectory, candidate));
+            ? candidate
+            : Path.Combine(runDirectory, candidate));
         // Preliminary workspace validation; final authority is the descriptor-
         // relative, no-follow open anchored to the workspace handle.
         // Do not substitute the resolved result into the lexical results boundary.
@@ -376,5 +392,4 @@ internal static class OperationArtifactReader
         _ = paths.Require(path);
         return path;
     }
-
 }

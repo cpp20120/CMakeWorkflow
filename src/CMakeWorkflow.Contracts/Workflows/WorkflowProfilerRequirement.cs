@@ -9,8 +9,10 @@ public sealed class WorkflowProfilerRequirement
 {
     /// <summary>Concrete backend identifier; must match the profile node backend option.</summary>
     public string Backend { get; set; } = "";
+
     /// <summary>Capture mode identifier; must match the profile node mode option.</summary>
     public string Mode { get; set; } = "";
+
     /// <summary>Required event source, or null for no explicit source requirement; empty is invalid.</summary>
     public string? EventSource { get; set; }
 }

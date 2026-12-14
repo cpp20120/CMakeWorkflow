@@ -4,8 +4,15 @@ using Wire = Capnp.Generated.HistoricalSeries;
 namespace CMakeWorkflow.Binary.Capnp;
 
 /// <summary>Immutable configuration and child order of a historical seed series.</summary>
-public sealed record HistoricalSeriesAdmission(string SourceDirectory, string Algorithm, string Strategy, string Scope,
-    int TimingTrials, int StatTrials, int Jobs, IReadOnlyList<uint> Seeds)
+public sealed record HistoricalSeriesAdmission(
+    string SourceDirectory,
+    string Algorithm,
+    string Strategy,
+    string Scope,
+    int TimingTrials,
+    int StatTrials,
+    int Jobs,
+    IReadOnlyList<uint> Seeds)
 {
     public byte[] Encode()
     {
@@ -14,6 +21,7 @@ public sealed record HistoricalSeriesAdmission(string SourceDirectory, string Al
         {
             throw new InvalidDataException("Invalid historical seed series admission.");
         }
+
         MessageBuilder message = new(HistoricalAuthorityCodec.Limits);
         Wire.Admission.Builder root = Wire.Admission.InitRoot(message);
         root.SetVersion(1);
@@ -29,21 +37,25 @@ public sealed record HistoricalSeriesAdmission(string SourceDirectory, string Al
         {
             seeds.Set(i, Seeds[i]);
         }
+
         return HistoricalAuthorityCodec.Frame(message);
     }
 
     public static HistoricalSeriesAdmission Decode(ReadOnlySpan<byte> frame)
     {
         Wire.Admission.Reader root = Wire.Admission.ReadRoot(FrameCodec.Read(frame, HistoricalAuthorityCodec.Limits));
-        if (root.Version != 1 || root.Seeds.Count > CapnpWire.MaxCollection || root.TimingTrials > 1000 || root.StatTrials > 1000 || root.Jobs > int.MaxValue)
+        if (root.Version != 1 || root.Seeds.Count > CapnpWire.MaxCollection || root.TimingTrials > 1000 ||
+            root.StatTrials > 1000 || root.Jobs > int.MaxValue)
         {
             throw new InvalidDataException("Unsupported historical seed series admission.");
         }
+
         uint[] seeds = new uint[root.Seeds.Count];
         for (int i = 0; i < seeds.Length; i++)
         {
             seeds[i] = root.Seeds[i];
         }
+
         HistoricalSeriesAdmission admission = new(root.DecodeSourceDirectory() ?? "", root.DecodeAlgorithm() ?? "",
             root.DecodeStrategy() ?? "", root.DecodeScope() ?? "", (int)root.TimingTrials, (int)root.StatTrials,
             (int)root.Jobs, Array.AsReadOnly(seeds));
@@ -56,17 +68,22 @@ public sealed record HistoricalSeriesAdmission(string SourceDirectory, string Al
 public sealed record HistoricalSeriesChild(uint Seed, HistoricalDocumentReference Completion);
 
 /// <summary>Ordered terminal membership and source identity of a successful historical seed series.</summary>
-public sealed record HistoricalSeriesCompletion(HistoricalDocumentReference Admission, string SourceIdentity,
+public sealed record HistoricalSeriesCompletion(
+    HistoricalDocumentReference Admission,
+    string SourceIdentity,
     IReadOnlyList<HistoricalSeriesChild> Children)
 {
     public byte[] Encode()
     {
-        if (!HistoricalAuthorityCodec.ScheduleDigest(SourceIdentity) || Children.Count is < 2 or > CapnpWire.MaxCollection ||
+        if (!HistoricalAuthorityCodec.ScheduleDigest(SourceIdentity) ||
+            Children.Count is < 2 or > CapnpWire.MaxCollection ||
             Children.Select(child => child.Seed).Distinct().Count() != Children.Count ||
-            Children.Select(child => child.Completion.Document).Distinct(StringComparer.Ordinal).Count() != Children.Count)
+            Children.Select(child => child.Completion.Document).Distinct(StringComparer.Ordinal).Count() !=
+            Children.Count)
         {
             throw new InvalidDataException("Invalid historical seed series completion.");
         }
+
         HistoricalSeriesCodec.Require(Admission);
         MessageBuilder message = new(HistoricalAuthorityCodec.Limits);
         Wire.Completion.Builder root = Wire.Completion.InitRoot(message);
@@ -83,6 +100,7 @@ public sealed record HistoricalSeriesCompletion(HistoricalDocumentReference Admi
             children[i].SetDocument(child.Completion.Document);
             children[i].SetBlob(child.Completion.Blob);
         }
+
         return HistoricalAuthorityCodec.Frame(message);
     }
 
@@ -93,12 +111,15 @@ public sealed record HistoricalSeriesCompletion(HistoricalDocumentReference Admi
         {
             throw new InvalidDataException("Unsupported historical seed series completion.");
         }
+
         List<HistoricalSeriesChild> children = new(root.Children.Count);
         foreach (Wire.Child.Reader child in root.Children)
         {
             children.Add(new(child.Seed, new(child.DecodeDocument() ?? "", child.DecodeBlob() ?? "")));
         }
-        HistoricalSeriesCompletion completion = new(new(root.DecodeAdmissionDocument() ?? "", root.DecodeAdmissionBlob() ?? ""),
+
+        HistoricalSeriesCompletion completion = new(
+            new(root.DecodeAdmissionDocument() ?? "", root.DecodeAdmissionBlob() ?? ""),
             root.DecodeSourceIdentity() ?? "", children.AsReadOnly());
         HistoricalAuthorityCodec.Canonical(frame, completion.Encode());
         return completion;
@@ -106,8 +127,12 @@ public sealed record HistoricalSeriesCompletion(HistoricalDocumentReference Admi
 }
 
 /// <summary>Verified legacy identity and approval retained for a historical authority conversion.</summary>
-public sealed record HistoricalMigrationEvidence(string Approval, string SourceHash, string LegacyCompletion,
-    HistoricalDocumentReference Admission, string Backup)
+public sealed record HistoricalMigrationEvidence(
+    string Approval,
+    string SourceHash,
+    string LegacyCompletion,
+    HistoricalDocumentReference Admission,
+    string Backup)
 {
     public byte[] Encode()
     {
@@ -117,6 +142,7 @@ public sealed record HistoricalMigrationEvidence(string Approval, string SourceH
         {
             throw new InvalidDataException("Invalid historical migration identity.");
         }
+
         MessageBuilder message = new(HistoricalAuthorityCodec.Limits);
         Wire.Migration.Builder root = Wire.Migration.InitRoot(message);
         root.SetVersion(1);
@@ -136,8 +162,10 @@ public sealed record HistoricalMigrationEvidence(string Approval, string SourceH
         {
             throw new InvalidDataException("Unsupported historical migration evidence.");
         }
+
         HistoricalMigrationEvidence migration = new(root.DecodeApproval() ?? "", root.DecodeSourceHash() ?? "",
-            root.DecodeLegacyCompletion() ?? "", new(root.DecodeAdmissionDocument() ?? "", root.DecodeAdmissionBlob() ?? ""),
+            root.DecodeLegacyCompletion() ?? "",
+            new(root.DecodeAdmissionDocument() ?? "", root.DecodeAdmissionBlob() ?? ""),
             root.DecodeBackup() ?? "");
         HistoricalAuthorityCodec.Canonical(frame, migration.Encode());
         return migration;

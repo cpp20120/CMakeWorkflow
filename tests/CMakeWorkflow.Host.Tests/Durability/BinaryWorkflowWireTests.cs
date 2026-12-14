@@ -72,29 +72,37 @@ internal static partial class BinaryWorkflowWireTests
             string sha = Convert.ToHexString(SHA256.HashData(frame));
             await ComparePlansAsync(workflow, frame, manifest, sha, ct);
             string marker = Path.Combine(root, "fault.marker");
-            ExecutionStartRequest request = new(BinaryWorkflowSubmission.Domain, "native-binary-retry", manifest, sha, 1, run)
-            {
-                HistoryPolicy = new(HistoryPolicyMode.Default)
-            };
+            ExecutionStartRequest request =
+                new(BinaryWorkflowSubmission.Domain, "native-binary-retry", manifest, sha, 1, run)
+                {
+                    HistoryPolicy = new(HistoryPolicyMode.Default)
+                };
 
             string operation;
             string checkpoint;
             long interruptedEventSequence;
             using (Peer interrupted = await Peer.StartAsync(faultCli, root, ct, marker))
             {
-                using JsonRpc connection = HostConnection.Create(await LocalTransport.ConnectAsync(interrupted.Endpoint, ct));
+                using JsonRpc connection =
+                    HostConnection.Create(await LocalTransport.ConnectAsync(interrupted.Endpoint, ct));
                 IHostRpc rpc = await ConnectAsync(connection, root, ct);
                 WorkflowManifestPreparation stage = new(".", "run", sha, ReadOnlyMemory<byte>.Empty);
-                Require(await rpc.PrepareBinaryManifestAsync(stage, ct) is null, "A new frame probe unexpectedly succeeded.");
-                await RejectAsync(() => rpc.PrepareBinaryManifestAsync(stage with { ManifestBytes = new byte[frame.Length] }, ct));
+                Require(await rpc.PrepareBinaryManifestAsync(stage, ct) is null,
+                    "A new frame probe unexpectedly succeeded.");
+                await RejectAsync(() =>
+                    rpc.PrepareBinaryManifestAsync(stage with { ManifestBytes = new byte[frame.Length] }, ct));
                 WorkflowManifestPreparationReceipt prepared = await rpc.PrepareBinaryManifestAsync(
-                    stage with { ManifestBytes = frame }, ct) ?? throw new InvalidOperationException("Binary publication failed.");
-                Require(await rpc.PrepareBinaryManifestAsync(stage, ct) == prepared, "Staged bytes did not survive verification.");
+                                                                  stage with { ManifestBytes = frame }, ct) ??
+                                                              throw new InvalidOperationException(
+                                                                  "Binary publication failed.");
+                Require(await rpc.PrepareBinaryManifestAsync(stage, ct) == prepared,
+                    "Staged bytes did not survive verification.");
                 manifest = prepared.Manifest;
                 request = request with { Manifest = manifest };
                 await RejectAsync(() => rpc.ExecutionStartAsync(
                     request with { ManifestSha256 = new string('0', 64) }, ct));
-                using JsonRpc concurrent = HostConnection.Create(await LocalTransport.ConnectAsync(interrupted.Endpoint, ct));
+                using JsonRpc concurrent =
+                    HostConnection.Create(await LocalTransport.ConnectAsync(interrupted.Endpoint, ct));
                 IHostRpc second = await ConnectAsync(concurrent, root, ct);
                 OperationReference[] accepted = await Task.WhenAll(rpc.ExecutionStartAsync(request, ct),
                     second.ExecutionStartAsync(request, ct));
@@ -102,36 +110,44 @@ internal static partial class BinaryWorkflowWireTests
                 Require(accepted[1].OperationId == operation, "Concurrent admission created another operation.");
                 // Prove a retry remains independent of the staging source path after acceptance.
                 File.Delete(manifest);
-                Require((await rpc.ExecutionStartAsync(request, ct)).OperationId == operation, "Request replay created another operation.");
+                Require((await rpc.ExecutionStartAsync(request, ct)).OperationId == operation,
+                    "Request replay created another operation.");
                 await RejectAsync(() => rpc.ExecutionStartAsync(request with { Jobs = 2 }, ct));
-                await RejectAsync(() => rpc.WorkflowStartAsync(new(request.ClientRequestId, manifest, sha, 1, run), ct));
+                await RejectAsync(() =>
+                    rpc.WorkflowStartAsync(new(request.ClientRequestId, manifest, sha, 1, run), ct));
 
                 await WaitForAsync(() => Task.FromResult(File.Exists(marker)), ct);
                 OperationEventsPage interruptedEvents = await rpc.OperationEventsAsync(new(operation, 0, 20), ct);
                 interruptedEventSequence = interruptedEvents.NextSequence;
                 Require(interruptedEvents.Events.Count == 4 &&
-                    interruptedEvents.Events[^1] is { NodeId: "b", Type: "node_started" } &&
-                    !File.Exists(Path.Combine(run, "events.jsonl")), "The running B intent was not captured in the native event stream.");
+                        interruptedEvents.Events[^1] is { NodeId: "b", Type: "node_started" } &&
+                        !File.Exists(Path.Combine(run, "events.jsonl")),
+                    "The running B intent was not captured in the native event stream.");
                 await RunCommandAsync(cli, ["cas", WorkflowLedgerPath.Documents(root), "gc", "--apply"], ct);
                 await interrupted.KillAsync(ct);
                 if (!OperatingSystem.IsWindows())
                 {
                     File.Delete(interrupted.Endpoint);
                 }
-                Require((await File.ReadAllLinesAsync(effects, ct)).SequenceEqual(["a"]), "Fault did not precede B's effect.");
+
+                Require((await File.ReadAllLinesAsync(effects, ct)).SequenceEqual(["a"]),
+                    "Fault did not precede B's effect.");
                 using DurableAcceptanceStore ledger = new(root, readOnly: true);
                 DurableAcceptanceStore.RecoveryInspection inspection = ledger.InspectRecovery(operation);
                 checkpoint = inspection.CheckpointSha256
-                    ?? throw new InvalidOperationException("The interrupted checkpoint was not durably bound.");
+                             ?? throw new InvalidOperationException(
+                                 "The interrupted checkpoint was not durably bound.");
                 if (Environment.GetEnvironmentVariable("CMAKEWORKFLOW_INCREMENTAL_DISPATCH") == "1")
                 {
                     Require(ledger.NativeFormatEpoch == 13 && ledger.UsesIncrementalDispatch &&
-                        inspection.DispatchReceiptSha256 is { Length: 64 } receipt && receipt != checkpoint,
+                            inspection.DispatchReceiptSha256 is { Length: 64 } receipt && receipt != checkpoint,
                         "Epoch 13 did not separate dispatch receipt and canonical checkpoint identities.");
                 }
+
                 BoundNativeCheckpoint saved = ledger.ReadNativeCheckpoint(operation);
                 Require(saved.Digest == checkpoint && saved.State.Report.Nodes.Last().Status == "running" &&
-                    saved.State.EventCursor < interruptedEventSequence && !File.Exists(Path.Combine(run, "run.json")),
+                        saved.State.EventCursor < interruptedEventSequence &&
+                        !File.Exists(Path.Combine(run, "run.json")),
                     "The write-ahead intent was not bound to native checkpoint bytes.");
                 AssertBinaryOnly(root, operation);
             }
@@ -154,7 +170,8 @@ internal static partial class BinaryWorkflowWireTests
                     checkpoint = ledger.ReadNativeCheckpoint(operation).Digest;
                     DurableAcceptanceStore.RecoveryInspection advanced = ledger.InspectRecovery(operation);
                     Require(checkpoint != staleCheckpoint && advanced.DispatchReceiptSha256 == receipt &&
-                        advanced.CheckpointSha256 == checkpoint, "Advancing a checkpoint lost unchanged authenticated running intent.");
+                            advanced.CheckpointSha256 == checkpoint,
+                        "Advancing a checkpoint lost unchanged authenticated running intent.");
                 }
             }
 
@@ -165,17 +182,21 @@ internal static partial class BinaryWorkflowWireTests
             {
                 await CheckOldHostAsync(oldCli, root, ct);
             }
+
             if (inlineCli is not null)
             {
                 await CheckOldHostAsync(inlineCli, root, ct);
                 await RunCommandRejectedAsync(inlineCli, ["cas", cas, "gc", "--apply"], ct);
                 await VerifyPreviousWorkspaceAsync(inlineCli, cli, CreateWorkspace(root, "inline"), epoch: 2, ct);
             }
+
             if (previousDocumentCli is not null)
             {
                 await CheckOldHostAsync(previousDocumentCli, root, ct);
-                await VerifyPreviousWorkspaceAsync(previousDocumentCli, cli, CreateWorkspace(root, "previous"), epoch: 3, ct);
+                await VerifyPreviousWorkspaceAsync(previousDocumentCli, cli, CreateWorkspace(root, "previous"),
+                    epoch: 3, ct);
             }
+
             if (layoutCli is not null)
             {
                 await CheckOldHostAsync(layoutCli, root, ct);
@@ -198,7 +219,8 @@ internal static partial class BinaryWorkflowWireTests
             if (checkpointCli is not null)
             {
                 await CheckOldHostAsync(checkpointCli, root, ct);
-                await VerifyPreviousWorkspaceAsync(checkpointCli, cli, CreateWorkspace(root, "checkpoint"), epoch: 7, ct);
+                await VerifyPreviousWorkspaceAsync(checkpointCli, cli, CreateWorkspace(root, "checkpoint"), epoch: 7,
+                    ct);
             }
 
             if (processCli is not null)
@@ -226,22 +248,25 @@ internal static partial class BinaryWorkflowWireTests
 
             using (Peer restarted = await Peer.StartAsync(cli, root, ct))
             {
-                using JsonRpc connection = HostConnection.Create(await LocalTransport.ConnectAsync(restarted.Endpoint, ct));
+                using JsonRpc connection =
+                    HostConnection.Create(await LocalTransport.ConnectAsync(restarted.Endpoint, ct));
                 IHostRpc rpc = await ConnectAsync(connection, root, ct);
                 Require((await rpc.OperationFindAsync(new(request.ClientRequestId), ct)).OperationId == operation,
                     "Request ID no longer resolves after restart.");
                 OperationEventsPage page = await rpc.OperationEventsAsync(new(operation, 0, 2), ct);
                 Require(page.HasMore && page.NextSequence == 2 &&
-                    (await rpc.OperationEventsAsync(new(operation, 2, 2), ct)).NextSequence == interruptedEventSequence,
+                        (await rpc.OperationEventsAsync(new(operation, 2, 2), ct)).NextSequence ==
+                        interruptedEventSequence,
                     "Offline restore failed to preserve the ordered event stream and cursor.");
                 Require((await rpc.ExecutionStartAsync(request, ct)).State == "dispatch_authorized",
                     "Retry implicitly redispatched an authorized operation.");
                 await RejectAsync(() => rpc.WorkflowResumeExecuteAsync(new(operation, 2, true), ct));
-                await RejectAsync(() => rpc.RecoveryReconcileAsync(new(operation, 0, "needs_attention", "Verified B not started", true)
-                {
-                    RetryBinaryNode = "b",
-                    ExpectedCheckpointSha256 = staleCheckpoint ?? new string('0', 64)
-                }, ct));
+                await RejectAsync(() => rpc.RecoveryReconcileAsync(
+                    new(operation, 0, "needs_attention", "Verified B not started", true)
+                    {
+                        RetryBinaryNode = "b",
+                        ExpectedCheckpointSha256 = staleCheckpoint ?? new string('0', 64)
+                    }, ct));
 
                 RecoveryReconcileRequest decision = new(operation, 0, "needs_attention",
                     "Verified B did not start at the injected boundary.", true)
@@ -258,6 +283,7 @@ internal static partial class BinaryWorkflowWireTests
                     Require(reviewed.DispatchReceiptSha256 is { Length: 64 } && reviewed.CheckpointSha256 == checkpoint,
                         "Reconciliation lost the historical receipt or canonical source digest.");
                 }
+
                 RecoveryInspectionView admitted = await rpc.WorkflowResumeAsync(new(operation, 1, true), ct);
                 Require(admitted.Revision == 2, "Binary resume was not admitted.");
                 string authorized = (await ReadAuthorizationAsync(root, operation, ct)).Identity;
@@ -290,15 +316,16 @@ internal static partial class BinaryWorkflowWireTests
                 WorkflowReportSnapshot report = await rpc.OperationReportAsync(new(operation), ct);
                 Require(report.Report.ManifestHash == sha && report.Report.Nodes.All(n => n.Status == "succeeded"),
                     "Verified report lost binary manifest provenance.");
-                OperationEventsPage resumedEvents = await rpc.OperationEventsAsync(new(operation, interruptedEventSequence, 20), ct);
+                OperationEventsPage resumedEvents =
+                    await rpc.OperationEventsAsync(new(operation, interruptedEventSequence, 20), ct);
                 Require(resumedEvents.Events[0] is { Type: "workflow_resumed" } &&
-                    resumedEvents.Events[0].Sequence == interruptedEventSequence + 1 &&
-                    resumedEvents.Events[^1] is { Type: "workflow_finished", Status: "succeeded" } &&
-                    resumedEvents.Events.All(e => e.NodeId != "a"),
+                        resumedEvents.Events[0].Sequence == interruptedEventSequence + 1 &&
+                        resumedEvents.Events[^1] is { Type: "workflow_finished", Status: "succeeded" } &&
+                        resumedEvents.Events.All(e => e.NodeId != "a"),
                     "Native event replay missed recovery, discontinuity or completed-node suppression.");
                 OperationArtifactList artifacts = await rpc.OperationArtifactListAsync(new(operation), ct);
                 Require(artifacts.Artifacts.Any(artifact => artifact.Kind == "output")
-                    && await File.ReadAllTextAsync(Path.Combine(run, "effect-b.txt"), ct) == "recovered",
+                        && await File.ReadAllTextAsync(Path.Combine(run, "effect-b.txt"), ct) == "recovered",
                     "Recovered artifact is absent from the verified operation catalog.");
                 await VerifyIndexedArtifactsAsync(cli, restarted.Endpoint, root, operation, ct);
             }
@@ -316,17 +343,22 @@ internal static partial class BinaryWorkflowWireTests
                 {
                     DurableAcceptanceStore.RecoveryInspection finished = ledger.InspectRecovery(operation);
                     Require(finished.TerminalState == "succeeded" && finished.DispatchReceiptSha256 is { Length: 64 } &&
-                        finished.CheckpointSha256 is null && ledger.GetDispatchCheckpoint(operation) is null,
+                            finished.CheckpointSha256 is null && ledger.GetDispatchCheckpoint(operation) is null,
                         "Finalization substituted a receipt identity for an unavailable canonical checkpoint hash.");
                     await VerifyEpoch13DispatchAsync(root, operation, ct);
                 }
-                BinaryWorkflowInput input = ledger.ReadBinaryInput(operation) ?? throw new InvalidDataException("Missing input after GC.");
+
+                BinaryWorkflowInput input = ledger.ReadBinaryInput(operation) ??
+                                            throw new InvalidDataException("Missing input after GC.");
                 using DocumentSession retained = await documents.OpenAsync(input.Document.Id, ct: ct);
-                Require(retained.Descriptor == input.Document && !retained.Descriptor.Legacy.HasValue, "GC lost the binary input.");
+                Require(retained.Descriptor == input.Document && !retained.Descriptor.Legacy.HasValue,
+                    "GC lost the binary input.");
             }
 
-            Console.WriteLine("Binary RPC publication, concurrent admission, active GC, plan retention, Host termination and recovery passed.");
-            if (oldCli is not null || inlineCli is not null || previousDocumentCli is not null || layoutCli is not null || journalCli is not null || reportCli is not null)
+            Console.WriteLine(
+                "Binary RPC publication, concurrent admission, active GC, plan retention, Host termination and recovery passed.");
+            if (oldCli is not null || inlineCli is not null || previousDocumentCli is not null ||
+                layoutCli is not null || journalCli is not null || reportCli is not null)
             {
                 Console.WriteLine("Supplied older executable fences passed.");
             }
@@ -343,12 +375,15 @@ internal static partial class BinaryWorkflowWireTests
         string original = workspace + ".original";
         try
         {
-            _ = OperatingSystem.IsWindows() ? Directory.CreateDirectory(archive)
-                : Directory.CreateDirectory(archive, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            _ = OperatingSystem.IsWindows()
+                ? Directory.CreateDirectory(archive)
+                : Directory.CreateDirectory(archive,
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             foreach (string directory in Directory.EnumerateDirectories(workspace, "*", SearchOption.AllDirectories))
             {
                 _ = Directory.CreateDirectory(Path.Combine(archive, Path.GetRelativePath(workspace, directory)));
             }
+
             foreach (string file in Directory.EnumerateFiles(workspace, "*", SearchOption.AllDirectories))
             {
                 File.Copy(file, Path.Combine(archive, Path.GetRelativePath(workspace, file)));
@@ -366,6 +401,7 @@ internal static partial class BinaryWorkflowWireTests
                 Directory.Move(original, workspace);
                 throw;
             }
+
             Directory.Delete(original, recursive: true);
         }
         finally
@@ -377,31 +413,39 @@ internal static partial class BinaryWorkflowWireTests
         }
     }
 
-    private static async Task VerifyIndexedArtifactsAsync(string cli, string endpoint, string workspace, string operation,
+    private static async Task VerifyIndexedArtifactsAsync(string cli, string endpoint, string workspace,
+        string operation,
         CancellationToken ct)
     {
         string stash = Path.Combine(workspace, "indexed-stash");
         await RunCommandAsync(cli, ["cas", stash, "init-indexed"], ct);
-        string[] import = ["remote", "stash", "--transport", "local", "--endpoint", endpoint,
-            "--workspace", workspace, "--operation", operation, "--store", stash];
+        string[] import =
+        [
+            "remote", "stash", "--transport", "local", "--endpoint", endpoint,
+            "--workspace", workspace, "--operation", operation, "--store", stash
+        ];
         await Task.WhenAll(RunCommandAsync(cli, import, ct), RunCommandAsync(cli, import, ct));
         ArtifactStoreFiles files = new(stash);
         CasReferenceIndex.ReceiptReference before;
         using (ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(false, ct))
         {
             using CasReferenceIndex index = new(files);
-            before = index.FindReceipt(operation) ?? throw new InvalidDataException("Native artifact manifest is absent.");
+            before = index.FindReceipt(operation) ??
+                     throw new InvalidDataException("Native artifact manifest is absent.");
             Require(before.Pinned && File.Exists(files.Blob(before.Blob)) &&
-                !Directory.EnumerateFiles(files.Operations, "*.json").Any(),
+                    !Directory.EnumerateFiles(files.Operations, "*.json").Any(),
                 "Artifact stash wrote legacy metadata or did not retain its manifest.");
         }
 
         WorkspaceCatalog catalog = new(Path.Combine(workspace, "stash-workspaces"));
         TenantId tenant = new(Guid.NewGuid());
         PrincipalId owner = new(Guid.NewGuid());
-        WorkspaceId scope = (await catalog.CreateAsync(Guid.NewGuid(), tenant, owner, "artifact-inventory", ct)).Descriptor.Id;
-        WorkspaceStorageDomain domain = new(new(Guid.NewGuid()), WorkspaceStorageKind.DocumentStore, stash, "document-catalog-3",
-            WorkspaceStorageCapabilities.Documents | WorkspaceStorageCapabilities.IndexedContent | WorkspaceStorageCapabilities.ActionCache,
+        WorkspaceId scope = (await catalog.CreateAsync(Guid.NewGuid(), tenant, owner, "artifact-inventory", ct))
+            .Descriptor.Id;
+        WorkspaceStorageDomain domain = new(new(Guid.NewGuid()), WorkspaceStorageKind.DocumentStore, stash,
+            "document-catalog-3",
+            WorkspaceStorageCapabilities.Documents | WorkspaceStorageCapabilities.IndexedContent |
+            WorkspaceStorageCapabilities.ActionCache,
             tenant, owner, WorkspaceStorageMode.Dedicated, null);
         _ = await catalog.RegisterAsync(Guid.NewGuid(), scope, new(1), new(Guid.NewGuid()), domain, ct);
         await CheckRetentionAsync("ArtifactPin", "Retained");
@@ -417,7 +461,8 @@ internal static partial class BinaryWorkflowWireTests
         using (ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(false, ct))
         {
             using CasReferenceIndex index = new(files);
-            Require(index.FindReceipt(operation) == before with { Pinned = false } && File.Exists(files.Blob(before.Blob)),
+            Require(
+                index.FindReceipt(operation) == before with { Pinned = false } && File.Exists(files.Blob(before.Blob)),
                 "Unpin changed the immutable manifest or removed its identity.");
         }
 
@@ -429,16 +474,24 @@ internal static partial class BinaryWorkflowWireTests
         {
             string[] prefix = ["workspace", "--catalog", catalog.DirectoryPath];
             string id = scope.Value.ToString("D");
-            string inventory = await RunCommandExpectAsync(cli, [.. prefix, "retention", "roots", id, "--offline"], expectSuccess: true, ct);
+            string inventory = await RunCommandExpectAsync(cli, [.. prefix, "retention", "roots", id, "--offline"],
+                expectSuccess: true, ct);
             using JsonDocument roots = JsonDocument.Parse(inventory);
             Require(roots.RootElement.GetProperty("roots").EnumerateArray().Any(item => IsRoot(item, rootKind) &&
-                item.GetProperty("root").GetProperty("target").GetProperty("nativeId").GetString() == before.Blob),
+                    item.GetProperty("root").GetProperty("target").GetProperty("nativeId").GetString() == before.Blob),
                 "Indexed manifest lost its native retention identity.");
-            string inspected = await RunCommandExpectAsync(cli, [.. prefix, "graph", "inspect", id, "--offline"], expectSuccess: true, ct);
+            string inspected = await RunCommandExpectAsync(cli, [.. prefix, "graph", "inspect", id, "--offline"],
+                expectSuccess: true, ct);
             using JsonDocument graph = JsonDocument.Parse(inspected);
-            JsonElement[] payloads = [.. graph.RootElement.GetProperty("graph").GetProperty("references").EnumerateArray()
-                .Select(static item => item.GetProperty("reference")).Where(static item => item.GetProperty("family").GetString() == "artifact-payload")];
-            Require(payloads.Length > 0 && payloads.All(item => item.GetProperty("retention").GetString() == payloadRetention),
+            JsonElement[] payloads =
+            [
+                .. graph.RootElement.GetProperty("graph").GetProperty("references").EnumerateArray()
+                    .Select(static item => item.GetProperty("reference")).Where(static item =>
+                        item.GetProperty("family").GetString() == "artifact-payload")
+            ];
+            Require(
+                payloads.Length > 0 &&
+                payloads.All(item => item.GetProperty("retention").GetString() == payloadRetention),
                 "Indexed manifest pin state did not determine payload retention.");
         }
     }
@@ -449,25 +502,31 @@ internal static partial class BinaryWorkflowWireTests
         string source = Directory.CreateDirectory(Path.Combine(workspace, "src")).FullName;
         string build = Path.Combine(workspace, "b");
         await File.WriteAllTextAsync(Path.Combine(source, "CMakeLists.txt"), """
-            cmake_minimum_required(VERSION 3.26)
-            project(inline_workspace NONE)
-            """, ct);
+                                                                             cmake_minimum_required(VERSION 3.26)
+                                                                             project(inline_workspace NONE)
+                                                                             """, ct);
         await RunCommandAsync("cmake", ["-S", source, "-B", build, "-G", "Ninja"], ct);
         WorkflowDocument workflow = new()
         {
             SchemaVersion = 2,
-            Contexts = { ["tree"] = new() { BuildDirectory = "b", Mode = "observe", ProvenancePolicy = "allowUnverified" } },
+            Contexts =
+            {
+                ["tree"] = new() { BuildDirectory = "b", Mode = "observe", ProvenancePolicy = "allowUnverified" }
+            },
             Nodes = [new() { Id = "observe", Kind = "inspect", Context = "tree" }]
         };
         string framePath = Path.Combine(workspace, "manifest.capnp");
         byte[] frame = CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(workflow)));
         await File.WriteAllBytesAsync(framePath, frame, ct);
         await RunCommandAsync(previous, ["workflow", "init-binary", workspace], ct);
-        await RunCommandAsync(previous, ["workflow", "run-binary", workspace, framePath,
-            Convert.ToHexString(SHA256.HashData(frame)), "inline-inquiry", Path.Combine(workspace, "run")], ct);
+        await RunCommandAsync(previous, [
+            "workflow", "run-binary", workspace, framePath,
+            Convert.ToHexString(SHA256.HashData(frame)), "inline-inquiry", Path.Combine(workspace, "run")
+        ], ct);
         using DurableAcceptanceStore ledger = new(workspace, readOnly: true);
         AcceptedWorkflow accepted = ledger.Find("inline-inquiry")
-            ?? throw new InvalidDataException("Prior Host did not produce an inline authorized operation.");
+                                    ?? throw new InvalidDataException(
+                                        "Prior Host did not produce an inline authorized operation.");
         Require(ledger.NativeFormatEpoch == epoch && accepted.State == "succeeded",
             "Reading an earlier workspace changed its operation or ledger epoch.");
         await RunCommandAsync(current, ["workflow", "binary-info", workspace, accepted.OperationId], ct);
@@ -497,7 +556,8 @@ internal static partial class BinaryWorkflowWireTests
                 CreateWorkspace(temp.FullName, "binary"), binary: true, profileHistoryFaultCli: null, ct);
             Require(jsonOutcomes.OrderBy(pair => pair.Key).SequenceEqual(binaryOutcomes.OrderBy(pair => pair.Key)),
                 "Execution outcomes differ between workflow codecs.");
-            Console.WriteLine("All nine operation kinds passed through JSON and binary Host admission, including perf and clang-format.");
+            Console.WriteLine(
+                "All nine operation kinds passed through JSON and binary Host admission, including perf and clang-format.");
         }
         finally
         {
@@ -517,7 +577,8 @@ internal static partial class BinaryWorkflowWireTests
         try
         {
             _ = await ExecuteAllKindsAsync(cli, temp.FullName, binary: true, faultCli, deadline.Token);
-            Console.WriteLine("Native profile History recovered with missing and corrupted JSON, verified retained metrics and rejected a corrupt report.");
+            Console.WriteLine(
+                "Native profile History recovered with missing and corrupted JSON, verified retained metrics and rejected a corrupt report.");
         }
         finally
         {
@@ -535,13 +596,13 @@ internal static partial class BinaryWorkflowWireTests
         File.SetUnixFileMode(snapshot, UnixFileMode.UserRead | UnixFileMode.UserExecute);
         string snapshotSha = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(snapshot, ct)));
         await File.WriteAllTextAsync(Path.Combine(source, "CMakeLists.txt"), """
-            cmake_minimum_required(VERSION 3.26)
-            project(operation_coverage LANGUAGES CXX)
-            enable_testing()
-            add_executable(probe main.cpp)
-            add_custom_target(check_graph COMMAND "${CMAKE_COMMAND}" -E echo dag)
-            add_test(NAME smoke COMMAND probe)
-            """, ct);
+                                                                             cmake_minimum_required(VERSION 3.26)
+                                                                             project(operation_coverage LANGUAGES CXX)
+                                                                             enable_testing()
+                                                                             add_executable(probe main.cpp)
+                                                                             add_custom_target(check_graph COMMAND "${CMAKE_COMMAND}" -E echo dag)
+                                                                             add_test(NAME smoke COMMAND probe)
+                                                                             """, ct);
         string cpp = Path.Combine(source, "main.cpp");
         await File.WriteAllTextAsync(cpp, "int main() { return 0; }\n", ct);
         await RunCommandAsync("clang-format", ["-i", cpp], ct);
@@ -549,18 +610,28 @@ internal static partial class BinaryWorkflowWireTests
         WorkflowDocument document = new()
         {
             SchemaVersion = 2,
-            Contexts = { ["managed"] = new()
+            Contexts =
             {
-                SourceDirectory = "s", BuildDirectory = "build", Mode = "managed", Generator = "Ninja"
-            } },
+                ["managed"] = new()
+                {
+                    SourceDirectory = "s", BuildDirectory = "build", Mode = "managed", Generator = "Ninja"
+                }
+            },
             Nodes =
             [
                 new() { Id = "configure", Kind = "configure", Context = "managed" },
                 new() { Id = "inspect", Kind = "inspect", Context = "managed", DependsOn = ["configure"] },
                 new() { Id = "format", Kind = "format_check", Context = "managed", Arguments = ["cpp"] },
-                new() { Id = "build", Kind = "build", Context = "managed", Target = "probe", DependsOn = ["inspect", "format"] },
+                new()
+                {
+                    Id = "build", Kind = "build", Context = "managed", Target = "probe",
+                    DependsOn = ["inspect", "format"]
+                },
                 new() { Id = "test", Kind = "ctest", Context = "managed", TestRegex = "smoke", DependsOn = ["build"] },
-                new() { Id = "invoke", Kind = "invoke", Context = "managed", Target = "check_graph", DependsOn = ["build"] },
+                new()
+                {
+                    Id = "invoke", Kind = "invoke", Context = "managed", Target = "check_graph", DependsOn = ["build"]
+                },
                 new() { Id = "run", Kind = "run", From = "build", DependsOn = ["test", "invoke"] },
                 new()
                 {
@@ -579,7 +650,9 @@ internal static partial class BinaryWorkflowWireTests
         {
             BinaryWorkflowSubmission.InitializeWorkspace(root);
         }
-        byte[] bytes = binary ? CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(document)))
+
+        byte[] bytes = binary
+            ? CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(document)))
             : JsonSerializer.SerializeToUtf8Bytes(document, WorkflowDefinitionJson.Default.WorkflowDocument);
         string manifest = Path.Combine(root, binary ? "workflow.capnp" : "workflow.json");
         string sha = Convert.ToHexString(SHA256.HashData(bytes));
@@ -604,19 +677,20 @@ internal static partial class BinaryWorkflowWireTests
             Require(selectionLedger.GetWorkflowSelection(operation.OperationId).SequenceEqual(selection),
                 "Accepted workflow selection did not survive ledger reopen.");
         }
+
         await WaitForAsync(async () => (await rpc.OperationGetAsync(new(operation.OperationId), ct)).State
             is "succeeded" or "failed" or "canceled", ct);
         WorkflowReportSnapshot report = await rpc.OperationReportAsync(new(operation.OperationId), ct);
         Require(report.Report.ManifestHash == sha && report.Report.Nodes.Count == 9 &&
-            report.Report.Nodes.All(node => node.Status == "succeeded"),
+                report.Report.Nodes.All(node => node.Status == "succeeded"),
             "Operation coverage workflow failed: " + string.Join(", ", report.Report.Nodes.Select(node =>
                 $"{node.Id}={node.Status} {node.Error}")));
         Require(File.Exists(Path.Combine(run, "traces", "raw", "profile", "run.perf-stat.csv")) &&
-            File.Exists(Path.Combine(run, "traces", "raw", "snapshot", "run.perf-stat.csv")),
+                File.Exists(Path.Combine(run, "traces", "raw", "snapshot", "run.perf-stat.csv")),
             "The production perf backend did not publish both captures.");
         await VerifyEmptySnapshotAsync(root, operation.OperationId, ct);
         Require(report.Report.Nodes.Where(node => node.Kind is "profile" or "profile_snapshot")
-            .All(node => node.Profile is { Backend: "perf", Mode: "counters", RawTraceSha256.Length: 64 }),
+                .All(node => node.Profile is { Backend: "perf", Mode: "counters", RawTraceSha256.Length: 64 }),
             "Native execution lost structured profiler capture evidence.");
 
         if (marker is not null)
@@ -628,8 +702,10 @@ internal static partial class BinaryWorkflowWireTests
             {
                 File.Delete(path);
             }
+
             await File.WriteAllTextAsync(Path.Combine(run, "analysis.json"), "invalid analysis", ct);
-            await File.WriteAllTextAsync(Path.Combine(run, "counter-comparison.json"), /*lang=json,strict*/ "{\"schemaVersion\":100}", ct);
+            await File.WriteAllTextAsync(Path.Combine(run, "counter-comparison.json"), /*lang=json,strict*/
+                "{\"schemaVersion\":100}", ct);
 
             string blob = Path.Combine(WorkflowLedgerPath.Documents(root), "blobs", artifacts.NativeReportBlobId!);
             byte[] original = await File.ReadAllBytesAsync(blob, ct);
@@ -638,6 +714,7 @@ internal static partial class BinaryWorkflowWireTests
             {
                 await VerifyOfficialFrameAsync(capnp, schema, blob, ct);
             }
+
             await File.WriteAllBytesAsync(blob, [1, 2, 3], ct);
             using Peer restarted = await Peer.StartAsync(cli, root, ct);
             using JsonRpc remote = HostConnection.Create(await LocalTransport.ConnectAsync(restarted.Endpoint, ct));
@@ -649,7 +726,8 @@ internal static partial class BinaryWorkflowWireTests
                 return state == HistoryIndexState.Failed;
             }, ct);
             await File.WriteAllBytesAsync(blob, original, ct);
-            await WaitForAsync(async () => (await reader.HistoryRetryIndexAsync(new(operation.OperationId), ct)).State ==
+            await WaitForAsync(async () =>
+                (await reader.HistoryRetryIndexAsync(new(operation.OperationId), ct)).State ==
                 HistoryIndexState.Indexed, ct);
             using SqliteConnection history = new(new SqliteConnectionStringBuilder
             {
@@ -659,8 +737,8 @@ internal static partial class BinaryWorkflowWireTests
             await history.OpenAsync(ct);
             using SqliteCommand query = history.CreateCommand();
             query.CommandText = """
-                SELECT count(DISTINCT node_id) FROM measurements WHERE source='execution-report.capnp' AND method='perf stat';
-                """;
+                                SELECT count(DISTINCT node_id) FROM measurements WHERE source='execution-report.capnp' AND method='perf stat';
+                                """;
             Require((long)(await query.ExecuteScalarAsync(ct))! == 2,
                 "History did not store both typed perf counter captures.");
         }
@@ -675,9 +753,12 @@ internal static partial class BinaryWorkflowWireTests
         DirectoryInfo temp = Directory.CreateTempSubdirectory("cmwf-binary-measure-");
         try
         {
-            await MeasureCaseAsync("archive-enabled legacy", archived, CreateWorkspace(temp.FullName, "old"), binary: false, ct);
-            await MeasureCaseAsync("current legacy", current, CreateWorkspace(temp.FullName, "legacy"), binary: false, ct);
-            await MeasureCaseAsync("current binary", current, CreateWorkspace(temp.FullName, "binary"), binary: true, ct);
+            await MeasureCaseAsync("archive-enabled legacy", archived, CreateWorkspace(temp.FullName, "old"),
+                binary: false, ct);
+            await MeasureCaseAsync("current legacy", current, CreateWorkspace(temp.FullName, "legacy"), binary: false,
+                ct);
+            await MeasureCaseAsync("current binary", current, CreateWorkspace(temp.FullName, "binary"), binary: true,
+                ct);
         }
         finally
         {
@@ -696,19 +777,23 @@ internal static partial class BinaryWorkflowWireTests
         return workspace;
     }
 
-    private static async Task MeasureCaseAsync(string name, string cli, string workspace, bool binary, CancellationToken ct)
+    private static async Task MeasureCaseAsync(string name, string cli, string workspace, bool binary,
+        CancellationToken ct)
     {
         string build = Directory.CreateDirectory(Path.Combine(workspace, "build")).FullName;
         string source = Directory.CreateDirectory(Path.Combine(workspace, "src")).FullName;
         await File.WriteAllTextAsync(Path.Combine(source, "CMakeLists.txt"), """
-            cmake_minimum_required(VERSION 3.26)
-            project(probe NONE)
-            """, ct);
+                                                                             cmake_minimum_required(VERSION 3.26)
+                                                                             project(probe NONE)
+                                                                             """, ct);
         await RunCommandAsync("cmake", ["-S", source, "-B", build, "-G", "Ninja"], ct);
         WorkflowDocument doc = new()
         {
             SchemaVersion = 2,
-            Contexts = { ["tree"] = new() { BuildDirectory = build, Mode = "observe", ProvenancePolicy = "allowUnverified" } },
+            Contexts =
+            {
+                ["tree"] = new() { BuildDirectory = build, Mode = "observe", ProvenancePolicy = "allowUnverified" }
+            },
             Nodes = [new() { Id = "inspect", Kind = "inspect", Context = "tree" }]
         };
         if (binary)
@@ -720,7 +805,8 @@ internal static partial class BinaryWorkflowWireTests
             using DurableAcceptanceStore legacy = new(workspace);
         }
 
-        byte[] bytes = binary ? CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(doc)))
+        byte[] bytes = binary
+            ? CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(doc)))
             : JsonSerializer.SerializeToUtf8Bytes(doc, WorkflowDefinitionJson.Default.WorkflowDocument);
         string input = Path.Combine(workspace, binary ? "measure.capnp" : "measure.json");
         List<double> encodeTimes = [], decodeTimes = [];
@@ -729,11 +815,13 @@ internal static partial class BinaryWorkflowWireTests
         {
             long allocated = GC.GetAllocatedBytesForCurrentThread();
             long start = Stopwatch.GetTimestamp();
-            byte[] encoded = binary ? CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(doc)))
+            byte[] encoded = binary
+                ? CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(doc)))
                 : JsonSerializer.SerializeToUtf8Bytes(doc, WorkflowDefinitionJson.Default.WorkflowDocument);
             double encodedUs = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
             start = Stopwatch.GetTimestamp();
-            _ = binary ? ProductionWorkflowCodec.Decode(CapnpWire.Unframe(encoded))
+            _ = binary
+                ? ProductionWorkflowCodec.Decode(CapnpWire.Unframe(encoded))
                 : JsonSerializer.Deserialize(encoded, WorkflowDefinitionJson.Default.WorkflowDocument);
             if (i >= 2)
             {
@@ -763,11 +851,13 @@ internal static partial class BinaryWorkflowWireTests
                 : await rpc.WorkflowStartAsync(new(requestId, input, sha, 1, run)
                 { HistoryPolicy = history }, ct);
             double accepted = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-            await WaitForAsync(async () => (await rpc.OperationGetAsync(new(operation.OperationId), ct)).State == "succeeded", ct);
+            await WaitForAsync(
+                async () => (await rpc.OperationGetAsync(new(operation.OperationId), ct)).State == "succeeded", ct);
             double observedTerminal = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
             if (history is not null)
             {
-                await WaitForAsync(async () => (await rpc.HistoryIndexStatusAsync(new(operation.OperationId), ct)).State ==
+                await WaitForAsync(async () =>
+                    (await rpc.HistoryIndexStatusAsync(new(operation.OperationId), ct)).State ==
                     HistoryIndexState.Indexed, ct);
             }
 
@@ -782,7 +872,8 @@ internal static partial class BinaryWorkflowWireTests
             }
         }
 
-        long persisted = Directory.EnumerateFiles(Path.Combine(workspace, ".cmakeworkflow"), "*", SearchOption.AllDirectories)
+        long persisted = Directory
+            .EnumerateFiles(Path.Combine(workspace, ".cmakeworkflow"), "*", SearchOption.AllDirectories)
             .Sum(path => new FileInfo(path).Length);
         Console.WriteLine(FormattableString.Invariant(
             $"{name} manifest_bytes={bytes.Length} ledger_and_cas_bytes={persisted} admission_ms={admission.Order().ElementAt(3):F3} terminal_ms={total.Order().ElementAt(3):F3} samples=7"));
@@ -811,37 +902,42 @@ internal static partial class BinaryWorkflowWireTests
         await sql.OpenAsync(ct);
         using SqliteCommand query = sql.CreateCommand();
         query.CommandText = """
-            SELECT (SELECT count(*) FROM dispatch_checkpoints WHERE operation_id=$operation),
-                (SELECT count(*) FROM workflow_dispatch_receipts WHERE operation_id=$operation),
-                (SELECT count(*) FROM workflow_dispatch_receipt_nodes WHERE operation_id=$operation AND attempt=0),
-                (SELECT count(*) FROM workflow_dispatch_receipt_nodes WHERE operation_id=$operation AND attempt=1 AND node_id='b'),
-                (SELECT count(*) FROM workflow_dispatch_recovery_sources WHERE operation_id=$operation);
-            """;
+                            SELECT (SELECT count(*) FROM dispatch_checkpoints WHERE operation_id=$operation),
+                                (SELECT count(*) FROM workflow_dispatch_receipts WHERE operation_id=$operation),
+                                (SELECT count(*) FROM workflow_dispatch_receipt_nodes WHERE operation_id=$operation AND attempt=0),
+                                (SELECT count(*) FROM workflow_dispatch_receipt_nodes WHERE operation_id=$operation AND attempt=1 AND node_id='b'),
+                                (SELECT count(*) FROM workflow_dispatch_recovery_sources WHERE operation_id=$operation);
+                            """;
         _ = query.Parameters.AddWithValue("$operation", operation);
         using SqliteDataReader row = await query.ExecuteReaderAsync(ct);
         Require(await row.ReadAsync(ct) && row.GetInt64(0) == 0 && row.GetInt64(1) == 3 &&
-            row.GetInt64(2) == 2 && row.GetInt64(3) == 1 && row.GetInt64(4) == 1,
+                row.GetInt64(2) == 2 && row.GetInt64(3) == 1 && row.GetInt64(4) == 1,
             "Epoch 13 did not retain the exact initial and resumed dispatch batches without legacy binding rows.");
     }
 
-    private static async Task<StoredPlanAuthorization> ReadAuthorizationAsync(string root, string operation, CancellationToken ct)
+    private static async Task<StoredPlanAuthorization> ReadAuthorizationAsync(string root, string operation,
+        CancellationToken ct)
     {
         await using SqliteConnection sql = OpenLedger(root);
         await sql.OpenAsync(ct);
         using SqliteCommand query = sql.CreateCommand();
-        query.CommandText = "SELECT plan_document_id,identity FROM workflow_binary_authorizations WHERE operation_id=$operation;";
+        query.CommandText =
+            "SELECT plan_document_id,identity FROM workflow_binary_authorizations WHERE operation_id=$operation;";
         _ = query.Parameters.AddWithValue("$operation", operation);
         using SqliteDataReader row = await query.ExecuteReaderAsync(ct);
-        return await row.ReadAsync(ct) ? new(new(row.GetString(0)), row.GetString(1))
+        return await row.ReadAsync(ct)
+            ? new(new(row.GetString(0)), row.GetString(1))
             : throw new InvalidOperationException("Missing authorization binding.");
     }
 
-    private static async Task SetBindingIdentityAsync(string root, string operation, string identity, CancellationToken ct)
+    private static async Task SetBindingIdentityAsync(string root, string operation, string identity,
+        CancellationToken ct)
     {
         await using SqliteConnection sql = OpenLedger(root);
         await sql.OpenAsync(ct);
         using SqliteCommand update = sql.CreateCommand();
-        update.CommandText = "UPDATE workflow_binary_authorizations SET identity=$identity WHERE operation_id=$operation;";
+        update.CommandText =
+            "UPDATE workflow_binary_authorizations SET identity=$identity WHERE operation_id=$operation;";
         _ = update.Parameters.AddWithValue("$operation", operation);
         _ = update.Parameters.AddWithValue("$identity", identity);
         Require(await update.ExecuteNonQueryAsync(ct) == 1, "Authorization fixture did not change.");
@@ -853,7 +949,8 @@ internal static partial class BinaryWorkflowWireTests
         Pooling = false
     }.ToString());
 
-    private static async Task ComparePlansAsync(WorkflowDocument doc, byte[] frame, string path, string sha, CancellationToken ct)
+    private static async Task ComparePlansAsync(WorkflowDocument doc, byte[] frame, string path, string sha,
+        CancellationToken ct)
     {
         byte[] json = JsonSerializer.SerializeToUtf8Bytes(doc, WorkflowDefinitionJson.Default.WorkflowDocument);
         WorkflowPlan legacy = await WorkflowPlanner.LoadSnapshotAsync(path, json, [], null, ct);
@@ -866,7 +963,8 @@ internal static partial class BinaryWorkflowWireTests
             PlannedNode left = legacy.Nodes[i];
             PlannedNode right = binary.Nodes[i];
             Require(left.Target == right.Target && left.Requested == right.Requested &&
-                left.Definition.Kind == right.Definition.Kind && left.Dependencies.SequenceEqual(right.Dependencies),
+                    left.Definition.Kind == right.Definition.Kind &&
+                    left.Dependencies.SequenceEqual(right.Dependencies),
                 "Binary planning changed a resolved node.");
         }
     }
@@ -874,13 +972,15 @@ internal static partial class BinaryWorkflowWireTests
     private static void AssertBinaryOnly(string workspace, string operation)
     {
         using DurableAcceptanceStore ledger = new(workspace, readOnly: true);
-        Require(ledger.ReadBinaryInput(operation) is { Document.Legacy: null }, "The accepted input is not native binary.");
+        Require(ledger.ReadBinaryInput(operation) is { Document.Legacy: null },
+            "The accepted input is not native binary.");
         try
         {
             _ = ledger.GetSnapshot(operation);
             throw new UnreachableException("Binary operation exposed a legacy snapshot.");
         }
-        catch (InvalidOperationException error) when (error.Message == "Native binary workflows have no legacy snapshot.")
+        catch (InvalidOperationException error) when (error.Message ==
+                                                      "Native binary workflows have no legacy snapshot.")
         {
         }
     }
@@ -891,9 +991,9 @@ internal static partial class BinaryWorkflowWireTests
         BinaryWorkflowSubmission.InitializeWorkspace(workspace);
         string manifest = Path.Combine(workspace, "unrelated-legacy.json");
         byte[] bytes = /*lang=json,strict*/ """
-            {"schemaVersion":1,"contexts":{"tree":{"buildDirectory":"build","mode":"observe","provenancePolicy":"allowUnverified"}},
-             "nodes":[{"id":"inspect","kind":"inspect","context":"tree"}]}
-            """u8.ToArray();
+                                            {"schemaVersion":1,"contexts":{"tree":{"buildDirectory":"build","mode":"observe","provenancePolicy":"allowUnverified"}},
+                                             "nodes":[{"id":"inspect","kind":"inspect","context":"tree"}]}
+                                            """u8.ToArray();
         await File.WriteAllBytesAsync(manifest, bytes, ct);
         using Peer old = await Peer.StartAsync(cli, workspace, ct);
         using JsonRpc connection = HostConnection.Create(await LocalTransport.ConnectAsync(old.Endpoint, ct));
@@ -932,14 +1032,17 @@ internal static partial class BinaryWorkflowWireTests
     private static async Task RunCommandRejectedAsync(string executable, string[] args, CancellationToken ct) =>
         _ = await RunCommandExpectAsync(executable, args, expectSuccess: false, ct);
 
-    private static async Task<string> RunCommandExpectAsync(string executable, string[] args, bool expectSuccess, CancellationToken ct)
+    private static async Task<string> RunCommandExpectAsync(string executable, string[] args, bool expectSuccess,
+        CancellationToken ct)
     {
         using Process child = Process.Start(StartInfo(executable, args))
-            ?? throw new InvalidOperationException("Command could not start.");
+                              ?? throw new InvalidOperationException("Command could not start.");
         Task<string> stderr = child.StandardError.ReadToEndAsync(ct);
         Task<string> stdout = child.StandardOutput.ReadToEndAsync(ct);
         await child.WaitForExitAsync(ct);
-        return child.ExitCode == 0 == expectSuccess ? await stdout : throw new InvalidOperationException(await stderr + await stdout);
+        return child.ExitCode == 0 == expectSuccess
+            ? await stdout
+            : throw new InvalidOperationException(await stderr + await stdout);
     }
 
     private static ProcessStartInfo StartInfo(string executable, string[] args)
@@ -983,13 +1086,16 @@ internal static partial class BinaryWorkflowWireTests
         }
 
         internal static async Task<Peer> StartAsync(string cli, string workspace, CancellationToken ct,
-            string? marker = null, string fault = "after-checkpoint", string? node = "b", bool traceProcessingScheduler = false,
+            string? marker = null, string fault = "after-checkpoint", string? node = "b",
+            bool traceProcessingScheduler = false,
             string? failure = null)
         {
             string name = "h" + Guid.NewGuid().ToString("N")[..8];
             string endpoint = OperatingSystem.IsWindows()
                 ? @"\\.\pipe\cmakeworkflow-" + name
-                : Path.Combine(Path.GetFileName(workspace) == "version-fence" ? Path.GetDirectoryName(workspace)! : workspace, name);
+                : Path.Combine(
+                    Path.GetFileName(workspace) == "version-fence" ? Path.GetDirectoryName(workspace)! : workspace,
+                    name);
             ProcessStartInfo start = StartInfo(Path.GetFullPath(cli), ["host", "serve", "--endpoint", endpoint]);
             if (traceProcessingScheduler)
             {
@@ -1022,10 +1128,12 @@ internal static partial class BinaryWorkflowWireTests
                     startup.Token.ThrowIfCancellationRequested();
                     if (process.HasExited)
                     {
-                        throw new InvalidOperationException($"Host exited before transport readiness ({process.ExitCode}): {await stderr}");
+                        throw new InvalidOperationException(
+                            $"Host exited before transport readiness ({process.ExitCode}): {await stderr}");
                     }
 
-                    using CancellationTokenSource attempt = CancellationTokenSource.CreateLinkedTokenSource(startup.Token);
+                    using CancellationTokenSource attempt =
+                        CancellationTokenSource.CreateLinkedTokenSource(startup.Token);
                     attempt.CancelAfter(TimeSpan.FromMilliseconds(250));
                     try
                     {
@@ -1034,7 +1142,8 @@ internal static partial class BinaryWorkflowWireTests
                         return new Peer(process, endpoint);
                     }
                     catch (Exception error) when (!startup.IsCancellationRequested &&
-                                                  error is IOException or System.Net.Sockets.SocketException or OperationCanceledException)
+                                                  error is IOException or System.Net.Sockets.SocketException
+                                                      or OperationCanceledException)
                     {
                         await Task.Delay(20, startup.Token);
                     }
@@ -1068,6 +1177,5 @@ internal static partial class BinaryWorkflowWireTests
                 process.WaitForExit();
             }
         }
-
     }
 }

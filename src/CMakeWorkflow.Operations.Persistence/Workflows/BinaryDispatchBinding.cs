@@ -12,7 +12,8 @@ internal static class BinaryDispatchBinding
         IReadOnlyDictionary<string, CompilerCacheProfile> cache, string? sourceSnapshotId, bool documentPlan) =>
         WorkflowDispatchBinding.Encode(accepted.OperationId, accepted.WorkspaceId, accepted.RequestDigest,
             input.Document.Id.Value, input.Document.Blob.Value, input.Document.Canonical?.Value,
-            input.ManifestPath, input.ResultsDirectory, input.Jobs, plan, toolchains, cache, sourceSnapshotId, documentPlan);
+            input.ManifestPath, input.ResultsDirectory, input.Jobs, plan, toolchains, cache, sourceSnapshotId,
+            documentPlan);
 
     internal static string Identity(ReadOnlySpan<byte> bytes, bool documentPlan = false) =>
         WorkflowDispatchBinding.Identity(bytes, documentPlan);

@@ -14,17 +14,17 @@ namespace CMakeWorkflow.Commands;
 internal static class ScriptCommand
 {
     internal const string Usage = """
-        CMakeWorkflow script compose[-binary] FILE.cs [--output-dir DIR] [--timeout-seconds N] [-- ARGS...]
-        CMakeWorkflow script plan FILE.cs [HOST OPTIONS] [-- ARGS...]
-        CMakeWorkflow script run FILE.cs --approve [--request-id ID] [HOST OPTIONS] [-- ARGS...]
-        run-binary is an alias; run-legacy uses JSON ingress (historical persistence only on a historical ledger).
+                                  CMakeWorkflow script compose[-binary] FILE.cs [--output-dir DIR] [--timeout-seconds N] [-- ARGS...]
+                                  CMakeWorkflow script plan FILE.cs [HOST OPTIONS] [-- ARGS...]
+                                  CMakeWorkflow script run FILE.cs --approve [--request-id ID] [HOST OPTIONS] [-- ARGS...]
+                                  run-binary is an alias; run-legacy uses JSON ingress (historical persistence only on a historical ledger).
 
-        Host options: --workspace DIR, --manifest-base RELATIVE_DIR, --results-dir HOST_DIR,
-                      --jobs N, --only NODE (repeatable), --no-history or --history-db HOST_FILE
-        Use remote help for persistent local, OpenSSH and SSH.NET connection flags.
-        Without connection flags, plan and run own a local Host for the command lifetime.
-        These commands execute trusted C# on the controller.
-        """;
+                                  Host options: --workspace DIR, --manifest-base RELATIVE_DIR, --results-dir HOST_DIR,
+                                                --jobs N, --only NODE (repeatable), --no-history or --history-db HOST_FILE
+                                  Use remote help for persistent local, OpenSSH and SSH.NET connection flags.
+                                  Without connection flags, plan and run own a local Host for the command lifetime.
+                                  These commands execute trusted C# on the controller.
+                                  """;
 
     internal static async Task<int> ExecuteAsync(string[] args, CancellationToken ct)
     {
@@ -33,7 +33,12 @@ internal static class ScriptCommand
             Console.WriteLine(Usage);
             return 0;
         }
-        if (args is not ["compose" or "compose-binary" or "plan" or "run" or "run-binary" or "run-legacy", string source, .. string[] tail])
+
+        if (args is not
+            [
+                "compose" or "compose-binary" or "plan" or "run" or "run-binary" or "run-legacy", string source,
+                .. string[] tail
+            ])
         {
             throw new ArgumentException(Usage);
         }
@@ -49,6 +54,7 @@ internal static class ScriptCommand
         {
             throw new ArgumentException("Use --approve with script run or run-binary (or run-legacy).");
         }
+
         (string[] clean, HistoryPolicy? history) = CliHistory.Parse(
             [.. commandArguments.Where(value => value != "--approve")]);
         (Dictionary<string, string> values, List<string> only) = RemoteCommand.Parse("script", clean);
@@ -61,7 +67,9 @@ internal static class ScriptCommand
             {
                 throw new ArgumentException(Usage);
             }
-            string directory = Path.GetFullPath(RemoteCommand.Get(values, "--output-dir") ?? Path.GetDirectoryName(path)!);
+
+            string directory =
+                Path.GetFullPath(RemoteCommand.Get(values, "--output-dir") ?? Path.GetDirectoryName(path)!);
             WorkflowManifest composed = await ComposeAsync(path, scriptArguments, timeout, ct);
             if (action == "compose-binary")
             {
@@ -73,6 +81,7 @@ internal static class ScriptCommand
             {
                 Console.WriteLine($"SHA-256 {composed.Sha256}  {await composed.SaveAsync(directory, ct)}");
             }
+
             return 0;
         }
 
@@ -83,10 +92,12 @@ internal static class ScriptCommand
         {
             RemoteCommand.Validate("script", values);
         }
+
         if (!executes && values.ContainsKey("--request-id"))
         {
             throw new ArgumentException("--request-id applies to script run.");
         }
+
         string workspace = ownsHost
             ? Path.GetFullPath(RemoteCommand.Get(values, "--workspace") ?? Path.GetDirectoryName(path)!)
             : values["--workspace"];
@@ -95,17 +106,20 @@ internal static class ScriptCommand
         {
             throw new ArgumentException("Expected a nonempty request ID without control characters.");
         }
+
         WorkflowManifest manifest = await ComposeAsync(path, scriptArguments, timeout, ct);
         if (ownsHost && manifest.Domain == "process" && action is "run" or "run-binary")
         {
             BinaryWorkflowSubmission.InitializeWorkspace(workspace);
         }
+
         await using LocalDeveloperHost? owned = ownsHost ? await LocalDeveloperHost.OpenAsync(workspace, ct) : null;
         await using CMakeWorkflowClient? connected = ownsHost ? null : await RemoteCommand.ConnectAsync(values, ct);
         CMakeWorkflowClient client = owned?.Client ?? connected!;
         string manifestBase = RemoteCommand.Get(values, "--manifest-base") ?? ".";
         string requestDigest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(requestId)));
-        string results = RemoteCommand.Get(values, "--results-dir") ?? (".cmakeworkflow/script-results/" + requestDigest);
+        string results = RemoteCommand.Get(values, "--results-dir") ??
+                         (".cmakeworkflow/script-results/" + requestDigest);
         PreparedWorkflow prepared;
         Func<Task<WorkflowOperation>> start;
         ExecutionStartOptions? nativeRequest = null;
@@ -113,21 +127,30 @@ internal static class ScriptCommand
         {
             if (only.Count != 0)
             {
-                throw new ArgumentException("Choose Node.js roots in the typed workflow composition before staging.");
+                throw new ArgumentException(
+                    "Choose the roots in the typed process workflow composition before staging.");
             }
+
             prepared = await manifest.PrepareAsync(client.Workflows, results, manifestBase, ct);
             if (action == "plan")
             {
-                await Console.Out.WriteLineAsync(System.Text.Encoding.UTF8.GetString(manifest.CopyBytes()));
+                await Console.Out.WriteLineAsync(Encoding.UTF8.GetString(manifest.CopyBytes()));
                 return 0;
             }
-            start = () => client.Executions.StartNodeAsync(prepared, requestId, jobs, history, ct);
+
+            start = () => client.Executions.StartAsync(new("process", requestId, prepared.Manifest,
+                prepared.ManifestSha256, jobs, prepared.ResultsDirectory)
+            {
+                HistoryPolicy = history
+            }, ct);
         }
         else if (action is "run" or "run-binary")
         {
-            byte[] frame = CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(manifest.ToDefinition())));
+            byte[] frame =
+                CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(manifest.ToDefinition())));
             prepared = await client.Workflows.PrepareBinaryManifestAsync(frame, results, manifestBase, ct);
-            Console.WriteLine($"Manifest {prepared.Manifest}\nSHA-256 {prepared.ManifestSha256}\nResults {prepared.ResultsDirectory}");
+            Console.WriteLine(
+                $"Manifest {prepared.Manifest}\nSHA-256 {prepared.ManifestSha256}\nResults {prepared.ResultsDirectory}");
             nativeRequest = new(BinaryWorkflowSubmission.Domain, requestId, prepared.Manifest,
                 prepared.ManifestSha256, jobs, prepared.ResultsDirectory)
             {
@@ -140,12 +163,14 @@ internal static class ScriptCommand
         {
             prepared = await manifest.PrepareAsync(client.Workflows, results, manifestBase, ct);
             WorkflowPreflightResult preflight = await client.Workflows.PreflightAsync(
-                new WorkflowPreflightOptions(prepared.Manifest, prepared.ManifestSha256, jobs, prepared.ResultsDirectory)
+                new WorkflowPreflightOptions(prepared.Manifest, prepared.ManifestSha256, jobs,
+                    prepared.ResultsDirectory)
                 {
                     Only = only,
                     HistoryPolicy = history
                 }, ct);
-            Console.WriteLine($"Manifest {prepared.Manifest}\nSHA-256 {prepared.ManifestSha256}\nResults {prepared.ResultsDirectory}");
+            Console.WriteLine(
+                $"Manifest {prepared.Manifest}\nSHA-256 {prepared.ManifestSha256}\nResults {prepared.ResultsDirectory}");
             foreach (WorkflowPreflightNode node in preflight.Nodes)
             {
                 Console.WriteLine($"{node.Id}: {node.Kind} after [{string.Join(", ", node.Dependencies)}]");
@@ -154,6 +179,7 @@ internal static class ScriptCommand
                     Console.WriteLine($"  {diagnostic.Severity}: {diagnostic.Message}");
                 }
             }
+
             if (action == "plan" || !preflight.Valid)
             {
                 return preflight.Valid ? 0 : 1;
@@ -186,14 +212,16 @@ internal static class ScriptCommand
         }
     }
 
-    private static async Task<WorkflowManifest> ComposeAsync(string path, string[] arguments, TimeSpan timeout, CancellationToken ct)
+    private static async Task<WorkflowManifest> ComposeAsync(string path, string[] arguments, TimeSpan timeout,
+        CancellationToken ct)
     {
         using Stream output = Console.OpenStandardOutput();
         using Stream error = Console.OpenStandardError();
         return await WorkflowScriptCompiler.ComposeAsync(path, arguments, output, error, timeout, ct);
     }
 
-    private static async Task<int> ObserveAsync(WorkflowOperation operation, LocalDeveloperHost? owned, CancellationToken ct)
+    private static async Task<int> ObserveAsync(WorkflowOperation operation, LocalDeveloperHost? owned,
+        CancellationToken ct)
     {
         Console.WriteLine($"Operation {operation.OperationId}");
         string state = owned is null
@@ -224,6 +252,7 @@ internal static class ScriptCommand
         {
             return "needs-attention";
         }
+
         _ = await owned.ObserveHistoryAsync(operation.OperationId, TimeSpan.FromSeconds(10), ct);
         return overview.Operation.State;
     }

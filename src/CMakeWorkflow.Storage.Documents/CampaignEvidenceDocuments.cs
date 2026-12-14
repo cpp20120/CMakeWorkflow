@@ -23,16 +23,19 @@ internal readonly record struct CampaignDocumentBinding(DocumentId Document, Blo
 internal static class CampaignEvidenceDocuments
 {
     internal static string RunStorePath(string run) =>
-        Path.Combine(DirectoryIdentity.CanonicalExistingDirectory(run, allowMissing: true), CampaignTerminalEvidence.DirectoryName, "documents");
+        Path.Combine(DirectoryIdentity.CanonicalExistingDirectory(run, allowMissing: true),
+            CampaignTerminalEvidence.DirectoryName, "documents");
 
     // Non-fuzz campaigns can reuse an output directory. Their immutable roots must
     // be scoped to the particular journal, not to the mutable report filename.
     internal static string TrialStorePath(string run, string trialJournal)
     {
-        return !Guid.TryParseExact(trialJournal, "N", out Guid id) || id == Guid.Empty || id.ToString("N") != trialJournal
+        return !Guid.TryParseExact(trialJournal, "N", out Guid id) || id == Guid.Empty ||
+               id.ToString("N") != trialJournal
             ? throw new InvalidDataException("Invalid campaign trial journal identity.")
-            : Path.Combine(DirectoryIdentity.CanonicalExistingDirectory(run, allowMissing: true), CampaignTerminalEvidence.DirectoryName,
-            trialJournal, "documents");
+            : Path.Combine(DirectoryIdentity.CanonicalExistingDirectory(run, allowMissing: true),
+                CampaignTerminalEvidence.DirectoryName,
+                trialJournal, "documents");
     }
 
     internal static string BlobPath(string storePath, BlobId blob) => Path.Combine(storePath, "blobs", blob.Value);
@@ -44,14 +47,16 @@ internal static class CampaignEvidenceDocuments
         DocumentStore store = IsWeakMemory(codec)
             ? await DocumentStore.InitializeWeakMemoryStoreAsync(storePath, ct)
             : IsQueueMutation(codec)
-            ? await DocumentStore.InitializeQueueMutationStoreAsync(storePath, ct)
-            : IsMutation(codec) ? await DocumentStore.InitializeMutationStoreAsync(storePath, ct)
-            : await DocumentStore.InitializeCampaignStoreAsync(storePath, ct);
+                ? await DocumentStore.InitializeQueueMutationStoreAsync(storePath, ct)
+                : IsMutation(codec)
+                    ? await DocumentStore.InitializeMutationStoreAsync(storePath, ct)
+                    : await DocumentStore.InitializeCampaignStoreAsync(storePath, ct);
         return await store.PublishCampaignEvidenceAsync(frame, codec, reference, ct);
     }
 
     internal static async Task<TResult> ReadAsync<TResult>(string storePath, string reference,
-        CampaignDocumentBinding binding, DocumentInspection<TResult> decode, Action<string>? guard, CancellationToken ct)
+        CampaignDocumentBinding binding, DocumentInspection<TResult> decode, Action<string>? guard,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(decode);
         guard?.Invoke(storePath);
@@ -69,7 +74,8 @@ internal static class CampaignEvidenceDocuments
             : throw new InvalidDataException("Campaign document descriptor changed while opening.");
     }
 
-    internal static async Task<DocumentDescriptor?> ResolveAsync(string storePath, string reference, DocumentCodec codec,
+    internal static async Task<DocumentDescriptor?> ResolveAsync(string storePath, string reference,
+        DocumentCodec codec,
         Action<string>? guard, CancellationToken ct)
     {
         guard?.Invoke(storePath);

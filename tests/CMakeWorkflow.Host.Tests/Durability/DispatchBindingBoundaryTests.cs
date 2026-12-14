@@ -15,21 +15,27 @@ internal static class DispatchBindingBoundaryTests
     {
         Assembly executor = typeof(WorkflowCommand).Assembly;
         Require(!executor.GetReferencedAssemblies().Any(static reference => reference.Name is { } name &&
-            (name == "CMakeWorkflow.Binary.Capnp" || name.StartsWith("Capnp.", StringComparison.Ordinal) ||
-             name.StartsWith("Microsoft.Data.Sqlite", StringComparison.Ordinal) ||
-             name.StartsWith("SQLitePCLRaw", StringComparison.Ordinal))),
+                                                                            (name == "CMakeWorkflow.Binary.Capnp" ||
+                                                                             name.StartsWith("Capnp.",
+                                                                                 StringComparison.Ordinal) ||
+                                                                             name.StartsWith("Microsoft.Data.Sqlite",
+                                                                                 StringComparison.Ordinal) ||
+                                                                             name.StartsWith("SQLitePCLRaw",
+                                                                                 StringComparison.Ordinal))),
             "CMake executor still references a binary or SQLite implementation assembly.");
         Assembly persistence = typeof(WorkflowDispatchBindingCodec).Assembly;
         Require(persistence.GetName().Name == "CMakeWorkflow.Execution.Persistence" &&
-            typeof(StandaloneWorkflowEvidence).Assembly == persistence && typeof(IncrementalCheckpointRows).Assembly == persistence &&
-            typeof(WorkflowCheckpoint).Assembly == persistence && typeof(RecoveryFaults).Assembly == persistence &&
-            !persistence.GetReferencedAssemblies().Any(static reference => reference.Name == "CMakeWorkflow.CMake"),
+                typeof(StandaloneWorkflowEvidence).Assembly == persistence &&
+                typeof(IncrementalCheckpointRows).Assembly == persistence &&
+                typeof(WorkflowCheckpoint).Assembly == persistence && typeof(RecoveryFaults).Assembly == persistence &&
+                !persistence.GetReferencedAssemblies().Any(static reference => reference.Name == "CMakeWorkflow.CMake"),
             "Execution checkpoint or dispatch codec ownership is incorrect.");
         Require(typeof(WorkflowCommandDispatcher).Assembly.GetName().Name == "CMakeWorkflow.Profiling",
             "Historical ordered dispatcher belongs to the profiling adapter.");
 
         WorkflowToolSelection tool = new("system", "1", null, new string('a', 64));
-        WorkflowToolchainRuntime runtime = new("cmake", "ninja", "clang++", "sdk", "profile", "Ninja", "runtime-fingerprint",
+        WorkflowToolchainRuntime runtime = new("cmake", "ninja", "clang++", "sdk", "profile", "Ninja",
+            "runtime-fingerprint",
             new Dictionary<string, string>(StringComparer.Ordinal) { ["Z"] = "last", ["A"] = "first" })
         {
             Linux = new(tool, tool, tool, "clang", new string('b', 64), new string('c', 64), "x86_64-linux-gnu")
@@ -48,11 +54,13 @@ internal static class DispatchBindingBoundaryTests
         {
             ["cache"] = new("cache", "ccache", "ccache", "ccache.conf", null, null, false, "cache-fingerprint")
         };
-        PlannedNode configure = new(new WorkflowNode { Id = "configure", Kind = "configure" }, new("build", "all", "Debug"),
+        PlannedNode configure = new(new WorkflowNode { Id = "configure", Kind = "configure" },
+            new("build", "all", "Debug"),
             "work", [], new("build", "Debug", "preset", "source", "strict", "managed", "Ninja"), new(), [])
         {
             CompilerCacheProfile = "cache",
-            ManifestArtifacts = new("snapshot", "inputs/", "source", "outputs", new Dictionary<string, string>(), static _ => { })
+            ManifestArtifacts = new("snapshot", "inputs/", "source", "outputs", new Dictionary<string, string>(),
+                static _ => { })
         };
         PlannedNode build = configure with
         {
@@ -82,7 +90,9 @@ internal static class DispatchBindingBoundaryTests
             byte[] actual = WorkflowDispatchBinding.Encode("operation", "workspace", "request", "document", "blob",
                 canonical, "manifest", "results", 3, plan, toolchains, cache, snapshot, documentPlan);
             Require(actual.AsSpan().SequenceEqual(expected), "Dispatch binding canonical bytes changed.");
-            Require(WorkflowDispatchBinding.Identity(actual, documentPlan) == LegacyDispatchBinding.Identity(expected, documentPlan),
+            Require(
+                WorkflowDispatchBinding.Identity(actual, documentPlan) ==
+                LegacyDispatchBinding.Identity(expected, documentPlan),
                 "Dispatch binding identity changed.");
         }
     }

@@ -8,8 +8,8 @@ public static class FuzzSeedCampaign
     public static async Task<int> RunAsync(string layer, string outputRoot, CancellationToken ct)
     {
         using Stream resource = Assembly.GetExecutingAssembly().GetManifestResourceStream(
-                                 "CMakeWorkflow.Campaigns.FuzzCorpus.seeds.json")
-                             ?? throw new IOException("Embedded fuzz seed catalog is missing.");
+                                    "CMakeWorkflow.Campaigns.FuzzCorpus.seeds.json")
+                                ?? throw new IOException("Embedded fuzz seed catalog is missing.");
         using JsonDocument catalog = await JsonDocument.ParseAsync(resource, cancellationToken: ct);
         if (!catalog.RootElement.TryGetProperty(layer, out JsonElement seeds))
         {

@@ -52,13 +52,18 @@ if (args is ["--workspace-graph-cli-tests", string graphCli])
     return;
 }
 
-if (args is ["--workspace-lifecycle-tests" or "--workspace-lifecycle-measure", string lifecycleCli, ..] && args.Length <= 3)
+if (args is ["--workspace-lifecycle-tests" or "--workspace-lifecycle-measure", string lifecycleCli, ..] &&
+    args.Length <= 3)
 {
-    await BinaryWorkflowWireTests.VerifyWorkspaceLifecycleAsync(lifecycleCli, args.ElementAtOrDefault(2), measure: args[0] == "--workspace-lifecycle-measure");
+    await BinaryWorkflowWireTests.VerifyWorkspaceLifecycleAsync(lifecycleCli, args.ElementAtOrDefault(2),
+        measure: args[0] == "--workspace-lifecycle-measure");
     return;
 }
 
-if (args is ["--workspace-collection-execution-tests" or "--workspace-collection-execution-measure", string executionCli, ..] && args.Length <= 3)
+if (args is
+    [
+        "--workspace-collection-execution-tests" or "--workspace-collection-execution-measure", string executionCli, ..
+    ] && args.Length <= 3)
 {
     await BinaryWorkflowWireTests.VerifyCollectionExecutionAsync(executionCli, args.ElementAtOrDefault(2),
         measure: args[0] == "--workspace-collection-execution-measure");
@@ -79,12 +84,16 @@ if (args is ["--workspace-retention-cli-tests", string retentionCli, string rete
 
 if (args is ["--workspace-adoption-tests", string workspaceCli, string workspaceFaultCli, ..] && args.Length <= 4)
 {
-    await BinaryWorkflowWireTests.VerifyWorkspaceAdoptionAsync(workspaceCli, workspaceFaultCli, args.ElementAtOrDefault(3));
+    await BinaryWorkflowWireTests.VerifyWorkspaceAdoptionAsync(workspaceCli, workspaceFaultCli,
+        args.ElementAtOrDefault(3));
     return;
 }
 
-if (args is ["--incremental-migration-tests", string migrationCli, string migrationFaultCli,
-    string epoch9, string epoch11, string epoch12, string earlierEpoch13, ..] && args.Length <= 8)
+if (args is
+    [
+        "--incremental-migration-tests", string migrationCli, string migrationFaultCli,
+        string epoch9, string epoch11, string epoch12, string earlierEpoch13, ..
+    ] && args.Length <= 8)
 {
     string? filesystem = args.ElementAtOrDefault(7);
     await BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync(migrationCli, migrationFaultCli, epoch9, filesystem,
@@ -158,7 +167,10 @@ if (args is ["--native-script-recovery-tests", string nativeScriptCli, string fa
     return;
 }
 
-if (args is ["--native-preparation-tests", string prepareCli, string prepareFault, string prepareCapnp, string prepareSchema])
+if (args is
+    [
+        "--native-preparation-tests", string prepareCli, string prepareFault, string prepareCapnp, string prepareSchema
+    ])
 {
     await BinaryWorkflowWireTests.VerifyNativePreparationAsync(prepareCli, prepareFault, prepareCapnp, prepareSchema);
     return;
@@ -177,8 +189,11 @@ if (args is ["--live-traceprocessing-tests", string etwCli, string etwTarget, st
     return;
 }
 
-if (args is ["--live-traceprocessing-scheduler-tests", string schedulerCli, string schedulerTarget,
-    string schedulerFault, string schedulerReport])
+if (args is
+    [
+        "--live-traceprocessing-scheduler-tests", string schedulerCli, string schedulerTarget,
+        string schedulerFault, string schedulerReport
+    ])
 {
     await BinaryWorkflowWireTests.VerifyLiveNativeProfilerAsync(schedulerCli, schedulerTarget, schedulerFault,
         requireTraceProcessing: true, schedulerReport: schedulerReport);
@@ -200,7 +215,8 @@ if (args is ["--binary-operation-kinds-tests", string executable])
 if (args.Length is >= 3 and <= 12 && args[0] == "--binary-workflow-wire-tests")
 {
     await BinaryWorkflowWireTests.RunAsync(args[1], args[2], args.ElementAtOrDefault(3), args.ElementAtOrDefault(4),
-        args.ElementAtOrDefault(5), args.ElementAtOrDefault(6), args.ElementAtOrDefault(7), args.ElementAtOrDefault(8), args.ElementAtOrDefault(9), args.ElementAtOrDefault(10),
+        args.ElementAtOrDefault(5), args.ElementAtOrDefault(6), args.ElementAtOrDefault(7), args.ElementAtOrDefault(8),
+        args.ElementAtOrDefault(9), args.ElementAtOrDefault(10),
         args.ElementAtOrDefault(11));
     return;
 }
@@ -230,21 +246,25 @@ if (args.Length > 0 && args[0] == "--process-recovery-child")
     await ProcessRecoveryTests.ChildAsync(args[1..]);
     return;
 }
+
 if (args.Length > 0 && args[0] == "--process-recovery-worker")
 {
     await ProcessRecoveryTests.WorkerAsync(args[1..]);
     return;
 }
+
 if (args is ["--measure-cache-persistence", string cacheMeasureRoot])
 {
     await ActionCachePersistenceMeasurements.MeasureAsync(cacheMeasureRoot);
     return;
 }
+
 if (args is ["--measure-process-persistence", string processMeasureRoot])
 {
     await ProcessRecoveryTests.MeasureNativeAndLegacyAsync(processMeasureRoot);
     return;
 }
+
 if (args is ["--native-process-tests", string processCapnp, string processSchema])
 {
     string nativeProcessRoot = Directory.CreateTempSubdirectory("cmwf-native-process-").FullName;
@@ -272,7 +292,11 @@ if (args.Length > 0 && args[0] == "--process-recovery-tests")
         await host.ReadyAsync(deadline.Token);
         await ProcessRecoveryTests.WireAsync(host.Endpoint, host.Root, deadline.Token);
     }
-    finally { Directory.Delete(recoveryRoot, true); }
+    finally
+    {
+        Directory.Delete(recoveryRoot, true);
+    }
+
     return;
 }
 
@@ -419,6 +443,7 @@ if (args.Length > 0 && args[0] == "--source-binding-tests")
             Directory.Delete(sourceRoot, recursive: true);
         }
     }
+
     return;
 }
 
@@ -591,11 +616,13 @@ if (args.Length > 0 && args[0] == "--ssh-tests")
     await SshTransportTests.RunAsync();
     return;
 }
+
 if (args.Length > 0 && args[0] == "--ssh-peer")
 {
     await SshTestPeer.RunAsync(args[1..]);
     return;
 }
+
 if (args.Length > 0 && args[0] == "--ssh-mismatch-peer")
 {
     await SshProtocolMismatchPeer.RunAsync(args.Length > 1 ? args[1] : null);
@@ -620,7 +647,6 @@ if (args.Length > 0 && args[0] == "--bridge-worker")
     {
         Environment.ExitCode = await HostCommand.ExecuteAsync(["bridge", .. args[1..]], default);
     }
-
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
     catch (Exception error)
     {
@@ -756,10 +782,12 @@ try
     string profileOutput = Path.Combine(root, "profile-recipe.json");
     ProfileRecipePrepareRequest profileRecipeRequest = new(Guid.NewGuid().ToString("N"),
         profileOutput, profileRecipe);
-    ProfileRecipePreparation profileRecipeReady = await session.ProfileRecipePrepareAsync(profileRecipeRequest, default);
+    ProfileRecipePreparation profileRecipeReady =
+        await session.ProfileRecipePrepareAsync(profileRecipeRequest, default);
     Check(profileRecipeReady == await session.ProfileRecipePrepareAsync(profileRecipeRequest, default)
           && profileRecipeReady.ManifestSha256 == Convert.ToHexString(
-              System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(profileOutput, CancellationToken.None))),
+              System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(profileOutput,
+                  CancellationToken.None))),
         "Profile recipe Host prepare/hash/replay");
     TestMatrixRecipeV1 testRecipe = new("test-matrix", 1,
         benchmarkRequest.Recipe.BuildDirectory, "worker", "Release",
@@ -769,7 +797,8 @@ try
     TestMatrixPreparation testReady = await session.TestMatrixPrepareAsync(testRequest, default);
     Check(testReady == await session.TestMatrixPrepareAsync(testRequest, default)
           && testReady.ManifestSha256 == Convert.ToHexString(
-              System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(testOutput, CancellationToken.None))),
+              System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(testOutput,
+                  CancellationToken.None))),
         "Test Matrix Host prepare/hash/replay");
     BuildVariantV1[] variants = [new BuildVariantV1("one", benchmarkRequest.Recipe.BuildDirectory, "Release")];
     BuildMatrixRecipeV1 buildRecipe = new("build-matrix", 1, variants, ["worker"]);
@@ -778,7 +807,8 @@ try
     BuildMatrixPreparation buildReady = await session.BuildMatrixPrepareAsync(buildRequest, default);
     Check(buildReady == await session.BuildMatrixPrepareAsync(buildRequest, default)
           && buildReady.ManifestSha256 == Convert.ToHexString(
-              System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(buildOutput, CancellationToken.None))),
+              System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(buildOutput,
+                  CancellationToken.None))),
         "Build Matrix Host prepare/hash/replay");
     BenchmarkMatrixRecipeV1 matrixRecipe = new("benchmark-matrix", 1,
         variants, "worker", 2, 30, ["a b"], [new("case", "--case", ["x", "y"])], "round-robin");
@@ -788,7 +818,8 @@ try
     BenchmarkMatrixPreparation matrixReady = await session.BenchmarkMatrixPrepareAsync(matrixRequest, default);
     Check(matrixReady == await session.BenchmarkMatrixPrepareAsync(matrixRequest, default)
           && matrixReady.ManifestSha256 == Convert.ToHexString(
-              System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(matrixOutput, CancellationToken.None))),
+              System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(matrixOutput,
+                  CancellationToken.None))),
         "Benchmark Matrix Host prepare/hash/replay");
     await Reject<LocalRpcException>(() => session.BenchmarkMatrixPrepareAsync(
             matrixRequest with { Recipe = matrixRecipe with { Repeats = 3 } }, default),
@@ -805,7 +836,8 @@ try
         "session cannot change workspace");
     // Provisioning RPC contract: workspace confinement, plan hash and non-mutating apply.
     string environmentFile = Path.Combine(root, "host-environment.json");
-    await File.WriteAllTextAsync(environmentFile, /*lang=json,strict*/ """{"schemaVersion":1,"toolProfiles":["cmake"]}""", CancellationToken.None);
+    await File.WriteAllTextAsync(environmentFile, /*lang=json,strict*/
+        """{"schemaVersion":1,"toolProfiles":["cmake"]}""", CancellationToken.None);
     HostPreparationPlan environmentPlan = await session.EnvironmentPlanAsync(new(environmentFile), default);
     Check(environmentPlan.Ready && environmentPlan.ApprovalSha256.Length == 64,
         "environment/plan readiness and approval hash");

@@ -88,7 +88,8 @@ internal static class HostClientCommand
 
         if (policy is not null && !hello.Capabilities.Contains("tooling/linuxManaged"))
         {
-            throw new InvalidOperationException("Managed tooling requires a Linux x86-64 Host with managed tooling support.");
+            throw new InvalidOperationException(
+                "Managed tooling requires a Linux x86-64 Host with managed tooling support.");
         }
 
         if (args[0] == "fix")
@@ -98,9 +99,11 @@ internal static class HostClientCommand
                 throw new InvalidDataException("This Host does not support Fix. Restart it using an updated CLI.");
             }
 
-            FixPlan reviewed = await host.PlanFixAsync(new([.. profiles], install, manager, fallback) { ResolutionPolicy = policy }, ct);
+            FixPlan reviewed =
+                await host.PlanFixAsync(new([.. profiles], install, manager, fallback) { ResolutionPolicy = policy },
+                    ct);
             ToolingPlan ordinaryPlan = reviewed.Plan
-                ?? throw new InvalidDataException("Host returned no ordinary tooling Fix plan.");
+                                       ?? throw new InvalidDataException("Host returned no ordinary tooling Fix plan.");
             if (!yes || dryRun)
             {
                 if (json)
@@ -142,7 +145,9 @@ internal static class HostClientCommand
             return result.Status == "succeeded" ? 0 : result.Status == "canceled" ? 130 : 2;
         }
 
-        ToolingPlan plan = await host.DoctorAsync(new(Guid.NewGuid().ToString("N"), [.. profiles], install) { ResolutionPolicy = policy }, ct);
+        ToolingPlan plan =
+            await host.DoctorAsync(
+                new(Guid.NewGuid().ToString("N"), [.. profiles], install) { ResolutionPolicy = policy }, ct);
         if (json)
         {
             await Console.Out.WriteLineAsync(JsonSerializer.Serialize(plan, HostJson.Default.ToolingPlan));

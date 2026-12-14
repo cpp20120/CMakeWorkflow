@@ -8,6 +8,7 @@ namespace CMakeWorkflow.Storage.Documents.Workspaces;
 internal static class WorkspaceWire
 {
     internal const int MaximumBytes = 256 * 1024;
+
     private static readonly MessageLimits Limits = MessageLimits.Default with
     {
         MaxMessageBytes = MaximumBytes - 8,
@@ -53,6 +54,7 @@ internal static class WorkspaceWire
             list[i].SetSchema(binding.Schema);
             list[i].SetCapabilities((ushort)binding.Capabilities);
         }
+
         return Finish(message);
     }
 
@@ -69,6 +71,7 @@ internal static class WorkspaceWire
         {
             value.SetPlan(plan.Value);
         }
+
         value.SetKind((ushort)receipt.Kind);
         return Finish(message);
     }
@@ -88,11 +91,13 @@ internal static class WorkspaceWire
             3 => Canonical(ReadReceipt(root.Receipt), Encode),
             _ => throw new InvalidDataException("Unknown Workspace evidence kind.")
         };
-        return bytes.SequenceEqual(decoded.Canonical) ? decoded.Value
+        return bytes.SequenceEqual(decoded.Canonical)
+            ? decoded.Value
             : throw new InvalidDataException("Workspace evidence frame is not canonical.");
     }
 
-    private static (object, byte[]) Canonical<T>(T value, Func<T, byte[]> encode) where T : class => (value, encode(value));
+    private static (object, byte[]) Canonical<T>(T value, Func<T, byte[]> encode) where T : class =>
+        (value, encode(value));
 
     private static Wire.WorkspaceEvidence.Builder Start(MessageBuilder message, ushort kind)
     {
@@ -102,7 +107,8 @@ internal static class WorkspaceWire
         return root;
     }
 
-    private static byte[] Finish(MessageBuilder message) => CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
+    private static byte[] Finish(MessageBuilder message) =>
+        CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
 
     private static WorkspaceDescriptor ReadDescriptor(Wire.Descriptor.Reader value) => new(
         new(WorkspaceIdentity.Parse(value.DecodeId())), new(WorkspaceIdentity.Parse(value.DecodeTenant())),
@@ -119,7 +125,8 @@ internal static class WorkspaceWire
             throw new InvalidDataException("Invalid Workspace adoption deployment.");
         }
 
-        ImmutableArray<AdoptionBinding>.Builder bindings = ImmutableArray.CreateBuilder<AdoptionBinding>(value.Bindings.Count);
+        ImmutableArray<AdoptionBinding>.Builder bindings =
+            ImmutableArray.CreateBuilder<AdoptionBinding>(value.Bindings.Count);
         foreach (Wire.Binding.Reader binding in value.Bindings)
         {
             string path = WorkspaceIdentity.RequireText(binding.DecodeLocation());
@@ -127,12 +134,17 @@ internal static class WorkspaceWire
             {
                 throw new InvalidDataException("Invalid Workspace adoption binding.");
             }
-            bindings.Add(new(new(WorkspaceIdentity.Parse(binding.DecodeId())), new(WorkspaceIdentity.Parse(binding.DecodeDomain())),
+
+            bindings.Add(new(new(WorkspaceIdentity.Parse(binding.DecodeId())),
+                new(WorkspaceIdentity.Parse(binding.DecodeDomain())),
                 (WorkspaceStorageKind)binding.Kind, path, WorkspaceIdentity.RequireText(binding.DecodeSchema(), 128),
                 (WorkspaceStorageCapabilities)binding.Capabilities));
         }
-        return new(WorkspaceIdentity.Parse(value.DecodeOperation()), new(WorkspaceIdentity.Parse(value.DecodeWorkspace())),
-            new(WorkspaceIdentity.Revision(value.Revision)), WorkspaceIdentity.Parse(value.DecodeCatalog()), deployment, legacy, value.Epoch,
+
+        return new(WorkspaceIdentity.Parse(value.DecodeOperation()),
+            new(WorkspaceIdentity.Parse(value.DecodeWorkspace())),
+            new(WorkspaceIdentity.Revision(value.Revision)), WorkspaceIdentity.Parse(value.DecodeCatalog()), deployment,
+            legacy, value.Epoch,
             WorkspaceIdentity.RequireDigest(value.DecodeFingerprint()), bindings.MoveToImmutable());
     }
 
@@ -140,10 +152,13 @@ internal static class WorkspaceWire
     {
         WorkspaceMutationKind kind = (WorkspaceMutationKind)value.Kind;
         string? plan = value.DecodePlan();
-        return kind == WorkspaceMutationKind.None || !Enum.IsDefined(kind) || kind == WorkspaceMutationKind.Adopt != (plan is not null)
-            ? throw new InvalidDataException("Invalid Workspace mutation receipt.") : new(WorkspaceIdentity.Parse(value.DecodeOperation()), new(WorkspaceIdentity.Parse(value.DecodeWorkspace())),
-            new(WorkspaceIdentity.Revision(value.Revision)), WorkspaceIdentity.RequireDigest(value.DecodeIntent()),
-            new DocumentId(WorkspaceIdentity.RequireDigest(value.DecodeDescriptor())),
-            plan is not null ? new DocumentId(WorkspaceIdentity.RequireDigest(plan)) : null, kind);
+        return kind == WorkspaceMutationKind.None || !Enum.IsDefined(kind) ||
+               kind == WorkspaceMutationKind.Adopt != (plan is not null)
+            ? throw new InvalidDataException("Invalid Workspace mutation receipt.")
+            : new(WorkspaceIdentity.Parse(value.DecodeOperation()),
+                new(WorkspaceIdentity.Parse(value.DecodeWorkspace())),
+                new(WorkspaceIdentity.Revision(value.Revision)), WorkspaceIdentity.RequireDigest(value.DecodeIntent()),
+                new DocumentId(WorkspaceIdentity.RequireDigest(value.DecodeDescriptor())),
+                plan is not null ? new DocumentId(WorkspaceIdentity.RequireDigest(plan)) : null, kind);
     }
 }

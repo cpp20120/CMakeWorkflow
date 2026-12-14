@@ -201,10 +201,16 @@ public sealed class WorkflowBuilder
         Resources = [.. source.Resources],
         Exclusive = source.Exclusive,
         TimeoutSeconds = source.TimeoutSeconds,
-        Inputs = [.. source.Inputs.Select(x => new WorkflowArtifactInput
-        { Path = x.Path, Sha256 = x.Sha256, From = x.From, Artifact = x.Artifact, Snapshot = x.Snapshot })],
-        Outputs = [.. source.Outputs.Select(x => new WorkflowArtifactOutput
-        { Name = x.Name, Path = x.Path, Root = x.Root, Fresh = x.Fresh })],
+        Inputs =
+        [
+            .. source.Inputs.Select(x => new WorkflowArtifactInput
+                { Path = x.Path, Sha256 = x.Sha256, From = x.From, Artifact = x.Artifact, Snapshot = x.Snapshot })
+        ],
+        Outputs =
+        [
+            .. source.Outputs.Select(x => new WorkflowArtifactOutput
+                { Name = x.Name, Path = x.Path, Root = x.Root, Fresh = x.Fresh })
+        ],
         Constraints = source.Constraints is null
             ? null
             : new WorkflowExecutionConstraints

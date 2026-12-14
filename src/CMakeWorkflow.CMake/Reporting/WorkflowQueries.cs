@@ -11,12 +11,15 @@ public static class WorkflowQueries
     {
         ArgumentNullException.ThrowIfNull(plan);
         return new(1, plan.File, plan.ManifestHash,
-                !plan.Nodes.Any(n => n.Diagnostics.Any(d => d.Severity == "Error")),
-                [.. plan.Nodes.Select(n => new WorkflowPlanNodeView(n.Definition.Id, n.Definition.Kind,
-            n.Target.Target, n.Target.BuildDirectory, n.Target.Configuration, [.. n.Dependencies],
-            n.Observed.State, [.. n.Diagnostics], [.. n.Definition.Resources], n.Definition.Exclusive,
-            [.. n.Definition.Inputs], [.. n.Definition.Outputs], n.Definition.Constraints))]);
+            !plan.Nodes.Any(n => n.Diagnostics.Any(d => d.Severity == "Error")),
+            [
+                .. plan.Nodes.Select(n => new WorkflowPlanNodeView(n.Definition.Id, n.Definition.Kind,
+                    n.Target.Target, n.Target.BuildDirectory, n.Target.Configuration, [.. n.Dependencies],
+                    n.Observed.State, [.. n.Diagnostics], [.. n.Definition.Resources], n.Definition.Exclusive,
+                    [.. n.Definition.Inputs], [.. n.Definition.Outputs], n.Definition.Constraints))
+            ]);
     }
+
     public static Task<WorkflowReportSnapshot> ReportAsync(string directory, CancellationToken ct,
         Action<string>? readGuard = null) => WorkflowReportReader.ReportAsync(directory, ct, readGuard);
 

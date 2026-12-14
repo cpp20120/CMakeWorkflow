@@ -34,7 +34,9 @@ internal static class EnvironmentProvenance
     {
         bool linux = OperatingSystem.IsLinux();
         bool mac = OperatingSystem.IsMacOS();
-        string[] cpuInfo = linux && File.Exists("/proc/cpuinfo") ? await File.ReadAllLinesAsync("/proc/cpuinfo", ct) : [];
+        string[] cpuInfo = linux && File.Exists("/proc/cpuinfo")
+            ? await File.ReadAllLinesAsync("/proc/cpuinfo", ct)
+            : [];
         string? cpuModel = linux
             ? Field(cpuInfo, "model name")
             : mac
@@ -85,7 +87,9 @@ internal static class EnvironmentProvenance
             ? Field(await File.ReadAllLinesAsync("/proc/self/status", ct), "Cpus_allowed_list")
             : ProcessAffinity();
         string governorPath = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor";
-        string? governor = linux && File.Exists(governorPath) ? (await File.ReadAllTextAsync(governorPath, ct)).Trim() : null;
+        string? governor = linux && File.Exists(governorPath)
+            ? (await File.ReadAllTextAsync(governorPath, ct)).Trim()
+            : null;
         string os = RuntimeInformation.OSDescription;
         string architecture = RuntimeInformation.OSArchitecture.ToString();
         int? packageCount = linux ? packages.Count == 0 ? null : packages.Count
@@ -108,7 +112,8 @@ internal static class EnvironmentProvenance
 
         try
         {
-            return "0x" + Process.GetCurrentProcess().ProcessorAffinity.ToInt64().ToString("X", System.Globalization.CultureInfo.CurrentCulture);
+            return "0x" + Process.GetCurrentProcess().ProcessorAffinity.ToInt64()
+                .ToString("X", System.Globalization.CultureInfo.CurrentCulture);
         }
         catch (PlatformNotSupportedException)
         {
@@ -140,7 +145,8 @@ internal static class EnvironmentProvenance
     /// build-tree mutation if consistent evidence is required: this method acquires no lease and does not
     /// reconstruct effective compiler flags, preset semantics or the full native dependency graph.
     /// </remarks>
-    internal static async Task<BuildEnvironment?> CaptureBuildAsync(string directory, string? configuration, CancellationToken ct)
+    internal static async Task<BuildEnvironment?> CaptureBuildAsync(string directory, string? configuration,
+        CancellationToken ct)
     {
         string cache = Path.Combine(directory, "CMakeCache.txt");
         if (!File.Exists(cache))
@@ -167,7 +173,7 @@ internal static class EnvironmentProvenance
         string? Get(string key) => values.GetValueOrDefault(key);
         string? config = configuration ?? Get("CMAKE_BUILD_TYPE");
         string flags = (Get("CMAKE_CXX_FLAGS") ?? "") + " " +
-                    (config is null ? "" : Get("CMAKE_CXX_FLAGS_" + config.ToUpperInvariant()) ?? "");
+                       (config is null ? "" : Get("CMAKE_CXX_FLAGS_" + config.ToUpperInvariant()) ?? "");
         string? compilerId = null;
         string? compilerVersion = null;
         string cmakeFiles = Path.Combine(directory, "CMakeFiles");
@@ -220,7 +226,7 @@ internal static class EnvironmentProvenance
 
 
     private static string Hash(string value) => Convert.ToHexStringLower(
-            SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+        SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
 
     internal static string? HostId()

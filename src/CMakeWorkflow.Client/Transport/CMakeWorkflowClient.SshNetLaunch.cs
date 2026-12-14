@@ -24,7 +24,6 @@ public sealed partial class CMakeWorkflowClient
         SshNetConnection? connection = null;
         try
         {
-
 #pragma warning disable CA2000 // Ownership transfers to the returned object or connection task; surrounding using/catch/finally paths release failures.
             connection = await SshNetConnection.LaunchAsync(options, deadline.Token);
 #pragma warning restore CA2000

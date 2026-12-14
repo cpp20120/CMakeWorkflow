@@ -3,8 +3,20 @@ using System.Text.Json.Serialization;
 
 namespace CMakeWorkflow.Tooling.Provisioning;
 
-public enum NativeCompiler { Msvc, ClangCl, AppleClang, Clang }
-public enum NativeSdkPolicy { PreferInstalled, SystemOnly, ManagedOnly }
+public enum NativeCompiler
+{
+    Msvc,
+    ClangCl,
+    AppleClang,
+    Clang
+}
+
+public enum NativeSdkPolicy
+{
+    PreferInstalled,
+    SystemOnly,
+    ManagedOnly
+}
 
 /// <summary>One compiler and SDK selection for the current process host.</summary>
 public sealed record NativeToolchainOptions(
@@ -29,10 +41,16 @@ public sealed record NativeToolchainOptions(
     string? AppleCltUpdateLabel = null);
 
 public sealed record NativeToolchainProbe(string Step, bool Passed, string Evidence);
-public sealed record NativeToolchainVerification(bool Ready, ImmutableArray<NativeToolchainProbe> Probes,
+
+public sealed record NativeToolchainVerification(
+    bool Ready,
+    ImmutableArray<NativeToolchainProbe> Probes,
     string? ExecutionFingerprint);
 
-public sealed record NativeToolchainLockReceipt(string PortableIdentity, string ExecutionLockSha256, string ExecutionFingerprint);
+public sealed record NativeToolchainLockReceipt(
+    string PortableIdentity,
+    string ExecutionLockSha256,
+    string ExecutionFingerprint);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]

@@ -53,13 +53,13 @@ internal static class RecoveryTests
                 File.WriteAllText(gate, "release");
             }
 
-            JsonObject doc = J(/*lang=json,strict*/ """
-                        {"schemaVersion":1,"contexts":{"worker":{"buildDirectory":"unused","mode":"adopt"}},"nodes":[
-                          {"id":"build","kind":"build","context":"worker","target":"first"},
-                          {"id":"effect","kind":"run","from":"build","arguments":[]},
-                          {"id":"after","kind":"invoke","context":"worker","target":"existing_action","dependsOn":["effect"]}
-                        ]}
-                        """);
+            JsonObject doc = J( /*lang=json,strict*/ """
+                                                     {"schemaVersion":1,"contexts":{"worker":{"buildDirectory":"unused","mode":"adopt"}},"nodes":[
+                                                       {"id":"build","kind":"build","context":"worker","target":"first"},
+                                                       {"id":"effect","kind":"run","from":"build","arguments":[]},
+                                                       {"id":"after","kind":"invoke","context":"worker","target":"existing_action","dependsOn":["effect"]}
+                                                     ]}
+                                                     """);
             doc["contexts"]!["worker"]!["buildDirectory"] = build;
             doc["nodes"]![1]!["arguments"] = new JsonArray("effect", gate);
             string manifest = Write(Path.Combine(caseRoot, "workflow.json"), doc.ToJsonString());
@@ -78,7 +78,8 @@ internal static class RecoveryTests
             info.Environment["CMAKEWORKFLOW_TEST_FAULT"] = point;
             info.Environment["CMAKEWORKFLOW_TEST_NODE"] = faultNode;
             info.Environment["CMAKEWORKFLOW_TEST_MARKER"] = marker;
-            using Process process = Process.Start(info) ?? throw new UnreachableException("Cannot start fault-injection runner");
+            using Process process = Process.Start(info) ??
+                                    throw new UnreachableException("Cannot start fault-injection runner");
             Task<string> stdout = process.StandardOutput.ReadToEndAsync();
             Task<string> stderr = process.StandardError.ReadToEndAsync();
             Process? child = null;
@@ -205,7 +206,8 @@ internal static class RecoveryTests
             Check(S(reconciled["status"]) == "needs_attention" && S(reconciled["recoveryPhase"]) == "reconciled",
                 "Reconciliation did not allow explicit resume");
             JsonNode audit = reconciled["reconciliations"]!.AsArray().Single()!;
-            Check(S(audit["checkpointSha256"]) == hash && S(audit["reason"]).Contains("Verified fixture", StringComparison.Ordinal)
+            Check(S(audit["checkpointSha256"]) == hash && S(audit["reason"])
+                                                           .Contains("Verified fixture", StringComparison.Ordinal)
                                                        && S(audit["actor"]).Length > 0 &&
                                                        S(audit["decision"]) == decision,
                 "Decision audit is incomplete");
@@ -238,9 +240,10 @@ internal static class RecoveryTests
                 Check(partial >= 0 && partial + 1 < lines.Length, "Resumed event merged with the interrupted line");
                 JsonObject resumed = J(lines[partial + 1]);
                 Check(S(resumed["type"]) == "workflow_resumed" &&
-                    resumed["sequence"]!.GetValue<long>() == previousSequence + 1,
+                      resumed["sequence"]!.GetValue<long>() == previousSequence + 1,
                     "Resume did not continue the journal sequence after a truncated event");
             }
+
             JsonObject completed = J(RunCli("workflow", "report", directory, "--json"));
             AllSucceeded(completed);
             Check(completed["reconciliations"]!.AsArray().Count == 1, "Resume lost reconciliation audit");
@@ -271,12 +274,12 @@ internal static class RecoveryTests
         foreach (string failure in new[] { "native-checkpoint-before-commit", "native-checkpoint-after-commit" })
         {
             string caseRoot = Path.Combine(temp.Path, "io-" + failure);
-            JsonObject doc = J(/*lang=json,strict*/ """
-                        {"schemaVersion":1,"contexts":{"worker":{"buildDirectory":"unused","mode":"adopt"}},"nodes":[
-                          {"id":"build","kind":"build","context":"worker","target":"first"},
-                          {"id":"effect","kind":"run","from":"build","arguments":["effect"]}
-                        ]}
-                        """);
+            JsonObject doc = J( /*lang=json,strict*/ """
+                                                     {"schemaVersion":1,"contexts":{"worker":{"buildDirectory":"unused","mode":"adopt"}},"nodes":[
+                                                       {"id":"build","kind":"build","context":"worker","target":"first"},
+                                                       {"id":"effect","kind":"run","from":"build","arguments":["effect"]}
+                                                     ]}
+                                                     """);
             doc["contexts"]!["worker"]!["buildDirectory"] = build;
             string manifest = Write(Path.Combine(caseRoot, "workflow.json"), doc.ToJsonString());
             string results = Path.Combine(caseRoot, "results");
@@ -285,7 +288,8 @@ internal static class RecoveryTests
                 expected: 4,
                 environment: new()
                 { ["CMAKEWORKFLOW_TEST_FAILURE"] = failure, ["CMAKEWORKFLOW_TEST_NODE"] = "effect" });
-            Check(result.Output.Contains("Injected checkpoint I/O failure", StringComparison.Ordinal), "Persistence failure was hidden");
+            Check(result.Output.Contains("Injected checkpoint I/O failure", StringComparison.Ordinal),
+                "Persistence failure was hidden");
             string journal = Directory.EnumerateFiles(results, "run.json", SearchOption.AllDirectories).Single();
             JsonObject report = J(RunCli("workflow", "report", Path.GetDirectoryName(journal)!, "--json"));
             Check(S(report["status"]) == "outcome_unknown" && Status(report, "effect") == "outcome_unknown"
@@ -317,7 +321,8 @@ internal static class RecoveryTests
         info.Environment["CMAKEWORKFLOW_TEST_FAULT"] = point;
         info.Environment["CMAKEWORKFLOW_TEST_NODE"] = "effect";
         info.Environment["CMAKEWORKFLOW_TEST_MARKER"] = marker;
-        using Process process = Process.Start(info) ?? throw new UnreachableException("Cannot start reconciliation fault test");
+        using Process process = Process.Start(info) ??
+                                throw new UnreachableException("Cannot start reconciliation fault test");
         Task<string> stdout = process.StandardOutput.ReadToEndAsync();
         Task<string> stderr = process.StandardError.ReadToEndAsync();
         try

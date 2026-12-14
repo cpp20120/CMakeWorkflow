@@ -1,4 +1,5 @@
 using CMakeWorkflow.Execution.Persistence;
+using CMakeWorkflow.Contracts.DotNet;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -32,8 +33,14 @@ internal static class ProcessWorkflowWireTests
         _ = Directory.CreateDirectory(workspace);
         string marker = Path.Combine(workspace, "effect.txt");
         string output = Path.Combine(workspace, "results");
+        string projectPath = Path.Combine(workspace, "dotnet", "App.csproj");
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(projectPath)!);
+        await File.WriteAllTextAsync(projectPath,
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>",
+            ct);
         string testAssembly = typeof(WorkflowProcessTestWorker).Assembly.Location;
-        string dotnet = Environment.ProcessPath ?? throw new System.Diagnostics.UnreachableException("Missing .NET test host executable.");
+        string dotnet = Environment.ProcessPath ??
+                        throw new System.Diagnostics.UnreachableException("Missing .NET test host executable.");
         var doc = new
         {
             schemaVersion = 1,
@@ -83,6 +90,21 @@ internal static class ProcessWorkflowWireTests
             Protocol.IHostRpc client = rpc.Attach<Protocol.IHostRpc>();
             rpc.StartListening();
             _ = await client.InitializeAsync(new(1, workspace), ct);
+            DotNetProjectInspection inventory = await client.InspectDotNetProjectsAsync(new(), ct);
+            Check(inventory.Projects.Single().ProjectPath == "dotnet/App.csproj" &&
+                  !inventory.EvaluationAuthorized && !inventory.EvaluationCompleted,
+                "Host dotnet/inspect did not return bounded static project discovery.");
+            bool missingLockRefused = false;
+            try
+            {
+                _ = await client.InspectDotNetProjectsAsync(new("dotnet/App.csproj", AuthorizeEvaluation: true), ct);
+            }
+            catch (RemoteInvocationException)
+            {
+                missingLockRefused = true;
+            }
+
+            Check(missingLockRefused, "MSBuild evaluation was accepted without an explicit SDK toolchain lock.");
             OperationReference retried = await client.ExecutionStartAsync(request, ct);
             Check(retried.OperationId == operationId, "Retry created a different operation.");
             using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -129,6 +151,46 @@ internal static class ProcessWorkflowWireTests
         // Use the public SDK rather than only the raw Host RPC proxy.
         await using (CMakeWorkflowClient sdk = await CMakeWorkflowClient.ConnectAsync(new(endpoint, workspace), ct))
         {
+            byte[] projectBytes = await File.ReadAllBytesAsync(projectPath, ct);
+            string projectHash = Convert.ToHexString(SHA256.HashData(projectBytes));
+            DotNetWorkflowDefinition dotnetDefinition = new([
+                new DotNetWorkflowStep("build", new("dotnet/App.csproj", new('a', 64), DotNetOperationKind.Build)
+                {
+                    Inputs = [new("dotnet/App.csproj", projectHash)]
+                })
+            ]);
+            byte[] dotnetManifest = JsonSerializer.SerializeToUtf8Bytes(dotnetDefinition,
+                DotNetWorkflowJson.Default.DotNetWorkflowDefinition);
+            string dotnetSha = Convert.ToHexStringLower(SHA256.HashData(dotnetManifest));
+            PreparedWorkflow dotnetPrepared = await sdk.Workflows.PrepareManifestAsync(dotnetManifest, dotnetSha,
+                "dotnet-results", "dotnet", ct);
+            Check(File.Exists(dotnetPrepared.Manifest) && dotnetPrepared.ManifestSha256 == dotnetSha,
+                "Client SDK could not prepare a fingerprint-verified .NET workflow manifest.");
+            WorkflowOperation dotnetOperation = await sdk.Executions.StartAsync(new ExecutionStartOptions("process",
+                "dotnet-admission-test", dotnetPrepared.Manifest, dotnetPrepared.ManifestSha256, 1,
+                dotnetPrepared.ResultsDirectory), ct);
+            Check(dotnetOperation.OperationId.Length == 32 &&
+                  (await dotnetOperation.GetSnapshotAsync(ct)).Kind == "process",
+                "Typed .NET workflow did not enter the shared durable process admission path.");
+            using (CancellationTokenSource dotnetDeadline = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                dotnetDeadline.CancelAfter(TimeSpan.FromSeconds(15));
+                OperationSnapshot dotnetState;
+                do
+                {
+                    dotnetState = await dotnetOperation.GetSnapshotAsync(dotnetDeadline.Token);
+                    if (dotnetState.State is "failed" or "succeeded")
+                    {
+                        break;
+                    }
+
+                    await Task.Delay(50, dotnetDeadline.Token);
+                } while (true);
+
+                Check(dotnetState.State == "failed",
+                    "Invalid SDK lock unexpectedly launched or succeeded in a .NET workflow.");
+            }
+
             WorkflowOperation handle = await sdk.Executions.StartAsync(new ExecutionStartOptions("process",
                 request.ClientRequestId, request.Manifest, request.ManifestSha256,
                 request.Jobs, request.ResultsDirectory), ct);
@@ -151,6 +213,7 @@ internal static class ProcessWorkflowWireTests
 
                 Check(events > 0, "Watching a finalized process operation yielded no replay events.");
             }
+
             Check((await handle.ListArtifactsAsync(ct)).Artifacts.Any(x => x.ArtifactId == "report"),
                 "SDK artifact listing is not domain-neutral.");
         }
@@ -164,6 +227,7 @@ internal static class ProcessWorkflowWireTests
                   restarted.GetFinalization(operationId) is { State: "succeeded", ExitCode: 0 },
                 "Process domain identity/finalization was not durable.");
         }
+
         using (SqliteConnection database = new(new SqliteConnectionStringBuilder
         {
             DataSource = WorkflowLedgerPath.Resolve(workspace),
@@ -173,14 +237,17 @@ internal static class ProcessWorkflowWireTests
             await database.OpenAsync(ct);
             using SqliteCommand query = database.CreateCommand();
             query.CommandText = """
-                SELECT count(*) FROM process_admitted_inputs n JOIN accepted_workflows a USING(operation_id)
-                WHERE n.operation_id=$id AND n.format=1 AND length(n.frame)>0 AND length(a.snapshot)=0;
-                """;
+                                SELECT count(*) FROM process_admitted_inputs n JOIN accepted_workflows a USING(operation_id)
+                                WHERE n.operation_id=$id AND n.format=1 AND length(n.frame)>0 AND length(a.snapshot)=0;
+                                """;
             _ = query.Parameters.AddWithValue("$id", operationId);
-            Check((long)(await query.ExecuteScalarAsync(ct))! == 1, "Fresh process admission did not bind native input.");
-            query.CommandText = "UPDATE process_admitted_inputs SET frame=zeroblob(length(frame)) WHERE operation_id=$id;";
+            Check((long)(await query.ExecuteScalarAsync(ct))! == 1,
+                "Fresh process admission did not bind native input.");
+            query.CommandText =
+                "UPDATE process_admitted_inputs SET frame=zeroblob(length(frame)) WHERE operation_id=$id;";
             Check(await query.ExecuteNonQueryAsync(ct) == 1, "Failed to inject input corruption.");
         }
+
         using (DurableAcceptanceStore restarted = new(workspace))
         {
             bool refused = false;
@@ -192,18 +259,26 @@ internal static class ProcessWorkflowWireTests
             {
                 refused = true;
             }
+
             Check(refused, "Exact retry accepted corrupt native process input.");
         }
-        Console.WriteLine("Process domain wire checks passed: native input, source deletion, corruption refusal, single effect, events and artifacts.");
+
+        Console.WriteLine(
+            "Process domain wire checks passed: native input, source deletion, corruption refusal, single effect, events and artifacts.");
     }
 
     private static async Task<string> ReadMarkerAsync(string path, CancellationToken ct)
     {
         while (true)
         {
-            try { return await File.ReadAllTextAsync(path, ct); }
+            try
+            {
+                return await File.ReadAllTextAsync(path, ct);
+            }
             catch (IOException error) when (OperatingSystem.IsWindows() && (error.HResult & 0xffff) == 32)
-            { await Task.Delay(20, ct); }
+            {
+                await Task.Delay(20, ct);
+            }
         }
     }
 }

@@ -3,10 +3,17 @@ using Wire = Capnp.Generated.ProductionWorkflow;
 
 namespace CMakeWorkflow.Binary.Capnp;
 
-internal sealed record ReplayPreparation(string BaselineReport, string CandidateReport, string NodeId,
-    string? CaseName, int HarnessIndex);
+internal sealed record ReplayPreparation(
+    string BaselineReport,
+    string CandidateReport,
+    string NodeId,
+    string? CaseName,
+    int HarnessIndex);
 
-internal sealed record WorkflowPreparation(string WorkspaceId, string RequestId, string ResultsDirectory,
+internal sealed record WorkflowPreparation(
+    string WorkspaceId,
+    string RequestId,
+    string ResultsDirectory,
     ReplayPreparation? Replay);
 
 public static partial class ProductionWorkflowCodec
@@ -39,11 +46,13 @@ public static partial class ProductionWorkflowCodec
         {
             return null;
         }
+
         Wire.Preparation.Reader binding = root.Preparation;
         if (binding.Version != 1)
         {
             throw new InvalidDataException("Unsupported native preparation version.");
         }
+
         ReplayPreparation? replay = binding.Which switch
         {
             Wire.Preparation.Variant.Target => null,
@@ -63,8 +72,8 @@ public static partial class ProductionWorkflowCodec
         string candidate = Required(source.DecodeCandidateReport());
         string? caseName = source.DecodeCaseName();
         return baseline.Length == 64 && baseline.All(char.IsAsciiHexDigitLower) &&
-            candidate.Length == 64 && candidate.All(char.IsAsciiHexDigitLower) &&
-            source.HarnessIndex <= 1000 && (caseName is not null || source.HarnessIndex == 0)
+               candidate.Length == 64 && candidate.All(char.IsAsciiHexDigitLower) &&
+               source.HarnessIndex <= 1000 && (caseName is not null || source.HarnessIndex == 0)
             ? new(baseline, candidate, Required(source.DecodeNodeId()), caseName, source.HarnessIndex)
             : throw new InvalidDataException("Invalid native replay source identity.");
     }

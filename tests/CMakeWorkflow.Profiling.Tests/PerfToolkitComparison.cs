@@ -97,13 +97,13 @@ internal static class PerfToolkitComparison
     private static void CheckSwitchTextFormats()
     {
         const string fields = "task 2002/2002 [000] 12782.555136396: sched:sched_switch: " +
-            "prev_comm=worker prev_pid=2384 prev_prio=120 prev_state=S ==> next_comm=other next_pid=17 next_prio=120";
+                              "prev_comm=worker prev_pid=2384 prev_prio=120 prev_state=S ==> next_comm=other next_pid=17 next_prio=120";
         const string compact = "task 2002/2002 [000] 12782.555136396: sched:sched_switch: " +
-            "worker:2384 [120] S ==> other:17 [120]";
+                               "worker:2384 [120] S ==> other:17 [120]";
         const string idle = "task 2002/2002 [001] 12782.555136397: sched:sched_switch: " +
-            "worker:2384 [120] R ==> swapper/1:0 [120]";
+                            "worker:2384 [120] R ==> swapper/1:0 [120]";
         const string malformed = "task 2002/2002 [000] 12782.555136396: sched:sched_switch: " +
-            "worker:2384 [120] S ==> other:bad [120]";
+                                 "worker:2384 [120] S ==> other:bad [120]";
         Require(PerfSwitches(fields) is ["0/12782555136396/2384/17"] &&
                 PerfSwitches(compact) is ["0/12782555136396/2384/17"] &&
                 PerfSwitches(idle) is ["1/12782555136397/2384/0"] &&
@@ -120,11 +120,15 @@ internal static class PerfToolkitComparison
             @"(?:[^\r\n]*?\bprev_pid=(?<previous>\d+)\b[^\r\n]*?\bnext_pid=(?<next>\d+)\b|" +
             @"[^\r\n]*?:(?<previous>\d+)[ \t]+\[-?\d+\][ \t]+[^\r\n]*?[ \t]+==>[ \t]+" +
             @"[^\r\n]*?:(?<next>\d+)[ \t]+\[-?\d+\][ \t]*\r?$)");
-        return [.. switches.Select(match =>
-            SwitchKey(uint.Parse(match.Groups["cpu"].ValueSpan, CultureInfo.InvariantCulture),
-                Nanoseconds(match.Groups["time"].ValueSpan),
-                uint.Parse(match.Groups["previous"].ValueSpan, CultureInfo.InvariantCulture),
-                uint.Parse(match.Groups["next"].ValueSpan, CultureInfo.InvariantCulture))).Order(StringComparer.Ordinal)];
+        return
+        [
+            .. switches.Select(match =>
+                    SwitchKey(uint.Parse(match.Groups["cpu"].ValueSpan, CultureInfo.InvariantCulture),
+                        Nanoseconds(match.Groups["time"].ValueSpan),
+                        uint.Parse(match.Groups["previous"].ValueSpan, CultureInfo.InvariantCulture),
+                        uint.Parse(match.Groups["next"].ValueSpan, CultureInfo.InvariantCulture)))
+                .Order(StringComparer.Ordinal)
+        ];
     }
 
     private static async Task<(JsonObject Evidence, string Projection)> MeasureWorkerAsync(
@@ -132,7 +136,8 @@ internal static class PerfToolkitComparison
     {
         string response = Path.Combine(directory, "worker.bin");
         Stopwatch timer = Stopwatch.StartNew();
-        (_, long rss) = await TimedAsync(worker, [PerfToolkitProtocol.AnalysisCommand, trace, response], "worker", directory);
+        (_, long rss) = await TimedAsync(worker, [PerfToolkitProtocol.AnalysisCommand, trace, response], "worker",
+            directory);
         using BinaryReader reader = new(File.OpenRead(response));
         PerfToolkitProtocol.Analysis data = PerfToolkitProtocol.ReadAnalysis(reader, CancellationToken.None);
         Require(data.ReachedEndOfFile && data.LossRecords == 0 && data.RejectedSamples == 0,
@@ -152,8 +157,11 @@ internal static class PerfToolkitComparison
         {
             Require(data.CpuSamples is > 0 && data.CpuSamples == data.Samples.Length,
                 "Worker CPU records must fit the row limit for the paired comparison.");
-            string[] samples = [.. data.Samples.Select(row =>
-                CpuKey(row.Pid!.Value, row.Tid!.Value, row.Nanoseconds!.Value, row.Period!.Value))];
+            string[] samples =
+            [
+                .. data.Samples.Select(row =>
+                    CpuKey(row.Pid!.Value, row.Tid!.Value, row.Nanoseconds!.Value, row.Period!.Value))
+            ];
             projection = CpuProjection(data.CpuSamples!.Value, samples);
         }
 
@@ -167,7 +175,8 @@ internal static class PerfToolkitComparison
         }, projection);
     }
 
-    private static async Task<(JsonObject Evidence, string Projection)> MeasureLegacyAsync(string trace, string directory,
+    private static async Task<(JsonObject Evidence, string Projection)> MeasureLegacyAsync(string trace,
+        string directory,
         bool scheduling)
     {
         if (!scheduling)
@@ -201,13 +210,18 @@ internal static class PerfToolkitComparison
         (int? count, _) = ProfileAnalyzer.ReadPerfReportSampleCount(report);
         using StringReader text = new(script);
         StackEvidence stacks = await PerfStackAnalyzer.ParseAsync(text, CancellationToken.None);
-        MatchCollection identities = Regex.Matches(script, @"(?m)^.*?[ \t]+(\d+)/(\d+)[ \t]+(\d+\.\d+):[ \t]+(\d+)[ \t]+\S+:");
+        MatchCollection identities =
+            Regex.Matches(script, @"(?m)^.*?[ \t]+(\d+)/(\d+)[ \t]+(\d+\.\d+):[ \t]+(\d+)[ \t]+\S+:");
         Require(count is > 0 && count == stacks.Samples && identities.Count == stacks.Samples,
             "perf report and perf script disagree or the sample projection is incomplete.");
-        string[] samples = [.. identities.Select(row =>
-            CpuKey(uint.Parse(row.Groups[1].ValueSpan, CultureInfo.InvariantCulture),
-                uint.Parse(row.Groups[2].ValueSpan, CultureInfo.InvariantCulture), Nanoseconds(row.Groups[3].ValueSpan),
-                ulong.Parse(row.Groups[4].ValueSpan, CultureInfo.InvariantCulture)))];
+        string[] samples =
+        [
+            .. identities.Select(row =>
+                CpuKey(uint.Parse(row.Groups[1].ValueSpan, CultureInfo.InvariantCulture),
+                    uint.Parse(row.Groups[2].ValueSpan, CultureInfo.InvariantCulture),
+                    Nanoseconds(row.Groups[3].ValueSpan),
+                    ulong.Parse(row.Groups[4].ValueSpan, CultureInfo.InvariantCulture)))
+        ];
         string projection = CpuProjection(count!.Value, samples);
         await File.WriteAllTextAsync(Path.Combine(directory, "perf.projection"), projection);
         JsonObject stackSummary = stacks.ToJson("perf", "comparison");
@@ -218,7 +232,7 @@ internal static class PerfToolkitComparison
             ["intermediateBytes"] = Encoding.UTF8.GetByteCount(report) + Encoding.UTF8.GetByteCount(script),
             ["parsedStackSamples"] = stacks.Samples,
             ["resolvedLeafSamples"] = stackSummary["parsedSamples"]!.GetValue<int>() -
-                stackSummary["unknownLeafFrames"]!.GetValue<int>()
+                                      stackSummary["unknownLeafFrames"]!.GetValue<int>()
         }, projection);
     }
 
@@ -236,7 +250,8 @@ internal static class PerfToolkitComparison
         string name, string directory)
     {
         string rssFile = Path.Combine(directory, name + ".rss");
-        string output = await RunAsync("/usr/bin/time", ["-f", "%M", "-o", rssFile, executable, .. arguments], directory);
+        string output = await RunAsync("/usr/bin/time", ["-f", "%M", "-o", rssFile, executable, .. arguments],
+            directory);
         long rss = long.Parse(await File.ReadAllTextAsync(rssFile), CultureInfo.InvariantCulture);
         return (output, rss * 1024);
     }

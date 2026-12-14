@@ -20,8 +20,9 @@ public sealed class LinuxPerfBackend(IProfileProcess process) : IProfilerBackend
         }
 
         if (request.MemoryStallEvent is not (null or "cycle_activity.stalls_mem_any"
-            or "cycle_activity.stalls_mem_any:u" or "cycle_activity.stalls_mem_any:k" or "ex_no_retire.load_not_complete"
-            or "ex_no_retire.load_not_complete:u" or "ex_no_retire.load_not_complete:k")
+                or "cycle_activity.stalls_mem_any:u" or "cycle_activity.stalls_mem_any:k"
+                or "ex_no_retire.load_not_complete"
+                or "ex_no_retire.load_not_complete:u" or "ex_no_retire.load_not_complete:k")
             || (request.MemoryStallEvent is not null && request.Mode != "counters"))
         {
             throw new ArgumentException("Memory stalls require a supported explicit perf counters event.");
@@ -36,6 +37,7 @@ public sealed class LinuxPerfBackend(IProfileProcess process) : IProfilerBackend
         {
             events += "," + memoryEvent;
         }
+
         List<string> args = counters
             ? ["stat", "-x", ",", "-o", path, "-e", events]
             : ["record", "-o", path];
@@ -49,7 +51,10 @@ public sealed class LinuxPerfBackend(IProfileProcess process) : IProfilerBackend
         }
         else if (request.Mode == "scheduler")
         {
-            args.AddRange(["--clockid", "mono", "-e", "sched:sched_switch", "-e", "sched:sched_wakeup", "--call-graph", "dwarf,16384"]);
+            args.AddRange([
+                "--clockid", "mono", "-e", "sched:sched_switch", "-e", "sched:sched_wakeup", "--call-graph",
+                "dwarf,16384"
+            ]);
         }
 
         args.Add("--");
@@ -76,7 +81,7 @@ public sealed class LinuxPerfBackend(IProfileProcess process) : IProfilerBackend
             return !File.Exists(path)
                 ? throw new IOException("perf returned success without an output file.")
                 : new ProfileResult("perf", request.Mode, result.ExitCode, path, start,
-                DateTimeOffset.UtcNow, "complete", Capabilities, result.Output);
+                    DateTimeOffset.UtcNow, "complete", Capabilities, result.Output);
         }
         catch
         {

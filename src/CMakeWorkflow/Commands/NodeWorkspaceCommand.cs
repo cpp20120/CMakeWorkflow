@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using CMakeWorkflow.CMake.Build;
+using CMakeWorkflow.DotNet.ProjectModel;
 using CMakeWorkflow.Ecosystems;
 using CMakeWorkflow.Node.ProjectModel;
 using CMakeWorkflow.Node.Tooling;
@@ -12,9 +13,12 @@ namespace CMakeWorkflow.Commands;
 internal static partial class NodeWorkspaceCommand
 {
     private static readonly NodeEcosystemProvider Node = new();
-    private static readonly EcosystemProviders Providers = new(new CMakeEcosystemProvider(), Node);
 
-    internal static async Task<int> ProjectsAsync(WorkspaceCatalog catalog, string[] args, CancellationToken cancellationToken)
+    private static readonly EcosystemProviders Providers = new(new CMakeEcosystemProvider(), Node,
+        new DotNetEcosystemProvider());
+
+    internal static async Task<int> ProjectsAsync(WorkspaceCatalog catalog, string[] args,
+        CancellationToken cancellationToken)
     {
         if (args is not [string id, string root, .. string[] tail])
         {
@@ -26,6 +30,12 @@ internal static partial class NodeWorkspaceCommand
         {
             return Write(Providers.Discover(scope, cancellationToken), NodeWorkspaceJson.Default.EcosystemDiscovery);
         }
+
+        if (tail is ["dotnet", .. string[] dotNetOptions])
+        {
+            return await DotNetWorkspaceCommand.ProjectsAsync(catalog, id, scope, dotNetOptions, cancellationToken);
+        }
+
         if (tail is not ["node", .. string[] options])
         {
             return CliUsage.Write();
@@ -38,7 +48,8 @@ internal static partial class NodeWorkspaceCommand
         }
 
         NodeInspection inspection = await Node.InspectAsync(scope, selected.Selection, cancellationToken);
-        return Write(inspection, NodeWorkspaceJson.Default.NodeInspection, inspection.Diagnostics.Any(item => item.IsError) ? 1 : 0);
+        return Write(inspection, NodeWorkspaceJson.Default.NodeInspection,
+            inspection.Diagnostics.Any(item => item.IsError) ? 1 : 0);
     }
 
     internal static async Task<int> ToolingAsync(string[] args, CancellationToken cancellationToken)
@@ -49,6 +60,7 @@ internal static partial class NodeWorkspaceCommand
             directory = catalogPath;
             args = remainder;
         }
+
         if (args is [.. string[] command, "--json"])
         {
             args = command;
@@ -61,14 +73,17 @@ internal static partial class NodeWorkspaceCommand
             NodeToolchainInstallation verified = await tools.VerifyAsync(approvedLock, cancellationToken);
             return Write(verified, NodeWorkspaceJson.Default.NodeToolchainInstallation);
         }
-        if (args is not [("plan" or "setup") and string action, string id, string root, string project, .. string[] options])
+
+        if (args is not
+            [("plan" or "setup") and string action, string id, string root, string project, .. string[] options])
         {
             return CliUsage.Write();
         }
 
         NodeOptions selected = NodeOptions.Parse(options);
-        if (selected.Offline || (action == "setup" ? !selected.Yes || selected.Approval is null :
-            selected.Yes || selected.Approval is not null))
+        if (selected.Offline || (action == "setup"
+                ? !selected.Yes || selected.Approval is null
+                : selected.Yes || selected.Approval is not null))
         {
             return CliUsage.Write();
         }
@@ -76,14 +91,18 @@ internal static partial class NodeWorkspaceCommand
         EcosystemWorkspace scope = Scope(catalog, id, root);
         string relative = scope.Relative(scope.RequirePath(project));
         NodeInspection inspection = await Node.InspectAsync(scope, selected.Selection, cancellationToken);
-        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        NodePackage package = inspection.Packages.FirstOrDefault(package => package.Project.Id.Directory.Equals(relative, comparison)) ??
+        StringComparison comparison =
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        NodePackage package =
+            inspection.Packages.FirstOrDefault(package => package.Project.Id.Directory.Equals(relative, comparison)) ??
             throw new InvalidDataException("No valid Node.js package was discovered at '" + relative + "'.");
         NodeToolchainService service = Tools(catalog, id, writable: action == "setup");
         if (action == "plan")
         {
-            NodeToolchainResolution result = await service.ResolveAsync(package.Toolchain, selected.Lock, cancellationToken);
-            return Write(result, NodeWorkspaceJson.Default.NodeToolchainResolution, result.SelectionSha256 is null ? 1 : 0);
+            NodeToolchainResolution result =
+                await service.ResolveAsync(package.Toolchain, selected.Lock, cancellationToken);
+            return Write(result, NodeWorkspaceJson.Default.NodeToolchainResolution,
+                result.SelectionSha256 is null ? 1 : 0);
         }
 
         NodeToolchainInstallation installation = await service.ProvisionAsync(package.Toolchain, selected.Approval!,
@@ -91,31 +110,40 @@ internal static partial class NodeWorkspaceCommand
         return Write(installation, NodeWorkspaceJson.Default.NodeToolchainInstallation);
     }
 
-    private static EcosystemWorkspace Scope(WorkspaceCatalog catalog, string id, string root)
+    internal static EcosystemWorkspace Scope(WorkspaceCatalog catalog, string id, string root)
     {
         WorkspaceDescriptor descriptor = catalog.Inspect(new(WorkspaceIdentity.Parse(id)));
         return new(descriptor.Id.Value, root);
     }
 
-    private static NodeToolchainService Tools(WorkspaceCatalog catalog, string id, bool writable = false)
+    private static NodeToolchainService Tools(WorkspaceCatalog catalog, string id, bool writable = false) =>
+        new(ManagedToolStorePath(catalog, id, writable));
+
+    internal static string? ManagedToolStorePath(WorkspaceCatalog catalog, string id, bool writable = false)
     {
         WorkspaceId workspace = new(WorkspaceIdentity.Parse(id));
-        if (writable && catalog.InspectLifecycle(workspace) is not { State: WorkspaceLifecycleState.Active, PendingOperation: null })
+        if (writable && catalog.InspectLifecycle(workspace) is not
+            { State: WorkspaceLifecycleState.Active, PendingOperation: null })
         {
             throw new InvalidOperationException("Workspace is retired or has a pending lifecycle operation.");
         }
 
-        WorkspaceStorageBinding[] bindings = [.. catalog.ListStorage(workspace)
-            .Where(item => item.Domain.Kind == WorkspaceStorageKind.ManagedTooling)];
+        WorkspaceStorageBinding[] bindings =
+        [
+            .. catalog.ListStorage(workspace)
+                .Where(item => item.Domain.Kind == WorkspaceStorageKind.ManagedTooling)
+        ];
         if (bindings.Length > 1)
         {
             throw new InvalidDataException("Workspace has multiple managed tooling storage bindings.");
         }
+
         if (bindings.Length == 1)
         {
             WorkspaceStorageProbe.Require(bindings[0].Domain);
         }
-        return new(bindings.Length == 1 ? bindings[0].Domain.Location : null);
+
+        return bindings.Length == 1 ? bindings[0].Domain.Location : null;
     }
 
     private static int Write<T>(T result, JsonTypeInfo<T> type, int exitCode = 0)
@@ -124,7 +152,12 @@ internal static partial class NodeWorkspaceCommand
         return exitCode;
     }
 
-    private sealed record NodeOptions(NodeToolchainSelection Selection, string? Lock, string? Approval, bool Yes, bool Offline)
+    private sealed record NodeOptions(
+        NodeToolchainSelection Selection,
+        string? Lock,
+        string? Approval,
+        bool Yes,
+        bool Offline)
     {
         internal static NodeOptions Parse(string[] args)
         {
@@ -139,10 +172,12 @@ internal static partial class NodeWorkspaceCommand
                 {
                     throw new ArgumentException("Repeated Node.js option: " + flag, nameof(args));
                 }
+
                 if (flag is "--yes" or "--offline")
                 {
                     continue;
                 }
+
                 if (++index == args.Length)
                 {
                     throw new ArgumentException("Value required for Node.js option: " + flag, nameof(args));

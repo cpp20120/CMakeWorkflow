@@ -60,7 +60,8 @@ public static class ProfileRecipeBuilder
             throw new ArgumentException("Profile configurePreset is invalid.");
         }
 
-        if (recipe.Arguments is null || recipe.Arguments.Any(a => a is null || a.Contains('\0', StringComparison.Ordinal)))
+        if (recipe.Arguments is null ||
+            recipe.Arguments.Any(a => a is null || a.Contains('\0', StringComparison.Ordinal)))
         {
             throw new ArgumentException("Profile arguments must be strings without NUL.");
         }

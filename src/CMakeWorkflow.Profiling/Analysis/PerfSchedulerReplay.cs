@@ -10,7 +10,8 @@ internal sealed partial class PerfSchedulerReplay
     private readonly LinuxSchedulerReconstruction reconstruction = new();
     private string? clock;
 
-    [GeneratedRegex(@"(?:\[\s*(?<cpu>\d+)\]\s*)?\b(?<time>\d+\.\d{9}):\s*(?<event>sched:sched_(?:switch|wakeup_new|wakeup):|PERF_RECORD_(?:FORK|EXIT|COMM exec)\b)(?<body>.*)$")]
+    [GeneratedRegex(
+        @"(?:\[\s*(?<cpu>\d+)\]\s*)?\b(?<time>\d+\.\d{9}):\s*(?<event>sched:sched_(?:switch|wakeup_new|wakeup):|PERF_RECORD_(?:FORK|EXIT|COMM exec)\b)(?<body>.*)$")]
     private static partial Regex EventFields();
 
     [GeneratedRegex(@"^\s*\((?<pid>\d+):(?<tid>\d+)\):\(\d+:\d+\)")]
@@ -24,7 +25,8 @@ internal sealed partial class PerfSchedulerReplay
 
     // libtraceevent's optional sched plugin renders the same payload with
     // comm:TID [priority] and state instead of named tracepoint fields.
-    [GeneratedRegex(@"^\s*(?:[^\r\n]*?:)?(?<previous>\d+)\s+\[-?\d+\]\s+(?<state>\S+)\s+==>\s+(?:[^\r\n]*?:)?(?<next>\d+)\s+\[-?\d+\]\s*$")]
+    [GeneratedRegex(
+        @"^\s*(?:[^\r\n]*?:)?(?<previous>\d+)\s+\[-?\d+\]\s+(?<state>\S+)\s+==>\s+(?:[^\r\n]*?:)?(?<next>\d+)\s+\[-?\d+\]\s*$")]
     private static partial Regex CompactSwitch();
 
     [GeneratedRegex(@"^\s*(?:[^\r\n]*?:)?(?<tid>\d+)\s+\[-?\d+\](?:\s+success=(?<success>[01]))?(?:\s+CPU:\d+)?\s*$")]
@@ -125,13 +127,20 @@ internal sealed partial class PerfSchedulerReplay
             return;
         }
 
-        if (kind == "PERF_RECORD_EXIT") { reconstruction.Exit(pid, tid, time); }
-        else { reconstruction.Start(pid, tid, time, exec); }
+        if (kind == "PERF_RECORD_EXIT")
+        {
+            reconstruction.Exit(pid, tid, time);
+        }
+        else
+        {
+            reconstruction.Start(pid, tid, time, exec);
+        }
     }
 
     private void SwitchEvent(ReadOnlySpan<char> cpuField, string body, long time)
     {
-        if (!TryId(cpuField, out int cpu) || !TrySwitchFields(body, out int previous, out int next, out string previousState))
+        if (!TryId(cpuField, out int cpu) ||
+            !TrySwitchFields(body, out int previous, out int next, out string previousState))
         {
             reconstruction.ObserveRejected();
             return;
@@ -159,7 +168,7 @@ internal sealed partial class PerfSchedulerReplay
         Match compact = CompactSwitch().Match(body);
         previousState = compact.Groups["state"].Value;
         return compact.Success && TryId(compact.Groups["previous"].ValueSpan, out previous) &&
-            TryId(compact.Groups["next"].ValueSpan, out next) && previous != next;
+               TryId(compact.Groups["next"].ValueSpan, out next) && previous != next;
     }
 
     internal static bool TryWakeupFields(string body, out int tid, out bool successful)
@@ -176,7 +185,8 @@ internal sealed partial class PerfSchedulerReplay
         return compact.Success && TryId(compact.Groups["tid"].ValueSpan, out tid);
     }
 
-    internal LinuxSchedulerReconstruction.Result Complete(bool externalLoss = false) => reconstruction.Complete(externalLoss);
+    internal LinuxSchedulerReconstruction.Result Complete(bool externalLoss = false) =>
+        reconstruction.Complete(externalLoss);
 
     internal static Task<JsonObject> PublishAsync(string directory, string captureId, string raw,
         string digest, LinuxSchedulerReconstruction.Result result, CancellationToken ct) =>
@@ -199,7 +209,8 @@ internal sealed partial class PerfSchedulerReplay
             ["attribution"] = "observed task generations across the recording",
             ["timestampDomain"] = ctf ? "recorded CTF clock nanoseconds" : "recorded perf clock nanoseconds",
             ["status"] = !result.SwitchSource ? "unavailable"
-                : result.Unsafe || result.Incomplete > 0 || result.Unattributed > 0 || !result.WakeSource ? "partial" : "complete",
+                : result.Unsafe || result.Incomplete > 0 || result.Unattributed > 0 || !result.WakeSource ? "partial"
+                : "complete",
             ["observedSwitchRecords"] = result.SwitchSource ? result.Switches : null,
             ["observedWakeupRecords"] = result.WakeSource ? result.Wakeups : null,
             ["observedLossRecords"] = result.LossRecords,
@@ -214,41 +225,54 @@ internal sealed partial class PerfSchedulerReplay
             ["blocked"] = Metric(result, LinuxSchedulerReconstruction.Kind.Blocked),
             ["wakeupLatency"] = Metric(result, LinuxSchedulerReconstruction.Kind.WakeupLatency)
         };
-        string file = Path.Combine(directory, "traces", "normalized", captureId + (ctf ? ".ctf-scheduler.json" : Suffix));
+        string file = Path.Combine(directory, "traces", "normalized",
+            captureId + (ctf ? ".ctf-scheduler.json" : Suffix));
         JsonObject artifact = (JsonObject)summary.DeepClone();
-        artifact["processes"] = new JsonArray([.. result.Processes.Select(group => (JsonNode)new JsonObject
-        {
-            ["processId"] = group.Pid, ["generation"] = group.Generation, ["startedNanoseconds"] = group.Start,
-            ["leaderExitNanoseconds"] = group.LeaderExit, ["supersededNanoseconds"] = group.Superseded
-        })]);
-        artifact["threads"] = new JsonArray([.. result.Tasks.Select(task => (JsonNode)new JsonObject
-        {
-            ["processId"] = task.Pid, ["threadId"] = task.Tid, ["generation"] = task.Generation,
-            ["processGeneration"] = task.ProcessGeneration, ["startedNanoseconds"] = task.Start,
-            ["exitNanoseconds"] = task.Exit, ["supersededNanoseconds"] = task.Superseded, ["execBoundary"] = task.ExecBoundary
-        })]);
-        artifact["intervals"] = new JsonArray([.. result.Intervals.Select(interval => (JsonNode)new JsonObject
-        {
-            ["processId"] = interval.Pid, ["threadId"] = interval.Tid, ["generation"] = interval.Generation,
-            ["kind"] = interval.Kind.ToString(), ["startNanoseconds"] = interval.Start, ["endNanoseconds"] = interval.End
-        })]);
+        artifact["processes"] = new JsonArray([
+            .. result.Processes.Select(group => (JsonNode)new JsonObject
+            {
+                ["processId"] = group.Pid, ["generation"] = group.Generation, ["startedNanoseconds"] = group.Start,
+                ["leaderExitNanoseconds"] = group.LeaderExit, ["supersededNanoseconds"] = group.Superseded
+            })
+        ]);
+        artifact["threads"] = new JsonArray([
+            .. result.Tasks.Select(task => (JsonNode)new JsonObject
+            {
+                ["processId"] = task.Pid, ["threadId"] = task.Tid, ["generation"] = task.Generation,
+                ["processGeneration"] = task.ProcessGeneration, ["startedNanoseconds"] = task.Start,
+                ["exitNanoseconds"] = task.Exit, ["supersededNanoseconds"] = task.Superseded,
+                ["execBoundary"] = task.ExecBoundary
+            })
+        ]);
+        artifact["intervals"] = new JsonArray([
+            .. result.Intervals.Select(interval => (JsonNode)new JsonObject
+            {
+                ["processId"] = interval.Pid, ["threadId"] = interval.Tid, ["generation"] = interval.Generation,
+                ["kind"] = interval.Kind.ToString(), ["startNanoseconds"] = interval.Start,
+                ["endNanoseconds"] = interval.End
+            })
+        ]);
         await ProfileArtifactWriter.WriteTextAsync(file, artifact.ToJsonString() + "\n", ct);
         summary["artifact"] = Path.GetRelativePath(directory, file);
         return summary;
     }
 
-    private static JsonObject? Metric(LinuxSchedulerReconstruction.Result result, LinuxSchedulerReconstruction.Kind kind)
+    private static JsonObject? Metric(LinuxSchedulerReconstruction.Result result,
+        LinuxSchedulerReconstruction.Kind kind)
     {
         LinuxSchedulerReconstruction.Totals total = result.Totals[(int)kind];
-        bool needsWake = kind is LinuxSchedulerReconstruction.Kind.Blocked or LinuxSchedulerReconstruction.Kind.WakeupLatency;
+        bool needsWake = kind is LinuxSchedulerReconstruction.Kind.Blocked
+            or LinuxSchedulerReconstruction.Kind.WakeupLatency;
         bool available = !result.Unsafe && result.SwitchSource && (!needsWake || result.WakeSource)
-            && (total.Count > 0 || (result.Incomplete == 0 && result.Unattributed == 0));
-        return available ? new JsonObject
-        {
-            ["matchedIntervals"] = total.Count,
-            ["sumNanoseconds"] = total.Nanoseconds,
-            ["maximumNanoseconds"] = total.Count > 0 ? total.Maximum : null
-        } : null;
+                         && (total.Count > 0 || (result.Incomplete == 0 && result.Unattributed == 0));
+        return available
+            ? new JsonObject
+            {
+                ["matchedIntervals"] = total.Count,
+                ["sumNanoseconds"] = total.Nanoseconds,
+                ["maximumNanoseconds"] = total.Count > 0 ? total.Maximum : null
+            }
+            : null;
     }
 
     private static string Field(string body, string field)
@@ -268,9 +292,11 @@ internal sealed partial class PerfSchedulerReplay
     {
         time = 0;
         return text.Length > 10 && text[^10] == '.'
-            && long.TryParse(text[..^10], NumberStyles.None, CultureInfo.InvariantCulture, out long seconds)
-            && long.TryParse(text[^9..], NumberStyles.None, CultureInfo.InvariantCulture, out long fraction)
-            && ParseClock(seconds, fraction, out time);
+                                && long.TryParse(text[..^10], NumberStyles.None, CultureInfo.InvariantCulture,
+                                    out long seconds)
+                                && long.TryParse(text[^9..], NumberStyles.None, CultureInfo.InvariantCulture,
+                                    out long fraction)
+                                && ParseClock(seconds, fraction, out time);
     }
 
     private static bool ParseClock(long seconds, long fraction, out long time)

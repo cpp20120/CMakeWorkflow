@@ -21,7 +21,7 @@ public sealed class SystemVisualStudioSetupBackend : IVisualStudioSetupBackend
         }
 
         foreach (string part in (System.Environment.GetEnvironmentVariable("PATH") ?? "")
-                     .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+                 .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
             string path = Path.Combine(part.Trim('"'), "vswhere.exe");
             if (File.Exists(path))
@@ -48,10 +48,13 @@ public sealed class SystemVisualStudioSetupBackend : IVisualStudioSetupBackend
     {
         ArgumentNullException.ThrowIfNull(instanceId);
         ArgumentNullException.ThrowIfNull(componentId);
-        string exe = FindVsWhere() ?? throw new FileNotFoundException("vswhere.exe is required to inspect Visual Studio components.");
+        string exe = FindVsWhere() ??
+                     throw new FileNotFoundException("vswhere.exe is required to inspect Visual Studio components.");
         ToolCommandResult result = await runtime.RunAsync(exe,
-            ["-all", "-products", "*", "-prerelease", "-requires", componentId,
-                "-format", "json", "-utf8", "-nologo"], TimeSpan.FromSeconds(30), ct);
+        [
+            "-all", "-products", "*", "-prerelease", "-requires", componentId,
+            "-format", "json", "-utf8", "-nologo"
+        ], TimeSpan.FromSeconds(30), ct);
         if (result.ExitCode != 0)
         {
             throw new InvalidOperationException($"vswhere component query failed: {result.Error.Trim()}");
@@ -66,7 +69,8 @@ public sealed class SystemVisualStudioSetupBackend : IVisualStudioSetupBackend
         foreach (JsonElement entry in parsed.RootElement.EnumerateArray())
         {
             if (entry.TryGetProperty("instanceId", out JsonElement id) && id.ValueKind == JsonValueKind.String
-                && instanceId.Equals(id.GetString(), StringComparison.OrdinalIgnoreCase))
+                                                                       && instanceId.Equals(id.GetString(),
+                                                                           StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
@@ -115,7 +119,7 @@ public sealed class SystemVisualStudioSetupBackend : IVisualStudioSetupBackend
         }
 
         using Process process = Process.Start(start)
-            ?? throw new Win32Exception("Visual Studio Installer did not start.");
+                                ?? throw new Win32Exception("Visual Studio Installer did not start.");
         Task<string> stdout = process.StandardOutput.ReadToEndAsync(ct);
         Task<string> stderr = process.StandardError.ReadToEndAsync(ct);
         using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -137,7 +141,8 @@ public sealed class SystemVisualStudioSetupBackend : IVisualStudioSetupBackend
                 throw;
             }
 
-            throw new TimeoutException("Visual Studio Installer exceeded the two-hour limit; installation may be partial.");
+            throw new TimeoutException(
+                "Visual Studio Installer exceeded the two-hour limit; installation may be partial.");
         }
 
         // Drain both pipes even when the installer returns failure.

@@ -7,6 +7,7 @@ namespace CMakeWorkflow.Tooling.Tools;
 internal static class ManagedToolchainWire
 {
     internal const int MaximumFrameBytes = 128 * 1024;
+
     internal static readonly MessageLimits Limits = MessageLimits.Default with
     {
         MaxMessageBytes = MaximumFrameBytes - 8,
@@ -54,7 +55,8 @@ internal static class ManagedToolchainWire
         byte[] bytes = new byte[(int)size];
         await stream.ReadExactlyAsync(bytes, ct);
         return stream.ReadByte() == -1
-            ? bytes : throw new InvalidDataException("The managed tooling document changed during verification.");
+            ? bytes
+            : throw new InvalidDataException("The managed tooling document changed during verification.");
     }
 
     internal static async Task PublishAsync(string path, byte[] bytes, CancellationToken ct)
@@ -64,11 +66,12 @@ internal static class ManagedToolchainWire
         try
         {
             await using (FileStream stream = new(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
-                4096, FileOptions.Asynchronous | FileOptions.WriteThrough))
+                             4096, FileOptions.Asynchronous | FileOptions.WriteThrough))
             {
                 await stream.WriteAsync(bytes, ct);
                 await stream.FlushAsync(ct);
             }
+
             ct.ThrowIfCancellationRequested();
             File.Move(temporary, fullPath);
         }

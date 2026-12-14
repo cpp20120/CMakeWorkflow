@@ -20,8 +20,10 @@ internal static class SshProtocolMismatchPeer
                 break;
             }
         }
+
         int length = int.Parse(Encoding.ASCII.GetString([.. header]).Split("\r\n")
-            .Single(line => line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)).Split(':')[1], System.Globalization.CultureInfo.CurrentCulture);
+                .Single(line => line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)).Split(':')[1],
+            System.Globalization.CultureInfo.CurrentCulture);
         if (length is < 1 or > 65536)
         {
             throw new System.Diagnostics.UnreachableException("Invalid test request size.");
@@ -32,9 +34,11 @@ internal static class SshProtocolMismatchPeer
         using JsonDocument request = JsonDocument.Parse(body);
         string version = workspace is null ? "99" : "1";
         string directory = JsonEncodedText.Encode(workspace ?? "/").ToString();
-        byte[] response = Encoding.UTF8.GetBytes("{\"jsonrpc\":\"2.0\",\"id\":" + request.RootElement.GetProperty("id").GetRawText()
-            + ",\"result\":{\"protocolVersion\":" + version + ",\"processId\":1,\"workspaceDirectory\":\"" + directory +
-              "\",\"capabilities\":[],\"profiles\":[]}}");
+        byte[] response = Encoding.UTF8.GetBytes("{\"jsonrpc\":\"2.0\",\"id\":" +
+                                                 request.RootElement.GetProperty("id").GetRawText()
+                                                 + ",\"result\":{\"protocolVersion\":" + version +
+                                                 ",\"processId\":1,\"workspaceDirectory\":\"" + directory +
+                                                 "\",\"capabilities\":[],\"profiles\":[]}}");
         await output.WriteAsync(Encoding.ASCII.GetBytes($"Content-Length: {response.Length}\r\n\r\n"));
         await output.WriteAsync(response);
         await output.FlushAsync();

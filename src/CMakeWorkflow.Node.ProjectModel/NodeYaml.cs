@@ -29,7 +29,8 @@ internal static class NodeYaml
         using StringReader replay = new(text);
         stream.Load(replay);
         return stream.Documents.Count == 1 && stream.Documents[0].RootNode is YamlMappingNode root
-            ? root : throw new InvalidDataException("Expected a single YAML mapping.");
+            ? root
+            : throw new InvalidDataException("Expected a single YAML mapping.");
     }
 
     internal static YamlNode? Get(YamlMappingNode map, string key) =>

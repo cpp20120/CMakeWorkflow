@@ -77,7 +77,8 @@ internal static class FixTests
         clock.Now = clock.Now.AddMinutes(11);
         await Reject(() => session.ApplyFixAsync(new("expired", plan.PlanId), default));
         if (OperatingSystem.IsLinux() &&
-            System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.X64)
+            System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture ==
+            System.Runtime.InteropServices.Architecture.X64)
         {
             string? previous = Environment.GetEnvironmentVariable("CMAKEWORKFLOW_TOOL_STORE");
             Environment.SetEnvironmentVariable("CMAKEWORKFLOW_TOOL_STORE", Path.Combine(root, "managed-store"));
@@ -93,7 +94,8 @@ internal static class FixTests
                     "Managed Fix approval did not contain pinned release data.");
                 clock.Now = clock.Now.AddMinutes(11);
                 await Reject(() => session.ApplyFixAsync(new("managed-expired", managedPlan.PlanId), default));
-                await Reject(() => session.PlanFixAsync(managed with { PackageManager = PackageManagerKind.Apt }, default));
+                await Reject(() =>
+                    session.PlanFixAsync(managed with { PackageManager = PackageManagerKind.Apt }, default));
                 Check(installer.Calls == 1, "Managed Fix reached the package or legacy installer path.");
             }
             finally
@@ -111,7 +113,8 @@ internal static class FixTests
         plan = await session.PlanFixAsync(request, default);
         result = await session.ApplyFixAsync(new("failure", plan.PlanId), default);
         Check(result.Status == "failed" && result.Verification?.Ready == false
-                                        && result.Diagnostics.Any(d => d.Contains("simulated install failure", StringComparison.Ordinal)),
+                                        && result.Diagnostics.Any(d =>
+                                            d.Contains("simulated install failure", StringComparison.Ordinal)),
             "install failure is not readiness");
         installer.Fail = false;
         plan = await session.PlanFixAsync(request with { AllowFallback = false }, default);
@@ -161,7 +164,8 @@ internal static class FixTests
         string runDir = Path.Combine(root, "runs", "suspended");
         _ = Directory.CreateDirectory(runDir);
         string runFile = Path.Combine(runDir, "run.json");
-        const string suspended = /*lang=json,strict*/ """{"status":"needs_attention","findings":[{"suggestedProfiles":["cmake"]}]}""";
+        const string suspended = /*lang=json,strict*/
+            """{"status":"needs_attention","findings":[{"suggestedProfiles":["cmake"]}]}""";
         await File.WriteAllTextAsync(runFile, suspended);
         runtime.Installed = false;
         int beforeBoundInstalls = installer.Calls;
@@ -185,7 +189,8 @@ internal static class FixTests
         plan = await session.PlanFixAsync(bound, default);
         result = await session.ApplyFixAsync(new("bound-success", plan.PlanId), default);
         Check(result.ReadyToResume && result.Status == "succeeded", "bound fix rechecked and ready");
-        await File.WriteAllTextAsync(runFile, /*lang=json,strict*/ """{"status":"failed","findings":[{"suggestedProfiles":["cmake"]}]}""");
+        await File.WriteAllTextAsync(runFile, /*lang=json,strict*/
+            """{"status":"failed","findings":[{"suggestedProfiles":["cmake"]}]}""");
         await Reject(() => session.PlanFixAsync(bound, default));
         await File.WriteAllTextAsync(runFile, suspended);
         await Reject(() => session.PlanFixAsync(bound with { Profiles = ["ninja"] }, default));

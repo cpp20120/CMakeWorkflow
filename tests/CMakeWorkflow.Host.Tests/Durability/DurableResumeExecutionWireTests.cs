@@ -27,7 +27,8 @@ internal static class DurableResumeExecutionWireTests
         }
     }
 
-    private static async Task RejectResumeRevisionAsync(WorkflowOperation operation, long revision, CancellationToken ct)
+    private static async Task RejectResumeRevisionAsync(WorkflowOperation operation, long revision,
+        CancellationToken ct)
     {
         try
         {
@@ -58,7 +59,8 @@ internal static class DurableResumeExecutionWireTests
         await File.WriteAllTextAsync(Path.Combine(source, "CMakeLists.txt"),
             "cmake_minimum_required(VERSION 3.26)\nproject(resume_wire NONE)\n" +
             "add_custom_target(a COMMAND \"${CMAKE_COMMAND}\" -P \"${CMAKE_CURRENT_SOURCE_DIR}/a.cmake\")\n" +
-            "add_custom_target(b COMMAND \"${CMAKE_COMMAND}\" -P \"${CMAKE_CURRENT_SOURCE_DIR}/b.cmake\")\n", CancellationToken.None);
+            "add_custom_target(b COMMAND \"${CMAKE_COMMAND}\" -P \"${CMAKE_CURRENT_SOURCE_DIR}/b.cmake\")\n",
+            CancellationToken.None);
         string query = Path.Combine(build, ".cmake", "api", "v1", "query");
         _ = Directory.CreateDirectory(query);
         await File.WriteAllTextAsync(Path.Combine(query, "codemodel-v2"), "", CancellationToken.None);
@@ -73,7 +75,8 @@ internal static class DurableResumeExecutionWireTests
             psi.ArgumentList.Add(arg);
         }
 
-        using (Process configure = Process.Start(psi) ?? throw new UnreachableException("Cannot configure CMake fixture"))
+        using (Process configure =
+               Process.Start(psi) ?? throw new UnreachableException("Cannot configure CMake fixture"))
         {
             Task<string> stderr = configure.StandardError.ReadToEndAsync(ct);
             Task<string> stdout = configure.StandardOutput.ReadToEndAsync(ct);
@@ -190,8 +193,10 @@ internal static class DurableResumeExecutionWireTests
                         continue;
                     }
 
-                    using HistoryStore history = new(Path.Combine(root, ".cmakeworkflow", "history.sqlite"), readOnly: true);
-                    Check(history.Runs(10, null, null, null, null, null, ct: timeout.Token) is [{ Status: "succeeded" }],
+                    using HistoryStore history = new(Path.Combine(root, ".cmakeworkflow", "history.sqlite"),
+                        readOnly: true);
+                    Check(
+                        history.Runs(10, null, null, null, null, null, ct: timeout.Token) is [{ Status: "succeeded" }],
                         "Resumed workflow did not index its terminal report.");
                     break;
                 }

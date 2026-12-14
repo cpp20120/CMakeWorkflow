@@ -27,9 +27,8 @@ public sealed record BenchmarkRecipeV1(
     string? Configuration,
     [property: JsonRequired] int Repeats,
     [property: JsonRequired] double TimeoutSeconds,
-
 #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract.
-[property: JsonRequired] string[] Arguments
+    [property: JsonRequired] string[] Arguments
 #pragma warning restore CA1819
 )
 {

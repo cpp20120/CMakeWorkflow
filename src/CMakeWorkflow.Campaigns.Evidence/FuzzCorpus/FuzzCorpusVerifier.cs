@@ -29,6 +29,7 @@ internal static class FuzzCorpusVerifier
             await FuzzCorpusPayloads.VerifyAsync(run, report, pathGuard, ct);
             return;
         }
+
         pathGuard?.Invoke(corpus);
         ArtifactStoreFiles.RequireUnredirected(corpus);
         IReadOnlyDictionary<string, string> expected;
@@ -45,6 +46,7 @@ internal static class FuzzCorpusVerifier
             {
                 throw new InvalidDataException("Fuzz run has no bound native corpus inventory.");
             }
+
             expected = await FuzzCorpusInventory.ReadAsync(path, digest, ct);
         }
         else
@@ -56,12 +58,14 @@ internal static class FuzzCorpusVerifier
             {
                 throw new IOException("Fuzz run has no final corpus SHA-256 inventory.");
             }
+
             byte[] bytes = await File.ReadAllBytesAsync(path, ct);
             if (report.FinalCorpusSha256 is { } legacyDigest &&
                 Convert.ToHexStringLower(SHA256.HashData(bytes)) != legacyDigest)
             {
                 throw new InvalidDataException("Fuzz corpus inventory differs from terminal evidence.");
             }
+
             using JsonDocument document = JsonDocument.Parse(bytes);
             expected = document.RootElement.EnumerateObject()
                 .ToDictionary(x => x.Name, x => x.Value.GetString()!, StringComparer.Ordinal);

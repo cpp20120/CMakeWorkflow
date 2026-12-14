@@ -1,5 +1,6 @@
 using System.Text.Json;
 using CMakeWorkflow.Contracts.Workflows;
+using CMakeWorkflow.Contracts.DotNet;
 
 namespace CMakeWorkflow.Scripting;
 
@@ -14,6 +15,32 @@ public sealed partial class Workflow
     }
 
     public string Name { get; }
+
+    /// <summary>Declares a .NET operation with an explicit SDK lock and typed project settings.</summary>
+    public DotNetOperationRef DotNet(DotNetWorkflowStep step, IEnumerable<DotNetOperationRef>? after = null)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        ArgumentNullException.ThrowIfNull(step.DotNet);
+        Identifier(step.Id, nameof(step));
+        DotNetOperationRef[] references = after is null ? [] : [.. after.Distinct()];
+        foreach (DotNetOperationRef dependency in references)
+        {
+            RequireOwned(dependency);
+        }
+
+        return new(this, step with { Dependencies = [.. references.Select(dependency => dependency.Id)] }, references);
+    }
+
+    /// <summary>Freezes .NET workflow roots and their prerequisites into the process-domain manifest.</summary>
+    public WorkflowManifest ComposeDotNet(IEnumerable<DotNetOperationRef> roots)
+    {
+        ArgumentNullException.ThrowIfNull(roots);
+        DotNetWorkflowDefinition definition =
+            new([.. Closure(roots).Cast<DotNetOperationRef>().Select(node => node.Step)]);
+        return new(Name,
+            JsonSerializer.SerializeToUtf8Bytes(definition, DotNetWorkflowJson.Default.DotNetWorkflowDefinition),
+            "process");
+    }
 
     /// <summary>The optional default source path is interpreted relative to the manifest on the Host.</summary>
     public static Workflow Define(string name, string? sourceDirectory = null)
@@ -35,7 +62,8 @@ public sealed partial class Workflow
             : new(this, id, JsonSerializer.SerializeToElement(context, WorkflowDefinitionJson.Default.WorkflowContext));
     }
 
-    public NodeRef Inspect(string id, ContextRef context, IEnumerable<NodeRef>? after = null, Action<WorkflowNode>? options = null) =>
+    public NodeRef Inspect(string id, ContextRef context, IEnumerable<NodeRef>? after = null,
+        Action<WorkflowNode>? options = null) =>
         Declare(new() { Id = id, Kind = "inspect", Context = ContextId(context) }, context, null, after, options);
 
     /// <summary>Checks formatting on the execution Host before dependent nodes can run.</summary>
@@ -60,14 +88,16 @@ public sealed partial class Workflow
             }, context, null, after, options: null);
     }
 
-    public NodeRef Configure(string id, ContextRef context, IEnumerable<NodeRef>? after = null, Action<WorkflowNode>? options = null) =>
+    public NodeRef Configure(string id, ContextRef context, IEnumerable<NodeRef>? after = null,
+        Action<WorkflowNode>? options = null) =>
         Declare(new() { Id = id, Kind = "configure", Context = ContextId(context) }, context, null, after, options);
 
     public TargetBuildRef Build(string id, ContextRef context, string target, IEnumerable<NodeRef>? after = null,
         Action<WorkflowNode>? options = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(target);
-        (NodeRef[] dependencies, JsonElement definition) = Freeze(new() { Id = id, Kind = "build", Context = ContextId(context), Target = target },
+        (NodeRef[] dependencies, JsonElement definition) = Freeze(
+            new() { Id = id, Kind = "build", Context = ContextId(context), Target = target },
             null, after, options);
         return new(this, id, context, dependencies, definition);
     }
@@ -76,10 +106,12 @@ public sealed partial class Workflow
         Action<WorkflowNode>? options = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(target);
-        return Declare(new() { Id = id, Kind = "invoke", Context = ContextId(context), Target = target }, context, null, after, options);
+        return Declare(new() { Id = id, Kind = "invoke", Context = ContextId(context), Target = target }, context, null,
+            after, options);
     }
 
-    public NodeRef CTest(string id, ContextRef context, IEnumerable<NodeRef>? after = null, Action<WorkflowNode>? options = null) =>
+    public NodeRef CTest(string id, ContextRef context, IEnumerable<NodeRef>? after = null,
+        Action<WorkflowNode>? options = null) =>
         Declare(new() { Id = id, Kind = "ctest", Context = ContextId(context) }, context, null, after, options);
 
     public NodeRef Run(string id, TargetBuildRef from, IEnumerable<NodeRef>? after = null,
@@ -96,7 +128,8 @@ public sealed partial class Workflow
         }, null, from, after, options);
     }
 
-    public NodeRef Profile(string id, TargetBuildRef from, IEnumerable<NodeRef>? after = null, Action<WorkflowNode>? options = null)
+    public NodeRef Profile(string id, TargetBuildRef from, IEnumerable<NodeRef>? after = null,
+        Action<WorkflowNode>? options = null)
     {
         ArgumentNullException.ThrowIfNull(from);
         return Declare(new() { Id = id, Kind = "profile", From = BuildId(from) }, null, from, after, options);
@@ -119,12 +152,14 @@ public sealed partial class Workflow
             {
                 throw new ArgumentException("Compose Node.js steps with ComposeNode.", nameof(roots));
             }
+
             definition.Nodes.Add(node.Definition.Deserialize(WorkflowDefinitionJson.Default.WorkflowNode)!);
             if (node.Context is { } context)
             {
                 if (contexts.TryAdd(context.Id, context))
                 {
-                    definition.Contexts.Add(context.Id, context.Definition.Deserialize(WorkflowDefinitionJson.Default.WorkflowContext)!);
+                    definition.Contexts.Add(context.Id,
+                        context.Definition.Deserialize(WorkflowDefinitionJson.Default.WorkflowContext)!);
                 }
                 else if (contexts[context.Id] != context)
                 {
@@ -132,7 +167,9 @@ public sealed partial class Workflow
                 }
             }
         }
-        return new(Name, JsonSerializer.SerializeToUtf8Bytes(definition, WorkflowDefinitionJson.Default.WorkflowDocument));
+
+        return new(Name,
+            JsonSerializer.SerializeToUtf8Bytes(definition, WorkflowDefinitionJson.Default.WorkflowDocument));
     }
 
     private IEnumerable<NodeRef> Closure(IEnumerable<NodeRef> roots)
@@ -144,6 +181,7 @@ public sealed partial class Workflow
             RequireOwned(root);
             pending.Enqueue(root);
         }
+
         if (pending.Count == 0)
         {
             throw new ArgumentException("A workflow requires at least one root.", nameof(roots));
@@ -157,8 +195,10 @@ public sealed partial class Workflow
                 {
                     throw new ArgumentException($"Duplicate node identity '{node.Id}'.", nameof(roots));
                 }
+
                 continue;
             }
+
             yield return node;
             foreach (NodeRef dependency in node.Prerequisites)
             {
@@ -186,20 +226,26 @@ public sealed partial class Workflow
 
         string[] ids = [.. dependencies.Select(dependency => dependency.Id)];
         node.DependsOn = [.. ids];
-        (string Id, string Kind, string? Context, string? Target, string? From, string? SnapshotExecutable, string? SnapshotSha256) identity = (node.Id, node.Kind, node.Context, node.Target, node.From, node.SnapshotExecutable, node.SnapshotSha256);
+        (string Id, string Kind, string? Context, string? Target, string? From, string? SnapshotExecutable, string?
+            SnapshotSha256) identity = (node.Id, node.Kind, node.Context, node.Target, node.From,
+                node.SnapshotExecutable, node.SnapshotSha256);
         options?.Invoke(node);
-        if ((node.Id, node.Kind, node.Context, node.Target, node.From, node.SnapshotExecutable, node.SnapshotSha256) != identity ||
+        if ((node.Id, node.Kind, node.Context, node.Target, node.From, node.SnapshotExecutable, node.SnapshotSha256) !=
+            identity ||
             node.DependsOn is null || !node.DependsOn.SequenceEqual(ids, StringComparer.Ordinal))
         {
-            throw new ArgumentException("Set node identity and dependencies through the authoring methods.", nameof(options));
+            throw new ArgumentException("Set node identity and dependencies through the authoring methods.",
+                nameof(options));
         }
 
         HashSet<string>? dependencyIds = null;
         if (node.Inputs is null || node.Inputs.Any(input => input is null ||
-            (input.From is { } producer && producer != identity.From &&
-             !(dependencyIds ??= new(ids, StringComparer.Ordinal)).Contains(producer))))
+                                                            (input.From is { } producer && producer != identity.From &&
+                                                             !(dependencyIds ??= new(ids, StringComparer.Ordinal))
+                                                                 .Contains(producer))))
         {
-            throw new ArgumentException("An artifact producer must also be supplied as a typed prerequisite.", nameof(options));
+            throw new ArgumentException("An artifact producer must also be supplied as a typed prerequisite.",
+                nameof(options));
         }
 
         NodeRef[] closure = source is null ? dependencies : [.. dependencies, source];
@@ -210,7 +256,9 @@ public sealed partial class Workflow
     private string ContextId(ContextRef context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return context.Owner == this ? context.Id : throw new ArgumentException("A context belongs to a different workflow.", nameof(context));
+        return context.Owner == this
+            ? context.Id
+            : throw new ArgumentException("A context belongs to a different workflow.", nameof(context));
     }
 
     private string BuildId(TargetBuildRef source)
@@ -233,7 +281,8 @@ public sealed partial class Workflow
         if (string.IsNullOrEmpty(value) || value is "." or ".." ||
             value.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not ('.' or '_' or '-')))
         {
-            throw new ArgumentException("Expected an identifier using ASCII letters, digits, dots, underscores or hyphens.", paramName);
+            throw new ArgumentException(
+                "Expected an identifier using ASCII letters, digits, dots, underscores or hyphens.", paramName);
         }
     }
 }

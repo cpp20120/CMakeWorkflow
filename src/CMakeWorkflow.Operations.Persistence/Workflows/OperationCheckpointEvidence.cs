@@ -8,8 +8,11 @@ namespace CMakeWorkflow.Host.Workflows;
 /// The ledger binds originating bytes and operation identity transactionally; it does not interpret domain reports.
 /// Null terminal/resume-source fields mean that evidence is absent, never inferred success or safe retry.
 /// </remarks>
-internal sealed record OperationCheckpointEvidence(string SnapshotSha256,
-    string? TerminalState = null, int ResumeCount = 0, string? ResumeSourceCheckpointSha256 = null,
+internal sealed record OperationCheckpointEvidence(
+    string SnapshotSha256,
+    string? TerminalState = null,
+    int ResumeCount = 0,
+    string? ResumeSourceCheckpointSha256 = null,
     string? SourceSnapshotId = null);
 
 /// <summary>Validates domain-specific checkpoint evidence for each durable transition.</summary>
@@ -21,8 +24,10 @@ internal interface IOperationCheckpointEvidenceCodec
 {
     /// <summary>Validates write-ahead intent before external launch.</summary>
     OperationCheckpointEvidence ForDispatch(byte[] checkpointBytes);
+
     /// <summary>Validates reconciled recovery evidence before a permanent attempt claim.</summary>
     OperationCheckpointEvidence ForResume(byte[] checkpointBytes);
+
     /// <summary>Validates terminal report state against the supplied runner exit code.</summary>
     OperationCheckpointEvidence ForFinalization(byte[] checkpointBytes, int exitCode);
 }

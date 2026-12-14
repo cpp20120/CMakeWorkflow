@@ -16,11 +16,14 @@ internal sealed class ProcessResourceSampler(Process process)
     private long? peakRss;
     private double? cpuSeconds;
 
-    internal ProcessResourceUsage? Result => samples == 0 ? null : new(1,
-        OperatingSystem.IsLinux() ? "visible-process-tree" : "direct-process",
-        OperatingSystem.IsLinux() ? "procfs sampled RSS and cumulative CPU estimates"
-            : "System.Diagnostics.Process sampled working set and CPU",
-        IntervalMilliseconds, samples, peakRss, cpuSeconds);
+    internal ProcessResourceUsage? Result => samples == 0
+        ? null
+        : new(1,
+            OperatingSystem.IsLinux() ? "visible-process-tree" : "direct-process",
+            OperatingSystem.IsLinux()
+                ? "procfs sampled RSS and cumulative CPU estimates"
+                : "System.Diagnostics.Process sampled working set and CPU",
+            IntervalMilliseconds, samples, peakRss, cpuSeconds);
 
     internal async Task ObserveAsync(CancellationToken ct)
     {
@@ -42,17 +45,23 @@ internal sealed class ProcessResourceSampler(Process process)
                     }
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException
-                    or Win32Exception or InvalidOperationException or NotSupportedException or FormatException
-                    or OverflowException)
+                                                  or Win32Exception or InvalidOperationException
+                                                  or NotSupportedException or FormatException
+                                                  or OverflowException)
                 {
                     // A process can exit between discovery and any metadata read.
                 }
-            }
-            while (!process.HasExited && await timer.WaitForNextTickAsync(ct));
+            } while (!process.HasExited && await timer.WaitForNextTickAsync(ct));
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
-        catch (InvalidOperationException) { }
-        catch (Win32Exception) { }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (Win32Exception)
+        {
+        }
     }
 
     private async Task ObserveLinuxAsync(CancellationToken ct)
@@ -80,12 +89,14 @@ internal sealed class ProcessResourceSampler(Process process)
                 {
                     continue;
                 }
+
                 string[] fields = stat[(end + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 if (fields.Length < 22 || (current.Parent is int parent
-                    && int.Parse(fields[1], CultureInfo.InvariantCulture) != parent))
+                                           && int.Parse(fields[1], CultureInfo.InvariantCulture) != parent))
                 {
                     continue;
                 }
+
                 // utime/stime plus CPU of descendants already waited for. Live
                 // descendants contribute through their own rows in this traversal.
                 double ticks = fields.Skip(11).Take(4).Sum(value => double.Parse(value, CultureInfo.InvariantCulture));
@@ -102,7 +113,9 @@ internal sealed class ProcessResourceSampler(Process process)
                     }
                 }
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+            }
         }
 
         if (observed > 0)

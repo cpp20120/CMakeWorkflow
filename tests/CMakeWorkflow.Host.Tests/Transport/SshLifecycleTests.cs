@@ -14,7 +14,8 @@ internal static class SshLifecycleTests
         }
 
         using SshTestPrograms files = new();
-        string sleeping = files.Script("sleeping-ssh", "printf '%s' \"$$\" > " + SshTestPrograms.Quote(files.PidFile) + "\nexec sleep 30");
+        string sleeping = files.Script("sleeping-ssh",
+            "printf '%s' \"$$\" > " + SshTestPrograms.Quote(files.PidFile) + "\nexec sleep 30");
         SshHostOptions options = new("alias", "/remote/host.sock", files.Root)
         {
             SshExecutable = sleeping,
@@ -54,6 +55,7 @@ internal static class SshLifecycleTests
         files.AssertExited();
         await SshTestPrograms.AssertStoppedAsync(childPid, childStat);
         Console.WriteLine($"SSH process-tree cleanup including timeout: {watch.Elapsed.TotalMilliseconds:F0}ms.");
-        Console.WriteLine("SSH lifecycle passed: 300ms timeout/cancellation finish within 3s, reap SSH and stop its descendant.");
+        Console.WriteLine(
+            "SSH lifecycle passed: 300ms timeout/cancellation finish within 3s, reap SSH and stop its descendant.");
     }
 }

@@ -65,6 +65,7 @@ internal sealed class HistoricalThreefry(uint seed)
             Encrypt(counter++, seed, block);
             index = 0;
         }
+
         return block[index++];
     }
 
@@ -89,6 +90,10 @@ internal sealed class HistoricalThreefry(uint seed)
                 d = unchecked(d + keys[(injection + 3) % 5] + (ulong)injection);
             }
         }
-        result[0] = a; result[1] = b; result[2] = c; result[3] = d;
+
+        result[0] = a;
+        result[1] = b;
+        result[2] = c;
+        result[3] = d;
     }
 }

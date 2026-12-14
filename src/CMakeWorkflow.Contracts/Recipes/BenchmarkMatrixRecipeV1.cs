@@ -22,24 +22,21 @@ namespace CMakeWorkflow.Contracts.Recipes;
 public sealed record BenchmarkMatrixRecipeV1(
     [property: JsonRequired] string Kind,
     [property: JsonRequired] int SchemaVersion,
-
 #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract.
-[property: JsonRequired] BuildVariantV1[] Variants
+    [property: JsonRequired] BuildVariantV1[] Variants
 #pragma warning restore CA1819
-,
+    ,
     [property: JsonRequired] string Target,
     [property: JsonRequired] int Repeats,
     [property: JsonRequired] double TimeoutSeconds,
-
 #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract.
-[property: JsonRequired] string[] FixedArguments
+    [property: JsonRequired] string[] FixedArguments
 #pragma warning restore CA1819
-,
-
+    ,
 #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract.
-[property: JsonRequired] BenchmarkAxisV1[] Axes
+    [property: JsonRequired] BenchmarkAxisV1[] Axes
 #pragma warning restore CA1819
-,
+    ,
     [property: JsonRequired] string ExecutionOrder)
 {
     /// <summary>Optional numeric metrics from each timing run's JSON standard output.</summary>

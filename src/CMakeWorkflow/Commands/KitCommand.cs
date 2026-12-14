@@ -7,7 +7,8 @@ namespace CMakeWorkflow.Commands;
 
 internal static class KitCommand
 {
-    private const string Usage = "Usage: CMakeWorkflow kit <list|show KIT|current|use KIT|clear|plan KIT|lock KIT --plan-sha SHA256|verify KIT|doctor KIT> [--project DIRECTORY] [--json]";
+    private const string Usage =
+        "Usage: CMakeWorkflow kit <list|show KIT|current|use KIT|clear|plan KIT|lock KIT --plan-sha SHA256|verify KIT|doctor KIT> [--project DIRECTORY] [--json]";
 
     internal static async Task<int> ExecuteAsync(string[] args, CancellationToken ct)
     {
@@ -16,6 +17,7 @@ internal static class KitCommand
             await Console.Out.WriteLineAsync(Usage);
             return 0;
         }
+
         if (args.Length == 0)
         {
             throw new ArgumentException(Usage);
@@ -30,6 +32,7 @@ internal static class KitCommand
             {
                 throw new ArgumentException(Usage);
             }
+
             id = args[1];
             start = 2;
         }
@@ -40,7 +43,8 @@ internal static class KitCommand
 
         Dictionary<string, string?> options = DeveloperCommand.Parse(args[start..],
             command == "lock" ? ["--project", "--json", "--plan-sha"] : ["--project", "--json"]);
-        ProjectLocation location = new(Directory.GetCurrentDirectory()) { ProjectDirectory = options.GetValueOrDefault("--project") };
+        ProjectLocation location = new(Directory.GetCurrentDirectory())
+        { ProjectDirectory = options.GetValueOrDefault("--project") };
         bool json = options.ContainsKey("--json");
         if (command == "list")
         {
@@ -61,8 +65,10 @@ internal static class KitCommand
                     await Console.Out.WriteLineAsync($"{item.Id}  {item.DisplayName}  {item.CMake.Generator}");
                 }
             }
+
             return 0;
         }
+
         if (command == "show")
         {
             EngineeringKitDefinition kit = await DeveloperLifecycle.GetKitAsync(id!,
@@ -97,9 +103,11 @@ internal static class KitCommand
                     "verify" => await DeveloperLifecycle.VerifyKitAsync(root.Directory, id!, ct),
                     _ => await DeveloperLifecycle.PlanKitAsync(root.Directory, id!, ct)
                 };
-                await DeveloperCommand.WriteJsonAsync(plan.Approved ? "inspected" : "planned", writer => WritePlan(writer, plan));
+                await DeveloperCommand.WriteJsonAsync(plan.Approved ? "inspected" : "planned",
+                    writer => WritePlan(writer, plan));
                 return 0;
         }
+
         SelectedEngineeringKit? selected = await DeveloperLifecycle.GetSelectedKitAsync(root.Directory, ct: ct);
         if (json)
         {
@@ -109,6 +117,7 @@ internal static class KitCommand
         {
             await Console.Out.WriteLineAsync(selected?.Id ?? "No active Kit");
         }
+
         return 0;
     }
 

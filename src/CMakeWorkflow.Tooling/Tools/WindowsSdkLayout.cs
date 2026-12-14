@@ -28,17 +28,20 @@ internal static class WindowsSdkLayout
         {
             string include = Path.Combine(payload, "Include", SdkVersion);
             yield return new(ProvisioningContributionKind.SdkRoot, "windows-sdk-headers", payload);
-            yield return new(ProvisioningContributionKind.ExecutablePath, id, Path.Combine(payload, "bin", SdkVersion, "x64"));
+            yield return new(ProvisioningContributionKind.ExecutablePath, id,
+                Path.Combine(payload, "bin", SdkVersion, "x64"));
             foreach (string part in new[] { "ucrt", "shared", "um", "winrt", "cppwinrt" })
             {
-                yield return new(ProvisioningContributionKind.IncludePath, id + "-" + part, Path.Combine(include, part));
+                yield return new(ProvisioningContributionKind.IncludePath, id + "-" + part,
+                    Path.Combine(include, part));
             }
         }
         else
         {
             yield return new(ProvisioningContributionKind.SdkRoot, "windows-sdk", payload);
             yield return new(ProvisioningContributionKind.LibraryPath, id + "-um", Path.Combine(payload, "um", "x64"));
-            yield return new(ProvisioningContributionKind.LibraryPath, id + "-ucrt", Path.Combine(payload, "ucrt", "x64"));
+            yield return new(ProvisioningContributionKind.LibraryPath, id + "-ucrt",
+                Path.Combine(payload, "ucrt", "x64"));
         }
     }
 

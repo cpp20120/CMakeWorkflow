@@ -50,7 +50,8 @@ public sealed class ProfileSession(string outputDirectory, string captureId)
     internal async Task<WorkflowProfileEvidence> CompleteWithEvidenceAsync(ProfileResult result, ProfileRequest request,
         CancellationToken ct)
     {
-        string executableDigest = executableSha256 ?? throw new InvalidOperationException("Profiler session did not start.");
+        string executableDigest =
+            executableSha256 ?? throw new InvalidOperationException("Profiler session did not start.");
         CaptureFiles files = await CompleteCoreAsync(result, ct);
         ProfileCapabilities capabilities = result.Capabilities;
         return new(captureId, result.Backend, result.Mode, result.CaptureStatus, result.ExitCode,
@@ -62,7 +63,10 @@ public sealed class ProfileSession(string outputDirectory, string captureId)
             request.MemoryStallEvent, request.PmcEvents, request.PmcInterval, request.Timeout.Ticks);
     }
 
-    private sealed record CaptureFiles(string RawTrace, string RawTraceSha256, string? CounterConfiguration,
+    private sealed record CaptureFiles(
+        string RawTrace,
+        string RawTraceSha256,
+        string? CounterConfiguration,
         string? CounterConfigurationSha256);
 
     private async Task<CaptureFiles> CompleteCoreAsync(ProfileResult result, CancellationToken ct)
@@ -71,9 +75,11 @@ public sealed class ProfileSession(string outputDirectory, string captureId)
         string rawRelative = Path.GetRelativePath(outputDirectory, result.RawTrace);
         string rawHash = await ProfileArtifactHash.Sha256Async(result.RawTrace, ct);
         string? counterFile = result.CounterConfiguration is { } configuration
-            ? Path.GetRelativePath(outputDirectory, configuration) : null;
+            ? Path.GetRelativePath(outputDirectory, configuration)
+            : null;
         string? counterHash = result.CounterConfiguration is { } configurationPath
-            ? await ProfileArtifactHash.Sha256Async(configurationPath, ct) : null;
+            ? await ProfileArtifactHash.Sha256Async(configurationPath, ct)
+            : null;
         JsonObject record = new()
         {
             ["captureId"] = captureId,

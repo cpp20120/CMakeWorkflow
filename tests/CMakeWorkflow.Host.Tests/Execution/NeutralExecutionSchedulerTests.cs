@@ -85,7 +85,8 @@ internal static class NeutralExecutionSchedulerTests
         [
             Node("prepare"), Node("run", "prepare"), Node("verify", "run")
         ];
-        Dictionary<string, ExecutionStatus> states = await ExecuteAsync(nodes, events, _ => ExecutionStatus.Succeeded, jobs: 2);
+        Dictionary<string, ExecutionStatus> states =
+            await ExecuteAsync(nodes, events, _ => ExecutionStatus.Succeeded, jobs: 2);
         Check(states.Values.All(s => s == ExecutionStatus.Succeeded), "dependent graph must succeed");
         Equal(["reserve:prepare", "reserve:run", "reserve:verify"],
             events.Where(e => e.StartsWith("reserve:", StringComparison.Ordinal)),
@@ -117,7 +118,8 @@ internal static class NeutralExecutionSchedulerTests
         List<string> events = [];
         List<IReadOnlyList<string>> batches = [];
         TaskCompletionSource<ExecutionStatus> held = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        Dictionary<string, ExecutionStatus> states = await ExecuteAsync([Node("first"), Node("held"), Node("next")], events,
+        Dictionary<string, ExecutionStatus> states = await ExecuteAsync([Node("first"), Node("held"), Node("next")],
+            events,
             _ => ExecutionStatus.Succeeded, jobs: 2, observeBatch: ids =>
             {
                 batches.Add(ids);
@@ -126,7 +128,11 @@ internal static class NeutralExecutionSchedulerTests
                     // The older worker remains active in the scheduler at the gate.
                     held.SetResult(ExecutionStatus.Succeeded);
                 }
-            }, executeAsync: id => id == "held" ? held.Task.WaitAsync(TimeSpan.FromSeconds(10)) : Task.FromResult(ExecutionStatus.Succeeded));
+            },
+            executeAsync: id =>
+                id == "held"
+                    ? held.Task.WaitAsync(TimeSpan.FromSeconds(10))
+                    : Task.FromResult(ExecutionStatus.Succeeded));
         Check(states.Values.All(s => s == ExecutionStatus.Succeeded), "batch-aware graph must succeed");
         Check(batches.Count == 2, "exactly two nonempty batches expected");
         Equal(["first", "held"], batches[0], "first batch remains an immutable selection");
@@ -152,7 +158,8 @@ internal static class NeutralExecutionSchedulerTests
         try
         {
             _ = await ExecuteAsync([Node("unsafe")], events, _ => ExecutionStatus.Succeeded, jobs: 1,
-                failOnCheckpoint: true, observeBatch: _ => throw new System.Diagnostics.UnreachableException("Gate before commit."));
+                failOnCheckpoint: true,
+                observeBatch: _ => throw new System.Diagnostics.UnreachableException("Gate before commit."));
             throw new System.Diagnostics.UnreachableException("Expected checkpoint failure.");
         }
         catch (IOException error) when (error.Message == "injected checkpoint failure")
@@ -167,8 +174,11 @@ internal static class NeutralExecutionSchedulerTests
         int[] workerCounts = [1, 4, 64];
         foreach (int jobs in workerCounts)
         {
-            ExecutionNode<string>[] nodes = [.. Enumerable.Range(0, count)
-                .Select(i => Node("node-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)))];
+            ExecutionNode<string>[] nodes =
+            [
+                .. Enumerable.Range(0, count)
+                    .Select(i => Node("node-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+            ];
             List<string> events = [];
             int reads = 0;
             Dictionary<string, ExecutionStatus> states = await ExecuteAsync(nodes, events,
@@ -183,10 +193,16 @@ internal static class NeutralExecutionSchedulerTests
     private static async Task DependentStatusReadsScaleLinearlyAsync()
     {
         const int count = 2048;
-        string[] ids = [.. Enumerable.Range(0, count).Select(i =>
-            "chain-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture))];
-        ExecutionNode<string>[] nodes = [.. Enumerable.Range(0, count).Reverse()
-            .Select(i => Node(ids[i], i == 0 ? null : ids[i - 1]))];
+        string[] ids =
+        [
+            .. Enumerable.Range(0, count).Select(i =>
+                "chain-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        ];
+        ExecutionNode<string>[] nodes =
+        [
+            .. Enumerable.Range(0, count).Reverse()
+                .Select(i => Node(ids[i], i == 0 ? null : ids[i - 1]))
+        ];
         foreach (int jobs in new[] { 1, 4, 64 })
         {
             List<string> events = [];
@@ -220,16 +236,23 @@ internal static class NeutralExecutionSchedulerTests
     private static async Task ReverseOrderedFailureCascadeAsync()
     {
         const int count = 2048;
-        string[] ids = [.. Enumerable.Range(0, count).Select(i =>
-            "failure-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture))];
-        ExecutionNode<string>[] nodes = [.. Enumerable.Range(0, count).Reverse()
-            .Select(i => Node(ids[i], i == 0 ? null : ids[i - 1]))];
+        string[] ids =
+        [
+            .. Enumerable.Range(0, count).Select(i =>
+                "failure-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        ];
+        ExecutionNode<string>[] nodes =
+        [
+            .. Enumerable.Range(0, count).Reverse()
+                .Select(i => Node(ids[i], i == 0 ? null : ids[i - 1]))
+        ];
         List<string> events = [];
         int reads = 0;
         Dictionary<string, ExecutionStatus> states = await ExecuteAsync(nodes, events,
             _ => ExecutionStatus.Failed, jobs: 4, observeStatusRead: () => reads++);
         Check(states[ids[0]] == ExecutionStatus.Failed &&
-              ids.Skip(1).All(id => states[id] == ExecutionStatus.Blocked), "failure must transitively block the chain");
+              ids.Skip(1).All(id => states[id] == ExecutionStatus.Blocked),
+            "failure must transitively block the chain");
         Check(events.Count(e => e.StartsWith("execute:", StringComparison.Ordinal)) == 1,
             "blocked descendants must not execute");
         Check(reads <= count * 4, "failure propagation must not rescan pending statuses");
@@ -248,7 +271,8 @@ internal static class NeutralExecutionSchedulerTests
     private static async Task InitiallyNeedsAttentionAsync()
     {
         List<string> events = [];
-        Dictionary<string, ExecutionStatus> states = await ExecuteAsync([Node("done"), Node("missing"), Node("pending")],
+        Dictionary<string, ExecutionStatus> states = await ExecuteAsync(
+            [Node("done"), Node("missing"), Node("pending")],
             events, _ => ExecutionStatus.Succeeded, jobs: 2, initialStatus: id => id switch
             {
                 "done" => ExecutionStatus.Succeeded,
@@ -272,7 +296,8 @@ internal static class NeutralExecutionSchedulerTests
     {
         List<string> events = [];
         ExecutionNode<string>[] nodes = [Node("alpha"), Node("beta"), Node("exclusive", exclusive: true)];
-        Dictionary<string, ExecutionStatus> states = await ExecuteAsync(nodes, events, _ => ExecutionStatus.Succeeded, jobs: 2,
+        Dictionary<string, ExecutionStatus> states = await ExecuteAsync(nodes, events, _ => ExecutionStatus.Succeeded,
+            jobs: 2,
             conflict: (left, right) => (left == "alpha" && right == "beta") ||
                                        (left == "beta" && right == "alpha"));
         Check(states.Values.All(s => s == ExecutionStatus.Succeeded), "resource-conflict graph must succeed");
@@ -284,7 +309,8 @@ internal static class NeutralExecutionSchedulerTests
     private static async Task FailureBlocksDependentAsync()
     {
         List<string> events = [];
-        Dictionary<string, ExecutionStatus> states = await ExecuteAsync([Node("fail"), Node("blocked", "fail"), Node("unrelated")],
+        Dictionary<string, ExecutionStatus> states = await ExecuteAsync(
+            [Node("fail"), Node("blocked", "fail"), Node("unrelated")],
             events, id => id == "fail" ? ExecutionStatus.Failed : ExecutionStatus.Succeeded, jobs: 2);
         Check(states["fail"] == ExecutionStatus.Failed &&
               states["blocked"] == ExecutionStatus.Blocked &&
@@ -359,6 +385,7 @@ internal static class NeutralExecutionSchedulerTests
         bool committed = false;
         bool authorized = false;
         using CancellationTokenSource stop = new();
+
         Task Confirm()
         {
             Check(committed, "dispatch authorization without a completed checkpoint");
@@ -402,12 +429,14 @@ internal static class NeutralExecutionSchedulerTests
                     return Task.CompletedTask;
                 },
                 ConfirmDispatch = observeBatch is null ? _ => Confirm() : null,
-                ConfirmDispatchBatch = observeBatch is null ? null : (ids, _) =>
-                {
-                    Check(committed, "batch gate invoked before persistence");
-                    observeBatch(ids);
-                    return Confirm();
-                },
+                ConfirmDispatchBatch = observeBatch is null
+                    ? null
+                    : (ids, _) =>
+                    {
+                        Check(committed, "batch gate invoked before persistence");
+                        observeBatch(ids);
+                        return Confirm();
+                    },
                 BeforeExecute = (_, _) => Task.CompletedTask,
                 Execute = (node, _, _) =>
                 {
@@ -433,7 +462,8 @@ internal static class NeutralExecutionSchedulerTests
     {
         if (!expected.SequenceEqual(actual))
         {
-            throw new System.Diagnostics.UnreachableException($"{message}: expected {string.Join(",", expected)}, got {string.Join(",", actual)}");
+            throw new System.Diagnostics.UnreachableException(
+                $"{message}: expected {string.Join(",", expected)}, got {string.Join(",", actual)}");
         }
     }
 

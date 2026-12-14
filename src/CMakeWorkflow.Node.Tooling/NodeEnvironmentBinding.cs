@@ -45,16 +45,20 @@ public sealed class NodeEnvironmentBinding
         {
             start.ArgumentList.Add(PackageManagerEntryPoint);
         }
+
         foreach (string argument in arguments)
         {
             start.ArgumentList.Add(argument);
         }
+
         return start;
     }
 
     internal static ImmutableArray<ProvisioningContribution> Contributions(string runtime) =>
-        [new(ProvisioningContributionKind.ExecutablePath, "node", Path.GetDirectoryName(runtime)!),
-         new(ProvisioningContributionKind.Variable, "LC_ALL", "C"),
-         new(ProvisioningContributionKind.Variable, "YARN_IGNORE_PATH", "1"),
-         new(ProvisioningContributionKind.Variable, "YARN_ENABLE_TELEMETRY", "0")];
+    [
+        new(ProvisioningContributionKind.ExecutablePath, "node", Path.GetDirectoryName(runtime)!),
+        new(ProvisioningContributionKind.Variable, "LC_ALL", "C"),
+        new(ProvisioningContributionKind.Variable, "YARN_IGNORE_PATH", "1"),
+        new(ProvisioningContributionKind.Variable, "YARN_ENABLE_TELEMETRY", "0")
+    ];
 }

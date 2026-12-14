@@ -5,4 +5,10 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
     </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../../src/CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+        <ProjectReference Include="../../src/CMakeWorkflow.Ecosystems/CMakeWorkflow.Ecosystems.csproj"/>
+        <ProjectReference Include="../../src/CMakeWorkflow.Scripting/CMakeWorkflow.Scripting.csproj"/>
+        <ProjectReference Include="../../src/CMakeWorkflow.DotNet.ProjectModel/CMakeWorkflow.DotNet.ProjectModel.csproj"/>
+    </ItemGroup>
 </Project>

@@ -6,7 +6,10 @@ namespace CMakeWorkflow.Client.Transport;
 /// and cancels any work still running there. It does not deploy the executable.
 /// </summary>
 public sealed record SshNetLaunchOptions(
-    string Host, string Username, string PrivateKeyPath, string HostKeySha256,
+    string Host,
+    string Username,
+    string PrivateKeyPath,
+    string HostKeySha256,
     string Workspace)
 {
     public int Port { get; init; } = 22;

@@ -9,13 +9,13 @@ namespace CMakeWorkflow.Commands;
 internal static class RemoteProvisionCommand
 {
     private const string Usage = """
-        Usage: CMakeWorkflow remote provision <plan|apply> --host HOST --user USER
-          --key-file LOCAL_KEY --host-key-sha256 SHA256:PIN --workspace REMOTE_DIR
-          --publish-dir LOCAL_PUBLISH --install-root REMOTE_DIR --rid linux-x64|linux-arm64
-          [--port N] [--connect-timeout-seconds N]
-          apply additionally requires --approval-sha256 DIGEST from an unchanged plan.
-        No sudo, package installs, unattended upgrades or persistent Host restarts.
-        """;
+                                 Usage: CMakeWorkflow remote provision <plan|apply> --host HOST --user USER
+                                   --key-file LOCAL_KEY --host-key-sha256 SHA256:PIN --workspace REMOTE_DIR
+                                   --publish-dir LOCAL_PUBLISH --install-root REMOTE_DIR --rid linux-x64|linux-arm64
+                                   [--port N] [--connect-timeout-seconds N]
+                                   apply additionally requires --approval-sha256 DIGEST from an unchanged plan.
+                                 No sudo, package installs, unattended upgrades or persistent Host restarts.
+                                 """;
 
     internal static int Execute(string[] args, CancellationToken ct)
     {
@@ -24,6 +24,7 @@ internal static class RemoteProvisionCommand
             Console.WriteLine(Usage);
             return 0;
         }
+
         string action = args[0];
         if (action is not ("plan" or "apply"))
         {
@@ -40,9 +41,13 @@ internal static class RemoteProvisionCommand
                 throw new ArgumentException("Use unique --key VALUE pairs.\n" + Usage);
             }
         }
-        string[] allowed = ["--host", "--user", "--key-file", "--host-key-sha256", "--workspace",
+
+        string[] allowed =
+        [
+            "--host", "--user", "--key-file", "--host-key-sha256", "--workspace",
             "--publish-dir", "--install-root", "--rid", "--port", "--connect-timeout-seconds",
-            "--approval-sha256"];
+            "--approval-sha256"
+        ];
         foreach ((string? key, string? value) in parsed)
         {
             if (!allowed.Contains(key, StringComparer.Ordinal) || string.IsNullOrWhiteSpace(value) ||
@@ -51,22 +56,26 @@ internal static class RemoteProvisionCommand
                 throw new ArgumentException("Invalid remote provisioning option: " + key);
             }
         }
+
         if (action == "plan" && parsed.ContainsKey("--approval-sha256"))
         {
             throw new ArgumentException("Approval is accepted only for apply, not plan.");
         }
 
         string Need(string key) => parsed.TryGetValue(key, out string? value)
-            ? value : throw new ArgumentException("Missing required remote provisioning option: " + key);
+            ? value
+            : throw new ArgumentException("Missing required remote provisioning option: " + key);
+
         int Number(string key, int fallback, int min, int max)
         {
             return !parsed.TryGetValue(key, out string? input)
                 ? fallback
                 : !int.TryParse(input, NumberStyles.None, CultureInfo.InvariantCulture, out int value) ||
-                value < min || value > max
-                ? throw new ArgumentException("Invalid integer: " + key)
-                : value;
+                  value < min || value > max
+                    ? throw new ArgumentException("Invalid integer: " + key)
+                    : value;
         }
+
         SshNetProvisionOptions options = new(
             Need("--host"), Need("--user"), Need("--key-file"), Need("--host-key-sha256"),
             Need("--workspace"), Need("--publish-dir"), Need("--install-root"), Need("--rid"))
@@ -80,6 +89,7 @@ internal static class RemoteProvisionCommand
             Console.WriteLine(JsonSerializer.Serialize(plan, RemoteProvisionJson.Default.SshNetProvisionPlan));
             return 0;
         }
+
         SshNetProvisionReceipt result = SshNetHostProvisioner.Apply(options, Need("--approval-sha256"), ct);
         Console.WriteLine(JsonSerializer.Serialize(result, RemoteProvisionJson.Default.SshNetProvisionReceipt));
         return 0;

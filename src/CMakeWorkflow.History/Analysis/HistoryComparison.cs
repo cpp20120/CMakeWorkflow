@@ -14,7 +14,8 @@ public static class HistoryComparison
         HistoryDetail baseline = await ReadTimingAsync(baselinePath, baselineSha256, ct);
         HistoryDetail candidate = await ReadTimingAsync(candidatePath, candidateSha256, ct);
         List<HistoryDifference> rows = Compare(baseline, candidate);
-        return rows.Count == 1 ? rows[0]
+        return rows.Count == 1
+            ? rows[0]
             : throw new InvalidDataException("Expected one benchmark timing series in each experiment.");
     }
 
@@ -34,7 +35,8 @@ public static class HistoryComparison
         return new(summary.Count, summary.Median, summary.Min, summary.Max, summary.Mean, summary.StandardDeviation);
     }
 
-    [SuppressMessage("Design", "CA1002", Justification = "Selected comparisons return the existing owned Host comparison row payload.")]
+    [SuppressMessage("Design", "CA1002",
+        Justification = "Selected comparisons return the existing owned Host comparison row payload.")]
     public static List<HistoryDifference> CompareSelected(HistoryDetail baseline, HistoryDetail candidate,
         HistoryComparisonSelection selection)
     {
@@ -43,23 +45,31 @@ public static class HistoryComparison
         ArgumentNullException.ThrowIfNull(selection);
         ArgumentException.ThrowIfNullOrWhiteSpace(selection.Metric);
         bool invalid = (selection.BaselineVariant is null) != (selection.CandidateVariant is null) ||
-            (selection.AllowDifferentBuildEnvironments &&
-             (string.IsNullOrWhiteSpace(selection.BaselineEnvironment) ||
-              string.IsNullOrWhiteSpace(selection.CandidateEnvironment)));
+                       (selection.AllowDifferentBuildEnvironments &&
+                        (string.IsNullOrWhiteSpace(selection.BaselineEnvironment) ||
+                         string.IsNullOrWhiteSpace(selection.CandidateEnvironment)));
         return invalid
-            ? throw new ArgumentException("Select both variants when remapping, and pin both environment identities to allow a difference.", nameof(selection))
+            ? throw new ArgumentException(
+                "Select both variants when remapping, and pin both environment identities to allow a difference.",
+                nameof(selection))
             : CompareCore(SelectSeries(baseline, selection.BaselineVariant),
                 SelectSeries(candidate, selection.CandidateVariant), selection);
 
         HistoryDetail SelectSeries(HistoryDetail detail, string? variant) => detail with
         {
-            Measurements = [.. detail.Measurements.Where(row => row.Metric == selection.Metric &&
-                (variant is null || row.Variant == variant) && (selection.Scenario is null || row.Scenario == selection.Scenario))
-                .Select(row => variant is null ? row : row with { Variant = selection.BaselineVariant })]
+            Measurements =
+            [
+                .. detail.Measurements.Where(row => row.Metric == selection.Metric &&
+                                                    (variant is null || row.Variant == variant) &&
+                                                    (selection.Scenario is null || row.Scenario == selection.Scenario))
+                    .Select(row => variant is null ? row : row with { Variant = selection.BaselineVariant })
+            ]
         };
     }
 
-    [SuppressMessage("Design", "CA1002", Justification = "Produces the owned comparison-row list consumed by HistoryCommand.Compare and the Host history/compare response; this is an implementation result, not a Client SDK signature.")]
+    [SuppressMessage("Design", "CA1002",
+        Justification =
+            "Produces the owned comparison-row list consumed by HistoryCommand.Compare and the Host history/compare response; this is an implementation result, not a Client SDK signature.")]
     public static List<HistoryDifference> Compare(HistoryDetail baseline, HistoryDetail candidate)
         => CompareCore(baseline, candidate, null);
 
@@ -68,6 +78,7 @@ public static class HistoryComparison
     {
         ArgumentNullException.ThrowIfNull(baseline);
         ArgumentNullException.ThrowIfNull(candidate);
+
         static string Key(HistoryMeasurement m) => string.Join("\u001f", m.Metric, m.Variant, m.Scenario);
         // Inventory bytes describe retained files, without a workload or a measurement environment.
         Dictionary<string, List<HistoryMeasurement>> a = baseline.Measurements
@@ -98,8 +109,10 @@ public static class HistoryComparison
                 status = "missing";
                 reason = left is null ? "Baseline has no measurements." : "Candidate has no measurements.";
             }
-            else if (left.Select(x => (x.Unit, x.Method, x.Workload, x.Environment, x.Direction)).Distinct().Count() != 1
-                     || right.Select(x => (x.Unit, x.Method, x.Workload, x.Environment, x.Direction)).Distinct().Count() != 1
+            else if (left.Select(x => (x.Unit, x.Method, x.Workload, x.Environment, x.Direction)).Distinct().Count() !=
+                     1
+                     || right.Select(x => (x.Unit, x.Method, x.Workload, x.Environment, x.Direction)).Distinct()
+                         .Count() != 1
                      || left[0].Unit != right[0].Unit || left[0].Method != right[0].Method
                      || left[0].Direction != right[0].Direction)
             {
@@ -156,8 +169,10 @@ public static class HistoryComparison
                 status = "unverified";
                 reason = "Build configuration or toolchain identity is not recorded.";
             }
-            else if ((selection?.BaselineEnvironment is { } expectedBaseline && left[0].Environment != expectedBaseline) ||
-                     (selection?.CandidateEnvironment is { } expectedCandidate && right[0].Environment != expectedCandidate))
+            else if ((selection?.BaselineEnvironment is { } expectedBaseline &&
+                      left[0].Environment != expectedBaseline) ||
+                     (selection?.CandidateEnvironment is { } expectedCandidate &&
+                      right[0].Environment != expectedCandidate))
             {
                 status = "incompatible";
                 reason = "A recorded build environment differs from its expected identity.";

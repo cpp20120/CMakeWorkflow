@@ -25,13 +25,15 @@ internal static class MicrosoftTraceAnalysisTests
             FixtureWorker process = new(target);
             TraceProcessingAnalyzer analyzer = new(process, worker);
 
-            await TraceProcessingProjectsSamplesAndIncompleteEvidenceAsync(analyzer, target, etl, temp.FullName, digest);
+            await TraceProcessingProjectsSamplesAndIncompleteEvidenceAsync(analyzer, target, etl, temp.FullName,
+                digest);
             Require(process.Response is { } success && !Directory.Exists(Path.GetDirectoryName(success)),
                 "Successful worker output directory was retained.");
             await TraceProcessingOmitsUnavailableMetricsAsync(analyzer, process, target, etl, temp.FullName, digest);
             await TraceProcessingRejectsMismatchedDigestAsync(analyzer, process, target, etl, temp.FullName);
             await TraceProcessingRejectsCorruptResponseAsync(analyzer, process, target, etl, temp.FullName, digest);
-            await TraceProcessingCleansCanceledWorkerStagingAsync(analyzer, process, target, etl, temp.FullName, digest);
+            await TraceProcessingCleansCanceledWorkerStagingAsync(analyzer, process, target, etl, temp.FullName,
+                digest);
             await TraceProcessingCancellationKillsProcessTreeAsync(temp.FullName);
 
             process.Legacy = true;
@@ -48,7 +50,8 @@ internal static class MicrosoftTraceAnalysisTests
     private static async Task TraceProcessingProjectsSamplesAndIncompleteEvidenceAsync(TraceProcessingAnalyzer analyzer,
         TraceProcessingAnalyzer.Target target, string etl, string directory, string digest)
     {
-        EtwAnalysisResult result = await analyzer.TryAnalyzeAsync(etl, directory, digest, target, CancellationToken.None)
+        EtwAnalysisResult result =
+            await analyzer.TryAnalyzeAsync(etl, directory, digest, target, CancellationToken.None)
             ?? throw new UnreachableException("TraceProcessing did not run.");
         using JsonDocument summary = JsonDocument.Parse(await File.ReadAllTextAsync(result.Summary));
         using JsonDocument sample = JsonDocument.Parse((await File.ReadAllLinesAsync(result.Samples)).Single());
@@ -85,8 +88,8 @@ internal static class MicrosoftTraceAnalysisTests
         {
             process.Availability = status;
             EtwAnalysisResult result = await analyzer.TryAnalyzeAsync(etl, directory, digest, target,
-                    CancellationToken.None)
-                ?? throw new UnreachableException("TraceProcessing did not run.");
+                                           CancellationToken.None)
+                                       ?? throw new UnreachableException("TraceProcessing did not run.");
             using JsonDocument summary = JsonDocument.Parse(await File.ReadAllTextAsync(result.Summary));
             Require(result.Analysis is { Status: "unavailable", Measurements.Count: 0 } &&
                     summary.RootElement.GetProperty("targetCpuSamples").ValueKind == JsonValueKind.Null &&
@@ -166,7 +169,8 @@ internal static class MicrosoftTraceAnalysisTests
             await File.WriteAllTextAsync(Path.Combine(temp.FullName, "PluginLoadExclusions"),
                 PerfToolkitProtocol.Plugin + ".dll");
             PerfToolkitAnalyzer analyzer = new(new ProfileProcess(), Path.GetFullPath(worker));
-            JsonObject result = await analyzer.TryAnalyzeAsync(raw, temp.FullName, digest, "upstream", CancellationToken.None)
+            JsonObject result =
+                await analyzer.TryAnalyzeAsync(raw, temp.FullName, digest, "upstream", CancellationToken.None)
                 ?? throw new UnreachableException("Perf Toolkit worker was not found.");
             Require(result["genericEventRows"]?.GetValue<int>() == 1003 &&
                     result["rawTraceSha256"]?.GetValue<string>() == digest &&
@@ -187,7 +191,8 @@ internal static class MicrosoftTraceAnalysisTests
                 _ = await analyzer.TryAnalyzeAsync(raw, temp.FullName, malformedDigest, CancellationToken.None);
                 throw new UnreachableException("Perf Toolkit accepted invalid binary data.");
             }
-            catch (InvalidOperationException error) when (error.Message.Contains("Perf Toolkit perf.data processing", StringComparison.Ordinal))
+            catch (InvalidOperationException error) when (error.Message.Contains("Perf Toolkit perf.data processing",
+                                                              StringComparison.Ordinal))
             {
                 Console.WriteLine("PASS PerfToolkitRejectsInvalidInput");
             }
@@ -253,10 +258,12 @@ internal static class MicrosoftTraceAnalysisTests
     {
         string catalog = Path.Combine(directory, "history.sqlite");
         ProfileProcess process = new();
+
         async Task<string> HistoryAsync(params string[] args)
         {
             CommandResult result = await process.RunAsync(Path.GetFullPath(cli),
-                ["history", .. args, "--db", catalog, "--json"], directory, TimeSpan.FromMinutes(1), null, CancellationToken.None);
+                ["history", .. args, "--db", catalog, "--json"], directory, TimeSpan.FromMinutes(1), null,
+                CancellationToken.None);
             ProfileEnvironment.RequireSuccess(result, "Native CLI History");
             return result.Stdout ?? result.Output;
         }
@@ -267,8 +274,11 @@ internal static class MicrosoftTraceAnalysisTests
         using JsonDocument detail = JsonDocument.Parse(await HistoryAsync("show", runId));
         JsonElement metric = detail.RootElement.GetProperty("measurements").EnumerateArray()
             .Single(item => item.GetProperty("metric").GetString() == "perfToolkitCpuSamples");
-        string?[] artifactTypes = [.. detail.RootElement.GetProperty("artifacts").EnumerateArray()
-            .Select(artifact => artifact.GetProperty("type").GetString())];
+        string?[] artifactTypes =
+        [
+            .. detail.RootElement.GetProperty("artifacts").EnumerateArray()
+                .Select(artifact => artifact.GetProperty("type").GetString())
+        ];
         Require(metric.GetProperty("unit").GetString() == "samples" && metric.GetProperty("value").GetDouble() == 52 &&
                 metric.GetProperty("method").GetString() == "Microsoft LinuxTracepoints binary CPU samples" &&
                 artifactTypes.Contains("perf-toolkit-stacks", StringComparer.Ordinal) &&
@@ -340,7 +350,8 @@ internal static class MicrosoftTraceAnalysisTests
             ArgumentList = { typeof(MicrosoftTraceAnalysisTests).Assembly.Location, "--traceprocessing-tree-child" }
         };
         using Process child = Process.Start(start) ?? throw new UnreachableException("Could not start worker child.");
-        await File.WriteAllTextAsync(pidPath + ".tmp", FormattableString.Invariant($"{Environment.ProcessId} {child.Id}"));
+        await File.WriteAllTextAsync(pidPath + ".tmp",
+            FormattableString.Invariant($"{Environment.ProcessId} {child.Id}"));
         File.Move(pidPath + ".tmp", pidPath);
         await child.WaitForExitAsync();
     }
@@ -408,8 +419,12 @@ internal static class MicrosoftTraceAnalysisTests
                 result.Write(available ? 1 : 0);
                 if (available)
                 {
-                    TraceProcessingProtocol.Frame[] frames = [.. Enumerable.Repeat(
-                        new TraceProcessingProtocol.Frame(0x1000, "tool.exe"), TraceProcessingProtocol.MaximumFrames)];
+                    TraceProcessingProtocol.Frame[] frames =
+                    [
+                        .. Enumerable.Repeat(
+                            new TraceProcessingProtocol.Frame(0x1000, "tool.exe"),
+                            TraceProcessingProtocol.MaximumFrames)
+                    ];
                     TraceProcessingProtocol.WriteSample(result,
                         new(start + 5, 500, 5, start, end, 2, 0x1000, "tool.exe", 3, frames));
                 }

@@ -25,16 +25,19 @@ public static class PortableMsvcProvider
         if (!WindowsNativeToolchainProvider.HasRuntime(root) || !File.Exists(Path.Combine(bin, "cl.exe")) ||
             !File.Exists(Path.Combine(bin, "link.exe")) || !File.Exists(Path.Combine(bin, "lib.exe")))
         {
-            throw new InvalidDataException("The portable MSVC ZIP requires an x64 compiler, linker, librarian, STL and CRT.");
+            throw new InvalidDataException(
+                "The portable MSVC ZIP requires an x64 compiler, linker, librarian, STL and CRT.");
         }
     }
 
     internal static ImmutableArray<ProvisioningContribution> Contributions(string root) =>
-        [new(ProvisioningContributionKind.Compiler, "c", Path.Combine(Bin(root), "cl.exe")),
-         new(ProvisioningContributionKind.Compiler, "c++", Path.Combine(Bin(root), "cl.exe")),
-         new(ProvisioningContributionKind.Linker, "platform", Path.Combine(Bin(root), "link.exe")),
-         new(ProvisioningContributionKind.PlatformMetadata, "ar", Path.Combine(Bin(root), "lib.exe")),
-         new(ProvisioningContributionKind.ExecutablePath, Component, Bin(root)),
-         new(ProvisioningContributionKind.IncludePath, "msvc", Path.Combine(root, "include")),
-         new(ProvisioningContributionKind.LibraryPath, "msvc", Path.Combine(root, "lib", "x64"))];
+    [
+        new(ProvisioningContributionKind.Compiler, "c", Path.Combine(Bin(root), "cl.exe")),
+        new(ProvisioningContributionKind.Compiler, "c++", Path.Combine(Bin(root), "cl.exe")),
+        new(ProvisioningContributionKind.Linker, "platform", Path.Combine(Bin(root), "link.exe")),
+        new(ProvisioningContributionKind.PlatformMetadata, "ar", Path.Combine(Bin(root), "lib.exe")),
+        new(ProvisioningContributionKind.ExecutablePath, Component, Bin(root)),
+        new(ProvisioningContributionKind.IncludePath, "msvc", Path.Combine(root, "include")),
+        new(ProvisioningContributionKind.LibraryPath, "msvc", Path.Combine(root, "lib", "x64"))
+    ];
 }

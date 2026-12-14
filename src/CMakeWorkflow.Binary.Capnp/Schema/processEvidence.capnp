@@ -59,6 +59,7 @@ struct ProcessInputNode {
   exclusive @7 :Bool;
   timeoutSeconds @8 :UInt32;
   node @9 :NodeOperation;
+  dotNet @10 :DotNetOperation;
 }
 
 struct EnvironmentEntry {
@@ -86,6 +87,49 @@ struct NodeOperation {
 struct NodeInput {
   path @0 :Text;
   sha256 @1 :Text;
+}
+
+struct DotNetOperation {
+  project @0 :Text;
+  toolchainLock @1 :Text;
+  kind @2 :UInt16;
+  configuration @3 :Text;
+  platform @4 :Text;
+  framework @5 :Text;
+  runtimeIdentifier @6 :Text;
+  selfContained @7 :UInt16;
+  nativeAot @8 :Bool;
+  trimmed @9 :Bool;
+  readyToRun @10 :Bool;
+  singleFile @11 :Bool;
+  noRestore @12 :Bool;
+  lockedRestore @13 :Bool;
+  forceEvaluate @14 :Bool;
+  staticGraphRestore @15 :Bool;
+  offline @16 :Bool;
+  maxCpuCount @17 :UInt32;
+  entry @18 :Text;
+  outputDirectory @19 :Text;
+  nuGetConfig @20 :Text;
+  packageSources @21 :List(Text);
+  globalProperties @22 :List(EnvironmentEntry);
+  targets @23 :List(Text);
+  inputs @24 :List(NodeInput);
+  artifacts @25 :List(NodeArtifact);
+  testRunner @26 :UInt16;
+  testFilter @27 :Text;
+  listTests @28 :Bool;
+  binlog @29 :Text;
+  profile @30 :UInt16;
+  cache @31 :Bool;
+  noBuild @32 :Bool;
+  restoreCredentials @33 :List(DotNetNuGetCredentialReference);
+  binlogRetention @34 :UInt16;
+}
+
+struct DotNetNuGetCredentialReference {
+  sourceName @0 :Text;
+  bindingKey @1 :Text;
 }
 
 struct NodeArtifact {

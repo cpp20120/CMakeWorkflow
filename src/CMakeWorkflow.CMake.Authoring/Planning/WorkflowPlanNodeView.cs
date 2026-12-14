@@ -8,16 +8,11 @@ public sealed record WorkflowPlanNodeView(
     string Target,
     string BuildDirectory,
     string? Configuration,
-
-List<string> Dependencies,
+    List<string> Dependencies,
     string ObservedState,
-
-List<PlanDiagnostic> Diagnostics,
-
-List<string> Resources,
+    List<PlanDiagnostic> Diagnostics,
+    List<string> Resources,
     bool Exclusive,
-
-List<WorkflowArtifactInput> Inputs,
-
-List<WorkflowArtifactOutput> Outputs,
+    List<WorkflowArtifactInput> Inputs,
+    List<WorkflowArtifactOutput> Outputs,
     WorkflowExecutionConstraints? Constraints);

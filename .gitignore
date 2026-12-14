@@ -1,6 +1,7 @@
 bin/
 obj/
 out/
+/.cmakeworkflow/
 *.log
 *.patch
 # Local IDE metadata

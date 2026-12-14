@@ -1,6 +1,7 @@
 namespace Capnp.Managed;
 
 public delegate TResult MessageInspection<TResult>(MessageReader message);
+
 public delegate TResult MessageInspection<TState, TResult>(MessageReader message, TState state);
 
 /// <summary>Privately owned immutable bytes. Concurrent inspections are safe.</summary>
@@ -46,5 +47,6 @@ public sealed class OwnedMessage
 
     internal static OwnedMessage FromFrame(byte[] frame, MessageLimits limits) => new(frame, limits, framed: true);
 
-    internal static OwnedMessage FromBuilder(byte[] segment, MessageLimits limits) => new(segment, limits, framed: false);
+    internal static OwnedMessage FromBuilder(byte[] segment, MessageLimits limits) =>
+        new(segment, limits, framed: false);
 }

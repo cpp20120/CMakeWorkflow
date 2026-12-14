@@ -77,10 +77,14 @@ if (args is ["--perf-toolkit-test", string toolkitWorker, string perfFixture])
     return;
 }
 
-if (args is [("--perf-toolkit-compare" or "--perf-toolkit-compare-scheduler") and string comparisonMode,
-    string comparisonWorker, string comparisonTrace])
+if (args is
+    [
+        ("--perf-toolkit-compare" or "--perf-toolkit-compare-scheduler") and string comparisonMode,
+        string comparisonWorker, string comparisonTrace
+    ])
 {
-    await PerfToolkitComparison.RunAsync(comparisonWorker, comparisonTrace, comparisonMode.EndsWith("-scheduler", StringComparison.Ordinal));
+    await PerfToolkitComparison.RunAsync(comparisonWorker, comparisonTrace,
+        comparisonMode.EndsWith("-scheduler", StringComparison.Ordinal));
     return;
 }
 
@@ -108,7 +112,11 @@ if (args is ["--numerical-publish-child", string numericalRun])
     return;
 }
 
-if (args is ["--historical-migration-child", string migrationRun, string migrationPlan, string migrationApproval, string migrationBackup])
+if (args is
+    [
+        "--historical-migration-child", string migrationRun, string migrationPlan, string migrationApproval,
+        string migrationBackup
+    ])
 {
     await HistoricalConsumerTests.MigrateChildAsync(migrationRun, migrationPlan, migrationApproval, migrationBackup);
     return;
@@ -117,8 +125,15 @@ if (args is ["--historical-migration-child", string migrationRun, string migrati
 if (args is ["--historical-consumer-tests"] && OperatingSystem.IsLinux())
 {
     DirectoryInfo consumerRoot = Directory.CreateTempSubdirectory("cmwf-historical-consumers-");
-    try { await HistoricalFixture.RunAsync(consumerRoot.FullName, nativeOnly: true, consumers: true); }
-    finally { consumerRoot.Delete(recursive: true); }
+    try
+    {
+        await HistoricalFixture.RunAsync(consumerRoot.FullName, nativeOnly: true, consumers: true);
+    }
+    finally
+    {
+        consumerRoot.Delete(recursive: true);
+    }
+
     return;
 }
 
@@ -131,16 +146,30 @@ if (args is ["--historical-production-child", string captureSource, string captu
 if (args is ["--historical-p8-aot-tests", string historicalCli] && OperatingSystem.IsLinux())
 {
     DirectoryInfo historicalRoot = Directory.CreateTempSubdirectory("cmwf-historical-p8-aot-");
-    try { await HistoricalFixture.RunAsync(historicalRoot.FullName, nativeOnly: true, inspectionCli: historicalCli); }
-    finally { historicalRoot.Delete(recursive: true); }
+    try
+    {
+        await HistoricalFixture.RunAsync(historicalRoot.FullName, nativeOnly: true, inspectionCli: historicalCli);
+    }
+    finally
+    {
+        historicalRoot.Delete(recursive: true);
+    }
+
     return;
 }
 
 if (args is ["--historical-production-tests"] && OperatingSystem.IsLinux())
 {
     DirectoryInfo productionRoot = Directory.CreateTempSubdirectory("cmwf-historical-production-");
-    try { await HistoricalFixture.RunAsync(productionRoot.FullName, nativeOnly: true); }
-    finally { productionRoot.Delete(recursive: true); }
+    try
+    {
+        await HistoricalFixture.RunAsync(productionRoot.FullName, nativeOnly: true);
+    }
+    finally
+    {
+        productionRoot.Delete(recursive: true);
+    }
+
     return;
 }
 
@@ -153,8 +182,15 @@ if (args is ["--historical-authority-child", string authorityRun, string authori
 if (args is ["--historical-authority-tests"])
 {
     DirectoryInfo authorityRoot = Directory.CreateTempSubdirectory("cmwf-historical-authority-");
-    try { await HistoricalAuthorityTests.RunAsync(authorityRoot.FullName); }
-    finally { authorityRoot.Delete(recursive: true); }
+    try
+    {
+        await HistoricalAuthorityTests.RunAsync(authorityRoot.FullName);
+    }
+    finally
+    {
+        authorityRoot.Delete(recursive: true);
+    }
+
     return;
 }
 
@@ -167,8 +203,15 @@ if (args is ["--numerical-benchmark"])
 if (args is ["--numerical-tests"])
 {
     DirectoryInfo numericalRoot = Directory.CreateTempSubdirectory("cmwf-numerical-");
-    try { await HistoricalNumericalTests.RunAsync(numericalRoot.FullName); }
-    finally { numericalRoot.Delete(recursive: true); }
+    try
+    {
+        await HistoricalNumericalTests.RunAsync(numericalRoot.FullName);
+    }
+    finally
+    {
+        numericalRoot.Delete(recursive: true);
+    }
+
     return;
 }
 
@@ -211,7 +254,7 @@ try
     Check(ProfileAnalyzer.ReadPerfReportSampleCount("# Samples: 75K of event 'cycles:u'") is (null, true),
         "An abbreviated perf report count was treated as exact.");
     Check(ProfileAnalyzer.ReadPerfReportSampleCount(
-        "# Samples: 42 of event 'cycles:u'\n# Samples: 5 of event 'instructions:u'") is (null, true),
+            "# Samples: 42 of event 'cycles:u'\n# Samples: 5 of event 'instructions:u'") is (null, true),
         "A per-event count was mistaken for the total.");
     Check(HistoricalProgress.TotalOperations(5, 3) == 397,
         "Historical progress step count changed.");
@@ -260,15 +303,24 @@ try
         _ = await projectionlessReplay.RunAsync("version", dotnetExe, ["--version"], null, 31, default);
         throw new System.Diagnostics.UnreachableException("Native replay accepted changed timeout.");
     }
-    catch (InvalidDataException) { }
+    catch (InvalidDataException)
+    {
+    }
+
     File.Move(nativeDb, nativeDb + ".saved");
     try
     {
         _ = new WorkflowCommandDispatcher(dispatchRoot, committedSteps, true, environment);
         throw new System.Diagnostics.UnreachableException("Missing native journal accepted.");
     }
-    catch (InvalidDataException) { }
-    finally { File.Move(nativeDb + ".saved", nativeDb); }
+    catch (InvalidDataException)
+    {
+    }
+    finally
+    {
+        File.Move(nativeDb + ".saved", nativeDb);
+    }
+
     using (Microsoft.Data.Sqlite.SqliteConnection db = new(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
     {
         DataSource = nativeDb,
@@ -284,10 +336,14 @@ try
             _ = new WorkflowCommandDispatcher(dispatchRoot, committedSteps, true, environment);
             throw new System.Diagnostics.UnreachableException("Modified native row accepted.");
         }
-        catch (InvalidDataException) { }
+        catch (InvalidDataException)
+        {
+        }
+
         update.CommandText = "UPDATE commands SET return_code=0 WHERE seq=1;";
         _ = await update.ExecuteNonQueryAsync();
     }
+
     await File.AppendAllTextAsync(Path.Combine(dispatchRoot, "logs", "version.stdout"), "tampered");
     bool rejectedChange = false;
     try
@@ -393,7 +449,8 @@ try
         Check(tree["metadata"]!["samples"]!.GetValue<long>() == 2
               && tree["format"]!.GetValue<string>() == "flat-prefix-tree-v1"
               && DagFlowHistoricalFlamegraph.ReadFrames(tree)[^1].Self == 40
-              && DagFlowHistoricalFlamegraph.Svg(tree, "weighted test").Contains("sampled cycles", StringComparison.Ordinal),
+              && DagFlowHistoricalFlamegraph.Svg(tree, "weighted test")
+                  .Contains("sampled cycles", StringComparison.Ordinal),
             "Period-weighted flamegraph conversion failed.");
         // Thousands of real stack frames must neither overflow JSON's nesting
         // limit nor recurse through frame trees when producing SVG/statistics.
@@ -407,7 +464,8 @@ try
 
         JsonObject deepTree = DagFlowHistoricalFlamegraph.Parse(
             new StringReader(deepPerf.ToString()), CancellationToken.None);
-        IReadOnlyList<DagFlowHistoricalFlamegraph.WeightedFrame> deepFrames = DagFlowHistoricalFlamegraph.ReadFrames(deepTree);
+        IReadOnlyList<DagFlowHistoricalFlamegraph.WeightedFrame> deepFrames =
+            DagFlowHistoricalFlamegraph.ReadFrames(deepTree);
         Check(deepFrames.Count == 1502 && deepFrames[^1].Self == 37
                                        && deepTree.ToJsonString().Length > 0
                                        && DagFlowHistoricalFlamegraph.Svg(deepTree, "deep test")
@@ -480,9 +538,12 @@ try
         await File.WriteAllTextAsync(Path.Combine(historical, "summary.json"),
             historicalRows.ToJsonString());
         _ = await DagFlowHistoricalReport.RenderAsync(historical, CancellationToken.None);
-        Check((await File.ReadAllTextAsync(Path.Combine(profile, "flamegraph.svg"), CancellationToken.None)).Contains("Work::execute", StringComparison.Ordinal)
-              && (await File.ReadAllTextAsync(Path.Combine(profile, "flamegraph.svg"), CancellationToken.None)).Contains("Search frames", StringComparison.Ordinal)
-              && (await File.ReadAllTextAsync(Path.Combine(historical, "index.html"), CancellationToken.None)).Contains("idle-burst", StringComparison.Ordinal)
+        Check((await File.ReadAllTextAsync(Path.Combine(profile, "flamegraph.svg"), CancellationToken.None)).Contains(
+                  "Work::execute", StringComparison.Ordinal)
+              && (await File.ReadAllTextAsync(Path.Combine(profile, "flamegraph.svg"), CancellationToken.None))
+              .Contains("Search frames", StringComparison.Ordinal)
+              && (await File.ReadAllTextAsync(Path.Combine(historical, "index.html"), CancellationToken.None)).Contains(
+                  "idle-burst", StringComparison.Ordinal)
               && File.Exists(Path.Combine(historical, "README.md")),
             "Historical profile rendering dropped symbols, search UX, or summary rows.");
         // The final report must handle both a very deep newly-generated tree
@@ -516,7 +577,8 @@ try
         try
         {
             _ = await DagFlowHistoricalReport.RenderAsync(historical, CancellationToken.None);
-            throw new System.Diagnostics.UnreachableException("Historical renderer accepted a changed source snapshot.");
+            throw new System.Diagnostics.UnreachableException(
+                "Historical renderer accepted a changed source snapshot.");
         }
         catch (InvalidDataException)
         {
@@ -532,7 +594,8 @@ try
                                                   7ff1 Pool::worker (dagflow-runtime-bench)
                                      """))
     {
-        JsonObject stacks = (await PerfStackAnalyzer.ParseAsync(script, CancellationToken.None)).ToJson("perf", "capture");
+        JsonObject stacks =
+            (await PerfStackAnalyzer.ParseAsync(script, CancellationToken.None)).ToJson("perf", "capture");
         Check(stacks["samples"]!.GetValue<int>() == 2
               && stacks["symbolizedSamples"]!.GetValue<int>() == 2
               && stacks["stacks"]!.AsArray()[0]!["count"]!.GetValue<int>() == 2,
@@ -562,10 +625,12 @@ try
               && stacks["resolvedFrames"]!.GetValue<int>() == 4,
             "Real perf headers, mixed records, and frame quality were not parsed.");
         JsonNode first = stacks["stacks"]!.AsArray().First(x =>
-            x!["frames"]!.AsArray().Any(f => f!.GetValue<string>().Contains("TaskGraph::seal", StringComparison.Ordinal)))!;
+            x!["frames"]!.AsArray()
+                .Any(f => f!.GetValue<string>().Contains("TaskGraph::seal", StringComparison.Ordinal)))!;
         Check(first["frames"]!.AsArray()[0]!.GetValue<string>().Contains("worker_loop", StringComparison.Ordinal)
               && first["frames"]!.AsArray()[0]!.GetValue<string>().Contains("libdagflow.so", StringComparison.Ordinal)
-              && first["frames"]!.AsArray()[1]!.GetValue<string>().Contains("TaskGraph::seal", StringComparison.Ordinal),
+              && first["frames"]!.AsArray()[1]!.GetValue<string>()
+                  .Contains("TaskGraph::seal", StringComparison.Ordinal),
             "Call chain order or DSO attribution changed.");
     }
 
@@ -580,7 +645,8 @@ try
 
                                      """))
     {
-        JsonObject stacks = (await PerfStackAnalyzer.ParseAsync(script, CancellationToken.None)).ToJson("perf", "capture");
+        JsonObject stacks =
+            (await PerfStackAnalyzer.ParseAsync(script, CancellationToken.None)).ToJson("perf", "capture");
         Check(stacks["samples"]!.GetValue<int>() == 2
               && stacks["parsedSamples"]!.GetValue<int>() == 2
               && stacks["analysisStatus"]!.GetValue<string>() == "complete"
@@ -592,7 +658,8 @@ try
             "Inline sampled leaf was not counted as a hot function.");
         JsonNode twoFrame = stacks["stacks"]!.AsArray().Single(x => x!["frames"]!.AsArray().Count == 2)!;
         Check(twoFrame["frames"]!.AsArray()[0]!.GetValue<string>().Contains("std::thread", StringComparison.Ordinal)
-              && twoFrame["frames"]!.AsArray()[1]!.GetValue<string>().Contains("Pool::worker_loop", StringComparison.Ordinal),
+              && twoFrame["frames"]!.AsArray()[1]!.GetValue<string>()
+                  .Contains("Pool::worker_loop", StringComparison.Ordinal),
             "Inline leaf and caller order is not root-to-leaf.");
     }
 
@@ -603,7 +670,8 @@ try
                                                  7f123 dagflow::Pool::worker_loop() (/tmp/libdagflow.so)
                                      """))
     {
-        JsonObject stacks = (await PerfStackAnalyzer.ParseAsync(script, CancellationToken.None)).ToJson("perf", "capture");
+        JsonObject stacks =
+            (await PerfStackAnalyzer.ParseAsync(script, CancellationToken.None)).ToJson("perf", "capture");
         Check(stacks["analysisStatus"]!.GetValue<string>() == "partial"
               && stacks["samples"]!.GetValue<int>() == 2
               && stacks["parsedSamples"]!.GetValue<int>() == 1,
@@ -618,7 +686,8 @@ try
 
     using (StringReader script = new("unsupported header\n"))
     {
-        Check((await PerfStackAnalyzer.ParseAsync(script, CancellationToken.None)).AnalysisStatus == "unsupported_format",
+        Check(
+            (await PerfStackAnalyzer.ParseAsync(script, CancellationToken.None)).AnalysisStatus == "unsupported_format",
             "Unsupported nonempty trace was interpreted as empty.");
     }
 
@@ -672,6 +741,7 @@ try
         Check(memoryArgs[Array.IndexOf(memoryArgs, "-e") + 1].EndsWith("," + memoryEvent, StringComparison.Ordinal),
             "The requested memory-stall event was omitted from perf stat.");
     }
+
     int callsBeforeInvalidEvent = perf.Calls.Count;
     try
     {
@@ -679,7 +749,10 @@ try
             CancellationToken.None);
         throw new InvalidOperationException("A cache-miss counter was accepted as memory stalls.");
     }
-    catch (ArgumentException) { }
+    catch (ArgumentException)
+    {
+    }
+
     Check(perf.Calls.Count == callsBeforeInvalidEvent, "An invalid memory counter dispatched perf.");
 
     try
@@ -695,11 +768,14 @@ try
             { Backend = hostBackend, Mode = "cpu", EventSource = "unavailable" }), CancellationToken.None);
         throw new System.Diagnostics.UnreachableException("Unsupported required profiler capability was accepted.");
     }
-    catch (InvalidOperationException error) when (error.Message.Contains("Required profiler capabilities", StringComparison.Ordinal))
+    catch (InvalidOperationException error) when (error.Message.Contains("Required profiler capabilities",
+                                                      StringComparison.Ordinal))
     {
     }
 
-    Check(perf.Calls.Count == callsBeforeInvalidEvent && !File.Exists(Path.Combine(root, "mismatched-capability.manifest.json")),
+    Check(
+        perf.Calls.Count == callsBeforeInvalidEvent &&
+        !File.Exists(Path.Combine(root, "mismatched-capability.manifest.json")),
         "Profiler was started before required capabilities were checked.");
 
     // No profiler tool is invoked by replay when a stored executable is
@@ -737,7 +813,9 @@ try
             CancellationToken.None);
         throw new System.Diagnostics.UnreachableException("Expected same-binary replay rejection");
     }
-    catch (InvalidOperationException e) when (e.Message.Contains("independently preserved baseline and candidate binaries", StringComparison.Ordinal))
+    catch (InvalidOperationException e) when (e.Message.Contains(
+                                                  "independently preserved baseline and candidate binaries",
+                                                  StringComparison.Ordinal))
     {
     }
 
@@ -856,7 +934,8 @@ try
     }
 
     FakeProcess instruments = new();
-    ProfileResult macResult = await new MacInstrumentsBackend(instruments).CaptureAsync(request, CancellationToken.None);
+    ProfileResult macResult =
+        await new MacInstrumentsBackend(instruments).CaptureAsync(request, CancellationToken.None);
     Check(instruments.Calls.Count == 1 && instruments.Calls[0].Executable == "xcrun"
                                        && instruments.Calls[0].Args.Take(2).SequenceEqual(["xctrace", "record"])
                                        && instruments.Calls[0].Args.Contains("--launch")
@@ -898,8 +977,12 @@ try
         "ETW parser did not isolate the target PID and its threads.");
     string timeline = await File.ReadAllTextAsync(Path.Combine(root, "traces", "normalized", "etw.timeline.jsonl"));
     string stacksJson = await File.ReadAllTextAsync(Path.Combine(root, "traces", "normalized", "etw.stacks.json"));
-    Check(timeline.Contains("\"ready\"", StringComparison.Ordinal) && timeline.Contains("\"running\"", StringComparison.Ordinal)
-                                                                   && timeline.Contains("\"offcpu\"", StringComparison.Ordinal) && stacksJson.Contains("\"samples\":1", StringComparison.Ordinal),
+    Check(timeline.Contains("\"ready\"", StringComparison.Ordinal) && timeline.Contains("\"running\"",
+                                                                       StringComparison.Ordinal)
+                                                                   && timeline.Contains("\"offcpu\"",
+                                                                       StringComparison.Ordinal) &&
+                                                                   stacksJson.Contains("\"samples\":1",
+                                                                       StringComparison.Ordinal),
         "ETW scheduler timeline/CPU stack evidence missing.");
     Check((await File.ReadAllLinesAsync(etw.Samples)).Length == 1
           && (await File.ReadAllTextAsync(etw.Samples)).Contains("0x1234", StringComparison.Ordinal)
@@ -916,15 +999,15 @@ try
     // with the actual event type encoded as the System/RenderingInfo opcode.
     string windowsEtwXml = Path.Combine(root, "events-windows-tracerpt.xml");
     await File.WriteAllTextAsync(windowsEtwXml, """
-        <Events xmlns="http://schemas.microsoft.com/win/2004/08/events/event">
-          <Event><System><Opcode>3</Opcode><TimeCreated SystemTime="2026-10-26T10:00:01Z"/></System><EventData><Data Name="ProcessId">0x2A</Data><Data Name="TThreadId">0x64</Data></EventData><RenderingInfo><EventName>Thread</EventName><Opcode>DCStart</Opcode></RenderingInfo></Event>
-          <Event><System><Opcode>46</Opcode><TimeCreated SystemTime="2026-10-26T10:00:02Z"/><Execution ProcessID="4294967295" ThreadID="4294967295"/></System><EventData><Data Name="ThreadId">100</Data><Data Name="InstructionPointer">0x1234</Data></EventData><RenderingInfo><EventName>PerfInfo</EventName><Opcode>SampleProf</Opcode></RenderingInfo></Event>
-          <Event><System><Opcode>46</Opcode><TimeCreated SystemTime="2026-10-26T10:00:02Z"/><Execution ProcessID="4294967295" ThreadID="4294967295"/></System><EventData><Data Name="ThreadId">999</Data></EventData><RenderingInfo><EventName>PerfInfo</EventName><Opcode>SampleProf</Opcode></RenderingInfo></Event>
-          <Event><System><Opcode>50</Opcode><TimeCreated SystemTime="2026-10-26T10:00:02.5Z"/></System><EventData><Data Name="TThreadId">100</Data></EventData><RenderingInfo><EventName>Thread</EventName><Opcode>ReadyThread</Opcode></RenderingInfo></Event>
-          <Event><System><Opcode>36</Opcode><TimeCreated SystemTime="2026-10-26T10:00:03Z"/></System><EventData><Data Name="NewThreadId">100</Data><Data Name="OldThreadId">999</Data></EventData><RenderingInfo><EventName>Thread</EventName><Opcode>CSwitch</Opcode></RenderingInfo></Event>
-          <Event><System><Opcode>36</Opcode><TimeCreated SystemTime="2026-10-26T10:00:04Z"/></System><EventData><Data Name="NewThreadId">999</Data><Data Name="OldThreadId">100</Data></EventData><RenderingInfo><EventName>Thread</EventName><Opcode>CSwitch</Opcode></RenderingInfo></Event>
-        </Events>
-        """);
+                                                <Events xmlns="http://schemas.microsoft.com/win/2004/08/events/event">
+                                                  <Event><System><Opcode>3</Opcode><TimeCreated SystemTime="2026-10-26T10:00:01Z"/></System><EventData><Data Name="ProcessId">0x2A</Data><Data Name="TThreadId">0x64</Data></EventData><RenderingInfo><EventName>Thread</EventName><Opcode>DCStart</Opcode></RenderingInfo></Event>
+                                                  <Event><System><Opcode>46</Opcode><TimeCreated SystemTime="2026-10-26T10:00:02Z"/><Execution ProcessID="4294967295" ThreadID="4294967295"/></System><EventData><Data Name="ThreadId">100</Data><Data Name="InstructionPointer">0x1234</Data></EventData><RenderingInfo><EventName>PerfInfo</EventName><Opcode>SampleProf</Opcode></RenderingInfo></Event>
+                                                  <Event><System><Opcode>46</Opcode><TimeCreated SystemTime="2026-10-26T10:00:02Z"/><Execution ProcessID="4294967295" ThreadID="4294967295"/></System><EventData><Data Name="ThreadId">999</Data></EventData><RenderingInfo><EventName>PerfInfo</EventName><Opcode>SampleProf</Opcode></RenderingInfo></Event>
+                                                  <Event><System><Opcode>50</Opcode><TimeCreated SystemTime="2026-10-26T10:00:02.5Z"/></System><EventData><Data Name="TThreadId">100</Data></EventData><RenderingInfo><EventName>Thread</EventName><Opcode>ReadyThread</Opcode></RenderingInfo></Event>
+                                                  <Event><System><Opcode>36</Opcode><TimeCreated SystemTime="2026-10-26T10:00:03Z"/></System><EventData><Data Name="NewThreadId">100</Data><Data Name="OldThreadId">999</Data></EventData><RenderingInfo><EventName>Thread</EventName><Opcode>CSwitch</Opcode></RenderingInfo></Event>
+                                                  <Event><System><Opcode>36</Opcode><TimeCreated SystemTime="2026-10-26T10:00:04Z"/></System><EventData><Data Name="NewThreadId">999</Data><Data Name="OldThreadId">100</Data></EventData><RenderingInfo><EventName>Thread</EventName><Opcode>CSwitch</Opcode></RenderingInfo></Event>
+                                                </Events>
+                                                """);
     EtwAnalysisResult windowsEtw = await EtwTraceAnalyzer.ParseXmlAsync(windowsEtwXml, root,
         "windows-tracerpt", executable, 42,
         DateTimeOffset.Parse("2026-10-26T10:00:00Z", CultureInfo.InvariantCulture),
@@ -942,14 +1025,14 @@ try
     // with no RenderingInfo or EventData, only binary payload and EventGuid.
     string binaryCswitchXml = Path.Combine(root, "events-binary-cswitch.xml");
     await File.WriteAllTextAsync(binaryCswitchXml, """
-        <Events xmlns="http://schemas.microsoft.com/win/2004/08/events/event">
-          <Event><System><Opcode>3</Opcode><TimeCreated SystemTime="2026-10-26T10:00:01Z"/></System><EventData><Data Name="ProcessId">42</Data><Data Name="TThreadId">120</Data></EventData><RenderingInfo><EventName>Thread</EventName><Opcode>DCStart</Opcode></RenderingInfo></Event>
-          <Event><System><Opcode>50</Opcode><TimeCreated SystemTime="2026-10-26T10:00:02Z"/></System><EventData><Data Name="TThreadId">120</Data></EventData><RenderingInfo><EventName>Thread</EventName><Opcode>ReadyThread</Opcode></RenderingInfo></Event>
-          <Event><System><Version>5</Version><Opcode>36</Opcode><TimeCreated SystemTime="2026-10-26T10:00:03Z"/></System><BinaryEventData>78000000142C00001709000017000902090000001C66010001000000</BinaryEventData><ExtendedTracingInfo><EventGuid>{3d6fa8d1-fe05-11d0-9dda-00c04fd7ba7c}</EventGuid></ExtendedTracingInfo></Event>
-          <Event><System><Version>5</Version><Opcode>36</Opcode><TimeCreated SystemTime="2026-10-26T10:00:04Z"/></System><BinaryEventData>142C0000780000001709000017000902090000001C66010001000000</BinaryEventData><ExtendedTracingInfo><EventGuid>{3d6fa8d1-fe05-11d0-9dda-00c04fd7ba7c}</EventGuid></ExtendedTracingInfo></Event>
-          <Event><System><Version>2</Version><Opcode>36</Opcode><TimeCreated SystemTime="2026-10-26T10:00:04Z"/></System><BinaryEventData>78000000142C00001709000017000902090000001C66010001000000</BinaryEventData><ExtendedTracingInfo><EventGuid>b3e675d7-2554-4f18-830b-2762732560de</EventGuid></ExtendedTracingInfo></Event>
-        </Events>
-        """);
+                                                   <Events xmlns="http://schemas.microsoft.com/win/2004/08/events/event">
+                                                     <Event><System><Opcode>3</Opcode><TimeCreated SystemTime="2026-10-26T10:00:01Z"/></System><EventData><Data Name="ProcessId">42</Data><Data Name="TThreadId">120</Data></EventData><RenderingInfo><EventName>Thread</EventName><Opcode>DCStart</Opcode></RenderingInfo></Event>
+                                                     <Event><System><Opcode>50</Opcode><TimeCreated SystemTime="2026-10-26T10:00:02Z"/></System><EventData><Data Name="TThreadId">120</Data></EventData><RenderingInfo><EventName>Thread</EventName><Opcode>ReadyThread</Opcode></RenderingInfo></Event>
+                                                     <Event><System><Version>5</Version><Opcode>36</Opcode><TimeCreated SystemTime="2026-10-26T10:00:03Z"/></System><BinaryEventData>78000000142C00001709000017000902090000001C66010001000000</BinaryEventData><ExtendedTracingInfo><EventGuid>{3d6fa8d1-fe05-11d0-9dda-00c04fd7ba7c}</EventGuid></ExtendedTracingInfo></Event>
+                                                     <Event><System><Version>5</Version><Opcode>36</Opcode><TimeCreated SystemTime="2026-10-26T10:00:04Z"/></System><BinaryEventData>142C0000780000001709000017000902090000001C66010001000000</BinaryEventData><ExtendedTracingInfo><EventGuid>{3d6fa8d1-fe05-11d0-9dda-00c04fd7ba7c}</EventGuid></ExtendedTracingInfo></Event>
+                                                     <Event><System><Version>2</Version><Opcode>36</Opcode><TimeCreated SystemTime="2026-10-26T10:00:04Z"/></System><BinaryEventData>78000000142C00001709000017000902090000001C66010001000000</BinaryEventData><ExtendedTracingInfo><EventGuid>b3e675d7-2554-4f18-830b-2762732560de</EventGuid></ExtendedTracingInfo></Event>
+                                                   </Events>
+                                                   """);
     EtwAnalysisResult binaryCswitch = await EtwTraceAnalyzer.ParseXmlAsync(binaryCswitchXml, root,
         "binary-cswitch", executable, 42,
         DateTimeOffset.Parse("2026-10-26T10:00:00Z", CultureInfo.InvariantCulture),
@@ -1251,38 +1334,49 @@ namespace CMakeWorkflow.Profiling.Tests
                 {
                     await HistoricalConsumerTests.RunAsync(source, root, native);
                 }
+
                 if (nativeOnly)
                 {
                     return;
                 }
+
                 DagFlowHistoricalOptions options = new(source, output, 1, 1, 1);
-                if (await DagFlowHistoricalCapture.RunCoreAsync(options, null, CancellationToken.None, legacySeedChild: true) != 0)
+                if (await DagFlowHistoricalCapture.RunCoreAsync(options, null, CancellationToken.None,
+                        legacySeedChild: true) != 0)
                 {
                     throw new System.Diagnostics.UnreachableException("Historical capture fixture failed.");
                 }
 
                 JsonArray summary = JsonNode.Parse(
-                    await File.ReadAllTextAsync(Path.Combine(output, "summary.json"), CancellationToken.None))!.AsArray();
-                if (!JsonNode.DeepEquals(summary, JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(native, "summary.json")))))
+                        await File.ReadAllTextAsync(Path.Combine(output, "summary.json"), CancellationToken.None))!
+                    .AsArray();
+                if (!JsonNode.DeepEquals(summary,
+                        JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(native, "summary.json")))))
                 {
-                    throw new System.Diagnostics.UnreachableException("Native summary differs from the legacy capture using the same measurements.");
+                    throw new System.Diagnostics.UnreachableException(
+                        "Native summary differs from the legacy capture using the same measurements.");
                 }
+
                 if (summary.Count != 24
                     || !File.Exists(Path.Combine(output, "profiles", "o3-1-idle-burst", "flamegraph.svg"))
                     || !File.Exists(Path.Combine(output, "profiles-fp", "o3-1-idle-burst", "flamegraph.svg")))
                 {
-                    throw new System.Diagnostics.UnreachableException("Historical capture omitted measurements or profiles.");
+                    throw new System.Diagnostics.UnreachableException(
+                        "Historical capture omitted measurements or profiles.");
                 }
 
                 int before = JsonNode.Parse(
-                    await File.ReadAllTextAsync(Path.Combine(output, "commands.json"), CancellationToken.None))!.AsArray().Count;
+                        await File.ReadAllTextAsync(Path.Combine(output, "commands.json"), CancellationToken.None))!
+                    .AsArray().Count;
                 _ = await DagFlowHistoricalCapture.RunAsync(options with { Resume = true }, CancellationToken.None);
                 int after = JsonNode.Parse(
-                    await File.ReadAllTextAsync(Path.Combine(output, "commands.json"), CancellationToken.None))!.AsArray().Count;
+                        await File.ReadAllTextAsync(Path.Combine(output, "commands.json"), CancellationToken.None))!
+                    .AsArray().Count;
                 if (before != after)
                 {
                     throw new System.Diagnostics.UnreachableException("Historical resume repeated successful effects.");
                 }
+
                 await HistoricalCaptureScheduleTests.RunAsync(source, root, output);
             }
             finally

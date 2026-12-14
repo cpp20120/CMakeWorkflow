@@ -5,5 +5,4 @@ public sealed record WorkflowPlanView(
     string Workflow,
     string ManifestHash,
     bool Valid,
-
-List<WorkflowPlanNodeView> Nodes);
+    List<WorkflowPlanNodeView> Nodes);

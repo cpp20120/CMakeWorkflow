@@ -10,13 +10,14 @@ internal
 #else
 public
 #endif
-sealed record SnapshotFile(string Path, string Sha256, long Size)
+    sealed record SnapshotFile(string Path, string Sha256, long Size)
 {
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    [System.Text.Json.Serialization.JsonIgnore(Condition =
+        System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool Executable { get; init; }
 
     public static bool IsExecutable(string path) => !OperatingSystem.IsWindows() &&
-        (File.GetUnixFileMode(path) & UnixFileMode.UserExecute) != 0;
+                                                    (File.GetUnixFileMode(path) & UnixFileMode.UserExecute) != 0;
 
     public void ApplyMode(string path)
     {
@@ -24,7 +25,8 @@ sealed record SnapshotFile(string Path, string Sha256, long Size)
         {
             UnixFileMode mode = File.GetUnixFileMode(path);
             File.SetUnixFileMode(path, mode | UnixFileMode.UserExecute |
-                (UnixFileMode)((int)(mode & (UnixFileMode.GroupRead | UnixFileMode.OtherRead)) >> 2));
+                                       (UnixFileMode)((int)(mode & (UnixFileMode.GroupRead | UnixFileMode.OtherRead)) >>
+                                                      2));
         }
     }
 }
@@ -35,4 +37,4 @@ internal
 #else
 public
 #endif
-sealed record SnapshotManifest(int SchemaVersion, IReadOnlyList<SnapshotFile> Files);
+    sealed record SnapshotManifest(int SchemaVersion, IReadOnlyList<SnapshotFile> Files);

@@ -24,7 +24,8 @@ internal static class WorkflowRecipeGenerateCommand
         }
 
         int delimiter = Array.IndexOf(args, "--");
-        if (kind == "benchmark" && !args.AsSpan()[..(delimiter < 0 ? args.Length : delimiter)].Contains("--recipe", StringComparer.Ordinal))
+        if (kind == "benchmark" && !args.AsSpan()[..(delimiter < 0 ? args.Length : delimiter)]
+                .Contains("--recipe", StringComparer.Ordinal))
         {
             return await BenchmarkGenerateCommand.ExecuteAsync(args, ct);
         }
@@ -52,7 +53,8 @@ internal static class WorkflowRecipeGenerateCommand
         string? Single(string name)
         {
             string[] values = [.. options.Where(x => x.Name == name).Select(x => x.Value)];
-            return values.Length > 1 ? throw new ArgumentException($"Duplicate {kind} option: {name}.") : values.Length == 0 ? null : values[0];
+            return values.Length > 1 ? throw new ArgumentException($"Duplicate {kind} option: {name}.") :
+                values.Length == 0 ? null : values[0];
         }
 
         string Required(string name) => Single(name)
@@ -130,7 +132,7 @@ internal static class WorkflowRecipeGenerateCommand
     private static WorkflowDocument FromBenchmarkFile(byte[] bytes, Func<string, string> resolve)
     {
         BenchmarkRecipeV1 recipe = JsonSerializer.Deserialize(bytes, RecipeJson.Default.BenchmarkRecipeV1)
-                     ?? throw new JsonException("Empty Benchmark recipe.");
+                                   ?? throw new JsonException("Empty Benchmark recipe.");
         return recipe.BuildDirectory is null
             ? throw new ArgumentException("Benchmark buildDirectory is required.")
             : BenchmarkWorkflowBuilder.Build(recipe with
@@ -143,7 +145,7 @@ internal static class WorkflowRecipeGenerateCommand
     private static WorkflowDocument FromProfileFile(byte[] bytes, Func<string, string> resolve)
     {
         ProfileRecipeV1 recipe = JsonSerializer.Deserialize(bytes, RecipeJson.Default.ProfileRecipeV1)
-                     ?? throw new JsonException("Empty Profile recipe.");
+                                 ?? throw new JsonException("Empty Profile recipe.");
         return recipe.Variants is null || recipe.Variants.Any(v => v is null || v.BuildDirectory is null)
             ? throw new ArgumentException("Profile variants require buildDirectory.")
             : ProfileRecipeBuilder.Build(recipe with
@@ -156,7 +158,7 @@ internal static class WorkflowRecipeGenerateCommand
     private static WorkflowDocument FromTestFile(byte[] bytes, Func<string, string> resolve)
     {
         TestMatrixRecipeV1 recipe = JsonSerializer.Deserialize(bytes, RecipeJson.Default.TestMatrixRecipeV1)
-                     ?? throw new JsonException("Empty Test Matrix recipe.");
+                                    ?? throw new JsonException("Empty Test Matrix recipe.");
         return TestMatrixWorkflowBuilder.Build(recipe with
         {
             BuildDirectory = resolve(recipe.BuildDirectory)
@@ -166,26 +168,32 @@ internal static class WorkflowRecipeGenerateCommand
     private static WorkflowDocument FromBuildFile(byte[] bytes, Func<string, string> resolve)
     {
         BuildMatrixRecipeV1 recipe = JsonSerializer.Deserialize(bytes, RecipeJson.Default.BuildMatrixRecipeV1)
-                     ?? throw new JsonException("Empty Build Matrix recipe.");
+                                     ?? throw new JsonException("Empty Build Matrix recipe.");
         return recipe.Variants is null || recipe.Variants.Any(v => v is null || v.BuildDirectory is null)
             ? throw new ArgumentException("Build variants require buildDirectory.")
             : BuildMatrixWorkflowBuilder.Build(recipe with
             {
-                Variants = [.. recipe.Variants.Select(v =>
-                v with { BuildDirectory = resolve(v.BuildDirectory) })]
+                Variants =
+                [
+                    .. recipe.Variants.Select(v =>
+                        v with { BuildDirectory = resolve(v.BuildDirectory) })
+                ]
             });
     }
 
     private static WorkflowDocument FromBenchmarkMatrixFile(byte[] bytes, Func<string, string> resolve)
     {
         BenchmarkMatrixRecipeV1 recipe = JsonSerializer.Deserialize(bytes, RecipeJson.Default.BenchmarkMatrixRecipeV1)
-                     ?? throw new JsonException("Empty Benchmark Matrix recipe.");
+                                         ?? throw new JsonException("Empty Benchmark Matrix recipe.");
         return recipe.Variants is null || recipe.Variants.Any(v => v is null || v.BuildDirectory is null)
             ? throw new ArgumentException("Benchmark variants require buildDirectory.")
             : BenchmarkMatrixWorkflowBuilder.Build(recipe with
             {
-                Variants = [.. recipe.Variants.Select(v =>
-                v with { BuildDirectory = resolve(v.BuildDirectory) })]
+                Variants =
+                [
+                    .. recipe.Variants.Select(v =>
+                        v with { BuildDirectory = resolve(v.BuildDirectory) })
+                ]
             });
     }
 
@@ -201,17 +209,21 @@ internal static class WorkflowRecipeGenerateCommand
 
         ProfileVariant[] resolved = build is not null
             ? [new ProfileVariant("main", Path.GetFullPath(build))]
-            : [.. variants.Select(value =>
-            {
-                (string? Name, string? Value) = Pair(value, "--variant");
-                return new ProfileVariant(Name, Path.GetFullPath(Value));
-            })];
+            :
+            [
+                .. variants.Select(value =>
+                {
+                    (string? Name, string? Value) = Pair(value, "--variant");
+                    return new ProfileVariant(Name, Path.GetFullPath(Value));
+                })
+            ];
         return ProfileRecipeBuilder.Build(new ProfileRecipeV1("profile", 1, resolved,
             required("--target"), single("--config"), Integer(single("--repeats") ?? "3", "--repeats"),
             Number(single("--timeout-seconds") ?? "300", "--timeout-seconds"), arguments,
             single("--backend") ?? "auto", single("--mode") ?? "cpu", required("--platform"),
             single("--source-dir") is { } source ? Path.GetFullPath(source) : null, single("--preset"),
-            single("--pmc-events"), single("--pmc-interval") is { } interval ? Integer(interval, "--pmc-interval") : null,
+            single("--pmc-events"),
+            single("--pmc-interval") is { } interval ? Integer(interval, "--pmc-interval") : null,
             single("--memory-stall-event")));
     }
 
@@ -243,11 +255,14 @@ internal static class WorkflowRecipeGenerateCommand
         Func<string, string[]> many)
     {
         string? configuration = single("--config");
-        BuildVariantV1[] variants = [.. many("--variant").Select(value =>
-        {
-            (string? Name, string? Value) = Pair(value, "--variant");
-            return new BuildVariantV1(Name, Path.GetFullPath(Value), configuration);
-        })];
+        BuildVariantV1[] variants =
+        [
+            .. many("--variant").Select(value =>
+            {
+                (string? Name, string? Value) = Pair(value, "--variant");
+                return new BuildVariantV1(Name, Path.GetFullPath(Value), configuration);
+            })
+        ];
         return BuildMatrixWorkflowBuilder.Build(new BuildMatrixRecipeV1("build-matrix", 1,
             variants, many("--target")));
     }

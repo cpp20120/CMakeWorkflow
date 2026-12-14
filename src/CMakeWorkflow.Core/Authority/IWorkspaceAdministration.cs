@@ -10,7 +10,10 @@ internal interface IWorkspaceAdministration
     Task<WorkspaceCapabilityView> CapabilitiesAsync(WorkspaceIdRequest request, CancellationToken ct);
     Task<WorkspaceLifecyclePlanView> PlanArchiveAsync(WorkspaceArchivePlanRequest request, CancellationToken ct);
     Task<WorkspaceLifecyclePlanView> PlanTransitionAsync(WorkspaceTransitionPlanRequest request, CancellationToken ct);
-    Task<WorkspaceArchiveVerificationView> VerifyArchiveAsync(WorkspaceArchiveVerifyRequest request, CancellationToken ct);
+
+    Task<WorkspaceArchiveVerificationView> VerifyArchiveAsync(WorkspaceArchiveVerifyRequest request,
+        CancellationToken ct);
+
     Task<WorkspaceLifecycleReceiptView> ApplyAsync(WorkspaceLifecycleApplyRequest request, CancellationToken ct);
     Task<WorkspaceLifecycleReceiptView> ResumeRestoreAsync(WorkspaceRestoreResumeRequest request, CancellationToken ct);
     Task<WorkspaceLifecycleReceiptView> ReceiptAsync(WorkspaceOperationRequest request, CancellationToken ct);

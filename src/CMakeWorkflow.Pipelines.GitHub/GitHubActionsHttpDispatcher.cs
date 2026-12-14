@@ -13,8 +13,10 @@ namespace CMakeWorkflow.Pipelines.GitHub;
 public sealed class GitHubActionsHttpDispatcher(HttpClient client, string token) : IGitHubActionsDispatcher
 {
     private readonly HttpClient client = client ?? throw new ArgumentNullException(nameof(client));
-    private readonly string token = !string.IsNullOrWhiteSpace(token) ? token :
-        throw new ArgumentException("GitHub Actions write token is required.", nameof(token));
+
+    private readonly string token = !string.IsNullOrWhiteSpace(token)
+        ? token
+        : throw new ArgumentException("GitHub Actions write token is required.", nameof(token));
 
     public async Task<GitHubDispatchReceipt> DispatchOnceAsync(PipelineGitHubActionsStage stage,
         string correlationId, CancellationToken cancellationToken = default)
@@ -36,14 +38,15 @@ public sealed class GitHubActionsHttpDispatcher(HttpClient client, string token)
         });
 
         string workflow = stage.Workflow.StartsWith(".github/workflows/", StringComparison.Ordinal)
-            ? stage.Workflow[".github/workflows/".Length..] : stage.Workflow;
+            ? stage.Workflow[".github/workflows/".Length..]
+            : stage.Workflow;
         if (workflow.Contains('/', StringComparison.Ordinal))
         {
             throw new ArgumentException("GitHub workflow dispatch requires a workflow file name.", nameof(stage));
         }
 
         string uri = "https://api.github.com/repos/" + stage.Repository + "/actions/workflows/" +
-            Uri.EscapeDataString(workflow) + "/dispatches";
+                     Uri.EscapeDataString(workflow) + "/dispatches";
         using HttpRequestMessage request = new(HttpMethod.Post, uri);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         request.Headers.UserAgent.ParseAdd("CMakeWorkflow-Pipelines/1.0");
@@ -95,10 +98,12 @@ public sealed class GitHubActionsHttpDispatcher(HttpClient client, string token)
             {
                 break;
             }
+
             if (buffer.Length + count > limit)
             {
                 throw new InvalidDataException("GitHub dispatch receipt is too large.");
             }
+
             await buffer.WriteAsync(chunk.AsMemory(0, count), cancellationToken);
         }
 
@@ -112,9 +117,9 @@ public sealed class GitHubActionsHttpDispatcher(HttpClient client, string token)
         }
 
         string expectedApi = "https://api.github.com/repos/" + stage.Repository + "/actions/runs/" +
-            runId.ToString(CultureInfo.InvariantCulture);
+                             runId.ToString(CultureInfo.InvariantCulture);
         string expectedWeb = "https://github.com/" + stage.Repository + "/actions/runs/" +
-            runId.ToString(CultureInfo.InvariantCulture);
+                             runId.ToString(CultureInfo.InvariantCulture);
         return MatchingUrl(receipt, "run_url", expectedApi) && MatchingUrl(receipt, "html_url", expectedWeb)
             ? new GitHubDispatchReceipt(runId)
             : throw new InvalidDataException("GitHub dispatch receipt URLs do not match pinned repository and run ID.");

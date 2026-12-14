@@ -31,7 +31,6 @@ public static class ToolCatalog
     public static IReadOnlyList<ToolDefinition> ResolveProfiles(IEnumerable<string> profileIds,
         ToolPlatform platform)
     {
-
         string[] ids = [.. profileIds.Select(x => x.Trim())];
 
         if (ids.Length == 0)

@@ -25,20 +25,24 @@ internal static class ManagedProvisioningFaultTests
                 ["tooling", "plan", .. flags, "--binary-plan", plan, "--json"], ct);
             using (JsonDocument reviewed = JsonDocument.Parse(planResult))
             {
-                Check(!reviewed.RootElement.GetProperty("ready").GetBoolean(), "Provisioning fault fixture is already installed.");
+                Check(!reviewed.RootElement.GetProperty("ready").GetBoolean(),
+                    "Provisioning fault fixture is already installed.");
             }
 
             string approval = ReadApproval(approvalOutput, "Binary plan approval: ");
-            string[] apply = ["tooling", "setup", .. flags, "--binary-plan", plan, "--yes", "--plan-sha", approval, "--json"];
+            string[] apply =
+                ["tooling", "setup", .. flags, "--binary-plan", plan, "--yes", "--plan-sha", approval, "--json"];
             await InterruptAsync(faultCli, fresh, apply, "before-tool-publication", scratch.FullName, ct);
             (string afterStop, _) = await RunCommandAsync(cli, fresh,
                 ["tooling", "plan", .. flags, "--binary-plan", replay, "--json"], ct);
             using (JsonDocument pending = JsonDocument.Parse(afterStop))
             {
                 Check(!pending.RootElement.GetProperty("ready").GetBoolean() &&
-                    pending.RootElement.GetProperty("tools").EnumerateArray().All(tool => !tool.GetProperty("installed").GetBoolean()),
+                      pending.RootElement.GetProperty("tools").EnumerateArray()
+                          .All(tool => !tool.GetProperty("installed").GetBoolean()),
                     "Unpublished installation satisfied managed verification.");
             }
+
             byte[] expectedPlan = await File.ReadAllBytesAsync(plan, ct);
             byte[] actualPlan = await File.ReadAllBytesAsync(replay, ct);
             Check(expectedPlan.AsSpan().SequenceEqual(actualPlan),
@@ -56,10 +60,12 @@ internal static class ManagedProvisioningFaultTests
             string lockFile = Path.Combine(verifiedStore, "manifests", environment + ".capnp");
             Check(!File.Exists(lockFile), "The fault fixture requires an unpublished environment lock.");
             string[] publish = ["tooling", "lock", .. lockArgs, "--approve-sha", environment];
-            await InterruptAsync(faultCli, verifiedStore, publish, "before-environment-publication", scratch.FullName, ct);
+            await InterruptAsync(faultCli, verifiedStore, publish, "before-environment-publication", scratch.FullName,
+                ct);
             Check(!File.Exists(lockFile), "Interrupted environment publication left a visible lock.");
             _ = await RunCommandAsync(cli, verifiedStore, publish, ct);
-            _ = await RunCommandAsync(cli, verifiedStore, ["tooling", "verify", "--environment-lock", environment, "--json"], ct);
+            _ = await RunCommandAsync(cli, verifiedStore,
+                ["tooling", "verify", "--environment-lock", environment, "--json"], ct);
             await MeasureAdmissionAsync(verifiedStore, environment, ct);
 
             string project = Directory.CreateDirectory(Path.Combine(scratch.FullName, "project")).FullName;
@@ -68,10 +74,15 @@ internal static class ManagedProvisioningFaultTests
                 """, ct);
             string dependencyPlan = Path.Combine(scratch.FullName, "deps.capnp");
             (string dependencyResult, _) = await RunCommandAsync(cli, verifiedStore,
-                ["tooling", "vcpkg", "plan", project, "--binary-plan", dependencyPlan, "--environment-lock", environment], ct);
+            [
+                "tooling", "vcpkg", "plan", project, "--binary-plan", dependencyPlan, "--environment-lock", environment
+            ], ct);
             string dependency = dependencyResult.Trim();
-            string[] provision = ["tooling", "vcpkg", "install", project, "--yes", "--plan-sha", dependency,
-                "--binary-plan", dependencyPlan, "--environment-lock", environment];
+            string[] provision =
+            [
+                "tooling", "vcpkg", "install", project, "--yes", "--plan-sha", dependency,
+                "--binary-plan", dependencyPlan, "--environment-lock", environment
+            ];
             string receipt = Path.Combine(verifiedStore, "vcpkg", "projects", dependency, "receipt.capnp");
             await InterruptAsync(faultCli, verifiedStore, provision, "before-dependency-receipt", scratch.FullName, ct);
             Check(!File.Exists(receipt), "Interrupted dependency install left a visible receipt.");
@@ -94,10 +105,11 @@ internal static class ManagedProvisioningFaultTests
         try
         {
             WorkflowToolchainProvider provider = new();
-            WorkflowToolchainBinding binding = new(EnvironmentProfileId: "linux-managed-clang", Generator: "Ninja Multi-Config")
-            {
-                EnvironmentLockSha256 = environment
-            };
+            WorkflowToolchainBinding binding =
+                new(EnvironmentProfileId: "linux-managed-clang", Generator: "Ninja Multi-Config")
+                {
+                    EnvironmentLockSha256 = environment
+                };
             for (int sample = 1; sample <= 3; sample++)
             {
                 long start = Stopwatch.GetTimestamp();
@@ -117,10 +129,12 @@ internal static class ManagedProvisioningFaultTests
     {
         string store = Path.Combine(scratch, "verified");
         string plan = Path.Combine(scratch, "bootstrap.capnp");
-        string[] flags = ["--profile", "linux-clang", "--profile", "vcpkg", "--tool-policy", "ManagedOnly", "--binary-plan", plan];
+        string[] flags =
+            ["--profile", "linux-clang", "--profile", "vcpkg", "--tool-policy", "ManagedOnly", "--binary-plan", plan];
         (_, string approvalOutput) = await RunCommandAsync(cli, store, ["tooling", "plan", .. flags, "--json"], ct);
         string approval = ReadApproval(approvalOutput, "Binary plan approval: ");
-        _ = await RunCommandAsync(cli, store, ["tooling", "setup", .. flags, "--yes", "--plan-sha", approval, "--json"], ct);
+        _ = await RunCommandAsync(cli, store, ["tooling", "setup", .. flags, "--yes", "--plan-sha", approval, "--json"],
+            ct);
         return store;
     }
 
@@ -129,16 +143,20 @@ internal static class ManagedProvisioningFaultTests
         string request = Path.Combine(scratch, "verified-request.json");
         string plan = Path.Combine(scratch, "verified-plan.json");
         await File.WriteAllTextAsync(request, /*lang=json,strict*/ """
-            {"operationId":"92181c6a-8d76-40fa-a558-eac3088c3519","recipe":{"id":"managed-fault-fixture","revision":"1"},
-            "requirements":[{"component":{"value":"ninja"},"version":"1.13.1","provider":{"value":"managed-release"}}]}
-            """, ct);
-        (string document, string error) = await RunCommandAsync(cli, store, ["tooling", "provision", "plan", request], ct);
+                                                                   {"operationId":"92181c6a-8d76-40fa-a558-eac3088c3519","recipe":{"id":"managed-fault-fixture","revision":"1"},
+                                                                   "requirements":[{"component":{"value":"ninja"},"version":"1.13.1","provider":{"value":"managed-release"}}]}
+                                                                   """, ct);
+        (string document, string error) =
+            await RunCommandAsync(cli, store, ["tooling", "provision", "plan", request], ct);
         await File.WriteAllTextAsync(plan, document, ct);
         string approval = ReadApproval(error, "Provisioning plan SHA-256: ");
-        (string applied, _) = await RunCommandAsync(cli, store, ["tooling", "provision", "apply", plan, "--plan-sha", approval], ct);
+        (string applied, _) = await RunCommandAsync(cli, store,
+            ["tooling", "provision", "apply", plan, "--plan-sha", approval], ct);
         using JsonDocument result = JsonDocument.Parse(applied);
-        Check(result.RootElement.GetProperty("outcomes")[0].GetProperty("observation").GetProperty("state").GetString() == "AlreadySatisfied" &&
-              result.RootElement.GetProperty("binding").GetProperty("instances").GetArrayLength() == 1,
+        Check(
+            result.RootElement.GetProperty("outcomes")[0].GetProperty("observation").GetProperty("state").GetString() ==
+            "AlreadySatisfied" &&
+            result.RootElement.GetProperty("binding").GetProperty("instances").GetArrayLength() == 1,
             "Typed provisioning did not verify and bind the existing pinned Ninja installation.");
         _ = await RunCommandAsync(cli, store, ["tooling", "provision", "reconcile", plan, "--plan-sha", approval], ct);
         Console.WriteLine("Native typed plan verified and bound existing managed Ninja.");
@@ -154,7 +172,8 @@ internal static class ManagedProvisioningFaultTests
         ProcessStartInfo info = Info(cli, store, args);
         info.Environment["CMAKEWORKFLOW_TEST_PROVISION_BOUNDARY"] = boundary;
         info.Environment["CMAKEWORKFLOW_TEST_PROVISION_MARKER"] = marker;
-        using Process child = Process.Start(info) ?? throw new InvalidOperationException("Could not start provisioning.");
+        using Process child =
+            Process.Start(info) ?? throw new InvalidOperationException("Could not start provisioning.");
         Task<string> stdout = child.StandardOutput.ReadToEndAsync(ct);
         Task<string> stderr = child.StandardError.ReadToEndAsync(ct);
         try
@@ -163,9 +182,11 @@ internal static class ManagedProvisioningFaultTests
             {
                 await Task.Delay(50, ct);
             }
+
             if (child.HasExited)
             {
-                throw new InvalidOperationException("Provisioner exited before " + boundary + ": " + await stdout + await stderr);
+                throw new InvalidOperationException("Provisioner exited before " + boundary + ": " + await stdout +
+                                                    await stderr);
             }
 
             child.Kill(entireProcessTree: true);
@@ -182,7 +203,8 @@ internal static class ManagedProvisioningFaultTests
     private static async Task<(string Output, string Error)> RunCommandAsync(string cli, string store, string[] args,
         CancellationToken ct)
     {
-        using Process child = Process.Start(Info(cli, store, args)) ?? throw new InvalidOperationException("Could not start tooling.");
+        using Process child = Process.Start(Info(cli, store, args)) ??
+                              throw new InvalidOperationException("Could not start tooling.");
         Task<string> stdout = child.StandardOutput.ReadToEndAsync(ct);
         Task<string> stderr = child.StandardError.ReadToEndAsync(ct);
         try
@@ -206,6 +228,7 @@ internal static class ManagedProvisioningFaultTests
         {
             info.ArgumentList.Add(arg);
         }
+
         return info;
     }
 

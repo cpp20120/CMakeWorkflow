@@ -40,7 +40,7 @@ public sealed partial class DoctorSession
         _ = Directory.CreateDirectory(bindingDirectory);
 
         string binding = paths.Require(Path.Combine(bindingDirectory,
-                    CanonicalRequestId(requestId) + ".json"));
+            CanonicalRequestId(requestId) + ".json"));
 
         await CommitOnceAsync(binding, bindingBytes, ct);
         _ = Directory.CreateDirectory(Path.GetDirectoryName(manifest)!);
@@ -62,10 +62,13 @@ public sealed partial class DoctorSession
         string manifest = paths.Require(request.OutputPath);
         ProfileRecipeV1 recipe = request.Recipe with
         {
-            Variants = [.. request.Recipe.Variants.Select(v => v with
-            {
-                BuildDirectory = paths.Require(v.BuildDirectory)
-            })],
+            Variants =
+            [
+                .. request.Recipe.Variants.Select(v => v with
+                {
+                    BuildDirectory = paths.Require(v.BuildDirectory)
+                })
+            ],
             SourceDirectory = request.Recipe.SourceDirectory is null
                 ? null
                 : paths.Require(request.Recipe.SourceDirectory)
@@ -112,8 +115,11 @@ public sealed partial class DoctorSession
         string manifest = paths.Require(request.OutputPath);
         BuildMatrixRecipeV1 recipe = request.Recipe with
         {
-            Variants = [.. request.Recipe.Variants.Select(v =>
-                v with { BuildDirectory = paths.Require(v.BuildDirectory) })]
+            Variants =
+            [
+                .. request.Recipe.Variants.Select(v =>
+                    v with { BuildDirectory = paths.Require(v.BuildDirectory) })
+            ]
         };
         WorkflowDocument document = BuildMatrixWorkflowBuilder.Build(recipe);
         BuildMatrixPreparation prepared = new(1, manifest, Hash(document));
@@ -135,8 +141,11 @@ public sealed partial class DoctorSession
         string manifest = paths.Require(request.OutputPath);
         BenchmarkMatrixRecipeV1 recipe = request.Recipe with
         {
-            Variants = [.. request.Recipe.Variants.Select(v =>
-                v with { BuildDirectory = paths.Require(v.BuildDirectory) })]
+            Variants =
+            [
+                .. request.Recipe.Variants.Select(v =>
+                    v with { BuildDirectory = paths.Require(v.BuildDirectory) })
+            ]
         };
         WorkflowDocument document = BenchmarkMatrixWorkflowBuilder.Build(recipe);
         BenchmarkMatrixPreparation prepared = new(1, manifest, Hash(document));

@@ -26,7 +26,8 @@ internal static class DurableExecutionProcessTests
             "file(APPEND \"${CMAKE_CURRENT_LIST_DIR}/effects.txt\" \"effect\\n\")\n", CancellationToken.None);
         await File.WriteAllTextAsync(Path.Combine(source, "CMakeLists.txt"),
             "cmake_minimum_required(VERSION 3.26)\nproject(durable_effect NONE)\n" +
-            "add_custom_target(effect COMMAND \"${CMAKE_COMMAND}\" -P \"${CMAKE_CURRENT_SOURCE_DIR}/effect.cmake\")\n", CancellationToken.None);
+            "add_custom_target(effect COMMAND \"${CMAKE_COMMAND}\" -P \"${CMAKE_CURRENT_SOURCE_DIR}/effect.cmake\")\n",
+            CancellationToken.None);
         // Request codemodel before configure; preflight intentionally requires
         // observed configuration identity (not just a successful CMakeCache).
         string query = Path.Combine(build, ".cmake", "api", "v1", "query");
@@ -49,6 +50,7 @@ internal static class DurableExecutionProcessTests
         {
             id = store.SeedHistorical(workspace, "one", manifest, digest, 1, output).OperationId;
         }
+
         // Source JSON can change after acceptance: execution uses the snapshot.
         await File.WriteAllTextAsync(manifest, "{invalid-current-manifest}");
         using (DurableExecutionCoordinator coordinator = new(CancellationToken.None))
@@ -114,6 +116,7 @@ internal static class DurableExecutionProcessTests
         {
             throw new UnreachableException("Repeat changed external state.");
         }
+
         // Two distinct accepted requests may target the same directory, but only
         // the first one may reserve it. The reservation survives process restart.
         await File.WriteAllBytesAsync(manifest, original);

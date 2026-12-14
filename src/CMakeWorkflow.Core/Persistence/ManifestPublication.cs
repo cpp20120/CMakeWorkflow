@@ -20,18 +20,20 @@ internal static partial class OperationArtifactFile
 
         string temporaryName = ".cmwf-manifest-" + Guid.NewGuid().ToString("N") + ".tmp";
         string temporary = Path.Combine(workspace, temporaryName);
-        string[] components = directory == workspace ? [] :
-            Path.GetRelativePath(workspace, directory).Split(Path.DirectorySeparatorChar);
+        string[] components = directory == workspace
+            ? []
+            : Path.GetRelativePath(workspace, directory).Split(Path.DirectorySeparatorChar);
         bool created = false;
         try
         {
             await using (FileStream stream = new(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
-                4096, FileOptions.Asynchronous | FileOptions.WriteThrough))
+                             4096, FileOptions.Asynchronous | FileOptions.WriteThrough))
             {
                 created = true;
                 await stream.WriteAsync(bytes, ct);
                 await stream.FlushAsync(ct);
             }
+
             ct.ThrowIfCancellationRequested();
 
             if (OperatingSystem.IsWindows())
@@ -69,14 +71,18 @@ internal static partial class OperationArtifactFile
         {
             return false;
         }
+
         if (existing.Length != length)
         {
-            throw new ApplicationRefusal("manifest_changed", "The content-addressed manifest path contains different bytes.");
+            throw new ApplicationRefusal("manifest_changed",
+                "The content-addressed manifest path contains different bytes.");
         }
+
         byte[] data = new byte[length];
         await existing.ReadExactlyAsync(data, ct);
         return existing.ReadByte() != -1 || Convert.ToHexStringLower(SHA256.HashData(data)) != digest
-            ? throw new ApplicationRefusal("manifest_changed", "The content-addressed manifest path contains different bytes.")
+            ? throw new ApplicationRefusal("manifest_changed",
+                "The content-addressed manifest path contains different bytes.")
             : true;
     }
 
@@ -88,6 +94,7 @@ internal static partial class OperationArtifactFile
         {
             throw UnixOpenError(Marshal.GetLastPInvokeError());
         }
+
         using SafeFileHandle root = new(new IntPtr(rootFd), ownsHandle: true);
         SafeFileHandle? child = null;
         try
@@ -99,6 +106,7 @@ internal static partial class OperationArtifactFile
                 {
                     throw UnixOpenError(Marshal.GetLastPInvokeError());
                 }
+
                 SafeFileHandle next = new(new IntPtr(fd), ownsHandle: true);
                 child?.Dispose();
                 child = next;
@@ -144,6 +152,7 @@ internal static partial class OperationArtifactFile
                 opened.Add(parent);
                 RequireRealDirectory(parent);
             }
+
             try
             {
                 File.Move(temporary, destination);

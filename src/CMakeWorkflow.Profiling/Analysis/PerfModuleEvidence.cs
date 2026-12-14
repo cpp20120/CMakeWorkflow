@@ -13,7 +13,8 @@ internal sealed partial class PerfModuleEvidence
     private readonly List<Mapping> mappings = [];
     private long observed, rejected;
 
-    [GeneratedRegex(@"(?<time>\d+\.\d{9}):\s+PERF_RECORD_(?<type>MMAP2?)\s+(?<pid>\d+)/(?<tid>\d+):\s+\[0x(?<start>[0-9a-fA-F]+)\((?:0x)?(?<length>[0-9a-fA-F]+)\)\s+@\s+(?:0x)?(?<offset>[0-9a-fA-F]+)(?<metadata>[^\]]*)\]:\s+(?:[rwxps-]{4}\s+)?(?<path>.+)$")]
+    [GeneratedRegex(
+        @"(?<time>\d+\.\d{9}):\s+PERF_RECORD_(?<type>MMAP2?)\s+(?<pid>\d+)/(?<tid>\d+):\s+\[0x(?<start>[0-9a-fA-F]+)\((?:0x)?(?<length>[0-9a-fA-F]+)\)\s+@\s+(?:0x)?(?<offset>[0-9a-fA-F]+)(?<metadata>[^\]]*)\]:\s+(?:[rwxps-]{4}\s+)?(?<path>.+)$")]
     private static partial Regex Fields();
 
     [GeneratedRegex(@"<([0-9a-fA-F]{8,128})>")]
@@ -32,9 +33,11 @@ internal sealed partial class PerfModuleEvidence
         observed++;
         Match match = Fields().Match(line);
         if (!match.Success || !PerfSchedulerReplay.TryNanoseconds(match.Groups["time"].ValueSpan, out long time)
-            || !ParseIdentity(match, "pid", out uint pid) || !ParseIdentity(match, "tid", out uint tid)
-            || !ParseAddress(match, "start", out ulong start) || !ParseAddress(match, "length", out ulong length)
-            || !ParseAddress(match, "offset", out ulong offset) || length == 0 || start > ulong.MaxValue - length)
+                           || !ParseIdentity(match, "pid", out uint pid) || !ParseIdentity(match, "tid", out uint tid)
+                           || !ParseAddress(match, "start", out ulong start) ||
+                           !ParseAddress(match, "length", out ulong length)
+                           || !ParseAddress(match, "offset", out ulong offset) || length == 0 ||
+                           start > ulong.MaxValue - length)
         {
             rejected++;
             return true;
@@ -150,10 +153,19 @@ internal sealed partial class PerfModuleEvidence
         uint.TryParse(match.Groups[field].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out value);
 
     private static bool ParseAddress(Match match, string field, out ulong value) =>
-        ulong.TryParse(match.Groups[field].ValueSpan, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value);
+        ulong.TryParse(match.Groups[field].ValueSpan, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture,
+            out value);
 
     private static string Hex(ulong value) => FormattableString.Invariant($"0x{value:x}");
 
-    private readonly record struct Mapping(string Type, long Time, uint Pid, uint Tid, ulong Start, ulong Length,
-        ulong Offset, string Path, string? BuildId);
+    private readonly record struct Mapping(
+        string Type,
+        long Time,
+        uint Pid,
+        uint Tid,
+        ulong Start,
+        ulong Length,
+        ulong Offset,
+        string Path,
+        string? BuildId);
 }

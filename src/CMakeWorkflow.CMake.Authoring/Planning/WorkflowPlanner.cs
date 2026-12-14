@@ -29,10 +29,12 @@ public static class WorkflowPlanner
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ct.ThrowIfCancellationRequested();
-        WorkflowDocument document = JsonSerializer.Deserialize(snapshot, WorkflowDefinitionJson.Default.WorkflowDocument)
-                       ?? throw new ArgumentException("Empty workflow document.");
+        WorkflowDocument document =
+            JsonSerializer.Deserialize(snapshot, WorkflowDefinitionJson.Default.WorkflowDocument)
+            ?? throw new ArgumentException("Empty workflow document.");
         return LoadDocumentAsync(originalManifestPath, document,
-            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(snapshot)), only, controllerDirectory, ct, readGuard);
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(snapshot)), only, controllerDirectory, ct,
+            readGuard);
     }
 
     /// <summary>Plans a verified in-memory workflow with its original provenance and path base.</summary>
@@ -50,19 +52,22 @@ public static class WorkflowPlanner
         string file = Path.GetFullPath(originalManifestPath);
         readGuard?.Invoke(file);
         ct.ThrowIfCancellationRequested();
-        (List<WorkflowNode> ordered, Dictionary<string, string[]> dependencies, Dictionary<string, WorkflowNode> nodes) = ValidateGraph(document, only);
+        (List<WorkflowNode> ordered, Dictionary<string, string[]> dependencies,
+            Dictionary<string, WorkflowNode> nodes) = ValidateGraph(document, only);
 
         string directory = Path.GetDirectoryName(file)!;
         foreach (WorkflowNode? node in ordered)
         {
             foreach (WorkflowArtifactInput? input in node.Inputs.Where(x => x.Path is not null))
             {
-                readGuard?.Invoke(manifestArtifacts?.Input(input.Path!) ?? WorkflowArtifacts.ManifestPath(directory, input.Path!));
+                readGuard?.Invoke(manifestArtifacts?.Input(input.Path!) ??
+                                  WorkflowArtifacts.ManifestPath(directory, input.Path!));
             }
 
             foreach (WorkflowArtifactOutput? declared in node.Outputs.Where(x => x.Root == "manifest"))
             {
-                readGuard?.Invoke(manifestArtifacts?.Output(declared) ?? WorkflowArtifacts.ManifestPath(directory, declared.Path));
+                readGuard?.Invoke(manifestArtifacts?.Output(declared) ??
+                                  WorkflowArtifacts.ManifestPath(directory, declared.Path));
             }
         }
 
@@ -90,10 +95,12 @@ public static class WorkflowPlanner
                 {
                     snapshotDiagnostics.Add(new("Error", "Snapshot executable does not exist."));
                 }
+
                 if (!Directory.Exists(snapshotWorkingDirectory))
                 {
                     snapshotDiagnostics.Add(new("Error", "Snapshot working directory does not exist."));
                 }
+
                 // Synthetic context is for stable report shape only. No CMake inspection,
                 // build-tree ownership, or toolchain resolution is performed for this node.
                 plan.Add(new PlannedNode(node, new CMakeTargetRef(location, "", null),
@@ -107,19 +114,23 @@ public static class WorkflowPlanner
             if (node.Kind == "format_check")
             {
                 string declared = document.Contexts[node.Context!]?.SourceDirectory ??
-                    throw new ArgumentException($"{node.Id}: format_check requires context.sourceDirectory.");
+                                  throw new ArgumentException(
+                                      $"{node.Id}: format_check requires context.sourceDirectory.");
                 string source = BuildTreeOwnership.CanonicalPath(Path.GetFullPath(declared, directory));
                 string cmakeLists = Path.Combine(source, "CMakeLists.txt");
                 readGuard?.Invoke(source);
                 readGuard?.Invoke(cmakeLists);
                 List<PlanDiagnostic> formatDiagnostics =
                 [
-                    new("Runtime", "Read-only source formatting check. The execution host resolves tools and discovers files at dispatch.")
+                    new("Runtime",
+                        "Read-only source formatting check. The execution host resolves tools and discovers files at dispatch.")
                 ];
                 if (!File.Exists(cmakeLists))
                 {
-                    formatDiagnostics.Add(new("Error", "Formatting requires an existing source directory with CMakeLists.txt."));
+                    formatDiagnostics.Add(new("Error",
+                        "Formatting requires an existing source directory with CMakeLists.txt."));
                 }
+
                 plan.Add(new PlannedNode(node, new CMakeTargetRef(source, "", null), source, dependencies[node.Id],
                     new RequestedBuildContext(source, SourceDirectory: source, Mode: "observe"),
                     new ObservedBuildContext { BuildDirectory = source, State = "Source" }, formatDiagnostics)
@@ -131,7 +142,8 @@ public static class WorkflowPlanner
 
             WorkflowNode owner = node.Kind is "run" or "profile" ? nodes[node.From!] : node;
             string contextName = owner.Context!;
-            if (!contexts.TryGetValue(contextName, out (RequestedBuildContext Request, ObservedBuildContext Observed) context))
+            if (!contexts.TryGetValue(contextName,
+                    out (RequestedBuildContext Request, ObservedBuildContext Observed) context))
             {
                 WorkflowContext? spec = document.Contexts[contextName];
                 if (spec is null || string.IsNullOrWhiteSpace(spec.BuildDirectory))
@@ -192,17 +204,22 @@ public static class WorkflowPlanner
                     if (document.SchemaVersion != 2 || source is null || mode != "managed" ||
                         spec.ProvenancePolicy != "strict" || spec.ConfigurePreset is not null)
                     {
-                        throw new InvalidDataException("invalid-variant-context: a variant requires strict managed configure without a preset.");
+                        throw new InvalidDataException(
+                            "invalid-variant-context: a variant requires strict managed configure without a preset.");
                     }
-                    EvaluatedVariant variant = await BuildVariantConfiguration.LoadAsync(source, binding, ct, readGuard);
+
+                    EvaluatedVariant variant =
+                        await BuildVariantConfiguration.LoadAsync(source, binding, ct, readGuard);
                     BuildVariantConfiguration.MatchContext(variant, spec.Toolchain, spec.Configuration, spec.Generator);
                     string variantTree = BuildVariantConfiguration.CheckedPath(source,
                         BuildVariantConfiguration.BuildDirectory(variant), readGuard);
                     if (!PathComparer.Equals(path, variantTree))
                     {
-                        throw new InvalidDataException("variant-build-tree-mismatch: use the directory declared by the variant.");
+                        throw new InvalidDataException(
+                            "variant-build-tree-mismatch: use the directory declared by the variant.");
                     }
                 }
+
                 context = (new RequestedBuildContext(path, spec.Configuration, spec.ConfigurePreset, source,
                     spec.ProvenancePolicy, mode, spec.Generator), observed);
                 contexts.Add(contextName, context);
@@ -216,11 +233,11 @@ public static class WorkflowPlanner
             }
 
             bool deferred = node.Kind is not ("inspect" or "configure") &&
-                prerequisites.HasConfigureAncestor(node.Id, target.BuildDirectory);
+                            prerequisites.HasConfigureAncestor(node.Id, target.BuildDirectory);
             List<PlanDiagnostic> diagnostics =
             [
                 new("Observed",
-                $"Session mode={context.Request.Mode}; policy={context.Request.ProvenancePolicy}; generation={context.Observed.IndexFile ?? "Unknown"}; provenance={context.Observed.PresetState}.")
+                    $"Session mode={context.Request.Mode}; policy={context.Request.ProvenancePolicy}; generation={context.Observed.IndexFile ?? "Unknown"}; provenance={context.Observed.PresetState}.")
             ];
             foreach (string message in context.Observed.Diagnostics)
             {
@@ -359,11 +376,14 @@ public static class WorkflowPlanner
 
             if (compilerCache is not null && node.Kind is "configure" or "build" or "invoke")
             {
-                diagnostics.Add(new("Runtime", $"Compiler cache profile '{compilerCache}' is resolved on the execution host."));
+                diagnostics.Add(new("Runtime",
+                    $"Compiler cache profile '{compilerCache}' is resolved on the execution host."));
             }
+
             if (node.ActionCache)
             {
-                diagnostics.Add(new("Runtime", "The verified action key and output are resolved on the execution host."));
+                diagnostics.Add(
+                    new("Runtime", "The verified action key and output are resolved on the execution host."));
             }
 
             plan.Add(new PlannedNode(node, target, workingDirectory, dependencies[node.Id],
@@ -377,7 +397,8 @@ public static class WorkflowPlanner
             prerequisites.Record(node.Id, node.Kind, target.BuildDirectory, target.Configuration);
         }
 
-        foreach (IGrouping<string, PlannedNode> tree in plan.Where(n => n.Definition.Kind is not ("inspect" or "profile_snapshot" or "format_check"))
+        foreach (IGrouping<string, PlannedNode> tree in plan.Where(n =>
+                         n.Definition.Kind is not ("inspect" or "profile_snapshot" or "format_check"))
                      .GroupBy(n => n.Target.BuildDirectory, PathComparer))
         {
             if (tree.Select(n => (n.Requested.Mode, n.Requested.ProvenancePolicy)).Distinct().Count() != 1)
@@ -397,9 +418,11 @@ public static class WorkflowPlanner
                 throw new ArgumentException(
                     "Aliases of one physical build tree must use the same compiler cache profile.");
             }
+
             if (tree.Select(n => n.VariantBinding).Distinct().Count() != 1)
             {
-                throw new InvalidDataException("variant-build-tree-conflict: aliases of a tree must use the same variant.");
+                throw new InvalidDataException(
+                    "variant-build-tree-conflict: aliases of a tree must use the same variant.");
             }
         }
 
@@ -422,8 +445,9 @@ public static class WorkflowPlanner
                                                        && value.All(c =>
                                                            char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-');
 
-    internal static (List<WorkflowNode> Ordered, Dictionary<string, string[]> Dependencies, Dictionary<string, WorkflowNode> Nodes) ValidateGraph(
-        WorkflowDocument document, IReadOnlyList<string> only)
+    internal static (List<WorkflowNode> Ordered, Dictionary<string, string[]> Dependencies,
+        Dictionary<string, WorkflowNode> Nodes) ValidateGraph(
+            WorkflowDocument document, IReadOnlyList<string> only)
     {
         if (document.SchemaVersion is not (1 or 2))
         {
@@ -449,10 +473,12 @@ public static class WorkflowPlanner
             {
                 throw new ArgumentException($"{node.Id}: {node.Kind} requires schemaVersion 2.");
             }
+
             if (node.ActionCache && document.SchemaVersion != 2)
             {
                 throw new ArgumentException($"{node.Id}: actionCache requires schemaVersion 2.");
             }
+
             if (node.Metrics is not null)
             {
                 if (document.SchemaVersion != 2 || node.Kind != "run" || node.ActionCache)
@@ -462,7 +488,9 @@ public static class WorkflowPlanner
 
                 BenchmarkMetricExtractor.Validate(node.Metrics);
             }
-            if (node.BenchmarkTrial is not null && (document.SchemaVersion != 2 || node.Kind != "run" || node.ActionCache))
+
+            if (node.BenchmarkTrial is not null &&
+                (document.SchemaVersion != 2 || node.Kind != "run" || node.ActionCache))
             {
                 throw new ArgumentException($"{node.Id}: benchmarkTrial requires an uncached schema-v2 run.");
             }
@@ -499,7 +527,8 @@ public static class WorkflowPlanner
 
             if (node.Kind is "run" or "profile")
             {
-                if (node.From is null || !nodes.TryGetValue(node.From, out WorkflowNode? source) || source.Kind != "build")
+                if (node.From is null || !nodes.TryGetValue(node.From, out WorkflowNode? source) ||
+                    source.Kind != "build")
                 {
                     throw new ArgumentException($"{node.Id}: from must refer to a build node.");
                 }
@@ -522,17 +551,21 @@ public static class WorkflowPlanner
 
     private static void ValidateNode(WorkflowNode n)
     {
-        if (n.Kind is not ("inspect" or "configure" or "build" or "invoke" or "run" or "profile" or "profile_snapshot" or "ctest" or "format_check"))
+        if (n.Kind is not ("inspect" or "configure" or "build" or "invoke" or "run" or "profile" or "profile_snapshot"
+            or "ctest" or "format_check"))
         {
             throw new ArgumentException($"{n.Id}: unknown workflow node kind.");
         }
 
         if (n.DependsOn is null || n.Arguments is null || n.Environment is null || n.Resources is null ||
             n.Options is null
-            || n.DependsOn.Any(string.IsNullOrWhiteSpace) || n.Arguments.Any(a => a is null || a.Contains('\0', StringComparison.Ordinal))
+            || n.DependsOn.Any(string.IsNullOrWhiteSpace) ||
+            n.Arguments.Any(a => a is null || a.Contains('\0', StringComparison.Ordinal))
             || n.Resources.Any(string.IsNullOrWhiteSpace)
-            || n.Options.Any(e => string.IsNullOrWhiteSpace(e.Key) || e.Value is null || e.Value.Contains('\0', StringComparison.Ordinal))
-            || n.Environment.Any(e => string.IsNullOrEmpty(e.Key) || e.Key.Contains('=', StringComparison.Ordinal) || e.Key.Contains('\0', StringComparison.Ordinal)
+            || n.Options.Any(e =>
+                string.IsNullOrWhiteSpace(e.Key) || e.Value is null || e.Value.Contains('\0', StringComparison.Ordinal))
+            || n.Environment.Any(e => string.IsNullOrEmpty(e.Key) || e.Key.Contains('=', StringComparison.Ordinal) ||
+                                      e.Key.Contains('\0', StringComparison.Ordinal)
                                       || e.Value is null || e.Value.Contains('\0', StringComparison.Ordinal)))
         {
             throw new ArgumentException($"{n.Id}: invalid dependencies, arguments, environment or resources.");
@@ -571,7 +604,8 @@ public static class WorkflowPlanner
                 n.SnapshotSha256 is null || !WorkflowArtifacts.ValidSha256(n.SnapshotSha256) ||
                 n.Environment.Count != 0 || n.Inputs is not { Count: 0 } || n.Outputs is not { Count: 0 })
             {
-                throw new ArgumentException($"{n.Id}: profile_snapshot requires absolute executable/cwd, SHA256 and no CMake context, environment or declared artifacts.");
+                throw new ArgumentException(
+                    $"{n.Id}: profile_snapshot requires absolute executable/cwd, SHA256 and no CMake context, environment or declared artifacts.");
             }
         }
         else if (n.SnapshotExecutable is not null || n.SnapshotSha256 is not null)
@@ -582,7 +616,8 @@ public static class WorkflowPlanner
         if (n.HarnessDirectory is not null)
         {
             if (n.Kind != "invoke" || string.IsNullOrWhiteSpace(n.HarnessDirectory)
-                                   || Path.IsPathRooted(n.HarnessDirectory) || n.HarnessDirectory.Contains('\0', StringComparison.Ordinal)
+                                   || Path.IsPathRooted(n.HarnessDirectory) ||
+                                   n.HarnessDirectory.Contains('\0', StringComparison.Ordinal)
                                    || n.HarnessDirectory.Split(['/', '\\']).Any(p => p is ".." or "." or ""))
             {
                 throw new ArgumentException(
@@ -598,26 +633,33 @@ public static class WorkflowPlanner
         string profileBackend = n.Options.GetValueOrDefault("backend", "auto");
         bool etwCounters = profileBackend == "etw" || (profileBackend == "auto" && OperatingSystem.IsWindows());
         bool counterMode = n.Options.GetValueOrDefault("mode", "cpu") == "counters";
+
         static bool PmcName(string name) => name.Length is > 0 and <= 128
-            && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.');
+                                            && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.');
+
         if (n.Options.TryGetValue("memoryStallEvent", out string? memoryEvent)
-            && (!counterMode || (etwCounters ? !PmcName(memoryEvent)
+            && (!counterMode || (etwCounters
+                ? !PmcName(memoryEvent)
                 : profileBackend is not ("perf" or "auto") || memoryEvent is not (
                     "cycle_activity.stalls_mem_any" or "cycle_activity.stalls_mem_any:u"
                     or "cycle_activity.stalls_mem_any:k" or "ex_no_retire.load_not_complete"
                     or "ex_no_retire.load_not_complete:u" or "ex_no_retire.load_not_complete:k"))))
         {
-            throw new ArgumentException($"{n.Id}: memoryStallEvent requires counters mode and a supported backend event.");
+            throw new ArgumentException(
+                $"{n.Id}: memoryStallEvent requires counters mode and a supported backend event.");
         }
+
         if (n.Options.TryGetValue("pmcEvents", out string? pmcEvents))
         {
             string[] pmcNames = pmcEvents.Split(',', StringSplitOptions.TrimEntries);
             if (!etwCounters || !counterMode || pmcNames.Length is < 1 or > 4 || pmcNames.Any(n => !PmcName(n))
                 || pmcNames.Distinct(StringComparer.OrdinalIgnoreCase).Count() != pmcNames.Length)
             {
-                throw new ArgumentException($"{n.Id}: pmcEvents requires ETW counters mode and 1–4 distinct source names.");
+                throw new ArgumentException(
+                    $"{n.Id}: pmcEvents requires ETW counters mode and 1–4 distinct source names.");
             }
         }
+
         if (n.Options.TryGetValue("pmcInterval", out string? pmcInterval)
             && (!etwCounters || !counterMode || !int.TryParse(pmcInterval,
                 System.Globalization.CultureInfo.InvariantCulture, out int parsedInterval) || parsedInterval < 4096))
@@ -643,17 +685,21 @@ public static class WorkflowPlanner
         }
 
         if (n.Kind == "format_check" && (n.Target is not null || n.From is not null ||
-            n.WorkingDirectory is not null || n.Environment.Count != 0 || n.Constraints is not null ||
-            n.Inputs.Count != 0 || n.Outputs.Count != 0 ||
-            n.Arguments is not ([] or ["cpp" or "cmake" or "all"] or ["cmake", "managed"])))
+                                         n.WorkingDirectory is not null || n.Environment.Count != 0 ||
+                                         n.Constraints is not null ||
+                                         n.Inputs.Count != 0 || n.Outputs.Count != 0 ||
+                                         n.Arguments is not ([] or ["cpp" or "cmake" or "all"] or
+                                             ["cmake", "managed"])))
         {
-            throw new ArgumentException($"{n.Id}: format_check accepts a context and language (cpp, cmake or all). Only cmake supports the optional managed policy.");
+            throw new ArgumentException(
+                $"{n.Id}: format_check accepts a context and language (cpp, cmake or all). Only cmake supports the optional managed policy.");
         }
 
         if (n.Kind == "inspect" && n.Outputs.Count != 0)
         {
             throw new ArgumentException($"{n.Id}: inspect cannot produce declared artifacts.");
         }
+
         if (n.ActionCache && (n.Kind != "run" || n.Inputs.Count == 0 || n.Constraints is not null
                               || n.Outputs is not [{ Fresh: true, Root: "manifest" }]))
         {
@@ -665,13 +711,13 @@ public static class WorkflowPlanner
         foreach (WorkflowArtifactInput input in n.Inputs)
         {
             if ((input.Path is null && input.From is null) || (input.Path is not null
-                                                         && (string.IsNullOrWhiteSpace(input.Path) ||
-                                                             input.Path.Contains('\0', StringComparison.Ordinal)))
-                                                         || (input.From is not null && (!IsIdentifier(input.From) ||
-                                                             !IsIdentifier(input.Artifact)))
-                                                         || (input.From is null && input.Artifact is not null)
-                                                         || (input.Sha256 is not null &&
-                                                         !WorkflowArtifacts.ValidSha256(input.Sha256)))
+                                                               && (string.IsNullOrWhiteSpace(input.Path) ||
+                                                                   input.Path.Contains('\0', StringComparison.Ordinal)))
+                                                           || (input.From is not null && (!IsIdentifier(input.From) ||
+                                                               !IsIdentifier(input.Artifact)))
+                                                           || (input.From is null && input.Artifact is not null)
+                                                           || (input.Sha256 is not null &&
+                                                               !WorkflowArtifacts.ValidSha256(input.Sha256)))
             {
                 throw new ArgumentException($"{n.Id}: invalid input artifact declaration.");
             }
@@ -680,11 +726,12 @@ public static class WorkflowPlanner
         foreach (WorkflowArtifactOutput output in n.Outputs)
         {
             if (!IsIdentifier(output.Name) || !names.Add(output.Name)
-                                           || string.IsNullOrWhiteSpace(output.Path) || output.Path.Contains('\0', StringComparison.Ordinal)
+                                           || string.IsNullOrWhiteSpace(output.Path) ||
+                                           output.Path.Contains('\0', StringComparison.Ordinal)
                                            || output.Root is not ("manifest" or "run")
                                            || (output.Root == "run" && (Path.IsPathRooted(output.Path)
-                                                                       || output.Path.Split(['/', '\\'])
-                                                                           .Any(x => x is "" or "." or ".."))))
+                                                                        || output.Path.Split(['/', '\\'])
+                                                                            .Any(x => x is "" or "." or ".."))))
             {
                 throw new ArgumentException($"{n.Id}: invalid output artifact declaration.");
             }

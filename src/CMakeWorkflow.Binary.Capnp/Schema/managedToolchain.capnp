@@ -118,4 +118,5 @@ struct EcosystemEnvironmentLock {
   runtimeAllowsLinks @11 :Bool;
   managerAllowsLinks @12 :Bool;
   runtimeExpandedByteLimit @13 :Int64;
+  sdkWorkload @14 :Text;
 }

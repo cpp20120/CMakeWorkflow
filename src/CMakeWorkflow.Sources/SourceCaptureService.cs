@@ -17,6 +17,7 @@ public sealed class SourceCaptureService(ISourceSnapshotStore store, GitSourceSe
         {
             throw new InvalidDataException("Git selection contains no existing regular files.");
         }
+
         ct.ThrowIfCancellationRequested();
         string snapshotId = await _store.CaptureAsync(selected.RepositoryRoot, selected.Files, ct);
         return new GitSourceCapture(snapshotId, selected);

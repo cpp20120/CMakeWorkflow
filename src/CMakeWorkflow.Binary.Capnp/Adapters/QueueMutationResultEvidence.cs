@@ -8,8 +8,12 @@ public sealed record QueueMutationObservationEvidence(string Name, string Status
 public sealed record QueueMutationCompileFailureEvidence(string Name, int ExitCode, bool TimedOut, string Output);
 
 /// <summary>Ordered queue-mutation observations and an optional observed compiler failure.</summary>
-public sealed record QueueMutationResultEvidence(string TrialJournal, string DefinitionDocumentId, string Status,
-    string ReportSha256, IReadOnlyList<QueueMutationObservationEvidence> Observations,
+public sealed record QueueMutationResultEvidence(
+    string TrialJournal,
+    string DefinitionDocumentId,
+    string Status,
+    string ReportSha256,
+    IReadOnlyList<QueueMutationObservationEvidence> Observations,
     QueueMutationCompileFailureEvidence? CompileFailure)
 {
     private static readonly string[] VariantNames =
@@ -19,13 +23,15 @@ public sealed record QueueMutationResultEvidence(string TrialJournal, string Def
 
     private void Validate()
     {
-        if (!Guid.TryParseExact(TrialJournal, "N", out Guid id) || id == Guid.Empty || id.ToString("N") != TrialJournal ||
+        if (!Guid.TryParseExact(TrialJournal, "N", out Guid id) || id == Guid.Empty ||
+            id.ToString("N") != TrialJournal ||
             !MutationResultEvidence.IsDigest(DefinitionDocumentId) || !MutationResultEvidence.IsDigest(ReportSha256) ||
             Status is not ("succeeded" or "failed" or "canceled") || Observations.Count > VariantNames.Length ||
             (Observations.Count == 0 && CompileFailure is null))
         {
             throw new InvalidDataException("Invalid queue mutation result.");
         }
+
         for (int i = 0; i < Observations.Count; i++)
         {
             QueueMutationObservationEvidence entry = Observations[i];
@@ -36,14 +42,19 @@ public sealed record QueueMutationResultEvidence(string TrialJournal, string Def
                 throw new InvalidDataException("Queue mutation observations are not an admitted ordered prefix.");
             }
         }
+
         if (CompileFailure is { } failure && (Status != "failed" || Observations.Count >= VariantNames.Length ||
-            failure.Name != VariantNames[Observations.Count] || failure.Output is null ||
-            (!failure.TimedOut && failure.ExitCode == 0) || (Observations.Count > 0 && Observations[0].Status != "PASS")))
+                                              failure.Name != VariantNames[Observations.Count] ||
+                                              failure.Output is null ||
+                                              (!failure.TimedOut && failure.ExitCode == 0) || (Observations.Count > 0 &&
+                                                  Observations[0].Status != "PASS")))
         {
             throw new InvalidDataException("Invalid observed queue mutation compiler failure.");
         }
+
         if (Status == "succeeded" && (CompileFailure is not null || Observations.Count != VariantNames.Length ||
-            Observations[0].Status != "PASS" || Observations.Skip(1).Any(entry => entry.Status != "KILLED(assertion)")))
+                                      Observations[0].Status != "PASS" || Observations.Skip(1)
+                                          .Any(entry => entry.Status != "KILLED(assertion)")))
         {
             throw new InvalidDataException("Successful queue mutation result is incomplete or unsuccessful.");
         }
@@ -67,6 +78,7 @@ public sealed record QueueMutationResultEvidence(string TrialJournal, string Def
             entries[i].SetStatus(entry.Status);
             entries[i].SetOutput(entry.Output);
         }
+
         if (CompileFailure is { } failure)
         {
             root.SetCompileFailedVariant(failure.Name);
@@ -74,6 +86,7 @@ public sealed record QueueMutationResultEvidence(string TrialJournal, string Def
             root.SetCompileTimedOut(failure.TimedOut);
             root.SetCompileOutput(failure.Output);
         }
+
         return CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
     }
 
@@ -84,17 +97,25 @@ public sealed record QueueMutationResultEvidence(string TrialJournal, string Def
         {
             throw new InvalidDataException("Unsupported queue mutation result.");
         }
+
         List<QueueMutationObservationEvidence> observations = new(root.Observations.Count);
         foreach (Wire.Observation.Reader entry in root.Observations)
         {
-            observations.Add(new(Required(entry.DecodeName()), Required(entry.DecodeStatus()), Required(entry.DecodeOutput())));
+            observations.Add(new(Required(entry.DecodeName()), Required(entry.DecodeStatus()),
+                Required(entry.DecodeOutput())));
         }
+
         QueueMutationCompileFailureEvidence? failure = root.DecodeCompileFailedVariant() is { } name
-            ? new(name, root.CompileExitCode, root.CompileTimedOut, Required(root.DecodeCompileOutput())) : null;
-        QueueMutationResultEvidence value = new(Required(root.DecodeTrialJournal()), Required(root.DecodeDefinitionDocumentId()),
+            ? new(name, root.CompileExitCode, root.CompileTimedOut, Required(root.DecodeCompileOutput()))
+            : null;
+        QueueMutationResultEvidence value = new(Required(root.DecodeTrialJournal()),
+            Required(root.DecodeDefinitionDocumentId()),
             Required(root.DecodeStatus()), Required(root.DecodeReportSha256()), observations, failure);
-        return frame.SequenceEqual(value.Encode()) ? value : throw new InvalidDataException("Noncanonical queue mutation result.");
+        return frame.SequenceEqual(value.Encode())
+            ? value
+            : throw new InvalidDataException("Noncanonical queue mutation result.");
     }
 
-    private static string Required(string? value) => value ?? throw new InvalidDataException("Missing queue mutation field.");
+    private static string Required(string? value) =>
+        value ?? throw new InvalidDataException("Missing queue mutation field.");
 }

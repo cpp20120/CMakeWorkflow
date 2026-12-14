@@ -10,7 +10,8 @@ public static class WeakMemoryCampaign
     public static Task<int> RunAsync(string sourceRoot, string protocol,
         string relacyRoot, string compiler, int timeoutSeconds, string reportPath,
         string? mutant, CancellationToken ct) =>
-        CampaignService.WeakMemoryAsync(new(sourceRoot, protocol, relacyRoot, compiler, timeoutSeconds, reportPath, mutant), ct);
+        CampaignService.WeakMemoryAsync(
+            new(sourceRoot, protocol, relacyRoot, compiler, timeoutSeconds, reportPath, mutant), ct);
 
     internal static Dictionary<string, IReadOnlyList<RelacyVariant>> Prepare(string sourceRoot, string protocol,
         string? mutant)
@@ -20,18 +21,25 @@ public static class WeakMemoryCampaign
         {
             throw new ArgumentException($"Unknown protocol: {protocol}");
         }
+
         SourceCases generator = new(sourceRoot);
         Dictionary<string, IReadOnlyList<RelacyVariant>> variants = protocols.Keys
-            .Where(name => protocol == "all" || name == protocol).ToDictionary(name => name, generator.Generate, StringComparer.Ordinal);
+            .Where(name => protocol == "all" || name == protocol)
+            .ToDictionary(name => name, generator.Generate, StringComparer.Ordinal);
         return mutant is not null && !variants.Values.SelectMany(items => items)
-                .Any(item => item.Name == mutant && mutant != "baseline")
+            .Any(item => item.Name == mutant && mutant != "baseline")
             ? throw new ArgumentException($"Unknown mutant for protocol '{protocol}': {mutant}")
             : variants;
     }
 
-    internal static IReadOnlyList<WeakMemoryPlannedCheck> Plan(Dictionary<string, IReadOnlyList<RelacyVariant>> variants, string? mutant) =>
-        [.. variants.SelectMany(pair => pair.Value.Where(item => mutant is null || item.Name == "baseline" || item.Name == mutant)
-            .SelectMany(item => item.Suites.Select(suite => new WeakMemoryPlannedCheck($"{pair.Key}/{item.Name}/{suite.Name}", suite.Expected))))];
+    internal static IReadOnlyList<WeakMemoryPlannedCheck> Plan(
+        Dictionary<string, IReadOnlyList<RelacyVariant>> variants, string? mutant) =>
+    [
+        .. variants.SelectMany(pair => pair.Value
+            .Where(item => mutant is null || item.Name == "baseline" || item.Name == mutant)
+            .SelectMany(item => item.Suites.Select(suite =>
+                new WeakMemoryPlannedCheck($"{pair.Key}/{item.Name}/{suite.Name}", suite.Expected))))
+    ];
 
     internal static async Task<int> RunCoreAsync(WeakMemoryDefinitionEvidence definition, string reportPath,
         Dictionary<string, IReadOnlyList<RelacyVariant>> variants, CampaignTrialEvidence trials,
@@ -146,17 +154,25 @@ public static class WeakMemoryCampaign
                             _ => -1
                         };
                         bool passed = !result.TimedOut && config.Success && expected.Contains(status)
-                                     && result.ExitCode == code;
+                                      && result.ExitCode == code;
                         string kind = name == "baseline"
                             ? "baseline"
                             : expected.SequenceEqual(["SUCCESS"])
                                 ? "survivor-control"
                                 : "counterexample";
-                        observations.Checks.Add(new($"{protocolName}/{name}/{suiteName}", kind, passed, status, expected,
-                            result.ExitCode, match.Success ? int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.CurrentCulture) : null,
+                        observations.Checks.Add(new($"{protocolName}/{name}/{suiteName}", kind, passed, status,
+                            expected,
+                            result.ExitCode,
+                            match.Success
+                                ? int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.CurrentCulture)
+                                : null,
                             config.Success ? config.Groups[1].Value : null,
-                            config.Success ? int.Parse(config.Groups[2].Value, System.Globalization.CultureInfo.CurrentCulture) : null,
-                            config.Success ? int.Parse(config.Groups[3].Value, System.Globalization.CultureInfo.CurrentCulture) : null,
+                            config.Success
+                                ? int.Parse(config.Groups[2].Value, System.Globalization.CultureInfo.CurrentCulture)
+                                : null,
+                            config.Success
+                                ? int.Parse(config.Groups[3].Value, System.Globalization.CultureInfo.CurrentCulture)
+                                : null,
                             Path.GetFileName(artifact), result.Output, result.TimedOut));
                         Console.WriteLine(
                             $"{protocolName}/{name}/{suiteName}: {(passed ? "PASS" : "FAIL")} ({kind}: {status})");

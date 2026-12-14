@@ -28,12 +28,17 @@ internal static partial class HistoryReports
     private static string? Str(JsonElement e, string name) =>
         e.TryGetProperty(name, out JsonElement value) ? StringValue(value) : null;
 
-    private static string? StringValue(JsonElement value) => value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined
-        ? null : value.ValueKind == JsonValueKind.String ? value.GetString() : value.ToString();
+    private static string? StringValue(JsonElement value) =>
+        value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined
+            ? null
+            : value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : value.ToString();
 
     private static double? Num(JsonElement e, string name) =>
         e.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.Number
-                                              && value.TryGetDouble(out double number) && double.IsFinite(number)
+                                                      && value.TryGetDouble(out double number) &&
+                                                      double.IsFinite(number)
             ? number
             : null;
 
@@ -55,7 +60,6 @@ internal static partial class HistoryReports
             64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
 
         return Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct));
-
     }
 
     private static string? Time(JsonElement e, string name)
@@ -118,7 +122,8 @@ internal static partial class HistoryReports
     /// <param name="ct">Cancellation for reading and parsing the result.</param>
     /// <param name="pathGuard">Optional caller policy for native evidence and referenced reports.</param>
     /// <returns>Detached import evidence, or null when there is no importable completed result.</returns>
-    internal static async Task<ParsedRun?> ParseAsync(string directory, CancellationToken ct, Action<string>? pathGuard = null)
+    internal static async Task<ParsedRun?> ParseAsync(string directory, CancellationToken ct,
+        Action<string>? pathGuard = null)
     {
         directory = Canonical(directory);
         if (HistoricalNumericalStore.IsHistoricalCandidate(directory) &&
@@ -133,10 +138,12 @@ internal static partial class HistoryReports
         if (StandaloneWorkflowEvidence.Exists(directory))
         {
             WorkflowReportSnapshot snapshot = await WorkflowReportReader.ReportAsync(directory, ct, pathGuard);
-            byte[] projection = JsonSerializer.SerializeToUtf8Bytes(snapshot.Report, WorkflowJson.Default.WorkflowReport);
+            byte[] projection =
+                JsonSerializer.SerializeToUtf8Bytes(snapshot.Report, WorkflowJson.Default.WorkflowReport);
             return await ParseWorkflowProjectionAsync(directory, workflow, projection, snapshot.Revision,
                 null, includeSupplemental: true, authoritativeFile: false, ct);
         }
+
         if (CampaignEvidenceRoot(directory) is { } campaignRoot)
         {
             string authority = Path.Combine(campaignRoot, CampaignTerminalEvidence.FileName);
@@ -194,7 +201,8 @@ internal static partial class HistoryReports
     }
 
     private static async Task<ParsedRun?> ParseWorkflowProjectionAsync(string directory, string path, byte[] bytes,
-        string sourceHash, Action<string>? pathGuard, bool includeSupplemental, bool authoritativeFile, CancellationToken ct)
+        string sourceHash, Action<string>? pathGuard, bool includeSupplemental, bool authoritativeFile,
+        CancellationToken ct)
     {
         using JsonDocument doc = JsonDocument.Parse(bytes);
         JsonElement root = doc.RootElement;
@@ -234,7 +242,8 @@ internal static partial class HistoryReports
         JsonElement? environment = Obj(root, "environment");
         if (environment is { } host)
         {
-            HistoryHostEnvironment? details = JsonSerializer.Deserialize(host, HistoryJson.Default.HistoryHostEnvironment);
+            HistoryHostEnvironment? details =
+                JsonSerializer.Deserialize(host, HistoryJson.Default.HistoryHostEnvironment);
             HistoryHostEnvironment? end = Obj(root, "environmentAtEnd") is { } endHost
                 ? JsonSerializer.Deserialize(endHost, HistoryJson.Default.HistoryHostEnvironment)
                 : null;
@@ -268,7 +277,8 @@ internal static partial class HistoryReports
             }
         }
 
-        if (root.TryGetProperty("toolchains", out JsonElement toolchains) && toolchains.ValueKind == JsonValueKind.Array)
+        if (root.TryGetProperty("toolchains", out JsonElement toolchains) &&
+            toolchains.ValueKind == JsonValueKind.Array)
         {
             string[]? buildKeys = null;
             foreach (JsonElement toolchain in toolchains.EnumerateArray())
@@ -286,6 +296,7 @@ internal static partial class HistoryReports
         {
             AddArtifact(run, null, "workflow-report", path, run.Run.SourceHash);
         }
+
         string eventJournal = Path.Combine(directory, "events.jsonl");
         if (File.Exists(eventJournal))
         {
@@ -317,14 +328,16 @@ internal static partial class HistoryReports
                 Str(node, "status")!, Num(node, "durationSeconds"), Json(node, "dependencies"),
                 Str(node, "buildDirectory"), Str(node, "configuration"), Str(node, "target")));
             BenchmarkTrial? trial = node.TryGetProperty("benchmarkTrial", out JsonElement trialJson)
-                ? trialJson.Deserialize(HistoryJson.Default.BenchmarkTrial) : null;
+                ? trialJson.Deserialize(HistoryJson.Default.BenchmarkTrial)
+                : null;
             if (Num(node, "processDurationSeconds") is { } seconds
                 && Str(node, "kind") == "run" && Str(node, "status") == "succeeded")
             {
                 string? variant = TimingVariant(id);
                 run.Measurements.Add(new(run.Run.Id, id, "process_wall_time", "s", seconds,
                     variant, Scenario(node), "run.json", "uninstrumented process wall time",
-                    (trial is null ? null : TimingSampleIndex(id)) ?? timingIndices.Count(run, variant), Json(node, "arguments"), null)
+                    (trial is null ? null : TimingSampleIndex(id)) ?? timingIndices.Count(run, variant),
+                    Json(node, "arguments"), null)
                 {
                     BenchmarkTrial = trial
                 });
@@ -354,13 +367,16 @@ internal static partial class HistoryReports
             }
         }
 
-        foreach ((string? Build, string? Configuration, string? Kit, string? Toolchain) evidence in nodes.EnumerateArray()
+        foreach ((string? Build, string? Configuration, string? Kit, string? Toolchain) evidence in nodes
+                     .EnumerateArray()
                      .Select(node => (Str(node, "buildDirectory"), Str(node, "configuration"),
                          Str(node, "kitLockSha256"), Str(node, "toolchainFingerprint")))
                      .Where(entry => entry.Item3 is not null && entry.Item4 is not null).Distinct())
         {
             string key = evidence.Build + "\u001f" + evidence.Configuration;
-            builds[key] = Hash(Encoding.UTF8.GetBytes(builds.GetValueOrDefault(key) + "\n" + evidence.Kit + "\n" + evidence.Toolchain));
+            builds[key] =
+                Hash(Encoding.UTF8.GetBytes(builds.GetValueOrDefault(key) + "\n" + evidence.Kit + "\n" +
+                                            evidence.Toolchain));
         }
 
         if (!includeSupplemental)
@@ -377,7 +393,8 @@ internal static partial class HistoryReports
     // Build keys remain in their original string format for historical hash
     // compatibility. Binary search restricts each toolchain update to its exact
     // ordinal prefix range, rather than scanning every build configuration.
-    private static void ApplyPackageTree(Dictionary<string, string> builds, string[] keys, string directory, string packageTree)
+    private static void ApplyPackageTree(Dictionary<string, string> builds, string[] keys, string directory,
+        string packageTree)
     {
         string prefix = directory + "\u001f";
         int start = Array.BinarySearch(keys, prefix, StringComparer.Ordinal);
@@ -438,7 +455,8 @@ internal static partial class HistoryReports
         {
             string relative = Path.GetRelativePath(directory, artifact);
             if (Path.IsPathRooted(relative) || relative == ".."
-                || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                                            || relative.StartsWith(".." + Path.DirectorySeparatorChar,
+                                                StringComparison.Ordinal))
             {
                 continue;
             }
@@ -457,6 +475,7 @@ internal static partial class HistoryReports
             run.Measurements.Add(new(run.Run.Id, null, "artifact_result_bytes", "B", observedBytes,
                 null, null, evidenceSource, "referenced result files at import, distinct paths", 0, null, null));
         }
+
         SetMeasurementEnvironments(run, builds, overrides);
 
         FinalizeHash(run);
@@ -465,7 +484,7 @@ internal static partial class HistoryReports
             run.Run = run.Run with
             {
                 SourceHash = Hash(Encoding.UTF8.GetBytes(run.Run.SourceHash + "|result-bytes:" +
-                    observedBytes.ToString(CultureInfo.InvariantCulture)))
+                                                         observedBytes.ToString(CultureInfo.InvariantCulture)))
             };
         }
     }
@@ -516,7 +535,7 @@ internal static partial class HistoryReports
             if (!environments.TryGetValue(node.Id, out string? environment))
             {
                 environment = Hash(Encoding.UTF8.GetBytes(fingerprint + "\n" + buildHash + "\n"
-                    + overrides.GetValueOrDefault(node.Id)));
+                                                          + overrides.GetValueOrDefault(node.Id)));
                 environments.Add(node.Id, environment);
             }
 
@@ -528,7 +547,8 @@ internal static partial class HistoryReports
         BenchmarkTrial? trial)
     {
         if (Str(node, "kind") != "run" || Str(node, "status") != "succeeded"
-            || !node.TryGetProperty("metrics", out JsonElement metrics) || metrics.ValueKind == JsonValueKind.Null)
+                                       || !node.TryGetProperty("metrics", out JsonElement metrics) ||
+                                       metrics.ValueKind == JsonValueKind.Null)
         {
             return;
         }
@@ -546,7 +566,8 @@ internal static partial class HistoryReports
             // the repetition. Keep distinct workloads in separate History series.
             int separator = variant.LastIndexOf('_');
             if (separator > 0 && variant.Length - separator == 5
-                && int.TryParse(variant.AsSpan(separator + 1), NumberStyles.None, CultureInfo.InvariantCulture, out _))
+                              && int.TryParse(variant.AsSpan(separator + 1), NumberStyles.None,
+                                  CultureInfo.InvariantCulture, out _))
             {
                 string combination = variant[(separator + 1)..];
                 scenario = scenario is null ? "case_" + combination : $"{scenario} [{combination}]";
@@ -590,9 +611,10 @@ internal static partial class HistoryReports
         }
 
         string method = collector + "; scope=" + Str(resources, "scope")
-            + "; interval-ms=" + Num(resources, "sampleIntervalMilliseconds")!.Value.ToString(CultureInfo.InvariantCulture);
+                        + "; interval-ms=" +
+                        Num(resources, "sampleIntervalMilliseconds")!.Value.ToString(CultureInfo.InvariantCulture);
         foreach ((string property, string metric, string unit) in new[]
-                 { ("peakRssBytes", "peak_rss_bytes", "B"), ("cpuSeconds", "cpu_time", "s") })
+                     { ("peakRssBytes", "peak_rss_bytes", "B"), ("cpuSeconds", "cpu_time", "s") })
         {
             if (Num(resources, property) is { } value && double.IsFinite(value) && value >= 0)
             {
@@ -610,6 +632,7 @@ internal static partial class HistoryReports
         }
 
         string scenario = Str(node, "target") ?? "";
+
         void Add(string metric, string unit, double? value, string method)
         {
             if (value is double n && double.IsFinite(n) && n >= 0)
@@ -625,7 +648,7 @@ internal static partial class HistoryReports
         }
 
         if (Obj(node, "compilerCache") is not { } cache || Num(cache, "schemaVersion") != 1
-            || Str(cache, "provider") is not ("ccache" or "sccache"))
+                                                        || Str(cache, "provider") is not ("ccache" or "sccache"))
         {
             return;
         }
@@ -649,10 +672,12 @@ internal static partial class HistoryReports
 
     // Only import snapshots explicitly recorded in run.json. No directory search,
     // and no reading mutable artifacts from the native build tree.
-    internal static async Task ImportDagFlowHarnessAsync(string directory, ParsedRun run, JsonElement node, string id, Action<string>? pathGuard, CancellationToken ct)
+    internal static async Task ImportDagFlowHarnessAsync(string directory, ParsedRun run, JsonElement node, string id,
+        Action<string>? pathGuard, CancellationToken ct)
     {
         if (Obj(node, "outputs") is not { } outputs ||
-            (!outputs.TryGetProperty("dagflow-summary.json", out _) && !outputs.TryGetProperty("dagflow-0-summary.json", out _)))
+            (!outputs.TryGetProperty("dagflow-summary.json", out _) &&
+             !outputs.TryGetProperty("dagflow-0-summary.json", out _)))
         {
             return;
         }
@@ -678,17 +703,19 @@ internal static partial class HistoryReports
         // Multiple harness results can originate from one native invoke.
         for (int index = 0; has($"dagflow-{index}-summary.json"); index++)
         {
-            await ImportDagFlowHarnessEntryAsync(directory, run, value, id, $"dagflow-{index}-", $"harness-{index}", pathGuard, ct);
+            await ImportDagFlowHarnessEntryAsync(directory, run, value, id, $"dagflow-{index}-", $"harness-{index}",
+                pathGuard, ct);
         }
     }
 
     private static async Task ImportDagFlowHarnessEntryAsync(string directory, ParsedRun run,
-        Func<string, string?> outputValue, string id, string prefix, string? variant, Action<string>? pathGuard, CancellationToken ct)
+        Func<string, string?> outputValue, string id, string prefix, string? variant, Action<string>? pathGuard,
+        CancellationToken ct)
     {
         string Saved(string name)
         {
             string relative = outputValue(prefix + name)
-                           ?? throw new InvalidDataException($"{id}: incomplete DagFlow harness snapshot.");
+                              ?? throw new InvalidDataException($"{id}: incomplete DagFlow harness snapshot.");
             if (Path.IsPathRooted(relative))
             {
                 throw new InvalidDataException($"{id}: absolute harness snapshot path.");
@@ -697,7 +724,7 @@ internal static partial class HistoryReports
             string full = Path.GetFullPath(Path.Combine(directory, relative));
             string inside = Path.GetRelativePath(directory, full);
             return inside == ".." || inside.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-                               || Path.IsPathRooted(inside) || !File.Exists(full)
+                                  || Path.IsPathRooted(inside) || !File.Exists(full)
                 ? throw new InvalidDataException($"{id}: missing or escaping DagFlow snapshot {name}.")
                 : full;
         }
@@ -735,6 +762,7 @@ internal static partial class HistoryReports
         {
             throw new InvalidDataException($"{summaryPath}: harness did not pass or has no cases.");
         }
+
         // Older DagFlow generic harnesses omit manifest_sha256; the explicit
         // per-run copy is still immutable and independently hashed for history.
         byte[] manifestBytes = await File.ReadAllBytesAsync(manifestPath, ct);
@@ -851,12 +879,16 @@ internal static partial class HistoryReports
     private static int? TimingSampleIndex(string id) =>
         id.StartsWith("timing_", StringComparison.Ordinal)
         && int.TryParse(id.AsSpan(id.LastIndexOf('_') + 1), NumberStyles.None,
-            CultureInfo.InvariantCulture, out int repeat) && repeat > 0 ? repeat - 1 : null;
+            CultureInfo.InvariantCulture, out int repeat) && repeat > 0
+            ? repeat - 1
+            : null;
 
     private static string? Scenario(JsonElement node)
     {
         return node.TryGetProperty("arguments", out JsonElement args) && args.ValueKind == JsonValueKind.Array
-            ? Scenario([.. args.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!)])
+            ? Scenario([
+                .. args.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!)
+            ])
             : null;
     }
 
@@ -879,12 +911,15 @@ internal static partial class HistoryReports
         return ParseFuzzProjection(directory, path, bytes, null);
     }
 
-    private static ParsedRun? ParseFuzzProjection(string directory, string path, byte[] bytes, CampaignTerminalEvidence? evidence)
+    private static ParsedRun? ParseFuzzProjection(string directory, string path, byte[] bytes,
+        CampaignTerminalEvidence? evidence)
     {
         using JsonDocument doc = JsonDocument.Parse(bytes);
         JsonElement root = doc.RootElement;
-        if (evidence is null && (Str(root, "NativeEvidenceVersion") is not null || Str(root, "nativeEvidenceVersion") is not null ||
-            Str(root, "FinalCorpusSha256") is not null || Str(root, "finalCorpusSha256") is not null))
+        if (evidence is null && (Str(root, "NativeEvidenceVersion") is not null ||
+                                 Str(root, "nativeEvidenceVersion") is not null ||
+                                 Str(root, "FinalCorpusSha256") is not null ||
+                                 Str(root, "finalCorpusSha256") is not null))
         {
             throw new InvalidDataException("Native fuzz evidence namespace is missing.");
         }
@@ -905,8 +940,10 @@ internal static partial class HistoryReports
                     writer.WritePropertyName(JsonNamingPolicy.CamelCase.ConvertName(property.Name));
                     property.Value.WriteTo(writer);
                 }
+
                 writer.WriteEndObject();
             }
+
             return ParseFuzzProjectionCore(directory, path, normalized.ToArray(), Hash(bytes), evidence);
         }
 
@@ -920,10 +957,13 @@ internal static partial class HistoryReports
         JsonElement root = doc.RootElement;
         Version(root, path, 1);
         string? status = Str(root, "status");
-        if (evidence is not null && (Num(root, "nativeEvidenceVersion") != (evidence.TrialJournal is null ? 1 : 2) || status != evidence.Status ||
-            Time(root, "startedAt") != evidence.StartedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture) ||
-            Time(root, "finishedAt") != evidence.FinishedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture) ||
-            (status == "succeeded" && Str(root, "finalCorpusSha256") is null)))
+        if (evidence is not null && (Num(root, "nativeEvidenceVersion") != (evidence.TrialJournal is null ? 1 : 2) ||
+                                     status != evidence.Status ||
+                                     Time(root, "startedAt") !=
+                                     evidence.StartedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture) ||
+                                     Time(root, "finishedAt") !=
+                                     evidence.FinishedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture) ||
+                                     (status == "succeeded" && Str(root, "finalCorpusSha256") is null)))
         {
             throw new InvalidDataException("Invalid native fuzz report.");
         }
@@ -968,7 +1008,8 @@ internal static partial class HistoryReports
         return Path.Exists(path) || new DirectoryInfo(path).LinkTarget is not null ? path : null;
     }
 
-    private static async Task<ParsedRun?> ParseCampaignAsync(string directory, string marker, Action<string>? pathGuard, bool native, CancellationToken ct)
+    private static async Task<ParsedRun?> ParseCampaignAsync(string directory, string marker, Action<string>? pathGuard,
+        bool native, CancellationToken ct)
     {
         byte[] bytes = await File.ReadAllBytesAsync(marker, ct);
         string? name, campaign, claimedHash, status;
@@ -981,16 +1022,19 @@ internal static partial class HistoryReports
             {
                 return await ParseRetainedMutationAsync(directory, marker, bytes, evidence, pathGuard, ct);
             }
+
             if (evidence.Campaign == "fuzz")
             {
                 if (evidence.ResultDocumentId is not null)
                 {
                     return await ParseRetainedFuzzAsync(directory, marker, bytes, evidence, pathGuard, ct);
                 }
+
                 if (evidence.Report != "report.json")
                 {
                     throw new InvalidDataException("Invalid native fuzz report name.");
                 }
+
                 string fuzzPath = Path.Combine(directory, evidence.Report);
                 pathGuard?.Invoke(fuzzPath);
                 Core.Persistence.ArtifactStoreFiles.RequireUnredirected(fuzzPath);
@@ -999,8 +1043,9 @@ internal static partial class HistoryReports
                 {
                     throw new InvalidDataException("Fuzz report differs from native terminal evidence.");
                 }
+
                 ParsedRun fuzzRun = ParseFuzzProjection(directory, fuzzPath, fuzzBytes, evidence)
-                    ?? throw new InvalidDataException("Native fuzz report is not terminal.");
+                                    ?? throw new InvalidDataException("Native fuzz report is not terminal.");
                 string nativeMarkerHash = Hash(bytes);
                 fuzzRun.Run = fuzzRun.Run with
                 {
@@ -1009,14 +1054,17 @@ internal static partial class HistoryReports
                 AddArtifact(fuzzRun, null, "campaign-completion", marker, nativeMarkerHash);
                 if (evidence.FinalCorpusInventorySha256 is { } corpusDigest)
                 {
-                    string corpus = Path.Combine(directory, CampaignTerminalEvidence.DirectoryName, FuzzCorpusInventory.FinalFile);
+                    string corpus = Path.Combine(directory, CampaignTerminalEvidence.DirectoryName,
+                        FuzzCorpusInventory.FinalFile);
                     pathGuard?.Invoke(corpus);
                     Core.Persistence.ArtifactStoreFiles.RequireUnredirected(corpus);
                     _ = await FuzzCorpusInventory.ReadAsync(corpus, corpusDigest, ct);
                     AddArtifact(fuzzRun, null, "fuzz-corpus-inventory", corpus, corpusDigest);
                 }
+
                 return fuzzRun;
             }
+
             (campaign, name, claimedHash, started, finished, status) = (evidence.Campaign, evidence.Report,
                 evidence.ReportSha256, evidence.StartedAt.ToString("O", CultureInfo.InvariantCulture),
                 evidence.FinishedAt.ToString("O", CultureInfo.InvariantCulture), evidence.Status);
@@ -1080,6 +1128,7 @@ internal static partial class HistoryReports
         {
             _ = await MutationNativeDocuments.ReadAsync(directory, terminal, pathGuard, ct);
         }
+
         string markerHash = Hash(markerBytes);
         ParsedRun run = new()
         {
@@ -1089,10 +1138,16 @@ internal static partial class HistoryReports
                 Hash(Encoding.UTF8.GetBytes((terminal.HistoricalTerminalSha256 ?? markerHash) + terminal.ReportSha256)))
         };
         AddArtifact(run, null, "campaign-completion", marker, markerHash);
-        AddArtifact(run, null, terminal.Campaign == "weak-memory" ? "weak-memory-definition" : terminal.IsQueueMutation ? "queue-mutation-definition" : "mutation-definition",
-            MutationNativeDocuments.BlobPath(directory, terminal.TrialJournal!, terminal.DefinitionBlobId!), terminal.DefinitionBlobId);
-        AddArtifact(run, null, terminal.Campaign == "weak-memory" ? "weak-memory-result" : terminal.IsQueueMutation ? "queue-mutation-result" : "mutation-result",
-            MutationNativeDocuments.BlobPath(directory, terminal.TrialJournal!, terminal.ResultBlobId!), terminal.ResultBlobId);
+        AddArtifact(run, null,
+            terminal.Campaign == "weak-memory" ? "weak-memory-definition" :
+            terminal.IsQueueMutation ? "queue-mutation-definition" : "mutation-definition",
+            MutationNativeDocuments.BlobPath(directory, terminal.TrialJournal!, terminal.DefinitionBlobId!),
+            terminal.DefinitionBlobId);
+        AddArtifact(run, null,
+            terminal.Campaign == "weak-memory" ? "weak-memory-result" :
+            terminal.IsQueueMutation ? "queue-mutation-result" : "mutation-result",
+            MutationNativeDocuments.BlobPath(directory, terminal.TrialJournal!, terminal.ResultBlobId!),
+            terminal.ResultBlobId);
         return run;
     }
 
@@ -1101,25 +1156,30 @@ internal static partial class HistoryReports
     {
         FuzzRunReport report = await FuzzRunDocuments.ReadResultAsync(directory, terminal, pathGuard, ct);
         string markerHash = Hash(markerBytes);
-        string source = Hash(Encoding.UTF8.GetBytes((terminal.HistoricalTerminalSha256 ?? markerHash) + terminal.ReportSha256));
+        string source =
+            Hash(Encoding.UTF8.GetBytes((terminal.HistoricalTerminalSha256 ?? markerHash) + terminal.ReportSha256));
         ParsedRun run = new()
         {
             Run = new(Id(directory), directory, "fuzz", report.Layer, null,
                 report.StartedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
                 report.FinishedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture), report.Status, null, source)
         };
-        AddArtifact(run, null, "fuzz-result", FuzzRunDocuments.BlobPath(directory, terminal.ResultBlobId!), terminal.ResultBlobId);
+        AddArtifact(run, null, "fuzz-result", FuzzRunDocuments.BlobPath(directory, terminal.ResultBlobId!),
+            terminal.ResultBlobId);
         AddArtifact(run, null, "campaign-completion", marker, markerHash);
         AddArtifact(run, null, "executable", report.Executable, report.ExecutableSha256);
         foreach (string crash in report.CrashArtifacts)
         {
             AddArtifact(run, null, "crash", crash, report.ArtifactSha256.GetValueOrDefault(crash));
         }
+
         if (terminal.FinalCorpusDocumentId is not null && terminal.FinalCorpusInventorySha256 is { } digest)
         {
-            await FuzzCorpusVerifier.VerifyCorpusSnapshotAsync(directory, Path.Combine(directory, "corpus"), report, pathGuard, ct);
+            await FuzzCorpusVerifier.VerifyCorpusSnapshotAsync(directory, Path.Combine(directory, "corpus"), report,
+                pathGuard, ct);
             AddArtifact(run, null, "fuzz-corpus-inventory", FuzzRunDocuments.BlobPath(directory, digest), digest);
         }
+
         return run;
     }
 
@@ -1200,7 +1260,7 @@ internal static partial class HistoryReports
     private static void FinalizeHash(ParsedRun run)
     {
         IEnumerable<string> small = run.Artifacts.Where(a => a.Sha256 is not null
-                                             && a.Type is not ("trace" or "executable"))
+                                                             && a.Type is not ("trace" or "executable"))
             .OrderBy(a => a.Path, StringComparer.Ordinal)
             .Select(a => a.Path + ":" + a.Sha256);
         run.Run = run.Run with
@@ -1216,14 +1276,16 @@ internal static partial class HistoryReports
     /// metadata reads may fail; database mutation is deferred until the caller has parsed the entire batch.
     /// Raw trace references/hashes are metadata; merely importing them does not attest current trace contents.
     /// </remarks>
-    private static async Task ImportProfileAsync(string directory, ParsedRun run, Action<string>? pathGuard, CancellationToken ct,
+    private static async Task ImportProfileAsync(string directory, ParsedRun run, Action<string>? pathGuard,
+        CancellationToken ct,
         bool includeCaptureJson = true)
     {
         string commandsPath = Path.Combine(directory, "commands.json");
         bool nativeCommands = OrderedCommandJournal.Exists(directory);
         if (nativeCommands || File.Exists(commandsPath))
         {
-            System.Text.Json.Nodes.JsonArray projection = await OrderedCommandJournal.LoadProjectionAsync(directory, nativeCommands, ct, pathGuard);
+            System.Text.Json.Nodes.JsonArray projection =
+                await OrderedCommandJournal.LoadProjectionAsync(directory, nativeCommands, ct, pathGuard);
             using JsonDocument commands = JsonDocument.Parse(projection.ToJsonString());
             if (commands.RootElement.ValueKind == JsonValueKind.Array)
             {
@@ -1263,13 +1325,15 @@ internal static partial class HistoryReports
             AddArtifact(run, id, "trace", Str(root, "rawTrace"), Str(root, "rawTraceSha256"),
                 Json(root, "eventSource"));
             if (Str(root, "backend") == "perf" && Str(root, "mode") is ("cpu" or "scheduler") and string mode
-                && Str(root, "status") is "complete" or "succeeded"
-                && Str(root, "rawTrace") is { } rawTrace && Str(root, "rawTraceSha256") is { } digest)
+                                               && Str(root, "status") is "complete" or "succeeded"
+                                               && Str(root, "rawTrace") is { } rawTrace &&
+                                               Str(root, "rawTraceSha256") is { } digest)
             {
                 _ = perfCaptures.TryAdd(id, (rawTrace, digest, mode));
             }
 
-            if (Str(root, "backend") is ("lttng" or "perfetto") and string backend && Str(root, "mode") is "trace" or "scheduler"
+            if (Str(root, "backend") is ("lttng" or "perfetto") and string backend &&
+                Str(root, "mode") is "trace" or "scheduler"
                 && Str(root, "status") is "complete" or "succeeded" && Str(root, "rawTrace") is { } imported
                 && Str(root, "rawTraceSha256") is { } importedDigest)
             {
@@ -1287,13 +1351,15 @@ internal static partial class HistoryReports
             }
         }
 
-        string[] comparisons = ["comparison.json", "counter-comparison.json", "analysis.json", "runs.jsonl", "commands.json"];
+        string[] comparisons =
+            ["comparison.json", "counter-comparison.json", "analysis.json", "runs.jsonl", "commands.json"];
         foreach (string? name in comparisons)
         {
             if (nativeCommands && name == "commands.json")
             {
                 continue;
             }
+
             string path = Path.Combine(directory, name);
             if (File.Exists(path))
             {
@@ -1335,14 +1401,16 @@ internal static partial class HistoryReports
                                 if (Num(ev.Value, "value") is { } value)
                                 {
                                     run.Measurements.Add(new(run.Run.Id, null, ev.Name,
-                                    Str(ev.Value, "unit") ?? "", value, Str(variant, "name"),
-                                    run.ProfileInputs.GetValueOrDefault("counters_" + Str(variant, "name")).Scenario,
-                                    "counter-comparison.json", collection == "derived"
-                                        ? "perf stat derived" +
-                                          (Str(ev.Value, "domain") is { } domain ? " " + domain : "")
-                                        : backend, 0,
-                                    run.ProfileInputs.GetValueOrDefault("counters_" + Str(variant, "name")).Workload,
-                                    null));
+                                        Str(ev.Value, "unit") ?? "", value, Str(variant, "name"),
+                                        run.ProfileInputs.GetValueOrDefault("counters_" + Str(variant, "name"))
+                                            .Scenario,
+                                        "counter-comparison.json", collection == "derived"
+                                            ? "perf stat derived" +
+                                              (Str(ev.Value, "domain") is { } domain ? " " + domain : "")
+                                            : backend, 0,
+                                        run.ProfileInputs.GetValueOrDefault("counters_" + Str(variant, "name"))
+                                            .Workload,
+                                        null));
                                 }
                             }
                         }
@@ -1365,8 +1433,8 @@ internal static partial class HistoryReports
             HashSet<(string Metric, string? Variant)> perfCounters =
             [
                 .. run.Measurements
-                      .Where(m => m.Method == "perf stat")
-                      .Select(m => (m.Metric, m.Variant))
+                    .Where(m => m.Method == "perf stat")
+                    .Select(m => (m.Metric, m.Variant))
             ];
 
             foreach (JsonElement capture in doc.RootElement.EnumerateArray())
@@ -1383,15 +1451,19 @@ internal static partial class HistoryReports
                 }
 
                 if (Str(capture, "captureId") is { } importedId && Obj(capture, "traceEvidence") is { } traceEvidence
-                    && importedTraces.Remove(importedId, out (string Backend, string Trace, string Digest) imported)
-                    && Str(capture, "backend") == imported.Backend)
+                                                                && importedTraces.Remove(importedId,
+                                                                    out (string Backend, string Trace, string Digest)
+                                                                    imported)
+                                                                && Str(capture, "backend") == imported.Backend)
                 {
-                    await ImportNormalizedTraceAsync(run, importedId, traceEvidence, imported, directory, pathGuard, ct);
+                    await ImportNormalizedTraceAsync(run, importedId, traceEvidence, imported, directory, pathGuard,
+                        ct);
                 }
 
                 if (Str(capture, "backend") == "perf" && Str(capture, "captureId") is { } perfId
-                    && perfCaptures.Remove(perfId, out (string Trace, string Digest, string Mode) saved)
-                    && Str(capture, "mode") == saved.Mode)
+                                                      && perfCaptures.Remove(perfId,
+                                                          out (string Trace, string Digest, string Mode) saved)
+                                                      && Str(capture, "mode") == saved.Mode)
                 {
                     if (Obj(capture, "toolkitAnalysis") is { } toolkit && Num(toolkit, "schemaVersion") == 2)
                     {
@@ -1483,57 +1555,84 @@ internal static partial class HistoryReports
                 {
                     throw new InvalidDataException("Invalid ETW PMC summary method.");
                 }
+
                 string capture = Path.GetFileName(path)[..^".etw-pmc.json".Length];
-                if (failedAnalyses.Contains(capture)) { continue; }
+                if (failedAnalyses.Contains(capture))
+                {
+                    continue;
+                }
+
                 string recordPath = Path.Combine(directory, capture + ".results.json");
                 pathGuard?.Invoke(recordPath);
                 using JsonDocument record = await ReadAsync(recordPath, ct);
                 JsonElement captured = record.RootElement;
                 if (Str(captured, "backend") != "etw" || Str(captured, "mode") != "counters"
-                    || Str(captured, "status") != "complete") { continue; }
+                                                      || Str(captured, "status") != "complete")
+                {
+                    continue;
+                }
+
                 string configuration = Path.GetFullPath(Path.Combine(directory,
-                    Str(captured, "counterConfiguration") ?? throw new InvalidDataException("Missing PMC configuration.")));
+                    Str(captured, "counterConfiguration") ??
+                    throw new InvalidDataException("Missing PMC configuration.")));
                 if (!configuration.StartsWith(Path.GetFullPath(directory) + Path.DirectorySeparatorChar,
                         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
                 {
                     throw new InvalidDataException("PMC configuration is outside its capture directory.");
                 }
+
                 if (Num(summary, "targetProcessId") != Num(captured, "targetProcessId")
                     || Time(summary, "targetStartedAt") != Time(captured, "targetStartedAt")
                     || Time(summary, "targetFinishedAt") != Time(captured, "targetFinishedAt"))
                 {
                     throw new InvalidDataException("PMC target attribution does not match the capture.");
                 }
+
                 string hash = await GuardedHashAsync(configuration);
                 if (hash != Str(captured, "counterConfigurationSha256") || hash != Str(summary, "configurationSha256"))
                 {
                     throw new InvalidDataException("PMC configuration digest mismatch.");
                 }
+
                 using JsonDocument config = await ReadAsync(configuration, ct);
                 AddArtifact(run, capture, "pmc-configuration", configuration, hash);
                 AddArtifact(run, capture, "etw-pmc-summary", path, await GuardedHashAsync(path));
                 foreach (JsonElement counter in summary.GetProperty("counters").EnumerateArray())
                 {
                     string name = Str(counter, "name") ?? throw new InvalidDataException("Missing PMC source name.");
-                    JsonElement[] sources = [.. config.RootElement.GetProperty("sources").EnumerateArray().Where(c =>
-                        Str(c, "name") == name && Num(c, "sourceId") == Num(counter, "sourceId")
-                        && Num(c, "interval") == Num(counter, "interval") && Str(c, "role") == Str(counter, "role"))];
-                    if (sources.Length != 1) { throw new InvalidDataException("PMC summary source does not match capture configuration."); }
+                    JsonElement[] sources =
+                    [
+                        .. config.RootElement.GetProperty("sources").EnumerateArray().Where(c =>
+                            Str(c, "name") == name && Num(c, "sourceId") == Num(counter, "sourceId")
+                                                   && Num(c, "interval") == Num(counter, "interval") &&
+                                                   Str(c, "role") == Str(counter, "role"))
+                    ];
+                    if (sources.Length != 1)
+                    {
+                        throw new InvalidDataException("PMC summary source does not match capture configuration.");
+                    }
+
                     string method = "etw-pmc-overflow; source=" + Num(counter, "sourceId")
-                        + "; interval=" + Num(counter, "interval");
+                                                                + "; interval=" + Num(counter, "interval");
                     string? variant = capture.StartsWith("counters_", StringComparison.Ordinal)
-                        ? capture["counters_".Length..] : capture;
+                        ? capture["counters_".Length..]
+                        : capture;
+
                     void Measurement(string metric, string unit, double value) => run.Measurements.Add(new(
                         run.Run.Id, capture, metric, unit, value, variant,
                         run.ProfileInputs.GetValueOrDefault(capture).Scenario,
                         "traces/normalized/" + Path.GetFileName(path), method, 0,
                         run.ProfileInputs.GetValueOrDefault(capture).Workload, null));
-                    double samples = Num(counter, "samples") ?? throw new InvalidDataException("Missing PMC sample count.");
-                    double interval = Num(counter, "interval") ?? throw new InvalidDataException("Missing PMC interval.");
+
+                    double samples = Num(counter, "samples") ??
+                                     throw new InvalidDataException("Missing PMC sample count.");
+                    double interval = Num(counter, "interval") ??
+                                      throw new InvalidDataException("Missing PMC interval.");
                     if (samples < 0 || samples != Math.Truncate(samples) || interval < 4096)
                     {
                         throw new InvalidDataException("Invalid PMC sample count or interval.");
                     }
+
                     Measurement("pmc_samples:" + name, "samples", samples);
                     if (Num(counter, "estimatedEvents") is { } estimate)
                     {
@@ -1541,7 +1640,9 @@ internal static partial class HistoryReports
                         {
                             throw new InvalidDataException("PMC estimate does not match its samples and interval.");
                         }
-                        Measurement(Str(counter, "role") == "memory-stalls" ? "memory_stalls:" + name
+
+                        Measurement(Str(counter, "role") == "memory-stalls"
+                            ? "memory_stalls:" + name
                             : "pmc_estimated_events:" + name, "estimated events", estimate);
                     }
                 }
@@ -1595,7 +1696,8 @@ internal static partial class HistoryReports
                         "ms", latencySum.Value / latencyCount.Value, captureVariant,
                         run.ProfileInputs.GetValueOrDefault(capture).Scenario,
                         "traces/normalized/" + Path.GetFileName(path),
-                        Str(root, "measurementMethod") ?? "ETW derived ready-to-running latency; target PID/time window", 0,
+                        Str(root, "measurementMethod") ??
+                        "ETW derived ready-to-running latency; target PID/time window", 0,
                         run.ProfileInputs.GetValueOrDefault(capture).Workload, null));
                 }
             }

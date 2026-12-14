@@ -67,10 +67,13 @@ public static class HistoryCommand
             string? baselineVariant = options.GetValueOrDefault("--baseline-variant");
             string? candidateVariant = options.GetValueOrDefault("--candidate-variant");
             if ((paired && command != "detect") || ((baselineVariant is not null || candidateVariant is not null)
-                && (!paired || baselineVariant is null || candidateVariant is null || options.ContainsKey("--variant"))))
+                                                    && (!paired || baselineVariant is null ||
+                                                        candidateVariant is null || options.ContainsKey("--variant"))))
             {
-                throw new ArgumentException("Use --paired with history detect. Variant pairing requires both --baseline-variant and --candidate-variant.");
+                throw new ArgumentException(
+                    "Use --paired with history detect. Variant pairing requires both --baseline-variant and --candidate-variant.");
             }
+
             if (json && html is not null)
             {
                 throw new ArgumentException("Select one output format: --json or --html.");
@@ -87,7 +90,7 @@ public static class HistoryCommand
 
                         HistoryImportResult? result = null;
                         string summary = await db.ImportAsync(positional[0], flags.Contains("--recursive"),
-                        value => result = value, ct: ct);
+                            value => result = value, ct: ct);
                         Console.WriteLine(json
                             ? JsonSerializer.Serialize(
                                 result ?? throw new InvalidDataException("History import completed without a result."),
@@ -98,11 +101,13 @@ public static class HistoryCommand
                 case "runs" when positional.Count == 0:
                     {
                         int limit = int.TryParse(options.GetValueOrDefault("--limit") ?? "50", out int value)
-                                && value > 0
-                        ? value
-                        : throw new ArgumentException("--limit must be positive.");
-                        string? metric = html is null ? null : options.GetValueOrDefault("--metric")
-                            ?? throw new ArgumentException("history runs --html requires --metric NAME.");
+                                    && value > 0
+                            ? value
+                            : throw new ArgumentException("--limit must be positive.");
+                        string? metric = html is null
+                            ? null
+                            : options.GetValueOrDefault("--metric")
+                              ?? throw new ArgumentException("history runs --html requires --metric NAME.");
                         string? variant = options.GetValueOrDefault("--variant");
                         string? scenario = html is null ? null : options.GetValueOrDefault("--scenario");
                         List<HistoryRun> runs = db.Runs(limit, options.GetValueOrDefault("--status"),
@@ -120,7 +125,8 @@ public static class HistoryCommand
                             await WriteHtmlAsync(html, new()
                             {
                                 ["runs"] = JsonSerializer.SerializeToNode(runs, HistoryJson.Default.ListHistoryRun),
-                                ["measurements"] = JsonSerializer.SerializeToNode(measurements, HistoryJson.Default.ListHistoryMeasurement)
+                                ["measurements"] = JsonSerializer.SerializeToNode(measurements,
+                                    HistoryJson.Default.ListHistoryMeasurement)
                             });
                         }
                         else if (json)
@@ -132,7 +138,7 @@ public static class HistoryCommand
                             foreach (HistoryRun r in runs)
                             {
                                 Console.WriteLine(
-                                $"{r.Id}  {r.Status,-10} {r.StartedAt ?? "unknown",-26} {r.Workflow ?? r.Format}  {(r.SourceAvailable ? r.Directory : "[missing] " + r.Directory)}");
+                                    $"{r.Id}  {r.Status,-10} {r.StartedAt ?? "unknown",-26} {r.Workflow ?? r.Format}  {(r.SourceAvailable ? r.Directory : "[missing] " + r.Directory)}");
                             }
                         }
 
@@ -154,27 +160,27 @@ public static class HistoryCommand
                             if (detail.Run.Environment is { } environment)
                             {
                                 Console.WriteLine(
-                                $"Host: {detail.Run.HostId ?? "unknown"}; CPU: {environment.CpuModel ?? "unknown"}; " +
-                                $"architecture: {environment.Architecture ?? "unknown"}; logical CPUs: {environment.LogicalProcessors?.ToString(CultureInfo.CurrentCulture) ?? "unknown"}; " +
-                                $"kernel: {environment.KernelVersion ?? "unknown"}; affinity: {environment.Affinity ?? "unknown"}");
+                                    $"Host: {detail.Run.HostId ?? "unknown"}; CPU: {environment.CpuModel ?? "unknown"}; " +
+                                    $"architecture: {environment.Architecture ?? "unknown"}; logical CPUs: {environment.LogicalProcessors?.ToString(CultureInfo.CurrentCulture) ?? "unknown"}; " +
+                                    $"kernel: {environment.KernelVersion ?? "unknown"}; affinity: {environment.Affinity ?? "unknown"}");
                             }
 
                             foreach (HistoryBuildEnvironment build in detail.Run.BuildEnvironments ?? [])
                             {
                                 Console.WriteLine(
-                                $"Build: {build.Directory}; config: {build.Configuration ?? "unknown"}; " +
-                                $"compiler: {build.CompilerId ?? "unknown"} {build.CompilerVersion ?? ""}; " +
-                                $"flags: {build.Flags ?? "unknown"}");
+                                    $"Build: {build.Directory}; config: {build.Configuration ?? "unknown"}; " +
+                                    $"compiler: {build.CompilerId ?? "unknown"} {build.CompilerVersion ?? ""}; " +
+                                    $"flags: {build.Flags ?? "unknown"}");
                             }
 
                             foreach (HistoryNode n in detail.Nodes)
                             {
                                 Console.WriteLine(
-                                $"  {n.Id} {n.Kind} {n.Status} {n.DurationSeconds?.ToString("G", CultureInfo.CurrentCulture) ?? "unknown"}s");
+                                    $"  {n.Id} {n.Kind} {n.Status} {n.DurationSeconds?.ToString("G", CultureInfo.CurrentCulture) ?? "unknown"}s");
                             }
 
                             Console.WriteLine(
-                            $"Measurements: {detail.Measurements.Count}; artifacts: {detail.Artifacts.Count}");
+                                $"Measurements: {detail.Measurements.Count}; artifacts: {detail.Artifacts.Count}");
                             foreach (HistoryArtifact? artifact in detail.Artifacts.Where(x => !x.Available))
                             {
                                 Console.WriteLine($"  Missing artifact: {artifact.Path}");
@@ -199,12 +205,14 @@ public static class HistoryCommand
                             throw new ArgumentException($"history {command} requires --metric NAME.");
                         }
 
-                        List<HistoryMeasurement> rows = db.Metrics(run, metric, options.GetValueOrDefault("--variant"), options.GetValueOrDefault("--scenario"), ct: ct);
+                        List<HistoryMeasurement> rows = db.Metrics(run, metric, options.GetValueOrDefault("--variant"),
+                            options.GetValueOrDefault("--scenario"), ct: ct);
                         if (html is not null)
                         {
                             await WriteHtmlAsync(html, new()
                             {
-                                ["measurements"] = JsonSerializer.SerializeToNode(rows, HistoryJson.Default.ListHistoryMeasurement)
+                                ["measurements"] =
+                                    JsonSerializer.SerializeToNode(rows, HistoryJson.Default.ListHistoryMeasurement)
                             });
                         }
                         else if (json)
@@ -216,7 +224,7 @@ public static class HistoryCommand
                             foreach (HistoryMeasurement m in rows)
                             {
                                 Console.WriteLine(
-                                $"{m.RunId} {m.Metric}={m.Value:G} {m.Unit} variant={m.Variant ?? "unknown"} scenario={m.Scenario ?? "unknown"} method={m.Method}");
+                                    $"{m.RunId} {m.Metric}={m.Value:G} {m.Unit} variant={m.Variant ?? "unknown"} scenario={m.Scenario ?? "unknown"} method={m.Method}");
                             }
                         }
 
@@ -233,7 +241,9 @@ public static class HistoryCommand
                         {
                             static string Number(double? value) =>
                                 value?.ToString("G6", CultureInfo.InvariantCulture) ?? "-";
-                            Console.WriteLine("Run\tHost\tBuild (s)\tHit rate\tCounter scope\tMax node sampled RSS (B)\tSampled CPU (s)\tMemory stalls\tArtifact bytes\tResource method\tMemory stall event\tMemory stall unit\tMemory stall method");
+
+                            Console.WriteLine(
+                                "Run\tHost\tBuild (s)\tHit rate\tCounter scope\tMax node sampled RSS (B)\tSampled CPU (s)\tMemory stalls\tArtifact bytes\tResource method\tMemory stall event\tMemory stall unit\tMemory stall method");
                             foreach (HistoryHostRow row in rows)
                             {
                                 Console.WriteLine($"{row.RunId}\t{row.HostId ?? "unknown"}\t{Number(row.BuildSeconds)}\t" +
@@ -243,6 +253,7 @@ public static class HistoryCommand
                                                   $"{row.ResourceMethod ?? "-"}\t{row.MemoryStallEvent ?? "-"}\t{row.MemoryStallUnit ?? "-"}\t{row.MemoryStallMethod ?? "-"}");
                             }
                         }
+
                         break;
                     }
                 case "compare" when positional.Count == 2:
@@ -254,7 +265,8 @@ public static class HistoryCommand
                         {
                             await WriteHtmlAsync(html, new()
                             {
-                                ["differences"] = JsonSerializer.SerializeToNode(rows, HistoryJson.Default.ListHistoryDifference),
+                                ["differences"] =
+                                    JsonSerializer.SerializeToNode(rows, HistoryJson.Default.ListHistoryDifference),
                                 ["measurements"] = PairMeasurements(baseline, candidate),
                                 ["baseline"] = baseline.Run.Id,
                                 ["candidate"] = candidate.Run.Id
@@ -269,9 +281,9 @@ public static class HistoryCommand
                             foreach (HistoryDifference row in rows)
                             {
                                 Console.WriteLine(
-                                $"{row.Metric} [{row.Unit}, {row.Method}, {row.Variant ?? "unknown"}]: {row.Status}; " +
-                                $"{row.Baseline?.Median.ToString("G", CultureInfo.CurrentCulture) ?? "-"} -> {row.Candidate?.Median.ToString("G", CultureInfo.CurrentCulture) ?? "-"}; " +
-                                $"Δ={row.AbsoluteChange?.ToString("G", CultureInfo.CurrentCulture) ?? "-"} ({row.PercentChange?.ToString("G", CultureInfo.CurrentCulture) ?? "-"}%); {row.Reason}");
+                                    $"{row.Metric} [{row.Unit}, {row.Method}, {row.Variant ?? "unknown"}]: {row.Status}; " +
+                                    $"{row.Baseline?.Median.ToString("G", CultureInfo.CurrentCulture) ?? "-"} -> {row.Candidate?.Median.ToString("G", CultureInfo.CurrentCulture) ?? "-"}; " +
+                                    $"Δ={row.AbsoluteChange?.ToString("G", CultureInfo.CurrentCulture) ?? "-"} ({row.PercentChange?.ToString("G", CultureInfo.CurrentCulture) ?? "-"}%); {row.Reason}");
                             }
                         }
 
@@ -280,10 +292,10 @@ public static class HistoryCommand
                 case "detect" when positional.Count == 2:
                     {
                         string metric = options.GetValueOrDefault("--metric")
-                                 ?? throw new ArgumentException("history detect requires --metric NAME.");
+                                        ?? throw new ArgumentException("history detect requires --metric NAME.");
                         string direction = options.GetValueOrDefault("--direction")
-                                    ?? throw new ArgumentException(
-                                        "history detect requires --direction higher-worse|lower-worse.");
+                                           ?? throw new ArgumentException(
+                                               "history detect requires --direction higher-worse|lower-worse.");
                         if (!double.TryParse(options.GetValueOrDefault("--min-percent"),
                                 NumberStyles.Float, CultureInfo.InvariantCulture, out double minimum))
                         {
@@ -291,7 +303,7 @@ public static class HistoryCommand
                         }
 
                         if (!double.TryParse(options.GetValueOrDefault("--alpha", "0.05"),
-                            NumberStyles.Float, CultureInfo.InvariantCulture, out double alpha))
+                                NumberStyles.Float, CultureInfo.InvariantCulture, out double alpha))
                         {
                             throw new ArgumentException("--alpha must be a number between zero and one.");
                         }
@@ -299,7 +311,7 @@ public static class HistoryCommand
                         HistoryDetail baseline = db.Show(positional[0], ct: ct);
                         HistoryDetail candidate = db.Show(positional[1], ct: ct);
                         if (paired && baseline.Run.Id == candidate.Run.Id
-                            && (baselineVariant is null || baselineVariant == candidateVariant))
+                                   && (baselineVariant is null || baselineVariant == candidateVariant))
                         {
                             throw new ArgumentException("Pairing within one run requires two distinct variants.");
                         }
@@ -310,12 +322,14 @@ public static class HistoryCommand
                             ? HistoryDetector.DetectPaired(SelectVariant(baseline, baselineVariant, baselineVariant),
                                 SelectVariant(candidate, candidateVariant, baselineVariant),
                                 metric, baselineVariant ?? variant, scenario, direction, minimum, alpha, ct)
-                            : HistoryDetector.Detect(baseline, candidate, metric, variant, scenario, direction, minimum, alpha, ct);
+                            : HistoryDetector.Detect(baseline, candidate, metric, variant, scenario, direction, minimum,
+                                alpha, ct);
                         if (html is not null)
                         {
                             await WriteHtmlAsync(html, new()
                             {
-                                ["detection"] = JsonSerializer.SerializeToNode(report, HistoryJson.Default.HistoryDetectionReport),
+                                ["detection"] =
+                                    JsonSerializer.SerializeToNode(report, HistoryJson.Default.HistoryDetectionReport),
                                 ["measurements"] = PairMeasurements(baseline, candidate, metric),
                                 ["baseline"] = baseline.Run.Id,
                                 ["candidate"] = candidate.Run.Id,
@@ -327,7 +341,7 @@ public static class HistoryCommand
                         else if (json)
                         {
                             Console.WriteLine(JsonSerializer.Serialize(report,
-                            HistoryJson.Default.HistoryDetectionReport));
+                                HistoryJson.Default.HistoryDetectionReport));
                         }
                         else
                         {
@@ -339,13 +353,13 @@ public static class HistoryCommand
                             foreach (HistoryDetection row in report.Results)
                             {
                                 Console.WriteLine($"{row.Metric} [{row.Unit}, {row.Method}, {row.Variant ?? "unknown"}, "
-                                              + $"{row.Scenario ?? "unknown"}]: {row.Status}; "
-                                              + $"n={row.Baseline?.Count.ToString(CultureInfo.CurrentCulture) ?? "-"}/{row.Candidate?.Count.ToString(CultureInfo.CurrentCulture) ?? "-"}; "
-                                              + $"median={row.Baseline?.Median.ToString("G", CultureInfo.CurrentCulture) ?? "-"} -> "
-                                              + $"{row.Candidate?.Median.ToString("G", CultureInfo.CurrentCulture) ?? "-"}; "
-                                              + $"Δ={row.PercentChange?.ToString("G", CultureInfo.CurrentCulture) ?? "-"}%; "
-                                              + $"p={row.PValue?.ToString("G", CultureInfo.CurrentCulture) ?? "-"}; "
-                                              + $"Holm p={row.AdjustedPValue?.ToString("G", CultureInfo.CurrentCulture) ?? "-"}; {row.Reason}");
+                                                  + $"{row.Scenario ?? "unknown"}]: {row.Status}; "
+                                                  + $"n={row.Baseline?.Count.ToString(CultureInfo.CurrentCulture) ?? "-"}/{row.Candidate?.Count.ToString(CultureInfo.CurrentCulture) ?? "-"}; "
+                                                  + $"median={row.Baseline?.Median.ToString("G", CultureInfo.CurrentCulture) ?? "-"} -> "
+                                                  + $"{row.Candidate?.Median.ToString("G", CultureInfo.CurrentCulture) ?? "-"}; "
+                                                  + $"Δ={row.PercentChange?.ToString("G", CultureInfo.CurrentCulture) ?? "-"}%; "
+                                                  + $"p={row.PValue?.ToString("G", CultureInfo.CurrentCulture) ?? "-"}; "
+                                                  + $"Holm p={row.AdjustedPValue?.ToString("G", CultureInfo.CurrentCulture) ?? "-"}; {row.Reason}");
                             }
                         }
 
@@ -385,16 +399,25 @@ public static class HistoryCommand
                                  """;
 
     private static JsonNode? PairMeasurements(HistoryDetail baseline, HistoryDetail candidate, string? metric = null) =>
-        JsonSerializer.SerializeToNode([.. (baseline.Run.Id == candidate.Run.Id
-                ? baseline.Measurements : baseline.Measurements.Concat(candidate.Measurements))
-                .Where(row => row.Metric != "artifact_result_bytes" && (metric is null || row.Metric == metric))],
+        JsonSerializer.SerializeToNode([
+                .. (baseline.Run.Id == candidate.Run.Id
+                    ? baseline.Measurements
+                    : baseline.Measurements.Concat(candidate.Measurements))
+                .Where(row => row.Metric != "artifact_result_bytes" && (metric is null || row.Metric == metric))
+            ],
             HistoryJson.Default.ListHistoryMeasurement);
 
     private static HistoryDetail SelectVariant(HistoryDetail detail, string? variant, string? common) =>
-        variant is null ? detail : detail with
-        {
-            Measurements = [.. detail.Measurements.Where(row => row.Variant == variant).Select(row => row with { Variant = common })]
-        };
+        variant is null
+            ? detail
+            : detail with
+            {
+                Measurements =
+                [
+                    .. detail.Measurements.Where(row => row.Variant == variant)
+                        .Select(row => row with { Variant = common })
+                ]
+            };
 
     private static string? DateOption(string? value, string option)
     {
@@ -402,8 +425,8 @@ public static class HistoryCommand
             ? null
             : !DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal, out DateTimeOffset parsed)
-            ? throw new ArgumentException($"{option} requires an ISO timestamp.")
-            : parsed.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+                ? throw new ArgumentException($"{option} requires an ISO timestamp.")
+                : parsed.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
     }
 
     internal static List<HistoryDifference> Compare(HistoryDetail baseline, HistoryDetail candidate) =>

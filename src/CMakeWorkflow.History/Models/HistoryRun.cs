@@ -1,4 +1,3 @@
-
 namespace CMakeWorkflow.History.Models;
 
 public sealed record HistoryRun(
@@ -16,8 +15,7 @@ public sealed record HistoryRun(
     string? HostId = null,
     string? EnvironmentFingerprint = null,
     HistoryHostEnvironment? Environment = null,
-
-List<HistoryBuildEnvironment>? BuildEnvironments = null)
+    List<HistoryBuildEnvironment>? BuildEnvironments = null)
 {
     public string? SourceSnapshotId { get; init; }
 }

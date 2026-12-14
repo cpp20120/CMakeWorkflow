@@ -29,21 +29,34 @@ internal static class ManagedEnvironmentCommand
     internal static async Task<int> VcpkgAsync(string[] args, CancellationToken ct)
     {
         ManagedLinuxSdk.RequireHostAbi();
-        if (args is ["plan", string projectDirectory, "--binary-plan", string framePath, "--environment-lock", string environment])
+        if (args is
+            [
+                "plan", string projectDirectory, "--binary-plan", string framePath, "--environment-lock",
+                string environment
+            ])
         {
             _ = await ManagedEnvironmentLocks.ReadBinaryAsync(environment, ct);
-            VcpkgProjectPlan plan = (await VcpkgProjects.PlanAsync(projectDirectory, ct)) with { EnvironmentSha256 = environment };
+            VcpkgProjectPlan plan = (await VcpkgProjects.PlanAsync(projectDirectory, ct)) with
+            {
+                EnvironmentSha256 = environment
+            };
             byte[] frame = BinaryVcpkgPlan.Encode(plan);
             await ManagedToolchainWire.PublishAsync(framePath, frame, ct);
             await Console.Out.WriteLineAsync(BinaryVcpkgPlan.Identity(frame));
             return 0;
         }
 
-        if (args is ["install", string binaryDirectory, "--yes", "--plan-sha", string binaryApproval,
-            "--binary-plan", string planPath, "--environment-lock", string environmentLock])
+        if (args is
+            [
+                "install", string binaryDirectory, "--yes", "--plan-sha", string binaryApproval,
+                "--binary-plan", string planPath, "--environment-lock", string environmentLock
+            ])
         {
             _ = await ManagedEnvironmentLocks.ReadBinaryAsync(environmentLock, ct);
-            VcpkgProjectPlan plan = (await VcpkgProjects.PlanAsync(binaryDirectory, ct)) with { EnvironmentSha256 = environmentLock };
+            VcpkgProjectPlan plan = (await VcpkgProjects.PlanAsync(binaryDirectory, ct)) with
+            {
+                EnvironmentSha256 = environmentLock
+            };
             byte[] frame = await ManagedToolchainWire.ReadBoundedAsync(planPath, ct);
             string digest = BinaryVcpkgPlan.Identity(frame);
             if (!string.Equals(digest, binaryApproval, StringComparison.OrdinalIgnoreCase) ||
@@ -79,6 +92,7 @@ internal static class ManagedEnvironmentCommand
             return 0;
         }
 
-        throw new ArgumentException("Usage: tooling vcpkg plan PROJECT | tooling vcpkg install PROJECT --yes --plan-sha SHA");
+        throw new ArgumentException(
+            "Usage: tooling vcpkg plan PROJECT | tooling vcpkg install PROJECT --yes --plan-sha SHA");
     }
 }

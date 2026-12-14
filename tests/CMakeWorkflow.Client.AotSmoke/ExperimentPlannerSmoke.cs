@@ -22,8 +22,8 @@ internal static class ExperimentPlannerSmoke
             await File.WriteAllTextAsync(Path.Combine(root, "CMakeLists.txt"),
                 "cmake_minimum_required(VERSION 3.26)\nproject(sdk_bundle)\n", ct);
             await File.WriteAllTextAsync(Path.Combine(root, "vcpkg.json"),
-                                     /*lang=json,strict*/
-                                     """{"builtin-baseline":"84bab45d415d22042bd0b9081aea57f362da3f35","dependencies":["cxxopts"]}""", ct);
+                /*lang=json,strict*/
+                """{"builtin-baseline":"84bab45d415d22042bd0b9081aea57f362da3f35","dependencies":["cxxopts"]}""", ct);
             await File.WriteAllTextAsync(Path.Combine(root, "probe.sh"), "#!/bin/sh\nexit 0\n", ct);
             await GitAsync(root, ["init", "-b", "main", "--template="], ct);
             await GitAsync(root, ["add", "."], ct);
@@ -82,6 +82,7 @@ internal static class ExperimentPlannerSmoke
             catch (InvalidDataException)
             {
             }
+
             Console.WriteLine("PASS NativeAOT SDK experiment planner, vcpkg identity and pinned ZIP.");
         }
         finally
@@ -91,7 +92,8 @@ internal static class ExperimentPlannerSmoke
     }
 
     private static Task CommitAsync(string root, CancellationToken ct) =>
-        GitAsync(root, ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "fixture"], ct);
+        GitAsync(root,
+            ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "fixture"], ct);
 
     private static async Task GitAsync(string root, string[] arguments, CancellationToken ct)
     {
@@ -102,6 +104,7 @@ internal static class ExperimentPlannerSmoke
         {
             start.ArgumentList.Add(argument);
         }
+
         using Process process = Process.Start(start) ?? throw new IOException("Cannot start Git fixture.");
         await process.WaitForExitAsync(ct);
         if (process.ExitCode != 0)

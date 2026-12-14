@@ -13,7 +13,7 @@ internal static class DurableOperationNeutralTests
         _ = Directory.CreateDirectory(workspace);
         // This is deliberately not a CMake workflow manifest.
         string snapshotPath = Path.Combine(workspace, "unrelated-job.json");
-        byte[] snapshot = Encoding.UTF8.GetBytes(/*lang=json,strict*/ "{\"tool\":\"example\",\"operation\":\"lint\"}");
+        byte[] snapshot = Encoding.UTF8.GetBytes( /*lang=json,strict*/ "{\"tool\":\"example\",\"operation\":\"lint\"}");
         File.WriteAllBytes(snapshotPath, snapshot);
         string sha = Convert.ToHexString(SHA256.HashData(snapshot));
         string digest = Convert.ToHexString(SHA256.HashData(
@@ -31,6 +31,7 @@ internal static class DurableOperationNeutralTests
             {
                 throw new System.Diagnostics.UnreachableException("neutral immutable snapshot was not accepted");
             }
+
             // The retry must use the persisted digest, not the changed source bytes.
             File.WriteAllText(snapshotPath, "edited after acceptance");
             if (store.AcceptImmutable(request).OperationId != operationId)
@@ -46,6 +47,7 @@ internal static class DurableOperationNeutralTests
             catch (InvalidOperationException e) when (e.Message == "request_id_conflict")
             {
             }
+
             if (store.AuthorizeDispatch(operationId).State != "dispatch_authorized")
             {
                 throw new System.Diagnostics.UnreachableException("neutral authorization failed");
@@ -90,6 +92,7 @@ internal static class DurableOperationNeutralTests
             catch (InvalidOperationException e) when (e.Message == "dispatch_checkpoint_mismatch")
             {
             }
+
             if (store.GetDispatchCheckpoint(operationId)?.CheckpointSha256 != binding)
             {
                 throw new System.Diagnostics.UnreachableException("rejected checkpoint replaced the durable binding");
@@ -120,7 +123,8 @@ internal static class DurableOperationNeutralTests
             }
         }
 
-        Console.WriteLine("Neutral durable operation checks passed: snapshot, dispatch, exact-byte binding, finalization, restart.");
+        Console.WriteLine(
+            "Neutral durable operation checks passed: snapshot, dispatch, exact-byte binding, finalization, restart.");
     }
 }
 
@@ -140,13 +144,17 @@ internal sealed class NeutralFixtureCheckpointCodec : IOperationCheckpointEviden
     public OperationCheckpointEvidence ForDispatch(byte[] bytes)
     {
         (string? hash, string? state, bool running) = Parse(bytes);
-        return state != "running" || !running ? throw new InvalidDataException("Neutral fixture has no admitted dispatch.") : new(hash);
+        return state != "running" || !running
+            ? throw new InvalidDataException("Neutral fixture has no admitted dispatch.")
+            : new(hash);
     }
 
     public OperationCheckpointEvidence ForResume(byte[] bytes)
     {
         (string? hash, string? state, bool running) = Parse(bytes);
-        return state != "needs_attention" || running ? throw new InvalidOperationException("resume_checkpoint_not_safe") : new(hash);
+        return state != "needs_attention" || running
+            ? throw new InvalidOperationException("resume_checkpoint_not_safe")
+            : new(hash);
     }
 
     public OperationCheckpointEvidence ForFinalization(byte[] bytes, int exitCode)

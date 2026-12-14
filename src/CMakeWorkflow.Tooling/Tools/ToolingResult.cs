@@ -3,18 +3,15 @@ namespace CMakeWorkflow.Tooling.Tools;
 public sealed record ToolingResult(
     int SchemaVersion,
     bool Success,
-
 #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract.
-string[] Ready
+    string[] Ready
 #pragma warning restore CA1819
-,
-
+    ,
 #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract.
-string[] Failed
+    string[] Failed
 #pragma warning restore CA1819
-,
-
+    ,
 #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract.
-string[] Diagnostics
+    string[] Diagnostics
 #pragma warning restore CA1819
 );

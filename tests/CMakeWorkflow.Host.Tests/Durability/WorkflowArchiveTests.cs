@@ -23,12 +23,12 @@ internal static class WorkflowArchiveTests
             string casPath = Path.Combine(root, "cas");
             string manifest = Path.Combine(workspace, "external.json");
             byte[] original = /*lang=json,strict*/ """
-                {
-                    "schemaVersion": 2,
-                    "contexts": {"native": {"buildDirectory": "build"}},
-                    "nodes": [{"id":"inspect","kind":"inspect","context":"native"}]
-                }
-                """u8.ToArray();
+                                                   {
+                                                       "schemaVersion": 2,
+                                                       "contexts": {"native": {"buildDirectory": "build"}},
+                                                       "nodes": [{"id":"inspect","kind":"inspect","context":"native"}]
+                                                   }
+                                                   """u8.ToArray();
             string digest = Convert.ToHexStringLower(SHA256.HashData(original));
             await File.WriteAllBytesAsync(manifest, original, ct);
 
@@ -47,14 +47,17 @@ internal static class WorkflowArchiveTests
                 await RequireCommandAsync(cli, ct, "workflow", "archive", workspace, accepted.OperationId, casPath);
             }
 
-            MigrationResult archived = await WorkflowArchive.ArchiveAcceptedAsync(workspace, accepted.OperationId, casPath, ct);
-            Require(archived.Legacy.Legacy?.Value == digest && archived.Binary.Codec == DocumentCodec.ProductionWorkflowCapnp);
-            Require(archived == await WorkflowArchive.ArchiveAcceptedAsync(workspace, accepted.OperationId, casPath, ct));
+            MigrationResult archived =
+                await WorkflowArchive.ArchiveAcceptedAsync(workspace, accepted.OperationId, casPath, ct);
+            Require(archived.Legacy.Legacy?.Value == digest &&
+                    archived.Binary.Codec == DocumentCodec.ProductionWorkflowCapnp);
+            Require(
+                archived == await WorkflowArchive.ArchiveAcceptedAsync(workspace, accepted.OperationId, casPath, ct));
 
             DocumentStore store = await DocumentStore.OpenProductionStoreAsync(casPath, ct);
             string reference = $"workflow/{accepted.WorkspaceId}/{accepted.OperationId}";
             Require(await store.ResolveReferenceAsync(reference + "/legacy", ct) == archived.Legacy
-                && await store.ResolveReferenceAsync(reference + "/binary", ct) == archived.Binary);
+                    && await store.ResolveReferenceAsync(reference + "/binary", ct) == archived.Binary);
             using (DocumentSession session = await store.OpenAsync(archived.Legacy.Id, ct: ct))
             {
                 Require(session.ExportStoredBytes().AsSpan().SequenceEqual(original));
@@ -79,7 +82,7 @@ internal static class WorkflowArchiveTests
             File.Copy(backupPath, Path.Combine(restore, ".cmakeworkflow", "operations.sqlite"));
             using DurableAcceptanceStore restored = new(restore, readOnly: true);
             Require(restored.Get(accepted.OperationId) == accepted
-                && restored.GetSnapshot(accepted.OperationId).AsSpan().SequenceEqual(original));
+                    && restored.GetSnapshot(accepted.OperationId).AsSpan().SequenceEqual(original));
             Console.WriteLine("Accepted workflow archive, immutable retry and ledger restore passed.");
         }
         finally
@@ -108,8 +111,10 @@ internal static class WorkflowArchiveTests
             await File.WriteAllTextAsync(secondPath, Receipt(second, otherId, otherReport.Length), ct);
             await File.WriteAllBytesAsync(Path.Combine(legacy.Actions, action + ".json"),
                 System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
-                    new CasActionResult(1, action, reportId, report.Length), CasActionJson.Default.CasActionResult), ct);
+                    new CasActionResult(1, action, reportId, report.Length), CasActionJson.Default.CasActionResult),
+                ct);
         }
+
         byte[] originalReceipt = await File.ReadAllBytesAsync(firstPath, ct);
         await RequireCommandAsync(cli, ct, "cas", legacy.Root, "show", first);
         await RequireCommandAsync(cli, ct, "cas", indexed.Root, "init-indexed");
@@ -132,16 +137,19 @@ internal static class WorkflowArchiveTests
             {
                 start.ArgumentList.Add(arg);
             }
+
             start.Environment["CMAKEWORKFLOW_TEST_FAULT"] = "receipt-import-before-commit";
             start.Environment["CMAKEWORKFLOW_TEST_MARKER"] = marker;
             _ = start.Environment.Remove("CMAKEWORKFLOW_TEST_NODE");
-            using Process child = Process.Start(start) ?? throw new UnreachableException("Receipt import process not started.");
+            using Process child = Process.Start(start) ??
+                                  throw new UnreachableException("Receipt import process not started.");
             try
             {
                 while (!File.Exists(marker) && !child.HasExited)
                 {
                     await Task.Delay(TimeSpan.FromMilliseconds(20), ct);
                 }
+
                 Require(File.Exists(marker) && !child.HasExited);
             }
             finally
@@ -150,15 +158,18 @@ internal static class WorkflowArchiveTests
                 {
                     child.Kill(entireProcessTree: true);
                 }
+
                 await child.WaitForExitAsync(CancellationToken.None);
             }
+
             (int interrupted, _) = await InvokeAsync(cli, ct, "cas", indexed.Root, "show", first);
             Require(interrupted != 0);
             await RequireCommandAsync(cli, ct, "cas", indexed.Root, "gc", "--apply");
         }
+
         (int, string)[] retries = await Task.WhenAll(InvokeAsync(cli, ct, import), InvokeAsync(cli, ct, import));
         Require(retries.All(result => result.Item1 == 0) &&
-            retries.Select(result => result.Item2.Trim()).Order(StringComparer.Ordinal).SequenceEqual(["0", "2"]));
+                retries.Select(result => result.Item2.Trim()).Order(StringComparer.Ordinal).SequenceEqual(["0", "2"]));
         string fetched = Path.Combine(root, "imported-report.json");
         await RequireCommandAsync(cli, ct, "cas", indexed.Root, "gc", "--apply");
         await RequireCommandAsync(cli, ct, "cas", indexed.Root, "fetch", first, "report", fetched);
@@ -170,16 +181,18 @@ internal static class WorkflowArchiveTests
         Require(await new CasActions(indexed).TryRestoreAsync(action, actionOutput, ct));
         Require((await File.ReadAllBytesAsync(actionOutput, ct)).AsSpan().SequenceEqual(report));
         Require(!Directory.EnumerateFiles(indexed.Actions, "*.json").Any());
-        Console.WriteLine("Legacy CAS receipt import rejected missing and corrupt blobs, committed atomically, and converged under concurrent retry.");
+        Console.WriteLine(
+            "Legacy CAS receipt import rejected missing and corrupt blobs, committed atomically, and converged under concurrent retry.");
 
         static string Receipt(string operation, string digest, int size) => $$"""
-            {"schemaVersion":1,"workspaceId":"legacy","operationId":"{{operation}}","hostId":"old-host",
-             "reportDigest":"{{digest}}","pinned":true,"artifacts":[{"artifactId":"report",
-             "role":"report","logicalPath":"report.json","digest":"{{digest}}","size":{{size}},"mediaType":"application/json"}]}
-            """;
+                                                                              {"schemaVersion":1,"workspaceId":"legacy","operationId":"{{operation}}","hostId":"old-host",
+                                                                               "reportDigest":"{{digest}}","pinned":true,"artifacts":[{"artifactId":"report",
+                                                                               "role":"report","logicalPath":"report.json","digest":"{{digest}}","size":{{size}},"mediaType":"application/json"}]}
+                                                                              """;
     }
 
-    private static async Task CheckCombinedCollectionAsync(string cli, string? oldCli, string casPath, MigrationResult archived,
+    private static async Task CheckCombinedCollectionAsync(string cli, string? oldCli, string casPath,
+        MigrationResult archived,
         DocumentStore store, string temp, CancellationToken ct)
     {
         WorkflowDocument doc = new()
@@ -205,7 +218,8 @@ internal static class WorkflowArchiveTests
         if (oldCli is not null)
         {
             (int status, string output) = await InvokeAsync(oldCli, ct, "cas", casPath, "gc", "--apply");
-            Require(status != 0 && output.Contains("Unrecognized CMakeWorkflow artifact CAS format", StringComparison.Ordinal));
+            Require(status != 0 &&
+                    output.Contains("Unrecognized CMakeWorkflow artifact CAS format", StringComparison.Ordinal));
         }
 
         using (DocumentSession mapping = await store.OpenAsync(active.Id, DocumentAccess.Mapped, ct: ct))
@@ -214,8 +228,8 @@ internal static class WorkflowArchiveTests
             Require(await store.FindAsync(unrooted.Id, ct) is not null);
             await RequireCommandAsync(cli, ct, "cas", casPath, "gc", "--apply");
             Require(await store.FindAsync(unrooted.Id, ct) is null
-                && File.Exists(files.Blob(active.Blob.Value)) && File.Exists(files.Blob(archived.Binary.Blob.Value))
-                && mapping.Materialize().Nodes[0].Id == "live-mapping");
+                    && File.Exists(files.Blob(active.Blob.Value)) && File.Exists(files.Blob(archived.Binary.Blob.Value))
+                    && mapping.Materialize().Nodes[0].Id == "live-mapping");
             string fetched = Path.Combine(temp, "restored-action");
             Require(await actions.TryRestoreAsync(actionKey, fetched, ct));
         }
@@ -223,8 +237,9 @@ internal static class WorkflowArchiveTests
         await actions.DropAsync(actionKey, ct);
         await RequireCommandAsync(cli, ct, "cas", casPath, "gc", "--apply");
         Require(!File.Exists(files.Blob(active.Blob.Value)) && !File.Exists(files.Blob(fromAction.Blob.Value))
-            && File.Exists(files.Blob(archived.Legacy.Blob.Value)));
-        Console.WriteLine("Native CLI GC protected archive references, action cache roots and cross-process mapped leases.");
+                                                            && File.Exists(files.Blob(archived.Legacy.Blob.Value)));
+        Console.WriteLine(
+            "Native CLI GC protected archive references, action cache roots and cross-process mapped leases.");
     }
 
     private static async Task RequireCommandAsync(string cli, CancellationToken ct, params string[] args)
@@ -238,7 +253,8 @@ internal static class WorkflowArchiveTests
 
     private static async Task<(int, string)> InvokeAsync(string cli, CancellationToken ct, params string[] args)
     {
-        ProcessStartInfo start = new(Path.GetFullPath(cli)) { RedirectStandardOutput = true, RedirectStandardError = true };
+        ProcessStartInfo start = new(Path.GetFullPath(cli))
+        { RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (string arg in args)
         {
             start.ArgumentList.Add(arg);

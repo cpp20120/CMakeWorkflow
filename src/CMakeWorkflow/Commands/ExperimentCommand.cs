@@ -14,7 +14,6 @@ using CMakeWorkflow.History.Analysis;
 using CMakeWorkflow.Pipelines.Coordinator;
 using CMakeWorkflow.Pipelines.Persistence;
 using CMakeWorkflow.Storage.Documents;
-
 using static CMakeWorkflow.Developer.Workspaces.ExperimentStoreMaintenance;
 
 namespace CMakeWorkflow.Commands;
@@ -22,27 +21,29 @@ namespace CMakeWorkflow.Commands;
 internal static class ExperimentCommand
 {
     private const string StageId = "workflow";
+
     private const string Usage = """
-        CMakeWorkflow experiment plan --repo URL --ref REF
-            (--host HOST --workspace PATH --endpoint SOCKET | --host-pool FILE [--arch ARCH] [--min-cpus N])
-            (--preset NAME [--config NAME] | --managed-clang --config NAME) [--build-target TARGET]... [--ctest]
-            [--vcpkg] [--legacy | --binary | --native-controller] [--environment-lock ID] [--benchmark-target TARGET --repeats N [--benchmark-arg ARG]... [--profile]]
-            [--remote-executable PATH] [--user USER --key-file PATH --host-key-sha256 HASH [--port PORT]]
-        Native controller is the default; --legacy and --binary select historical plan schemas.
-        Managed native experiments require --environment-lock ID.
-        CMakeWorkflow experiment inspect ID
-        CMakeWorkflow experiment deps plan ID
-        CMakeWorkflow experiment deps apply ID --approve --plan-sha SHA256
-        CMakeWorkflow experiment run --plan ID [--plan ID]... --approve [--wait-seconds N]
-        CMakeWorkflow experiment report ID [--wait-seconds N]
-        CMakeWorkflow experiment compare BASELINE CANDIDATE [--threshold-percent N | --across-hosts]
-        CMakeWorkflow experiment download ID --artifact ARTIFACT_ID --output FILE
-        """;
+                                 CMakeWorkflow experiment plan --repo URL --ref REF
+                                     (--host HOST --workspace PATH --endpoint SOCKET | --host-pool FILE [--arch ARCH] [--min-cpus N])
+                                     (--preset NAME [--config NAME] | --managed-clang --config NAME) [--build-target TARGET]... [--ctest]
+                                     [--vcpkg] [--legacy | --binary | --native-controller] [--environment-lock ID] [--benchmark-target TARGET --repeats N [--benchmark-arg ARG]... [--profile]]
+                                     [--remote-executable PATH] [--user USER --key-file PATH --host-key-sha256 HASH [--port PORT]]
+                                 Native controller is the default; --legacy and --binary select historical plan schemas.
+                                 Managed native experiments require --environment-lock ID.
+                                 CMakeWorkflow experiment inspect ID
+                                 CMakeWorkflow experiment deps plan ID
+                                 CMakeWorkflow experiment deps apply ID --approve --plan-sha SHA256
+                                 CMakeWorkflow experiment run --plan ID [--plan ID]... --approve [--wait-seconds N]
+                                 CMakeWorkflow experiment report ID [--wait-seconds N]
+                                 CMakeWorkflow experiment compare BASELINE CANDIDATE [--threshold-percent N | --across-hosts]
+                                 CMakeWorkflow experiment download ID --artifact ARTIFACT_ID --output FILE
+                                 """;
 
     internal static async Task<int> ExecuteAsync(string[] args, CancellationToken ct)
     {
         using FileStream? lease = args is [] or ["help" or "--help"]
-            ? null : DeploymentStorageLease.Open(ExperimentStore());
+            ? null
+            : DeploymentStorageLease.Open(ExperimentStore());
         return await ExecuteLeasedAsync(args, ct);
     }
 
@@ -89,6 +90,7 @@ internal static class ExperimentCommand
                     {
                         throw new ArgumentException("Select at most one experiment persistence option.");
                     }
+
                     persistence = option;
                     break;
                 case "--managed-clang": managed = true; break;
@@ -103,6 +105,7 @@ internal static class ExperimentCommand
                     {
                         throw new ArgumentException($"Duplicate option {option}.");
                     }
+
                     break;
                 default: throw new ArgumentException($"Unknown experiment option: {option}");
             }
@@ -115,6 +118,7 @@ internal static class ExperimentCommand
         {
             throw new ArgumentException("--repeats requires --benchmark-target.");
         }
+
         string? preset = options.GetValueOrDefault("--preset");
         string? configuration = options.GetValueOrDefault("--config");
         if (managed == (preset is not null) || (managed && configuration is null))
@@ -126,6 +130,7 @@ internal static class ExperimentCommand
         {
             throw new ArgumentException("--vcpkg requires --managed-clang.");
         }
+
         if (!binary && options.ContainsKey("--environment-lock"))
         {
             throw new ArgumentException("--environment-lock requires a native managed experiment.");
@@ -148,42 +153,48 @@ internal static class ExperimentCommand
             Profile = profile,
             Vcpkg = vcpkg,
             Placement = placement
-        }, ExperimentStore(), binary ? new(options.GetValueOrDefault("--environment-lock"),
-            static workflow => CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(workflow))),
-            EncodeDependencyPlan)
-        {
-            Controller = nativeController ? NativeExperimentController.Planning : null
-        } : null, ct);
+        }, ExperimentStore(), binary
+            ? new(options.GetValueOrDefault("--environment-lock"),
+                static workflow => CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(workflow))),
+                EncodeDependencyPlan)
+            {
+                Controller = nativeController ? NativeExperimentController.Planning : null
+            }
+            : null, ct);
         string id = plan.Id;
         if (plan.DependencyPlanSha256 is { } dependencyDigest)
         {
             Console.WriteLine($"Dependency plan {dependencyDigest}. Review with experiment deps plan {id}.");
         }
+
         if (placement is not null)
         {
             Console.WriteLine(FormattableString.Invariant(
                 $"Selected Host {placement.Name} ({placement.Resources.Architecture}, {placement.Resources.AvailableProcessors} CPUs)"));
         }
+
         Console.WriteLine($"""
-            Repository {plan.Repository}
-            Ref {plan.RequestedRef} -> {plan.Commit}
-            Source snapshot {plan.SourceSnapshotId} ({plan.SourceFileCount} files)
-            Workflow manifest {plan.ManifestSha256}
-            Host {remote.Destination} workspace {remote.Workspace} ({preset ?? "managed Clang"}, {configuration ?? "preset default"})
-            {plan.Manifest}
-            Plan ID {id}
-            Approve only on an isolated Host: cmakeworkflow experiment run --plan {id} --approve
-            """);
+                           Repository {plan.Repository}
+                           Ref {plan.RequestedRef} -> {plan.Commit}
+                           Source snapshot {plan.SourceSnapshotId} ({plan.SourceFileCount} files)
+                           Workflow manifest {plan.ManifestSha256}
+                           Host {remote.Destination} workspace {remote.Workspace} ({preset ?? "managed Clang"}, {configuration ?? "preset default"})
+                           {plan.Manifest}
+                           Plan ID {id}
+                           Approve only on an isolated Host: cmakeworkflow experiment run --plan {id} --approve
+                           """);
         return 0;
     }
 
     private static byte[] EncodeDependencyPlan(VcpkgProjectPlan value)
     {
         static Tooling.Tools.ManagedToolRelease Release(ManagedToolRelease release) =>
-            new(release.Id, release.Version, release.Platform, release.Source, release.Sha256, release.TreeSha256, release.TarRoot);
+            new(release.Id, release.Version, release.Platform, release.Source, release.Sha256, release.TreeSha256,
+                release.TarRoot);
 
         return Tooling.Tools.BinaryVcpkgPlan.Encode(new(value.SchemaVersion, value.Directory,
-            value.ManifestSha256, value.ConfigurationSha256, value.EnvironmentSha256, Release(value.Executable), Release(value.Checkout))
+            value.ManifestSha256, value.ConfigurationSha256, value.EnvironmentSha256, Release(value.Executable),
+            Release(value.Checkout))
         {
             Commit = value.Commit,
             SourceSnapshotId = value.SourceSnapshotId,
@@ -199,14 +210,19 @@ internal static class ExperimentCommand
         {
             throw new ArgumentException("--arch and --min-cpus require --host-pool.");
         }
+
         string? user = options.GetValueOrDefault("--user");
         string? key = options.GetValueOrDefault("--key-file");
         string? hostKey = options.GetValueOrDefault("--host-key-sha256");
-        if (user is null ? key is not null || hostKey is not null || options.ContainsKey("--port") :
-                string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(hostKey))
+        if (user is null
+                ? key is not null || hostKey is not null || options.ContainsKey("--port")
+                : string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(key) ||
+                  string.IsNullOrWhiteSpace(hostKey))
         {
-            throw new ArgumentException("SSH.NET requires --user, --key-file and --host-key-sha256 together; otherwise use an OpenSSH alias.");
+            throw new ArgumentException(
+                "SSH.NET requires --user, --key-file and --host-key-sha256 together; otherwise use an OpenSSH alias.");
         }
+
         string host = Required(options, "--host");
         return host.StartsWith('-') || host.Any(c => char.IsControl(c) || char.IsWhiteSpace(c))
             ? throw new ArgumentException("Supply an SSH destination or configured SSH alias for --host.")
@@ -220,17 +236,22 @@ internal static class ExperimentCommand
     private static async Task<(ExperimentHost Host, ExperimentPlacement Placement)> SelectHostAsync(string path,
         Dictionary<string, string> options, bool managed, CancellationToken ct)
     {
-        string[] directOptions = ["--host", "--workspace", "--endpoint", "--user", "--key-file",
-            "--host-key-sha256", "--port", "--remote-executable"];
+        string[] directOptions =
+        [
+            "--host", "--workspace", "--endpoint", "--user", "--key-file",
+            "--host-key-sha256", "--port", "--remote-executable"
+        ];
         if (directOptions.Any(options.ContainsKey))
         {
             throw new ArgumentException("--host-pool supplies all Host connection options.");
         }
+
         string? architecture = options.GetValueOrDefault("--arch")?.ToUpperInvariant();
         if (architecture is not (null or "X64" or "ARM64" or "X86" or "ARM"))
         {
             throw new ArgumentException("--arch requires x64, arm64, x86 or arm.");
         }
+
         int minimum = Number(options.GetValueOrDefault("--min-cpus", "1"), "--min-cpus", 1, int.MaxValue);
         return await ExperimentHostSelection.SelectAsync(path, architecture, minimum, managed, ct);
     }
@@ -247,14 +268,15 @@ internal static class ExperimentCommand
         string directory = PlanDirectory(id);
         ExperimentPlan plan = await ReadPlanAsync(directory, id, ct);
         string expected = plan.DependencyPlanSha256 ??
-            throw new InvalidOperationException("This experiment does not opt into vcpkg.");
+                          throw new InvalidOperationException("This experiment does not opt into vcpkg.");
         if (approval is not null && !string.Equals(expected, approval, StringComparison.OrdinalIgnoreCase))
         {
             throw new ArgumentException("Approval does not match the experiment dependency plan SHA-256.");
         }
 
         using PipelineLedger? approvals = plan.SchemaVersion == 4 && approval is not null
-            ? new(Path.Combine(directory, "pipeline.db")) : null;
+            ? new(Path.Combine(directory, "pipeline.db"))
+            : null;
         approvals?.RecordExperimentApproval(id, approve: false, dependency: expected);
         await using CMakeWorkflowClient client = await plan.Host.ConnectAsync(ct);
         PreparedExperimentPlan prepared = Prepare(plan, directory, id);
@@ -266,14 +288,17 @@ internal static class ExperimentCommand
         {
             Console.WriteLine($"Installed package tree SHA-256 {tree}");
         }
+
         if (result.DownloadTreeSha256 is { } downloads)
         {
             Console.WriteLine($"Download tree SHA-256 {downloads}");
         }
+
         if (result.ReceiptIdentity is { } receipt)
         {
             Console.WriteLine($"Binary provisioning receipt identity {receipt}");
         }
+
         return 0;
     }
 
@@ -286,21 +311,26 @@ internal static class ExperimentCommand
             ids.Add(args[index + 1]);
             index += 2;
         }
+
         if (ids.Count == 0 || index == args.Length || args[index] != "--approve" ||
             ids.Distinct(StringComparer.Ordinal).Count() != ids.Count)
         {
-            throw new ArgumentException("Execution requires explicit approval: experiment run --plan ID [--plan ID]... --approve.");
+            throw new ArgumentException(
+                "Execution requires explicit approval: experiment run --plan ID [--plan ID]... --approve.");
         }
+
         int wait = ParseWait(args[(index + 1)..], 600);
         foreach (string id in ids)
         {
             _ = await ReadPlanAsync(PlanDirectory(id), id, ct);
         }
+
         int status = 0;
         foreach (string id in ids)
         {
             status = Math.Max(status, await ObserveAsync(id, wait, true, ct));
         }
+
         return status;
     }
 
@@ -325,6 +355,7 @@ internal static class ExperimentCommand
             Console.WriteLine($"Experiment {id} is pending approval. Run with --plan {id} --approve.");
             return 0;
         }
+
         ExperimentEvidence? retained = nativeController ? ledger.ReadExperimentEvidence(id) : null;
         if (retained is not null)
         {
@@ -332,10 +363,12 @@ internal static class ExperimentCommand
             PrintResult(result, resultPath);
             return result.State == PipelineStageStates.Succeeded ? 0 : 1;
         }
+
         if (!nativeController && File.Exists(resultPath))
         {
             ExperimentResult result = JsonSerializer.Deserialize(await File.ReadAllBytesAsync(resultPath, ct),
-                ExperimentJson.Default.ExperimentResult) ?? throw new InvalidDataException("Invalid experiment result.");
+                                          ExperimentJson.Default.ExperimentResult) ??
+                                      throw new InvalidDataException("Invalid experiment result.");
             PipelineStageSnapshot? terminal = pipeline?.Stages.Single();
             if (terminal is null || result.ExperimentId != id || result.OperationId != terminal.ChildOperationId ||
                 result.State != terminal.Status ||
@@ -343,6 +376,7 @@ internal static class ExperimentCommand
             {
                 throw new InvalidDataException("Saved experiment result differs from the durable child evidence.");
             }
+
             _ = await ReadVerifiedRunAsync(Path.Combine(directory, "run.json"), result.ReportSha256, ct);
             PrintResult(result, resultPath);
             return result.State == PipelineStageStates.Succeeded ? 0 : 1;
@@ -359,10 +393,12 @@ internal static class ExperimentCommand
         {
             throw new InvalidDataException("Initialized Host workspace differs from the approved plan.");
         }
+
         PipelineChildCoordinator coordinator = new(ledger,
             new ClientWorkflowChildHost(client, plan.SourceSnapshotId, new(HistoryPolicyMode.Default))
             {
-                VerifiedBinaryWorkflow = plan.BinaryManifest.HasValue ? new(1, manifest, plan.ManifestSha256, results) : null
+                VerifiedBinaryWorkflow =
+                    plan.BinaryManifest.HasValue ? new(1, manifest, plan.ManifestSha256, results) : null
             });
         pipeline ??= ledger.Accept(id, new()
         {
@@ -377,11 +413,12 @@ internal static class ExperimentCommand
                 await client.Experiments.VerifyPlacementAsync(plan.Placement, ct);
             }
 
-            ExperimentStageRequest stage = new(id, plan.SourceSnapshotId, plan.ManifestSha256, plan.Manifest, plan.Files)
-            {
-                Bundle = plan.Bundle,
-                BinaryManifest = plan.BinaryManifest
-            };
+            ExperimentStageRequest stage =
+                new(id, plan.SourceSnapshotId, plan.ManifestSha256, plan.Manifest, plan.Files)
+                {
+                    Bundle = plan.Bundle,
+                    BinaryManifest = plan.BinaryManifest
+                };
             ExperimentStageReceipt staged = plan.Bundle is null
                 ? await client.Workflows.StageExperimentAsync(stage, ct)
                 : await client.Experiments.StageAsync(stage, Path.Combine(directory, "source.zip"), ct);
@@ -401,31 +438,37 @@ internal static class ExperimentCommand
                 await RecoveryFaults.HitAsync("controller-stage-before-dispatch", null, ct);
             }
 
-            await Console.Error.WriteLineAsync($"Experiment {id}. If the connection is interrupted, run experiment report {id}.");
+            await Console.Error.WriteLineAsync(
+                $"Experiment {id}. If the connection is interrupted, run experiment report {id}.");
             pipeline = await coordinator.StartReadyAsync(pipeline.OperationId, StageId, launch, ct);
         }
 
         Stopwatch timer = Stopwatch.StartNew();
-        while (pipeline.Stages.Single().Status is PipelineStageStates.DispatchIntent or PipelineStageStates.WaitingExternal)
+        while (pipeline.Stages.Single().Status is PipelineStageStates.DispatchIntent
+               or PipelineStageStates.WaitingExternal)
         {
             PipelineStageSnapshot stage = pipeline.Stages.Single();
             if (stage.Status == PipelineStageStates.DispatchIntent)
             {
-                await Console.Error.WriteLineAsync($"Recovering experiment {id} by Host request {stage.ChildRequestId}.");
+                await Console.Error.WriteLineAsync(
+                    $"Recovering experiment {id} by Host request {stage.ChildRequestId}.");
             }
+
             pipeline = await coordinator.RecoverAsync(pipeline.OperationId, StageId, ct);
             if (pipeline.Stages.Single().Status != PipelineStageStates.WaitingExternal ||
                 timer.Elapsed >= TimeSpan.FromSeconds(waitSeconds))
             {
                 break;
             }
+
             await Task.Delay(TimeSpan.FromSeconds(1), ct);
         }
 
         PipelineStageSnapshot final = pipeline.Stages.Single();
         if (final.Status is not (PipelineStageStates.Succeeded or PipelineStageStates.Failed))
         {
-            Console.WriteLine($"Experiment {id} {final.Status}. Host request {final.ChildRequestId}, operation {final.ChildOperationId}.");
+            Console.WriteLine(
+                $"Experiment {id} {final.Status}. Host request {final.ChildRequestId}, operation {final.ChildOperationId}.");
             return 0;
         }
 
@@ -440,8 +483,10 @@ internal static class ExperimentCommand
         else
         {
             saved = await SaveResultAsync(directory, id, plan, pipeline, final, client, ct);
-            await PublishAsync(resultPath, JsonSerializer.SerializeToUtf8Bytes(saved, ExperimentJson.Default.ExperimentResult), ct);
+            await PublishAsync(resultPath,
+                JsonSerializer.SerializeToUtf8Bytes(saved, ExperimentJson.Default.ExperimentResult), ct);
         }
+
         PrintResult(saved, resultPath);
         return final.Status == PipelineStageStates.Succeeded ? 0 : 1;
     }
@@ -449,7 +494,8 @@ internal static class ExperimentCommand
     private static async Task<ExperimentEvidence> CaptureNativeResultAsync(string directory, string id,
         ExperimentPlan plan, PipelineStageSnapshot stage, CMakeWorkflowClient client, CancellationToken ct)
     {
-        string child = stage.ChildOperationId ?? throw new InvalidDataException("Terminal experiment has no Host operation.");
+        string child = stage.ChildOperationId ??
+                       throw new InvalidDataException("Terminal experiment has no Host operation.");
         WorkflowOperation operation = client.Operations.GetHandle(child);
         OperationArtifactList catalog = await operation.ListArtifactsAsync(ct);
         OperationArtifactInfo native = catalog.Artifacts.Single(a => a.ArtifactId == "native-report");
@@ -480,12 +526,15 @@ internal static class ExperimentCommand
                 {
                     throw new InvalidDataException("Staged experiment report has an unexpected size.");
                 }
+
                 byte[] frame = new byte[native.Size];
                 await stream.ReadExactlyAsync(frame, ct);
-                if (stream.Length != native.Size || !string.Equals(ExperimentPlan.Hash(frame), blob, StringComparison.OrdinalIgnoreCase))
+                if (stream.Length != native.Size ||
+                    !string.Equals(ExperimentPlan.Hash(frame), blob, StringComparison.OrdinalIgnoreCase))
                 {
                     throw new InvalidDataException("Staged experiment report differs from the verified Host blob.");
                 }
+
                 NativeExecutionReport terminal = NativeExecutionReportCodec.Decode(frame);
                 _ = ProjectVerifiedReport(plan, child, catalog.ReportSha256, projection.Size, terminal);
                 descriptor = await store.PublishExecutionReportAsync(terminal, reference, ct);
@@ -499,10 +548,13 @@ internal static class ExperimentCommand
         ExperimentReportDocument report = new(document, blob, native.Size);
         VerifyReportDescriptor(descriptor, report);
         using DocumentSession verified = await store.OpenAsync(descriptor.Id, ct: ct);
-        _ = ProjectVerifiedReport(plan, child, catalog.ReportSha256, projection.Size, verified.MaterializeExecutionReport());
+        _ = ProjectVerifiedReport(plan, child, catalog.ReportSha256, projection.Size,
+            verified.MaterializeExecutionReport());
         return new(child, catalog.ReportSha256, history, ReadOnlyMemory<byte>.Empty,
-            [.. catalog.Artifacts.Select(a => new ExperimentArtifact(a.ArtifactId, a.Kind, a.NodeId,
-                a.RelativePath, a.Size, a.LastWriteUtcTicks, a.Sha256))], report);
+        [
+            .. catalog.Artifacts.Select(a => new ExperimentArtifact(a.ArtifactId, a.Kind, a.NodeId,
+                a.RelativePath, a.Size, a.LastWriteUtcTicks, a.Sha256))
+        ], report);
     }
 
 
@@ -515,6 +567,7 @@ internal static class ExperimentCommand
         {
             throw new InvalidDataException("Native experiment result differs from the terminal stage.");
         }
+
         string runPath = Path.Combine(directory, "run.json");
         byte[] projection;
         if (evidence.Document is { } report)
@@ -530,6 +583,7 @@ internal static class ExperimentCommand
         {
             projection = evidence.Report.ToArray();
         }
+
         await PublishAsync(runPath, projection, ct, replaceProjection: true);
         using JsonDocument raw = JsonDocument.Parse(projection);
         _ = await WorkflowHtmlReport.ExecuteAsync(directory, ct);
@@ -537,17 +591,21 @@ internal static class ExperimentCommand
             plan.ManifestSha256, plan.Host.Destination, plan.Host.Workspace, pipeline.OperationId,
             stage.ChildRequestId!, evidence.Operation, stage.Status, evidence.ReportHash, runPath,
             Path.Combine(directory, "report.html"), evidence.History,
-            [.. evidence.Artifacts.Select(a => new OperationArtifactInfo(a.Id, a.Kind, a.Node, a.Path,
-                a.Size, a.Ticks, a.Sha256))], raw.RootElement.Clone());
+            [
+                .. evidence.Artifacts.Select(a => new OperationArtifactInfo(a.Id, a.Kind, a.Node, a.Path,
+                    a.Size, a.Ticks, a.Sha256))
+            ], raw.RootElement.Clone());
         await PublishAsync(Path.Combine(directory, "result.json"),
-            JsonSerializer.SerializeToUtf8Bytes(result, ExperimentJson.Default.ExperimentResult), ct, replaceProjection: true);
+            JsonSerializer.SerializeToUtf8Bytes(result, ExperimentJson.Default.ExperimentResult), ct,
+            replaceProjection: true);
         return result;
     }
 
     private static async Task<ExperimentResult> SaveResultAsync(string directory, string id, ExperimentPlan plan,
         PipelineRunSnapshot pipeline, PipelineStageSnapshot stage, CMakeWorkflowClient client, CancellationToken ct)
     {
-        string child = stage.ChildOperationId ?? throw new InvalidDataException("Terminal experiment has no Host operation.");
+        string child = stage.ChildOperationId ??
+                       throw new InvalidDataException("Terminal experiment has no Host operation.");
         WorkflowOperation operation = client.Operations.GetHandle(child);
         OperationArtifactList catalog = await operation.ListArtifactsAsync(ct);
         OperationArtifactInfo report = catalog.Artifacts.Single(a => a.RelativePath == "run.json");
@@ -563,6 +621,7 @@ internal static class ExperimentCommand
         {
             _ = await operation.DownloadArtifactAsync(report, runJson, ct: ct);
         }
+
         using JsonDocument raw = JsonDocument.Parse(await ReadVerifiedRunAsync(runJson, report.Sha256, ct));
         _ = await WorkflowHtmlReport.ExecuteAsync(directory, ct);
         string history = (await client.History.GetIndexStatusAsync(child, ct)).State.ToString();
@@ -572,7 +631,8 @@ internal static class ExperimentCommand
             Path.Combine(directory, "report.html"), history, catalog.Artifacts, raw.RootElement.Clone());
     }
 
-    private static async Task<int> CompareAsync(string baselineId, string candidateId, string[] args, CancellationToken ct)
+    private static async Task<int> CompareAsync(string baselineId, string candidateId, string[] args,
+        CancellationToken ct)
     {
         bool acrossHosts = args is ["--across-hosts"];
         double threshold = args switch
@@ -583,18 +643,23 @@ internal static class ExperimentCommand
                 CultureInfo.InvariantCulture, out double parsed) && double.IsFinite(parsed) && parsed > 0 => parsed,
             _ => throw new ArgumentException("--threshold-percent requires a positive number.")
         };
-        (ExperimentPlan baseline, string baselineReport, string baselineHash) = await ReadComparisonInputAsync(baselineId, ct);
-        (ExperimentPlan candidate, string candidateReport, string candidateHash) = await ReadComparisonInputAsync(candidateId, ct);
-        if (baseline.Repository != candidate.Repository || (!acrossHosts && baseline.ManifestSha256 != candidate.ManifestSha256))
+        (ExperimentPlan baseline, string baselineReport, string baselineHash) =
+            await ReadComparisonInputAsync(baselineId, ct);
+        (ExperimentPlan candidate, string candidateReport, string candidateHash) =
+            await ReadComparisonInputAsync(candidateId, ct);
+        if (baseline.Repository != candidate.Repository ||
+            (!acrossHosts && baseline.ManifestSha256 != candidate.ManifestSha256))
         {
             Console.WriteLine("Inconclusive. Repository or workflow inputs differ.");
             return 2;
         }
 
         if (acrossHosts && (baseline.SourceSnapshotId != candidate.SourceSnapshotId ||
-                            !BenchmarkInputs(baseline).SequenceEqual(BenchmarkInputs(candidate), StringComparer.Ordinal)))
+                            !BenchmarkInputs(baseline)
+                                .SequenceEqual(BenchmarkInputs(candidate), StringComparer.Ordinal)))
         {
-            Console.WriteLine("Inconclusive. Host comparison requires the same source snapshot and benchmark target, arguments and repetitions.");
+            Console.WriteLine(
+                "Inconclusive. Host comparison requires the same source snapshot and benchmark target, arguments and repetitions.");
             return 2;
         }
 
@@ -605,14 +670,18 @@ internal static class ExperimentCommand
         {
             if (difference.Baseline is not { } first || difference.Candidate is not { } second || first.Median <= 0)
             {
-                Console.WriteLine("Inconclusive. Both Hosts must report benchmark durations with a positive baseline median.");
+                Console.WriteLine(
+                    "Inconclusive. Both Hosts must report benchmark durations with a positive baseline median.");
                 return 2;
             }
+
             await PrintHostTimingAsync(baseline.Host, baselineReport, baselineHash, first, ct);
             await PrintHostTimingAsync(candidate.Host, candidateReport, candidateHash, second, ct);
-            Console.WriteLine(FormattableString.Invariant($"Candidate median is {second.Median / first.Median:P2} of baseline. Descriptive Host comparison."));
+            Console.WriteLine(FormattableString.Invariant(
+                $"Candidate median is {second.Median / first.Median:P2} of baseline. Descriptive Host comparison."));
             return 0;
         }
+
         if (difference.Status != "compatible" || difference.Baseline is not { Count: >= 3 } left ||
             difference.Candidate is not { Count: >= 3 } right || difference.PercentChange is not { } delta ||
             !double.IsFinite(delta))
@@ -636,10 +705,13 @@ internal static class ExperimentCommand
                 WorkflowDefinitionJson.Default.WorkflowDocument)
             : plan.Manifest;
         using JsonDocument document = JsonDocument.Parse(manifest);
-        return [.. document.RootElement.GetProperty("nodes").EnumerateArray()
-            .Where(node => node.GetProperty("id").GetString() == "benchmark_build" ||
-                           node.GetProperty("id").GetString()!.StartsWith("timing_", StringComparison.Ordinal))
-            .Select(node => node.GetRawText())];
+        return
+        [
+            .. document.RootElement.GetProperty("nodes").EnumerateArray()
+                .Where(node => node.GetProperty("id").GetString() == "benchmark_build" ||
+                               node.GetProperty("id").GetString()!.StartsWith("timing_", StringComparison.Ordinal))
+                .Select(node => node.GetRawText())
+        ];
     }
 
     private static async Task PrintHostTimingAsync(ExperimentHost host, string path, string hash, HistoryStats stats,
@@ -648,8 +720,12 @@ internal static class ExperimentCommand
         using JsonDocument document = JsonDocument.Parse(await ReadVerifiedRunAsync(path, hash, ct));
         JsonElement environment = document.RootElement.GetProperty("environment");
         JsonElement.ArrayEnumerator builds = document.RootElement.GetProperty("buildEnvironments").EnumerateArray();
-        string[] compilers = [.. builds.Select(build => $"{build.GetProperty("compilerId")} {build.GetProperty("compilerVersion")}".Trim())
-            .Where(name => name.Length > 0).Distinct(StringComparer.Ordinal)];
+        string[] compilers =
+        [
+            .. builds
+                .Select(build => $"{build.GetProperty("compilerId")} {build.GetProperty("compilerVersion")}".Trim())
+                .Where(name => name.Length > 0).Distinct(StringComparer.Ordinal)
+        ];
         string platform = environment.ValueKind == JsonValueKind.Object
             ? $"{environment.GetProperty("operatingSystem")} {environment.GetProperty("architecture")}"
             : "unknown platform";
@@ -674,10 +750,13 @@ internal static class ExperimentCommand
             {
                 throw new InvalidDataException("Comparison requires a successful experiment.");
             }
+
             ExperimentResult projected = await ProjectNativeResultAsync(directory, id, plan, pipeline!, evidence, ct);
             return (plan, projected.RunJson, projected.ReportSha256);
         }
-        ExperimentResult? result = JsonSerializer.Deserialize(await File.ReadAllBytesAsync(Path.Combine(directory, "result.json"), ct),
+
+        ExperimentResult? result = JsonSerializer.Deserialize(
+            await File.ReadAllBytesAsync(Path.Combine(directory, "result.json"), ct),
             ExperimentJson.Default.ExperimentResult);
         return result is not null && result.ExperimentId == id && result.State == PipelineStageStates.Succeeded &&
                terminal?.Status == result.State && terminal.ChildOperationId == result.OperationId &&
@@ -692,11 +771,13 @@ internal static class ExperimentCommand
         ExperimentPlan plan = await ReadPlanAsync(directory, id, ct);
         using PipelineLedger ledger = new(Path.Combine(directory, "pipeline.db"));
         PipelineStageSnapshot stage = ledger.Find(id)?.Stages.Single()
-            ?? throw new InvalidOperationException("Run and finalize the experiment before downloading artifacts.");
+                                      ?? throw new InvalidOperationException(
+                                          "Run and finalize the experiment before downloading artifacts.");
         if (stage.Status is not (PipelineStageStates.Succeeded or PipelineStageStates.Failed) ||
             stage.ChildOperationId is not { } child)
         {
-            throw new InvalidOperationException("Finalize the experiment with experiment report before downloading artifacts.");
+            throw new InvalidOperationException(
+                "Finalize the experiment with experiment report before downloading artifacts.");
         }
 
         await using CMakeWorkflowClient client = await plan.Host.ConnectAsync(ct);
@@ -707,8 +788,9 @@ internal static class ExperimentCommand
         {
             throw new InvalidDataException("Artifact catalog differs from the finalized experiment evidence.");
         }
+
         OperationArtifactInfo artifact = catalog.Artifacts.SingleOrDefault(a => a.ArtifactId == artifactId)
-            ?? throw new ArgumentException($"Unknown artifact {artifactId}.");
+                                         ?? throw new ArgumentException($"Unknown artifact {artifactId}.");
         Console.WriteLine(await operation.DownloadArtifactAsync(artifact, output, ct: ct));
         return 0;
     }
@@ -719,7 +801,8 @@ internal static class ExperimentCommand
     private static async Task<byte[]> ReadVerifiedRunAsync(string path, string hash, CancellationToken ct)
     {
         byte[] bytes = await File.ReadAllBytesAsync(path, ct);
-        return string.Equals(ExperimentPlan.Hash(bytes), hash, StringComparison.OrdinalIgnoreCase) ? bytes
+        return string.Equals(ExperimentPlan.Hash(bytes), hash, StringComparison.OrdinalIgnoreCase)
+            ? bytes
             : throw new InvalidDataException($"Cached report hash mismatch: {path}");
     }
 
@@ -736,18 +819,23 @@ internal static class ExperimentCommand
         PreparedExperimentPlan.FromPlan(plan, id,
             Path.Combine(directory, plan.SchemaVersion == 4 ? NativeExperimentController.PlanFile : "plan.json"));
 
-    private static async Task PublishAsync(string path, byte[] bytes, CancellationToken ct, bool replaceProjection = false)
+    private static async Task PublishAsync(string path, byte[] bytes, CancellationToken ct,
+        bool replaceProjection = false)
     {
         string temporary = path + "." + Guid.NewGuid().ToString("N");
         try
         {
             await using (FileStream output = new(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
-                4096, FileOptions.Asynchronous | FileOptions.WriteThrough))
+                             4096, FileOptions.Asynchronous | FileOptions.WriteThrough))
             {
                 await output.WriteAsync(bytes, ct);
                 await output.FlushAsync(ct);
             }
-            try { File.Move(temporary, path, overwrite: replaceProjection); }
+
+            try
+            {
+                File.Move(temporary, path, overwrite: replaceProjection);
+            }
             catch (IOException) when (File.Exists(path))
             {
                 if (!(await File.ReadAllBytesAsync(path, ct)).AsSpan().SequenceEqual(bytes))
@@ -767,17 +855,20 @@ internal static class ExperimentCommand
             ? Path.Combine(ExperimentStore(), id)
             : throw new ArgumentException("Experiment ID must be the 64-character uppercase plan SHA-256.", nameof(id));
 
-    private static string Next(string[] args, ref int index) => ++index < args.Length ? args[index]
+    private static string Next(string[] args, ref int index) => ++index < args.Length
+        ? args[index]
         : throw new ArgumentException($"Missing value for {args[index - 1]}.");
 
     private static string Required(Dictionary<string, string> options, string key) =>
         options.TryGetValue(key, out string? value) && !string.IsNullOrWhiteSpace(value)
-            ? value : throw new ArgumentException($"Required option {key}.");
+            ? value
+            : throw new ArgumentException($"Required option {key}.");
 
     internal static string PosixPath(string path) =>
         path.StartsWith('/') && !path.Contains('\\', StringComparison.Ordinal) &&
-            !path.Any(char.IsControl) && !path.Split('/').Skip(1).Any(p => p is "" or "." or "..")
-            ? path : throw new ArgumentException($"Expected a canonical absolute Linux path: {path}");
+        !path.Any(char.IsControl) && !path.Split('/').Skip(1).Any(p => p is "" or "." or "..")
+            ? path
+            : throw new ArgumentException($"Expected a canonical absolute Linux path: {path}");
 
     private static int ParseWait(string[] arguments, int fallback) => arguments switch
     {
@@ -788,6 +879,7 @@ internal static class ExperimentCommand
 
     private static int Number(string value, string option, int minimum, int maximum) =>
         int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed) &&
-            parsed >= minimum && parsed <= maximum ? parsed
+        parsed >= minimum && parsed <= maximum
+            ? parsed
             : throw new ArgumentException($"{option} must be between {minimum} and {maximum}.");
 }

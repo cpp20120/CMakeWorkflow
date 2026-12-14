@@ -6,8 +6,12 @@ namespace CMakeWorkflow.Contracts.Workflows;
 public sealed record ExperimentSourceFile(string Path, string Base64);
 
 /// <summary>Exact manifest text and source files to publish under a workspace-owned experiment ID.</summary>
-public sealed record ExperimentStageRequest(string ExperimentId, string SourceSnapshotId,
-    string ManifestSha256, string Manifest, IReadOnlyList<ExperimentSourceFile> Files)
+public sealed record ExperimentStageRequest(
+    string ExperimentId,
+    string SourceSnapshotId,
+    string ManifestSha256,
+    string Manifest,
+    IReadOnlyList<ExperimentSourceFile> Files)
 {
     public ExperimentSourceBundle? Bundle { get; init; }
 
@@ -28,7 +32,9 @@ public sealed record ExperimentSourceBundle(string Sha256, long Size, int FileCo
     public const int MaximumFiles = 16384;
     public const long MaximumSourceBytes = 512L * 1024 * 1024;
     public const long MaximumArchiveBytes = MaximumSourceBytes + (40L * 1024 * 1024);
+
     public const int MaximumFileBytes = 128 * 1024 * 1024;
+
     // ZIP external attributes: Unix regular-file type and 0644/0755 permissions.
     public const int RegularFile = unchecked((int)0x81A40000);
     public const int ExecutableFile = unchecked((int)0x81ED0000);
@@ -36,4 +42,9 @@ public sealed record ExperimentSourceBundle(string Sha256, long Size, int FileCo
 }
 
 /// <summary>Append a bounded source chunk or query the saved offset with empty data.</summary>
-public sealed record ExperimentSourceChunk(string ExperimentId, string Sha256, long Size, long Offset, ReadOnlyMemory<byte> Data);
+public sealed record ExperimentSourceChunk(
+    string ExperimentId,
+    string Sha256,
+    long Size,
+    long Offset,
+    ReadOnlyMemory<byte> Data);

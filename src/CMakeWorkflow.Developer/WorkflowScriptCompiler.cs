@@ -34,7 +34,8 @@ public static class WorkflowScriptCompiler
             string version = Encoding.UTF8.GetString(selectedSdk.ToArray()).Trim();
             if (!Version.TryParse(version.Split('-', 2)[0], out Version? sdk) || sdk.Major < 10)
             {
-                throw new InvalidOperationException($"The script requires .NET SDK 10 or later. Selected SDK: {version}");
+                throw new InvalidOperationException(
+                    $"The script requires .NET SDK 10 or later. Selected SDK: {version}");
             }
 
             string response = Path.Combine(scratch.FullName, "response.json");
@@ -43,6 +44,7 @@ public static class WorkflowScriptCompiler
             using (File.Create(response))
             {
             }
+
             await using FileStream handoff = new(response, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
                 4096, FileOptions.Asynchronous);
             await RunAsync(directory, ["run", "--file", path, "--no-launch-profile", "--", .. arguments],
@@ -74,6 +76,7 @@ public static class WorkflowScriptCompiler
         {
             start.ArgumentList.Add(argument);
         }
+
         if (response is null)
         {
             _ = start.Environment.Remove(WorkflowScript.ResponseVariable);
@@ -82,14 +85,17 @@ public static class WorkflowScriptCompiler
         {
             start.Environment[WorkflowScript.ResponseVariable] = response;
         }
+
         ct.ThrowIfCancellationRequested();
         WorkflowProcessBackend.Outcome result = await WorkflowProcessBackend.RunAsync(
             new(start, output, error), null, static _ => { }, ct);
         if (result.StartError is not null)
         {
-            throw new InvalidOperationException("The .NET SDK could not be started. Install .NET SDK 10 or later and make dotnet available on PATH.",
+            throw new InvalidOperationException(
+                "The .NET SDK could not be started. Install .NET SDK 10 or later and make dotnet available on PATH.",
                 result.StartError);
         }
+
         if (result.ExitCode != 0)
         {
             throw new InvalidOperationException(response is null

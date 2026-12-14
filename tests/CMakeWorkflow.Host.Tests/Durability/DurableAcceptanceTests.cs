@@ -15,7 +15,7 @@ internal static class DurableAcceptanceTests
         string workspace = Path.Combine(root, "durable-workspace");
         _ = Directory.CreateDirectory(workspace);
         string manifest = Path.Combine(workspace, "workflow.json");
-        byte[] data = Encoding.UTF8.GetBytes(/*lang=json,strict*/ "{\"schemaVersion\":1}");
+        byte[] data = Encoding.UTF8.GetBytes( /*lang=json,strict*/ "{\"schemaVersion\":1}");
         File.WriteAllBytes(manifest, data);
         string hash = Convert.ToHexString(SHA256.HashData(data));
         string id, workspaceId;
@@ -45,7 +45,8 @@ internal static class DurableAcceptanceTests
             if (sourceStore.GetSourceSnapshotId(sourcedOperation) != sourceId ||
                 sourceStore.GetSourceSnapshotId(id) is not null)
             {
-                throw new System.Diagnostics.UnreachableException("source snapshot binding was not committed atomically");
+                throw new System.Diagnostics.UnreachableException(
+                    "source snapshot binding was not committed atomically");
             }
         }
 
@@ -53,7 +54,7 @@ internal static class DurableAcceptanceTests
         {
             if (reopenedSources.Accept(sourcedRequest).OperationId != sourcedOperation ||
                 reopenedSources.Accept(sourcedRequest with { SourceSnapshotId = new string('a', 64) }).OperationId
-                    != sourcedOperation ||
+                != sourcedOperation ||
                 reopenedSources.GetSourceSnapshotId(sourcedOperation) != sourceId)
             {
                 throw new System.Diagnostics.UnreachableException("source snapshot binding did not survive restart");
@@ -65,7 +66,8 @@ internal static class DurableAcceptanceTests
                 try
                 {
                     _ = reopenedSources.Accept(sourcedRequest with { SourceSnapshotId = different });
-                    throw new System.Diagnostics.UnreachableException("source snapshot change escaped request identity");
+                    throw new System.Diagnostics.UnreachableException(
+                        "source snapshot change escaped request identity");
                 }
                 catch (InvalidOperationException error) when (error.Message == "request_id_conflict")
                 {
@@ -155,17 +157,21 @@ internal static class DurableAcceptanceTests
             raceId = store.SeedHistorical(workspace, "client-race", manifest, hash, 1, workspace).OperationId;
         }
 
-        Task<AcceptedWorkflow>[] tasks = [.. Enumerable.Range(0, 2).Select(_ => Task.Run(() =>
-        {
-            using DurableAcceptanceStore store = new(workspace);
-            return store.AuthorizeDispatch(raceId);
-        }))];
+        Task<AcceptedWorkflow>[] tasks =
+        [
+            .. Enumerable.Range(0, 2).Select(_ => Task.Run(() =>
+            {
+                using DurableAcceptanceStore store = new(workspace);
+                return store.AuthorizeDispatch(raceId);
+            }))
+        ];
         Task.WaitAll(tasks);
         AcceptedWorkflow[] outcomes = [.. tasks.Select(task => task.Result)];
         if (outcomes.Any(result => result.OperationId != raceId || result.State != "dispatch_authorized"))
         {
             throw new System.Diagnostics.UnreachableException("concurrent authorization");
         }
+
         // An authorized acceptance alone must NOT be treated as runner dispatch.
         // The runner write-ahead checkpoint must exist, match the snapshot and
         // contain an admitted running node before the host gate confirms it.
@@ -226,6 +232,7 @@ internal static class DurableAcceptanceTests
                 throw new System.Diagnostics.UnreachableException("checkpoint binding not durable");
             }
         }
+
         // The executable bridge must reject an already-authorized operation BEFORE
         // attempting any runner dispatch, even if the source manifest changed.
         try
@@ -247,7 +254,8 @@ internal static class DurableAcceptanceTests
             // Restore original bytes for an independently accepted test operation.
             File.WriteAllBytes(manifest, data);
             AcceptedWorkflow candidate = cancelStore.SeedHistorical(workspace, cancelId, manifest, hash, 1, workspace);
-            DurableAcceptanceStore.CancellationDecision decision = cancelStore.RequestCancellation(candidate.OperationId, 0);
+            DurableAcceptanceStore.CancellationDecision decision =
+                cancelStore.RequestCancellation(candidate.OperationId, 0);
             if (!decision.Requested || decision.Revision != 1 || decision.State != "cancel_requested")
             {
                 throw new System.Diagnostics.UnreachableException("Cancellation intent was not committed.");

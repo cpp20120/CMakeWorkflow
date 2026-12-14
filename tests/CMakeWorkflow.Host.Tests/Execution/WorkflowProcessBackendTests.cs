@@ -34,8 +34,10 @@ internal static class WorkflowProcessBackendTests
         await using (FileStream stderr = File.Create(stderrPath))
         {
             outcome = await WorkflowProcessBackend.RunAsync(
-                new WorkflowProcessBackend.Specification(startInfo, stdout, stderr), null, elapsed => duration = elapsed, ct: CancellationToken.None);
+                new WorkflowProcessBackend.Specification(startInfo, stdout, stderr), null,
+                elapsed => duration = elapsed, ct: CancellationToken.None);
         }
+
         if (outcome.StartError is not null || outcome.ExitCode != 0 || duration is null
             || duration <= TimeSpan.Zero)
         {
@@ -60,7 +62,8 @@ internal static class WorkflowProcessBackendTests
         WorkflowProcessBackend.Outcome failed = await WorkflowProcessBackend.RunAsync(
             new WorkflowProcessBackend.Specification(missing, missingStdout, missingStderr),
             null, _ => throw new UnreachableException("Failed start reported a duration."), ct: CancellationToken.None);
-        if (failed.ExitCode is not null || failed.StartError is not System.ComponentModel.Win32Exception and not IOException)
+        if (failed.ExitCode is not null ||
+            failed.StartError is not System.ComponentModel.Win32Exception and not IOException)
         {
             throw new UnreachableException("Neutral backend did not return the original process-start failure.");
         }
@@ -98,7 +101,8 @@ internal static class WorkflowProcessBackendTests
         }
 
         ProcessStartInfo resourceStart = new(Environment.ProcessPath
-            ?? throw new InvalidOperationException("The .NET host path is unavailable."))
+                                             ?? throw new InvalidOperationException(
+                                                 "The .NET host path is unavailable."))
         {
             UseShellExecute = false,
             WorkingDirectory = outputDirectory,
@@ -118,6 +122,7 @@ internal static class WorkflowProcessBackendTests
         {
             throw new UnreachableException("Resource sampler missed the allocated memory or child CPU work.");
         }
+
         if (OperatingSystem.IsLinux() && resourceOutcome.Resources.Scope != "visible-process-tree")
         {
             throw new UnreachableException("Linux resource observations lost descendant attribution.");
@@ -145,10 +150,15 @@ internal static class WorkflowProcessBackendTests
                                 return base.CanWrite;
                             }
                         }
-                        catch (ArgumentException) { return base.CanWrite; }
+                        catch (ArgumentException)
+                        {
+                            return base.CanWrite;
+                        }
                     }
+
                     Thread.Sleep(10);
                 }
+
                 throw new TimeoutException("Quiet process did not exit before stdout pump setup.");
             }
         }

@@ -46,7 +46,8 @@ internal static class BinaryEnvironmentLock
 
     internal static ToolchainEnvironmentLock Decode(ReadOnlySpan<byte> frame)
     {
-        Wire.EnvironmentLock.Reader root = Wire.EnvironmentLock.ReadRoot(FrameCodec.Read(frame, ManagedToolchainWire.Limits));
+        Wire.EnvironmentLock.Reader root =
+            Wire.EnvironmentLock.ReadRoot(FrameCodec.Read(frame, ManagedToolchainWire.Limits));
         if (root.FormatVersion != 1 || root.SchemaVersion != 2 ||
             root.DecodePolicy() != nameof(ToolResolutionPolicy.ManagedOnly) || root.Components.Count != 4)
         {
@@ -58,6 +59,7 @@ internal static class BinaryEnvironmentLock
         {
             versions.Add(new(component.DecodeId() ?? "", component.DecodeVersion() ?? ""));
         }
+
         (ToolchainEnvironmentLock? expected, ToolchainDiagnostic? error) = ToolchainEnvironment.Resolve(new(
             root.DecodeProfile() ?? "", new(root.DecodeHostOs() ?? "", root.DecodeHostArchitecture() ?? ""),
             new(root.DecodeTargetOs() ?? "", root.DecodeTargetArchitecture() ?? "", root.DecodeTargetAbi() ?? "",

@@ -53,8 +53,13 @@ internal static class EventJournalFile
     {
         if (writer is not null)
         {
-            try { await writer.DisposeAsync(); }
-            catch (Exception error) when (error is IOException or ObjectDisposedException) { }
+            try
+            {
+                await writer.DisposeAsync();
+            }
+            catch (Exception error) when (error is IOException or ObjectDisposedException)
+            {
+            }
         }
     }
 }

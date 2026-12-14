@@ -18,8 +18,11 @@ internal static class WorkflowDagDirectTests
     private static void ScaleAndPrerequisites()
     {
         const int count = 20000;
-        string[] ids = [.. Enumerable.Range(0, count).Select(i =>
-            "node-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture))];
+        string[] ids =
+        [
+            .. Enumerable.Range(0, count).Select(i =>
+                "node-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        ];
         Dictionary<string, string[]> dependencies = new(StringComparer.Ordinal);
         for (int i = 0; i < count; i++)
         {
@@ -81,8 +84,11 @@ internal static class WorkflowDagDirectTests
     {
         const int count = 4096;
         const int keys = 256;
-        string[] prefix = [.. Enumerable.Range(0, count).Select(i =>
-            "prefix-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture))];
+        string[] prefix =
+        [
+            .. Enumerable.Range(0, count).Select(i =>
+                "prefix-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        ];
         Dictionary<string, string[]> graph = new(StringComparer.Ordinal);
         List<string> order = [.. prefix];
         for (int i = 0; i < count; i++)
@@ -117,9 +123,11 @@ internal static class WorkflowDagDirectTests
         Check(dependencies.Reads == keys * 2, "distinct late keys must not rescan the long prefix");
     }
 
-    private sealed class CountingDependencies(Dictionary<string, string[]> graph) : IReadOnlyDictionary<string, string[]>
+    private sealed class CountingDependencies(Dictionary<string, string[]> graph)
+        : IReadOnlyDictionary<string, string[]>
     {
         internal int Reads { get; private set; }
+
         public string[] this[string key]
         {
             get
@@ -128,11 +136,15 @@ internal static class WorkflowDagDirectTests
                 return graph[key];
             }
         }
+
         public int Count => graph.Count;
         public IEnumerable<string> Keys => graph.Keys;
         public IEnumerable<string[]> Values => graph.Values;
         public bool ContainsKey(string key) => graph.ContainsKey(key);
-        public bool TryGetValue(string key, [MaybeNullWhen(false)] out string[] value) => graph.TryGetValue(key, out value);
+
+        public bool TryGetValue(string key, [MaybeNullWhen(false)] out string[] value) =>
+            graph.TryGetValue(key, out value);
+
         public IEnumerator<KeyValuePair<string, string[]>> GetEnumerator() => graph.GetEnumerator();
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
@@ -143,25 +155,32 @@ internal static class WorkflowDagDirectTests
         Equal(["b", "c", "a"], OrderedIds, "stable layer order");
         SetEqual(["a", "b", "c"], SelectedIds, "empty selection selects all");
 
-        (List<string> OrderedIds, HashSet<string> SelectedIds) diamond = Select([("a", "b,c"), ("b", "d"), ("c", "d"), ("d", ""), ("e", "")], []);
+        (List<string> OrderedIds, HashSet<string> SelectedIds) diamond =
+            Select([("a", "b,c"), ("b", "d"), ("c", "d"), ("d", ""), ("e", "")], []);
         Equal(["d", "e", "b", "c", "a"], diamond.OrderedIds, "diamond and ready-root order");
 
-        (List<string> OrderedIds, HashSet<string> SelectedIds) branches = Select([("left", "left-root"), ("left-root", ""), ("right", "right-root"),
-            ("right-root", "")], []);
+        (List<string> OrderedIds, HashSet<string> SelectedIds) branches = Select([
+            ("left", "left-root"), ("left-root", ""), ("right", "right-root"),
+            ("right-root", "")
+        ], []);
         Equal(["left-root", "right-root", "left", "right"], branches.OrderedIds,
             "independent branches");
 
-        (List<string> OrderedIds, HashSet<string> SelectedIds) selected = Select([("a", "b"), ("b", ""), ("c", "")], ["a"]);
+        (List<string> OrderedIds, HashSet<string> SelectedIds) selected = Select([("a", "b"), ("b", ""), ("c", "")],
+            ["a"]);
         Equal(["b", "c", "a"], selected.OrderedIds, "full ordering does not depend on selection");
         SetEqual(["a", "b"], selected.SelectedIds, "single transitive closure");
 
-        (List<string> OrderedIds, HashSet<string> SelectedIds) repeated = Select([("a", "b"), ("b", ""), ("c", "")], ["a", "a", "c"]);
+        (List<string> OrderedIds, HashSet<string> SelectedIds) repeated = Select([("a", "b"), ("b", ""), ("c", "")],
+            ["a", "a", "c"]);
         SetEqual(["a", "b", "c"], repeated.SelectedIds, "multiple duplicate selection");
 
-        (List<string> OrderedIds, HashSet<string> SelectedIds) deep = Select([("a", "b"), ("b", "c"), ("c", ""), ("unrelated", "")], ["a"]);
+        (List<string> OrderedIds, HashSet<string> SelectedIds) deep =
+            Select([("a", "b"), ("b", "c"), ("c", ""), ("unrelated", "")], ["a"]);
         SetEqual(["a", "b", "c"], deep.SelectedIds, "multi-level transitive closure");
 
-        (List<string> OrderedIds, HashSet<string> SelectedIds) caseDistinct = Select([("Alpha", ""), ("alpha", "")], ["Alpha"]);
+        (List<string> OrderedIds, HashSet<string> SelectedIds) caseDistinct = Select([("Alpha", ""), ("alpha", "")],
+            ["Alpha"]);
         SetEqual(["Alpha"], caseDistinct.SelectedIds, "ordinal selection IDs");
         Equal(["Alpha", "alpha"], caseDistinct.OrderedIds, "case-distinct node IDs");
 
@@ -169,7 +188,8 @@ internal static class WorkflowDagDirectTests
         Equal(["solo"], singleton.OrderedIds, "singleton order");
         SetEqual(["solo"], singleton.SelectedIds, "singleton selection");
 
-        (List<string> OrderedIds, HashSet<string> SelectedIds) opaqueIds = Select([("opaque node", "dependency / worker"), ("dependency / worker", "")],
+        (List<string> OrderedIds, HashSet<string> SelectedIds) opaqueIds = Select(
+            [("opaque node", "dependency / worker"), ("dependency / worker", "")],
             ["opaque node"]);
         Equal(["dependency / worker", "opaque node"], opaqueIds.OrderedIds,
             "graph IDs have no domain identifier validation");

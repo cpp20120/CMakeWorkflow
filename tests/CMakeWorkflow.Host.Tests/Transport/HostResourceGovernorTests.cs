@@ -20,7 +20,9 @@ internal static class HostResourceGovernorTests
             _ = governor.Demand(5, exclusive: false);
             throw new InvalidOperationException("oversized demand was admitted");
         }
-        catch (InvalidOperationException error) when (error.Message == "host_resource_demand_exceeds_budget") { }
+        catch (InvalidOperationException error) when (error.Message == "host_resource_demand_exceeds_budget")
+        {
+        }
 
         using RateLimitLease first = await governor.AcquireAsync(6, deadline.Token);
         Check(first.IsAcquired, "first reservation");
@@ -37,7 +39,10 @@ internal static class HostResourceGovernorTests
             using RateLimitLease unexpected = await head;
             throw new InvalidOperationException("canceled waiter acquired a lease");
         }
-        catch (OperationCanceledException) when (cancelHead.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (cancelHead.IsCancellationRequested)
+        {
+        }
+
         // Cancellation removes a waiter; a subsequent release drives the limiter queue.
         first.Dispose();
         using RateLimitLease granted = await next;
@@ -64,23 +69,28 @@ internal static class HostResourceGovernorTests
             ExecutionStartRequest b = await CreateRequestAsync(root.FullName, "queued-b", ct);
             OperationReference first = coordinator.StartProcess(root.FullName, a);
             OperationReference duplicate = coordinator.StartProcess(root.FullName, a);
-            Check(first.OperationId == duplicate.OperationId && coordinator.IsActive(first.WorkspaceId, first.OperationId),
+            Check(
+                first.OperationId == duplicate.OperationId &&
+                coordinator.IsActive(first.WorkspaceId, first.OperationId),
                 "duplicate queued request must share the same operation");
             HostDaemonStatus queued = coordinator.GetStatus();
             Check(queued.Resources is { AvailablePermits: 0, QueuedPermits: 4 } &&
-                queued.Operations is [{ State: "waiting", RequestedPermits: 4 }] &&
-                queued.Operations[0].OperationId == first.OperationId, "duplicate waiting status");
+                  queued.Operations is [{ State: "waiting", RequestedPermits: 4 }] &&
+                  queued.Operations[0].OperationId == first.OperationId, "duplicate waiting status");
             try
             {
                 _ = coordinator.StartProcess(root.FullName, b);
                 throw new InvalidOperationException("full queue was not refused");
             }
-            catch (InvalidOperationException error) when (error.Message == "host_resource_queue_full") { }
+            catch (InvalidOperationException error) when (error.Message == "host_resource_queue_full")
+            {
+            }
 
             string bId;
             using (DurableAcceptanceStore store = new(root.FullName, readOnly: true))
             {
-                AcceptedWorkflow second = store.Find(b.ClientRequestId) ?? throw new InvalidOperationException("lost durable admission");
+                AcceptedWorkflow second = store.Find(b.ClientRequestId) ??
+                                          throw new InvalidOperationException("lost durable admission");
                 bId = second.OperationId;
                 Check(second.State == "accepted_not_dispatched" && !coordinator.IsActive(second.WorkspaceId, bId),
                     "full queue must retain acceptance without scheduling");
@@ -88,7 +98,8 @@ internal static class HostResourceGovernorTests
                     "waiting for permits must precede runner dispatch");
             }
 
-            DurableAcceptanceStore.CancellationDecision canceled = coordinator.Cancel(root.FullName, first.OperationId, 0);
+            DurableAcceptanceStore.CancellationDecision canceled =
+                coordinator.Cancel(root.FullName, first.OperationId, 0);
             Check(canceled.Requested && canceled.State == "cancel_requested", "queued cancellation persisted");
             while (coordinator.IsActive(first.WorkspaceId, first.OperationId))
             {
@@ -98,9 +109,10 @@ internal static class HostResourceGovernorTests
             using (DurableAcceptanceStore store = new(root.FullName, readOnly: true))
             {
                 Check(store.Get(first.OperationId)?.State == "cancel_requested" &&
-                    store.GetDispatchCheckpoint(first.OperationId) is null && !Directory.Exists(a.ResultsDirectory),
+                      store.GetDispatchCheckpoint(first.OperationId) is null && !Directory.Exists(a.ResultsDirectory),
                     "queued cancellation must not dispatch or invent terminal evidence");
             }
+
             Check(coordinator.GetStatus().Operations.Count == 0 && governor.Snapshot().QueuedPermits == 0,
                 "canceled and refused work must disappear from status");
             // A replay of cancellation committed before authorization must not register
@@ -108,12 +120,14 @@ internal static class HostResourceGovernorTests
             using (DurableExecutionCoordinator restarted = new(governor, ct))
             {
                 OperationReference replay = restarted.StartProcess(root.FullName, a);
-                Check(replay.OperationId == first.OperationId && replay.State == "cancel_requested" && replay.CanceledBeforeDispatch &&
-                    !restarted.IsActive(replay.WorkspaceId, replay.OperationId) &&
-                    governor.Snapshot().QueuedPermits == 0,
+                Check(replay.OperationId == first.OperationId && replay.State == "cancel_requested" &&
+                      replay.CanceledBeforeDispatch &&
+                      !restarted.IsActive(replay.WorkspaceId, replay.OperationId) &&
+                      governor.Snapshot().QueuedPermits == 0,
                     "replayed pre-dispatch cancellation registered a worker");
                 await restarted.DrainAsync().WaitAsync(ct);
             }
+
             OperationReference retry = coordinator.StartProcess(root.FullName, b);
             Check(retry.OperationId == bId && coordinator.IsActive(retry.WorkspaceId, bId),
                 "exact retry after queue refusal must schedule the original operation");
@@ -125,8 +139,10 @@ internal static class HostResourceGovernorTests
             {
                 Check(store.GetFinalization(bId) is { State: "succeeded", ExitCode: 0 }, "retried process completed");
             }
+
             Check(!File.Exists(Path.Combine(root.FullName, "queued-a.effect")) &&
-                (await File.ReadAllTextAsync(Path.Combine(root.FullName, "queued-b.effect"), ct)).Replace("\r", "", StringComparison.Ordinal) == "started\nfinished\n",
+                  (await File.ReadAllTextAsync(Path.Combine(root.FullName, "queued-b.effect"), ct)).Replace("\r", "",
+                      StringComparison.Ordinal) == "started\nfinished\n",
                 "queued cancellation had no effect and retried process executed once");
         }
         finally
@@ -137,22 +153,29 @@ internal static class HostResourceGovernorTests
         }
     }
 
-    private static async Task<ExecutionStartRequest> CreateRequestAsync(string workspace, string name, CancellationToken ct)
+    private static async Task<ExecutionStartRequest> CreateRequestAsync(string workspace, string name,
+        CancellationToken ct)
     {
-        string executable = Environment.ProcessPath ?? throw new InvalidOperationException("Missing test host executable.");
+        string executable = Environment.ProcessPath ??
+                            throw new InvalidOperationException("Missing test host executable.");
         string marker = Path.Combine(workspace, name + ".effect");
         string[] args = ["--workflow-process-worker", "append-delay", marker];
         if (string.Equals(Path.GetFileNameWithoutExtension(executable), "dotnet", StringComparison.OrdinalIgnoreCase))
         {
             args = [typeof(WorkflowProcessTestWorker).Assembly.Location, .. args];
         }
+
         byte[] manifest = JsonSerializer.SerializeToUtf8Bytes(new
         {
             schemaVersion = 1,
             domain = "process",
             nodes = new[]
             {
-                new { id = "effect", executable, arguments = args, dependencies = Array.Empty<string>(), timeoutSeconds = 15 }
+                new
+                {
+                    id = "effect", executable, arguments = args, dependencies = Array.Empty<string>(),
+                    timeoutSeconds = 15
+                }
             }
         });
         string path = Path.Combine(workspace, name + ".json");

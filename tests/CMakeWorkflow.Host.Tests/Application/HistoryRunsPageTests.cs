@@ -19,8 +19,15 @@ internal static class HistoryRunsPageTests
 
     private static void Reject(Action action)
     {
-        try { action(); }
-        catch (ArgumentException) { return; }
+        try
+        {
+            action();
+        }
+        catch (ArgumentException)
+        {
+            return;
+        }
+
         throw new System.Diagnostics.UnreachableException("History page: foreign cursor or invalid query was accepted");
     }
 
@@ -29,6 +36,7 @@ internal static class HistoryRunsPageTests
         string workspace = Directory.CreateDirectory(Path.Combine(parent, "history-page")).FullName;
         string database = Path.Combine(workspace, "history.sqlite");
         DateTimeOffset started = new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
         static void Save(string dir, DateTimeOffset startedAt)
         {
             _ = Directory.CreateDirectory(dir);
@@ -52,6 +60,7 @@ internal static class HistoryRunsPageTests
                 _ = await writer.ImportAsync(dir, false);
             }
         }
+
         List<string> expected;
         string continuation;
         using (HistoryStore reader = new(database, readOnly: true))
@@ -75,6 +84,7 @@ internal static class HistoryRunsPageTests
             Save(dir, started.AddYears(1));
             _ = await writer.ImportAsync(dir, false);
         }
+
         byte[] before = SHA256.HashData(await File.ReadAllBytesAsync(database));
         using (HistoryStore reader = new(database, readOnly: true))
         {
@@ -89,8 +99,10 @@ internal static class HistoryRunsPageTests
             Check(authorized.Items.Count == 1 && authorized.NextCursor is null,
                 "workspace path filtering must precede page limit");
         }
+
         Check(SHA256.HashData(await File.ReadAllBytesAsync(database)).SequenceEqual(before),
             "read-only paging mutated history database");
-        Console.WriteLine("History page checks passed: keyset, tie-break, concurrent import, cursor binding and read-only isolation.");
+        Console.WriteLine(
+            "History page checks passed: keyset, tie-break, concurrent import, cursor binding and read-only isolation.");
     }
 }

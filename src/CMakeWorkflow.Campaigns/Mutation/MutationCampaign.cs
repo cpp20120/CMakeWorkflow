@@ -10,20 +10,22 @@ public static class MutationCampaign
 {
     private static readonly string[] ThreadingCompilerArguments =
     [
-    "-pthread"
-];
+        "-pthread"
+    ];
+
     private sealed record Mutant(string Unit, string Model, string Before, string After);
 
     public static Task<int> RunAsync(string sourceRoot, string suite,
         string compiler, string seed, int cases, int steps, int timeoutSeconds,
         string reportPath, CancellationToken ct) =>
-        CampaignService.MutationAsync(new(sourceRoot, suite, compiler, seed, cases, steps, timeoutSeconds, reportPath), ct);
+        CampaignService.MutationAsync(new(sourceRoot, suite, compiler, seed, cases, steps, timeoutSeconds, reportPath),
+            ct);
 
     internal static async Task<byte[]> ReadCatalogAsync(CancellationToken ct)
     {
         using Stream resource = Assembly.GetExecutingAssembly().GetManifestResourceStream(
-                                 "CMakeWorkflow.Campaigns.Mutation.mutants.json")
-                             ?? throw new IOException("Embedded mutation catalog is missing.");
+                                    "CMakeWorkflow.Campaigns.Mutation.mutants.json")
+                                ?? throw new IOException("Embedded mutation catalog is missing.");
         using MemoryStream bytes = new();
         await resource.CopyToAsync(bytes, ct);
         return bytes.ToArray();
@@ -36,6 +38,7 @@ public static class MutationCampaign
         {
             throw new InvalidDataException("Mutation catalog differs from admitted identity.");
         }
+
         string sourceRoot = definition.SourceDirectory;
         string suite = definition.Suite;
         string compiler = definition.Compiler;
@@ -48,14 +51,18 @@ public static class MutationCampaign
         string[] runtime = [.. root.GetProperty("runtime").EnumerateArray().Select(x => x.GetString()!)];
         Dictionary<string, string> models = root.GetProperty("models").EnumerateObject()
             .ToDictionary(x => x.Name, x => x.Value.GetString()!);
-        (string Name, Mutant Value)[] selected = [.. root.GetProperty("mutants").EnumerateObject()
-            .Select(x => (x.Name, Value: new Mutant(
-                x.Value.GetProperty("unit").GetString()!,
-                x.Value.GetProperty("model").GetString()!,
-                x.Value.GetProperty("before").GetString()!,
-                x.Value.GetProperty("after").GetString()!)))
-            .Where(x => suite == "all" || x.Name == suite || x.Name.StartsWith(suite + "-", StringComparison.Ordinal)
-                        || x.Value.Model == suite)];
+        (string Name, Mutant Value)[] selected =
+        [
+            .. root.GetProperty("mutants").EnumerateObject()
+                .Select(x => (x.Name, Value: new Mutant(
+                    x.Value.GetProperty("unit").GetString()!,
+                    x.Value.GetProperty("model").GetString()!,
+                    x.Value.GetProperty("before").GetString()!,
+                    x.Value.GetProperty("after").GetString()!)))
+                .Where(x => suite == "all" || x.Name == suite ||
+                            x.Name.StartsWith(suite + "-", StringComparison.Ordinal)
+                            || x.Value.Model == suite)
+        ];
         if (selected.Length == 0)
         {
             throw new ArgumentException($"Unknown mutation suite or mutant: {suite}");
@@ -200,7 +207,8 @@ public static class MutationCampaign
                 CommandResult result = await trials.RunAsync(binary, [], sourceRoot,
                     TimeSpan.FromSeconds(timeoutSeconds), env, ct);
                 string output = result.Output;
-                if (result.TimedOut || (result.ExitCode == 87 && output.Contains("schedule timeout:", StringComparison.Ordinal)))
+                if (result.TimedOut || (result.ExitCode == 87 &&
+                                        output.Contains("schedule timeout:", StringComparison.Ordinal)))
                 {
                     return ("TIMEOUT", output);
                 }

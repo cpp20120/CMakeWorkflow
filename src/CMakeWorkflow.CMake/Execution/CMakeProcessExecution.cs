@@ -29,7 +29,8 @@ internal static class CMakeProcessExecution
     /// <param name="heartbeat">Optional elapsed-time callback; exceptions participate in backend failure handling.</param>
     /// <param name="ct">Execution stop/deadline token; process cleanup is handled independently of canceled request waits.</param>
     public static async Task<int> RunAsync(NodeResult result,
-        IReadOnlyDictionary<string, string> environment, string output, Action<TimeSpan>? heartbeat, CancellationToken ct)
+        IReadOnlyDictionary<string, string> environment, string output, Action<TimeSpan>? heartbeat,
+        CancellationToken ct)
     {
         string? launcher = result.ExecutionConditions.GetValueOrDefault("cpuAffinityLauncher");
         ProcessStartInfo info = new(launcher ?? result.Executable!)
@@ -65,12 +66,14 @@ internal static class CMakeProcessExecution
         await using FileStream stderr = File.Create(Path.Combine(output, result.Stderr!));
         ct.ThrowIfCancellationRequested();
 
-        WorkflowProcessBackend.Outcome outcome = await WorkflowProcessBackend.RunAsync(new(info, stdout, stderr, resources => result.ProcessResources = resources), heartbeat, elapsed => result.ProcessDurationSeconds = elapsed.TotalSeconds, ct: ct);
+        WorkflowProcessBackend.Outcome outcome = await WorkflowProcessBackend.RunAsync(
+            new(info, stdout, stderr, resources => result.ProcessResources = resources), heartbeat,
+            elapsed => result.ProcessDurationSeconds = elapsed.TotalSeconds, ct: ct);
         result.ProcessResources = outcome.Resources;
         return outcome.StartError is Win32Exception { NativeErrorCode: 2 or 3 } error
             ? throw new MissingWorkflowToolException(result.Executable!, error)
             : outcome.StartError is IOException ioError
-            ? throw new MissingWorkflowToolException(result.Executable!, ioError)
-            : outcome.ExitCode ?? throw new InvalidOperationException("Process backend returned no exit code.");
+                ? throw new MissingWorkflowToolException(result.Executable!, ioError)
+                : outcome.ExitCode ?? throw new InvalidOperationException("Process backend returned no exit code.");
     }
 }

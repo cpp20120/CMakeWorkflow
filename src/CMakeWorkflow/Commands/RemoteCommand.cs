@@ -17,12 +17,13 @@ internal static class RemoteCommand
 {
     private static readonly string[] SshNetOnlyOptions =
     [
-    "--host",
-    "--user",
-    "--key-file",
-    "--host-key-sha256",
-    "--port"
-];
+        "--host",
+        "--user",
+        "--key-file",
+        "--host-key-sha256",
+        "--port"
+    ];
+
     private static readonly HashSet<string> ConnectionFlags =
     [
         "--destination", "--endpoint", "--workspace", "--ssh-executable",
@@ -31,32 +32,32 @@ internal static class RemoteCommand
     ];
 
     internal const string Usage = """
-        Usage: CMakeWorkflow remote COMMAND --endpoint REMOTE_SOCKET --workspace REMOTE_DIR [CONNECTION] [OPTIONS]
-        Commands:
-          provision plan|apply  (SSH.NET user-scoped Host installation; see remote provision help)
-          start     --request-id ID --manifest REMOTE_FILE --manifest-sha256 SHA256 --results-dir REMOTE_DIR [--jobs N] [--only NODE]... [--history-db REMOTE_FILE | --history-default | --no-history]
-          start-binary --request-id ID --frame LOCAL_FILE --results-dir REMOTE_DIR [--manifest-base REMOTE_DIR] [--source-snapshot ID] [--jobs N] [--only NODE]... [--history-db REMOTE_FILE | --history-default | --no-history]
-          find      --request-id ID
-          status    --operation ID
-          inspect   --operation ID   (recovery revision/checkpoint)
-          events    --operation ID [--after SEQUENCE] [--limit 1..500]
-          report    --operation ID
-          artifacts --operation ID
-          download  --operation ID --artifact-id ID --output LOCAL_FILE
-          stash     --operation ID --store LOCAL_CAS
-          cancel    --operation ID --revision N
-          history-status --operation ID
-          history-retry  --operation ID
-        Connection options: [--remote-executable PATH] [--connect-timeout-seconds N]
-        Local transport: --transport local --endpoint SOCKET --workspace DIR
-        Default transport: OpenSSH, --destination USER@HOST [--ssh-executable PATH]
-        SSH.NET transport: --transport sshnet --host HOST --user USER --key-file LOCAL_PRIVATE_KEY
-          --host-key-sha256 SHA256:PIN [--port 22] (no ssh-agent or ~/.ssh/config)
-        All paths except --output, --store, --key-file and --frame refer to the REMOTE filesystem.
-        The Host must already be running.
-        On a lost start response use 'find' with the SAME request ID; do not silently start again.
-        No command reconnects or retries a failed RPC automatically.
-        """;
+                                  Usage: CMakeWorkflow remote COMMAND --endpoint REMOTE_SOCKET --workspace REMOTE_DIR [CONNECTION] [OPTIONS]
+                                  Commands:
+                                    provision plan|apply  (SSH.NET user-scoped Host installation; see remote provision help)
+                                    start     --request-id ID --manifest REMOTE_FILE --manifest-sha256 SHA256 --results-dir REMOTE_DIR [--jobs N] [--only NODE]... [--history-db REMOTE_FILE | --history-default | --no-history]
+                                    start-binary --request-id ID --frame LOCAL_FILE --results-dir REMOTE_DIR [--manifest-base REMOTE_DIR] [--source-snapshot ID] [--jobs N] [--only NODE]... [--history-db REMOTE_FILE | --history-default | --no-history]
+                                    find      --request-id ID
+                                    status    --operation ID
+                                    inspect   --operation ID   (recovery revision/checkpoint)
+                                    events    --operation ID [--after SEQUENCE] [--limit 1..500]
+                                    report    --operation ID
+                                    artifacts --operation ID
+                                    download  --operation ID --artifact-id ID --output LOCAL_FILE
+                                    stash     --operation ID --store LOCAL_CAS
+                                    cancel    --operation ID --revision N
+                                    history-status --operation ID
+                                    history-retry  --operation ID
+                                  Connection options: [--remote-executable PATH] [--connect-timeout-seconds N]
+                                  Local transport: --transport local --endpoint SOCKET --workspace DIR
+                                  Default transport: OpenSSH, --destination USER@HOST [--ssh-executable PATH]
+                                  SSH.NET transport: --transport sshnet --host HOST --user USER --key-file LOCAL_PRIVATE_KEY
+                                    --host-key-sha256 SHA256:PIN [--port 22] (no ssh-agent or ~/.ssh/config)
+                                  All paths except --output, --store, --key-file and --frame refer to the REMOTE filesystem.
+                                  The Host must already be running.
+                                  On a lost start response use 'find' with the SAME request ID; do not silently start again.
+                                  No command reconnects or retries a failed RPC automatically.
+                                  """;
 
     internal static async Task<int> ExecuteAsync(string[] args, CancellationToken ct)
     {
@@ -76,7 +77,8 @@ internal static class RemoteCommand
             : args[0];
         bool isStart = action is "start" or "start-binary";
         (string[] options, HistoryPolicy? historyPolicy) = isStart
-            ? CliHistory.Parse(args[1..]) : (args[1..], null);
+            ? CliHistory.Parse(args[1..])
+            : (args[1..], null);
         bool historyDefault = isStart && options.Contains("--history-default", StringComparer.Ordinal);
         if (historyDefault && historyPolicy is not null)
         {
@@ -94,6 +96,7 @@ internal static class RemoteCommand
         {
             throw new ArgumentException("--history-db requires a Host path.");
         }
+
         // Reject malformed input before spawning SSH or accepting any workflow.
         Validate(action, values);
         await using CMakeWorkflowClient client = await ConnectAsync(values, ct);
@@ -123,6 +126,7 @@ internal static class RemoteCommand
                     {
                         throw new InvalidDataException("Expected a binary workflow frame of at most 1 MiB.");
                     }
+
                     byte[] bytes = new byte[(int)frame.Length];
                     await frame.ReadExactlyAsync(bytes, ct);
                     PreparedWorkflow prepared = await client.Workflows.PrepareBinaryManifestAsync(bytes,
@@ -174,7 +178,8 @@ internal static class RemoteCommand
                     string id = Require(values, "--artifact-id");
                     OperationArtifactList catalog = await op.ListArtifactsAsync(ct);
                     OperationArtifactInfo artifact = catalog.Artifacts.SingleOrDefault(item => item.ArtifactId == id)
-                                   ?? throw new KeyNotFoundException($"No artifact '{id}' belongs to this operation.");
+                                                     ?? throw new KeyNotFoundException(
+                                                         $"No artifact '{id}' belongs to this operation.");
                     string local = await op.DownloadArtifactAsync(artifact, Require(values, "--output"), ct: ct);
                     Print(new RemoteDownloadReceipt(op.OperationId, id, local, artifact.Size, artifact.Sha256),
                         RemoteCliJson.Default.RemoteDownloadReceipt);
@@ -211,28 +216,29 @@ internal static class RemoteCommand
         return transport == "local"
             ? CMakeWorkflowClient.ConnectAsync(new(Require(values, "--endpoint"), Require(values, "--workspace")), ct)
             : transport == "sshnet"
-            ? CMakeWorkflowClient.ConnectSshNetAsync(new SshNetHostOptions(
-                Require(values, "--host"), Require(values, "--user"),
-                Require(values, "--key-file"), Require(values, "--host-key-sha256"),
-                Require(values, "--endpoint"), Require(values, "--workspace"))
-            {
-                Port = (int)Number(values, "--port", 22, 1, 65535),
-                RemoteExecutable = Get(values, "--remote-executable") ?? "cmakeworkflow",
-                ConnectionTimeout = timeout
-            }, ct)
-            : CMakeWorkflowClient.ConnectSshAsync(new SshHostOptions(
-                Require(values, "--destination"), Require(values, "--endpoint"),
-                Require(values, "--workspace"))
-            {
-                SshExecutable = Get(values, "--ssh-executable") ?? "ssh",
-                RemoteExecutable = Get(values, "--remote-executable") ?? "cmakeworkflow",
-                ConnectionTimeout = timeout
-            }, ct);
+                ? CMakeWorkflowClient.ConnectSshNetAsync(new SshNetHostOptions(
+                    Require(values, "--host"), Require(values, "--user"),
+                    Require(values, "--key-file"), Require(values, "--host-key-sha256"),
+                    Require(values, "--endpoint"), Require(values, "--workspace"))
+                {
+                    Port = (int)Number(values, "--port", 22, 1, 65535),
+                    RemoteExecutable = Get(values, "--remote-executable") ?? "cmakeworkflow",
+                    ConnectionTimeout = timeout
+                }, ct)
+                : CMakeWorkflowClient.ConnectSshAsync(new SshHostOptions(
+                    Require(values, "--destination"), Require(values, "--endpoint"),
+                    Require(values, "--workspace"))
+                {
+                    SshExecutable = Get(values, "--ssh-executable") ?? "ssh",
+                    RemoteExecutable = Get(values, "--remote-executable") ?? "cmakeworkflow",
+                    ConnectionTimeout = timeout
+                }, ct);
     }
 
     internal static (Dictionary<string, string> Options, List<string> Only) Parse(string action, string[] args)
     {
-        if (action is not ("start" or "start-binary" or "find" or "status" or "inspect" or "events" or "report" or "artifacts" or "download" or "stash" or "cancel" or "history-status" or "history-retry" or "script"))
+        if (action is not ("start" or "start-binary" or "find" or "status" or "inspect" or "events" or "report"
+            or "artifacts" or "download" or "stash" or "cancel" or "history-status" or "history-retry" or "script"))
         {
             throw new ArgumentException($"Unknown remote command '{action}'.\n{Usage}");
         }
@@ -252,7 +258,8 @@ internal static class RemoteCommand
                 string node = args[i + 1];
                 if (only.Count >= 1000 || string.IsNullOrWhiteSpace(node) || node.Any(char.IsControl))
                 {
-                    throw new ArgumentException("--only accepts at most 1000 nonempty node IDs without control characters.");
+                    throw new ArgumentException(
+                        "--only accepts at most 1000 nonempty node IDs without control characters.");
                 }
 
                 only.Add(node);
@@ -264,6 +271,7 @@ internal static class RemoteCommand
                 throw new ArgumentException($"Duplicate option '{args[i]}'.");
             }
         }
+
         return (options, only);
     }
 
@@ -272,7 +280,8 @@ internal static class RemoteCommand
         string[] actionFlags = action switch
         {
             "start" => ["--request-id", "--manifest", "--manifest-sha256", "--results-dir", "--jobs"],
-            "start-binary" => ["--request-id", "--frame", "--manifest-base", "--results-dir", "--jobs", "--source-snapshot"],
+            "start-binary" =>
+                ["--request-id", "--frame", "--manifest-base", "--results-dir", "--jobs", "--source-snapshot"],
             "script" => ["--request-id", "--manifest-base", "--results-dir", "--jobs", "--timeout-seconds"],
             "find" => ["--request-id"],
             "status" or "inspect" or "report" or "artifacts" or "history-status" or "history-retry" => ["--operation"],
@@ -294,6 +303,7 @@ internal static class RemoteCommand
                 throw new ArgumentException($"Option '{key}' must be nonempty and contain no control characters.");
             }
         }
+
         string transport = Get(values, "--transport") ?? "openssh";
         if (transport is not ("openssh" or "sshnet" or "local"))
         {
@@ -336,6 +346,7 @@ internal static class RemoteCommand
                 throw new ArgumentException("SSH.NET options require --transport sshnet.");
             }
         }
+
         switch (action)
         {
             case "start":
@@ -362,30 +373,36 @@ internal static class RemoteCommand
                 {
                     throw new ArgumentException("--source-snapshot must contain exactly 64 hexadecimal characters.");
                 }
+
                 break;
             case "find": _ = Require(values, "--request-id"); break;
             case "script": break;
             default: _ = Require(values, "--operation"); break;
         }
+
         if (action == "events")
         {
             _ = Number(values, "--after", 0, 0, long.MaxValue);
             _ = Number(values, "--limit", 100, 1, 500);
         }
+
         if (action == "download")
         {
             _ = Require(values, "--artifact-id");
             _ = Require(values, "--output");
         }
+
         if (action == "cancel")
         {
             _ = Require(values, "--revision");
             _ = Number(values, "--revision", 0, 0, long.MaxValue);
         }
+
         if (action == "stash")
         {
             _ = Require(values, "--store");
         }
+
         _ = Number(values, "--connect-timeout-seconds", 15, 1, 3600);
     }
 
@@ -397,14 +414,15 @@ internal static class RemoteCommand
     internal static string? Get(Dictionary<string, string> values, string key) =>
         values.GetValueOrDefault(key);
 
-    internal static long Number(Dictionary<string, string> values, string key, long fallback, long minimum, long maximum)
+    internal static long Number(Dictionary<string, string> values, string key, long fallback, long minimum,
+        long maximum)
     {
         return !values.TryGetValue(key, out string? raw)
             ? fallback
             : !long.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out long value) ||
-            value < minimum || value > maximum
-            ? throw new ArgumentException($"{key} must be an integer from {minimum} through {maximum}.")
-            : value;
+              value < minimum || value > maximum
+                ? throw new ArgumentException($"{key} must be an integer from {minimum} through {maximum}.")
+                : value;
     }
 
     private static void Print<T>(T value, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> info) =>
@@ -412,8 +430,13 @@ internal static class RemoteCommand
 }
 
 internal sealed record RemoteStartReceipt(string OperationId, string ClientRequestId);
-internal sealed record RemoteDownloadReceipt(string OperationId, string ArtifactId, string LocalPath,
-    long Size, string Sha256);
+
+internal sealed record RemoteDownloadReceipt(
+    string OperationId,
+    string ArtifactId,
+    string LocalPath,
+    long Size,
+    string Sha256);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = true)]
 [JsonSerializable(typeof(HistoryIndexStatus))]

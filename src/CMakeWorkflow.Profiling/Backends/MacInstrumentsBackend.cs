@@ -49,7 +49,7 @@ public sealed class MacInstrumentsBackend(IProfileProcess process) : IProfilerBa
             return !File.Exists(path) && !Directory.Exists(path)
                 ? throw new IOException("xctrace returned success without a .trace artifact.")
                 : new ProfileResult("instruments", request.Mode, result.ExitCode, path,
-                started, DateTimeOffset.UtcNow, "complete", Capabilities, result.Output);
+                    started, DateTimeOffset.UtcNow, "complete", Capabilities, result.Output);
         }
         catch
         {

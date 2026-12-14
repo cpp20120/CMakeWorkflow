@@ -6,8 +6,14 @@ namespace CMakeWorkflow.Binary.Capnp;
 public sealed record WeakMemoryPlannedCheck(string Key, IReadOnlyList<string> Expected);
 
 /// <summary>Admitted weak-memory options. The checker policy is per-check, depth limit 200 in version one.</summary>
-public sealed record WeakMemoryDefinitionEvidence(string SourceDirectory, string Protocol, string RelacyDirectory,
-    string Compiler, int TimeoutSeconds, string? Mutant, IReadOnlyList<WeakMemoryPlannedCheck> Plan)
+public sealed record WeakMemoryDefinitionEvidence(
+    string SourceDirectory,
+    string Protocol,
+    string RelacyDirectory,
+    string Compiler,
+    int TimeoutSeconds,
+    string? Mutant,
+    IReadOnlyList<WeakMemoryPlannedCheck> Plan)
 {
     public byte[] Encode()
     {
@@ -17,6 +23,7 @@ public sealed record WeakMemoryDefinitionEvidence(string SourceDirectory, string
         {
             throw new InvalidDataException("Invalid weak-memory definition.");
         }
+
         HashSet<string> keys = new(StringComparer.Ordinal);
         foreach (WeakMemoryPlannedCheck check in Plan)
         {
@@ -26,6 +33,7 @@ public sealed record WeakMemoryDefinitionEvidence(string SourceDirectory, string
                 throw new InvalidDataException("Invalid planned weak-memory check.");
             }
         }
+
         MessageBuilder message = new(CapnpWire.Limits);
         Wire.Definition.Builder root = Wire.Definition.InitRoot(message);
         root.SetVersion(1);
@@ -45,6 +53,7 @@ public sealed record WeakMemoryDefinitionEvidence(string SourceDirectory, string
                 expected[j].SetValue(Plan[i].Expected[j]);
             }
         }
+
         return CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
     }
 
@@ -55,6 +64,7 @@ public sealed record WeakMemoryDefinitionEvidence(string SourceDirectory, string
         {
             throw new InvalidDataException("Too many planned weak-memory checks.");
         }
+
         List<WeakMemoryPlannedCheck> plan = new(root.Plan.Count);
         foreach (Wire.PlannedCheck.Reader row in root.Plan)
         {
@@ -62,16 +72,21 @@ public sealed record WeakMemoryDefinitionEvidence(string SourceDirectory, string
             {
                 throw new InvalidDataException("Invalid planned expectation count.");
             }
+
             List<string> expected = new(row.Expected.Count);
             foreach (Wire.Expected.Reader item in row.Expected)
             {
                 expected.Add(item.DecodeValue() ?? throw new InvalidDataException("Missing planned expectation."));
             }
+
             plan.Add(new(row.DecodeKey() ?? "", expected));
         }
+
         WeakMemoryDefinitionEvidence value = new(root.DecodeSourceDirectory() ?? "", root.DecodeProtocol() ?? "",
-            root.DecodeRelacyDirectory() ?? "", root.DecodeCompiler() ?? "", root.TimeoutSeconds, root.DecodeMutant(), plan);
-        return root.Version == 1 && frame.SequenceEqual(value.Encode()) ? value
+            root.DecodeRelacyDirectory() ?? "", root.DecodeCompiler() ?? "", root.TimeoutSeconds, root.DecodeMutant(),
+            plan);
+        return root.Version == 1 && frame.SequenceEqual(value.Encode())
+            ? value
             : throw new InvalidDataException("Noncanonical weak-memory definition.");
     }
 }

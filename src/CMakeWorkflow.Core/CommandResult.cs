@@ -9,10 +9,10 @@ internal
 #else
 public
 #endif
-sealed record CommandResult(
-    int ExitCode,
-    string Output,
-    bool TimedOut,
-    int? ProcessId = null,
-    string? Stdout = null,
-    string? Stderr = null);
+    sealed record CommandResult(
+        int ExitCode,
+        string Output,
+        bool TimedOut,
+        int? ProcessId = null,
+        string? Stdout = null,
+        string? Stderr = null);

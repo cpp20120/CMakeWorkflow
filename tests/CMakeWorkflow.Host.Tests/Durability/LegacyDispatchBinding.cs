@@ -40,6 +40,7 @@ internal static class LegacyDispatchBinding
             root.SetManifestArtifactRoot(artifacts.OutputRoot);
             root.SetManifestInputPrefix(artifacts.InputPrefix);
         }
+
         Binding.DispatchBinding.NodesListBuilder nodes = root.InitNodes(plan.Nodes.Count);
         Dictionary<string, string> environmentHashes = new(WorkflowPlanner.PathComparer);
         for (int i = 0; i < nodes.Count; i++)
@@ -84,6 +85,7 @@ internal static class LegacyDispatchBinding
                     value.SetDependencyPlanIdentity(runtime.Linux?.VcpkgProjectSha256);
                     value.SetDependencyReceiptIdentity(runtime.VcpkgReceiptIdentity);
                 }
+
                 if (runtime.Vcpkg is { } vcpkg)
                 {
                     value.SetDependencyTriplet(vcpkg.Triplet);
@@ -102,7 +104,8 @@ internal static class LegacyDispatchBinding
     {
         using IncrementalHash digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         digest.AppendData(documentPlan
-            ? "cmwf-cmake-dispatch-binding-v2\n"u8 : "cmwf-cmake-dispatch-binding-v1\n"u8);
+            ? "cmwf-cmake-dispatch-binding-v2\n"u8
+            : "cmwf-cmake-dispatch-binding-v1\n"u8);
         digest.AppendData(bytes);
         return Convert.ToHexStringLower(digest.GetHashAndReset());
     }

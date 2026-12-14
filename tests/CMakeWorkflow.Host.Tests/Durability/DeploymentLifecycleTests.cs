@@ -20,20 +20,26 @@ namespace CMakeWorkflow.Host.Tests.Durability;
 internal static partial class BinaryWorkflowWireTests
 {
     internal static async Task VerifyDeploymentLifecycleAsync(string cli, string faultCli, string? historical,
-        string? filesystemRoot, int sourceEpoch = 9, string? epoch11 = null, string? epoch12 = null, string? earlierEpoch13 = null)
+        string? filesystemRoot, int sourceEpoch = 9, string? epoch11 = null, string? epoch12 = null,
+        string? earlierEpoch13 = null)
     {
         using CancellationTokenSource timeout = new(TimeSpan.FromMinutes(4));
         CancellationToken ct = timeout.Token;
-        string parent = BuildTreeOwnership.CanonicalPath(filesystemRoot ?? (OperatingSystem.IsMacOS() ? "/private/tmp" : Path.GetTempPath()));
+        string parent =
+            BuildTreeOwnership.CanonicalPath(filesystemRoot ??
+                                             (OperatingSystem.IsMacOS() ? "/private/tmp" : Path.GetTempPath()));
         // The archived Host requires a Unix socket path of at most 100 UTF-8 bytes.
-        string root = Directory.CreateDirectory(Path.Combine(parent, "cmwf-d-" + Guid.NewGuid().ToString("N")[..16])).FullName;
+        string root = Directory.CreateDirectory(Path.Combine(parent, "cmwf-d-" + Guid.NewGuid().ToString("N")[..16]))
+            .FullName;
         try
         {
             string workspace = Directory.CreateDirectory(Path.Combine(root, "original")).FullName;
             if (!OperatingSystem.IsWindows())
             {
-                File.SetUnixFileMode(workspace, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                File.SetUnixFileMode(workspace,
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             }
+
             string backup = Path.Combine(root, "backup");
             string marker = Path.Combine(root, "fault.marker");
             string original = historical ?? cli;
@@ -42,6 +48,7 @@ internal static partial class BinaryWorkflowWireTests
             string effects = Path.Combine(workspace, "effects.txt");
             string sha = "";
             string? externalHistory = null;
+
             string[] Request(string id = "deployment-fixed-request", string? output = null) =>
                 ["workflow", "run-binary", workspace, frame, sha, id, output ?? results];
 
@@ -60,19 +67,24 @@ internal static partial class BinaryWorkflowWireTests
                         start.Environment["CMAKEWORKFLOW_INCREMENTAL_CHECKPOINTS"] = "1";
                     }
                 }
+
                 if (externalCache is not null)
                 {
                     start.Environment["CMAKEWORKFLOW_ARTIFACT_CAS"] = externalCache;
                 }
+
                 if (externalHistory is not null)
                 {
                     start.Environment["CMAKEWORKFLOW_HISTORY_DB"] = externalHistory;
                 }
+
                 if (failure is not null)
                 {
                     start.Environment["CMAKEWORKFLOW_TEST_FAILURE"] = failure;
                 }
-                using Process command = Process.Start(start) ?? throw new InvalidOperationException("Missing CLI process.");
+
+                using Process command =
+                    Process.Start(start) ?? throw new InvalidOperationException("Missing CLI process.");
                 Task<string> stdout = command.StandardOutput.ReadToEndAsync(ct);
                 Task<string> stderr = command.StandardError.ReadToEndAsync(ct);
                 await command.WaitForExitAsync(ct);
@@ -124,7 +136,8 @@ internal static partial class BinaryWorkflowWireTests
             if ((await WorkflowStorageFormats.InspectAsync(workspace, ct)).OperationLedgerFormat == "binary-13")
             {
                 string unsupportedPlan = Path.Combine(root, "unsupported-upgrade.capnp");
-                _ = await Command(cli, ["workflow", "storage", "plan", workspace, unsupportedPlan, "--offline"], success: false);
+                _ = await Command(cli, ["workflow", "storage", "plan", workspace, unsupportedPlan, "--offline"],
+                    success: false);
                 Require(!File.Exists(unsupportedPlan), "Unsupported upgrade published a deployment plan.");
             }
 
@@ -139,6 +152,7 @@ internal static partial class BinaryWorkflowWireTests
             string externalCache = Directory.CreateDirectory(Path.Combine(root, "external-cas")).FullName;
             _ = await Command(cli, backupArgs, success: false, externalCache: externalCache);
             Require(!Directory.Exists(backup), "Backup silently omitted an independently configured storage root.");
+
             async Task CrashAtAsync(string[] command, string point, Func<Task> whilePaused,
                 string? external = null, string? rootIndex = null)
             {
@@ -151,25 +165,31 @@ internal static partial class BinaryWorkflowWireTests
                 {
                     pause.Environment["CMAKEWORKFLOW_ARTIFACT_CAS"] = external;
                 }
+
                 if (externalHistory is not null)
                 {
                     pause.Environment["CMAKEWORKFLOW_HISTORY_DB"] = externalHistory;
                 }
+
                 if (rootIndex is not null)
                 {
                     pause.Environment["CMAKEWORKFLOW_TEST_NODE"] = rootIndex;
                 }
-                using Process process = Process.Start(pause) ?? throw new InvalidOperationException("Could not start fault CLI.");
+
+                using Process process = Process.Start(pause) ??
+                                        throw new InvalidOperationException("Could not start fault CLI.");
                 try
                 {
                     while (!File.Exists(marker) && !process.HasExited)
                     {
                         await Task.Delay(30, ct);
                     }
+
                     if (process.HasExited)
                     {
                         throw new InvalidOperationException(await process.StandardError.ReadToEndAsync(ct));
                     }
+
                     await whilePaused();
                 }
                 finally
@@ -187,7 +207,8 @@ internal static partial class BinaryWorkflowWireTests
                 Require(!Directory.Exists(backup), "The interrupted backup was published before commitment.");
                 _ = await Command(cli, backupArgs, success: false);
                 _ = await Command(cli, ["workflow", "init-binary", workspace], success: false);
-                _ = await Command(cli, ["cas", Path.Combine(workspace, ".cmakeworkflow", "execution-documents"), "gc", "--apply"],
+                _ = await Command(cli,
+                    ["cas", Path.Combine(workspace, ".cmakeworkflow", "execution-documents"), "gc", "--apply"],
                     success: false);
             });
 
@@ -210,8 +231,13 @@ internal static partial class BinaryWorkflowWireTests
                 string processFile = Path.Combine(workspace, "historical-process.json");
                 string processEffects = Path.Combine(workspace, "historical-process-effects");
                 ProcessWorkflowManifest processManifest = new(1, "process",
-                    [new("effect", "dotnet",
-                        [typeof(BinaryWorkflowWireTests).Assembly.Location, "--process-recovery-child", processEffects, "once", "fast"])]);
+                [
+                    new("effect", "dotnet",
+                    [
+                        typeof(BinaryWorkflowWireTests).Assembly.Location, "--process-recovery-child", processEffects,
+                        "once", "fast"
+                    ])
+                ]);
                 byte[] processBytes = JsonSerializer.SerializeToUtf8Bytes(processManifest,
                     ProcessWorkflowJson.Default.ProcessWorkflowManifest);
                 await File.WriteAllBytesAsync(processFile, processBytes, ct);
@@ -222,10 +248,12 @@ internal static partial class BinaryWorkflowWireTests
                 string plan = Path.Combine(root, "upgrade.capnp");
                 string preUpgrade = Path.Combine(root, "before-upgrade");
                 _ = await Command(cli, ["cas", externalCache, "init-indexed"]);
-                _ = await Command(cli, ["workflow", "storage", "plan", workspace, plan, "--offline", "--include-external"],
+                _ = await Command(cli,
+                    ["workflow", "storage", "plan", workspace, plan, "--offline", "--include-external"],
                     externalCache: externalCache);
                 string approvedPlan = Sha256(await File.ReadAllBytesAsync(plan, ct));
-                string[] apply = ["workflow", "storage", "apply", workspace, plan, approvedPlan, preUpgrade, "--offline"];
+                string[] apply =
+                    ["workflow", "storage", "apply", workspace, plan, approvedPlan, preUpgrade, "--offline"];
                 string stale = Path.Combine(externalCache, "inventory-changed");
                 await File.WriteAllTextAsync(stale, "changed", ct);
                 _ = await Command(cli, apply, success: false, externalCache: externalCache);
@@ -234,24 +262,30 @@ internal static partial class BinaryWorkflowWireTests
                     externalCache: externalCache);
                 Require((await WorkflowStorageFormats.InspectAsync(workspace, ct)).OperationLedgerFormat == "binary-9",
                     "A failure before commit changed the epoch.");
-                await CrashAtAsync(apply, "deployment-upgrade-before-commit", static () => Task.CompletedTask, externalCache);
+                await CrashAtAsync(apply, "deployment-upgrade-before-commit", static () => Task.CompletedTask,
+                    externalCache);
                 _ = await Command(faultCli, apply, success: false, failure: "deployment-upgrade-after-commit",
                     externalCache: externalCache);
                 using (DeploymentStorageLease.Open(externalCache, exclusive: false))
                 {
                     _ = await Command(cli, apply, success: false, externalCache: externalCache);
                 }
+
                 _ = await Command(cli, apply, externalCache: externalCache);
                 _ = await Command(historical, Request(), success: false);
                 await RequireReplayIdentityAsync("Epoch 10 replay");
                 await RequirePreservedEffectsAsync("After epoch 10 replay", originalEffects, ["once"]);
                 _ = await Command(cli, ["workflow", "binary-export-json", workspace, operation]);
-                _ = await Command(cli, ["cas", Path.Combine(workspace, ".cmakeworkflow", "execution-documents"), "gc", "--apply"]);
+                _ = await Command(cli,
+                    ["cas", Path.Combine(workspace, ".cmakeworkflow", "execution-documents"), "gc", "--apply"]);
                 string nextPlan = Path.Combine(root, "upgrade-json-admission.capnp");
                 _ = await Command(cli, ["workflow", "storage", "plan", workspace, nextPlan, "--offline"]);
                 string nextApproval = Sha256(await File.ReadAllBytesAsync(nextPlan, ct));
-                string[] nextApply = ["workflow", "storage", "apply", workspace, nextPlan, nextApproval,
-                    Path.Combine(root, "before-epoch11"), "--offline"];
+                string[] nextApply =
+                [
+                    "workflow", "storage", "apply", workspace, nextPlan, nextApproval,
+                    Path.Combine(root, "before-epoch11"), "--offline"
+                ];
                 _ = await Command(faultCli, nextApply, success: false, failure: "deployment-upgrade-before-commit");
                 Require((await WorkflowStorageFormats.InspectAsync(workspace, ct)).OperationLedgerFormat == "binary-10",
                     "Uncommitted JSON admission upgrade changed the epoch.");
@@ -281,22 +315,27 @@ internal static partial class BinaryWorkflowWireTests
                 {
                     HistoryPolicy = new(HistoryPolicyMode.ExplicitDatabase, Path.Combine(workspace, "history.sqlite"))
                 };
-                string indexed = await RunDeploymentHistoryAsync(sourceEpoch == 9 ? cli : original, workspace, historyRequest, ct);
+                string indexed =
+                    await RunDeploymentHistoryAsync(sourceEpoch == 9 ? cli : original, workspace, historyRequest, ct);
                 string originalCheckpoint;
                 NativeReportReference originalReport;
                 using (DurableAcceptanceStore ledger = new(workspace, readOnly: true))
                 {
-                    Require(ledger.NativeFormatEpoch == Math.Max(11, sourceEpoch), "Archived fixture used an unexpected epoch.");
+                    Require(ledger.NativeFormatEpoch == Math.Max(11, sourceEpoch),
+                        "Archived fixture used an unexpected epoch.");
                     originalCheckpoint = ledger.ReadNativeCheckpoint(operation).Digest;
-                    originalReport = ledger.ReadNativeReportReference(operation) ?? throw new InvalidDataException("Missing terminal report.");
+                    originalReport = ledger.ReadNativeReportReference(operation) ??
+                                     throw new InvalidDataException("Missing terminal report.");
                 }
 
-                string reportBlob = Path.Combine(WorkflowLedgerPath.Documents(workspace), "blobs", originalReport.Blob.Value);
+                string reportBlob = Path.Combine(WorkflowLedgerPath.Documents(workspace), "blobs",
+                    originalReport.Blob.Value);
                 string displacedBlob = Path.Combine(root, "terminal-blob");
                 File.Move(reportBlob, displacedBlob);
                 try
                 {
-                    _ = await Command(cli, ["workflow", "storage", "plan", workspace, Path.Combine(root, "invalid.capnp"), "--offline"],
+                    _ = await Command(cli,
+                        ["workflow", "storage", "plan", workspace, Path.Combine(root, "invalid.capnp"), "--offline"],
                         success: false);
                 }
                 finally
@@ -311,19 +350,21 @@ internal static partial class BinaryWorkflowWireTests
                     _ = await Command(cli, ["workflow", "storage", "plan", workspace, plan, "--offline"]);
                     string digest = Sha256(await File.ReadAllBytesAsync(plan, ct));
                     string[] apply = ["workflow", "storage", "apply", workspace, plan, digest, preUpgrade, "--offline"];
-                    await CrashAtAsync(apply, "deployment-upgrade-before-commit", async () =>
-                    {
-                        _ = await Command(cli, apply, success: false);
-                    });
+                    await CrashAtAsync(apply, "deployment-upgrade-before-commit",
+                        async () => { _ = await Command(cli, apply, success: false); });
                     await CrashAtAsync(apply, "deployment-upgrade-after-commit", static () => Task.CompletedTask);
                     _ = await Command(cli, apply);
                     _ = await Command(cli, apply);
                     Directory.Move(workspace, Path.Combine(root, $"retired-epoch{target}"));
-                    _ = await Command(cli, ["workflow", "storage", "restore", workspace, preUpgrade, digest, "--offline",
-                        "--confirm-no-later-effects"]);
+                    _ = await Command(cli, [
+                        "workflow", "storage", "restore", workspace, preUpgrade, digest, "--offline",
+                        "--confirm-no-later-effects"
+                    ]);
                     Require((await WorkflowStorageFormats.InspectAsync(workspace, ct)).OperationLedgerFormat ==
-                        FormattableString.Invariant($"binary-{target - 1}"), "Pre-upgrade backup did not restore the source epoch.");
-                    await RequirePreservedEffectsAsync($"After restoring the epoch {target - 1} backup", originalEffects, ["once"]);
+                            FormattableString.Invariant($"binary-{target - 1}"),
+                        "Pre-upgrade backup did not restore the source epoch.");
+                    await RequirePreservedEffectsAsync($"After restoring the epoch {target - 1} backup",
+                        originalEffects, ["once"]);
                     _ = await Command(cli, apply);
                     using (SqliteConnection database = new(new SqliteConnectionStringBuilder
                     {
@@ -333,7 +374,8 @@ internal static partial class BinaryWorkflowWireTests
                     {
                         await database.OpenAsync(ct);
                         using SqliteCommand corrupt = database.CreateCommand();
-                        corrupt.CommandText = "UPDATE deployment_incremental_upgrades SET approval=$approval WHERE target_epoch=$target;";
+                        corrupt.CommandText =
+                            "UPDATE deployment_incremental_upgrades SET approval=$approval WHERE target_epoch=$target;";
                         _ = corrupt.Parameters.AddWithValue("$target", target);
                         _ = corrupt.Parameters.AddWithValue("$approval", new string('f', 64));
                         _ = await corrupt.ExecuteNonQueryAsync(ct);
@@ -346,6 +388,7 @@ internal static partial class BinaryWorkflowWireTests
                             corrupt.Parameters["$approval"].Value = digest;
                             _ = await corrupt.ExecuteNonQueryAsync(CancellationToken.None);
                         }
+
                         corrupt.Parameters.Clear();
                         corrupt.CommandText = "PRAGMA user_version=65535;";
                         _ = await corrupt.ExecuteNonQueryAsync(ct);
@@ -360,9 +403,11 @@ internal static partial class BinaryWorkflowWireTests
                             {
                                 corrupt.CommandText = "PRAGMA user_version=12;";
                             }
+
                             _ = await corrupt.ExecuteNonQueryAsync(CancellationToken.None);
                         }
                     }
+
                     string ledgerPath = WorkflowLedgerPath.Resolve(workspace);
                     string beforeArchivedWriters = Sha256(await File.ReadAllBytesAsync(ledgerPath, ct));
                     _ = await Command(epoch11, Request(), success: false);
@@ -371,18 +416,21 @@ internal static partial class BinaryWorkflowWireTests
                     {
                         _ = await Command(earlierEpoch13, Request(), success: false);
                     }
+
                     Require(Sha256(await File.ReadAllBytesAsync(ledgerPath, ct)) == beforeArchivedWriters,
                         "A fenced archival writer modified the migrated ledger.");
 
                     using (DurableAcceptanceStore ledger = new(workspace, readOnly: true))
                     {
-                        Require(ledger.NativeFormatEpoch == target && ledger.ReadDeploymentUpgradeApproval(target) == digest &&
-                            ledger.ReadNativeCheckpoint(operation).Digest == originalCheckpoint &&
-                            ledger.ReadNativeReportReference(operation) == originalReport &&
-                            ledger.InspectRecovery(operation).DispatchReceiptSha256 is null &&
-                            ledger.GetHistoryIndexStatus(indexed).State == HistoryIndexState.Indexed,
+                        Require(ledger.NativeFormatEpoch == target &&
+                                ledger.ReadDeploymentUpgradeApproval(target) == digest &&
+                                ledger.ReadNativeCheckpoint(operation).Digest == originalCheckpoint &&
+                                ledger.ReadNativeReportReference(operation) == originalReport &&
+                                ledger.InspectRecovery(operation).DispatchReceiptSha256 is null &&
+                                ledger.GetHistoryIndexStatus(indexed).State == HistoryIndexState.Indexed,
                             "Upgrade changed retained evidence or fabricated a receipt.");
                     }
+
                     await RequireReplayIdentityAsync($"Epoch {target} replay");
                     await RequirePreservedEffectsAsync($"After epoch {target} replay", originalEffects, ["once"]);
                     if (target == 12)
@@ -394,8 +442,9 @@ internal static partial class BinaryWorkflowWireTests
                         }, ct);
                         using DurableAcceptanceStore current = new(workspace, readOnly: true);
                         Require(current.GetFinalization(newer)?.State == "succeeded" &&
-                            current.ReadNativeCheckpoint(newer).State.Report.Nodes.All(node => node.Status == "succeeded") &&
-                            current.GetDispatchCheckpoint(newer) is not null,
+                                current.ReadNativeCheckpoint(newer).State.Report.Nodes
+                                    .All(node => node.Status == "succeeded") &&
+                                current.GetDispatchCheckpoint(newer) is not null,
                             "A new epoch-12 workflow did not retain its checkpoint and canonical dispatch evidence.");
                     }
                 }
@@ -405,8 +454,11 @@ internal static partial class BinaryWorkflowWireTests
                 approval = Sha256(await File.ReadAllBytesAsync(Path.Combine(backup, "deployment.capnp"), ct));
             }
 
-            string[] restore = ["workflow", "storage", "restore", workspace, backup, approval, "--offline",
-                "--confirm-no-later-effects"];
+            string[] restore =
+            [
+                "workflow", "storage", "restore", workspace, backup, approval, "--offline",
+                "--confirm-no-later-effects"
+            ];
             await File.WriteAllTextAsync(fixture, "diverged", ct);
             _ = await Command(cli, restore, success: false);
             Directory.Move(workspace, Path.Combine(root, "retired"));
@@ -415,14 +467,18 @@ internal static partial class BinaryWorkflowWireTests
             _ = await Command(faultCli, restore, success: false, failure: "deployment-restore-after-publish");
             _ = await Command(cli, restore);
             await RequirePreservedEffectsAsync("After restore, before replay", originalEffects, ["once"]);
-            Require(await File.ReadAllTextAsync(fixture, ct) == "before", "Restore did not publish the verified payload.");
+            Require(await File.ReadAllTextAsync(fixture, ct) == "before",
+                "Restore did not publish the verified payload.");
             string fetched = Path.Combine(root, "restored-cache-result");
-            Require(await actions.TryRestoreAsync(action, fetched, ct) && await File.ReadAllTextAsync(fetched, ct) == "before",
+            Require(
+                await actions.TryRestoreAsync(action, fetched, ct) &&
+                await File.ReadAllTextAsync(fetched, ct) == "before",
                 "Restored Action Cache did not return its original payload.");
             await RequireReplayIdentityAsync("Restore replay");
             await RequirePreservedEffectsAsync("After restore replay", originalEffects, ["once"]);
             _ = await Command(cli, ["workflow", "binary-export-json", workspace, operation]);
-            string next = (await Command(cli, Request("deployment-next-request", Path.Combine(workspace, "next-run")))).Trim();
+            string next = (await Command(cli, Request("deployment-next-request", Path.Combine(workspace, "next-run"))))
+                .Trim();
             Require(next.Length == 32 && next != operation,
                 $"After restore: expected a new operation ID distinct from {operation}, got {next}.");
             await RequireEffectRecordsAsync(effects, "After the distinct request", ["once", "once"], ct);
@@ -437,12 +493,14 @@ internal static partial class BinaryWorkflowWireTests
             using (HistoryStore history = new(externalHistory))
             {
             }
+
             _ = await Command(cli, ["cas", externalCache, "init-indexed"]);
             CasActions externalActions = new(new(externalCache));
             string blob = Sha256(await File.ReadAllBytesAsync(fixture, ct));
             await externalActions.PublishAsync(action, fixture, blob, ct);
             string multiBackup = Path.Combine(root, "multi-backup");
-            string[] multiBackupArgs = ["workflow", "storage", "backup", workspace, multiBackup, "--offline", "--include-external"];
+            string[] multiBackupArgs =
+                ["workflow", "storage", "backup", workspace, multiBackup, "--offline", "--include-external"];
             await RequireEffectRecordsAsync(effects, "Before multi-store backup", ["once", "once"], ct);
             byte[] multiStoreEffects = await File.ReadAllBytesAsync(effects, ct);
             await CrashAtAsync(multiBackupArgs, "deployment-backup-after-storage-stage", async () =>
@@ -455,33 +513,41 @@ internal static partial class BinaryWorkflowWireTests
             _ = await Command(cli, multiBackupArgs, success: false, externalCache: externalCache);
             await File.WriteAllTextAsync(externalBlob, "before", ct);
             _ = await Command(cli, multiBackupArgs, externalCache: externalCache);
-            string multiApproval = Sha256(await File.ReadAllBytesAsync(Path.Combine(multiBackup, "deployment.capnp"), ct));
+            string multiApproval =
+                Sha256(await File.ReadAllBytesAsync(Path.Combine(multiBackup, "deployment.capnp"), ct));
             _ = await Command(cli, ["workflow", "storage", "verify", multiBackup, multiApproval]);
-            string[] multiRestore = ["workflow", "storage", "restore", workspace, multiBackup, multiApproval, "--offline",
-                "--confirm-no-later-effects"];
+            string[] multiRestore =
+            [
+                "workflow", "storage", "restore", workspace, multiBackup, multiApproval, "--offline",
+                "--confirm-no-later-effects"
+            ];
             Directory.Move(workspace, Path.Combine(root, "retired-multi"));
             Directory.Move(externalCache, Path.Combine(root, "retired-cache"));
             File.Move(externalHistory, Path.Combine(root, "retired-history.sqlite"));
             await CrashAtAsync(multiRestore, "deployment-restore-after-storage-publish", () =>
             {
-                Require(Directory.Exists(externalCache) && !File.Exists(externalHistory) && !Directory.Exists(workspace),
+                Require(
+                    Directory.Exists(externalCache) && !File.Exists(externalHistory) && !Directory.Exists(workspace),
                     "Unexpected publication order during a multi-store restore.");
                 return Task.CompletedTask;
             }, externalCache, "0");
             _ = await Command(cli, ["cas", externalCache, "gc", "--apply"], success: false);
             await CrashAtAsync(multiRestore, "deployment-restore-before-activate", async () =>
             {
-                Require(Directory.Exists(workspace) && File.Exists(externalHistory), "Restore did not stage every root before activation.");
+                Require(Directory.Exists(workspace) && File.Exists(externalHistory),
+                    "Restore did not stage every root before activation.");
                 _ = await Command(cli, ["workflow", "init-binary", workspace], success: false);
             }, externalCache);
             _ = await Command(cli, ["workflow", "init-binary", workspace], success: false);
             _ = await Command(faultCli, multiRestore, success: false, failure: "deployment-restore-after-publish",
                 externalCache: externalCache);
             _ = await Command(cli, multiRestore, externalCache: externalCache);
-            await RequirePreservedEffectsAsync("After multi-store restore, before replay", multiStoreEffects, ["once", "once"]);
+            await RequirePreservedEffectsAsync("After multi-store restore, before replay", multiStoreEffects,
+                ["once", "once"]);
             string externalResult = Path.Combine(root, "restored-independent-result");
             Require(await externalActions.TryRestoreAsync(action, externalResult, ct) &&
-                await File.ReadAllTextAsync(externalResult, ct) == "before", "External cache payload changed after restore.");
+                    await File.ReadAllTextAsync(externalResult, ct) == "before",
+                "External cache payload changed after restore.");
             await RequireReplayIdentityAsync("Multi-store restore replay");
             await RequirePreservedEffectsAsync("After multi-store restore replay", multiStoreEffects, ["once", "once"]);
             string[] release = ["cas", externalCache, "drop-action", action];
@@ -511,7 +577,8 @@ internal static partial class BinaryWorkflowWireTests
         process.Environment["XDG_DATA_HOME"] = root;
     }
 
-    private static async Task RequireEffectRecordsAsync(string path, string phase, string[] expected, CancellationToken ct)
+    private static async Task RequireEffectRecordsAsync(string path, string phase, string[] expected,
+        CancellationToken ct)
     {
         Require(File.Exists(path), $"{phase}: effect log is missing at {path}.");
         string[] actual = await File.ReadAllLinesAsync(path, ct);
@@ -532,7 +599,8 @@ internal static partial class BinaryWorkflowWireTests
         await WaitForAsync(async () =>
         {
             HistoryIndexStatus status = await host.HistoryIndexStatusAsync(new(operation), ct);
-            Require(status.State != HistoryIndexState.Failed, "Historical History import failed: " + status.DiagnosticCode);
+            Require(status.State != HistoryIndexState.Failed,
+                "Historical History import failed: " + status.DiagnosticCode);
             return status.State == HistoryIndexState.Indexed;
         }, ct);
         Require((await host.OperationArtifactListAsync(new(operation), ct)).NativeReportBlobId is { Length: 64 },
@@ -542,6 +610,7 @@ internal static partial class BinaryWorkflowWireTests
         {
             File.Delete(peer.Endpoint);
         }
+
         return operation;
     }
 
@@ -561,6 +630,7 @@ internal static partial class BinaryWorkflowWireTests
         {
             File.Delete(peer.Endpoint);
         }
+
         return finished.OperationId;
     }
 }

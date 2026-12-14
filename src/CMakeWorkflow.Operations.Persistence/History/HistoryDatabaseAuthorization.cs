@@ -14,9 +14,10 @@ internal static class HistoryDatabaseAuthorization
         string resolved = paths.DatabaseForWrite(database);
         string ledger = paths.Require(WorkflowLedgerPath.Resolve(paths.WorkspaceDirectory));
         return WorkflowPlanner.PathComparer.Equals(resolved, ledger) ||
-            SidecarSuffixes.Any(suffix => WorkflowPlanner.PathComparer.Equals(resolved, ledger + suffix)) ||
-            WorkflowLedgerPath.InBinaryMetadata(paths.WorkspaceDirectory, resolved)
-            ? throw new ApplicationRefusal("invalid_history_policy", "History cannot use the operation ledger or execution document store.")
+               SidecarSuffixes.Any(suffix => WorkflowPlanner.PathComparer.Equals(resolved, ledger + suffix)) ||
+               WorkflowLedgerPath.InBinaryMetadata(paths.WorkspaceDirectory, resolved)
+            ? throw new ApplicationRefusal("invalid_history_policy",
+                "History cannot use the operation ledger or execution document store.")
             : resolved;
     }
 }

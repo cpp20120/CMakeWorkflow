@@ -68,10 +68,12 @@ internal static class HistoricalScheduleImportTests
         }
 
         JsonObject hashes = [];
-        foreach (string name in new[] { "manifest.json", "schedule.json", "timings.jsonl", "counters.jsonl", "summary.json" })
+        foreach (string name in new[]
+                     { "manifest.json", "schedule.json", "timings.jsonl", "counters.jsonl", "summary.json" })
         {
             hashes[name] = await CommandExecution.Sha256Async(Path.Combine(run, name), default);
         }
+
         await WriteAsync(marker, new()
         {
             ["schemaVersion"] = 2,
@@ -84,7 +86,8 @@ internal static class HistoricalScheduleImportTests
         HistoryRun originalRun = history.Runs(1, null, null, null, null, null).Single();
         List<HistoryMeasurement> before = history.Metrics(originalRun.Id, null, null, null);
 
-        HistoricalScheduleEvidence typed = new(original, source, "python-legacy", "fixture", 42, "sequential", "block", set,
+        HistoricalScheduleEvidence typed = new(original, source, "python-legacy", "fixture", 42, "sequential", "block",
+            set,
             "0-1", 1, 1, 1, 300, [timing, counter]);
         OrderedCommandJournal.HistoricalScheduleReference binding =
             (await HistoricalScheduleDocuments.PublishAsync(run, typed, default)) with { Approval = new('c', 64) };
@@ -97,8 +100,8 @@ internal static class HistoricalScheduleImportTests
         Check(originalRun.SourceHash == migratedRun.SourceHash,
             "Native schedule import changed the historical source hash.");
         Check(before.Count == 2 && before.SequenceEqual(after) &&
-            after.Any(value => value.Unit == "count" && value.Value == 0) &&
-            after.Any(value => value.Unit == "us" && value.Value == 0.12345678901234567),
+              after.Any(value => value.Unit == "count" && value.Value == 0) &&
+              after.Any(value => value.Unit == "us" && value.Value == 0.12345678901234567),
             "Native schedule import changed measurement precision, units or absence semantics.");
 
         string blob = HistoricalScheduleDocuments.BlobPath(run, binding.Blob);
@@ -114,7 +117,8 @@ internal static class HistoricalScheduleImportTests
 
         Check(history.Metrics(migratedRun.Id, null, null, null).SequenceEqual(after),
             "A rejected retained schedule modified indexed measurements.");
-        Console.WriteLine("History preserved placement, precision, units and identity after historical schedule migration.");
+        Console.WriteLine(
+            "History preserved placement, precision, units and identity after historical schedule migration.");
 
         static JsonObject Entry(HistoricalScheduleItem item, int order) => new()
         {
@@ -147,7 +151,8 @@ internal static class HistoricalScheduleImportTests
         };
     }
 
-    private static Task WriteAsync(string path, JsonObject value) => File.WriteAllTextAsync(path, value.ToJsonString() + "\n");
+    private static Task WriteAsync(string path, JsonObject value) =>
+        File.WriteAllTextAsync(path, value.ToJsonString() + "\n");
 
     private static void Check(bool success, string message)
     {

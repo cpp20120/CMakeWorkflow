@@ -8,7 +8,8 @@ public static class CanonicalMessage
     public static byte[] CreateSegment(MessageReader message)
     {
         MessageLimits limits = message.Limits;
-        WordArena arena = new(Math.Min(limits.MaxCanonicalBytes, Math.Min(limits.MaxMessageBytes, limits.MaxSegmentBytes)));
+        WordArena arena = new(Math.Min(limits.MaxCanonicalBytes,
+            Math.Min(limits.MaxMessageBytes, limits.MaxSegmentBytes)));
         Walk(message, arena);
         return arena.Finish();
     }
@@ -17,7 +18,8 @@ public static class CanonicalMessage
     public static byte[] CreatePointerSegment(PointerReader value)
     {
         MessageLimits limits = value.Message.Limits;
-        WordArena arena = new(Math.Min(limits.MaxCanonicalBytes, Math.Min(limits.MaxMessageBytes, limits.MaxSegmentBytes)));
+        WordArena arena = new(Math.Min(limits.MaxCanonicalBytes,
+            Math.Min(limits.MaxMessageBytes, limits.MaxSegmentBytes)));
         CopyTo(value, arena, 0);
         return arena.Finish();
     }
@@ -49,7 +51,8 @@ public static class CanonicalMessage
         CopyPointer(message, WordAddress.Root, arena, 0, 0, ref budget);
     }
 
-    private static void CopyPointer(in MessageReader source, WordAddress pointer, WordArena? arena, int target, int depth,
+    private static void CopyPointer(in MessageReader source, WordAddress pointer, WordArena? arena, int target,
+        int depth,
         ref int budget)
     {
         ResolvedPointer resolved = source.Resolve(pointer);
@@ -111,7 +114,8 @@ public static class CanonicalMessage
         }
     }
 
-    private static void CopyComposite(in MessageReader source, ListLocation list, WordArena? arena, int target, int depth,
+    private static void CopyComposite(in MessageReader source, ListLocation list, WordArena? arena, int target,
+        int depth,
         ref int budget)
     {
         ListLocation output = default;

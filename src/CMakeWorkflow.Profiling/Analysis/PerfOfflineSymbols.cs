@@ -17,6 +17,7 @@ internal sealed class PerfOfflineSymbols : IDisposable
     }
 
     internal string Root { get; }
+
     internal IReadOnlyDictionary<string, string?> Environment { get; } = new Dictionary<string, string?>
     {
         ["DEBUGINFOD_URLS"] = "",

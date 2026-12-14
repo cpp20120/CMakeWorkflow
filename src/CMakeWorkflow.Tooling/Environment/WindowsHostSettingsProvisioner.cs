@@ -24,8 +24,8 @@ public static class WindowsHostSettingsProvisioner
         return !Guid.TryParseExact(current, "D", out Guid before)
             ? throw new InvalidOperationException("Cannot inspect active Windows power scheme.")
             : before == target
-            ? []
-            : [new("windows_power_scheme", SchemePath, before.ToString("D"), target.ToString("D"))];
+                ? []
+                : [new("windows_power_scheme", SchemePath, before.ToString("D"), target.ToString("D"))];
     }
 
     public static void Apply(IReadOnlyList<HostSettingChange> changes, IHostSettingsBackend backend,

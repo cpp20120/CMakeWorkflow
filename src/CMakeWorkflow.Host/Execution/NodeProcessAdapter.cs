@@ -12,7 +12,9 @@ internal static class NodeProcessAdapter
 {
     private static readonly string[] ConfigurationNames =
         ["package.json", ".npmrc", ".yarnrc", ".yarnrc.yml", ".pnpmfile.cjs", ".pnpmfile.mjs", "pnpm-workspace.yaml"];
-    private static readonly string[] LockNames = ["npm-shrinkwrap.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock"];
+
+    private static readonly string[] LockNames =
+        ["npm-shrinkwrap.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock"];
 
     internal static async Task<ProcessStartInfo> PrepareAsync(ProcessWorkflowNode step, WorkspaceReadPaths paths,
         string output, string log, CancellationToken cancellationToken)
@@ -20,7 +22,8 @@ internal static class NodeProcessAdapter
         NodeExecutionSpec node = step.Node!;
         string directory = paths.Require(Path.Combine(paths.WorkspaceDirectory, node.Project));
         await VerifyInputsAsync(node, directory, paths, cancellationToken);
-        NodeToolchainInstallation tools = await new NodeToolchainService().VerifyAsync(node.ToolchainLock, cancellationToken);
+        NodeToolchainInstallation tools =
+            await new NodeToolchainService().VerifyAsync(node.ToolchainLock, cancellationToken);
         string installationRoot = FindInstallationRoot(directory, paths, tools.PackageManager.Flavor);
         if (node.Kind == NodeOperationKind.Restore && !paths.Contains(installationRoot))
         {
@@ -63,11 +66,13 @@ internal static class NodeProcessAdapter
             case NodeOperationKind.Restore:
                 RefuseArguments(step);
                 string lockfile = RequiredLock(installationRoot, tools.PackageManager.Flavor);
-                string lockRelative = Path.GetRelativePath(paths.WorkspaceDirectory, lockfile).Replace(Path.DirectorySeparatorChar, '/');
+                string lockRelative = Path.GetRelativePath(paths.WorkspaceDirectory, lockfile)
+                    .Replace(Path.DirectorySeparatorChar, '/');
                 if (!node.Inputs.Any(input => input.Path == lockRelative))
                 {
                     throw new InvalidDataException("Restore requires a fingerprint for its package manager lockfile.");
                 }
+
                 manager = true;
                 cwd = installationRoot;
                 args.AddRange(NodePackageInvocations.Restore(tools.PackageManager.Flavor, node));
@@ -103,6 +108,7 @@ internal static class NodeProcessAdapter
                     args.Add("--out");
                     args.Add(SingleOutput(node, paths, directory, ".vsix"));
                 }
+
                 args.AddRange(step.Arguments ?? []);
                 break;
             case NodeOperationKind.Package:
@@ -115,7 +121,8 @@ internal static class NodeProcessAdapter
             case NodeOperationKind.Publish:
                 RefuseArguments(step);
                 manager = true;
-                args.AddRange(NodePackageInvocations.Publish(tools.PackageManager.Flavor, node, RequiredFile(paths, directory, node.Entry!)));
+                args.AddRange(NodePackageInvocations.Publish(tools.PackageManager.Flavor, node,
+                    RequiredFile(paths, directory, node.Entry!)));
                 break;
             case NodeOperationKind.Unspecified:
             case NodeOperationKind.ExtensionTest:
@@ -136,6 +143,7 @@ internal static class NodeProcessAdapter
         {
             return;
         }
+
         bool cpu = profile == NodeDiagnosticProfile.Cpu;
         args.Add(cpu ? "--cpu-prof" : "--heap-prof");
         args.Add((cpu ? "--cpu-prof-dir=" : "--heap-prof-dir=") + output);
@@ -150,24 +158,30 @@ internal static class NodeProcessAdapter
         NodeOperationKind.FormatCheck => ("node_modules/prettier/bin/prettier.cjs", ["--check"]),
         NodeOperationKind.ViteBuild => ("node_modules/vite/bin/vite.js", ["build"]),
         NodeOperationKind.Vsix => ("node_modules/@vscode/vsce/vsce", ["package"]),
-        NodeOperationKind.LocalTool when node.Entry!.StartsWith("node_modules/", StringComparison.Ordinal) => (node.Entry, []),
-        NodeOperationKind.LocalTool or NodeOperationKind.Unspecified or NodeOperationKind.Restore or NodeOperationKind.Script or
-            NodeOperationKind.EntryPoint or NodeOperationKind.Build or NodeOperationKind.Test or NodeOperationKind.Package or
+        NodeOperationKind.LocalTool when node.Entry!.StartsWith("node_modules/", StringComparison.Ordinal) => (
+            node.Entry, []),
+        NodeOperationKind.LocalTool or NodeOperationKind.Unspecified or NodeOperationKind.Restore
+            or NodeOperationKind.Script or
+            NodeOperationKind.EntryPoint or NodeOperationKind.Build or NodeOperationKind.Test
+            or NodeOperationKind.Package or
             NodeOperationKind.PublishPlan or NodeOperationKind.Publish or NodeOperationKind.ExternalTest or
             NodeOperationKind.ExtensionTest or NodeOperationKind.VsCodeCli =>
-                throw new InvalidDataException("A local tool must be a JavaScript entry point below node_modules."),
+            throw new InvalidDataException("A local tool must be a JavaScript entry point below node_modules."),
         _ => throw new InvalidDataException("A local tool must be a JavaScript entry point below node_modules.")
     };
 
-    private static string ResolveLocalTool(WorkspaceReadPaths paths, string directory, string installationRoot, string entry)
+    private static string ResolveLocalTool(WorkspaceReadPaths paths, string directory, string installationRoot,
+        string entry)
     {
         string path = paths.Require(Path.Combine(directory, entry));
         return File.Exists(path) ? path : RequiredFile(paths, installationRoot, entry);
     }
 
-    private static string SingleOutput(NodeExecutionSpec node, WorkspaceReadPaths paths, string directory, string suffix)
+    private static string SingleOutput(NodeExecutionSpec node, WorkspaceReadPaths paths, string directory,
+        string suffix)
     {
-        NodeExecutionArtifact output = node.Artifacts.SingleOrDefault(item => item.Path.EndsWith(suffix, StringComparison.Ordinal)) ??
+        NodeExecutionArtifact output =
+            node.Artifacts.SingleOrDefault(item => item.Path.EndsWith(suffix, StringComparison.Ordinal)) ??
             throw new InvalidDataException("Declare the expected " + suffix + " output.");
         string file = paths.Require(Path.Combine(paths.WorkspaceDirectory, output.Path));
         string relative = Path.GetRelativePath(directory, file);
@@ -176,6 +190,7 @@ internal static class NodeProcessAdapter
         {
             throw new InvalidDataException("Package outputs must be fresh files inside the project.");
         }
+
         _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         return file;
     }
@@ -184,14 +199,17 @@ internal static class NodeProcessAdapter
     {
         if (step.Arguments is { Count: > 0 })
         {
-            throw new InvalidDataException("Restore, packaging and publication use their typed options without forwarded flags.");
+            throw new InvalidDataException(
+                "Restore, packaging and publication use their typed options without forwarded flags.");
         }
     }
 
     private static string RequiredFile(WorkspaceReadPaths paths, string directory, string name)
     {
         string path = paths.Require(Path.Combine(directory, name));
-        return File.Exists(path) ? path : throw new FileNotFoundException("Required Node.js entry point is not installed.", path);
+        return File.Exists(path)
+            ? path
+            : throw new FileNotFoundException("Required Node.js entry point is not installed.", path);
     }
 
     private static string FindInstallationRoot(string directory, WorkspaceReadPaths paths, NodeManagerFlavor flavor)
@@ -203,14 +221,17 @@ internal static class NodeProcessAdapter
                 return parent;
             }
         }
+
         return directory;
     }
 
     private static string RequiredLock(string directory, NodeManagerFlavor flavor) =>
         Path.Combine(directory, flavor switch
         {
-            NodeManagerFlavor.BundledNpm or NodeManagerFlavor.Npm => File.Exists(Path.Combine(directory, "npm-shrinkwrap.json"))
-                ? "npm-shrinkwrap.json" : "package-lock.json",
+            NodeManagerFlavor.BundledNpm or NodeManagerFlavor.Npm => File.Exists(Path.Combine(directory,
+                "npm-shrinkwrap.json"))
+                ? "npm-shrinkwrap.json"
+                : "package-lock.json",
             NodeManagerFlavor.Pnpm => "pnpm-lock.yaml",
             NodeManagerFlavor.YarnClassic or NodeManagerFlavor.YarnModern => "yarn.lock",
             _ => throw new InvalidDataException("Unknown Node.js package manager.")
@@ -236,7 +257,8 @@ internal static class NodeProcessAdapter
             await using FileStream stream = OperationArtifactFile.OpenRead(paths.WorkspaceDirectory,
                 Path.Combine(paths.WorkspaceDirectory, input.Path));
             if (stream.Length > 256L * 1024 * 1024 ||
-                !Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, cancellationToken)).Equals(input.Sha256, StringComparison.Ordinal))
+                !Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, cancellationToken))
+                    .Equals(input.Sha256, StringComparison.Ordinal))
             {
                 throw new InvalidDataException("Node.js input changed after planning: " + input.Path);
             }
@@ -248,7 +270,8 @@ internal static class NodeProcessAdapter
             foreach (string name in ConfigurationNames.Concat(LockNames))
             {
                 string source = Path.Combine(parent, name);
-                string relative = Path.GetRelativePath(paths.WorkspaceDirectory, source).Replace(Path.DirectorySeparatorChar, '/');
+                string relative = Path.GetRelativePath(paths.WorkspaceDirectory, source)
+                    .Replace(Path.DirectorySeparatorChar, '/');
                 if (File.Exists(source) && !expected.Contains(relative))
                 {
                     throw new InvalidDataException("Undeclared Node.js configuration input: " + relative);
@@ -261,12 +284,15 @@ internal static class NodeProcessAdapter
                     {
                         throw new InvalidDataException("Yarn configuration exceeds the supported size.");
                     }
+
                     byte[] bytes = new byte[(int)file.Length];
                     await file.ReadExactlyAsync(bytes, cancellationToken);
                     string contents = System.Text.Encoding.UTF8.GetString(bytes);
-                    if (contents.Contains("plugins", StringComparison.Ordinal) || contents.Contains("yarnPath", StringComparison.Ordinal))
+                    if (contents.Contains("plugins", StringComparison.Ordinal) ||
+                        contents.Contains("yarnPath", StringComparison.Ordinal))
                     {
-                        throw new InvalidDataException("Admitted Yarn execution requires configuration without custom plugins or launchers.");
+                        throw new InvalidDataException(
+                            "Admitted Yarn execution requires configuration without custom plugins or launchers.");
                     }
                 }
             }
@@ -276,7 +302,8 @@ internal static class NodeProcessAdapter
     private static async Task RequireScriptAsync(WorkspaceReadPaths paths, string directory, string name,
         CancellationToken cancellationToken)
     {
-        await using FileStream stream = OperationArtifactFile.OpenRead(paths.WorkspaceDirectory, Path.Combine(directory, "package.json"));
+        await using FileStream stream =
+            OperationArtifactFile.OpenRead(paths.WorkspaceDirectory, Path.Combine(directory, "package.json"));
         if (stream.Length > 1024 * 1024)
         {
             throw new InvalidDataException("Node.js package.json exceeds the supported size.");

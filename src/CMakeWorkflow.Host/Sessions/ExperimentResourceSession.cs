@@ -11,9 +11,11 @@ public sealed partial class DoctorSession
     public Task<ExperimentHostResources> GetExperimentResourcesAsync(ExperimentResourceRequest request,
         CancellationToken ct) => ReadAsync(request, async (_, token) =>
     {
-        if (!OperatingSystem.IsLinux() || (request.ManagedClang && RuntimeInformation.ProcessArchitecture != Architecture.X64))
+        if (!OperatingSystem.IsLinux() ||
+            (request.ManagedClang && RuntimeInformation.ProcessArchitecture != Architecture.X64))
         {
-            throw new ApplicationRefusal("unsupported_platform", "The requested experiment profile is unavailable on this Host.");
+            throw new ApplicationRefusal("unsupported_platform",
+                "The requested experiment profile is unavailable on this Host.");
         }
 
         WorkflowToolchainRuntime? runtime = request.ManagedClang

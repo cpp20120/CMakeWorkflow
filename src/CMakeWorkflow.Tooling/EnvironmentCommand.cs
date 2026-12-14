@@ -62,7 +62,8 @@ public static class EnvironmentCommand
             }
 
             ToolingService service = new(new SystemToolingRuntime(), new VerifiedCMakeInstaller());
-            HostPreparationPlan plan = await HostPreparation.InspectAsync(source, service, PackageManagerKind.Auto, null, ct);
+            HostPreparationPlan plan =
+                await HostPreparation.InspectAsync(source, service, PackageManagerKind.Auto, null, ct);
             if (action != "setup")
             {
                 if (json)
@@ -89,7 +90,8 @@ public static class EnvironmentCommand
                 Print(plan);
             }
 
-            HostPreparationResult result = await HostPreparation.ApplyAsync(plan, service, PackageManagerKind.Auto, null, ct,
+            HostPreparationResult result = await HostPreparation.ApplyAsync(plan, service, PackageManagerKind.Auto,
+                null, ct,
                 allowSystemChanges);
             if (json)
             {

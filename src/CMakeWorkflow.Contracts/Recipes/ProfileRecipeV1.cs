@@ -28,20 +28,18 @@ namespace CMakeWorkflow.Contracts.Recipes;
 public sealed record ProfileRecipeV1(
     [property: JsonRequired] string Kind,
     [property: JsonRequired] int SchemaVersion,
-
 #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract.
-[property: JsonRequired] ProfileVariant[] Variants
+    [property: JsonRequired] ProfileVariant[] Variants
 #pragma warning restore CA1819
-,
+    ,
     [property: JsonRequired] string Target,
     string? Configuration,
     [property: JsonRequired] int Repeats,
     [property: JsonRequired] double TimeoutSeconds,
-
 #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract.
-[property: JsonRequired] string[] Arguments
+    [property: JsonRequired] string[] Arguments
 #pragma warning restore CA1819
-,
+    ,
     [property: JsonRequired] string Backend,
     [property: JsonRequired] string Mode,
     [property: JsonRequired] string Platform,

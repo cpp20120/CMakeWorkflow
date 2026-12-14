@@ -11,7 +11,8 @@ internal static class PipelineChildCoordinatorTests
 
     internal static async Task RunAsync()
     {
-        string root = Path.Combine(Path.GetTempPath(), "cmwf-p2b-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
+        string root = Path.Combine(Path.GetTempPath(),
+            "cmwf-p2b-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
         _ = Directory.CreateDirectory(root);
         try
         {
@@ -80,10 +81,11 @@ internal static class PipelineChildCoordinatorTests
         FakeHost host = new();
         PipelineChildCoordinator coordinator = new(ledger, host);
         PipelineRunSnapshot accepted = ledger.Accept("pipeline-success", Document());
-        await RefusedAsync<InvalidOperationException>(async () =>
-        {
-            _ = await coordinator.StartReadyAsync(accepted.OperationId, "test", Launch("workflows/test.json"));
-        },
+        await RefusedAsync<InvalidOperationException>(
+            async () =>
+            {
+                _ = await coordinator.StartReadyAsync(accepted.OperationId, "test", Launch("workflows/test.json"));
+            },
             "A blocked stage was started.");
         Check(host.StartCount == 0, "Blocked stage dispatched a child.");
 
@@ -121,10 +123,8 @@ internal static class PipelineChildCoordinatorTests
             PipelineRunSnapshot accepted = original.Accept("lost-reply", Document());
             pipelineId = accepted.OperationId;
             PipelineChildCoordinator coordinator = new(original, host);
-            await RefusedAsync<IOException>(async () =>
-                {
-                    _ = await coordinator.StartReadyAsync(pipelineId, "build", Launch());
-                },
+            await RefusedAsync<IOException>(
+                async () => { _ = await coordinator.StartReadyAsync(pipelineId, "build", Launch()); },
                 "Lost start reply was not propagated.");
             Check(original.Get(pipelineId).Stages[0].Status == PipelineStageStates.DispatchIntent &&
                   host.StartCount == 1, "Lost reply improperly rolled back dispatch intent.");
@@ -157,17 +157,13 @@ internal static class PipelineChildCoordinatorTests
         FakeHost host = new();
         using PipelineLedger reopened = new(path);
         PipelineChildCoordinator coordinator = new(reopened, host);
-        await RefusedAsync<KeyNotFoundException>(async () =>
-        {
-            _ = await coordinator.RecoverAsync(pipelineId, "build");
-        },
+        await RefusedAsync<KeyNotFoundException>(
+            async () => { _ = await coordinator.RecoverAsync(pipelineId, "build"); },
             "Missing child lookup should remain unresolved.");
         Check(reopened.Get(pipelineId).Stages[0].Status == PipelineStageStates.DispatchIntent &&
               host.StartCount == 0, "Missing lookup authorized a second start.");
-        await RefusedAsync<InvalidOperationException>(async () =>
-        {
-            _ = await coordinator.StartReadyAsync(pipelineId, "build", Launch());
-        },
+        await RefusedAsync<InvalidOperationException>(
+            async () => { _ = await coordinator.StartReadyAsync(pipelineId, "build", Launch()); },
             "Reserved stage was started again.");
         Check(host.StartCount == 0, "Repeated dispatch after crash.");
     }
@@ -178,18 +174,14 @@ internal static class PipelineChildCoordinatorTests
         FakeHost host = new() { SpoofStartHash = true };
         PipelineRunSnapshot accepted = ledger.Accept("mismatch", Document());
         PipelineChildCoordinator coordinator = new(ledger, host);
-        await RefusedAsync<InvalidDataException>(async () =>
-        {
-            _ = await coordinator.StartReadyAsync(accepted.OperationId, "build", Launch());
-        },
+        await RefusedAsync<InvalidDataException>(
+            async () => { _ = await coordinator.StartReadyAsync(accepted.OperationId, "build", Launch()); },
             "Unexpected child manifest hash was accepted.");
         Check(ledger.Get(accepted.OperationId).Stages[0].Status == PipelineStageStates.DispatchIntent,
             "Identity mismatch was treated as an acknowledged binding.");
         host.SpoofFindHash = true;
-        await RefusedAsync<InvalidDataException>(async () =>
-        {
-            _ = await coordinator.RecoverAsync(accepted.OperationId, "build");
-        },
+        await RefusedAsync<InvalidDataException>(
+            async () => { _ = await coordinator.RecoverAsync(accepted.OperationId, "build"); },
             "Mismatched recovered child was bound.");
         Check(ledger.Get(accepted.OperationId).Stages[0].Status == PipelineStageStates.DispatchIntent &&
               host.StartCount == 1, "Unsafe identity recovery changed ledger state.");
@@ -201,15 +193,17 @@ internal static class PipelineChildCoordinatorTests
         FakeHost host = new();
         PipelineChildCoordinator coordinator = new(ledger, host);
         PipelineRunSnapshot accepted = ledger.Accept("unsafe", Document());
-        await RefusedAsync<InvalidOperationException>(async () =>
-        {
-            _ = await coordinator.StartReadyAsync(accepted.OperationId, "build", Launch(workspace: "/different"));
-        },
+        await RefusedAsync<InvalidOperationException>(
+            async () =>
+            {
+                _ = await coordinator.StartReadyAsync(accepted.OperationId, "build", Launch(workspace: "/different"));
+            },
             "Different Host workspace was admitted.");
-        await RefusedAsync<InvalidOperationException>(async () =>
-        {
-            _ = await coordinator.StartReadyAsync(accepted.OperationId, "build", Launch("workflows/other.json"));
-        },
+        await RefusedAsync<InvalidOperationException>(
+            async () =>
+            {
+                _ = await coordinator.StartReadyAsync(accepted.OperationId, "build", Launch("workflows/other.json"));
+            },
             "Mismatched manifest path was admitted.");
         Check(ledger.Get(accepted.OperationId).Revision == 0 && host.StartCount == 0,
             "Invalid launch mutated ledger or dispatched.");
@@ -221,10 +215,10 @@ internal static class PipelineChildCoordinatorTests
         connection.Open();
         using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = """
-            CREATE TABLE pipeline_runs (operation_id TEXT PRIMARY KEY, manifest_json TEXT NOT NULL);
-            INSERT INTO pipeline_runs VALUES('historical-id','{}');
-            PRAGMA user_version=1;
-            """;
+                          CREATE TABLE pipeline_runs (operation_id TEXT PRIMARY KEY, manifest_json TEXT NOT NULL);
+                          INSERT INTO pipeline_runs VALUES('historical-id','{}');
+                          PRAGMA user_version=1;
+                          """;
         _ = cmd.ExecuteNonQuery();
 
         bool refused = false;
@@ -236,6 +230,7 @@ internal static class PipelineChildCoordinatorTests
         {
             refused = error.Message.Contains("explicit pipeline storage migration", StringComparison.Ordinal);
         }
+
         cmd.CommandText = "SELECT manifest_json FROM pipeline_runs WHERE operation_id='historical-id';";
         Check(refused && cmd.ExecuteScalar() is "{}" && !Directory.Exists(path + ".documents"),
             "Coordinator opened or modified a historical ledger without migration approval.");
@@ -261,7 +256,8 @@ internal static class PipelineChildCoordinatorTests
             CancellationToken cancellationToken = default)
         {
             StartCount++;
-            WorkflowChildIdentity actual = new("child-" + ++sequence, childRequestId, "workflow", launch.ManifestSha256);
+            WorkflowChildIdentity actual = new("child-" + ++sequence, childRequestId, "workflow",
+                launch.ManifestSha256);
             children.Add(childRequestId, actual);
             progress.Add(actual.OperationId, new(actual, "dispatch_authorized", false, null));
             return DropStartReply

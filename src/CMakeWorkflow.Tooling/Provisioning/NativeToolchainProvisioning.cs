@@ -12,7 +12,8 @@ public sealed class NativeToolchainProvisioning
     private readonly NativeToolchainOptions options;
     private readonly ProvisioningRequest request;
 
-    private NativeToolchainProvisioning(ProvisioningEngine engine, NativeToolchainOptions options, ProvisioningRequest request)
+    private NativeToolchainProvisioning(ProvisioningEngine engine, NativeToolchainOptions options,
+        ProvisioningRequest request)
     {
         this.engine = engine;
         this.options = options;
@@ -40,10 +41,12 @@ public sealed class NativeToolchainProvisioning
             RuntimeInformation.ProcessArchitecture, sources);
         List<IProvisioningProvider> providers = [managed, platform];
         List<ProvisioningCandidate> catalog = [.. managed.Catalog, .. platform.Catalog];
-        ProvisioningRequirement compiler = new(new("native-compiler"), options.UseManagedCompiler ? null : options.CompilerVersion, platform.Id, options.Target);
+        ProvisioningRequirement compiler = new(new("native-compiler"),
+            options.UseManagedCompiler ? null : options.CompilerVersion, platform.Id, options.Target);
         List<ProvisioningRequirement> requirements = [compiler];
         bool compatible = platform.Catalog.Any(item => item.Component == compiler.Component &&
-            (options.UseManagedCompiler || options.CompilerVersion is null || item.Version == options.CompilerVersion));
+                                                       (options.UseManagedCompiler || options.CompilerVersion is null ||
+                                                        item.Version == options.CompilerVersion));
         if (apple)
         {
             AppleCommandLineToolsProvider clt = new(runtime, host, options.Target, options.AppleCltUpdateLabel);
@@ -66,14 +69,19 @@ public sealed class NativeToolchainProvisioning
                 options.VisualStudioInstallDirectory is not null)
             {
                 VisualStudioSetupService setup = new(new SystemVisualStudioSetupBackend());
-                VisualStudioSetupRequest setupRequest = new(options.Compiler == NativeCompiler.ClangCl && !options.UseManagedCompiler
-                    ? ["windows-cpp", "windows-cpp-clang"] : ["windows-cpp"],
-                    options.VisualStudioInstance, options.VisualStudioBootstrapper, options.VisualStudioInstallDirectory,
+                VisualStudioSetupRequest setupRequest = new(
+                    options.Compiler == NativeCompiler.ClangCl && !options.UseManagedCompiler
+                        ? ["windows-cpp", "windows-cpp-clang"]
+                        : ["windows-cpp"],
+                    options.VisualStudioInstance, options.VisualStudioBootstrapper,
+                    options.VisualStudioInstallDirectory,
                     options.VisualStudioBuildTools);
-                (IProvisioningProvider provider, ProvisioningCandidate candidate) = setup.CreateProvisioningRegistration(setupRequest);
+                (IProvisioningProvider provider, ProvisioningCandidate candidate) =
+                    setup.CreateProvisioningRegistration(setupRequest);
                 providers.Add(provider);
                 catalog.Add(candidate);
-                if (!compatible && options.MsvcToolset is null && options.CompilerVersion is null && options.SdkVersion is null &&
+                if (!compatible && options.MsvcToolset is null && options.CompilerVersion is null &&
+                    options.SdkVersion is null &&
                     options.SdkRange is null && !(await setup.PlanAsync(setupRequest, cancellationToken)).Ready)
                 {
                     requirements[0] = new(candidate.Component, Provider: provider.Id);
@@ -96,9 +104,11 @@ public sealed class NativeToolchainProvisioning
             new(options.OperationId, new("native-toolchain", "1"), [.. requirements]) { PreferInstalled = true });
     }
 
-    public Task<ProvisioningPlan> PlanAsync(CancellationToken cancellationToken) => engine.PlanAsync(request, cancellationToken);
+    public Task<ProvisioningPlan> PlanAsync(CancellationToken cancellationToken) =>
+        engine.PlanAsync(request, cancellationToken);
 
-    public Task<ProvisioningResult> ApplyAsync(ProvisioningPlan plan, string approvedSha256, CancellationToken cancellationToken) =>
+    public Task<ProvisioningResult> ApplyAsync(ProvisioningPlan plan, string approvedSha256,
+        CancellationToken cancellationToken) =>
         engine.ApplyAsync(plan, approvedSha256, cancellationToken);
 
     public Task<ImmutableArray<ProvisioningOutcome>> ReconcileAsync(ProvisioningPlan plan, string approvedSha256,
@@ -111,19 +121,24 @@ public sealed class NativeToolchainProvisioning
         ProvisioningBinding? binding = await engine.BindInstalledAsync(request, cancellationToken);
         if (binding is null || !binding.Contributions.Any(item => item.Kind == ProvisioningContributionKind.Compiler))
         {
-            return (null, new(false, [new("installed", false, "The selected compiler and SDK require explicit provisioning.")], null));
+            return (null,
+                new(false, [new("installed", false, "The selected compiler and SDK require explicit provisioning.")],
+                    null));
         }
 
-        NativeToolchainVerification verified = await NativeToolchainVerifier.VerifyAsync(binding, options, cancellationToken);
+        NativeToolchainVerification verified =
+            await NativeToolchainVerifier.VerifyAsync(binding, options, cancellationToken);
         return (verified.Ready ? binding : null, verified);
     }
 
     public async Task<NativeToolchainLockReceipt> PublishLockAsync(CancellationToken cancellationToken)
     {
-        (ProvisioningBinding? binding, NativeToolchainVerification verification) = await VerifyInstalledAsync(cancellationToken);
+        (ProvisioningBinding? binding, NativeToolchainVerification verification) =
+            await VerifyInstalledAsync(cancellationToken);
         if (binding is null)
         {
-            throw new InvalidDataException(verification.Probes.LastOrDefault()?.Evidence ?? "The toolchain is not ready.");
+            throw new InvalidDataException(verification.Probes.LastOrDefault()?.Evidence ??
+                                           "The toolchain is not ready.");
         }
 
         NativeEnvironmentLock document = Describe(binding, verification.ExecutionFingerprint!);
@@ -142,19 +157,21 @@ public sealed class NativeToolchainProvisioning
         }
 
         NativeToolchainProvisioning selected = await DiscoverAsync(approved.Options, cancellationToken);
-        (ProvisioningBinding? binding, NativeToolchainVerification verification) = await selected.VerifyInstalledAsync(cancellationToken);
+        (ProvisioningBinding? binding, NativeToolchainVerification verification) =
+            await selected.VerifyInstalledAsync(cancellationToken);
         return binding is not null && approved.ExecutionFingerprint == verification.ExecutionFingerprint &&
-            BinaryNativeEnvironmentLock.Encode(selected.Describe(binding, approved.ExecutionFingerprint))
-                .AsSpan().SequenceEqual(BinaryNativeEnvironmentLock.Encode(approved))
+               BinaryNativeEnvironmentLock.Encode(selected.Describe(binding, approved.ExecutionFingerprint))
+                   .AsSpan().SequenceEqual(BinaryNativeEnvironmentLock.Encode(approved))
             ? (binding, approved.Options, approved.ExecutionFingerprint)
             : throw new InvalidDataException("The selected environment differs from its verified execution lock. " +
-                (verification.Ready ? "" : verification.Probes.LastOrDefault()?.Evidence));
+                                             (verification.Ready ? "" : verification.Probes.LastOrDefault()?.Evidence));
     }
 
     private NativeEnvironmentLock Describe(ProvisioningBinding binding, string fingerprint)
     {
         ProvisioningInstance compiler = binding.Instances.Single(item => item.Component.Value == "native-compiler");
-        ProvisioningInstance sdk = binding.Instances.Single(item => item.Component.Value is "native-sdk" or "windows-sdk");
+        ProvisioningInstance sdk =
+            binding.Instances.Single(item => item.Component.Value is "native-sdk" or "windows-sdk");
         bool managedSdk = sdk.Component.Value == "windows-sdk";
         bool apple = options.Target.OperatingSystem == "macos";
         NativeToolchainOptions selected = options with
@@ -163,17 +180,25 @@ public sealed class NativeToolchainProvisioning
             SdkPolicy = managedSdk ? NativeSdkPolicy.ManagedOnly : NativeSdkPolicy.SystemOnly,
             VisualStudioInstance = Evidence(compiler, "vs-instance"),
             MsvcToolset = Evidence(compiler, "msvc-toolset"),
-            DeveloperDirectory = apple ? binding.Contributions.Single(item =>
-                item.Kind == ProvisioningContributionKind.Variable && item.Name == "DEVELOPER_DIR").Value : null,
-            StandaloneCompiler = !options.UseManagedCompiler && options.Compiler is NativeCompiler.Clang or NativeCompiler.ClangCl
-                ? Evidence(compiler, "compiler") : null
+            DeveloperDirectory = apple
+                ? binding.Contributions.Single(item =>
+                    item.Kind == ProvisioningContributionKind.Variable && item.Name == "DEVELOPER_DIR").Value
+                : null,
+            StandaloneCompiler = !options.UseManagedCompiler &&
+                                 options.Compiler is NativeCompiler.Clang or NativeCompiler.ClangCl
+                ? Evidence(compiler, "compiler")
+                : null
         };
-        ImmutableArray<NativeComponentIdentity> components = [.. binding.Instances.Select(item =>
-        {
-            string? archive = Evidence(item, "archive-sha256");
-            return new NativeComponentIdentity(item.Component.Value, item.Provider.Value, item.Version,
-                archive is null ? ProvisioningOrigin.System : ProvisioningOrigin.Managed, archive, Evidence(item, "tree-sha256"));
-        })];
+        ImmutableArray<NativeComponentIdentity> components =
+        [
+            .. binding.Instances.Select(item =>
+            {
+                string? archive = Evidence(item, "archive-sha256");
+                return new NativeComponentIdentity(item.Component.Value, item.Provider.Value, item.Version,
+                    archive is null ? ProvisioningOrigin.System : ProvisioningOrigin.Managed, archive,
+                    Evidence(item, "tree-sha256"));
+            })
+        ];
         ToolchainHost host = ManagedComponentCatalog.ExecutionHost();
         return new(new(new SystemToolingRuntime().Platform, host.Architecture), selected, components, fingerprint);
     }
@@ -193,34 +218,48 @@ public sealed class NativeToolchainProvisioning
         {
             _ = ProvisioningEngine.InRange("0.0", options.SdkRange);
         }
+
         bool windows = host is { Platform: ToolPlatform.Windows, Architecture: "x64" } &&
-            target is { OperatingSystem: "windows", Architecture: "x64", Abi: "msvc", Triple: "x86_64-pc-windows-msvc" } &&
-            options.Compiler is NativeCompiler.Msvc or NativeCompiler.ClangCl;
+                       target is
+                       {
+                           OperatingSystem: "windows", Architecture: "x64", Abi: "msvc",
+                           Triple: "x86_64-pc-windows-msvc"
+                       } &&
+                       options.Compiler is NativeCompiler.Msvc or NativeCompiler.ClangCl;
         bool apple = host is { Platform: ToolPlatform.MacOS, Architecture: "x64" or "arm64" } &&
-            target is { OperatingSystem: "macos", Abi: "darwin" } &&
-            ((target.Architecture == "arm64" && target.Triple == "arm64-apple-darwin") ||
-             (target.Architecture == "x64" && target.Triple == "x86_64-apple-darwin")) &&
-            options.Compiler is NativeCompiler.AppleClang or NativeCompiler.Clang;
+                     target is { OperatingSystem: "macos", Abi: "darwin" } &&
+                     ((target.Architecture == "arm64" && target.Triple == "arm64-apple-darwin") ||
+                      (target.Architecture == "x64" && target.Triple == "x86_64-apple-darwin")) &&
+                     options.Compiler is NativeCompiler.AppleClang or NativeCompiler.Clang;
         if (!windows && !apple)
         {
-            throw new PlatformNotSupportedException($"Unsupported execution host, compiler and target: {host}, {options.Compiler}, {target}.");
+            throw new PlatformNotSupportedException(
+                $"Unsupported execution host, compiler and target: {host}, {options.Compiler}, {target}.");
         }
+
         if (!Enum.IsDefined(options.SdkPolicy) || options.OperationId == Guid.Empty ||
             (options.DeploymentTarget is not null && (!apple || !Version.TryParse(options.DeploymentTarget, out _))) ||
             (options.StandaloneCompiler is not null &&
-             (!Path.IsPathFullyQualified(options.StandaloneCompiler) || options.Compiler is not (NativeCompiler.Clang or NativeCompiler.ClangCl))) ||
+             (!Path.IsPathFullyQualified(options.StandaloneCompiler) ||
+              options.Compiler is not (NativeCompiler.Clang or NativeCompiler.ClangCl))) ||
             (options.UseManagedCompiler &&
-             (options.StandaloneCompiler is not null || options.Compiler is not (NativeCompiler.Clang or NativeCompiler.ClangCl))) ||
-            (apple && options.Compiler == NativeCompiler.Clang && options.StandaloneCompiler is null && !options.UseManagedCompiler) ||
+             (options.StandaloneCompiler is not null ||
+              options.Compiler is not (NativeCompiler.Clang or NativeCompiler.ClangCl))) ||
+            (apple && options.Compiler == NativeCompiler.Clang && options.StandaloneCompiler is null &&
+             !options.UseManagedCompiler) ||
             (apple && options.SdkPolicy == NativeSdkPolicy.ManagedOnly) ||
             (windows && options.Compiler == NativeCompiler.Msvc && options.SdkPolicy == NativeSdkPolicy.ManagedOnly) ||
             (options.AppleCltUpdateLabel is { } label && (!apple ||
-             !label.StartsWith("Command Line Tools for Xcode", StringComparison.Ordinal) || label.Any(char.IsControl))) ||
+                                                          !label.StartsWith("Command Line Tools for Xcode",
+                                                              StringComparison.Ordinal) ||
+                                                          label.Any(char.IsControl))) ||
             (!windows && (options.VisualStudioInstance is not null || options.MsvcToolset is not null ||
-                          options.VisualStudioBootstrapper is not null || options.VisualStudioInstallDirectory is not null)) ||
+                          options.VisualStudioBootstrapper is not null ||
+                          options.VisualStudioInstallDirectory is not null)) ||
             (!apple && options.DeveloperDirectory is not null))
         {
-            throw new ArgumentException("Invalid toolchain options or unsupported compiler and SDK policy combination.", nameof(options));
+            throw new ArgumentException("Invalid toolchain options or unsupported compiler and SDK policy combination.",
+                nameof(options));
         }
     }
 }

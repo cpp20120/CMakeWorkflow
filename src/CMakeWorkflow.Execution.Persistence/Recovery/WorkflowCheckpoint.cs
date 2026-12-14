@@ -4,15 +4,19 @@ using CMakeWorkflow.Core.Persistence;
 
 namespace CMakeWorkflow.CMake.Recovery;
 
-internal sealed record WorkflowCheckpointPersistence(Func<WorkflowReport> Load, Action<WorkflowReport> Save,
-    bool WriteProjection = false, Action<WorkflowReport, IEnumerable<int>>? SaveDirty = null,
+internal sealed record WorkflowCheckpointPersistence(
+    Func<WorkflowReport> Load,
+    Action<WorkflowReport> Save,
+    bool WriteProjection = false,
+    Action<WorkflowReport, IEnumerable<int>>? SaveDirty = null,
     bool WriteProjectionAtBoundariesOnly = false,
     Func<WorkflowReport, IEnumerable<int>, IncrementalCheckpointRows.Revision>? SaveDirtyRevision = null);
 
 internal readonly record struct WorkflowDispatchNode(string Id, int Position);
 
 // A revision and exact new scheduler selection, not an external launch receipt.
-internal sealed record WorkflowDispatchBatch(IncrementalCheckpointRows.Revision Revision,
+internal sealed record WorkflowDispatchBatch(
+    IncrementalCheckpointRows.Revision Revision,
     IReadOnlyList<WorkflowDispatchNode> Nodes);
 
 // run.json and its audit are a single commit. Callers must hold the run lease.
@@ -34,7 +38,7 @@ internal static class WorkflowCheckpoint
     {
         string path = Path.Combine(directory, "run.json");
         string? faultNode = report.Nodes.FirstOrDefault(n => n.Status == "running")?.Id
-                        ?? report.Reconciliations.LastOrDefault()?.NodeId;
+                            ?? report.Reconciliations.LastOrDefault()?.NodeId;
         int schema = report.SchemaVersion;
         byte[] bytes;
         try
@@ -45,12 +49,14 @@ internal static class WorkflowCheckpoint
             {
                 report.SchemaVersion = 2;
             }
+
             bytes = JsonSerializer.SerializeToUtf8Bytes(report, Serialization.WorkflowJson.Default.WorkflowReport);
         }
         finally
         {
             report.SchemaVersion = schema;
         }
+
         return WriteDurableBytesAsync(path, bytes, ct, faultNode, injectRecoveryFaults: !standaloneProjection);
     }
 

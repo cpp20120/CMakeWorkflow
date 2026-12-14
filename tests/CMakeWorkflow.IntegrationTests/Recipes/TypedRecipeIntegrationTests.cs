@@ -9,24 +9,28 @@ internal static class TypedRecipeIntegrationTests
 {
     private static readonly string[] BuildTargets =
     [
-    "first"
-];
+        "first"
+    ];
+
     private static readonly string[] MatrixArguments =
     [
-    "sleep",
-    "40",
-    "--json"
-];
+        "sleep",
+        "40",
+        "--json"
+    ];
+
     private static readonly string[] MatrixCaseValues =
     [
-    "chain",
-    "noop"
-];
+        "chain",
+        "noop"
+    ];
+
     private static readonly string[] ProfileArguments =
     [
-    "args",
-    "a b"
-];
+        "args",
+        "a b"
+    ];
+
     internal static void Run()
     {
         using TempTree temp = new();
@@ -61,8 +65,10 @@ internal static class TypedRecipeIntegrationTests
               && !Log(tests, testDirectory, "ctest_unit").Contains("integration_case", StringComparison.Ordinal)
               && Log(tests, testDirectory, "ctest_integration").Contains("integration_case", StringComparison.Ordinal),
             "CTest groups selected the wrong tests");
-        Check(DateTimeOffset.Parse(S(Item(tests, "ctest_unit")["finishedAt"]), System.Globalization.CultureInfo.CurrentCulture)
-              <= DateTimeOffset.Parse(S(Item(tests, "ctest_integration")["startedAt"]), System.Globalization.CultureInfo.CurrentCulture),
+        Check(DateTimeOffset.Parse(S(Item(tests, "ctest_unit")["finishedAt"]),
+                  System.Globalization.CultureInfo.CurrentCulture)
+              <= DateTimeOffset.Parse(S(Item(tests, "ctest_integration")["startedAt"]),
+                  System.Globalization.CultureInfo.CurrentCulture),
             "Serialized CTest groups overlapped");
 
         string buildManifest = Path.Combine(temp.Path, "build-matrix.json");
@@ -156,10 +162,10 @@ internal static class TypedRecipeIntegrationTests
             timeoutSeconds = 30,
             fixedArguments = MatrixArguments,
             axes = new[] { new { name = "case", flag = "--case", values = MatrixCaseValues } },
-            metrics = J(/*lang=json,strict*/ """
-                {"source":"stdout","format":"json","fields":[
-                  {"path":"run_p50_us","name":"runtime_p50","unit":"us","direction":"lower-is-better"}]}
-                """),
+            metrics = J( /*lang=json,strict*/ """
+                                              {"source":"stdout","format":"json","fields":[
+                                                {"path":"run_p50_us","name":"runtime_p50","unit":"us","direction":"lower-is-better"}]}
+                                              """),
             executionOrder = "round-robin"
         }));
         string matrixManifest = Path.Combine(temp.Path, "benchmark-matrix.json");
@@ -181,7 +187,8 @@ internal static class TypedRecipeIntegrationTests
             "Benchmark Matrix invocation count changed");
         for (int i = 1; i < timings.Length; i++)
         {
-            Check(DateTimeOffset.Parse(S(timings[i - 1]?["finishedAt"]), System.Globalization.CultureInfo.CurrentCulture)
+            Check(DateTimeOffset.Parse(S(timings[i - 1]?["finishedAt"]),
+                      System.Globalization.CultureInfo.CurrentCulture)
                   <= DateTimeOffset.Parse(S(timings[i]?["startedAt"]), System.Globalization.CultureInfo.CurrentCulture),
                 "Benchmark Matrix timing executions overlapped with --jobs 8");
         }
@@ -189,9 +196,9 @@ internal static class TypedRecipeIntegrationTests
         JsonArray series = JsonNode.Parse(RunCli("history", "query", "--metric", "runtime_p50",
             "--db", matrixDatabase, "--json"))!.AsArray();
         Check(series.Count == 8 && series.Select(row => S(row?["variant"])).Distinct().Count() == 2
-              && series.Select(row => S(row?["scenario"])).Distinct().Count() == 2
-              && series.GroupBy(row => (S(row?["variant"]), S(row?["scenario"]))).All(group =>
-                  group.Select(row => row?["sampleIndex"]?.GetValue<int>()).SequenceEqual([0, 1])),
+                                && series.Select(row => S(row?["scenario"])).Distinct().Count() == 2
+                                && series.GroupBy(row => (S(row?["variant"]), S(row?["scenario"]))).All(group =>
+                                    group.Select(row => row?["sampleIndex"]?.GetValue<int>()).SequenceEqual([0, 1])),
             "Benchmark Matrix History combined separate variants, cases or repetitions");
 
         string invalid = Path.Combine(temp.Path, "oversized.json");
@@ -220,10 +227,10 @@ internal static class TypedRecipeIntegrationTests
               && !File.Exists(rejectedOutput), "Oversized matrix left an output file");
         string malformed = Path.Combine(temp.Path, "malformed-recipe.json");
         File.WriteAllText(malformed, /*lang=json,strict*/ """
-                                     {"kind":"test-matrix","schemaVersion":2,"buildDirectory":"x","target":"first",
-                                      "groups":[{"name":"unit","labelRegex":"unit"}],"executionOrder":"parallel",
-                                      "timeoutSeconds":30,"unknown":true}
-                                     """);
+                                                          {"kind":"test-matrix","schemaVersion":2,"buildDirectory":"x","target":"first",
+                                                           "groups":[{"name":"unit","labelRegex":"unit"}],"executionOrder":"parallel",
+                                                           "timeoutSeconds":30,"unknown":true}
+                                                          """);
         string malformedOutput = Path.Combine(temp.Path, "malformed-output.json");
         _ = RunCli(1, "workflow", "generate", "test-matrix", "--recipe", malformed,
             "--output", malformedOutput);

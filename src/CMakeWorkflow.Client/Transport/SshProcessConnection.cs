@@ -82,8 +82,11 @@ internal sealed class SshProcessConnection : IRemoteSshConnection
                 {
                     process.Kill(entireProcessTree: true);
                 }
-                catch (InvalidOperationException) when (process.HasExited) { }
+                catch (InvalidOperationException) when (process.HasExited)
+                {
+                }
             }
+
             await process.WaitForExitAsync(cleanup.Token);
             ExitCode = process.ExitCode;
             // Drain normal exit diagnostics, but never wait indefinitely for an
@@ -92,7 +95,8 @@ internal sealed class SshProcessConnection : IRemoteSshConnection
         }
         catch (OperationCanceledException) when (cleanup.IsCancellationRequested)
         {
-            throw new IOException("SSH cleanup exceeded its two-second deadline while reaping the process or draining stderr.");
+            throw new IOException(
+                "SSH cleanup exceeded its two-second deadline while reaping the process or draining stderr.");
         }
         finally
         {

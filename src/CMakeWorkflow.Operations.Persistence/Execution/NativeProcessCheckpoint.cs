@@ -7,8 +7,17 @@ using Wire = Capnp.Generated.ProcessEvidence;
 
 namespace CMakeWorkflow.Host.Execution;
 
-internal sealed record ProcessCheckpointBinding(string WorkspaceId, string OperationId, string RequestDigest, string RunDirectory);
-internal sealed record NativeProcessCheckpoint(ProcessCheckpointBinding Binding, long Generation, long EventCursor, ProcessOperationReport Report);
+internal sealed record ProcessCheckpointBinding(
+    string WorkspaceId,
+    string OperationId,
+    string RequestDigest,
+    string RunDirectory);
+
+internal sealed record NativeProcessCheckpoint(
+    ProcessCheckpointBinding Binding,
+    long Generation,
+    long EventCursor,
+    ProcessOperationReport Report);
 
 internal static class NativeProcessCheckpointCodec
 {
@@ -42,6 +51,7 @@ internal static class NativeProcessCheckpointCodec
         {
             WriteTime(root.InitFinishedAt(), finished);
         }
+
         if (report.Recovery is { } recovery)
         {
             Wire.Recovery.Builder trace = root.InitRecovery();
@@ -50,11 +60,13 @@ internal static class NativeProcessCheckpointCodec
             trace.SetPreviousCheckpoint(recovery.PreviousCheckpoint);
             trace.SetDispatchCheckpoint(recovery.DispatchCheckpoint);
         }
+
         Wire.ProcessCheckpoint.NodesListBuilder nodes = root.InitNodes(report.Nodes.Count);
         for (int i = 0; i < nodes.Count; i++)
         {
             WriteNode(nodes[i], report.Nodes[i]);
         }
+
         return CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
     }
 
@@ -73,6 +85,7 @@ internal static class NativeProcessCheckpointCodec
         {
             nodes.Add(ReadNode(node));
         }
+
         ProcessOperationReport report = new()
         {
             SnapshotSha256 = Required(root.DecodeSnapshotSha256()),
@@ -89,9 +102,11 @@ internal static class NativeProcessCheckpointCodec
             report.Recovery = new(Required(audit.DecodeNote()), Time(audit.ConfirmedAt),
                 audit.PreviousCheckpoint.ToArray(), audit.DispatchCheckpoint.ToArray());
         }
+
         _ = ProcessCheckpointEvidenceCodec.Validate(report);
         return new(new(Required(root.DecodeWorkspaceId()), Required(root.DecodeOperationId()),
-            Required(root.DecodeRequestDigest()), Required(root.DecodeRunDirectory())), root.Generation, root.EventCursor, report);
+                Required(root.DecodeRequestDigest()), Required(root.DecodeRunDirectory())), root.Generation,
+            root.EventCursor, report);
     }
 
     internal static bool EqualNodes(ProcessNodeReport lhs, ProcessNodeReport rhs) =>
@@ -99,9 +114,12 @@ internal static class NativeProcessCheckpointCodec
         lhs.ProcessResources == rhs.ProcessResources && EqualTime(lhs.StartedAt, rhs.StartedAt) &&
         lhs.ActionCacheKey == rhs.ActionCacheKey &&
         EqualTime(lhs.FinishedAt, rhs.FinishedAt) && lhs.Stdout == rhs.Stdout && lhs.Stderr == rhs.Stderr &&
-        (lhs.Artifacts.IsDefault ? rhs.Artifacts.IsDefault :
-            !rhs.Artifacts.IsDefault && lhs.Artifacts.SequenceEqual(rhs.Artifacts)) &&
-        (lhs.Dependencies is { } edges ? rhs.Dependencies is { } other && edges.SequenceEqual(other) : rhs.Dependencies is null);
+        (lhs.Artifacts.IsDefault
+            ? rhs.Artifacts.IsDefault
+            : !rhs.Artifacts.IsDefault && lhs.Artifacts.SequenceEqual(rhs.Artifacts)) &&
+        (lhs.Dependencies is { } edges
+            ? rhs.Dependencies is { } other && edges.SequenceEqual(other)
+            : rhs.Dependencies is null);
 
     private static bool EqualTime(DateTimeOffset? lhs, DateTimeOffset? rhs) =>
         lhs is { } left ? rhs is { } right && left.EqualsExact(right) : rhs is null;
@@ -118,14 +136,17 @@ internal static class NativeProcessCheckpointCodec
         {
             wire.InitExitCode().SetValue(code);
         }
+
         if (node.StartedAt is { } started)
         {
             WriteTime(wire.InitStartedAt(), started);
         }
+
         if (node.FinishedAt is { } finished)
         {
             WriteTime(wire.InitFinishedAt(), finished);
         }
+
         if (node.Dependencies is { } deps)
         {
             Wire.ProcessNode.DependenciesListBuilder list = wire.InitDependencies(deps.Count);
@@ -134,6 +155,7 @@ internal static class NativeProcessCheckpointCodec
                 list.Set(i, deps[i]);
             }
         }
+
         if (!node.Artifacts.IsDefault)
         {
             Wire.ProcessNode.ArtifactsListBuilder artifacts = wire.InitArtifacts(node.Artifacts.Length);
@@ -146,6 +168,7 @@ internal static class NativeProcessCheckpointCodec
                 artifacts[i].SetLength(artifact.Length);
             }
         }
+
         if (node.ProcessResources is { } resources)
         {
             Report.ProcessResourceUsage.Builder target = wire.InitResources();
@@ -158,6 +181,7 @@ internal static class NativeProcessCheckpointCodec
             {
                 target.InitPeakRssBytes().SetValue(rss);
             }
+
             if (resources.CpuSeconds is { } cpu)
             {
                 target.InitCpuSeconds().SetValue(cpu);
@@ -176,16 +200,21 @@ internal static class NativeProcessCheckpointCodec
                 dependencies.Add(Required(wire.Dependencies.Decode(i)));
             }
         }
+
         ImmutableArray<ProcessArtifactEvidence> artifacts = default;
         if (wire.HasArtifacts)
         {
-            ImmutableArray<ProcessArtifactEvidence>.Builder items = ImmutableArray.CreateBuilder<ProcessArtifactEvidence>(wire.Artifacts.Count);
+            ImmutableArray<ProcessArtifactEvidence>.Builder items =
+                ImmutableArray.CreateBuilder<ProcessArtifactEvidence>(wire.Artifacts.Count);
             foreach (Wire.ProcessArtifact.Reader item in wire.Artifacts)
             {
-                items.Add(new(Required(item.DecodeName()), Required(item.DecodeLeaf()), Required(item.DecodeSha256()), item.Length));
+                items.Add(new(Required(item.DecodeName()), Required(item.DecodeLeaf()), Required(item.DecodeSha256()),
+                    item.Length));
             }
+
             artifacts = items.MoveToImmutable();
         }
+
         return new()
         {
             Id = Required(wire.DecodeId()),
@@ -214,6 +243,9 @@ internal static class NativeProcessCheckpointCodec
         wire.SetOffsetMinutes((short)value.Offset.TotalMinutes);
     }
 
-    private static DateTimeOffset Time(Report.Timestamp.Reader wire) => new(wire.Ticks, TimeSpan.FromMinutes(wire.OffsetMinutes));
-    private static string Required(string? value) => value ?? throw new InvalidDataException("Missing native process field.");
+    private static DateTimeOffset Time(Report.Timestamp.Reader wire) =>
+        new(wire.Ticks, TimeSpan.FromMinutes(wire.OffsetMinutes));
+
+    private static string Required(string? value) =>
+        value ?? throw new InvalidDataException("Missing native process field.");
 }

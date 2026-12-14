@@ -34,10 +34,15 @@ internal static class VisualStudioFixTests
         using FixCoordinator coordinator = new(Path.Combine(root, "vs-fix-locks"));
         FakeBackend backend = new();
         List<FixProgress> progress = [];
+
         DoctorSession Session() => new(
             _ => throw new System.Diagnostics.UnreachableException("Ordinary tooling must not run"),
             _ => Task.CompletedTask, default, coordinator,
-            item => { progress.Add(item); return Task.CompletedTask; },
+            item =>
+            {
+                progress.Add(item);
+                return Task.CompletedTask;
+            },
             createVisualStudio: () => new VisualStudioSetupService(backend));
 
         using DoctorSession session = Session();
@@ -84,8 +89,10 @@ internal static class VisualStudioFixTests
 
         public Task<IReadOnlyList<VisualStudioInstance>> DiscoverAsync(CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<VisualStudioInstance>>(
-                [new VisualStudioInstance("vs-1", "Visual Studio Community", "18.0",
-                    Path.Combine(Path.GetTempPath(), "vs-1"), null)]);
+            [
+                new VisualStudioInstance("vs-1", "Visual Studio Community", "18.0",
+                    Path.Combine(Path.GetTempPath(), "vs-1"), null)
+            ]);
 
         public Task<bool> HasComponentAsync(string instanceId, string componentId, CancellationToken ct)
         {

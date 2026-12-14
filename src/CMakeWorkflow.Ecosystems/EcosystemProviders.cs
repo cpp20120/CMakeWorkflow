@@ -26,7 +26,12 @@ public sealed class EcosystemProviders
         {
             foreach (IEcosystemProvider provider in providers)
             {
-                if (provider.Discover(workspace, directory) is { } project)
+                IEnumerable<EcosystemProject> discovered = provider is IEcosystemMultiProjectProvider multi
+                    ? multi.DiscoverProjects(workspace, directory)
+                    : provider.Discover(workspace, directory) is { } singleProject
+                        ? [singleProject]
+                        : [];
+                foreach (EcosystemProject project in discovered)
                 {
                     projects.Add(project);
                 }
@@ -34,6 +39,9 @@ public sealed class EcosystemProviders
         }
 
         return new(1, workspace.Id, projects.ToImmutable(),
-            [.. diagnostics.OrderBy(item => item.Path, StringComparer.Ordinal).ThenBy(item => item.Code, StringComparer.Ordinal)]);
+        [
+            .. diagnostics.OrderBy(item => item.Path, StringComparer.Ordinal)
+                .ThenBy(item => item.Code, StringComparer.Ordinal)
+        ]);
     }
 }

@@ -14,7 +14,10 @@ namespace CMakeWorkflow.Pipelines.Federation;
 /// Re-verification checks the receipt's individual file digests, not the discarded ZIP.
 /// </remarks>
 public sealed record FederatedArtifactFetchReceipt(
-    FederatedArtifactKey Key, string Path, bool IsDirectory, string Sha256,
+    FederatedArtifactKey Key,
+    string Path,
+    bool IsDirectory,
+    string Sha256,
     IReadOnlyList<VerifiedArchiveFile> Files);
 
 /// <summary>Read-only pipeline artifact federation on the durable ledger.</summary>
@@ -26,7 +29,8 @@ public sealed record FederatedArtifactFetchReceipt(
 /// Caller-owned destinations must exclude hostile concurrent filesystem writers.
 /// </remarks>
 public sealed class FederatedArtifactCoordinator(
-    PipelineLedger ledger, GitHubActionsArtifactCatalog? githubCatalog = null,
+    PipelineLedger ledger,
+    GitHubActionsArtifactCatalog? githubCatalog = null,
     GitHubActionsArtifactDownloader? githubDownloader = null)
 {
     private readonly PipelineLedger ledger = ledger ?? throw new ArgumentNullException(nameof(ledger));
@@ -58,7 +62,7 @@ public sealed class FederatedArtifactCoordinator(
         IReadOnlyList<FederatedArtifact> entries = await ListAsync(
             key.PipelineOperationId, key.StageId, host, cancellationToken);
         return entries.SingleOrDefault(a => a.Key == key) ??
-            throw new KeyNotFoundException("Artifact no longer belongs to the pinned stage catalog.");
+               throw new KeyNotFoundException("Artifact no longer belongs to the pinned stage catalog.");
     }
 
     /// <summary>Fetch a freshly revalidated artifact to a new destination, preserving its exact provenance.</summary>
@@ -95,6 +99,7 @@ public sealed class FederatedArtifactCoordinator(
         {
             throw new InvalidDataException("Host catalog changed before download.");
         }
+
         string path = await host.DownloadAsync(selected, destinationPath, cancellationToken);
         return new(current.Key, path, false, current.Sha256!,
             [new VerifiedArchiveFile(Path.GetFileName(path), selected.Size, current.Sha256!)]);
@@ -120,6 +125,7 @@ public sealed class FederatedArtifactCoordinator(
             {
                 return false;
             }
+
             HashSet<string> expected = new(StringComparer.OrdinalIgnoreCase);
             foreach (VerifiedArchiveFile item in receipt.Files)
             {
@@ -129,6 +135,7 @@ public sealed class FederatedArtifactCoordinator(
                 {
                     throw new InvalidDataException("Duplicate artifact receipt paths.");
                 }
+
                 string file = Path.GetFullPath(Path.Combine(root,
                     relative.Replace('/', Path.DirectorySeparatorChar)));
                 if (!file.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
@@ -141,25 +148,27 @@ public sealed class FederatedArtifactCoordinator(
 
             int observed = 0;
             foreach (string path in Directory.EnumerateFileSystemEntries(root, "*",
-                new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }))
+                         new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (++observed > 2048 || IsLinked(path))
                 {
                     return false;
                 }
+
                 if (File.Exists(path) && !expected.Contains(
                         Path.GetRelativePath(root, path).Replace('\\', '/')))
                 {
                     return false;
                 }
             }
+
             return true;
         }
 
         VerifiedArchiveFile one = receipt.Files.Single();
         return !IsLinked(root) && await VerifyFileAsync(root, one.Size, one.Sha256, cancellationToken) &&
-            string.Equals(one.Sha256, receipt.Sha256, StringComparison.OrdinalIgnoreCase);
+               string.Equals(one.Sha256, receipt.Sha256, StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task<bool> VerifyFileAsync(string path, long size, string digest,
@@ -170,12 +179,14 @@ public sealed class FederatedArtifactCoordinator(
         {
             return false;
         }
+
         await using FileStream source = new(path, FileMode.Open, FileAccess.Read, FileShare.Read,
             64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
         if (source.Length != size)
         {
             return false;
         }
+
         string observed = Convert.ToHexString(await SHA256.HashDataAsync(source, cancellationToken));
         return string.Equals(observed, digest, StringComparison.OrdinalIgnoreCase);
     }
@@ -192,6 +203,7 @@ public sealed class FederatedArtifactCoordinator(
                 return false;
             }
         }
+
         return true;
     }
 
@@ -202,10 +214,11 @@ public sealed class FederatedArtifactCoordinator(
     private static string ValidRelative(string value)
     {
         return string.IsNullOrWhiteSpace(value) || value.Length > 1024 ||
-            value.StartsWith('/') || value.Contains(':', StringComparison.Ordinal) ||
-            value.Contains('\\', StringComparison.Ordinal) || value.Any(char.IsControl) ||
-            value.Split('/').Any(static s => s is "" or "." or "..")
-            ? throw new InvalidDataException("Unsafe receipt-relative path.") : value;
+               value.StartsWith('/') || value.Contains(':', StringComparison.Ordinal) ||
+               value.Contains('\\', StringComparison.Ordinal) || value.Any(char.IsControl) ||
+               value.Split('/').Any(static s => s is "" or "." or "..")
+            ? throw new InvalidDataException("Unsafe receipt-relative path.")
+            : value;
     }
 
     private (PipelineRunSnapshot Pipeline, PipelineStageSnapshot Stage) BoundStage(
@@ -213,11 +226,11 @@ public sealed class FederatedArtifactCoordinator(
     {
         PipelineRunSnapshot pipeline = ledger.Get(pipelineOperationId);
         PipelineStageSnapshot stage = pipeline.Stages.SingleOrDefault(s => s.Id == stageId) ??
-            throw new KeyNotFoundException("Unknown pipeline stage.");
+                                      throw new KeyNotFoundException("Unknown pipeline stage.");
         return stage.Status is PipelineStageStates.Succeeded or PipelineStageStates.Failed &&
-            stage.Kind is "workflow" or "github.actions"
-            ? (pipeline, stage) :
-            throw new InvalidOperationException("Artifact catalog requires a finalized bound stage.");
+               stage.Kind is "workflow" or "github.actions"
+            ? (pipeline, stage)
+            : throw new InvalidOperationException("Artifact catalog requires a finalized bound stage.");
     }
 
     private static void RequireHost(PipelineStageSnapshot stage, IWorkflowHostArtifactSource? host)
@@ -241,6 +254,7 @@ public sealed class FederatedArtifactCoordinator(
         {
             throw new InvalidDataException("Invalid finalized Host artifact catalog.");
         }
+
         string source = "host:" + Convert.ToHexString(
             SHA256.HashData(Encoding.UTF8.GetBytes(host.HostIdentity))) + ":" + host.OperationId;
         HashSet<string> seen = new(StringComparer.Ordinal);
@@ -253,17 +267,21 @@ public sealed class FederatedArtifactCoordinator(
             {
                 throw new InvalidDataException("Invalid or duplicated Host artifact identity.");
             }
+
             entries.Add(new(new FederatedArtifactKey(host.Origin, pipelineOperationId, stageId,
-                source, item.ArtifactId), item.RelativePath, item.Size,
+                    source, item.ArtifactId), item.RelativePath, item.Size,
                 item.Sha256.ToUpperInvariant(), ArtifactDigestEvidence.ProviderReported,
                 ArtifactExecutionBinding.ExactOperation, false, null));
         }
+
         return entries.AsReadOnly();
     }
 
     private GitHubActionsArtifactCatalog RequireGitHubCatalog() => githubCatalog ??
-        throw new InvalidOperationException("GitHub artifact catalog is not configured.");
+                                                                   throw new InvalidOperationException(
+                                                                       "GitHub artifact catalog is not configured.");
 
     private GitHubActionsArtifactDownloader RequireGitHubDownloader() => githubDownloader ??
-        throw new InvalidOperationException("GitHub artifact downloader is not configured.");
+                                                                         throw new InvalidOperationException(
+                                                                             "GitHub artifact downloader is not configured.");
 }

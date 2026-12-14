@@ -1,6 +1,7 @@
 using System.Text.Json;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Contracts.Node;
+using CMakeWorkflow.Contracts.DotNet;
 
 namespace CMakeWorkflow.Client.Workflows;
 
@@ -17,11 +18,20 @@ public sealed class ExecutionService(CMakeWorkflowClient client)
         return client.Proxy.InspectNodeProjectsAsync(query, cancellationToken);
     }
 
+    /// <summary>Discovers .NET projects and reports whether authorized MSBuild evaluation evidence is available.</summary>
+    public Task<DotNetProjectInspection> InspectDotNetProjectsAsync(DotNetProjectQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        client.RequireCapability("dotnet/inspect");
+        return client.Proxy.InspectDotNetProjectsAsync(query, cancellationToken);
+    }
+
     /// <summary>Returns a verified terminal process-domain report.</summary>
     /// <remarks>
     /// Unavailable until durable finalization. Canceling this read does not affect execution.
     /// </remarks>
-    public Task<System.Text.Json.JsonElement> GetReportAsync(string operationId,
+    public Task<JsonElement> GetReportAsync(string operationId,
         CancellationToken cancellationToken = default)
     {
         client.RequireCapability("execution/report");
@@ -34,7 +44,7 @@ public sealed class ExecutionService(CMakeWorkflowClient client)
     {
         JsonElement verified = await GetReportAsync(operationId, cancellationToken);
         return verified.Deserialize(NodeWorkflowJson.Default.NodeWorkflowOutcome)
-            ?? throw new InvalidDataException("The Host did not return a process outcome.");
+               ?? throw new InvalidDataException("The Host did not return a process outcome.");
     }
 
     /// <summary>Submits a prepared typed Node.js workflow into the durable process domain.</summary>

@@ -45,7 +45,8 @@ public static class ProfileReplayCommand
             throw new InvalidDataException("Profile replay requires a succeeded workflow run.");
         }
 
-        JsonElement[] matches = [.. root.GetProperty("nodes").EnumerateArray().Where(x => x.GetProperty("id").GetString() == nodeId)];
+        JsonElement[] matches =
+            [.. root.GetProperty("nodes").EnumerateArray().Where(x => x.GetProperty("id").GetString() == nodeId)];
         if (matches.Length != 1 || matches[0].GetProperty("status").GetString() != "succeeded")
         {
             throw new InvalidDataException($"Node '{nodeId}' must have succeeded.");
@@ -62,7 +63,8 @@ public static class ProfileReplayCommand
             return node.GetProperty("kind").GetString() != "invoke"
                 ? throw new InvalidDataException("--case is valid only for native harness invoke nodes.")
                 : await LoadHarnessCaseAsync(directory, node.GetProperty("outputs").EnumerateObject()
-                    .ToDictionary(property => property.Name, property => property.Value.GetString()!, StringComparer.Ordinal),
+                        .ToDictionary(property => property.Name, property => property.Value.GetString()!,
+                            StringComparer.Ordinal),
                     nodeId, caseName, harnessIndex, pathGuard, null, ct);
         }
 
@@ -80,8 +82,10 @@ public static class ProfileReplayCommand
             && conditions.ValueKind == JsonValueKind.Object
             && conditions.TryGetProperty("cpuSetRequested", out JsonElement requested))
         {
-            cpuSet = (requested.ValueKind == JsonValueKind.String ? requested.GetString() : null) ?? throw new InvalidDataException("Recorded replay CPU affinity is invalid.");
+            cpuSet = (requested.ValueKind == JsonValueKind.String ? requested.GetString() : null) ??
+                     throw new InvalidDataException("Recorded replay CPU affinity is invalid.");
         }
+
         return await LoadDirectAsync(directory, nodeId, executable, expected,
             node.GetProperty("environmentOverrideHash").GetString(),
             node.GetProperty("workingDirectory").GetString()!,
@@ -89,8 +93,10 @@ public static class ProfileReplayCommand
             cpuSet, pathGuard, ct);
     }
 
-    private static async Task<Input> LoadDirectAsync(string directory, string nodeId, string executable, string expected,
-        string? overrideHash, string cwd, string[] args, string? cpuSet, Action<string>? pathGuard, CancellationToken ct)
+    private static async Task<Input> LoadDirectAsync(string directory, string nodeId, string executable,
+        string expected,
+        string? overrideHash, string cwd, string[] args, string? cpuSet, Action<string>? pathGuard,
+        CancellationToken ct)
     {
         if (!Path.IsPathFullyQualified(executable) || expected.Length != 64 || expected.Any(x => !Uri.IsHexDigit(x)))
         {
@@ -253,6 +259,7 @@ public static class ProfileReplayCommand
             {
                 throw new InvalidDataException("Harness replay manifest exceeds the supported size.");
             }
+
             byte[] bytes = new byte[stream.Length];
             await stream.ReadExactlyAsync(bytes, token);
             RequireNativeArtifact(path, Convert.ToHexString(SHA256.HashData(bytes)));
@@ -262,10 +269,15 @@ public static class ProfileReplayCommand
         void RequireNativeArtifact(string path, string hash)
         {
             if (native is not null && !native.DeclaredArtifacts.Any(item => item.Role == "output" &&
-                string.Equals(item.Path, path, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) &&
-                string.Equals(item.Sha256, hash, StringComparison.OrdinalIgnoreCase)))
+                                                                            string.Equals(item.Path, path,
+                                                                                OperatingSystem.IsWindows()
+                                                                                    ? StringComparison.OrdinalIgnoreCase
+                                                                                    : StringComparison.Ordinal) &&
+                                                                            string.Equals(item.Sha256, hash,
+                                                                                StringComparison.OrdinalIgnoreCase)))
             {
-                throw new InvalidDataException("Harness replay evidence is missing from the original native report or has changed.");
+                throw new InvalidDataException(
+                    "Harness replay evidence is missing from the original native report or has changed.");
             }
         }
     }
@@ -292,7 +304,7 @@ public static class ProfileReplayCommand
         }
 
         string nodeId = options.GetValueOrDefault("--node")
-                     ?? throw new ArgumentException("profile replay requires --node ID.");
+                        ?? throw new ArgumentException("profile replay requires --node ID.");
         string? caseName = options.GetValueOrDefault("--case");
         if (!int.TryParse(options.GetValueOrDefault("--harness", "0"), out int harnessIndex)
             || harnessIndex < 0 || harnessIndex > 1000 || (caseName is null && options.ContainsKey("--harness")))
@@ -336,8 +348,10 @@ public static class ProfileReplayCommand
         NativeExecutionReport baseline, NativeExecutionReport candidate, Action<string> pathGuard, CancellationToken ct)
     {
         ValidatePreparation(request);
-        Input before = await LoadNativeAsync(baseline.Report, baseline.RunDirectory, request.NodeId, request.CaseName, request.HarnessIndex, pathGuard, ct);
-        Input after = await LoadNativeAsync(candidate.Report, candidate.RunDirectory, request.NodeId, request.CaseName, request.HarnessIndex, pathGuard, ct);
+        Input before = await LoadNativeAsync(baseline.Report, baseline.RunDirectory, request.NodeId, request.CaseName,
+            request.HarnessIndex, pathGuard, ct);
+        Input after = await LoadNativeAsync(candidate.Report, candidate.RunDirectory, request.NodeId, request.CaseName,
+            request.HarnessIndex, pathGuard, ct);
         return BuildReplay(request, before, after);
     }
 
@@ -346,7 +360,7 @@ public static class ProfileReplayCommand
     {
         NodeResult? candidate = report.Nodes.SingleOrDefault(n => n.Id == nodeId);
         NodeResult node = report.Status == "succeeded" && candidate is { Status: "succeeded" } &&
-            candidate.ActionCacheHit != true
+                          candidate.ActionCacheHit != true
             ? candidate
             : throw new InvalidDataException("Native profile replay requires a succeeded original process.");
 
@@ -385,7 +399,8 @@ public static class ProfileReplayCommand
         if (string.Equals(before.Executable, after.Executable,
                 OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
         {
-            throw new InvalidOperationException("Replay requires independently preserved baseline and candidate binaries.");
+            throw new InvalidOperationException(
+                "Replay requires independently preserved baseline and candidate binaries.");
         }
 
         string[] modes = OperatingSystem.IsLinux() ? ["counters", "cpu", "scheduler"]
@@ -396,7 +411,8 @@ public static class ProfileReplayCommand
         {
             foreach ((string label, Input item) in new[] { ("before", before), ("after", after) })
             {
-                string id = $"{(mode == "counters" ? "counters" : mode == "scheduler" ? "scheduler" : "capture")}_{label}";
+                string id =
+                    $"{(mode == "counters" ? "counters" : mode == "scheduler" ? "scheduler" : "capture")}_{label}";
                 nodes.Add(new WorkflowNode
                 {
                     Id = id,
@@ -409,7 +425,8 @@ public static class ProfileReplayCommand
                     Exclusive = true,
                     Resources = ["measurement-host"],
                     TimeoutSeconds = request.TimeoutSeconds + 180,
-                    Constraints = item.CpuSet is null ? null : new WorkflowExecutionConstraints { CpuSet = item.CpuSet },
+                    Constraints =
+                        item.CpuSet is null ? null : new WorkflowExecutionConstraints { CpuSet = item.CpuSet },
                     Options = new Dictionary<string, string>
                     {
                         ["backend"] = request.Backend,
@@ -456,8 +473,10 @@ public static class ProfileReplayCommand
             request.CaseName, request.HarnessIndex, ct, pathGuard);
         WorkflowDocument replay = BuildReplay(request, before, after);
         string destination = Path.GetFullPath(request.ResultsDirectory);
-        string output = Path.Combine(destination, "profile-replay-" + DateTime.UtcNow.ToString("yyyyMMddTHHmmssZ", System.Globalization.CultureInfo.CurrentCulture)
-                                                                 + "-" + Guid.NewGuid().ToString("N"));
+        string output = Path.Combine(destination,
+            "profile-replay-" + DateTime.UtcNow.ToString("yyyyMMddTHHmmssZ",
+                                  System.Globalization.CultureInfo.CurrentCulture)
+                              + "-" + Guid.NewGuid().ToString("N"));
         _ = Directory.CreateDirectory(output);
         JsonObject metadata = new()
         {

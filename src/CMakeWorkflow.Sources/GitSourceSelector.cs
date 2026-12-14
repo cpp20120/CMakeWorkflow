@@ -13,25 +13,29 @@ internal
 #else
 public
 #endif
-sealed record GitSourceSelection(
-    string RepositoryRoot,
-    string? HeadCommit,
-    IReadOnlyList<string> Files,
-    int ExcludedUntrackedCount,
-    int DeletedTrackedCount);
+    sealed record GitSourceSelection(
+        string RepositoryRoot,
+        string? HeadCommit,
+        IReadOnlyList<string> Files,
+        int ExcludedUntrackedCount,
+        int DeletedTrackedCount);
 
 #if EXPERIMENT_SDK
 internal
 #else
 public
 #endif
-sealed class GitSourceSelector(string gitExecutable, IReadOnlyDictionary<string, string?>? environment)
+    sealed class GitSourceSelector(string gitExecutable, IReadOnlyDictionary<string, string?>? environment)
 {
-    public GitSourceSelector(string gitExecutable = "git") : this(gitExecutable, null) { }
+    public GitSourceSelector(string gitExecutable = "git") : this(gitExecutable, null)
+    {
+    }
 
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+
     private readonly string _gitExecutable = !string.IsNullOrWhiteSpace(gitExecutable)
-        ? gitExecutable : throw new ArgumentException("Git executable is required.", nameof(gitExecutable));
+        ? gitExecutable
+        : throw new ArgumentException("Git executable is required.", nameof(gitExecutable));
 
     /// <summary>
     /// Select tracked files present in the working tree, plus untracked non-ignored files only
@@ -48,10 +52,12 @@ sealed class GitSourceSelector(string gitExecutable, IReadOnlyDictionary<string,
         {
             throw new DirectoryNotFoundException(root);
         }
+
         // Git computes the prefix relative to the worktree root. This survives
         // filesystem aliases such as macOS /var -> /private/var, unlike comparing
         // two absolute path strings.
-        string prefix = StrictUtf8.GetString((await RunAsync(root, true, ["rev-parse", "--show-prefix"], ct)).Output).TrimEnd('\r', '\n');
+        string prefix = StrictUtf8.GetString((await RunAsync(root, true, ["rev-parse", "--show-prefix"], ct)).Output)
+            .TrimEnd('\r', '\n');
         if (prefix.Length != 0)
         {
             throw new InvalidDataException("The source root must be the Git worktree root, not a subdirectory.");
@@ -59,13 +65,14 @@ sealed class GitSourceSelector(string gitExecutable, IReadOnlyDictionary<string,
 
         GitOutput head = await RunAsync(root, false, ["rev-parse", "--verify", "HEAD"], ct);
         string? commit = head.ExitCode == 0
-            ? StrictUtf8.GetString(head.Output).TrimEnd('\r', '\n') : null;
+            ? StrictUtf8.GetString(head.Output).TrimEnd('\r', '\n')
+            : null;
 
         SortedSet<string> selected = new(StringComparer.Ordinal);
         HashSet<string> portableNames = new(StringComparer.OrdinalIgnoreCase);
         int deleted = 0;
         foreach (string row in ReadZeroTerminated((await RunAsync(root, true,
-            ["ls-files", "--stage", "--full-name", "-z"], ct)).Output))
+                     ["ls-files", "--stage", "--full-name", "-z"], ct)).Output))
         {
             ct.ThrowIfCancellationRequested();
             int tab = row.IndexOf('\t', StringComparison.Ordinal);
@@ -73,17 +80,20 @@ sealed class GitSourceSelector(string gitExecutable, IReadOnlyDictionary<string,
             {
                 throw new InvalidDataException("Malformed Git index entry.");
             }
+
             string[] fields = row[..tab].Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (fields.Length != 3 || fields[2] != "0")
             {
                 throw new InvalidDataException("Unmerged Git index; source snapshot refused.");
             }
+
             string path = row[(tab + 1)..];
             SourcePathPolicy.Validate(path);
             if (fields[0] is not ("100644" or "100755"))
             {
                 throw new InvalidDataException($"Unsupported Git mode {fields[0]} for '{path}' (link/submodule).");
             }
+
             // A deleted tracked file is absent from the captured source tree, whether
             // the deletion is staged or unstaged. Preserve neither its old blob nor index bytes.
             string physical = Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar));
@@ -92,12 +102,13 @@ sealed class GitSourceSelector(string gitExecutable, IReadOnlyDictionary<string,
                 deleted++;
                 continue;
             }
+
             AddPath(path, selected, portableNames);
         }
 
         int excludedUntracked = 0;
         foreach (string path in ReadZeroTerminated((await RunAsync(root, true,
-            ["ls-files", "--others", "--exclude-standard", "--full-name", "-z"], ct)).Output))
+                     ["ls-files", "--others", "--exclude-standard", "--full-name", "-z"], ct)).Output))
         {
             ct.ThrowIfCancellationRequested();
             if (!includeUntracked)
@@ -105,9 +116,11 @@ sealed class GitSourceSelector(string gitExecutable, IReadOnlyDictionary<string,
                 excludedUntracked++;
                 continue;
             }
+
             SourcePathPolicy.Validate(path);
             AddPath(path, selected, portableNames);
         }
+
         return new GitSourceSelection(root, commit, [.. selected], excludedUntracked, deleted);
     }
 
@@ -125,6 +138,7 @@ sealed class GitSourceSelector(string gitExecutable, IReadOnlyDictionary<string,
         {
             throw new InvalidDataException("Truncated Git -z output.");
         }
+
         int start = 0;
         for (int i = 0; i < output.Length; i++)
         {
@@ -132,6 +146,7 @@ sealed class GitSourceSelector(string gitExecutable, IReadOnlyDictionary<string,
             {
                 continue;
             }
+
             yield return StrictUtf8.GetString(output, start, i - start);
             start = i + 1;
         }
@@ -153,6 +168,7 @@ sealed class GitSourceSelector(string gitExecutable, IReadOnlyDictionary<string,
         {
             start.ArgumentList.Add(argument);
         }
+
         if (environment is not null)
         {
             foreach ((string key, string? value) in environment)
@@ -160,8 +176,9 @@ sealed class GitSourceSelector(string gitExecutable, IReadOnlyDictionary<string,
                 start.Environment[key] = value;
             }
         }
+
         using Process process = Process.Start(start)
-            ?? throw new IOException("Failed to start Git executable.");
+                                ?? throw new IOException("Failed to start Git executable.");
         using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         Task<string> stderr = process.StandardError.ReadToEndAsync(stop.Token);
         try
@@ -183,12 +200,20 @@ sealed class GitSourceSelector(string gitExecutable, IReadOnlyDictionary<string,
                     process.Kill(entireProcessTree: true);
                 }
             }
-            catch (InvalidOperationException) when (process.HasExited) { }
+            catch (InvalidOperationException) when (process.HasExited)
+            {
+            }
 
             await stop.CancelAsync();
             await process.WaitForExitAsync(CancellationToken.None);
-            try { _ = await stderr; }
-            catch (Exception error) when (error is IOException or OperationCanceledException) { }
+            try
+            {
+                _ = await stderr;
+            }
+            catch (Exception error) when (error is IOException or OperationCanceledException)
+            {
+            }
+
             throw;
         }
     }

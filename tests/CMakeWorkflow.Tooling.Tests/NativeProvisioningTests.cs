@@ -29,7 +29,8 @@ internal static class NativeProvisioningTests
         NativeToolchainProvisioning.Validate(options, host);
         try
         {
-            NativeToolchainProvisioning.Validate(options with { Target = target with { Architecture = "arm64" } }, host);
+            NativeToolchainProvisioning.Validate(options with { Target = target with { Architecture = "arm64" } },
+                host);
             throw new UnreachableException("Windows x64 provider accepted an incompatible target.");
         }
         catch (PlatformNotSupportedException)
@@ -38,22 +39,29 @@ internal static class NativeProvisioningTests
 
         ProvisioningProviderId system = new("fixture-windows");
         ProvisioningProviderId managed = new("fixture-managed");
-        NativeInstallation sdk1 = NativeInstalledProvider.Create("sdk", system, "sdk-19041", "10.0.19041.0", host, target,
+        NativeInstallation sdk1 = NativeInstalledProvider.Create("sdk", system, "sdk-19041", "10.0.19041.0", host,
+            target,
             [], [new(ProvisioningContributionKind.IncludePath, "windows", "sdk-includes")], []);
-        NativeInstallation sdk2 = NativeInstalledProvider.Create("sdk", system, "sdk-26100", "10.0.26100.0", host, target, [], [], [], 20);
-        NativeInstallation runtime = NativeInstalledProvider.Create("compiler", system, "compiler", "14.44", host, target,
+        NativeInstallation sdk2 = NativeInstalledProvider.Create("sdk", system, "sdk-26100", "10.0.26100.0", host,
+            target, [], [], [], 20);
+        NativeInstallation runtime = NativeInstalledProvider.Create("compiler", system, "compiler", "14.44", host,
+            target,
             [new(new("sdk"), sdk1.Candidate.Version, system)],
             [new(ProvisioningContributionKind.IncludePath, "msvc", "runtime-includes")], []);
-        NativeInstallation alternate = NativeInstalledProvider.Create("sdk", managed, "managed-sdk", "10.0.26100.0", host, target, [], [], []);
+        NativeInstallation alternate =
+            NativeInstalledProvider.Create("sdk", managed, "managed-sdk", "10.0.26100.0", host, target, [], [], []);
         alternate = alternate with { Candidate = alternate.Candidate with { Origin = ProvisioningOrigin.Managed } };
         NativeInstalledProvider platform = new(system, [sdk1, sdk2, runtime]);
         NativeInstalledProvider secondary = new(managed, [alternate]);
-        ProvisioningEngine engine = new(host, [platform, secondary], [.. platform.Catalog, .. secondary.Catalog], Path.Combine(root, "native-locks"));
+        ProvisioningEngine engine = new(host, [platform, secondary], [.. platform.Catalog, .. secondary.Catalog],
+            Path.Combine(root, "native-locks"));
         ProvisioningRequest request = new(Guid.NewGuid(), new("fixture", "1"),
-            [new(new("compiler"), Target: target), new(new("sdk"), Target: target)
+        [
+            new(new("compiler"), Target: target), new(new("sdk"), Target: target)
             {
                 VersionRange = new("10.0.19041.0", "10.0.27000.0"), Origin = ProvisioningOrigin.System
-            }]);
+            }
+        ]);
         ProvisioningPlan plan = await engine.PlanAsync(request, ct);
         Check(plan.Entries[0].Candidate == sdk1.Candidate, "Transitive pins did not select a compatible older SDK.");
         await RejectAsync<InvalidDataException>(() => engine.PlanAsync(request with
@@ -70,30 +78,37 @@ internal static class NativeProvisioningTests
         }, ct));
         ProvisioningPlan fallback = await engine.PlanAsync(request with
         {
-            Requirements = [new(new("sdk"), Target: target)
-            {
-                Origin = ProvisioningOrigin.Managed, PreferredProvider = new("absent"), AllowProviderFallback = true
-            }]
+            Requirements =
+            [
+                new(new("sdk"), Target: target)
+                {
+                    Origin = ProvisioningOrigin.Managed, PreferredProvider = new("absent"), AllowProviderFallback = true
+                }
+            ]
         }, ct);
-        Check(fallback.Entries[0].Candidate.Provider == managed, "An explicit fallback did not respect managed-only policy.");
+        Check(fallback.Entries[0].Candidate.Provider == managed,
+            "An explicit fallback did not respect managed-only policy.");
 
         ProvisioningBinding binding = (await engine.BindInstalledAsync(request, ct))!;
         string? inherited = System.Environment.GetEnvironmentVariable("INCLUDE");
         ProcessStartInfo child = new();
         binding.ApplyTo(child);
-        Check(child.Environment["INCLUDE"] == "runtime-includes;sdk-includes" && System.Environment.GetEnvironmentVariable("INCLUDE") == inherited,
+        Check(
+            child.Environment["INCLUDE"] == "runtime-includes;sdk-includes" &&
+            System.Environment.GetEnvironmentVariable("INCLUDE") == inherited,
             "The Windows include path escaped its child environment or selected the wrong precedence.");
 
         ProvisioningHost mac = new(ToolPlatform.MacOS, "arm64");
         ProvisioningTarget darwin = new("macos", "x64", "darwin") { Triple = "x86_64-apple-darwin" };
-        NativeToolchainProvisioning.Validate(options with { Target = darwin, Compiler = NativeCompiler.AppleClang, DeploymentTarget = "13.0" }, mac);
+        NativeToolchainProvisioning.Validate(
+            options with { Target = darwin, Compiler = NativeCompiler.AppleClang, DeploymentTarget = "13.0" }, mac);
         Check(AppleToolchainProvider.AppleAuthorizationDiagnostic(new(1, "", "Accept the Xcode license")) is not null &&
-            AppleToolchainProvider.AppleAuthorizationDiagnostic(new(1, "", "SDK unavailable")) is null,
+              AppleToolchainProvider.AppleAuthorizationDiagnostic(new(1, "", "SDK unavailable")) is null,
             "Apple license and SDK failures are different states.");
         string header = Path.Combine(root, "darwin-header");
         await File.WriteAllBytesAsync(header, [0xcf, 0xfa, 0xed, 0xfe, 7, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0], ct);
         Check(NativeToolchainVerifier.HasExecutableArchitecture(header, darwin) &&
-            !NativeToolchainVerifier.HasExecutableArchitecture(header, darwin with { Architecture = "arm64" }),
+              !NativeToolchainVerifier.HasExecutableArchitecture(header, darwin with { Architecture = "arm64" }),
             "The Mach-O header probe accepted the wrong architecture.");
     }
 
@@ -108,8 +123,10 @@ internal static class NativeProvisioningTests
             _ = zip.CreateEntry(cmake.TarRoot + "/bin/cmake.exe");
             _ = zip.CreateEntry(cmake.TarRoot + "/share/cmake/Modules/Example.cmake");
         }
+
         await ManagedToolStore.ExtractAsync(cmake, archive, payload, ct);
-        Check(File.Exists(ManagedToolStore.ReleaseExecutable(payload, cmake, "cmake")), "Windows executable naming changed.");
+        Check(File.Exists(ManagedToolStore.ReleaseExecutable(payload, cmake, "cmake")),
+            "Windows executable naming changed.");
 
         foreach (string invalid in new[] { "../escape", "bin/COM1.txt", "BIN/another.exe", "bin/cmake.exe" })
         {
@@ -121,6 +138,7 @@ internal static class NativeProvisioningTests
                 _ = zip.CreateEntry(cmake.TarRoot + "/bin/cmake.exe");
                 _ = zip.CreateEntry(cmake.TarRoot + "/" + invalid);
             }
+
             await RejectAsync<InvalidDataException>(() => ManagedToolStore.ExtractAsync(cmake, archive, staging, ct));
         }
 
@@ -130,9 +148,11 @@ internal static class NativeProvisioningTests
         await using (GZipStream gzip = new(compressed, CompressionMode.Compress))
         await using (TarWriter tar = new(gzip, TarEntryFormat.Pax))
         {
-            PaxTarEntry link = new(TarEntryType.SymbolicLink, mac.TarRoot + "/CMake.app/escape") { LinkName = "../../outside" };
+            PaxTarEntry link = new(TarEntryType.SymbolicLink, mac.TarRoot + "/CMake.app/escape")
+            { LinkName = "../../outside" };
             await tar.WriteEntryAsync(link, ct);
         }
+
         string apple = Path.Combine(root, "apple-payload");
         _ = Directory.CreateDirectory(apple);
         await RejectAsync<InvalidDataException>(() => ManagedToolStore.ExtractAsync(mac, macArchive, apple, ct));
@@ -145,10 +165,12 @@ internal static class NativeProvisioningTests
             [digest] = local
         };
         string json = JsonSerializer.Serialize(sourceMap, ProvisioningJson.Default.DictionaryStringArtifactSource);
-        Check(JsonSerializer.Deserialize(json, ProvisioningJson.Default.DictionaryStringArtifactSource)?[digest] == local,
+        Check(
+            JsonSerializer.Deserialize(json, ProvisioningJson.Default.DictionaryStringArtifactSource)?[digest] == local,
             "The reviewed acquisition map did not round trip.");
         await installer.DownloadVerifiedAsync(local.Location, digest, Path.Combine(root, "local-verified"), ct);
-        await RejectAsync<InvalidDataException>(() => installer.DownloadVerifiedAsync(local.Location, new string('0', 64),
+        await RejectAsync<InvalidDataException>(() => installer.DownloadVerifiedAsync(local.Location,
+            new string('0', 64),
             Path.Combine(root, "local-tampered"), ct));
     }
 
@@ -158,17 +180,21 @@ internal static class NativeProvisioningTests
         NativeToolchainOptions options = new(Guid.NewGuid(), target, NativeCompiler.AppleClang, "17.0.0", "26.0",
             SdkPolicy: NativeSdkPolicy.SystemOnly, DeveloperDirectory: "/Applications/Xcode.app/Contents/Developer");
         NativeEnvironmentLock document = new(new(ToolPlatform.MacOS, "arm64"), options,
-            [new("native-compiler", "apple-installed", "17.0.0", ProvisioningOrigin.System, null, null),
-             new("native-sdk", "apple-installed", "26.0", ProvisioningOrigin.System, null, null)], new('a', 64));
+        [
+            new("native-compiler", "apple-installed", "17.0.0", ProvisioningOrigin.System, null, null),
+            new("native-sdk", "apple-installed", "26.0", ProvisioningOrigin.System, null, null)
+        ], new('a', 64));
         NativeEnvironmentLock moved = document with
         {
             Options = options with { DeveloperDirectory = "/Users/other/Xcode.app/Contents/Developer" },
             ExecutionFingerprint = new('b', 64)
         };
         byte[] binary = BinaryNativeEnvironmentLock.Encode(document);
-        Check(BinaryNativeEnvironmentLock.PortableIdentity(document) == BinaryNativeEnvironmentLock.PortableIdentity(moved) &&
-            BinaryNativeEnvironmentLock.Identity(binary) != BinaryNativeEnvironmentLock.Identity(BinaryNativeEnvironmentLock.Encode(moved)) &&
-            BinaryNativeEnvironmentLock.Decode(binary).Options.DeveloperDirectory == options.DeveloperDirectory,
+        Check(BinaryNativeEnvironmentLock.PortableIdentity(document) ==
+              BinaryNativeEnvironmentLock.PortableIdentity(moved) &&
+              BinaryNativeEnvironmentLock.Identity(binary) !=
+              BinaryNativeEnvironmentLock.Identity(BinaryNativeEnvironmentLock.Encode(moved)) &&
+              BinaryNativeEnvironmentLock.Decode(binary).Options.DeveloperDirectory == options.DeveloperDirectory,
             "The typed native lock confused portable identity with machine evidence.");
         string store = Path.Combine(root, "typed-native-store");
         string? previous = System.Environment.GetEnvironmentVariable("CMAKEWORKFLOW_TOOL_STORE");
@@ -178,7 +204,8 @@ internal static class NativeProvisioningTests
             string[] results = await Task.WhenAll(ManagedEnvironmentLocks.PublishNativeAsync(document, ct),
                 ManagedEnvironmentLocks.PublishNativeAsync(document, ct));
             Check(results.All(result => result == BinaryNativeEnvironmentLock.Identity(binary)) &&
-                (await ManagedEnvironmentLocks.ReadNativeAsync(results[0], ct)).ExecutionFingerprint == document.ExecutionFingerprint,
+                  (await ManagedEnvironmentLocks.ReadNativeAsync(results[0], ct)).ExecutionFingerprint ==
+                  document.ExecutionFingerprint,
                 "Concurrent typed native lock publication changed its identity.");
             string lockPath = Path.Combine(store, "manifests", results[0] + ".native.capnp");
             await File.WriteAllBytesAsync(lockPath, [.. binary, 0], ct);
@@ -193,9 +220,9 @@ internal static class NativeProvisioningTests
     private static async Task VerifyDriftAsync(string root, CancellationToken ct)
     {
         foreach ((ToolPlatform platform, string name) in new[]
-        {
-            (ToolPlatform.MacOS, "Xcode-SDKSettings.json"), (ToolPlatform.Windows, "Windows-SDK-kernel32.lib")
-        })
+                 {
+                     (ToolPlatform.MacOS, "Xcode-SDKSettings.json"), (ToolPlatform.Windows, "Windows-SDK-kernel32.lib")
+                 })
         {
             string file = Path.Combine(root, name);
             await File.WriteAllTextAsync(file, "original SDK bytes", ct);
@@ -208,7 +235,8 @@ internal static class NativeProvisioningTests
             Check(original != await NativeToolchainVerifier.FingerprintAsync(binding, "same compiler", ct),
                 "An in-place SDK update passed the original execution fingerprint.");
             File.Delete(file);
-            await RejectAsync<FileNotFoundException>(() => NativeToolchainVerifier.FingerprintAsync(binding, "same compiler", ct));
+            await RejectAsync<FileNotFoundException>(() =>
+                NativeToolchainVerifier.FingerprintAsync(binding, "same compiler", ct));
         }
     }
 
@@ -219,19 +247,24 @@ internal static class NativeProvisioningTests
         ProvisioningRequirement sdk = new(new("windows-sdk"), "10.0.26100.1742", new("windows-sdk-nuget"));
         (_, ProvisioningCandidate msvc) = PortableMsvcProvider.Register(bundle, sdk);
         (_, ProvisioningCandidate apple) = ManagedAppleSdkProvider.Register(bundle, "arm64", "x64");
-        Check(msvc.Host == new ProvisioningHost(ToolPlatform.Windows, "x64") && msvc.Dependencies.SequenceEqual([sdk]) &&
-            apple.Host == new ProvisioningHost(ToolPlatform.MacOS, "arm64") && apple.Target?.Architecture == "x64" &&
-            apple.Inputs.Any(item => item == new ProvisioningValue("license-review", bundle.LicenseReviewReference)),
+        Check(msvc.Host == new ProvisioningHost(ToolPlatform.Windows, "x64") &&
+              msvc.Dependencies.SequenceEqual([sdk]) &&
+              apple.Host == new ProvisioningHost(ToolPlatform.MacOS, "arm64") && apple.Target?.Architecture == "x64" &&
+              apple.Inputs.Any(item => item == new ProvisioningValue("license-review", bundle.LicenseReviewReference)),
             "Local proprietary bundles lost host, target, SDK dependency or license review evidence.");
 
         string portable = Path.Combine(root, "manual-msvc");
-        foreach (string relative in new[] { "bin/Hostx64/x64/cl.exe", "bin/Hostx64/x64/link.exe", "bin/Hostx64/x64/lib.exe",
-            "include/vector", "lib/x64/libcmt.lib", "lib/x64/libcpmt.lib" })
+        foreach (string relative in new[]
+                 {
+                     "bin/Hostx64/x64/cl.exe", "bin/Hostx64/x64/link.exe", "bin/Hostx64/x64/lib.exe",
+                     "include/vector", "lib/x64/libcmt.lib", "lib/x64/libcpmt.lib"
+                 })
         {
             string file = Path.Combine(portable, relative);
             _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             await File.WriteAllTextAsync(file, "fixture", ct);
         }
+
         PortableMsvcProvider.VerifyLayout(portable);
 
         string sdkRoot = Path.Combine(root, "manual-sdk");
@@ -262,7 +295,7 @@ internal static class NativeProvisioningTests
         string interactiveApproval = ProvisioningEngine.ApprovalSha256(interactive);
         ProvisioningResult prompt = await engine.ApplyAsync(interactive, interactiveApproval, ct);
         Check(prompt.Outcomes[0].Observation.State == ProvisioningState.RequiresUserAction &&
-            interactive.Entries[0].Action?.Arguments.SequenceEqual(["--install"]) == true,
+              interactive.Entries[0].Action?.Arguments.SequenceEqual(["--install"]) == true,
             "The interactive Apple installer was treated as a finished installation.");
 
         using CancellationTokenSource canceled = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -273,15 +306,16 @@ internal static class NativeProvisioningTests
         Check(interrupted.Outcomes[0].Observation.State == ProvisioningState.UnknownExternalOutcome,
             "Cancellation after starting Apple's installer lost the unknown external outcome.");
         Check((await engine.ReconcileAsync(canceledPlan, canceledApproval, ct))[0].Observation.State ==
-            ProvisioningState.UnknownExternalOutcome, "Reconciliation invented a completed Apple installation.");
+              ProvisioningState.UnknownExternalOutcome, "Reconciliation invented a completed Apple installation.");
 
         ProvisioningResult replay = await engine.ApplyAsync(canceledPlan, canceledApproval, ct);
-        Check(replay.Outcomes[0].Observation.State == ProvisioningState.RequiresUserAction && runtime.InstallerCalls == 2,
+        Check(
+            replay.Outcomes[0].Observation.State == ProvisioningState.RequiresUserAction && runtime.InstallerCalls == 2,
             "An operation with an unknown Apple installer outcome was dispatched again.");
 
         runtime.Receipt = "version: 26.0";
         Check((await engine.ReconcileAsync(canceledPlan, canceledApproval, ct))[0].Observation.State ==
-            ProvisioningState.UnknownExternalOutcome, "A receipt alone satisfied Apple CLT layout verification.");
+              ProvisioningState.UnknownExternalOutcome, "A receipt alone satisfied Apple CLT layout verification.");
         string bin = Directory.CreateDirectory(Path.Combine(installRoot, "usr", "bin")).FullName;
         await File.WriteAllTextAsync(Path.Combine(bin, "clang"), "fixture", ct);
         await WriteLayoutAsync(Path.Combine(installRoot, "SDKs", "MacOSX26.0.sdk"), ct);
@@ -294,7 +328,7 @@ internal static class NativeProvisioningTests
     {
         _ = Directory.CreateDirectory(Path.Combine(root, "usr", "lib"));
         _ = Directory.CreateDirectory(Path.Combine(root, "usr", "include"));
-        await File.WriteAllTextAsync(Path.Combine(root, "SDKSettings.json"), """{"Version":"26.0"}""", ct);
+        await File.WriteAllTextAsync(Path.Combine(root, "SDKSettings.json"), /*lang=json,strict*/ """{"Version":"26.0"}""", ct);
         await File.WriteAllTextAsync(Path.Combine(root, "usr", "lib", "libSystem.tbd"), "fixture", ct);
         await File.WriteAllTextAsync(Path.Combine(root, "usr", "include", "stdio.h"), "fixture", ct);
     }
@@ -315,6 +349,7 @@ internal static class NativeProvisioningTests
             {
                 return new(Receipt is null ? 1 : 0, Receipt ?? "", "");
             }
+
             Check(executable == "/usr/bin/xcode-select" && arguments.SequenceEqual(["--install"]),
                 "Apple provisioning invoked an unexpected command.");
             InstallerCalls++;
@@ -322,6 +357,7 @@ internal static class NativeProvisioningTests
             {
                 await cancellation.CancelAsync();
             }
+
             ct.ThrowIfCancellationRequested();
             return new(0, "", "");
         }

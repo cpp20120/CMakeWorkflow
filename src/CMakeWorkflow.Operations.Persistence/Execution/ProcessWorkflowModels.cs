@@ -1,5 +1,6 @@
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Contracts.Node;
+using CMakeWorkflow.Contracts.DotNet;
 using System.Collections.Immutable;
 using System.Text.Json.Serialization;
 
@@ -12,7 +13,9 @@ namespace CMakeWorkflow.Host.Execution;
 /// Collections are mutable despite the record shape. The execution adapter treats the accepted graph as immutable;
 /// its serialized snapshot, not a later manifest file, is the recovery authority.
 /// </remarks>
-internal sealed record ProcessWorkflowManifest(int SchemaVersion, string Domain,
+internal sealed record ProcessWorkflowManifest(
+    int SchemaVersion,
+    string Domain,
     List<ProcessWorkflowNode> Nodes);
 
 /// <summary>Literal process launch request and run-local scheduling constraints.</summary>
@@ -21,10 +24,19 @@ internal sealed record ProcessWorkflowManifest(int SchemaVersion, string Domain,
 /// use the Host workspace; null selects that workspace. TimeoutSeconds, when present, is 1..86400 seconds.
 /// Executable resolution occurs at launch; validation does not establish that a command will start successfully.
 /// </remarks>
-internal sealed record ProcessWorkflowNode(string Id, string? Executable,
-    List<string>? Arguments = null, List<string>? Dependencies = null,
-    string? WorkingDirectory = null, Dictionary<string, string>? Environment = null,
-    List<string>? Resources = null, bool Exclusive = false, int? TimeoutSeconds = null, NodeExecutionSpec? Node = null);
+internal sealed record ProcessWorkflowNode(
+    string Id,
+    string? Executable,
+    List<string>? Arguments = null,
+    List<string>? Dependencies = null,
+    string? WorkingDirectory = null,
+    Dictionary<string, string>? Environment = null,
+    List<string>? Resources = null,
+    bool Exclusive = false,
+    int? TimeoutSeconds = null,
+    NodeExecutionSpec? Node = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    DotNetExecutionSpec? DotNet = null);
 
 /// <summary>Mutable checkpoint evidence for one process node.</summary>
 /// <remarks>
@@ -38,18 +50,21 @@ internal sealed class ProcessNodeReport
     public string Status { get; set; } = "pending";
     public string? Error { get; set; }
     public int? ExitCode { get; set; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ProcessResourceUsage? ProcessResources { get; set; }
+
     public DateTimeOffset? StartedAt { get; set; }
     public DateTimeOffset? FinishedAt { get; set; }
     public string? Stdout { get; set; }
     public string? Stderr { get; set; }
     public List<string>? Dependencies { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public ImmutableArray<ProcessArtifactEvidence> Artifacts { get; set; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ActionCacheKey { get; set; }
-
 }
 
 /// <summary>Runner-owned mutable process checkpoint and terminal report.</summary>
@@ -59,10 +74,8 @@ internal sealed class ProcessNodeReport
 /// </remarks>
 internal sealed class ProcessOperationReport
 {
-    [JsonRequired]
-    public int SchemaVersion { get; init; } = 1;
-    [JsonRequired]
-    public string Domain { get; init; } = "process";
+    [JsonRequired] public int SchemaVersion { get; init; } = 1;
+    [JsonRequired] public string Domain { get; init; } = "process";
     public required string SnapshotSha256 { get; init; }
     public string Status { get; set; } = "running";
     public string? Error { get; set; }
@@ -80,8 +93,11 @@ internal sealed class ProcessOperationReport
 /// These byte arrays are evidence, not reconstructed reports. The ledger-bound dispatch hash is rechecked before
 /// the single attempt claim. ConfirmedAt records an operator assertion, not automatic detection of quiescence.
 /// </remarks>
-internal sealed record ProcessRecoveryAudit(string Note, DateTimeOffset ConfirmedAt,
-    byte[] PreviousCheckpoint, byte[] DispatchCheckpoint);
+internal sealed record ProcessRecoveryAudit(
+    string Note,
+    DateTimeOffset ConfirmedAt,
+    byte[] PreviousCheckpoint,
+    byte[] DispatchCheckpoint);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(ProcessWorkflowManifest))]

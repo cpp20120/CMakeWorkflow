@@ -42,7 +42,7 @@ public sealed class GitHubActionsStageWatcher(PipelineLedger ledger, IGitHubActi
     {
         PipelineRunSnapshot current = ledger.Get(operationId);
         PipelineStageSnapshot stage = current.Stages.SingleOrDefault(s => s.Id == stageId)
-            ?? throw new ArgumentException("Unknown pipeline stage.", nameof(stageId));
+                                      ?? throw new ArgumentException("Unknown pipeline stage.", nameof(stageId));
         if (stage.Kind != "github.actions")
         {
             throw new InvalidOperationException("not_a_github_actions_stage");
@@ -69,9 +69,9 @@ public sealed class GitHubActionsStageWatcher(PipelineLedger ledger, IGitHubActi
         bool success = observed.Conclusion == "success";
         // The provider's response-body hash is an audit fingerprint, not a cryptographic attestation by GitHub.
         string evidence = "github-attempt:" + expected.Repository + ":" +
-            expected.RunId.ToString(CultureInfo.InvariantCulture) + ":" +
-            expected.RunAttempt.ToString(CultureInfo.InvariantCulture) + ":sha256:" +
-            observed.ResponseSha256.ToUpperInvariant();
+                          expected.RunId.ToString(CultureInfo.InvariantCulture) + ":" +
+                          expected.RunAttempt.ToString(CultureInfo.InvariantCulture) + ":sha256:" +
+                          observed.ResponseSha256.ToUpperInvariant();
         return ledger.RecordOutcome(operationId, stageId, current.Revision, success, evidence);
     }
 
@@ -104,7 +104,7 @@ public sealed class GitHubActionsStageWatcher(PipelineLedger ledger, IGitHubActi
         string requiredStatus)
     {
         PipelineStageSnapshot stage = current.Stages.SingleOrDefault(s => s.Id == stageId)
-            ?? throw new ArgumentException("Unknown pipeline stage.", nameof(stageId));
+                                      ?? throw new ArgumentException("Unknown pipeline stage.", nameof(stageId));
         if (stage.Kind != "github.actions" || stage.Status != requiredStatus)
         {
             throw new InvalidOperationException("invalid_github_watch_stage_state");
@@ -112,7 +112,7 @@ public sealed class GitHubActionsStageWatcher(PipelineLedger ledger, IGitHubActi
 
         PipelineDocument manifest = current.ReadManifest();
         return manifest.Stages.Single(s => s.Id == stageId).GitHubActions
-            ?? throw new InvalidDataException("Admitted GitHub stage has no pinned options.");
+               ?? throw new InvalidDataException("Admitted GitHub stage has no pinned options.");
     }
 
     internal static void Verify(PipelineGitHubActionsStage expected, GitHubRunAttempt actual)
@@ -145,8 +145,8 @@ public sealed class GitHubActionsStageWatcher(PipelineLedger ledger, IGitHubActi
 
     internal static string WorkflowPath(string workflow) =>
         workflow.StartsWith(".github/workflows/", StringComparison.Ordinal)
-            ? workflow : ".github/workflows/" + workflow;
-
+            ? workflow
+            : ".github/workflows/" + workflow;
 
 
     private static bool Hash(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigit);

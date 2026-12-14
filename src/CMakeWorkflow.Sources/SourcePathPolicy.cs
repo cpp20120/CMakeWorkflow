@@ -11,7 +11,7 @@ internal
 #else
 public
 #endif
-static class SourcePathPolicy
+    static class SourcePathPolicy
 {
     private static readonly HashSet<string> WindowsDevices = new(StringComparer.OrdinalIgnoreCase)
     {

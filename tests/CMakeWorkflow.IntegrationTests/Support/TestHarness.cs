@@ -70,7 +70,8 @@ internal static class TestHarness
         Check(report["nodes"]!.AsArray().All(n => S(n?["status"]) == "succeeded"), report.ToJsonString());
 
     internal static CommandResult Command(string executable, IEnumerable<string> args,
-        int expected = 0, int timeoutSeconds = 90, Dictionary<string, string>? environment = null, string? workingDirectory = null)
+        int expected = 0, int timeoutSeconds = 90, Dictionary<string, string>? environment = null,
+        string? workingDirectory = null)
     {
         ProcessStartInfo info = new(executable)
         {

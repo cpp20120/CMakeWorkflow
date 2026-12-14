@@ -3,7 +3,13 @@ using Binding = Capnp.Generated.Workflow;
 
 namespace CMakeWorkflow.Binary.Capnp;
 
-public enum OperationKind { Configure, Build, Run, Ctest }
+public enum OperationKind
+{
+    Configure,
+    Build,
+    Run,
+    Ctest
+}
 
 /// <summary>A borrowed view of an immutable workflow message.</summary>
 public readonly ref struct WorkflowView
@@ -52,6 +58,7 @@ public readonly ref struct NodeView
 
     public ReadOnlySpan<byte> IdUtf8 => Struct.IdUtf8;
     public ReadOnlySpan<byte> ContextUtf8 => Struct.ContextUtf8;
+
     public ReadOnlySpan<byte> BuildTargetUtf8 =>
         Kind == OperationKind.Build ? Struct.Operation.BuildUtf8 : default;
 
@@ -89,7 +96,6 @@ public readonly ref struct NodeView
         _ => throw new InvalidDataException("Producer outside the node list.")
     };
 }
-
 
 /// <summary>Direct access to one checked adjacency row, with range checks on each referenced node.</summary>
 public readonly ref struct DependencyListView

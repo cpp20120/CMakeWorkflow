@@ -14,6 +14,37 @@
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
             </ItemGroup>
         </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.DotNet.ProjectModel'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.DotNet.MSBuildWorker/CMakeWorkflow.DotNet.MSBuildWorker.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Ecosystems/CMakeWorkflow.Ecosystems.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.DotNet.MSBuildWorker'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+            </ItemGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.DotNet.Tooling'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.DotNet.ProjectModel/CMakeWorkflow.DotNet.ProjectModel.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Tooling/CMakeWorkflow.Tooling.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Ecosystems/CMakeWorkflow.Ecosystems.csproj"/>
+            </ItemGroup>
+        </When>
         <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Node.ProjectModel'">
             <PropertyGroup>
                 <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
@@ -59,6 +90,8 @@
                 <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
             </PropertyGroup>
             <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.DotNet.ProjectModel/CMakeWorkflow.DotNet.ProjectModel.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.DotNet.Tooling/CMakeWorkflow.DotNet.Tooling.csproj"/>
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Ecosystems/CMakeWorkflow.Ecosystems.csproj"/>
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Node.ProjectModel/CMakeWorkflow.Node.ProjectModel.csproj"/>
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Node.Tooling/CMakeWorkflow.Node.Tooling.csproj"/>
@@ -261,6 +294,9 @@
                 <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
             </PropertyGroup>
             <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.DotNet.ProjectModel/CMakeWorkflow.DotNet.ProjectModel.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.DotNet.Tooling/CMakeWorkflow.DotNet.Tooling.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Ecosystems/CMakeWorkflow.Ecosystems.csproj"/>
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Node.Tooling/CMakeWorkflow.Node.Tooling.csproj"/>
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.CMake/CMakeWorkflow.CMake.csproj"/>
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Campaigns/CMakeWorkflow.Campaigns.csproj"/>
@@ -449,6 +485,12 @@
                 Condition="'$(_ArchitectureModuleName)' != 'CMakeWorkflow.EtwStackReader' and $([System.Text.RegularExpressions.Regex]::IsMatch('%(PackageReference.Identity)', '(?i)^Microsoft\.Windows\.EventTracing\.'))"/>
             <_ArchitectureUnexpectedAnalysisPackage Include="@(PackageReference)"
                 Condition="'$(_ArchitectureModuleName)' != 'CMakeWorkflow.PerfToolkitReader' and $([System.Text.RegularExpressions.Regex]::IsMatch('%(PackageReference.Identity)', '(?i)^Microsoft\.(Performance\.(Toolkit|SDK)(\.|$)|LinuxTracepoints\.)'))"/>
+            <_ArchitectureUnexpectedMsBuildReference Include="@(PackageReference)"
+                Condition="'$(_ArchitectureModuleName)' != 'CMakeWorkflow.DotNet.MSBuildWorker' and $([System.Text.RegularExpressions.Regex]::IsMatch('%(PackageReference.Identity)', '(?i)^(Microsoft\.Build(\.|$)|MSBuild\.StructuredLogger$)'))"/>
+            <_ArchitectureUnexpectedMsBuildReference Include="@(Reference)"
+                Condition="'$(_ArchitectureModuleName)' != 'CMakeWorkflow.DotNet.MSBuildWorker' and $([System.Text.RegularExpressions.Regex]::IsMatch('%(Reference.Identity)', '(?i)^(Microsoft\.Build(\.|$)|MSBuild\.StructuredLogger$)'))"/>
+            <_ArchitectureLinkedMsBuildWorker Include="@(ProjectReference)"
+                Condition="'%(ProjectReference.Filename)' == 'CMakeWorkflow.DotNet.MSBuildWorker' and '%(ProjectReference.ReferenceOutputAssembly)' != 'false'"/>
         </ItemGroup>
     </Target>
 
@@ -461,6 +503,8 @@
                Text="Unapproved project dependency from $(_ArchitectureModuleName): @(_ArchitectureUnexpectedReference, ', '). Review the architecture policy before adding the edge."/>
         <Error Code="CMWFARCH009" Condition="'@(_ArchitectureUnexpectedAnalysisPackage)' != ''"
                Text="Analysis packages must stay in their managed worker: @(_ArchitectureUnexpectedAnalysisPackage, ', ')."/>
+        <Error Code="CMWFARCH010" Condition="'@(_ArchitectureUnexpectedMsBuildReference)' != '' or '@(_ArchitectureLinkedMsBuildWorker)' != ''"
+               Text="MSBuild inspection must stay in the isolated worker process. Assembly references and linked worker references are forbidden outside that boundary."/>
     </Target>
     <!-- Standalone graph snapshot: no restore, compilation or SDK transitive expansion. -->
     <Target Name="CollectArchitectureGraph" DependsOnTargets="ValidateArchitectureProjectReferences"

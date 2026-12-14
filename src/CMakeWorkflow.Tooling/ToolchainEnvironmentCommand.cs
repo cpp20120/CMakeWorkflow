@@ -14,14 +14,17 @@ internal static class ToolchainEnvironmentCommand
             await Console.Out.WriteLineAsync(Encoding.UTF8.GetString(CatalogBytes()));
             return 0;
         }
+
         if (args is ["installed"] or ["installed", "--json"])
         {
             return await InstalledAsync(ct);
         }
+
         if (args is ["verify", "--environment-lock", _, "--json"])
         {
             args = args[..^1];
         }
+
         if (args is ["verify", "--environment-lock", string digest])
         {
             ManagedLinuxSdk.RequireHostAbi();
@@ -29,7 +32,10 @@ internal static class ToolchainEnvironmentCommand
             EnvironmentRequirements request = verified is null
                 ? ToolchainEnvironment.Native("Ninja Multi-Config", [])
                 : new(verified.Profile, verified.Host, verified.Target, verified.Generator, verified.Policy,
-                    [.. verified.Components.Select(component => new ComponentRequirement(component.Id, component.Version))]);
+                [
+                    .. verified.Components.Select(component =>
+                        new ComponentRequirement(component.Id, component.Version))
+                ]);
             EnvironmentResolution result = await ToolchainEnvironment.InspectAsync(request, ct);
             await PrintAsync(result with
             {
@@ -42,7 +48,8 @@ internal static class ToolchainEnvironmentCommand
 
         if (args[0] is not ("resolve" or "lock"))
         {
-            throw new ArgumentException("Usage: tooling catalog | installed | resolve [options] | lock --profile linux-clang [options] | verify --environment-lock SHA256");
+            throw new ArgumentException(
+                "Usage: tooling catalog | installed | resolve [options] | lock --profile linux-clang [options] | verify --environment-lock SHA256");
         }
 
         ToolchainHost host = ToolchainEnvironment.ExecutionHost();
@@ -61,11 +68,13 @@ internal static class ToolchainEnvironmentCommand
             {
                 continue;
             }
+
             if (flag == "--binary" && seen.Add(flag))
             {
                 binary = true;
                 continue;
             }
+
             if (i + 1 == args.Length || (!seen.Add(flag) && flag != "--version"))
             {
                 throw new ArgumentException("Missing or repeated tooling option: " + flag);
@@ -81,7 +90,7 @@ internal static class ToolchainEnvironmentCommand
                 case "--target-abi": target = target with { Abi = value }; break;
                 case "--target-triple": target = target with { Triple = value }; break;
                 case "--tool-policy" when Enum.TryParse(value, ignoreCase: false, out ToolResolutionPolicy selected) &&
-                                               selected.ToString() == value:
+                                          selected.ToString() == value:
                     policy = selected;
                     break;
                 case "--version": versions.Add(ParseVersion(value)); break;
@@ -92,28 +101,35 @@ internal static class ToolchainEnvironmentCommand
 
         if (binary && (profile != ToolchainEnvironment.Profile || policy != ToolResolutionPolicy.ManagedOnly))
         {
-            throw new ArgumentException("Binary environment locks require the linux-clang profile and ManagedOnly policy.");
+            throw new ArgumentException(
+                "Binary environment locks require the linux-clang profile and ManagedOnly policy.");
         }
 
         if (host == ManagedComponentCatalog.LinuxHost)
         {
             ManagedLinuxSdk.RequireHostAbi();
         }
+
         EnvironmentResolution resolution = args[0] == "resolve" && host == ManagedComponentCatalog.LinuxHost &&
-            target == ManagedComponentCatalog.LinuxTarget && profile == "cmake-ninja" && versions.Count == 0 &&
-            generator is "Ninja" or "Ninja Multi-Config" && policy == ToolResolutionPolicy.AllowSystem
-                ? await ResolveSystemToolsAsync(ct)
-                : await ToolchainEnvironment.InspectAsync(new(profile, host, target, generator, policy, [.. versions]), ct);
+                                           target == ManagedComponentCatalog.LinuxTarget && profile == "cmake-ninja" &&
+                                           versions.Count == 0 &&
+                                           generator is "Ninja" or "Ninja Multi-Config" &&
+                                           policy == ToolResolutionPolicy.AllowSystem
+            ? await ResolveSystemToolsAsync(ct)
+            : await ToolchainEnvironment.InspectAsync(new(profile, host, target, generator, policy, [.. versions]), ct);
         byte[]? frame = resolution.Environment is { } environment ? BinaryEnvironmentLock.Encode(environment) : null;
 
         if (approval is not null)
         {
             if (frame is null || !resolution.Ready || resolution.EnvironmentSha256 != approval)
             {
-                throw new InvalidDataException("The environment is not verified or differs from the approved resolution SHA-256.");
+                throw new InvalidDataException(
+                    "The environment is not verified or differs from the approved resolution SHA-256.");
             }
+
             await ManagedEnvironmentLocks.WriteBinaryAsync(frame, approval, ct);
         }
+
         await PrintAsync(resolution);
         return resolution.Ready ? 0 : 2;
     }
@@ -134,9 +150,11 @@ internal static class ToolchainEnvironmentCommand
             writer.WriteStartObject();
             writer.WriteNumber("schemaVersion", 1);
             writer.WritePropertyName("components");
-            JsonSerializer.Serialize(writer, [.. ManagedComponentCatalog.Components], ToolchainEnvironmentJson.Default.ManagedComponentArray);
+            JsonSerializer.Serialize(writer, [.. ManagedComponentCatalog.Components],
+                ToolchainEnvironmentJson.Default.ManagedComponentArray);
             writer.WriteEndObject();
         }
+
         return output.ToArray();
     }
 
@@ -145,16 +163,20 @@ internal static class ToolchainEnvironmentCommand
         ToolchainHost host = ToolchainEnvironment.ExecutionHost();
         List<EnvironmentInventoryEntry> components = [];
         string store = ManagedToolStore.GetRoot();
-        foreach (ManagedComponent component in ManagedComponentCatalog.Components.Where(component => component.Host == host))
+        foreach (ManagedComponent component in ManagedComponentCatalog.Components.Where(component =>
+                     component.Host == host))
         {
             components.Add(await ToolchainEnvironment.InspectAsync(store, component.Release, ct));
         }
+
         if (OperatingSystem.IsWindows())
         {
             ToolchainInventory inventory = await WindowsToolchains.DiscoverAsync(ct);
-            foreach (ToolchainCandidate candidate in inventory.Candidates.OrderBy(item => item.Id, StringComparer.Ordinal))
+            foreach (ToolchainCandidate candidate in inventory.Candidates.OrderBy(item => item.Id,
+                         StringComparer.Ordinal))
             {
-                components.Add(new(candidate.Id, candidate.Version ?? "", "system", "discovered", candidate.Role + " " + candidate.Flavor));
+                components.Add(new(candidate.Id, candidate.Version ?? "", "system", "discovered",
+                    candidate.Role + " " + candidate.Flavor));
             }
         }
 
@@ -168,9 +190,15 @@ internal static class ToolchainEnvironmentCommand
         ToolingPlan plan = await service.PlanAsync(["cmake-ninja"], PackageManagerKind.None, false, null, ct,
             resolutionPolicy: ToolResolutionPolicy.AllowSystem);
         return new(1, null, null, plan.Ready,
-            [.. plan.Tools.Select(tool => new EnvironmentInventoryEntry(tool.Id, tool.Version ?? "", tool.Origin ?? "unknown",
-                tool.Installed ? "installed" : tool.Resolution ?? "missing", tool.Diagnostic))],
-            [new("local-build-tools", "", "This inventory covers build tools on the execution host. It does not define a portable compiler environment.")]);
+            [
+                .. plan.Tools.Select(tool => new EnvironmentInventoryEntry(tool.Id, tool.Version ?? "",
+                    tool.Origin ?? "unknown",
+                    tool.Installed ? "installed" : tool.Resolution ?? "missing", tool.Diagnostic))
+            ],
+            [
+                new("local-build-tools", "",
+                    "This inventory covers build tools on the execution host. It does not define a portable compiler environment.")
+            ]);
     }
 
     private static Task PrintAsync(EnvironmentResolution resolution) => Console.Out.WriteLineAsync(

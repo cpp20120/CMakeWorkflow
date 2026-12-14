@@ -23,15 +23,30 @@ internal static class TraceProcessingProtocol
         AmbiguousTarget
     }
 
-    internal readonly record struct Header(Availability Status, long LostEvents, long LostBuffers, int SampleGaps,
-        long TraceStartUtcTicks, long TraceEndUtcTicks, long ProcessStartUtcTicks, long ProcessEndUtcTicks,
+    internal readonly record struct Header(
+        Availability Status,
+        long LostEvents,
+        long LostBuffers,
+        int SampleGaps,
+        long TraceStartUtcTicks,
+        long TraceEndUtcTicks,
+        long ProcessStartUtcTicks,
+        long ProcessEndUtcTicks,
         string ImageName);
 
     internal readonly record struct Frame(long Address, string? Module);
 
-    internal readonly record struct Sample(long UtcTicks, long TraceNanoseconds, int ThreadId,
-        long ThreadStartUtcTicks, long ThreadEndUtcTicks, int Cpu, long InstructionPointer,
-        string? Module, int TruncatedFrames, IReadOnlyList<Frame> Frames);
+    internal readonly record struct Sample(
+        long UtcTicks,
+        long TraceNanoseconds,
+        int ThreadId,
+        long ThreadStartUtcTicks,
+        long ThreadEndUtcTicks,
+        int Cpu,
+        long InstructionPointer,
+        string? Module,
+        int TruncatedFrames,
+        IReadOnlyList<Frame> Frames);
 
     internal static void WriteHeader(BinaryWriter writer, Header header)
     {

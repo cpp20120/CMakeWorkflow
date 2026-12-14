@@ -17,7 +17,8 @@ internal static class TraceInputFiles
         foreach (string file in Enumerate(path, guard, ct).Order(StringComparer.Ordinal))
         {
             string relative = Path.GetRelativePath(path, file).Replace('\\', '/');
-            hash.AppendData(Encoding.UTF8.GetBytes(relative + "\0" + await CommandExecution.Sha256Async(file, ct) + "\n"));
+            hash.AppendData(
+                Encoding.UTF8.GetBytes(relative + "\0" + await CommandExecution.Sha256Async(file, ct) + "\n"));
         }
 
         return Convert.ToHexStringLower(hash.GetHashAndReset());

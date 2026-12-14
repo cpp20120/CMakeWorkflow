@@ -57,9 +57,12 @@ public sealed partial class ToolingService(IToolingRuntime runtime, ICMakeInstal
 
 
         string[] profiles = requestedProfiles.Count == 0
-                    ? ["cmake"]
-                    : [.. requestedProfiles.Select(x => ToolCatalog.CanonicalProfileId(x.Trim()))
-                        .Distinct(StringComparer.Ordinal)];
+            ? ["cmake"]
+            :
+            [
+                .. requestedProfiles.Select(x => ToolCatalog.CanonicalProfileId(x.Trim()))
+                    .Distinct(StringComparer.Ordinal)
+            ];
 
         string directory = Path.GetFullPath(installDirectory ?? Path.Combine(
             System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), ".local", "bin"));
@@ -131,7 +134,8 @@ public sealed partial class ToolingService(IToolingRuntime runtime, ICMakeInstal
         };
         SystemPackageProvider packages = new(runtime, plan.PackageManager, plan.InstallDirectory, ProbeAsync);
         ValidateSystemPlan(plan, packages);
-        using ProvisioningResources lease = await ProvisioningResources.AcquireAsync(ProvisioningResources.DefaultDirectory,
+        using ProvisioningResources lease = await ProvisioningResources.AcquireAsync(
+            ProvisioningResources.DefaultDirectory,
             plan.Steps.Any(step => step.Method == "package") ? [ProvisioningResources.SystemPackages] : [], ct);
 
         Task Progress(string tool, string stage, string? message = null) =>
@@ -159,7 +163,8 @@ public sealed partial class ToolingService(IToolingRuntime runtime, ICMakeInstal
                 if (plan.PackageManager == PackageManagerKind.Apt && aptUpdated is null)
                 {
                     await Progress(status.Id, "package_index", "Updating package index");
-                    ProvisioningAction update = packages.CreateAction(candidate, SystemPackageProvider.AptIndexStep, updateIndex: false);
+                    ProvisioningAction update = packages.CreateAction(candidate, SystemPackageProvider.AptIndexStep,
+                        updateIndex: false);
                     ProvisioningObservation updated;
                     try
                     {
@@ -187,7 +192,8 @@ public sealed partial class ToolingService(IToolingRuntime runtime, ICMakeInstal
                 {
                     await Progress(status.Id, "package_install", "Installing through " + packageStep.Executable);
                     ProvisioningAction action = packages.CreateAction(candidate, packageStep, updateIndex: false);
-                    ProvisioningObservation installed = await ProvisioningExecution.ApplyAsync(packages, candidate, action, ct);
+                    ProvisioningObservation installed =
+                        await ProvisioningExecution.ApplyAsync(packages, candidate, action, ct);
                     ct.ThrowIfCancellationRequested();
                     if (installed.State is ProvisioningState.Installed or ProvisioningState.AlreadySatisfied)
                     {
@@ -211,7 +217,8 @@ public sealed partial class ToolingService(IToolingRuntime runtime, ICMakeInstal
                 VerifiedReleaseProvider provider = new(installer, plan.InstallDirectory, ProbeAsync);
                 ProvisioningCandidate candidate = provider.Candidate(definition);
                 ProvisioningAction action = (await provider.PlanAsync(candidate, ct))!;
-                ProvisioningObservation installed = await ProvisioningExecution.ApplyAsync(provider, candidate, action, ct);
+                ProvisioningObservation installed =
+                    await ProvisioningExecution.ApplyAsync(provider, candidate, action, ct);
                 ct.ThrowIfCancellationRequested();
                 if (installed.State is ProvisioningState.Installed or ProvisioningState.AlreadySatisfied)
                 {
@@ -220,7 +227,8 @@ public sealed partial class ToolingService(IToolingRuntime runtime, ICMakeInstal
                     continue;
                 }
 
-                diagnostics.Add($"{status.Id}: verified CMake release failed: {installed.Diagnostic ?? installed.State.ToString()}");
+                diagnostics.Add(
+                    $"{status.Id}: verified CMake release failed: {installed.Diagnostic ?? installed.State.ToString()}");
                 if (installed.State == ProvisioningState.UnknownExternalOutcome)
                 {
                     failed.AddRange(plan.Tools.Select(tool => tool.Id).Except(ready, StringComparer.Ordinal));
@@ -319,8 +327,8 @@ public sealed partial class ToolingService(IToolingRuntime runtime, ICMakeInstal
         {
             ToolchainInventory inventory = await WindowsToolchains.DiscoverAsync(ct);
             ToolchainCandidate? msvc = inventory.Candidates.FirstOrDefault(x => x.Role == "compiler"
-                                                                && x.Flavor == "msvc" &&
-                                                                x.EnvironmentProfileId is not null);
+                && x.Flavor == "msvc" &&
+                x.EnvironmentProfileId is not null);
             if (msvc is not null)
             {
                 return new(tool.Id, tool.DisplayName, false, msvc.Path, msvc.Version,
@@ -380,11 +388,12 @@ public sealed partial class ToolingService(IToolingRuntime runtime, ICMakeInstal
             return command is null || runtime.Resolve(command, directory) is null
                 ? throw new ArgumentException($"Package manager {requested} is not available on this host.")
                 : (requested == PackageManagerKind.Brew && runtime.Platform != ToolPlatform.MacOS)
-                || (requested == PackageManagerKind.Winget && runtime.Platform != ToolPlatform.Windows)
-                || (requested is PackageManagerKind.Apt or PackageManagerKind.Pacman or PackageManagerKind.Dnf
-                && runtime.Platform != ToolPlatform.Linux)
-                ? throw new ArgumentException($"Package manager {requested} is not supported on {runtime.Platform}.")
-                : requested;
+                  || (requested == PackageManagerKind.Winget && runtime.Platform != ToolPlatform.Windows)
+                  || (requested is PackageManagerKind.Apt or PackageManagerKind.Pacman or PackageManagerKind.Dnf
+                      && runtime.Platform != ToolPlatform.Linux)
+                    ? throw new ArgumentException(
+                        $"Package manager {requested} is not supported on {runtime.Platform}.")
+                    : requested;
         }
 
         return PackageManagerKind.None;
@@ -422,20 +431,23 @@ public sealed partial class ToolingService(IToolingRuntime runtime, ICMakeInstal
             PackageManagerKind.Brew => ("brew", ["install", .. packages]),
             PackageManagerKind.Winget => ("winget", [
                 "install", "--id", packages[0], "--exact",
-            "--accept-package-agreements", "--accept-source-agreements"
+                "--accept-package-agreements", "--accept-source-agreements"
             ]),
             PackageManagerKind.Auto => throw new ArgumentException("No package manager selected."),
             PackageManagerKind.None => throw new ArgumentException("No package manager selected."),
             _ => throw new ArgumentException("No package manager selected.")
         };
     }
+
     private void ValidateSystemPlan(ToolingPlan plan, SystemPackageProvider packages)
     {
-        if (plan.SchemaVersion != 1 || plan.Platform != runtime.Platform || !Path.IsPathFullyQualified(plan.InstallDirectory) ||
+        if (plan.SchemaVersion != 1 || plan.Platform != runtime.Platform ||
+            !Path.IsPathFullyQualified(plan.InstallDirectory) ||
             plan.PackageManager == PackageManagerKind.Auto ||
             DetectManager(plan.PackageManager, plan.InstallDirectory) != plan.PackageManager)
         {
-            throw new InvalidDataException("Tooling plan platform, schema, directory, or package manager is incompatible.");
+            throw new InvalidDataException(
+                "Tooling plan platform, schema, directory, or package manager is incompatible.");
         }
 
         Dictionary<string, ToolDefinition> tools = ToolCatalog.ResolveProfiles(plan.Profiles, runtime.Platform)
@@ -457,10 +469,12 @@ public sealed partial class ToolingService(IToolingRuntime runtime, ICMakeInstal
                 ? plan.PackageManager == PackageManagerKind.Apt && Matches(step, SystemPackageProvider.AptIndexStep)
                 : tools.TryGetValue(step.Tool, out ToolDefinition? tool) && step.Method switch
                 {
-                    "package" => tool.Packages.ContainsKey(plan.PackageManager) && Matches(step, packages.PackageStep(tool)),
+                    "package" => tool.Packages.ContainsKey(plan.PackageManager) &&
+                                 Matches(step, packages.PackageStep(tool)),
                     "verified-release" => tool.StandaloneCMake && runtime.Platform == ToolPlatform.Linux &&
-                        step.Executable is null && step.Arguments.Length == 0 &&
-                        string.Equals(step.Source, VerifiedReleaseProvider.Source, StringComparison.Ordinal),
+                                          step.Executable is null && step.Arguments.Length == 0 &&
+                                          string.Equals(step.Source, VerifiedReleaseProvider.Source,
+                                              StringComparison.Ordinal),
                     "manual" => step.Executable is null && step.Arguments.Length == 0,
                     _ => false
                 };

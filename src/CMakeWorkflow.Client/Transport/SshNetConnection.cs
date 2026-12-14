@@ -77,9 +77,11 @@ internal sealed class SshNetConnection : IRemoteSshConnection
         string? hostKeySha256, string workspace, string remoteExecutable, int port,
         TimeSpan connectionTimeout)
     {
-        foreach ((string? value, string? name) in new[] {
-            (host, nameof(host)), (username, nameof(username)),
-            (privateKeyPath, nameof(privateKeyPath)), (remoteExecutable, nameof(remoteExecutable)) })
+        foreach ((string? value, string? name) in new[]
+                 {
+                     (host, nameof(host)), (username, nameof(username)),
+                     (privateKeyPath, nameof(privateKeyPath)), (remoteExecutable, nameof(remoteExecutable))
+                 })
         {
             if (string.IsNullOrWhiteSpace(value) || value.Any(char.IsControl))
             {
@@ -120,8 +122,15 @@ internal sealed class SshNetConnection : IRemoteSshConnection
         }
 
         byte[] expected;
-        try { expected = Convert.FromBase64String(pin + "="); }
-        catch (FormatException error) { throw new ArgumentException("Invalid SHA256 host key pin.", nameof(hostKeySha256), error); }
+        try
+        {
+            expected = Convert.FromBase64String(pin + "=");
+        }
+        catch (FormatException error)
+        {
+            throw new ArgumentException("Invalid SHA256 host key pin.", nameof(hostKeySha256), error);
+        }
+
         return expected.Length != 32 || Convert.ToBase64String(expected).TrimEnd('=') != pin
             ? throw new ArgumentException("Invalid SHA256 host key pin.", nameof(hostKeySha256))
             : expected;
@@ -224,7 +233,7 @@ internal sealed class SshNetConnection : IRemoteSshConnection
             }
         }
         catch (Exception error) when (error is IOException or ObjectDisposedException or
-                                      Renci.SshNet.Common.SshException)
+                                          Renci.SshNet.Common.SshException)
         {
             // Teardown closes channel streams while diagnostics may still be reading.
         }
@@ -284,7 +293,10 @@ internal sealed class SshNetConnection : IRemoteSshConnection
         {
             await stderr.WaitAsync(TimeSpan.FromSeconds(2));
         }
-        catch (TimeoutException) { /* Never wait unboundedly for remote stderr EOF. */ }
+        catch (TimeoutException)
+        {
+            /* Never wait unboundedly for remote stderr EOF. */
+        }
 #pragma warning disable CA1031 // Observe stderr errors without masking earlier disposal failures.
         catch (Exception error) when (error is not OutOfMemoryException)
 #pragma warning restore CA1031

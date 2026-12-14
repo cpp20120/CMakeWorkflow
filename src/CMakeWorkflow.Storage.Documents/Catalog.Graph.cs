@@ -13,8 +13,9 @@ internal sealed partial class Catalog
         {
             ct.ThrowIfCancellationRequested();
             string id = rows.GetString(0);
-            yield return ArtifactStoreFiles.IsCanonicalHex(id, 64) ? ReadDescriptor(rows, new(id)) :
-                throw new InvalidDataException("Invalid document identity.");
+            yield return ArtifactStoreFiles.IsCanonicalHex(id, 64)
+                ? ReadDescriptor(rows, new(id))
+                : throw new InvalidDataException("Invalid document identity.");
         }
     }
 
@@ -27,8 +28,9 @@ internal sealed partial class Catalog
             ct.ThrowIfCancellationRequested();
             int role = rows.GetInt32(0);
             string id = rows.GetString(2);
-            yield return role is 1 or 2 && ArtifactStoreFiles.IsCanonicalHex(id, 64) ? (role, rows.GetString(1), new(id)) :
-                throw new InvalidDataException("Unsupported document retention entry.");
+            yield return role is 1 or 2 && ArtifactStoreFiles.IsCanonicalHex(id, 64)
+                ? (role, rows.GetString(1), new(id))
+                : throw new InvalidDataException("Unsupported document retention entry.");
         }
     }
 

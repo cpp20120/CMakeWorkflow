@@ -1,4 +1,5 @@
 using CMakeWorkflow.CMake.Artifacts;
+
 namespace CMakeWorkflow.CMake.Recovery;
 
 public sealed record WorkflowEvent(
@@ -12,5 +13,4 @@ public sealed record WorkflowEvent(
     string? Status,
     int? ExitCode,
     string? Error,
-
-List<WorkflowArtifactView> Artifacts);
+    List<WorkflowArtifactView> Artifacts);

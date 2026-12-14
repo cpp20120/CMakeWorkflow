@@ -4,9 +4,17 @@ using Wire = Capnp.Generated.ExecutionReport;
 
 namespace CMakeWorkflow.CMake.Reporting;
 
-internal sealed record NativeExecutionCheckpoint(string WorkspaceId, string OperationId, string RequestDigest,
-    string WorkflowDocumentId, string PlanDocumentId, string DispatchIdentity, string RunDirectory,
-    long Generation, long EventCursor, WorkflowReport Report);
+internal sealed record NativeExecutionCheckpoint(
+    string WorkspaceId,
+    string OperationId,
+    string RequestDigest,
+    string WorkflowDocumentId,
+    string PlanDocumentId,
+    string DispatchIdentity,
+    string RunDirectory,
+    long Generation,
+    long EventCursor,
+    WorkflowReport Report);
 
 internal static partial class NativeExecutionReportCodec
 {
@@ -41,8 +49,10 @@ internal static partial class NativeExecutionReportCodec
                report.Nodes.Select(node => node.Id).Distinct(StringComparer.Ordinal).Count() != report.Nodes.Count
             ? throw new InvalidDataException("Invalid native runner checkpoint model.")
             : new(Required(root.DecodeWorkspaceId()), Required(root.DecodeOperationId()),
-                Required(root.DecodeRequestDigest()), Required(root.DecodeWorkflowDocumentId()), Required(root.DecodePlanDocumentId()),
-                Required(root.DecodeDispatchIdentity()), Required(root.DecodeRunDirectory()), root.Generation, root.EventCursor, report);
+                Required(root.DecodeRequestDigest()), Required(root.DecodeWorkflowDocumentId()),
+                Required(root.DecodePlanDocumentId()),
+                Required(root.DecodeDispatchIdentity()), Required(root.DecodeRunDirectory()), root.Generation,
+                root.EventCursor, report);
     }
 
     internal static byte[] EncodeCheckpointNode(NodeResult value)
@@ -59,6 +69,7 @@ internal static partial class NativeExecutionReportCodec
     {
         MessageBuilder message = new(Limits);
         Write(Wire.NodeResult.InitRoot(message), value);
-        return ReadNodeResult(Wire.NodeResult.ReadRoot(FrameCodec.Read(CapnpWire.Frame(message.CopySegment()), Limits)));
+        return ReadNodeResult(
+            Wire.NodeResult.ReadRoot(FrameCodec.Read(CapnpWire.Frame(message.CopySegment()), Limits)));
     }
 }

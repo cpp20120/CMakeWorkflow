@@ -21,12 +21,12 @@ internal static class ManifestPreparationWireTests
         _ = await client.InitializeAsync(new(1, host.Root), ct);
 
         byte[] bytes = /*lang=json,strict*/ """
-            {
-              "schemaVersion": 2,
-              "contexts": { "native": { "buildDirectory": "build" } },
-              "nodes": [{ "id": "inspect", "kind": "inspect", "context": "native" }]
-            }
-            """u8.ToArray();
+                                            {
+                                              "schemaVersion": 2,
+                                              "contexts": { "native": { "buildDirectory": "build" } },
+                                              "nodes": [{ "id": "inspect", "kind": "inspect", "context": "native" }]
+                                            }
+                                            """u8.ToArray();
         string digest = Convert.ToHexStringLower(SHA256.HashData(bytes));
         WorkflowManifestPreparation request = new(".", "results", digest, bytes);
         byte[] corrupt = "{}"u8.ToArray();
@@ -47,13 +47,16 @@ internal static class ManifestPreparationWireTests
             ".cmwf-workflow-" + digest + ".json" && File.Exists(prepared.Manifest), "Unexpected publication receipt.");
         await File.AppendAllTextAsync(prepared.Manifest, " ", ct);
         await RefuseAsync(request, "manifest_changed");
-        SshTransportTests.Check(!Directory.Exists(prepared.ResultsDirectory), "Manifest delivery created a results directory.");
-        Console.WriteLine("Manifest preparation wire passed: invalid payloads, size, paths and existing-byte verification.");
+        SshTransportTests.Check(!Directory.Exists(prepared.ResultsDirectory),
+            "Manifest delivery created a results directory.");
+        Console.WriteLine(
+            "Manifest preparation wire passed: invalid payloads, size, paths and existing-byte verification.");
 
         async Task RefuseAsync(WorkflowManifestPreparation input, string expected)
         {
-            RemoteInvocationException error = await SshTransportTests.RejectAsync<RemoteInvocationException>(
-                () => client.PrepareManifestAsync(input, ct));
+            RemoteInvocationException error =
+                await SshTransportTests.RejectAsync<RemoteInvocationException>(() =>
+                    client.PrepareManifestAsync(input, ct));
             SshTransportTests.Check(error.DeserializedErrorData is ApplicationError refusal && refusal.Code == expected,
                 $"Expected {expected}; got {error.ErrorCode} {error.Message}");
         }

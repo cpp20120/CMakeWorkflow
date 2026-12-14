@@ -31,10 +31,12 @@ internal static class EngineeringKitEvidence
         byte[] bytes = await BuildVariantConfiguration.ReadBoundedAsync(
             BuildVariantConfiguration.CheckedPath(root, PathFor(digest), readGuard), ct);
         EngineeringKitLock? kit = JsonSerializer.Deserialize(bytes, KitEvidenceJson.Default.EngineeringKitLock);
-        if (kit is null || BuildVariantConfiguration.Hash(bytes) != digest || !bytes.AsSpan().SequenceEqual(Serialize(kit)))
+        if (kit is null || BuildVariantConfiguration.Hash(bytes) != digest ||
+            !bytes.AsSpan().SequenceEqual(Serialize(kit)))
         {
             throw new InvalidDataException("kit-lock-changed: expected canonical Kit evidence matching its SHA-256.");
         }
+
         Validate(kit);
         return kit;
     }
@@ -45,10 +47,13 @@ internal static class EngineeringKitEvidence
         bool manifest = File.Exists(BuildVariantConfiguration.CheckedPath(root, "vcpkg.json", readGuard));
         bool config = File.Exists(BuildVariantConfiguration.CheckedPath(root, "vcpkg-configuration.json", readGuard));
         if (manifest != (digest is not null) || (manifest &&
-            (kit.Provider != KitProvider.ManagedClang || !BuildVariantConfiguration.IsDigest(digest) ||
-             !inputs.ContainsKey("vcpkg.json") || config != inputs.ContainsKey("vcpkg-configuration.json"))))
+                                                 (kit.Provider != KitProvider.ManagedClang ||
+                                                  !BuildVariantConfiguration.IsDigest(digest) ||
+                                                  !inputs.ContainsKey("vcpkg.json") ||
+                                                  config != inputs.ContainsKey("vcpkg-configuration.json"))))
         {
-            throw new InvalidDataException("kit-vcpkg-evidence-mismatch: managed Linux Kits require approved dependency evidence.");
+            throw new InvalidDataException(
+                "kit-vcpkg-evidence-mismatch: managed Linux Kits require approved dependency evidence.");
         }
     }
 
@@ -56,28 +61,35 @@ internal static class EngineeringKitEvidence
     {
         (string os, string architecture, string abi) = Platform(kit.Provider);
         if (kit is not { SchemaVersion: 1, Backend: "cmake", CMake.Generator: "Ninja" or "Ninja Multi-Config" } ||
-            kit.ExecutionHost != new KitPlatform(os, architecture) || kit.Target != new KitPlatform(os, architecture, abi))
+            kit.ExecutionHost != new KitPlatform(os, architecture) ||
+            kit.Target != new KitPlatform(os, architecture, abi))
         {
-            throw new InvalidDataException("unsupported-kit: provider, native host, target and generator do not match.");
+            throw new InvalidDataException(
+                "unsupported-kit: provider, native host, target and generator do not match.");
         }
 
         bool managed = kit.Provider == KitProvider.ManagedClang;
-        if (managed ? !BuildVariantConfiguration.IsDigest(kit.EnvironmentLockSha256) : kit.EnvironmentLockSha256 is not null)
+        if (managed
+                ? !BuildVariantConfiguration.IsDigest(kit.EnvironmentLockSha256)
+                : kit.EnvironmentLockSha256 is not null)
         {
             throw new InvalidDataException("invalid-kit-environment: managed Kits require an exact environment lock.");
         }
     }
 
-    internal static VariantEnvironment Compose(EngineeringKitLock kit, VariantEnvironment sdkEnvironment, SdkDescriptor sdk)
+    internal static VariantEnvironment Compose(EngineeringKitLock kit, VariantEnvironment sdkEnvironment,
+        SdkDescriptor sdk)
     {
         Validate(kit);
         string capability = kit.Provider == KitProvider.ManagedClang ? "linux-managed-clang" : "ambient";
         bool compatible = sdk.Capabilities.ExecutionModes.Contains(capability, StringComparer.Ordinal) &&
-            (sdkEnvironment.EnvironmentLockSha256 is not { } pin ||
-                (pin == kit.EnvironmentLockSha256 && sdkEnvironment.Generator == kit.CMake.Generator));
-        return compatible ? new(kit.ExecutionHost.Os, kit.ExecutionHost.Architecture, kit.Target.Os,
-            kit.Target.Architecture, kit.Target.Abi!, kit.CMake.Generator, kit.EnvironmentLockSha256) :
-            throw new InvalidDataException("incompatible-sdk-kit: the selected Kit does not satisfy SDK constraints.");
+                          (sdkEnvironment.EnvironmentLockSha256 is not { } pin ||
+                           (pin == kit.EnvironmentLockSha256 && sdkEnvironment.Generator == kit.CMake.Generator));
+        return compatible
+            ? new(kit.ExecutionHost.Os, kit.ExecutionHost.Architecture, kit.Target.Os,
+                kit.Target.Architecture, kit.Target.Abi!, kit.CMake.Generator, kit.EnvironmentLockSha256)
+            : throw new InvalidDataException(
+                "incompatible-sdk-kit: the selected Kit does not satisfy SDK constraints.");
     }
 
     internal static (string Os, string Architecture, string Abi) Platform(KitProvider provider) => provider switch
@@ -98,7 +110,8 @@ internal static class EngineeringKitEvidence
             KitProvider.AppleClang => "macos-appleclang",
             _ => throw new InvalidDataException("unsupported-kit-provider")
         },
-        Generator: kit.CMake.Generator, HostArchitecture: kit.ExecutionHost.Architecture, TargetArchitecture: kit.Target.Architecture)
+        Generator: kit.CMake.Generator, HostArchitecture: kit.ExecutionHost.Architecture,
+        TargetArchitecture: kit.Target.Architecture)
     {
         EnvironmentLockSha256 = kit.EnvironmentLockSha256,
         VcpkgProjectSha256 = dependencyDigest

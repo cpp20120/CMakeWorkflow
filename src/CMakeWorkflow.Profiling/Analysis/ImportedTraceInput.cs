@@ -7,7 +7,8 @@ internal static class ImportedTraceInput
 {
     internal static bool Supports(string format) => format is "lttng" or "perfetto";
 
-    internal static async Task<int> ImportAsync(string format, string source, string destination, int? targetPid, CancellationToken ct)
+    internal static async Task<int> ImportAsync(string format, string source, string destination, int? targetPid,
+        CancellationToken ct)
     {
         if (!Supports(format))
         {
@@ -16,7 +17,8 @@ internal static class ImportedTraceInput
 
         string from = Path.GetFullPath(source);
         string directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
-        string parent = Path.GetDirectoryName(directory) ?? throw new ArgumentException("Expected a run directory.", nameof(destination));
+        string parent = Path.GetDirectoryName(directory) ??
+                        throw new ArgumentException("Expected a run directory.", nameof(destination));
         if (Directory.Exists(directory) || File.Exists(directory) || IsWithin(from, directory))
         {
             throw new IOException("The imported trace requires a new run directory outside the source trace.");
@@ -51,7 +53,8 @@ internal static class ImportedTraceInput
                 ["rawTrace"] = relative,
                 ["rawTraceSha256"] = digest
             };
-            await File.WriteAllTextAsync(Path.Combine(staging, "imported.results.json"), record.ToJsonString() + "\n", ct);
+            await File.WriteAllTextAsync(Path.Combine(staging, "imported.results.json"), record.ToJsonString() + "\n",
+                ct);
             ct.ThrowIfCancellationRequested();
             Directory.Move(staging, directory);
         }
@@ -113,8 +116,10 @@ internal static class ImportedTraceInput
     private static async Task CopyFileAsync(string source, string destination, CancellationToken ct)
     {
         _ = Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-        await using FileStream input = new(source, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: true);
-        await using FileStream output = new(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, useAsync: true);
+        await using FileStream input = new(source, FileMode.Open, FileAccess.Read, FileShare.Read, 65536,
+            useAsync: true);
+        await using FileStream output = new(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536,
+            useAsync: true);
         await input.CopyToAsync(output, ct);
     }
 

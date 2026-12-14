@@ -17,10 +17,12 @@ internal static class NativeExperimentController
 
     private static string WorkflowStore(string root) => Path.Combine(root, ".controller-workflows");
 
-    private static async Task<(string Id, byte[] Frame)> EncodeAsync(ExperimentPlan plan, string root, CancellationToken ct)
+    private static async Task<(string Id, byte[] Frame)> EncodeAsync(ExperimentPlan plan, string root,
+        CancellationToken ct)
     {
         ReadOnlyMemory<byte> workflow = plan.BinaryManifest ??
-            throw new InvalidDataException("Native controller planning requires a binary workflow.");
+                                        throw new InvalidDataException(
+                                            "Native controller planning requires a binary workflow.");
         DocumentStore store = await DocumentStore.OpenProductionStoreAsync(WorkflowStore(root), ct);
         DocumentDescriptor descriptor = await store.ImportBinaryRetainedAsync(workflow.Span,
             "controller-workflow/" + plan.ManifestSha256.ToUpperInvariant(), ct);
@@ -36,7 +38,8 @@ internal static class NativeExperimentController
     internal static async Task<ExperimentPlan> ReadAsync(string path, string id, CancellationToken ct) =>
         (await ReadGraphAsync(path, id, ct)).Plan;
 
-    internal static async Task<(ExperimentPlan Plan, DocumentDescriptor Workflow)> ReadGraphAsync(string path, string id, CancellationToken ct)
+    internal static async Task<(ExperimentPlan Plan, DocumentDescriptor Workflow)> ReadGraphAsync(string path,
+        string id, CancellationToken ct)
     {
         using FileStream stream = File.OpenRead(path);
         if (stream.Length is < 16 or > 1024 * 1024)
@@ -70,7 +73,8 @@ internal static class NativeExperimentController
 
     private static byte[] Encode(ExperimentPlan plan, DocumentDescriptor workflow)
     {
-        ExperimentSourceBundle bundle = plan.Bundle ?? throw new InvalidDataException("Missing experiment source bundle.");
+        ExperimentSourceBundle bundle =
+            plan.Bundle ?? throw new InvalidDataException("Missing experiment source bundle.");
         MessageBuilder builder = new(MessageLimits.Default);
         Wire.ControllerPlan.Builder root = Wire.ControllerPlan.InitRoot(builder);
         root.SetVersion(4);
@@ -123,12 +127,15 @@ internal static class NativeExperimentController
         }
 
         Wire.Host.Reader remote = root.Host;
-        ExperimentHost host = new ExperimentHost(Required(remote.DecodeDestination()), Required(remote.DecodeWorkspace()),
+        ExperimentHost host = new ExperimentHost(Required(remote.DecodeDestination()),
+            Required(remote.DecodeWorkspace()),
             Required(remote.DecodeEndpoint()), Required(remote.DecodeExecutable()), remote.DecodeUsername(),
             remote.DecodeKeyFile(), remote.DecodeHostKeySha256(), remote.Port).Normalize();
         Wire.Workflow.Reader workflow = root.Workflow;
-        DocumentDescriptor descriptor = DocumentDescriptor.Create(DocumentCodec.ProductionWorkflowCapnp, workflow.SchemaVersion,
-            new(Required(workflow.DecodeBlobId())), new CanonicalDigest(Required(workflow.DecodeCanonicalDigest())), workflow.StoredLength);
+        DocumentDescriptor descriptor = DocumentDescriptor.Create(DocumentCodec.ProductionWorkflowCapnp,
+            workflow.SchemaVersion,
+            new(Required(workflow.DecodeBlobId())), new CanonicalDigest(Required(workflow.DecodeCanonicalDigest())),
+            workflow.StoredLength);
         if (descriptor.Id.Value != workflow.DecodeDocumentId())
         {
             throw new InvalidDataException("Invalid workflow descriptor in native controller plan.");
@@ -143,19 +150,25 @@ internal static class NativeExperimentController
                     selected.DecodeCompilerVersion(), selected.DecodeToolchainFingerprint()));
         }
 
-        return (new(4, Required(root.DecodeRepository()), Required(root.DecodeRequestedRef()), Required(root.DecodeCommit()),
+        return (new(4, Required(root.DecodeRepository()), Required(root.DecodeRequestedRef()),
+            Required(root.DecodeCommit()),
             host, Digest(root.DecodeSourceSnapshotId(), upper: true), descriptor.Blob.Value.ToUpperInvariant(), "", [])
         {
-            Bundle = new(Digest(root.DecodeBundleSha256(), upper: true), (long)root.BundleSize, (int)root.BundleFileCount),
+            Bundle = new(Digest(root.DecodeBundleSha256(), upper: true), (long)root.BundleSize,
+                (int)root.BundleFileCount),
             Placement = placement,
             DependencyPlanSha256 = root.HasDependencyPlanSha256 ? Digest(root.DecodeDependencyPlanSha256()) : null
         }, descriptor);
     }
 
     private static string Digest(string? value, bool upper = false) => value is { Length: 64 } &&
-        (upper ? value.All(char.IsAsciiHexDigitUpper) : value.All(char.IsAsciiHexDigitLower))
-        ? value : throw new InvalidDataException("Invalid native controller digest.");
+                                                                       (upper
+                                                                           ? value.All(char.IsAsciiHexDigitUpper)
+                                                                           : value.All(char.IsAsciiHexDigitLower))
+        ? value
+        : throw new InvalidDataException("Invalid native controller digest.");
 
     private static string Required(string? value) => !string.IsNullOrWhiteSpace(value)
-        ? value : throw new InvalidDataException("Missing native controller field.");
+        ? value
+        : throw new InvalidDataException("Missing native controller field.");
 }

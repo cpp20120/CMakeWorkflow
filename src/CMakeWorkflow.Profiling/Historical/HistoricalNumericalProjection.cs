@@ -17,7 +17,13 @@ internal static class HistoricalNumericalProjection
 
     internal static JsonObject TimingRow(HistoricalTiming timing) => timing.P99Us is { } p99
         ? new() { ["time_us"] = timing.TimeUs, ["p99_us"] = p99, ["max_us"] = timing.MaxUs }
-        : new() { ["time_us"] = timing.TimeUs, ["min_us"] = timing.MinUs, ["max_us"] = timing.MaxUs, ["mtasks_s"] = timing.MtasksS };
+        : new()
+        {
+            ["time_us"] = timing.TimeUs,
+            ["min_us"] = timing.MinUs,
+            ["max_us"] = timing.MaxUs,
+            ["mtasks_s"] = timing.MtasksS
+        };
 
     internal static (JsonObject Counts, JsonObject Running) CounterFields(IReadOnlyList<HistoricalCounter> counters)
     {
@@ -31,6 +37,7 @@ internal static class HistoricalNumericalProjection
                 running[HistoricalCounter.EventName(counter.Kind)] = percentage;
             }
         }
+
         return (counts, running);
     }
 
@@ -47,6 +54,7 @@ internal static class HistoricalNumericalProjection
             (JsonObject counts, JsonObject running) = CounterFields(observation.Counters!);
             row = new() { ["counts"] = counts, ["running_pct"] = running };
         }
+
         AddPlacement(row, schedule, observation.Ordinal);
         return row;
     }
@@ -73,7 +81,8 @@ internal static class HistoricalNumericalProjection
         IAsyncEnumerable<HistoricalNumericalObservation> observations, TextWriter timings, TextWriter counters,
         CancellationToken ct)
     {
-        await foreach (HistoricalNumericalObservation observation in observations.WithCancellation(ct).ConfigureAwait(false))
+        await foreach (HistoricalNumericalObservation observation in observations.WithCancellation(ct)
+                           .ConfigureAwait(false))
         {
             TextWriter output = observation.Timing is null ? counters : timings;
             string line = Row(schedule, observation).ToJsonString() + "\n";

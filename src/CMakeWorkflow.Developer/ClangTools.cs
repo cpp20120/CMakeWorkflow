@@ -9,7 +9,15 @@ using CMakeWorkflow.Tooling.Tools;
 
 namespace CMakeWorkflow.Developer;
 
-public enum ClangTool { Format, Tidy, Check, Analyzer, IncludeWhatYouUse, ApplyReplacements }
+public enum ClangTool
+{
+    Format,
+    Tidy,
+    Check,
+    Analyzer,
+    IncludeWhatYouUse,
+    ApplyReplacements
+}
 
 public sealed record ClangToolRequest(string ProjectDirectory, ClangTool Tool)
 {
@@ -26,38 +34,56 @@ public sealed record ClangToolRequest(string ProjectDirectory, ClangTool Tool)
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(5);
 }
 
-public sealed record FormatTarget(string Name, string? BuildDirectory = null, string? Preset = null, string? Configuration = null);
+public sealed record FormatTarget(
+    string Name,
+    string? BuildDirectory = null,
+    string? Preset = null,
+    string? Configuration = null);
 
-public sealed record ClangToolDiagnostic(string Input, int ExitCode, bool TimedOut, string StandardOutput, string StandardError);
+public sealed record ClangToolDiagnostic(
+    string Input,
+    int ExitCode,
+    bool TimedOut,
+    string StandardOutput,
+    string StandardError);
+
 public sealed record ClangToolResult(int Files, int Invocations, int FailedInvocations);
 
 /// <summary>Runs local Clang tooling against CMake's existing source and compiler metadata.</summary>
 public static class ClangTools
 {
     private const string FixesLockName = ".cmwf-clang-fixes.lock";
+
     public static async Task<FormatResult> FormatAsync(FormatRequest request, FormatTarget target,
         Action<ClangToolDiagnostic>? report = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(target);
-        if (request.Languages != FormatLanguage.Cpp || request.Files is not null || request.Selection != FormatSelection.Project ||
+        if (request.Languages != FormatLanguage.Cpp || request.Files is not null ||
+            request.Selection != FormatSelection.Project ||
             (target.Preset is not null && target.BuildDirectory is not null))
         {
-            throw new ArgumentException("Target formatting requires C++ project selection and at most one of preset or build directory.", nameof(target));
+            throw new ArgumentException(
+                "Target formatting requires C++ project selection and at most one of preset or build directory.",
+                nameof(target));
         }
 
         string root = BuildTreeOwnership.CanonicalPath(request.ProjectDirectory);
         string build = target.Preset is { } preset ? PresetBuildDirectory(root, preset)
             : target.BuildDirectory is { } directory ? Path.GetFullPath(directory, root)
             : FindBuildDirectory(root);
-        using BuildTreeOwnership? lease = target.Preset is null ? null : await BuildTreeOwnership.AcquireAsync([build], ct);
+        using BuildTreeOwnership? lease =
+            target.Preset is null ? null : await BuildTreeOwnership.AcquireAsync([build], ct);
         if (target.Preset is not null)
         {
             await ConfigureAsync(root, target.Preset, build, request.Timeout, report, ct);
         }
-        CMakeSourceFiles source = await CMakeInspection.ReadTargetSourcesAsync(build, target.Name, target.Configuration, ct);
+
+        CMakeSourceFiles source =
+            await CMakeInspection.ReadTargetSourcesAsync(build, target.Name, target.Configuration, ct);
         RequireSourceRoot(root, source);
-        return await SourceFormatting.RunAsync(request with { Files = [.. source.Files.Where(file => EligibleSource(root, file))] }, ct);
+        return await SourceFormatting.RunAsync(
+            request with { Files = [.. source.Files.Where(file => EligibleSource(root, file))] }, ct);
     }
 
     public static async Task<ClangToolResult> RunAsync(ClangToolRequest request,
@@ -69,10 +95,12 @@ public static class ClangTools
         ArgumentOutOfRangeException.ThrowIfLessThan(request.BatchSize, 1);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(request.Timeout, TimeSpan.Zero);
         if ((request.Checks is not null && request.Tool != ClangTool.Tidy) ||
-            (request.FixesDirectory is not null && request.Tool is not (ClangTool.Tidy or ClangTool.Analyzer or ClangTool.ApplyReplacements)))
+            (request.FixesDirectory is not null &&
+             request.Tool is not (ClangTool.Tidy or ClangTool.Analyzer or ClangTool.ApplyReplacements)))
         {
             throw new ArgumentException("Check selection and fix export require clang-tidy.", nameof(request));
         }
+
         string root = BuildTreeOwnership.CanonicalPath(request.ProjectDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         if (!File.Exists(Path.Combine(root, "CMakeLists.txt")))
@@ -92,13 +120,15 @@ public static class ClangTools
                 Timeout = request.Timeout
             };
             FormatResult formatted = request.Target is { } name
-                ? await FormatAsync(format, new(name, request.BuildDirectory, request.Preset, request.Configuration), report, ct)
+                ? await FormatAsync(format, new(name, request.BuildDirectory, request.Preset, request.Configuration),
+                    report, ct)
                 : await SourceFormatting.RunAsync(format, ct);
             ct.ThrowIfCancellationRequested();
             foreach (FormatInvocation invocation in formatted.Invocations)
             {
                 report?.Invoke(new(invocation.Tool, invocation.ExitCode ?? 2, false, "", invocation.Error));
             }
+
             int failed = formatted.Invocations.Count(invocation => invocation.ExitCode != 0);
             return new(formatted.Files.Count, formatted.Invocations.Count,
                 formatted.ExitCode == 0 ? 0 : Math.Max(1, failed));
@@ -107,7 +137,8 @@ public static class ClangTools
         if (request.Tool == ClangTool.ApplyReplacements)
         {
             string replacements = Path.GetFullPath(request.FixesDirectory ??
-                throw new ArgumentException("A replacements directory is required.", nameof(request)), root);
+                                                   throw new ArgumentException("A replacements directory is required.",
+                                                       nameof(request)), root);
             using FileStream fixesLease = LockFixes(replacements);
             return await ExecuteAsync(request, root, 0, [new(replacements, [replacements])], report, ct);
         }
@@ -116,16 +147,20 @@ public static class ClangTools
         {
             throw new ArgumentException("--preset and --build-dir are mutually exclusive.", nameof(request));
         }
+
         string build = request.Preset is { } preset ? PresetBuildDirectory(root, preset)
             : request.BuildDirectory is { } specified ? Path.GetFullPath(specified, root)
             : FindBuildDirectory(root);
-        using BuildTreeOwnership? lease = request.Preset is null ? null : await BuildTreeOwnership.AcquireAsync([build], ct);
+        using BuildTreeOwnership? lease =
+            request.Preset is null ? null : await BuildTreeOwnership.AcquireAsync([build], ct);
         if (request.Preset is not null)
         {
             await ConfigureAsync(root, request.Preset, build, request.Timeout, report, ct);
         }
+
         CMakeSourceFiles? target = request.Target is { } targetName
-            ? await CMakeInspection.ReadTargetSourcesAsync(build, targetName, request.Configuration, ct) : null;
+            ? await CMakeInspection.ReadTargetSourcesAsync(build, targetName, request.Configuration, ct)
+            : null;
         if (target is not null)
         {
             RequireSourceRoot(root, target);
@@ -134,11 +169,13 @@ public static class ClangTools
         DirectoryInfo scratch = Directory.CreateTempSubdirectory("cmwf-clang-");
         try
         {
-            CompilationDatabase.TranslationUnit[] sources = await CompilationDatabase.SelectAsync(root, build, scratch.FullName, request,
+            CompilationDatabase.TranslationUnit[] sources = await CompilationDatabase.SelectAsync(root, build,
+                scratch.FullName, request,
                 target, ct);
             if (sources.Length == 0)
             {
-                throw new InvalidDataException("No translation units match the requested source tree, target and configuration.");
+                throw new InvalidDataException(
+                    "No translation units match the requested source tree, target and configuration.");
             }
 
             string? fixes = request.FixesDirectory is { } fixesPath ? Path.GetFullPath(fixesPath, root) : null;
@@ -146,14 +183,23 @@ public static class ClangTools
             {
                 _ = Directory.CreateDirectory(fixes);
             }
+
             using FileStream? fixesLease = fixes is null ? null : LockFixes(fixes);
             if (fixes is not null && Directory.EnumerateFileSystemEntries(fixes)
-                .Any(path => Path.GetFileName(path) != FixesLockName))
+                    .Any(path => Path.GetFileName(path) != FixesLockName))
             {
                 throw new InvalidDataException("Export fixes to an empty directory.");
             }
+
             IEnumerable<ToolInvocation> work = request.Tool == ClangTool.IncludeWhatYouUse
-                ? [new("compilation database", ["-p", scratch.FullName, "-j", request.Jobs.ToString(System.Globalization.CultureInfo.InvariantCulture)])]
+                ?
+                [
+                    new("compilation database",
+                    [
+                        "-p", scratch.FullName, "-j",
+                        request.Jobs.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    ])
+                ]
                 : sources.Select((source, index) => new ToolInvocation(source.File,
                     AnalysisArguments(request, source.DatabaseDirectory, source.File, fixes, index)));
             return await ExecuteAsync(request, root, sources.Length, work, report, ct);
@@ -182,7 +228,8 @@ public static class ClangTools
         string key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(preset)));
         string path = Path.Combine(root, ".cmakeworkflow", "clang", key);
         return DirectoryIdentity.PathComparer.Equals(path, BuildTreeOwnership.CanonicalPath(path))
-            ? path : throw new InvalidDataException("The preset tooling directory traverses a filesystem link.");
+            ? path
+            : throw new InvalidDataException("The preset tooling directory traverses a filesystem link.");
     }
 
     private static async Task ConfigureAsync(string root, string preset, string build, TimeSpan timeout,
@@ -193,7 +240,8 @@ public static class ClangTools
         await File.WriteAllTextAsync(Path.Combine(query, "codemodel-v2"), "", ct);
         CommandResult configured = await CommandExecution.RunAsync("cmake",
             [$"--preset={preset}", "-B", build, "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"], root, timeout, null, ct);
-        report?.Invoke(new("CMake configure", configured.ExitCode, configured.TimedOut, configured.Stdout ?? "", configured.Stderr ?? ""));
+        report?.Invoke(new("CMake configure", configured.ExitCode, configured.TimedOut, configured.Stdout ?? "",
+            configured.Stderr ?? ""));
         if (configured.ExitCode != 0 || configured.TimedOut)
         {
             throw new InvalidDataException("CMake could not configure the Clang tooling tree.");
@@ -221,13 +269,16 @@ public static class ClangTools
             if (request.Tool == ClangTool.Analyzer || request.Checks is not null)
             {
                 arguments.Add("--checks=" + (request.Tool == ClangTool.Analyzer
-                    ? "-*,clang-analyzer-*" : request.Checks));
+                    ? "-*,clang-analyzer-*"
+                    : request.Checks));
             }
+
             if (fixes is not null)
             {
                 arguments.Add("--export-fixes=" + Path.Combine(fixes, $"tu-{index:D6}.yaml"));
             }
         }
+
         arguments.Add(source);
         return [.. arguments];
     }
@@ -246,7 +297,8 @@ public static class ClangTools
         };
         int invocations = 0;
         int failures = 0;
-        await Parallel.ForEachAsync(work, new ParallelOptions { MaxDegreeOfParallelism = request.Jobs, CancellationToken = ct },
+        await Parallel.ForEachAsync(work,
+            new ParallelOptions { MaxDegreeOfParallelism = request.Jobs, CancellationToken = ct },
             async (invocation, token) =>
             {
                 CommandResult result = await CommandExecution.RunAsync(executable, invocation.Arguments,
@@ -256,7 +308,9 @@ public static class ClangTools
                 {
                     _ = Interlocked.Increment(ref failures);
                 }
-                report?.Invoke(new(invocation.Input, result.ExitCode, result.TimedOut, result.Stdout ?? "", result.Stderr ?? ""));
+
+                report?.Invoke(new(invocation.Input, result.ExitCode, result.TimedOut, result.Stdout ?? "",
+                    result.Stderr ?? ""));
             });
         return new(files, invocations, failures);
     }

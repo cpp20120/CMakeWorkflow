@@ -33,8 +33,14 @@ public sealed record ConfigurationSelection
 
 public sealed record ProjectLockPlan(string Sha256, string Path, ReadOnlyMemory<byte> Json);
 
-public sealed record ProjectVariant(string Name, string Id, string BuildDirectory, string Configuration,
-    string Generator, string? EnvironmentLockSha256, bool Testing);
+public sealed record ProjectVariant(
+    string Name,
+    string Id,
+    string BuildDirectory,
+    string Configuration,
+    string Generator,
+    string? EnvironmentLockSha256,
+    bool Testing);
 
 public sealed record ConfigurationPlan(ProjectLockPlan Lock, IReadOnlyList<ProjectVariant> Variants)
 {
@@ -57,8 +63,12 @@ public enum DeveloperDiagnosticCode
 
 public sealed record DeveloperDiagnostic(DeveloperDiagnosticCode Code, string Message, string? Remediation = null);
 
-public sealed record ProjectInspection(DiscoveredProject Project, SdkDescriptor Sdk, ProjectLockPlan SdkLock,
-    ConfigurationPlan? Configuration, IReadOnlyList<DeveloperDiagnostic> Diagnostics)
+public sealed record ProjectInspection(
+    DiscoveredProject Project,
+    SdkDescriptor Sdk,
+    ProjectLockPlan SdkLock,
+    ConfigurationPlan? Configuration,
+    IReadOnlyList<DeveloperDiagnostic> Diagnostics)
 {
     public SelectedEngineeringKit? SelectedKit { get; init; }
     public EngineeringKitPlan? Kit { get; init; }
@@ -74,7 +84,16 @@ public sealed record RestoreRequest(ProjectLocation Location)
     public string? ConfigurationApprovalSha256 { get; init; }
 }
 
-public enum DeveloperOperationKind { Configure, Build, Test, Run, Benchmark, Profile, Pack }
+public enum DeveloperOperationKind
+{
+    Configure,
+    Build,
+    Test,
+    Run,
+    Benchmark,
+    Profile,
+    Pack
+}
 
 public sealed record DeveloperOperationRequest(ProjectLocation Location, DeveloperOperationKind Kind)
 {
@@ -91,8 +110,14 @@ public sealed record DeveloperOperationRequest(ProjectLocation Location, Develop
 
 public sealed record DeveloperKitMatrixEntry(string KitId, string KitLockSha256, ProjectLockPlan ConfigurationLock);
 
-public sealed record DeveloperOperationPlan(string ProjectDirectory, DeveloperOperationKind Kind, string ManifestName,
-    string ManifestSha256, ReadOnlyMemory<byte> ManifestJson, ProjectLockPlan ConfigurationLock, IReadOnlyList<ProjectVariant> Variants)
+public sealed record DeveloperOperationPlan(
+    string ProjectDirectory,
+    DeveloperOperationKind Kind,
+    string ManifestName,
+    string ManifestSha256,
+    ReadOnlyMemory<byte> ManifestJson,
+    ProjectLockPlan ConfigurationLock,
+    IReadOnlyList<ProjectVariant> Variants)
 {
     public SelectedEngineeringKit? SelectedKit { get; init; }
     public string? KitLockSha256 { get; init; }
@@ -101,13 +126,19 @@ public sealed record DeveloperOperationPlan(string ProjectDirectory, DeveloperOp
     public string SdkVersion { get; init; } = "";
 }
 
-public sealed record DeveloperExecutionRequest(DeveloperOperationRequest Operation, string ManifestSha256, string ClientRequestId)
+public sealed record DeveloperExecutionRequest(
+    DeveloperOperationRequest Operation,
+    string ManifestSha256,
+    string ClientRequestId)
 {
     /// <summary>When supplied, reuse the reviewed selection even if the active project Kit has changed.</summary>
     public DeveloperOperationPlan? ReviewedPlan { get; init; }
+
     public int Jobs { get; init; } = 1;
+
     /// <summary>Parent results directory on the local workspace. Each request gets its own durable child directory.</summary>
     public string? ResultsDirectory { get; init; }
+
     public HistoryPolicy? HistoryPolicy { get; init; }
 }
 

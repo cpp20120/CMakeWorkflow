@@ -1,3 +1,7 @@
 namespace CMakeWorkflow.Contracts.Node;
 
-public enum NodeLifecyclePolicy { Disabled, Allow }
+public enum NodeLifecyclePolicy
+{
+    Disabled,
+    Allow
+}

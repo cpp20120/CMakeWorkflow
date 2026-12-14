@@ -29,16 +29,20 @@ internal static partial class BinaryWorkflowWireTests
             {
                 SchemaVersion = 2,
                 Contexts = { ["tree"] = new() { BuildDirectory = build } },
-                Nodes = [.. Enumerable.Range(0, count).Select(i => new WorkflowNode
-                {
-                    Id = FormattableString.Invariant($"node-{i:D6}"), Context = "tree", Kind = "inspect"
-                })]
+                Nodes =
+                [
+                    .. Enumerable.Range(0, count).Select(i => new WorkflowNode
+                    {
+                        Id = FormattableString.Invariant($"node-{i:D6}"), Context = "tree", Kind = "inspect"
+                    })
+                ]
             };
             byte[] frame = CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(document)));
             string manifest = Path.Combine(root, "workflow.capnp");
             await File.WriteAllBytesAsync(manifest, frame, ct);
             using Peer peer = await Peer.StartAsync(cli, root, ct);
-            await using CMakeWorkflowClient client = await CMakeWorkflowClient.ConnectAsync(new(peer.Endpoint, root), ct);
+            await using CMakeWorkflowClient client =
+                await CMakeWorkflowClient.ConnectAsync(new(peer.Endpoint, root), ct);
             WorkflowOperation operation = await client.Executions.StartAsync(new(BinaryWorkflowSubmission.Domain,
                 "artifact-scale", manifest, Convert.ToHexString(SHA256.HashData(frame)), 4, Path.Combine(root, "run"))
             {
@@ -59,14 +63,15 @@ internal static partial class BinaryWorkflowWireTests
             int? cursor = 0;
             string? revision = null;
             HashSet<string> ids = new(StringComparer.Ordinal);
-            CMakeWorkflow.Client.Workflows.OperationArtifactInfo? lateArtifact = null;
+            Client.Workflows.OperationArtifactInfo? lateArtifact = null;
             while (cursor is int offset)
             {
-                CMakeWorkflow.Client.Workflows.OperationArtifactList page = await operation.ListArtifactPageAsync(offset, ct);
+                Client.Workflows.OperationArtifactList page =
+                    await operation.ListArtifactPageAsync(offset, ct);
                 revision ??= page.ReportSha256;
                 Require(page.ReportSha256 == revision && page.Artifacts.Count <= 512,
                     "Artifact page exceeds its bound or changed terminal report identity.");
-                foreach (CMakeWorkflow.Client.Workflows.OperationArtifactInfo entry in page.Artifacts)
+                foreach (Client.Workflows.OperationArtifactInfo entry in page.Artifacts)
                 {
                     Require(ids.Add(entry.ArtifactId), "An artifact appeared on multiple pages.");
                     if (entry.ArtifactId == FormattableString.Invariant($"stdout:node-{count - 1:D6}"))
@@ -82,7 +87,7 @@ internal static partial class BinaryWorkflowWireTests
             int expectedCount = (count * 2) + 2;
             Require(ids.Count == expectedCount && lateArtifact is not null,
                 "Paged discovery did not expose both logs per node and both report artifacts.");
-            CMakeWorkflow.Client.Workflows.OperationArtifactChunk chunk =
+            Client.Workflows.OperationArtifactChunk chunk =
                 await operation.ReadArtifactChunkAsync(lateArtifact!, 0, ct: ct);
             Require(chunk.Eof && Convert.ToHexString(SHA256.HashData(chunk.Content)) == lateArtifact!.Sha256,
                 "Late artifact chunk did not match the page digest.");

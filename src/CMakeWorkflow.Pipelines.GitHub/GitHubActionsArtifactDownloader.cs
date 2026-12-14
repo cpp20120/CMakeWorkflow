@@ -14,12 +14,16 @@ namespace CMakeWorkflow.Pipelines.GitHub;
 /// Neither redirects nor ZIP bytes are cached; explicit retries obtain a new short-lived redirect.
 /// </remarks>
 public sealed class GitHubActionsArtifactDownloader(
-    GitHubActionsArtifactCatalog catalog, IGitHubArtifactHttpTransport transport, string? token = null)
+    GitHubActionsArtifactCatalog catalog,
+    IGitHubArtifactHttpTransport transport,
+    string? token = null)
 {
     private const long MaximumArchiveBytes = 512L * 1024 * 1024;
     private readonly GitHubActionsArtifactCatalog catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
+
     private readonly IGitHubArtifactHttpTransport transport = transport ??
-        throw new ArgumentNullException(nameof(transport));
+                                                              throw new ArgumentNullException(nameof(transport));
+
     private readonly string? token = token;
 
     public async Task<GitHubArtifactExtractionReceipt> FetchAsync(
@@ -35,7 +39,8 @@ public sealed class GitHubActionsArtifactDownloader(
         // Its run-only provenance must not be silently promoted to an attempt-specific binding.
         IReadOnlyList<FederatedArtifact> candidates = await catalog.ListAsync(pipeline, stageId, cancellationToken);
         FederatedArtifact current = candidates.SingleOrDefault(a => a.Key == requested.Key) ??
-            throw new InvalidDataException("Artifact is not in the freshly verified run catalog.");
+                                    throw new InvalidDataException(
+                                        "Artifact is not in the freshly verified run catalog.");
         if (current != requested || current.Expired ||
             current.DigestEvidence != ArtifactDigestEvidence.ProviderReported ||
             current.ExecutionBinding != ArtifactExecutionBinding.RunOnly ||
@@ -60,12 +65,13 @@ public sealed class GitHubActionsArtifactDownloader(
         }
 
         Uri apiUri = new("https://api.github.com/repos/" + repository + "/actions/artifacts/" +
-            artifactId.ToString(CultureInfo.InvariantCulture) + "/zip");
+                         artifactId.ToString(CultureInfo.InvariantCulture) + "/zip");
         using HttpResponseMessage api = await transport.GetApiAsync(apiUri, token, cancellationToken);
         if (api.StatusCode == HttpStatusCode.Gone)
         {
             throw new InvalidOperationException("The GitHub artifact has expired or is no longer available.");
         }
+
         if (api.StatusCode != HttpStatusCode.Redirect)
         {
             _ = api.EnsureSuccessStatusCode();
@@ -73,7 +79,7 @@ public sealed class GitHubActionsArtifactDownloader(
         }
 
         Uri signedUrl = api.Headers.Location ??
-            throw new InvalidDataException("GitHub artifact response has no redirect location.");
+                        throw new InvalidDataException("GitHub artifact response has no redirect location.");
         RequireStorageUri(signedUrl);
 
         // A second, authorization-free HTTP hop. No automatic redirect, no secret-bearing headers.
@@ -90,6 +96,7 @@ public sealed class GitHubActionsArtifactDownloader(
             _ = download.EnsureSuccessStatusCode();
             throw new InvalidDataException("Artifact storage did not return an archive body.");
         }
+
         if (download.Content.Headers.ContentLength > MaximumArchiveBytes)
         {
             throw new InvalidDataException("Artifact storage response exceeds ZIP limit.");
@@ -127,10 +134,12 @@ public sealed class GitHubActionsArtifactDownloader(
         {
             throw new InvalidDataException("Invalid catalog GitHub source identity.");
         }
+
         string[] repo = components[1].Split('/');
         return repo.Length != 2 || repo.Any(static part => part.Length is < 1 or > 128 ||
-            part is "." or ".." || part.Any(static ch =>
-                !char.IsAsciiLetterOrDigit(ch) && ch is not ('_' or '-' or '.')))
+                                                           part is "." or ".." || part.Any(static ch =>
+                                                               !char.IsAsciiLetterOrDigit(ch) &&
+                                                               ch is not ('_' or '-' or '.')))
             ? throw new InvalidDataException("Invalid catalog GitHub repository identity.")
             : (components[1], runId);
     }

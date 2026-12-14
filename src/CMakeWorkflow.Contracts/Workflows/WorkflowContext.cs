@@ -12,10 +12,13 @@ public sealed class WorkflowContext
 {
     /// <summary>Native build-tree path, resolved relative to the manifest when not absolute.</summary>
     public string BuildDirectory { get; set; } = "";
+
     /// <summary>CMake configuration, or null for the context default; required where multi-config resolution needs it.</summary>
     public string? Configuration { get; set; }
+
     /// <summary>Preset name for explicit managed configuration, or null when none is requested.</summary>
     public string? ConfigurePreset { get; set; }
+
     /// <summary>Source-tree path, or null when inferred from available build-tree/preset evidence.</summary>
     public string? SourceDirectory { get; set; }
 

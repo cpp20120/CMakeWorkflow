@@ -7,24 +7,28 @@ internal sealed class LttngBackend(IProfileProcess process) : IProfilerBackend
 {
     private static readonly string[] Events =
     [
-        "sched_switch", "sched_wakeup", "sched_wakeup_new", "sched_process_fork", "sched_process_exit", "sched_process_exec"
+        "sched_switch", "sched_wakeup", "sched_wakeup_new", "sched_process_fork", "sched_process_exit",
+        "sched_process_exec"
     ];
 
     public ProfileCapabilities Capabilities { get; } = new("lttng", ["scheduler"],
-        "LTTng kernel scheduler tracepoints", "recorder-starts-before-target", "lttng start completes before target launch",
+        "LTTng kernel scheduler tracepoints", "recorder-starts-before-target",
+        "lttng start completes before target launch",
         "system-wide recording; direct target PID when exactly one observed process generation matches", ["ctf"]);
 
     public async Task<ProfileResult> CaptureAsync(ProfileRequest request, CancellationToken cancellationToken)
     {
-        string trace = Path.GetFullPath(Path.Combine(request.OutputDirectory, "traces", "raw", request.CaptureId + ".ctf"));
+        string trace =
+            Path.GetFullPath(Path.Combine(request.OutputDirectory, "traces", "raw", request.CaptureId + ".ctf"));
         string session = "cmwf-" + Guid.NewGuid().ToString("N");
         DateTimeOffset began = DateTimeOffset.UtcNow;
         CommandResult discovery = await RunAsync(["list", "--kernel"], cancellationToken);
         ProfileEnvironment.RequireSuccess(discovery, "LTTng kernel session daemon and event discovery");
         if (Events.Any(name => !discovery.Output.Contains(name + " ", StringComparison.Ordinal)
-                && !discovery.Output.Contains(name + "\t", StringComparison.Ordinal)))
+                               && !discovery.Output.Contains(name + "\t", StringComparison.Ordinal)))
         {
-            throw new InvalidOperationException("The LTTng kernel session daemon does not expose all required scheduler events.");
+            throw new InvalidOperationException(
+                "The LTTng kernel session daemon does not expose all required scheduler events.");
         }
 
         _ = Directory.CreateDirectory(Path.GetDirectoryName(trace)!);
@@ -38,11 +42,13 @@ internal sealed class LttngBackend(IProfileProcess process) : IProfilerBackend
             await RequireAsync(["start", session], "start", cancellationToken);
             DateTimeOffset targetStart = DateTimeOffset.UtcNow;
             CommandResult target = await process.RunAsync(request.Executable, request.Arguments,
-                request.WorkingDirectory, request.Timeout, ProfileEnvironment.Copy(request.Environment), cancellationToken);
+                request.WorkingDirectory, request.Timeout, ProfileEnvironment.Copy(request.Environment),
+                cancellationToken);
             DateTimeOffset targetFinish = DateTimeOffset.UtcNow;
             // Destroy flushes and finalizes an active session. Use the private name even after a canceled create.
             await RequireAsync(["destroy", session], "destroy and flush", CancellationToken.None);
-            return Directory.Exists(trace) && Directory.EnumerateFiles(trace, "metadata", SearchOption.AllDirectories).Any()
+            return Directory.Exists(trace) &&
+                   Directory.EnumerateFiles(trace, "metadata", SearchOption.AllDirectories).Any()
                 ? new("lttng", request.Mode, target.ExitCode, trace, began, DateTimeOffset.UtcNow,
                     target.TimedOut ? "targetTimedOut" : "complete", Capabilities, target.Output, target.ProcessId,
                     targetStart, targetFinish)

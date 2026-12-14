@@ -3,8 +3,14 @@ using System.Text.Json.Serialization;
 namespace CMakeWorkflow.Contracts.Workflows;
 
 /// <summary>Inspect, explicitly install, or verify vcpkg packages for an already-staged experiment.</summary>
-public sealed record ExperimentDependencyRequest(string ExperimentId, string Commit, string SourceSnapshotId,
-    string ManifestSha256, string PlanSha256, string? ApprovalSha256, bool VerifyInstalled)
+public sealed record ExperimentDependencyRequest(
+    string ExperimentId,
+    string Commit,
+    string SourceSnapshotId,
+    string ManifestSha256,
+    string PlanSha256,
+    string? ApprovalSha256,
+    bool VerifyInstalled)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Binary { get; init; }

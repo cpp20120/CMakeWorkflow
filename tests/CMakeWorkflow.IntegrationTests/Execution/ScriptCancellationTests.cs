@@ -30,8 +30,9 @@ internal static class ScriptCancellationTests
         {
             string? line = await cli.StandardError.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30));
             Check(line?.StartsWith(PidPrefix, StringComparison.Ordinal) == true, $"Expected author PID, got: {line}");
-            Check(int.TryParse(line.AsSpan(PidPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out author) &&
-                author > 0, $"Invalid author PID: {line}");
+            Check(int.TryParse(line.AsSpan(PidPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture,
+                      out author) &&
+                  author > 0, $"Invalid author PID: {line}");
 
             Task<string> stderr = cli.StandardError.ReadToEndAsync();
             Check(SendInterrupt(cli.Id), "Could not interrupt script compose");
@@ -49,6 +50,7 @@ internal static class ScriptCancellationTests
                 cli.Kill(entireProcessTree: true);
                 await cli.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
             }
+
             if (author > 0)
             {
                 KillProcessIfRunning(author);

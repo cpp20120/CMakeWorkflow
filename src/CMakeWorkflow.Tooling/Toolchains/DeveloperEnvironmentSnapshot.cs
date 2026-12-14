@@ -1,4 +1,3 @@
-
 namespace CMakeWorkflow.Tooling.Toolchains;
 
 public sealed record DeveloperEnvironmentSnapshot(
@@ -8,5 +7,4 @@ public sealed record DeveloperEnvironmentSnapshot(
     string TargetArchitecture,
     string Fingerprint,
     Dictionary<string, string> VisibleVariables,
-
-List<string> Diagnostics);
+    List<string> Diagnostics);

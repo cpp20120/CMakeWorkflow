@@ -22,7 +22,7 @@ internal static class ResumeReplayTests
     {
         string root = Directory.CreateDirectory(Path.Combine(parent, "resume-replay")).FullName;
         string manifest = Path.Combine(root, "workflow.json");
-        byte[] bytes = Encoding.UTF8.GetBytes(/*lang=json,strict*/ "{\"schemaVersion\":1}");
+        byte[] bytes = Encoding.UTF8.GetBytes( /*lang=json,strict*/ "{\"schemaVersion\":1}");
         await File.WriteAllBytesAsync(manifest, bytes, CancellationToken.None);
         string sha = Convert.ToHexString(SHA256.HashData(bytes));
         string needs, unknown;

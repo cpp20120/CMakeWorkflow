@@ -7,7 +7,8 @@ internal static class DeploymentStorageFile
     internal static void RequireRegular(string path)
     {
         FileAttributes type = File.GetAttributes(path);
-        if ((type & (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Device)) != 0 || !IsRegular(path))
+        if ((type & (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Device)) != 0 ||
+            !IsRegular(path))
         {
             throw new InvalidDataException("Storage entry is redirected, special or unavailable: " + path);
         }
@@ -21,15 +22,18 @@ internal static class DeploymentStorageFile
         {
             // Linux's fixed-size statx uses AT_SYMLINK_NOFOLLOW and the STATX_TYPE field.
             return LinuxStat(-100, path, 0x100, 1, out LinuxFileInfo status) == 0 &&
-                (status.Mask & 1) != 0 && (status.Mode & fileType) == regular;
+                   (status.Mask & 1) != 0 && (status.Mode & fileType) == regular;
         }
+
         if (OperatingSystem.IsMacOS())
         {
             // Darwin arm64 uses the 64-bit inode layout for the plain lstat symbol.
             int result = RuntimeInformation.ProcessArchitecture == Architecture.Arm64
-                ? DarwinStat(path, out DarwinFileInfo status) : DarwinStat64(path, out status);
+                ? DarwinStat(path, out DarwinFileInfo status)
+                : DarwinStat64(path, out status);
             return result == 0 && (status.Mode & fileType) == regular;
         }
+
         return OperatingSystem.IsWindows();
     }
 
@@ -48,7 +52,8 @@ internal static class DeploymentStorageFile
 
     [DllImport("libc", EntryPoint = "statx", BestFitMapping = false, ThrowOnUnmappableChar = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
-    private static extern int LinuxStat(int directory, [MarshalAs(UnmanagedType.LPStr)] string path, int flags, uint mask, out LinuxFileInfo status);
+    private static extern int LinuxStat(int directory, [MarshalAs(UnmanagedType.LPStr)] string path, int flags,
+        uint mask, out LinuxFileInfo status);
 
     [DllImport("libc", EntryPoint = "lstat", BestFitMapping = false, ThrowOnUnmappableChar = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]

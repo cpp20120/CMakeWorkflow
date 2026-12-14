@@ -40,28 +40,34 @@ public sealed class VsCodeToolchainService
         await using FileStream lease = await ManagedToolStore.LockAsync(gate, cancellationToken);
         (ProvisioningEngine engine, ProvisioningRequest request) = Engine(distribution);
         ProvisioningPlan plan = await engine.PlanAsync(request, cancellationToken);
-        ProvisioningResult result = await engine.ApplyAsync(plan, ProvisioningEngine.ApprovalSha256(plan), cancellationToken);
+        ProvisioningResult result =
+            await engine.ApplyAsync(plan, ProvisioningEngine.ApprovalSha256(plan), cancellationToken);
         if (result.Binding is null)
         {
             cancellationToken.ThrowIfCancellationRequested();
             throw new InvalidDataException("VS Code managed installation failed: " +
-                string.Join(" ", result.Outcomes.Select(item => item.Observation.Diagnostic)));
+                                           string.Join(" ",
+                                               result.Outcomes.Select(item => item.Observation.Diagnostic)));
         }
 
-        string digest = await ManagedEnvironmentLocks.PublishEcosystemAsync(Document(distribution), store, cancellationToken);
+        string digest =
+            await ManagedEnvironmentLocks.PublishEcosystemAsync(Document(distribution), store, cancellationToken);
         return new(1, digest, distribution, true, Executable(distribution), null);
     }
 
     public async Task<VsCodeToolchainStatus> VerifyAsync(string lockSha256, CancellationToken cancellationToken)
     {
         RequirePlatform();
-        EcosystemEnvironmentLock approved = await ManagedEnvironmentLocks.ReadEcosystemAsync(lockSha256, store, cancellationToken);
-        VsCodeDistribution distribution = VsCodeDistributionCatalog.Releases.FirstOrDefault(candidate => Document(candidate) == approved)
+        EcosystemEnvironmentLock approved =
+            await ManagedEnvironmentLocks.ReadEcosystemAsync(lockSha256, store, cancellationToken);
+        VsCodeDistribution distribution =
+            VsCodeDistributionCatalog.Releases.FirstOrDefault(candidate => Document(candidate) == approved)
             ?? throw new InvalidDataException("VS Code lock differs from the admitted distribution catalog.");
         (ProvisioningEngine engine, ProvisioningRequest request) = Engine(distribution);
         _ = await engine.BindInstalledAsync(request, cancellationToken) ??
             throw new InvalidDataException("The locked VS Code distribution is missing or has drifted.");
-        await VerifyLayoutAsync(ManagedToolStore.Location(store, distribution.Release), distribution, cancellationToken);
+        await VerifyLayoutAsync(ManagedToolStore.Location(store, distribution.Release), distribution,
+            cancellationToken);
         return new(1, lockSha256, distribution, true, Executable(distribution), null);
     }
 
@@ -80,7 +86,7 @@ public sealed class VsCodeToolchainService
     {
         RequirePlatform();
         return VsCodeDistributionCatalog.Releases.FirstOrDefault(distribution => distribution.Channel == channel) ??
-            throw new PlatformNotSupportedException("No VS Code archive is admitted for this channel and platform.");
+               throw new PlatformNotSupportedException("No VS Code archive is admitted for this channel and platform.");
     }
 
     private static void RequirePlatform()
@@ -101,13 +107,15 @@ public sealed class VsCodeToolchainService
                 (root, token) => VerifyLayoutAsync(root, distribution, token), _ => [],
                 distribution.ExpandedByteLimit == 0 ? null : distribution.ExpandedByteLimit)
         };
-        ManagedArchiveProvider provider = new(runtime, new VerifiedCMakeInstaller(), store, [release], Provider, layouts: layouts);
+        ManagedArchiveProvider provider = new(runtime, new VerifiedCMakeInstaller(), store, [release], Provider,
+            layouts: layouts);
         return (new(host, [provider], provider.Catalog, Path.Combine(store, "locks", "provisioning-resources")),
             new(Guid.NewGuid(), new("vscode-managed", VsCodeDistributionCatalog.Revision),
                 [new(new(release.Id), release.Version, Provider, CandidateId: release.Sha256)]));
     }
 
-    private static async Task VerifyLayoutAsync(string root, VsCodeDistribution expected, CancellationToken cancellationToken)
+    private static async Task VerifyLayoutAsync(string root, VsCodeDistribution expected,
+        CancellationToken cancellationToken)
     {
         string executable = Path.Combine(root, expected.Executable);
         ManagedToolStore.RejectLink(new FileInfo(executable));
@@ -119,7 +127,8 @@ public sealed class VsCodeToolchainService
         if (!File.Exists(executable) || metadata.RootElement.GetProperty("commit").GetString() != expected.Commit ||
             (packageVersion != expected.Version && packageVersion + "-insider" != expected.Version))
         {
-            throw new InvalidDataException("VS Code archive does not contain its pinned executable, version and build.");
+            throw new InvalidDataException(
+                "VS Code archive does not contain its pinned executable, version and build.");
         }
     }
 }

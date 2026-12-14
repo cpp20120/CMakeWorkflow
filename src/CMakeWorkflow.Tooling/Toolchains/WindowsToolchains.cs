@@ -16,7 +16,6 @@ public static class WindowsToolchains
         byte[] data = Encoding.UTF8.GetBytes(role + "\0" + Path.GetFullPath(path).ToUpperInvariant());
 
         return Convert.ToHexStringLower(SHA256.HashData(data))[..24];
-
     }
 
     private static List<VisualStudioInstance> ParseVsWhere(string json)
@@ -113,12 +112,15 @@ public static class WindowsToolchains
             }
         }
 
-        string[] roots = [.. new[]
-            {
-                System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFiles),
-                System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFilesX86)
-            }
-            .Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(Paths)];
+        string[] roots =
+        [
+            .. new[]
+                {
+                    System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFiles),
+                    System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFilesX86)
+                }
+                .Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(Paths)
+        ];
         foreach (string? root in roots)
         {
             Add("compiler", "clang", "standalone", Path.Combine(root, "LLVM", "bin", "clang++.exe"));
@@ -126,7 +128,8 @@ public static class WindowsToolchains
             Add("cmake", "cmake", "standalone", Path.Combine(root, "CMake", "bin", "cmake.exe"));
         }
 
-        IEnumerable<string> locators = roots.Select(root => Path.Combine(root, "Microsoft Visual Studio", "Installer", "vswhere.exe"))
+        IEnumerable<string> locators = roots
+            .Select(root => Path.Combine(root, "Microsoft Visual Studio", "Installer", "vswhere.exe"))
             .Concat(pathEntries.Select(path => Path.Combine(path.Trim('"'), "vswhere.exe")))
             .Distinct(Paths);
         foreach (string? exe in locators)
@@ -162,7 +165,8 @@ public static class WindowsToolchains
         {
             ct.ThrowIfCancellationRequested();
             string? profile = vs.DeveloperCommandPath is null ? null : "vs:" + vs.Id;
-            string bundled = Path.Combine(vs.InstallationPath, "Common7", "IDE", "CommonExtensions", "Microsoft", "CMake");
+            string bundled = Path.Combine(vs.InstallationPath, "Common7", "IDE", "CommonExtensions", "Microsoft",
+                "CMake");
             Add("cmake", "cmake", "visual-studio", Path.Combine(bundled, "CMake", "bin", "cmake.exe"),
                 instanceId: vs.Id);
             Add("ninja", "ninja", "visual-studio", Path.Combine(bundled, "Ninja", "ninja.exe"),
@@ -200,7 +204,8 @@ public static class WindowsToolchains
         {
             try
             {
-                using RegistryKey? key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows Kits\Installed Roots");
+                using RegistryKey? key =
+                    Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows Kits\Installed Roots");
                 if (key?.GetValue("KitsRoot10") is string kitsRoot)
                 {
                     string include = Path.Combine(kitsRoot, "Include");
@@ -282,16 +287,21 @@ public static class WindowsToolchains
             if (id is not null)
             {
                 ToolchainCandidate? found = inventory.Candidates.SingleOrDefault(x => x.Id == id && x.Role == role);
-                return found is null ? throw new ArgumentException("Unknown " + role + " candidate ID; discover again.") : found;
+                return found is null
+                    ? throw new ArgumentException("Unknown " + role + " candidate ID; discover again.")
+                    : found;
             }
 
             // Tool locations are not compatibility policy. For the Windows
             // compiler, prefer an MSVC-ABI toolset with a known VS environment
             // over an unrelated executable that happened to occur first in PATH.
             // In particular, GNU/MinGW is never an implicit selection.
-            ToolchainCandidate[] candidates = [.. inventory.Candidates.Where(x => x.Role == role
-                                                             && (role != "compiler" ||
-                                                                 x.Flavor is "msvc" or "clang-cl" or "clang"))];
+            ToolchainCandidate[] candidates =
+            [
+                .. inventory.Candidates.Where(x => x.Role == role
+                                                   && (role != "compiler" ||
+                                                       x.Flavor is "msvc" or "clang-cl" or "clang"))
+            ];
             ToolchainCandidate? best = candidates.OrderBy(x => role == "compiler"
                     ? (x.EnvironmentProfileId is null ? 10 : 0) + (x.Flavor switch
                     {
@@ -383,9 +393,9 @@ public static class WindowsToolchains
         }
 
         bool valid = cmake is not null && compiler is not null && (vsGenerator || ninja is not null)
-                    && (!vsGenerator || compiler.Flavor is "msvc" or "clang-cl")
-                    && (compiler.Flavor is not ("msvc" or "clang-cl" or "clang") ||
-                        (environment is not null && sdk is not null));
+                     && (!vsGenerator || compiler.Flavor is "msvc" or "clang-cl")
+                     && (compiler.Flavor is not ("msvc" or "clang-cl" or "clang") ||
+                         (environment is not null && sdk is not null));
         return new(1, valid ? "resolved" : "incomplete", cmake, ninja, compiler, sdk, environment, messages);
     }
 
@@ -449,10 +459,11 @@ public static class WindowsToolchains
             throw new ArgumentException("Invalid MSVC toolset version.");
         }
 
-        VisualStudioInstance instance = inventory.VisualStudio.SingleOrDefault(x => "vs:" + x.Id == request.EnvironmentProfileId)
-                       ?? throw new ArgumentException("Unknown developer environment profile.");
+        VisualStudioInstance instance =
+            inventory.VisualStudio.SingleOrDefault(x => "vs:" + x.Id == request.EnvironmentProfileId)
+            ?? throw new ArgumentException("Unknown developer environment profile.");
         string devcmd = instance.DeveloperCommandPath
-                     ?? throw new InvalidOperationException("Visual Studio instance has no VsDevCmd.bat.");
+                        ?? throw new InvalidOperationException("Visual Studio instance has no VsDevCmd.bat.");
         if (!File.Exists(devcmd))
         {
             throw new FileNotFoundException("Developer prompt script disappeared.", devcmd);
@@ -528,7 +539,8 @@ public static class WindowsToolchains
     {
         // Do not return arbitrary debug output or the `set` environment block
         // through Host RPC. Keep only characteristic diagnostic lines.
-        IEnumerable<string> lines = stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        IEnumerable<string> lines = stderr
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(line => line.StartsWith("[ERROR", StringComparison.OrdinalIgnoreCase)
                            || line.StartsWith("ERROR:", StringComparison.OrdinalIgnoreCase)
                            || line.Contains("is not recognized", StringComparison.OrdinalIgnoreCase)

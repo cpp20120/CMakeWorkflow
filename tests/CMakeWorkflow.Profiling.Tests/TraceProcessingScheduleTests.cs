@@ -110,7 +110,8 @@ internal static class TraceProcessingScheduleTests
                 missingReady["targetContextSwitchesIn"]?.GetValue<double>() == 0 &&
                 missingReady["targetReadyEvents"] is null && missingReady["readyLatencySamples"] is null &&
                 missingSwitches["targetReadyEvents"]?.GetValue<double>() == 0 &&
-                missingSwitches["targetContextSwitchesIn"] is null && missingSwitches["scheduledRunningMilliseconds"] is null &&
+                missingSwitches["targetContextSwitchesIn"] is null &&
+                missingSwitches["scheduledRunningMilliseconds"] is null &&
                 missingThreads["contextSwitchAvailability"]?.GetValue<string>() == "target_threads_unresolved" &&
                 missingThreads["targetContextSwitchesIn"] is null &&
                 zeroLength["readyLatencySamples"]?.GetValue<double>() == 1 &&
@@ -175,13 +176,15 @@ internal static class TraceProcessingScheduleTests
             Require(await analyzer.TryAnalyzeAsync(etl, temp.FullName, digest, Target, CancellationToken.None) is null,
                 "CPU-only worker was accepted for scheduler analysis.");
             fixture.AdvertiseScheduling = true;
-            EtwAnalysisResult result = await analyzer.TryAnalyzeAsync(etl, temp.FullName, digest, Target, CancellationToken.None)
+            EtwAnalysisResult result =
+                await analyzer.TryAnalyzeAsync(etl, temp.FullName, digest, Target, CancellationToken.None)
                 ?? throw new UnreachableException("Scheduler worker was not selected.");
             using JsonDocument summary = JsonDocument.Parse(await File.ReadAllTextAsync(result.Summary));
             JsonElement root = summary.RootElement;
             string[] timeline = await File.ReadAllLinesAsync(result.Timeline!);
             using JsonDocument first = JsonDocument.Parse(timeline[0]);
-            WorkflowProfileAnalysis analysis = result.Analysis ?? throw new UnreachableException("Missing typed evidence.");
+            WorkflowProfileAnalysis analysis =
+                result.Analysis ?? throw new UnreachableException("Missing typed evidence.");
             Require(root.GetProperty("workerCapability").GetString() == TraceProcessingScheduleProtocol.Capability &&
                     root.GetProperty("rawTraceSha256").GetString() == digest &&
                     root.GetProperty("targetContextSwitchesIn").GetInt64() == 1 &&
@@ -207,9 +210,12 @@ internal static class TraceProcessingScheduleTests
     private static TraceProcessingSchedule.Result MatchedSchedule()
     {
         TraceProcessingSchedule fold = new(Window);
-        fold.ObserveTransition(Thread, At(2) with { Nanoseconds = 1_000_000 }, 0, TraceProcessingSchedule.TransitionKind.Ready);
-        fold.ObserveTransition(Thread, At(4) with { Nanoseconds = 3_000_000 }, 0, TraceProcessingSchedule.TransitionKind.Running);
-        fold.ObserveTransition(Thread, At(7) with { Nanoseconds = 8_000_000 }, 0, TraceProcessingSchedule.TransitionKind.OffCpu);
+        fold.ObserveTransition(Thread, At(2) with { Nanoseconds = 1_000_000 }, 0,
+            TraceProcessingSchedule.TransitionKind.Ready);
+        fold.ObserveTransition(Thread, At(4) with { Nanoseconds = 3_000_000 }, 0,
+            TraceProcessingSchedule.TransitionKind.Running);
+        fold.ObserveTransition(Thread, At(7) with { Nanoseconds = 8_000_000 }, 0,
+            TraceProcessingSchedule.TransitionKind.OffCpu);
         fold.ObserveReady(Thread, At(2) with { Nanoseconds = 1_000_000 }, At(4) with { Nanoseconds = 3_000_000 });
         fold.ObserveRunning(Thread, At(4) with { Nanoseconds = 3_000_000 }, At(7) with { Nanoseconds = 8_000_000 });
         return fold.Complete(true, true);
@@ -223,7 +229,8 @@ internal static class TraceProcessingScheduleTests
     {
         JsonObject summary = [];
         TraceProcessingScheduleEvidence model = new(new(TraceProcessingProtocol.Availability.Available,
-            lostEvents, lostBuffers, 0, Window.Start, traceEnd ?? Window.End, Window.Start, Window.End, "probe.exe"),
+                lostEvents, lostBuffers, 0, Window.Start, traceEnd ?? Window.End, Window.Start, Window.End,
+                "probe.exe"),
             schedule, Target);
         model.AddSummary(summary, [], "probe.scheduler");
         return summary;

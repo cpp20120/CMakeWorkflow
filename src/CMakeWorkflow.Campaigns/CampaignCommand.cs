@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-
 using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.CMake.Execution;
@@ -19,12 +18,17 @@ public static class CampaignCommand
         if (args is ["recovery", "inspect" or "resume", string runDirectory, string trialId])
         {
             CampaignRecoveryRequest request = new(runDirectory, trialId);
-            CampaignRecoveryStatus status = args[1] == "inspect" ? await CampaignService.InspectAsync(request, ct)
+            CampaignRecoveryStatus status = args[1] == "inspect"
+                ? await CampaignService.InspectAsync(request, ct)
                 : await CampaignService.ResumeAsync(request, ct);
             Console.WriteLine(JsonSerializer.Serialize(status, CampaignCompletionJson.Default.CampaignRecoveryStatus));
             return status.State == CampaignRecoveryState.InvalidEvidence ||
-                (args[1] == "resume" && (status.State != CampaignRecoveryState.Terminal || status.Reason is not null)) ? 1 : 0;
+                   (args[1] == "resume" &&
+                    (status.State != CampaignRecoveryState.Terminal || status.Reason is not null))
+                ? 1
+                : 0;
         }
+
         if (args.Length < 2)
         {
             throw new ArgumentException(
@@ -36,11 +40,16 @@ public static class CampaignCommand
             Console.WriteLine(await MutationStorageMigration.PlanAsync(weakRun, weakPlan, "weak-memory", ct));
             return 0;
         }
-        if (args is ["weak-memory", "storage", "apply", string weakSource, string weakApprovalPlan,
-            string weakApproval, string weakBackup, "--offline"])
+
+        if (args is
+            [
+                "weak-memory", "storage", "apply", string weakSource, string weakApprovalPlan,
+                string weakApproval, string weakBackup, "--offline"
+            ])
         {
-            await MutationStorageMigration.ApplyAsync(weakSource, weakApprovalPlan, weakApproval, weakBackup, "weak-memory",
-                point => CMakeWorkflow.CMake.Recovery.RecoveryFaults.HitAsync(point, null, ct), ct);
+            await MutationStorageMigration.ApplyAsync(weakSource, weakApprovalPlan, weakApproval, weakBackup,
+                "weak-memory",
+                point => CMake.Recovery.RecoveryFaults.HitAsync(point, null, ct), ct);
             return 0;
         }
 
@@ -49,11 +58,16 @@ public static class CampaignCommand
             Console.WriteLine(await MutationStorageMigration.PlanAsync(mutationRun, mutationPlan, ct));
             return 0;
         }
-        if (args is ["mutation", "storage", "apply", string mutationSource, string mutationApprovalPlan,
-            string mutationApproval, string mutationBackup, "--offline"])
+
+        if (args is
+            [
+                "mutation", "storage", "apply", string mutationSource, string mutationApprovalPlan,
+                string mutationApproval, string mutationBackup, "--offline"
+            ])
         {
-            await MutationStorageMigration.ApplyAsync(mutationSource, mutationApprovalPlan, mutationApproval, mutationBackup,
-                point => CMakeWorkflow.CMake.Recovery.RecoveryFaults.HitAsync(point, null, ct), ct);
+            await MutationStorageMigration.ApplyAsync(mutationSource, mutationApprovalPlan, mutationApproval,
+                mutationBackup,
+                point => CMake.Recovery.RecoveryFaults.HitAsync(point, null, ct), ct);
             return 0;
         }
 
@@ -62,11 +76,15 @@ public static class CampaignCommand
             Console.WriteLine(await FuzzCorpusStorageMigration.PlanAsync(corpusRun, corpusPlan, ct));
             return 0;
         }
-        if (args is ["fuzz", "corpus-storage", "apply", string corpusSource, string corpusApprovalPlan,
-            string corpusApproval, string corpusBackup, "--offline"])
+
+        if (args is
+            [
+                "fuzz", "corpus-storage", "apply", string corpusSource, string corpusApprovalPlan,
+                string corpusApproval, string corpusBackup, "--offline"
+            ])
         {
             await FuzzCorpusStorageMigration.ApplyAsync(corpusSource, corpusApprovalPlan, corpusApproval, corpusBackup,
-                point => CMakeWorkflow.CMake.Recovery.RecoveryFaults.HitAsync(point, null, ct), ct);
+                point => CMake.Recovery.RecoveryFaults.HitAsync(point, null, ct), ct);
             return 0;
         }
 
@@ -75,10 +93,15 @@ public static class CampaignCommand
             Console.WriteLine(await FuzzStorageMigration.PlanAsync(run, plan, ct));
             return 0;
         }
-        if (args is ["fuzz", "storage", "apply", string sourceRun, string approvedPlan, string approval, string backup, "--offline"])
+
+        if (args is
+            [
+                "fuzz", "storage", "apply", string sourceRun, string approvedPlan, string approval, string backup,
+                "--offline"
+            ])
         {
             await FuzzStorageMigration.ApplyAsync(sourceRun, approvedPlan, approval, backup,
-                point => CMakeWorkflow.CMake.Recovery.RecoveryFaults.HitAsync(point, null, ct), ct);
+                point => CMake.Recovery.RecoveryFaults.HitAsync(point, null, ct), ct);
             return 0;
         }
 
@@ -169,7 +192,8 @@ public static class CampaignCommand
         string authority = Path.Combine(root, CampaignTerminalEvidence.FileName);
         string marker = Path.Combine(output, "campaign-completion.json");
         string lockPath = Path.Combine(root, ".lock");
-        foreach (string path in new[] { root, authority, authority + ".tmp", marker, marker + ".tmp", lockPath, reportPath })
+        foreach (string path in new[]
+                     { root, authority, authority + ".tmp", marker, marker + ".tmp", lockPath, reportPath })
         {
             ArtifactStoreFiles.RequireUnredirected(path);
         }
@@ -202,7 +226,8 @@ public static class CampaignCommand
             {
                 await using FileStream report = File.OpenRead(reportPath);
                 CampaignTerminalEvidence terminal = new(campaign, Path.GetFileName(reportPath),
-                    Convert.ToHexStringLower(await SHA256.HashDataAsync(report)), started, DateTimeOffset.UtcNow, status);
+                    Convert.ToHexStringLower(await SHA256.HashDataAsync(report)), started, DateTimeOffset.UtcNow,
+                    status);
                 terminal = await trials.SealAsync(terminal);
                 await DurableByteWriter.WriteAsync(authority, terminal.Encode(), CancellationToken.None);
                 CampaignCompletion projection = new(2, terminal.Campaign, terminal.Report, terminal.ReportSha256,

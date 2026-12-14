@@ -7,7 +7,8 @@ public sealed record CMakeBuildCommand(IReadOnlyList<string> Arguments, string W
     public static async Task<CMakeBuildCommand> CreateAsync(CMakeTargetRef target, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(target);
-        if (string.IsNullOrWhiteSpace(target.Target) || target.Target.StartsWith('-') || target.Target.Contains('\0', StringComparison.Ordinal))
+        if (string.IsNullOrWhiteSpace(target.Target) || target.Target.StartsWith('-') ||
+            target.Target.Contains('\0', StringComparison.Ordinal))
         {
             throw new ArgumentException(
                 "A literal native target name is required; build options are not target names.");

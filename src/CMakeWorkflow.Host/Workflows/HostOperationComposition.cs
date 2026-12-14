@@ -25,7 +25,8 @@ internal static class HostOperationComposition
         CancellationToken ct, int? buildParallelism = null,
         Microsoft.Extensions.Logging.ILogger? diagnosticLogger = null) => domain switch
         {
-            "workflow" => DurableWorkflowExecutor.ExecuteResumedAsync(workspace, operationId, buildParallelism, ct, diagnosticLogger),
+            "workflow" => DurableWorkflowExecutor.ExecuteResumedAsync(workspace, operationId, buildParallelism, ct,
+                diagnosticLogger),
             "process" => DurableProcessWorkflowExecutor.ExecuteResumedAsync(workspace, operationId, ct),
             _ => throw new InvalidOperationException("resume_unsupported_for_execution_domain")
         };
@@ -47,8 +48,10 @@ internal static class HostOperationComposition
                 HistoryPolicy = request.HistoryPolicy
             }, ct),
             BinaryWorkflowSubmission.Domain => coordinator.StartBinaryAsync(workspace, request, ct),
-            "process" when request.SourceSnapshotId is null && request.Only is null => Task.FromResult(coordinator.StartProcess(workspace, request)),
-            "process" when request.SourceSnapshotId is not null => throw new InvalidOperationException("source_snapshot_unsupported_for_process"),
+            "process" when request.SourceSnapshotId is null && request.Only is null => Task.FromResult(
+                coordinator.StartProcess(workspace, request)),
+            "process" when request.SourceSnapshotId is not null => throw new InvalidOperationException(
+                "source_snapshot_unsupported_for_process"),
             "process" => throw new InvalidOperationException("workflow_options_unsupported_for_process"),
             _ => throw new InvalidOperationException("unknown_execution_domain")
         };

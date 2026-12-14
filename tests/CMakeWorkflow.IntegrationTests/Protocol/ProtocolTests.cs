@@ -23,14 +23,15 @@ internal static class ProtocolTests
 
         string Document(string mode, int milliseconds = 0)
         {
-            JsonObject doc = J(/*lang=json,strict*/ """
-                        {"schemaVersion":2,"contexts":{"main":{"buildDirectory":"",
-                          "mode":"adopt","provenancePolicy":"allowUnverified"}},"nodes":[
-                          {"id":"build","kind":"build","context":"main","target":"first"},
-                          {"id":"run","kind":"run","from":"build","arguments":[]}]}
-                        """);
+            JsonObject doc = J( /*lang=json,strict*/ """
+                                                     {"schemaVersion":2,"contexts":{"main":{"buildDirectory":"",
+                                                       "mode":"adopt","provenancePolicy":"allowUnverified"}},"nodes":[
+                                                       {"id":"build","kind":"build","context":"main","target":"first"},
+                                                       {"id":"run","kind":"run","from":"build","arguments":[]}]}
+                                                     """);
             doc["contexts"]!["main"]!["buildDirectory"] = build;
-            doc["nodes"]![1]!["arguments"] = new JsonArray(mode, milliseconds.ToString(System.Globalization.CultureInfo.CurrentCulture));
+            doc["nodes"]![1]!["arguments"] = new JsonArray(mode,
+                milliseconds.ToString(System.Globalization.CultureInfo.CurrentCulture));
             return doc.ToJsonString();
         }
 
@@ -95,7 +96,8 @@ internal static class ProtocolTests
                 "node_started", "node_finished", "workflow_finished"
             ]), "success event order");
         Check(success.Events[^1]["status"]!.ToString() == "succeeded", "success terminal event");
-        JsonObject report = JsonNode.Parse(Split(["workflow", "report", success.Directory, "--json"]).Stdout)!.AsObject();
+        JsonObject report =
+            JsonNode.Parse(Split(["workflow", "report", success.Directory, "--json"]).Stdout)!.AsObject();
         Check(S(report["status"]) == "succeeded", "machine readable report");
         Check(success.Events.Select(x => (int)x["sequence"]!).SequenceEqual([1, 2, 3, 4, 5, 6]),
             "event sequence numbers");
@@ -186,7 +188,8 @@ internal static class ProtocolTests
             Check(process.WaitForExit(15000) && process.ExitCode == 130,
                 "canceled workflow exit code");
             List<JsonNode> events = Parse(stdout.GetAwaiter().GetResult());
-            Check(stderr.GetAwaiter().GetResult().Contains("START run", StringComparison.Ordinal), "diagnostics on stderr");
+            Check(stderr.GetAwaiter().GetResult().Contains("START run", StringComparison.Ordinal),
+                "diagnostics on stderr");
             Check(events.Any(x => S(x["nodeId"]) == "run" && S(x["status"]) == "canceled"),
                 "node cancellation event");
             Check(S(events[^1]["type"]) == "workflow_finished"
@@ -210,10 +213,12 @@ internal static class ProtocolTests
             {"operationId":"689189c2-48c8-4828-aa31-f4b58a78b41c","recipe":{"id":"provision-test","revision":"1"},
             "requirements":[{"component":{"value":"ninja"},"provider":{"value":"managed-release"}}]}
             """);
-        (string planJson, string diagnostics) = Split(["tooling", "provision", "plan", request], environment: isolatedEnvironment);
+        (string planJson, string diagnostics) =
+            Split(["tooling", "provision", "plan", request], environment: isolatedEnvironment);
         JsonNode plan = JsonNode.Parse(planJson)!;
         Check(S(plan["entries"]![0]!["action"]!["operation"]) == "publish"
-            && diagnostics.Contains("Provisioning plan SHA-256:", StringComparison.Ordinal), "typed provisioning plan JSON");
+              && diagnostics.Contains("Provisioning plan SHA-256:", StringComparison.Ordinal),
+            "typed provisioning plan JSON");
         string planPath = Write(Path.Combine(root, "provision-plan.json"), planJson);
         (_, string rejection) = Split(["tooling", "provision", "apply", planPath, "--plan-sha", new string('0', 64)],
             1, isolatedEnvironment);
@@ -244,7 +249,8 @@ internal static class ProtocolTests
         return (directory, events);
     }
 
-    private static List<JsonNode> Parse(string output) => [.. output.TrimEnd().Split('\n').Select(line => JsonNode.Parse(line)!)];
+    private static List<JsonNode> Parse(string output) =>
+        [.. output.TrimEnd().Split('\n').Select(line => JsonNode.Parse(line)!)];
 
     private static bool Indexed(string directory, string status, string? database = null)
     {

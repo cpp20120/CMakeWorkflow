@@ -10,22 +10,31 @@ internal static class RemoteCliTests
     internal static void Run()
     {
         string help = Command(Cli, ["remote", "help"]).Output;
-        Check(help.Contains("remote COMMAND", StringComparison.Ordinal) && help.Contains("--request-id", StringComparison.Ordinal) &&
-              help.Contains("--artifact-id", StringComparison.Ordinal), "Remote CLI help is missing the durable contract.");
+        Check(help.Contains("remote COMMAND", StringComparison.Ordinal) &&
+              help.Contains("--request-id", StringComparison.Ordinal) &&
+              help.Contains("--artifact-id", StringComparison.Ordinal),
+            "Remote CLI help is missing the durable contract.");
 
-        string[] connection = [ "--destination", "unreachable.example", "--endpoint", "/tmp/host.sock",
-            "--workspace", "/remote/workspace" ];
+        string[] connection =
+        [
+            "--destination", "unreachable.example", "--endpoint", "/tmp/host.sock",
+            "--workspace", "/remote/workspace"
+        ];
         Reject(["remote", "nope"], "Unknown remote command");
         // Connection-wide options are validated before transport-specific ones.
         Reject(["remote", "status", "--operation", "abc"], "--endpoint");
         Reject(["remote", "status", "--endpoint", "/tmp/host.sock", "--operation", "abc"], "--workspace");
-        Reject(["remote", "status", "--endpoint", "/tmp/host.sock", "--workspace", "/remote/workspace",
-            "--operation", "abc"], "--destination");
+        Reject([
+            "remote", "status", "--endpoint", "/tmp/host.sock", "--workspace", "/remote/workspace",
+            "--operation", "abc"
+        ], "--destination");
         Reject(["remote", "status", .. connection], "--operation");
         Reject(["remote", "status", .. connection, "--operation", "id", "--operation", "again"], "Duplicate option");
         Reject(["remote", "status", .. connection, "--operation", "id", "--jobs", "2"], "invalid for remote status");
-        Reject(["remote", "start", ..connection, "--request-id", "stable", "--manifest", "/remote/workflow.json",
-            "--manifest-sha256", "BAD", "--results-dir", "/remote/results"], "--manifest-sha256");
+        Reject([
+            "remote", "start", .. connection, "--request-id", "stable", "--manifest", "/remote/workflow.json",
+            "--manifest-sha256", "BAD", "--results-dir", "/remote/results"
+        ], "--manifest-sha256");
         Reject(["remote", "events", .. connection, "--operation", "id", "--limit", "501"], "--limit");
         Reject(["remote", "events", .. connection, "--operation", "id", "--after", "-1"], "--after");
         Reject(["remote", "cancel", .. connection, "--operation", "id"], "--revision");
@@ -34,9 +43,12 @@ internal static class RemoteCliTests
             "--output");
         Reject(["remote", "find", .. connection, "--request-id", "id", "--connect-timeout-seconds", "0"],
             "--connect-timeout-seconds");
-        string[] direct = [ "--transport", "sshnet", "--host", "server.invalid", "--user", "builder",
+        string[] direct =
+        [
+            "--transport", "sshnet", "--host", "server.invalid", "--user", "builder",
             "--key-file", "/missing/key", "--host-key-sha256", "SHA256:INVALID",
-            "--endpoint", "/tmp/host.sock", "--workspace", "/remote/project" ];
+            "--endpoint", "/tmp/host.sock", "--workspace", "/remote/project"
+        ];
         Reject(["remote", "status", .. direct, "--operation", "id", "--destination", "alias"],
             "OpenSSH-only");
         Reject(["remote", "status", .. connection, "--operation", "id", "--port", "22"],

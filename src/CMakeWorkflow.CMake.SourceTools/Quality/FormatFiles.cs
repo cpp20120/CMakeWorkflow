@@ -33,19 +33,22 @@ internal static class FormatFiles
         }
 
         string relative = Path.GetRelativePath(root, path);
-        if (Path.IsPathRooted(relative) || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        if (Path.IsPathRooted(relative) ||
+            relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
         {
             return false;
         }
 
         for (DirectoryInfo? parent = new FileInfo(path).Directory;
-            parent is not null && !DirectoryIdentity.PathComparer.Equals(parent.FullName, root); parent = parent.Parent)
+             parent is not null && !DirectoryIdentity.PathComparer.Equals(parent.FullName, root);
+             parent = parent.Parent)
         {
             if (Excluded(parent, managedStore))
             {
                 return false;
             }
         }
+
         return true;
     }
 
@@ -60,7 +63,8 @@ internal static class FormatFiles
         }
         else
         {
-            candidates = await GitDiffAsync(root, request.Selection == FormatSelection.Staged ? "--cached" : "HEAD", request.Timeout, ct);
+            candidates = await GitDiffAsync(root, request.Selection == FormatSelection.Staged ? "--cached" : "HEAD",
+                request.Timeout, ct);
             if (request.Selection == FormatSelection.Staged)
             {
                 unstaged = new(await GitDiffAsync(root, null, request.Timeout, ct), DirectoryIdentity.PathComparer);
@@ -79,6 +83,7 @@ internal static class FormatFiles
                 {
                     throw new InvalidDataException($"Selected file does not match the formatter languages: {input}");
                 }
+
                 continue;
             }
 
@@ -91,23 +96,29 @@ internal static class FormatFiles
 
             if (unstaged?.Contains(input) == true)
             {
-                throw new InvalidDataException($"Staged formatter input differs from the working tree: {input}. Stage the edits or check --changed.");
+                throw new InvalidDataException(
+                    $"Staged formatter input differs from the working tree: {input}. Stage the edits or check --changed.");
             }
+
             if (!IsEligible(root, path, managedStore))
             {
                 if (request.Files is not null)
                 {
-                    throw new InvalidDataException($"Selected formatter input is missing, excluded or traverses a link: {input}");
+                    throw new InvalidDataException(
+                        $"Selected formatter input is missing, excluded or traverses a link: {input}");
                 }
+
                 continue;
             }
 
             // The pinned formatter's discovery response is line-delimited and its file-list parser trims every entry.
             if (language == FormatLanguage.CMake && (relative.IndexOfAny(['\r', '\n']) >= 0 ||
-                !string.Equals(relative, relative.TrimEnd(), StringComparison.Ordinal)))
+                                                     !string.Equals(relative, relative.TrimEnd(),
+                                                         StringComparison.Ordinal)))
             {
                 throw new InvalidDataException($"The cmakefmt discovery protocol cannot represent this path: {input}");
             }
+
             request.ReadGuard?.Invoke(path);
             _ = selected.Add(path);
         }
@@ -115,7 +126,8 @@ internal static class FormatFiles
         return [.. selected.Order(StringComparer.Ordinal)];
     }
 
-    internal static string Relative(string root, string file) => Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
+    internal static string Relative(string root, string file) =>
+        Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
 
     private static bool Matches(string expression, string relative) =>
         FileSystemName.MatchesSimpleExpression(expression, relative, OperatingSystem.IsWindows());
@@ -131,6 +143,7 @@ internal static class FormatFiles
             {
                 yield return file;
             }
+
             foreach (DirectoryInfo child in new DirectoryInfo(directory).EnumerateDirectories())
             {
                 if (!Excluded(child, managedStore))
@@ -146,19 +159,23 @@ internal static class FormatFiles
         string? configured = Environment.GetEnvironmentVariable("CMAKEWORKFLOW_TOOL_STORE");
         if (!string.IsNullOrEmpty(configured))
         {
-            return Path.IsPathFullyQualified(configured) ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(configured)) : null;
+            return Path.IsPathFullyQualified(configured)
+                ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(configured))
+                : null;
         }
 
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         return home.Length == 0 ? null : Path.Combine(home, ".local", "share", "CMakeWorkflow");
     }
 
-    private static bool Excluded(DirectoryInfo directory, string? managedStore) => ExcludedDirectories.Contains(directory.Name) ||
+    private static bool Excluded(DirectoryInfo directory, string? managedStore) =>
+        ExcludedDirectories.Contains(directory.Name) ||
         DirectoryIdentity.PathComparer.Equals(directory.FullName, managedStore) ||
         (directory.Attributes & FileAttributes.ReparsePoint) != 0 ||
         File.Exists(Path.Combine(directory.FullName, "CMakeCache.txt"));
 
-    private static async Task<string[]> GitDiffAsync(string root, string? revision, TimeSpan timeout, CancellationToken ct)
+    private static async Task<string[]> GitDiffAsync(string root, string? revision, TimeSpan timeout,
+        CancellationToken ct)
     {
         List<string> arguments = ["diff", "--name-only", "--relative", "--no-ext-diff", "-z"];
         if (revision is not null)
@@ -166,9 +183,11 @@ internal static class FormatFiles
             arguments.Add("--diff-filter=ACMRT");
             arguments.Add(revision);
         }
+
         arguments.Add("--");
         arguments.Add(".");
-        CommandResult result = await CommandExecution.RunAsync("git", arguments, root, timeout, null, Encoding.UTF8, ct);
+        CommandResult result =
+            await CommandExecution.RunAsync("git", arguments, root, timeout, null, Encoding.UTF8, ct);
         return result.ExitCode != 0 || result.TimedOut
             ? throw new InvalidDataException("Could not select formatter inputs from Git. " + result.Stderr)
             : (result.Stdout ?? "").Split('\0', StringSplitOptions.RemoveEmptyEntries);

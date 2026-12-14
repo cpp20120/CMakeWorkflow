@@ -29,8 +29,8 @@ public static partial class WorkflowEncoding
         StructLayout nodeLayout = Binding.Node.Layout;
         StructLayout contextLayout = Binding.Context.Layout;
         int structuralWords = 3 + rootLayout.DataWords + rootLayout.PointerWords
-            + (document.Nodes.Count * (nodeLayout.DataWords + nodeLayout.PointerWords))
-            + (document.Contexts.Count * (contextLayout.DataWords + contextLayout.PointerWords));
+                              + (document.Nodes.Count * (nodeLayout.DataWords + nodeLayout.PointerWords))
+                              + (document.Contexts.Count * (contextLayout.DataWords + contextLayout.PointerWords));
         MessageBuilder builder = new(CapnpWire.ViewLimits, structuralWords * sizeof(ulong));
         Binding.Workflow.Builder root = Binding.Workflow.InitRoot(builder);
         root.SetSchemaVersion((uint)document.SchemaVersion);
@@ -46,7 +46,8 @@ public static partial class WorkflowEncoding
         {
             Binding.Workflow.ContextsListBuilder contexts = root.InitContexts(document.Contexts.Count);
             int i = 0;
-            foreach ((string id, WorkflowContext context) in document.Contexts.OrderBy(c => c.Key, StringComparer.Ordinal))
+            foreach ((string id, WorkflowContext context) in document.Contexts.OrderBy(c => c.Key,
+                         StringComparer.Ordinal))
             {
                 if (context.Toolchain is not null || context.BuildVariant is not null)
                 {

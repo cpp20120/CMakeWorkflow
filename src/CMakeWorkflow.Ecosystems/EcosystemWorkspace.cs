@@ -8,11 +8,12 @@ public sealed class EcosystemWorkspace
 {
     private const int MaximumEntries = 100_000;
     private const int MaximumDepth = 32;
+
     private static readonly HashSet<string> ExcludedDirectories = new(StringComparer.OrdinalIgnoreCase)
     {
         ".git", ".hg", ".svn", "node_modules", ".npm", ".pnpm", ".pnpm-store", ".yarn",
-        ".cache", ".turbo", ".next", ".nuxt", ".svelte-kit", "coverage", "dist", "build",
-        "out", "obj", "bin", "CMakeFiles"
+        ".cache", ".turbo", ".next", ".nuxt", ".svelte-kit", ".cmakeworkflow", ".dotnet", ".nuget",
+        ".vs", "TestResults", "coverage", "dist", "build", "artifacts", "out", "obj", "bin", "CMakeFiles"
     };
 
     private readonly WorkspaceReadPaths paths;
@@ -85,11 +86,43 @@ public sealed class EcosystemWorkspace
         byte[] bytes = new byte[(int)length];
         await stream.ReadExactlyAsync(bytes, cancellationToken);
         byte[] extra = new byte[1];
-        return await stream.ReadAsync(extra, cancellationToken) == 0 ? bytes :
-            throw new InvalidDataException("Workspace metadata changed during inspection: " + Relative(path));
+        return await stream.ReadAsync(extra, cancellationToken) == 0
+            ? bytes
+            : throw new InvalidDataException("Workspace metadata changed during inspection: " + Relative(path));
     }
 
-    public IEnumerable<string> Directories(ICollection<EcosystemDiagnostic> diagnostics, CancellationToken cancellationToken)
+    /// <summary>Copies a bounded Workspace file through the same no-follow descriptor resolver as metadata reads.</summary>
+    public async Task CopyMetadataAsync(string path, Stream destination, long maximumBytes,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumBytes);
+        await using FileStream source = OpenMetadata(path);
+        long length = source.Length;
+        if (length > maximumBytes)
+        {
+            throw new InvalidDataException("Workspace metadata exceeds its size limit: " + Relative(path));
+        }
+
+        long stamp = File.GetLastWriteTimeUtc(source.SafeFileHandle).Ticks;
+        byte[] buffer = new byte[64 * 1024];
+        long remaining = length;
+        while (remaining > 0)
+        {
+            int count = Math.Min(buffer.Length, (int)Math.Min(int.MaxValue, remaining));
+            await source.ReadExactlyAsync(buffer.AsMemory(0, count), cancellationToken);
+            await destination.WriteAsync(buffer.AsMemory(0, count), cancellationToken);
+            remaining -= count;
+        }
+
+        if (source.Length != length || File.GetLastWriteTimeUtc(source.SafeFileHandle).Ticks != stamp)
+        {
+            throw new InvalidDataException("Workspace metadata changed during inspection: " + Relative(path));
+        }
+    }
+
+    public IEnumerable<string> Directories(ICollection<EcosystemDiagnostic> diagnostics,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(diagnostics);
         Stack<(string Path, int Depth)> pending = new();
@@ -116,7 +149,8 @@ public sealed class EcosystemWorkspace
 
                 if (IsLink(entry))
                 {
-                    diagnostics.Add(new("filesystem-link", Relative(entry), "Filesystem link excluded from discovery.", false));
+                    diagnostics.Add(new("filesystem-link", Relative(entry), "Filesystem link excluded from discovery.",
+                        false));
                 }
                 else if (Directory.Exists(entry) && !File.Exists(Path.Combine(entry, "CMakeCache.txt")))
                 {
@@ -124,6 +158,7 @@ public sealed class EcosystemWorkspace
                     {
                         throw new InvalidDataException("Workspace discovery exceeded the directory depth limit.");
                     }
+
                     children.Add(entry);
                 }
             }

@@ -7,3 +7,9 @@ public interface IEcosystemProvider
     EcosystemCapabilities Capabilities { get; }
     EcosystemProject? Discover(EcosystemWorkspace workspace, string directory);
 }
+
+/// <summary>Provider that can expose more than one project manifest from a directory.</summary>
+public interface IEcosystemMultiProjectProvider : IEcosystemProvider
+{
+    IEnumerable<EcosystemProject> DiscoverProjects(EcosystemWorkspace workspace, string directory);
+}

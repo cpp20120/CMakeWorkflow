@@ -11,8 +11,13 @@ internal sealed record VcpkgProjectReceipt(VcpkgProjectPlan Plan, string Install
     public string? DownloadTreeSha256 { get; init; }
 }
 
-public sealed record ManagedVcpkgInstallation(string ManifestRoot, string InstalledDirectory, string VcpkgToolchain,
-    string ChainloadToolchain, string Triplet, string PackageTreeSha256)
+public sealed record ManagedVcpkgInstallation(
+    string ManifestRoot,
+    string InstalledDirectory,
+    string VcpkgToolchain,
+    string ChainloadToolchain,
+    string Triplet,
+    string PackageTreeSha256)
 {
     public string? DownloadTreeSha256 { get; init; }
     internal string? EnvironmentSha256 { get; init; }
@@ -26,8 +31,10 @@ public static class VcpkgProjects
     private const string NativeReceiptName = "receipt.capnp";
 
     internal static byte[] Serialize(VcpkgProjectPlan plan) => VcpkgProjectPlanning.Serialize(plan);
+
     internal static Task<VcpkgProjectPlan> PlanAsync(string project, CancellationToken ct) =>
         VcpkgProjectPlanning.PlanAsync(project, ct);
+
     internal static Task<VcpkgProjectPlan> PlanSnapshotAsync(string directory, string commit, string snapshotId,
         CancellationToken ct) => VcpkgProjectPlanning.PlanSnapshotAsync(directory, commit, snapshotId, ct);
 
@@ -37,7 +44,8 @@ public static class VcpkgProjects
     internal static Task InstallAsync(VcpkgProjectPlan plan, string digest, string sourceRoot, CancellationToken ct) =>
         InstallAsync(plan, digest, sourceRoot, binary: false, ct);
 
-    internal static Task InstallBinaryAsync(VcpkgProjectPlan plan, string digest, string sourceRoot, CancellationToken ct) =>
+    internal static Task InstallBinaryAsync(VcpkgProjectPlan plan, string digest, string sourceRoot,
+        CancellationToken ct) =>
         InstallAsync(plan, digest, sourceRoot, binary: true, ct);
 
     private static async Task InstallAsync(VcpkgProjectPlan plan, string digest, string sourceRoot, bool binary,
@@ -71,18 +79,21 @@ public static class VcpkgProjects
             ToolchainEnvironmentLock locked = await ManagedEnvironmentLocks.ReadBinaryAsync(plan.EnvironmentSha256, ct);
             tooling = new(new SystemToolingRuntime(), new VerifiedCMakeInstaller())
             {
-                FindManagedRelease = tool => ToolchainEnvironment.ReleaseForTool(locked, tool) ?? ToolCatalog.ManagedRelease(tool)
+                FindManagedRelease = tool =>
+                    ToolchainEnvironment.ReleaseForTool(locked, tool) ?? ToolCatalog.ManagedRelease(tool)
             };
         }
         else if (plan.SchemaVersion == 2)
         {
             await ManagedEnvironmentLocks.VerifyAsync(plan.EnvironmentSha256, ct);
         }
+
         ToolingPlan tools = await tooling.PlanAsync(["linux-clang", "vcpkg"], PackageManagerKind.None, false, null, ct,
             resolutionPolicy: ToolResolutionPolicy.ManagedOnly);
         if (!tools.Ready)
         {
-            throw new InvalidOperationException("Install the linux-clang and vcpkg profiles with explicit tooling setup approval first.");
+            throw new InvalidOperationException(
+                "Install the linux-clang and vcpkg profiles with explicit tooling setup approval first.");
         }
 
         string Tool(string id) => tools.Tools.Single(t => t.Id == id).Command!;
@@ -118,13 +129,16 @@ public static class VcpkgProjects
                 environment["GIT_CONFIG_GLOBAL"] = "/dev/null";
                 environment["GIT_ALLOW_PROTOCOL"] = "https";
             }
+
             SystemToolingRuntime runtime = new(snapshot);
             ToolCommandResult result = await runtime.RunAsync(Tool("vcpkg"),
-                ["install", "--x-manifest-root=" + snapshot, "--x-install-root=" + installed,
-                    "--x-buildtrees-root=" + Path.Combine(candidate, "buildtrees"),
-                    "--x-packages-root=" + Path.Combine(candidate, "packages"),
-                    "--downloads-root=" + downloads, "--triplet=" + Triplet, "--host-triplet=" + Triplet,
-                    "--overlay-triplets=" + overlay, "--no-print-usage"], TimeSpan.FromMinutes(15), environment, ct);
+            [
+                "install", "--x-manifest-root=" + snapshot, "--x-install-root=" + installed,
+                "--x-buildtrees-root=" + Path.Combine(candidate, "buildtrees"),
+                "--x-packages-root=" + Path.Combine(candidate, "packages"),
+                "--downloads-root=" + downloads, "--triplet=" + Triplet, "--host-triplet=" + Triplet,
+                "--overlay-triplets=" + overlay, "--no-print-usage"
+            ], TimeSpan.FromMinutes(15), environment, ct);
             if (result.ExitCode != 0)
             {
                 throw new InvalidDataException(plan.SchemaVersion == 2
@@ -146,16 +160,19 @@ public static class VcpkgProjects
                     ? await ManagedToolStore.TreeHashAsync(downloads, allowLinks: false, excludeGit: false, ct)
                     : null
             };
-            byte[] receipt = binary ? BinaryVcpkgDocuments.EncodeReceipt(evidence)
+            byte[] receipt = binary
+                ? BinaryVcpkgDocuments.EncodeReceipt(evidence)
                 : JsonSerializer.SerializeToUtf8Bytes(evidence, ManagedEnvironmentJson.Default.VcpkgProjectReceipt);
             if (binary)
             {
                 await ProvisioningInterruption.PauseAsync("before-dependency-receipt", ct);
             }
+
             if (binary || plan.SchemaVersion == 2)
             {
                 receipt = await PinReceiptAsync(store, digest, evidence, receipt, binary, ct);
             }
+
             if (binary)
             {
                 await ManagedToolchainWire.PublishAsync(Path.Combine(candidate, receiptName), receipt, ct);
@@ -182,7 +199,8 @@ public static class VcpkgProjects
     private static async Task<VcpkgProjectPlan> RecheckPlanAsync(VcpkgProjectPlan plan, string sourceRoot, bool binary,
         CancellationToken ct)
     {
-        VcpkgProjectPlan current = await VcpkgProjectPlanning.ReadProjectAsync(sourceRoot, plan.Commit, plan.SourceSnapshotId, ct);
+        VcpkgProjectPlan current =
+            await VcpkgProjectPlanning.ReadProjectAsync(sourceRoot, plan.Commit, plan.SourceSnapshotId, ct);
         return binary ? current with { EnvironmentSha256 = plan.EnvironmentSha256 } : current;
     }
 
@@ -206,10 +224,13 @@ public static class VcpkgProjects
                 File.Move(partial, path);
             }
         }
+
         byte[] pinned = await VcpkgProjectPlanning.ReadManifestAsync(path, ct);
         VcpkgProjectReceipt original = DecodeReceipt(pinned, binary);
         return original with { DownloadTreeSha256 = null } == evidence with { DownloadTreeSha256 = null }
-            ? pinned : throw new InvalidDataException("Reinstall changed the approved vcpkg package or toolchain tree. Restore the approved installation.");
+            ? pinned
+            : throw new InvalidDataException(
+                "Reinstall changed the approved vcpkg package or toolchain tree. Restore the approved installation.");
     }
 
     private static string ReceiptPinPath(string store, string digest, bool binary)
@@ -223,7 +244,8 @@ public static class VcpkgProjects
     {
         if (!(await VcpkgProjectPlanning.ReadManifestAsync(path, ct)).AsSpan().SequenceEqual(receipt))
         {
-            throw new InvalidDataException("vcpkg receipt differs from the first published package tree. Restore the approved installation.");
+            throw new InvalidDataException(
+                "vcpkg receipt differs from the first published package tree. Restore the approved installation.");
         }
     }
 
@@ -231,7 +253,8 @@ public static class VcpkgProjects
         string sourceRoot, CancellationToken ct)
     {
         ManagedVcpkgInstallation installation = await ResolveAsync(digest, snapshotId, sourceRoot, ct);
-        return installation.EnvironmentSha256 ?? throw new InvalidDataException("The vcpkg installation has no environment binding.");
+        return installation.EnvironmentSha256 ??
+               throw new InvalidDataException("The vcpkg installation has no environment binding.");
     }
 
     public static Task<ManagedVcpkgInstallation> ResolveAsync(string digest, CancellationToken ct) =>
@@ -251,8 +274,9 @@ public static class VcpkgProjects
         if (!File.Exists(receiptPath))
         {
             throw new InvalidDataException($"vcpkg project installation {digest} is missing. " +
-                (snapshotId is null ? "Review tooling vcpkg plan and explicitly apply it."
-                    : "Review experiment deps plan and approve it with experiment deps apply."));
+                                           (snapshotId is null
+                                               ? "Review tooling vcpkg plan and explicitly apply it."
+                                               : "Review experiment deps plan and approve it with experiment deps apply."));
         }
 
         byte[] bytes = await VcpkgProjectPlanning.ReadManifestAsync(receiptPath, ct);
@@ -264,7 +288,8 @@ public static class VcpkgProjects
             (snapshotId is not null && sourceRoot is null) ||
             plan != await RecheckPlanAsync(plan, root, binary, ct))
         {
-            throw new InvalidDataException("The vcpkg project manifest, registry, or toolchain identity changed. Review a new dependency plan.");
+            throw new InvalidDataException(
+                "The vcpkg project manifest, registry, or toolchain identity changed. Review a new dependency plan.");
         }
 
         if (binary || snapshotId is not null)
@@ -279,8 +304,10 @@ public static class VcpkgProjects
                 await ManagedEnvironmentLocks.VerifyAsync(plan.EnvironmentSha256, ct);
             }
         }
+
         if (!await ManagedToolStore.IsInstalledAsync(store, ToolCatalog.VcpkgRegistry, ct) ||
-            ((binary || snapshotId is not null) && !await ManagedToolStore.IsInstalledAsync(store, ToolCatalog.VcpkgRelease, ct)))
+            ((binary || snapshotId is not null) &&
+             !await ManagedToolStore.IsInstalledAsync(store, ToolCatalog.VcpkgRelease, ct)))
         {
             throw new InvalidDataException("The approved vcpkg registry checkout is missing.");
         }
@@ -291,23 +318,27 @@ public static class VcpkgProjects
         string tree = await ManagedToolStore.TreeHashAsync(installed, allowLinks: true, excludeGit: false, ct);
         return tree == receipt.InstalledTreeSha256 && await FileHashAsync(chainload, ct) == receipt.ToolchainSha256
             ? new(root, installed,
-                Path.Combine(ManagedToolStore.Location(store, ToolCatalog.VcpkgRegistry), "scripts", "buildsystems", "vcpkg.cmake"),
+                Path.Combine(ManagedToolStore.Location(store, ToolCatalog.VcpkgRegistry), "scripts", "buildsystems",
+                    "vcpkg.cmake"),
                 chainload, Triplet, tree)
             {
                 DownloadTreeSha256 = receipt.DownloadTreeSha256,
                 EnvironmentSha256 = plan.EnvironmentSha256,
                 BinaryReceiptIdentity = binary
-                    ? ManagedToolchainWire.Identity("cmwf-vcpkg-provisioning-receipt-v1\n"u8, bytes) : null
+                    ? ManagedToolchainWire.Identity("cmwf-vcpkg-provisioning-receipt-v1\n"u8, bytes)
+                    : null
             }
             : throw new InvalidDataException("The installed vcpkg project files failed SHA-256 verification.");
     }
 
     private static VcpkgProjectReceipt DecodeReceipt(byte[] bytes, bool binary) =>
-        binary ? BinaryVcpkgDocuments.DecodeReceipt(bytes)
+        binary
+            ? BinaryVcpkgDocuments.DecodeReceipt(bytes)
             : JsonSerializer.Deserialize(bytes, ManagedEnvironmentJson.Default.VcpkgProjectReceipt)
-                ?? throw new InvalidDataException("Invalid vcpkg project receipt.");
+              ?? throw new InvalidDataException("Invalid vcpkg project receipt.");
 
-    private static async Task<string> StageManifestAsync(VcpkgProjectPlan plan, string sourceRoot, string candidate, CancellationToken ct)
+    private static async Task<string> StageManifestAsync(VcpkgProjectPlan plan, string sourceRoot, string candidate,
+        CancellationToken ct)
     {
         string snapshot = Path.Combine(candidate, "manifest");
         _ = Directory.CreateDirectory(snapshot);
@@ -331,7 +362,8 @@ public static class VcpkgProjects
         }
     }
 
-    private static string InstallationPath(string store, string digest) => Path.Combine(store, "vcpkg", "projects", digest);
+    private static string InstallationPath(string store, string digest) =>
+        Path.Combine(store, "vcpkg", "projects", digest);
 
     private static async Task<string> FileHashAsync(string path, CancellationToken ct)
     {
@@ -347,19 +379,19 @@ public static class VcpkgProjects
         string bin = Path.GetDirectoryName(lld) ?? throw new InvalidDataException("Missing LLVM directory.");
         string flags = CMakeLiteral(ManagedLinuxSdk.DriverFlags(sysroot, lld));
         return $"""
-            set(CMAKE_SYSTEM_NAME Linux)
-            set(CMAKE_SYSTEM_PROCESSOR x86_64)
-            set(CMAKE_SYSROOT {CMakeLiteral(sysroot)})
-            set(CMAKE_C_COMPILER {CMakeLiteral(tool("clang"))})
-            set(CMAKE_CXX_COMPILER {CMakeLiteral(tool("clang++"))})
-            set(CMAKE_C_COMPILER_TARGET {ManagedLinuxSdk.TargetTriple})
-            set(CMAKE_CXX_COMPILER_TARGET {ManagedLinuxSdk.TargetTriple})
-            set(CMAKE_LINKER {CMakeLiteral(lld)})
-            set(CMAKE_AR {CMakeLiteral(Path.Combine(bin, "llvm-ar"))})
-            set(CMAKE_RANLIB {CMakeLiteral(Path.Combine(bin, "llvm-ranlib"))})
-            string(APPEND CMAKE_C_FLAGS_INIT " " {flags})
-            string(APPEND CMAKE_CXX_FLAGS_INIT " " {flags})
-            """;
+                set(CMAKE_SYSTEM_NAME Linux)
+                set(CMAKE_SYSTEM_PROCESSOR x86_64)
+                set(CMAKE_SYSROOT {CMakeLiteral(sysroot)})
+                set(CMAKE_C_COMPILER {CMakeLiteral(tool("clang"))})
+                set(CMAKE_CXX_COMPILER {CMakeLiteral(tool("clang++"))})
+                set(CMAKE_C_COMPILER_TARGET {ManagedLinuxSdk.TargetTriple})
+                set(CMAKE_CXX_COMPILER_TARGET {ManagedLinuxSdk.TargetTriple})
+                set(CMAKE_LINKER {CMakeLiteral(lld)})
+                set(CMAKE_AR {CMakeLiteral(Path.Combine(bin, "llvm-ar"))})
+                set(CMAKE_RANLIB {CMakeLiteral(Path.Combine(bin, "llvm-ranlib"))})
+                string(APPEND CMAKE_C_FLAGS_INIT " " {flags})
+                string(APPEND CMAKE_CXX_FLAGS_INIT " " {flags})
+                """;
     }
 
     private static string CMakeLiteral(string value)
@@ -385,8 +417,12 @@ public static class VcpkgProjects
             ["VCPKG_FORCE_SYSTEM_BINARIES"] = "1",
             ["GIT_TERMINAL_PROMPT"] = "0"
         };
-        foreach (string key in new[] { "HOME", "XDG_CACHE_HOME", "VCPKG_BINARY_SOURCES", "VCPKG_DEFAULT_BINARY_CACHE",
-                     "X_VCPKG_ASSET_SOURCES", "SSH_AUTH_SOCK", "https_proxy", "HTTPS_PROXY", "no_proxy", "NO_PROXY", "SSL_CERT_FILE" })
+        foreach (string key in new[]
+                 {
+                     "HOME", "XDG_CACHE_HOME", "VCPKG_BINARY_SOURCES", "VCPKG_DEFAULT_BINARY_CACHE",
+                     "X_VCPKG_ASSET_SOURCES", "SSH_AUTH_SOCK", "https_proxy", "HTTPS_PROXY", "no_proxy", "NO_PROXY",
+                     "SSL_CERT_FILE"
+                 })
         {
             if (System.Environment.GetEnvironmentVariable(key) is { } value)
             {

@@ -44,6 +44,7 @@ public sealed record PipelineRunSnapshot(
     private readonly string? manifestJson = ManifestJson;
     internal PipelineDocument? NativeManifest { get; init; }
     public DocumentDescriptor? ManifestDocument { get; init; }
+
     public string ManifestJson
     {
         get => manifestJson ?? PipelineManifest.ToJson(ReadManifest());

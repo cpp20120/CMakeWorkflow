@@ -14,18 +14,28 @@ internal static class ProjectSdkResolution
     private const string Lock = "cmwf.sdk.lock.json";
     private const string Prefix = "cmake/cmwf-sdk/v1/";
     private const string Resources = "CMakeWorkflow.ProjectSdk.v1.";
-    private static readonly string[] Modules = ["Native.cmake", "PackageConfig.cmake.in", "Policy.cmake", "Catalog.json"];
+
+    private static readonly string[] Modules =
+        ["Native.cmake", "PackageConfig.cmake.in", "Policy.cmake", "Catalog.json"];
 
     private sealed record ToolchainPolicy(string Generator, string EnvironmentLockSha256);
-    private sealed record Policy(int CxxStandard = 23, bool CxxExtensions = false, bool WarningsAsErrors = false,
+
+    private sealed record Policy(
+        int CxxStandard = 23,
+        bool CxxExtensions = false,
+        bool WarningsAsErrors = false,
         ToolchainPolicy? Toolchain = null);
 
-    internal static async Task InitializeAsync(string root, SdkDescriptor sdk, string? environmentLock, CancellationToken ct)
+    internal static async Task InitializeAsync(string root, SdkDescriptor sdk, string? environmentLock,
+        CancellationToken ct)
     {
-        string settings = environmentLock is null ? "{}" :
-            "{\"toolchain\":{\"profile\":\"linux-clang\",\"policy\":\"ManagedOnly\",\"generator\":\"Ninja Multi-Config\"," +
-            "\"target\":{\"os\":\"linux\",\"architecture\":\"x64\"},\"environmentLockSha256\":\"" + environmentLock + "\"}}";
-        string manifest = "{\n  \"schemaVersion\": 1,\n  \"sdk\": \"" + sdk.Id + "\",\n  \"sdkVersion\": \"" + sdk.Version +
+        string settings = environmentLock is null
+            ? "{}"
+            : "{\"toolchain\":{\"profile\":\"linux-clang\",\"policy\":\"ManagedOnly\",\"generator\":\"Ninja Multi-Config\"," +
+              "\"target\":{\"os\":\"linux\",\"architecture\":\"x64\"},\"environmentLockSha256\":\"" + environmentLock +
+              "\"}}";
+        string manifest = "{\n  \"schemaVersion\": 1,\n  \"sdk\": \"" + sdk.Id + "\",\n  \"sdkVersion\": \"" +
+                          sdk.Version +
                           "\",\n  \"policyFiles\": [],\n  \"settings\": " + settings + "\n}\n";
         await File.WriteAllTextAsync(Path.Combine(root, Manifest), manifest, ct);
         foreach (SdkFile module in ModuleFiles(sdk))
@@ -36,8 +46,9 @@ internal static class ProjectSdkResolution
         }
 
         await File.WriteAllTextAsync(Path.Combine(root, ".gitattributes"),
-            sdk.Legacy ? "*.json text eol=lf\ncmake/cmwf-sdk/v1/* text eol=lf\n" :
-                "*.json text eol=lf\ncmake/cmwf-sdk/ecosystem-v1/* text eol=lf\n", ct);
+            sdk.Legacy
+                ? "*.json text eol=lf\ncmake/cmwf-sdk/v1/* text eol=lf\n"
+                : "*.json text eol=lf\ncmake/cmwf-sdk/ecosystem-v1/* text eol=lf\n", ct);
         await PublishAsync(root, await EvaluateAsync(root, ct), ct);
     }
 
@@ -65,6 +76,7 @@ internal static class ProjectSdkResolution
                 WarningsAsErrors = ancestor.Defaults.WarningsAsErrors ?? policy.WarningsAsErrors
             };
         }
+
         Dictionary<string, string> inputs = new(StringComparer.OrdinalIgnoreCase) { [Manifest] = Digest(manifest) };
         string modulePrefix = sdk.Legacy ? Prefix : "cmake/cmwf-sdk/ecosystem-v1/";
         foreach (JsonElement entry in project.GetProperty("policyFiles").EnumerateArray())
@@ -73,7 +85,8 @@ internal static class ProjectSdkResolution
             if (!path.EndsWith(".json", StringComparison.Ordinal) ||
                 string.Equals(path, Lock, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(path, Manifest, StringComparison.OrdinalIgnoreCase) ||
-                path.StartsWith(modulePrefix, StringComparison.OrdinalIgnoreCase) || inputs.Count >= 65 || inputs.ContainsKey(path))
+                path.StartsWith(modulePrefix, StringComparison.OrdinalIgnoreCase) || inputs.Count >= 65 ||
+                inputs.ContainsKey(path))
             {
                 throw new InvalidDataException("Invalid or repeated SDK policy file: " + path);
             }
@@ -85,10 +98,13 @@ internal static class ProjectSdkResolution
         }
 
         policy = Overlay(policy, project.GetProperty("settings"));
-        if (policy.Toolchain is not null && !sdk.Capabilities.ExecutionModes.Contains("linux-managed-clang", StringComparer.Ordinal))
+        if (policy.Toolchain is not null &&
+            !sdk.Capabilities.ExecutionModes.Contains("linux-managed-clang", StringComparer.Ordinal))
         {
-            throw new InvalidDataException("unsupported-sdk-environment: " + sdk.Id + " requires ambient dependencies.");
+            throw new InvalidDataException("unsupported-sdk-environment: " + sdk.Id +
+                                           " requires ambient dependencies.");
         }
+
         Dictionary<string, string> modules = new(StringComparer.Ordinal);
         foreach (SdkFile module in ModuleFiles(sdk))
         {
@@ -114,6 +130,7 @@ internal static class ProjectSdkResolution
             {
                 writer.WriteString("descriptorSha256", ProjectSdkCatalog.Digest(sdk));
             }
+
             writer.WriteStartArray("sdkLineage");
             foreach (SdkDescriptor ancestor in lineage)
             {
@@ -140,6 +157,7 @@ internal static class ProjectSdkResolution
                 writer.WriteString("environmentLockSha256", toolchain.EnvironmentLockSha256);
                 writer.WriteEndObject();
             }
+
             writer.WriteEndObject();
             writer.WriteEndObject();
         }
@@ -165,7 +183,9 @@ internal static class ProjectSdkResolution
         : sdk.Modules;
 
     private static Task<byte[]> ModuleAsync(SdkDescriptor sdk, SdkFile module, CancellationToken ct) =>
-        sdk.Legacy ? ResourceAsync(module.Resource, ct) : Task.FromResult(ProjectSdkCatalog.ReadResource(module.Resource));
+        sdk.Legacy
+            ? ResourceAsync(module.Resource, ct)
+            : Task.FromResult(ProjectSdkCatalog.ReadResource(module.Resource));
 
     private static Policy Overlay(Policy inherited, JsonElement settings)
     {
@@ -174,9 +194,13 @@ internal static class ProjectSdkResolution
         return standard is not (17 or 20 or 23)
             ? throw new InvalidDataException("cxxStandard must be 17, 20 or 23.")
             : new(standard,
-            settings.TryGetProperty("cxxExtensions", out JsonElement e) ? e.GetBoolean() : inherited.CxxExtensions,
-            settings.TryGetProperty("warningsAsErrors", out JsonElement w) ? w.GetBoolean() : inherited.WarningsAsErrors,
-            settings.TryGetProperty("toolchain", out JsonElement toolchain) ? ReadToolchain(toolchain) : inherited.Toolchain);
+                settings.TryGetProperty("cxxExtensions", out JsonElement e) ? e.GetBoolean() : inherited.CxxExtensions,
+                settings.TryGetProperty("warningsAsErrors", out JsonElement w)
+                    ? w.GetBoolean()
+                    : inherited.WarningsAsErrors,
+                settings.TryGetProperty("toolchain", out JsonElement toolchain)
+                    ? ReadToolchain(toolchain)
+                    : inherited.Toolchain);
     }
 
     private static ToolchainPolicy ReadToolchain(JsonElement element)
@@ -188,10 +212,13 @@ internal static class ProjectSdkResolution
         string? digest = element.GetProperty("environmentLockSha256").GetString();
         return element.GetProperty("profile").GetString() == "linux-clang" &&
                element.GetProperty("policy").GetString() == "ManagedOnly" &&
-               target.GetProperty("os").GetString() == "linux" && target.GetProperty("architecture").GetString() == "x64" &&
-               generator is "Ninja" or "Ninja Multi-Config" && digest is { Length: 64 } && digest.All(char.IsAsciiHexDigitLower)
+               target.GetProperty("os").GetString() == "linux" &&
+               target.GetProperty("architecture").GetString() == "x64" &&
+               generator is "Ninja" or "Ninja Multi-Config" && digest is { Length: 64 } &&
+               digest.All(char.IsAsciiHexDigitLower)
             ? new(generator, digest)
-            : throw new InvalidDataException("Project toolchain requires linux-clang, ManagedOnly, Linux x64, Ninja and an approved environment lock.");
+            : throw new InvalidDataException(
+                "Project toolchain requires linux-clang, ManagedOnly, Linux x64, Ninja and an approved environment lock.");
     }
 
     internal static async Task WriteManagedWorkflowAsync(string root, byte[] sdkLock, CancellationToken ct)
@@ -201,8 +228,10 @@ internal static class ProjectSdkResolution
         {
             throw new InvalidDataException("The project SDK lock does not declare a toolchain.");
         }
+
         ToolchainPolicy toolchain = ReadToolchain(selected);
-        JsonObject workflow = JsonNode.Parse(await File.ReadAllBytesAsync(CheckedPath(root, "workflow.json"), ct))!.AsObject();
+        JsonObject workflow = JsonNode.Parse(await File.ReadAllBytesAsync(CheckedPath(root, "workflow.json"), ct))!
+            .AsObject();
         JsonObject context = workflow["contexts"]!["project"]!.AsObject();
         _ = context.Remove("configurePreset");
         context["buildDirectory"] = "out/build/managed-linux";
@@ -248,8 +277,9 @@ internal static class ProjectSdkResolution
     {
         byte[] actual = await File.ReadAllBytesAsync(CheckedPath(root, Lock), ct);
         byte[] expected = await EvaluateAsync(root, ct);
-        return actual.AsSpan().SequenceEqual(expected) ? actual :
-            throw new InvalidDataException("SDK lock is stale or modified. Review project sdk plan and lock again.");
+        return actual.AsSpan().SequenceEqual(expected)
+            ? actual
+            : throw new InvalidDataException("SDK lock is stale or modified. Review project sdk plan and lock again.");
     }
 
     private static string CheckedPath(string root, string relative)
@@ -263,14 +293,16 @@ internal static class ProjectSdkResolution
         foreach (string segment in relative.Split('/'))
         {
             if (segment is "" or "." or ".." || segment.EndsWith('.') ||
-                segment.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '_' or '-')) || IsDeviceName(segment))
+                segment.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '_' or '-')) ||
+                IsDeviceName(segment))
             {
                 throw new InvalidDataException("Unsafe SDK path: " + relative);
             }
 
             path = Path.Combine(path, segment);
             FileInfo entry = new(path);
-            if (entry.LinkTarget is not null || (Path.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0))
+            if (entry.LinkTarget is not null ||
+                (Path.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0))
             {
                 throw new InvalidDataException("SDK paths must not contain links: " + relative);
             }
@@ -283,13 +315,15 @@ internal static class ProjectSdkResolution
     {
         string stem = segment.Split('.')[0].ToUpperInvariant();
         return stem is "CON" or "PRN" or "AUX" or "NUL" ||
-               (stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) || stem.StartsWith("LPT", StringComparison.Ordinal)) && char.IsAsciiDigit(stem[3]));
+               (stem.Length == 4 &&
+                (stem.StartsWith("COM", StringComparison.Ordinal) ||
+                 stem.StartsWith("LPT", StringComparison.Ordinal)) && char.IsAsciiDigit(stem[3]));
     }
 
     private static async Task<byte[]> ResourceAsync(string name, CancellationToken ct)
     {
         using Stream input = Assembly.GetExecutingAssembly().GetManifestResourceStream(Resources + name)
-            ?? throw new InvalidOperationException("Missing SDK resource: " + name);
+                             ?? throw new InvalidOperationException("Missing SDK resource: " + name);
         using StreamReader reader = new(input);
         return Encoding.UTF8.GetBytes((await reader.ReadToEndAsync(ct)).ReplaceLineEndings("\n"));
     }

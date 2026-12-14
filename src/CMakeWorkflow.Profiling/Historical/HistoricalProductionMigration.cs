@@ -20,15 +20,20 @@ internal static class HistoricalProductionMigration
     private const int MaxPlanBytes = 64 * 1024 * 1024;
 
     private sealed record Plan(string Run, string SourceHash, IReadOnlyList<HistoricalFileDigest> Files);
-    private sealed record Legacy(Plan Plan, HistoricalScheduleEvidence Schedule, JsonObject Manifest,
-        IReadOnlyList<HistoricalNumericalObservation> Measurements, IReadOnlyList<HistoricalSamplingPeriod> Periods);
+
+    private sealed record Legacy(
+        Plan Plan,
+        HistoricalScheduleEvidence Schedule,
+        JsonObject Manifest,
+        IReadOnlyList<HistoricalNumericalObservation> Measurements,
+        IReadOnlyList<HistoricalSamplingPeriod> Periods);
 
     internal static bool IsPlan(string path)
     {
         using FileStream file = File.OpenRead(path);
         Span<byte> prefix = stackalloc byte[Format.Length + 1];
         return file.ReadAtLeast(prefix, prefix.Length, throwOnEndOfStream: false) == prefix.Length &&
-            prefix[0] == Format.Length && prefix[1..].SequenceEqual(Encoding.UTF8.GetBytes(Format));
+               prefix[0] == Format.Length && prefix[1..].SequenceEqual(Encoding.UTF8.GetBytes(Format));
     }
 
     internal static bool CanPlan(string run) =>
@@ -53,6 +58,7 @@ internal static class HistoricalProductionMigration
             File.Delete(temporary);
             File.Delete(temporary + ".tmp");
         }
+
         return DocumentHash(bytes);
     }
 
@@ -66,12 +72,14 @@ internal static class HistoricalProductionMigration
         {
             throw new InvalidDataException("Historical production migration plan exceeds its length limit.");
         }
+
         byte[] planBytes = await File.ReadAllBytesAsync(planPath, ct);
         string approval = DocumentHash(planBytes);
         if (!string.Equals(approval, digest, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException("Historical production migration approval mismatch.");
         }
+
         Plan approved = Decode(planBytes);
         if (approved.Run != run)
         {
@@ -81,12 +89,15 @@ internal static class HistoricalProductionMigration
         using FileStream lease = Lock(run);
         if (HistoricalNumericalStore.IsNativeRun(run))
         {
-            (_, VerifiedHistoricalCompletion? completed) = await HistoricalNumericalStore.ReadAuthorityAsync(run, null, ct);
+            (_, VerifiedHistoricalCompletion? completed) =
+                await HistoricalNumericalStore.ReadAuthorityAsync(run, null, ct);
             if (completed?.Migration is not { } migration || migration.Approval != approval ||
                 migration.SourceHash != approved.SourceHash || migration.Backup != backup)
             {
-                throw new InvalidDataException("Native historical authority belongs to a different migration or admission.");
+                throw new InvalidDataException(
+                    "Native historical authority belongs to a different migration or admission.");
             }
+
             await VerifyFilesAsync(backup, approved.Files, ct);
             return;
         }
@@ -96,15 +107,18 @@ internal static class HistoricalProductionMigration
         {
             throw new InvalidDataException("Historical capture changed since the approved plan.");
         }
+
         if (!Directory.Exists(backup))
         {
             await BackupAsync(run, backup, approved.Files, ct);
         }
+
         await VerifyFilesAsync(backup, approved.Files, ct);
 
         string archive = Path.Combine(run, HistoricalNumericalStore.MigrationNamespaceName);
         DocumentStore receipts = await DocumentStore.InitializeHistoricalSeriesAsync(archive, ct);
-        string stagedPath = Record(run, HistoricalNumericalStore.MigrationNamespaceName + "/staged-" + Guid.NewGuid().ToString("N") + ".sqlite");
+        string stagedPath = Record(run,
+            HistoricalNumericalStore.MigrationNamespaceName + "/staged-" + Guid.NewGuid().ToString("N") + ".sqlite");
         await ArtifactStoreFiles.CopyAsync(Record(backup, JournalFile), stagedPath, ct);
 
         HistoricalNumericalStore writer = await HistoricalNumericalStore.OpenMigrationAsync(run, stagedPath, true, ct);
@@ -112,20 +126,26 @@ internal static class HistoricalProductionMigration
             original.Manifest["source_sha256"]!.AsObject(), original.Schedule.SourceIdentity);
         DocumentDescriptor admission = await writer.PublishAdmissionAsync(admitted, ct);
         HistoricalMigrationEvidence receipt = new(approval, approved.SourceHash,
-            approved.Files.Single(file => file.Path == Marker).Sha256, new(admission.Id.Value, admission.Blob.Value), backup);
-        DocumentDescriptor recorded = await receipts.PublishHistoricalSeriesAsync(receipt.Encode(), DocumentCodec.HistoricalMigrationCapnp,
+            approved.Files.Single(file => file.Path == Marker).Sha256, new(admission.Id.Value, admission.Blob.Value),
+            backup);
+        DocumentDescriptor recorded = await receipts.PublishHistoricalSeriesAsync(receipt.Encode(),
+            DocumentCodec.HistoricalMigrationCapnp,
             "receipt", ct);
         OrderedCommandJournal journal = new(run, historicalAuthority: true, journalPath: stagedPath);
         journal.PrepareHistoricalMigration(new(recorded.Id.Value, recorded.Blob.Value));
 
-        foreach (HistoricalNumericalObservation[] batch in original.Measurements.Chunk(HistoricalNumericalBatch.MaxObservations))
+        foreach (HistoricalNumericalObservation[] batch in original.Measurements.Chunk(HistoricalNumericalBatch
+                     .MaxObservations))
         {
             _ = await writer.AppendAsync(batch, ct);
         }
+
         DocumentDescriptor seal = await writer.SealAsync(ct);
-        HistoricalResultEvidence result = DagFlowHistoricalCapture.CaptureResult(run, original.Manifest, original.Periods, admission, seal);
+        HistoricalResultEvidence result =
+            DagFlowHistoricalCapture.CaptureResult(run, original.Manifest, original.Periods, admission, seal);
         _ = await writer.PublishResultAsync(result, ct);
-        long finished = DateTimeOffset.Parse(Field(original.Manifest, "finished_utc"), CultureInfo.InvariantCulture).UtcTicks;
+        long finished = DateTimeOffset.Parse(Field(original.Manifest, "finished_utc"), CultureInfo.InvariantCulture)
+            .UtcTicks;
         _ = await writer.PublishCompletionAsync(finished, ct);
 
         await VerifyFilesAsync(run, approved.Files, ct);
@@ -151,26 +171,31 @@ internal static class HistoricalProductionMigration
         JsonObject marker = await ObjectAsync(markerPath, ct);
         if (marker["schemaVersion"]?.GetValue<int>() is not (2 or 3) || Field(marker, "status") != "succeeded")
         {
-            throw new InvalidDataException("Migration requires a successful version-2 or version-3 historical completion.");
+            throw new InvalidDataException(
+                "Migration requires a successful version-2 or version-3 historical completion.");
         }
+
         OrderedCommandJournal journal = new(run);
         OrderedCommandJournal.HistoricalScheduleReference binding = journal.FindHistoricalSchedule()
-            ?? throw new InvalidDataException("Run the approved historical schedule migration before converting this completion.");
+                                                                    ?? throw new InvalidDataException(
+                                                                        "Run the approved historical schedule migration before converting this completion.");
         RequireNoJournalSidecars(Record(run, JournalFile));
         HistoricalScheduleEvidence schedule = await HistoricalScheduleDocuments.ReadAsync(run, binding, null, ct);
         ParsedRun legacy = await HistoricalHistoryReports.ParseAsync(run, ct)
-            ?? throw new InvalidDataException("Historical completion could not be verified.");
+                           ?? throw new InvalidDataException("Historical completion could not be verified.");
         JsonObject manifest = await ObjectAsync(Record(run, "manifest.json"), ct);
         string[] sourceFiles = [.. manifest["source_sha256"]!.AsObject().Select(pair => "source/" + pair.Key)];
         JsonObject pointers = manifest["diagnostic_frame_pointers"]?.AsObject()
-            ?? throw new InvalidDataException("Historical capture lacks retained diagnostic metadata.");
+                              ?? throw new InvalidDataException(
+                                  "Historical capture lacks retained diagnostic metadata.");
 
         Dictionary<string, OrderedCommandJournal.Entry> commands = journal.ReadHistoricalDispatch()
             .ToDictionary(entry => entry.Intent.Label, StringComparer.Ordinal);
         HashSet<string> files = new(StringComparer.Ordinal)
         {
             Marker, JournalFile, "manifest.json", "summary.json", "timings.jsonl", "counters.jsonl",
-            Relative(run, HistoricalScheduleDocuments.BlobPath(run, binding.Blob)), "historical.documents/documents.sqlite"
+            Relative(run, HistoricalScheduleDocuments.BlobPath(run, binding.Blob)),
+            "historical.documents/documents.sqlite"
         };
         files.UnionWith(sourceFiles);
         AddBinaries(manifest["binaries"]!.AsObject());
@@ -196,12 +221,15 @@ internal static class HistoricalProductionMigration
             {
                 throw new InvalidDataException("A legacy historical measurement lacks a committed outcome.");
             }
+
             byte[] raw = await journal.VerifyHistoricalDispatchAsync(entry, schedule, ordinal, ct)
-                ?? throw new InvalidDataException("A legacy historical measurement lacks retained raw output.");
+                         ?? throw new InvalidDataException(
+                             "A legacy historical measurement lacks retained raw output.");
             HistoricalNumericalObservation row = HistoricalNumericalProjection.ParseObservation(ordinal, schedule, raw);
             numerical.Add(row);
             (item.Kind == "time" ? timings : counters).Add(HistoricalNumericalProjection.Row(schedule, row));
         }
+
         await VerifyRowsAsync(Record(run, "timings.jsonl"), timings, ct);
         await VerifyRowsAsync(Record(run, "counters.jsonl"), counters, ct);
         JsonArray summary = DagFlowHistoricalCapture.Summarize(timings, counters);
@@ -215,11 +243,13 @@ internal static class HistoricalProductionMigration
         {
             periods.Add(new(label, false, value!.GetValue<uint>()));
             if (!commands.TryGetValue("fp-record-" + label, out OrderedCommandJournal.Entry? record) ||
-                record.Intent.Argv is not ["taskset", "-c", _, "perf", "record", "-o", _, "-e", _, "-c", string period, ..] ||
+                record.Intent.Argv is not
+                    ["taskset", "-c", _, "perf", "record", "-o", _, "-e", _, "-c", string period, ..] ||
                 !uint.TryParse(period, NumberStyles.None, CultureInfo.InvariantCulture, out uint parsed))
             {
                 throw new InvalidDataException("Missing committed frame-pointer sampling period.");
             }
+
             periods.Add(new(label, true, parsed));
         }
 
@@ -230,6 +260,7 @@ internal static class HistoricalProductionMigration
             ct.ThrowIfCancellationRequested();
             digests.Add(new(file, await CommandExecution.Sha256Async(Record(run, file), ct)));
         }
+
         return new(new(run, legacy.Run.SourceHash, digests), schedule, manifest, numerical, periods);
 
         void AddBinaries(JsonObject binaries)
@@ -248,9 +279,11 @@ internal static class HistoricalProductionMigration
         {
             if (await reader.ReadLineAsync(ct) != row.ToJsonString())
             {
-                throw new InvalidDataException("Legacy historical rows differ from their verified raw observations: " + path);
+                throw new InvalidDataException("Legacy historical rows differ from their verified raw observations: " +
+                                               path);
             }
         }
+
         if (await reader.ReadLineAsync(ct) is not null)
         {
             throw new InvalidDataException("Legacy historical rows contain extra observations.");
@@ -270,7 +303,9 @@ internal static class HistoricalProductionMigration
             bytes.Write(file.Path);
             bytes.Write(file.Sha256);
         }
-        return stream.Length <= MaxPlanBytes ? stream.ToArray()
+
+        return stream.Length <= MaxPlanBytes
+            ? stream.ToArray()
             : throw new InvalidDataException("Historical migration plan exceeds its length limit.");
     }
 
@@ -282,6 +317,7 @@ internal static class HistoricalProductionMigration
         {
             throw new InvalidDataException("Unsupported historical migration plan.");
         }
+
         string run = bytes.ReadString();
         string source = bytes.ReadString();
         int count = bytes.ReadInt32();
@@ -289,6 +325,7 @@ internal static class HistoricalProductionMigration
         {
             throw new InvalidDataException("Invalid historical migration inventory size.");
         }
+
         List<HistoricalFileDigest> files = new(count);
         string? previous = null;
         for (int i = 0; i < count; i++)
@@ -300,15 +337,19 @@ internal static class HistoricalProductionMigration
             {
                 throw new InvalidDataException("Invalid historical migration file identity.");
             }
+
             _ = Record(run, path);
             files.Add(new(path, sha));
             previous = path;
         }
-        return stream.Position == stream.Length ? new(run, source, files)
+
+        return stream.Position == stream.Length
+            ? new(run, source, files)
             : throw new InvalidDataException("Unexpected bytes after the historical migration plan.");
     }
 
-    private static async Task BackupAsync(string run, string backup, IReadOnlyList<HistoricalFileDigest> files, CancellationToken ct)
+    private static async Task BackupAsync(string run, string backup, IReadOnlyList<HistoricalFileDigest> files,
+        CancellationToken ct)
     {
         string stage = backup + "." + Guid.NewGuid().ToString("N");
         _ = Directory.CreateDirectory(stage);
@@ -320,12 +361,14 @@ internal static class HistoricalProductionMigration
                 _ = Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 await ArtifactStoreFiles.CopyAsync(Record(run, file.Path), target, ct);
             }
+
             await VerifyFilesAsync(stage, files, ct);
             foreach (string directory in Directory.EnumerateDirectories(stage, "*", SearchOption.AllDirectories)
-                .OrderByDescending(path => path.Length))
+                         .OrderByDescending(path => path.Length))
             {
                 DurableByteWriter.SyncDeploymentDirectory(directory);
             }
+
             DurableByteWriter.SyncDeploymentDirectory(stage);
             DurableByteWriter.PublishNewDirectory(stage, backup);
         }
@@ -338,13 +381,15 @@ internal static class HistoricalProductionMigration
         }
     }
 
-    private static async Task VerifyFilesAsync(string root, IReadOnlyList<HistoricalFileDigest> files, CancellationToken ct)
+    private static async Task VerifyFilesAsync(string root, IReadOnlyList<HistoricalFileDigest> files,
+        CancellationToken ct)
     {
         foreach (HistoricalFileDigest file in files)
         {
             if (await CommandExecution.Sha256Async(Record(root, file.Path), ct) != file.Sha256)
             {
-                throw new InvalidDataException("Historical source or backup differs from the approved file: " + file.Path);
+                throw new InvalidDataException("Historical source or backup differs from the approved file: " +
+                                               file.Path);
             }
         }
     }
@@ -355,7 +400,8 @@ internal static class HistoricalProductionMigration
         {
             if (Path.Exists(path + suffix))
             {
-                throw new InvalidDataException("Historical journal must be closed with no SQLite sidecars before conversion.");
+                throw new InvalidDataException(
+                    "Historical journal must be closed with no SQLite sidecars before conversion.");
             }
         }
     }
@@ -368,7 +414,8 @@ internal static class HistoricalProductionMigration
         string absolute = Path.GetFullPath(path);
         string relative = Path.GetRelativePath(run, absolute);
         return relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
-            Path.IsPathRooted(relative) ? Record(Path.GetDirectoryName(absolute)!, Path.GetFileName(absolute))
+               Path.IsPathRooted(relative)
+            ? Record(Path.GetDirectoryName(absolute)!, Path.GetFileName(absolute))
             : throw new ArgumentException("Historical migration outputs must be outside the run directory.");
     }
 
@@ -386,12 +433,14 @@ internal static class HistoricalProductionMigration
         {
             throw new InvalidDataException("Invalid historical migration path: " + relative);
         }
+
         string path = Path.Combine(root, relative);
         // Inspect every component, including an external backup's parents.
         for (string? current = path; current is not null; current = Path.GetDirectoryName(current))
         {
             ArtifactStoreFiles.RequireUnredirected(current);
         }
+
         return path;
     }
 

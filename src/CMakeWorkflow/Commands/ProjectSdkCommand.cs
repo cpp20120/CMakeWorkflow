@@ -6,8 +6,9 @@ namespace CMakeWorkflow.Commands;
 /// <summary>Materializes a versioned, standalone CMake project; execution stays in the existing workflow engine.</summary>
 internal static class ProjectSdkCommand
 {
-    private const string Usage = "project new SDK NAME DIRECTORY [--sdk-version VERSION] [--variants] [--environment-lock SHA256] | " +
-                                 "project tooling <plan|doctor|setup> [--json] [--yes --plan-sha SHA256] | project sdk <list|plan|lock|verify|workflow>";
+    private const string Usage =
+        "project new SDK NAME DIRECTORY [--sdk-version VERSION] [--variants] [--environment-lock SHA256] | " +
+        "project tooling <plan|doctor|setup> [--json] [--yes --plan-sha SHA256] | project sdk <list|plan|lock|verify|workflow>";
 
     internal static async Task<int> ExecuteAsync(string[] args, CancellationToken ct)
     {
@@ -15,6 +16,7 @@ internal static class ProjectSdkCommand
         {
             return await ProjectConfigurationCommand.ExecuteAsync(configuration, ct);
         }
+
         if (args is ["sdk", .. string[] sdkArgs])
         {
             return await ProjectSdkResolution.ExecuteAsync(sdkArgs, ct);
@@ -37,7 +39,9 @@ internal static class ProjectSdkCommand
             }
 
             return await ToolingCommand.ExecuteAsync(
-                [args[1], "--profile", "linux-clang", "--profile", "packaging", "--tool-policy", "ManagedOnly", .. tail], ct);
+            [
+                args[1], "--profile", "linux-clang", "--profile", "packaging", "--tool-policy", "ManagedOnly", .. tail
+            ], ct);
         }
 
         if (args is not ["new", string sdkName, string name, string directory, .. string[] options])
@@ -47,7 +51,13 @@ internal static class ProjectSdkCommand
 
         (string? version, string? environmentLock, bool variants) = ParseOptions(options);
         CreatedProject project = await DeveloperLifecycle.CreateProjectAsync(
-            new(sdkName, name, directory) { SdkVersion = version, EnvironmentLockSha256 = environmentLock, Variants = variants, InitializeDefaultLocks = false }, ct);
+            new(sdkName, name, directory)
+            {
+                SdkVersion = version,
+                EnvironmentLockSha256 = environmentLock,
+                Variants = variants,
+                InitializeDefaultLocks = false
+            }, ct);
         await Console.Out.WriteLineAsync(project.Directory);
         return 0;
     }
@@ -66,12 +76,13 @@ internal static class ProjectSdkCommand
                 case "--variants" when !variants: variants = true; break;
                 case "--sdk-version" when version is null && i + 1 < options.Length:
                     version = options[++i]; break;
-                case "--environment-lock" when environmentLock is null && i + 1 < options.Length && IsDigest(options[i + 1]):
+                case "--environment-lock"
+                    when environmentLock is null && i + 1 < options.Length && IsDigest(options[i + 1]):
                     environmentLock = options[++i]; break;
                 default: throw new ArgumentException(Usage);
             }
         }
+
         return (version, environmentLock, variants);
     }
-
 }

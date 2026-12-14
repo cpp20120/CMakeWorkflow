@@ -77,31 +77,31 @@ internal sealed class SourceAdapters(string root)
             .Replace("WaitCondition", "UntimedCV", StringComparison.Ordinal);
         string domain = Definition(header, "struct Domain {");
         string prefix = """
-                     #include "parking_fixture.hpp"
-                     class ParkingLot {
-                      public:
-                     WAITER;
-                     DOMAIN;
-                       std::array<uint32_t, 1> members_{0};
-                       OneEntry<Waiter> waiters_;
-                       OneEntry<Domain> domains_;
-                       OneEntry<std::atomic<uint64_t>> idle_;
-                       ParkingLot() {
-                         waiters_[0].word_index = 0;
-                         waiters_[0].bit = 1;
-                         domains_[0] = {0, 1, 1, 1};
-                       }
-                       uint64_t prepare(uint32_t) noexcept;
-                       void cancel(uint32_t) noexcept;
-                       void wait(uint32_t, uint64_t, uint32_t, const std::atomic<bool>&);
-                       void signal(uint32_t, bool);
-                       void wake_one(uint32_t);
-                       void wake_worker(uint32_t);
-                       bool wake_word(uint32_t, uint64_t);
-                       bool wake_domain(uint32_t);
-                     };
+                        #include "parking_fixture.hpp"
+                        class ParkingLot {
+                         public:
+                        WAITER;
+                        DOMAIN;
+                          std::array<uint32_t, 1> members_{0};
+                          OneEntry<Waiter> waiters_;
+                          OneEntry<Domain> domains_;
+                          OneEntry<std::atomic<uint64_t>> idle_;
+                          ParkingLot() {
+                            waiters_[0].word_index = 0;
+                            waiters_[0].bit = 1;
+                            domains_[0] = {0, 1, 1, 1};
+                          }
+                          uint64_t prepare(uint32_t) noexcept;
+                          void cancel(uint32_t) noexcept;
+                          void wait(uint32_t, uint64_t, uint32_t, const std::atomic<bool>&);
+                          void signal(uint32_t, bool);
+                          void wake_one(uint32_t);
+                          void wake_worker(uint32_t);
+                          bool wake_word(uint32_t, uint64_t);
+                          bool wake_domain(uint32_t);
+                        };
 
-                     """.Replace("WAITER", waiter, StringComparison.Ordinal)
+                        """.Replace("WAITER", waiter, StringComparison.Ordinal)
             .Replace("DOMAIN", domain, StringComparison.Ordinal);
         string[] methods =
         [
@@ -142,8 +142,8 @@ internal sealed class SourceAdapters(string root)
         }
 
         string replacement = retire[..offset] + "  model_finish_terminal(state);\n}\n"
-                                           + "void detail::CompletionState::model_finish_terminal(CompletionState* state) noexcept {\n"
-                                           + retire[offset..];
+                                              + "void detail::CompletionState::model_finish_terminal(CompletionState* state) noexcept {\n"
+                                              + retire[offset..];
         bodies = Once(bodies, retire, replacement);
         string edge = Definition(retire, "for (auto& edge : edges)");
         string edgeBody = edge[(edge.IndexOf('{', StringComparison.Ordinal) + 1)..^1];
@@ -159,34 +159,34 @@ internal sealed class SourceAdapters(string root)
         bodies = Regex.Replace(bodies, @"\berror\b", "error($)")
             .Replace("int failure;", "int failure{};", StringComparison.Ordinal);
         string result = """
-                     #include "model_support.hpp"
-                     #include <memory>
-                     #include <utility>
-                     #include <vector>
-                     #include <dagflow/detail/fuzz_points.hpp>
-                     class Handle;
-                     struct CompletionState;
-                     struct CompletionWaiter {
-                       struct Parking { void wake_worker(unsigned) { RL_ASSERT(false); } } parking;
-                       unsigned worker{};
-                       CompletionWaiter* next{};
-                     };
-                     template<class T> using RuntimeAllocator = std::allocator<T>;
-                     template<class T> struct ObjectDeleter { void operator()(T* state) const; };
+                        #include "model_support.hpp"
+                        #include <memory>
+                        #include <utility>
+                        #include <vector>
+                        #include <dagflow/detail/fuzz_points.hpp>
+                        class Handle;
+                        struct CompletionState;
+                        struct CompletionWaiter {
+                          struct Parking { void wake_worker(unsigned) { RL_ASSERT(false); } } parking;
+                          unsigned worker{};
+                          CompletionWaiter* next{};
+                        };
+                        template<class T> using RuntimeAllocator = std::allocator<T>;
+                        template<class T> struct ObjectDeleter { void operator()(T* state) const; };
 
-                     """ + credit + ";\n" + state + ";\n\n" + """
-                                                              inline std::ostream& operator<<(std::ostream& out, CompletionState::Dependents gate) {
-                                                                return out << unsigned(gate);
-                                                              }
-                                                              template<class T> void ObjectDeleter<T>::operator()(T* state) const {
-                                                                RL_ASSERT(state->credits.load(rl::memory_order_relaxed) == 0);
-                                                                RL_ASSERT(state->ready.load(rl::memory_order_relaxed));
-                                                                RL_ASSERT(!state->payload && state->dependents.empty() && !state->worker_waiters);
-                                                                // Storage remains pinned in the fixture; deallocation/reclamation is not modeled.
-                                                              }
-                                                              inline CompletionState::~CompletionState() = default;
+                        """ + credit + ";\n" + state + ";\n\n" + """
+                                                                 inline std::ostream& operator<<(std::ostream& out, CompletionState::Dependents gate) {
+                                                                   return out << unsigned(gate);
+                                                                 }
+                                                                 template<class T> void ObjectDeleter<T>::operator()(T* state) const {
+                                                                   RL_ASSERT(state->credits.load(rl::memory_order_relaxed) == 0);
+                                                                   RL_ASSERT(state->ready.load(rl::memory_order_relaxed));
+                                                                   RL_ASSERT(!state->payload && state->dependents.empty() && !state->worker_waiters);
+                                                                   // Storage remains pinned in the fixture; deallocation/reclamation is not modeled.
+                                                                 }
+                                                                 inline CompletionState::~CompletionState() = default;
 
-                                                              """ + bodies;
+                                                                 """ + bodies;
         result = result.Replace("std::exception_ptr", "int", StringComparison.Ordinal)
             .Replace("int failure;", "int failure{};", StringComparison.Ordinal);
         result = Once(result, "int error;", "rl::var<int> error;")
@@ -214,8 +214,8 @@ internal sealed class SourceAdapters(string root)
             "void IdleAccounting::worker_idle(", "void IdleAccounting::wait("
         ];
         string result = "#include \"idle_accounting_fixture.hpp\"\n"
-                     + Definition(source, "struct Total {") + ";\n" + state + ";\n"
-                     + string.Join("\n", methods.Select(m => Definition(source, m)));
+                        + Definition(source, "struct Total {") + ";\n" + state + ";\n"
+                        + string.Join("\n", methods.Select(m => Definition(source, m)));
         return Atomics(result).Replace("std::condition_variable", "rl::condition_variable", StringComparison.Ordinal);
     }
 
@@ -234,28 +234,28 @@ internal sealed class SourceAdapters(string root)
         string fields = header[start..end];
         string prefix = """
 
-                     #include "shutdown_fixture.hpp"
-                     class Pool {
-                      public:
-                     GUARD;
-                     FIELDS
-                       IdleAccounting* accounting_;
-                       ModelParking* parking_;
-                       std::array<ModelThread, 0> threads_;
-                       // All modeled callers of guard/shutdown are external. Workers publish
-                       // descendants directly, under their live parent accounting obligation.
-                       static constexpr Pool* tls_pool_ = nullptr;
-                       Pool(IdleAccounting& accounting, ModelParking& parking)
-                           : accounting_(&accounting), parking_(&parking) {}
-                       void close() noexcept;
-                       bool closed() const noexcept;
-                       void enter_publication();
-                       void leave_publication() noexcept;
-                       void shutdown();
-                       void wait_idle();
-                     };
+                        #include "shutdown_fixture.hpp"
+                        class Pool {
+                         public:
+                        GUARD;
+                        FIELDS
+                          IdleAccounting* accounting_;
+                          ModelParking* parking_;
+                          std::array<ModelThread, 0> threads_;
+                          // All modeled callers of guard/shutdown are external. Workers publish
+                          // descendants directly, under their live parent accounting obligation.
+                          static constexpr Pool* tls_pool_ = nullptr;
+                          Pool(IdleAccounting& accounting, ModelParking& parking)
+                              : accounting_(&accounting), parking_(&parking) {}
+                          void close() noexcept;
+                          bool closed() const noexcept;
+                          void enter_publication();
+                          void leave_publication() noexcept;
+                          void shutdown();
+                          void wait_idle();
+                        };
 
-                     """.Replace("GUARD", guard, StringComparison.Ordinal)
+                        """.Replace("GUARD", guard, StringComparison.Ordinal)
             .Replace("FIELDS", fields, StringComparison.Ordinal);
         string[] methods =
         [

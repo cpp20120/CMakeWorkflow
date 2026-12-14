@@ -85,18 +85,22 @@ public sealed class DocumentSession : IDisposable
     {
         DocumentCodec.WorkflowJson => InspectStoredBytes(WorkflowDocuments.ReadJson),
         DocumentCodec.WorkflowCapnp when Verification.Wire => InspectWorkflow(WorkflowEncoding.Materialize),
-        DocumentCodec.ProductionWorkflowCapnp when Verification.Wire => InspectWire(ProductionWorkflowCodec.Materialize),
+        DocumentCodec.ProductionWorkflowCapnp when Verification.Wire =>
+            InspectWire(ProductionWorkflowCodec.Materialize),
         DocumentCodec.WorkflowCapnp or DocumentCodec.ProductionWorkflowCapnp =>
             InspectBytes(Descriptor.Codec, static (bytes, codec) => WorkflowDocuments.ReadBinary(bytes, codec)),
         DocumentCodec.None => throw new InvalidDataException("Missing workflow codec."),
         DocumentCodec.ExecutionPlanCapnp or DocumentCodec.ExecutionReportCapnp or DocumentCodec.PipelineManifestCapnp
-            or DocumentCodec.FuzzResultCapnp or DocumentCodec.FuzzCorpusCapnp or DocumentCodec.HistoricalScheduleCapnp or DocumentCodec.FuzzDefinitionCapnp
+            or DocumentCodec.FuzzResultCapnp or DocumentCodec.FuzzCorpusCapnp or DocumentCodec.HistoricalScheduleCapnp
+            or DocumentCodec.FuzzDefinitionCapnp
             or DocumentCodec.MutationDefinitionCapnp or DocumentCodec.MutationResultCapnp
             or DocumentCodec.QueueMutationDefinitionCapnp or DocumentCodec.QueueMutationResultCapnp
-            or DocumentCodec.WeakMemoryDefinitionCapnp or DocumentCodec.WeakMemoryResultCapnp or DocumentCodec.HistoricalNumericalCapnp
+            or DocumentCodec.WeakMemoryDefinitionCapnp or DocumentCodec.WeakMemoryResultCapnp
+            or DocumentCodec.HistoricalNumericalCapnp
             or DocumentCodec.HistoricalSealCapnp or DocumentCodec.HistoricalAdmissionCapnp
             or DocumentCodec.HistoricalResultCapnp or DocumentCodec.HistoricalCompletionCapnp
-            or DocumentCodec.HistoricalSeriesAdmissionCapnp or DocumentCodec.HistoricalSeriesCompletionCapnp or DocumentCodec.HistoricalMigrationCapnp or DocumentCodec.WorkspaceEvidenceCapnp =>
+            or DocumentCodec.HistoricalSeriesAdmissionCapnp or DocumentCodec.HistoricalSeriesCompletionCapnp
+            or DocumentCodec.HistoricalMigrationCapnp or DocumentCodec.WorkspaceEvidenceCapnp =>
             throw new InvalidOperationException("This evidence document has no workflow manifest projection."),
         _ => throw new InvalidDataException("Unsupported workflow codec.")
     };

@@ -27,6 +27,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
     private readonly IOperationCheckpointEvidenceCodec checkpointCodec;
     private readonly string workspace;
     private readonly FileStream? deploymentLease;
+
     /// <summary>Persistent ledger workspace identity used to scope operation ownership.</summary>
     public string WorkspaceId { get; }
 
@@ -102,124 +103,127 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             Execute(static command => command.CommandText = "PRAGMA busy_timeout=30000;");
             if (!readOnly)
             {
-                Execute(static command => command.CommandText = "CREATE TABLE IF NOT EXISTS workspace_identity (id TEXT NOT NULL PRIMARY KEY);");
+                Execute(static command => command.CommandText =
+                    "CREATE TABLE IF NOT EXISTS workspace_identity (id TEXT NOT NULL PRIMARY KEY);");
             }
 
             if (!readOnly)
             {
                 Execute(static command => command.CommandText = """
-                        CREATE TABLE IF NOT EXISTS accepted_workflows (
-                          request_id TEXT NOT NULL PRIMARY KEY,
-                          operation_id TEXT NOT NULL UNIQUE,
-                          request_digest TEXT NOT NULL,
-                          manifest_sha256 TEXT NOT NULL,
-                          manifest_base_directory TEXT NOT NULL,
-                          snapshot BLOB NOT NULL,
-                          state TEXT NOT NULL CHECK(state IN ('accepted_not_dispatched', 'dispatch_authorized'))
-                        );
-                        """);
+                                                                CREATE TABLE IF NOT EXISTS accepted_workflows (
+                                                                  request_id TEXT NOT NULL PRIMARY KEY,
+                                                                  operation_id TEXT NOT NULL UNIQUE,
+                                                                  request_digest TEXT NOT NULL,
+                                                                  manifest_sha256 TEXT NOT NULL,
+                                                                  manifest_base_directory TEXT NOT NULL,
+                                                                  snapshot BLOB NOT NULL,
+                                                                  state TEXT NOT NULL CHECK(state IN ('accepted_not_dispatched', 'dispatch_authorized'))
+                                                                );
+                                                                """);
             }
+
             // Additive migration. Old accepted_workflows remain unmodified and
             // mean 'workflow'; new non-CMake operations carry a durable domain tag.
             if (!readOnly)
             {
                 Execute(static command => command.CommandText = """
-                        CREATE TABLE IF NOT EXISTS operation_domains (
-                          operation_id TEXT NOT NULL PRIMARY KEY,
-                          domain_kind TEXT NOT NULL,
-                          FOREIGN KEY(operation_id) REFERENCES accepted_workflows(operation_id)
-                        );
-                        """);
+                                                                CREATE TABLE IF NOT EXISTS operation_domains (
+                                                                  operation_id TEXT NOT NULL PRIMARY KEY,
+                                                                  domain_kind TEXT NOT NULL,
+                                                                  FOREIGN KEY(operation_id) REFERENCES accepted_workflows(operation_id)
+                                                                );
+                                                                """);
             }
 
             if (!readOnly)
             {
                 Execute(static command => command.CommandText = """
-                        CREATE TABLE IF NOT EXISTS dispatch_checkpoints (
-                          operation_id TEXT NOT NULL PRIMARY KEY,
-                          run_directory TEXT NOT NULL,
-                          checkpoint_sha256 TEXT NOT NULL,
-                          FOREIGN KEY(operation_id) REFERENCES accepted_workflows(operation_id)
-                        );
-                        """);
+                                                                CREATE TABLE IF NOT EXISTS dispatch_checkpoints (
+                                                                  operation_id TEXT NOT NULL PRIMARY KEY,
+                                                                  run_directory TEXT NOT NULL,
+                                                                  checkpoint_sha256 TEXT NOT NULL,
+                                                                  FOREIGN KEY(operation_id) REFERENCES accepted_workflows(operation_id)
+                                                                );
+                                                                """);
             }
 
             if (!readOnly)
             {
                 Execute(static command => command.CommandText = """
-                        CREATE TABLE IF NOT EXISTS operation_results_reservations (
-                          run_directory TEXT NOT NULL PRIMARY KEY,
-                          operation_id TEXT NOT NULL UNIQUE,
-                          FOREIGN KEY(operation_id) REFERENCES accepted_workflows(operation_id)
-                        );
-                        """);
+                                                                CREATE TABLE IF NOT EXISTS operation_results_reservations (
+                                                                  run_directory TEXT NOT NULL PRIMARY KEY,
+                                                                  operation_id TEXT NOT NULL UNIQUE,
+                                                                  FOREIGN KEY(operation_id) REFERENCES accepted_workflows(operation_id)
+                                                                );
+                                                                """);
             }
 
             if (!readOnly)
             {
                 Execute(static command => command.CommandText = """
-                        CREATE TABLE IF NOT EXISTS operation_finalizations (
-                          operation_id TEXT NOT NULL PRIMARY KEY,
-                          run_directory TEXT NOT NULL,
-                          report_sha256 TEXT NOT NULL,
-                          terminal_state TEXT NOT NULL CHECK(terminal_state IN ('succeeded','failed','canceled')),
-                          exit_code INTEGER NOT NULL,
-                          FOREIGN KEY(operation_id) REFERENCES accepted_workflows(operation_id)
-                        );
-                        """);
+                                                                CREATE TABLE IF NOT EXISTS operation_finalizations (
+                                                                  operation_id TEXT NOT NULL PRIMARY KEY,
+                                                                  run_directory TEXT NOT NULL,
+                                                                  report_sha256 TEXT NOT NULL,
+                                                                  terminal_state TEXT NOT NULL CHECK(terminal_state IN ('succeeded','failed','canceled')),
+                                                                  exit_code INTEGER NOT NULL,
+                                                                  FOREIGN KEY(operation_id) REFERENCES accepted_workflows(operation_id)
+                                                                );
+                                                                """);
             }
 
             if (!readOnly)
             {
                 Execute(static command => command.CommandText = """
-                        CREATE TABLE IF NOT EXISTS operation_cancellations (
-                          operation_id TEXT NOT NULL PRIMARY KEY,
-                          revision INTEGER NOT NULL CHECK(revision = 1),
-                          requested_at TEXT NOT NULL,
-                          FOREIGN KEY(operation_id) REFERENCES accepted_workflows(operation_id)
-                        );
-                        """);
+                                                                CREATE TABLE IF NOT EXISTS operation_cancellations (
+                                                                  operation_id TEXT NOT NULL PRIMARY KEY,
+                                                                  revision INTEGER NOT NULL CHECK(revision = 1),
+                                                                  requested_at TEXT NOT NULL,
+                                                                  FOREIGN KEY(operation_id) REFERENCES accepted_workflows(operation_id)
+                                                                );
+                                                                """);
             }
 
             if (!readOnly)
             {
                 Execute(static command => command.CommandText = """
-                        CREATE TABLE IF NOT EXISTS operation_reconciliations (
-                          operation_id TEXT NOT NULL PRIMARY KEY,
-                          revision INTEGER NOT NULL CHECK(revision = 1),
-                          decision TEXT NOT NULL CHECK(decision IN ('needs_attention','outcome_unknown')),
-                          note TEXT NOT NULL,
-                          decided_at TEXT NOT NULL,
-                          FOREIGN KEY(operation_id) REFERENCES accepted_workflows(operation_id)
-                        );
-                        """);
+                                                                CREATE TABLE IF NOT EXISTS operation_reconciliations (
+                                                                  operation_id TEXT NOT NULL PRIMARY KEY,
+                                                                  revision INTEGER NOT NULL CHECK(revision = 1),
+                                                                  decision TEXT NOT NULL CHECK(decision IN ('needs_attention','outcome_unknown')),
+                                                                  note TEXT NOT NULL,
+                                                                  decided_at TEXT NOT NULL,
+                                                                  FOREIGN KEY(operation_id) REFERENCES accepted_workflows(operation_id)
+                                                                );
+                                                                """);
             }
 
             if (!readOnly)
             {
                 Execute(static command => command.CommandText = """
-                        CREATE TABLE IF NOT EXISTS operation_resume_admissions (
-                          operation_id TEXT NOT NULL PRIMARY KEY,
-                          reconciliation_revision INTEGER NOT NULL,
-                          revision INTEGER NOT NULL CHECK(revision = 2),
-                          admitted_at TEXT NOT NULL,
-                          FOREIGN KEY(operation_id) REFERENCES accepted_workflows(operation_id)
-                        );
-                        """);
+                                                                CREATE TABLE IF NOT EXISTS operation_resume_admissions (
+                                                                  operation_id TEXT NOT NULL PRIMARY KEY,
+                                                                  reconciliation_revision INTEGER NOT NULL,
+                                                                  revision INTEGER NOT NULL CHECK(revision = 2),
+                                                                  admitted_at TEXT NOT NULL,
+                                                                  FOREIGN KEY(operation_id) REFERENCES accepted_workflows(operation_id)
+                                                                );
+                                                                """);
             }
 
             if (!readOnly)
             {
                 Execute(static command => command.CommandText = """
-                        CREATE TABLE IF NOT EXISTS operation_resume_attempts (
-                          operation_id TEXT NOT NULL PRIMARY KEY,
-                          attempt_id TEXT NOT NULL UNIQUE,
-                          checkpoint_sha256 TEXT NOT NULL,
-                          started_at TEXT NOT NULL,
-                          FOREIGN KEY(operation_id) REFERENCES accepted_workflows(operation_id)
-                        );
-                        """);
+                                                                CREATE TABLE IF NOT EXISTS operation_resume_attempts (
+                                                                  operation_id TEXT NOT NULL PRIMARY KEY,
+                                                                  attempt_id TEXT NOT NULL UNIQUE,
+                                                                  checkpoint_sha256 TEXT NOT NULL,
+                                                                  started_at TEXT NOT NULL,
+                                                                  FOREIGN KEY(operation_id) REFERENCES accepted_workflows(operation_id)
+                                                                );
+                                                                """);
             }
+
             // Keep the exact bound process checkpoint as recovery evidence. Old rows
             // remain readable; missing evidence cannot authorize process resume.
             if (!readOnly)
@@ -237,13 +241,16 @@ public sealed partial class DurableAcceptanceStore : IDisposable
                         hasBytes |= reader.GetString(1) == "checkpoint_bytes";
                     }
                 }
+
                 if (!hasBytes)
                 {
                     columns.CommandText = "ALTER TABLE dispatch_checkpoints ADD COLUMN checkpoint_bytes BLOB;";
                     _ = columns.ExecuteNonQuery();
                 }
+
                 migration.Commit();
             }
+
             // Upgrade the original acceptance-only schema in place, without dropping
             // accepted requests or immutable snapshots. Schema change is transactional.
             if (!readOnly)
@@ -254,12 +261,12 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             if (!readOnly)
             {
                 Execute(static command => command.CommandText = """
-                        CREATE TABLE IF NOT EXISTS workflow_selections (
-                          operation_id TEXT NOT NULL PRIMARY KEY,
-                          node_ids TEXT NOT NULL,
-                          FOREIGN KEY(operation_id) REFERENCES accepted_workflows(operation_id)
-                        );
-                        """);
+                                                                CREATE TABLE IF NOT EXISTS workflow_selections (
+                                                                  operation_id TEXT NOT NULL PRIMARY KEY,
+                                                                  node_ids TEXT NOT NULL,
+                                                                  FOREIGN KEY(operation_id) REFERENCES accepted_workflows(operation_id)
+                                                                );
+                                                                """);
             }
 
             if (!readOnly)
@@ -270,12 +277,12 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             if (!readOnly)
             {
                 Execute(static command => command.CommandText = """
-                        CREATE TABLE IF NOT EXISTS operation_source_snapshots (
-                          operation_id TEXT NOT NULL PRIMARY KEY,
-                          snapshot_id TEXT NOT NULL CHECK(length(snapshot_id) = 64),
-                          FOREIGN KEY(operation_id) REFERENCES accepted_workflows(operation_id)
-                        );
-                        """);
+                                                                CREATE TABLE IF NOT EXISTS operation_source_snapshots (
+                                                                  operation_id TEXT NOT NULL PRIMARY KEY,
+                                                                  snapshot_id TEXT NOT NULL CHECK(length(snapshot_id) = 64),
+                                                                  FOREIGN KEY(operation_id) REFERENCES accepted_workflows(operation_id)
+                                                                );
+                                                                """);
             }
 
             using SqliteTransaction? transaction = readOnly ? null : connection.BeginTransaction();
@@ -311,7 +318,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         using SqliteCommand inspect = connection.CreateCommand();
         inspect.CommandText = "SELECT sql FROM sqlite_master WHERE type='table' AND name='accepted_workflows';";
         string definition = (string?)inspect.ExecuteScalar() ??
-                         throw new InvalidDataException("Missing acceptance table.");
+                            throw new InvalidDataException("Missing acceptance table.");
         if (definition.Contains("'dispatch_authorized'", StringComparison.Ordinal))
         {
             return;
@@ -373,7 +380,8 @@ public sealed partial class DurableAcceptanceStore : IDisposable
 
     internal DurableImmutableRequest NormalizeWorkflowRequest(WorkflowStartRequest request)
     {
-        (string clientRequestId, string manifestPath, string expectedManifestSha256, int jobs, string resultsDirectory) = request;
+        (string clientRequestId, string manifestPath, string expectedManifestSha256, int jobs,
+            string resultsDirectory) = request;
         ArgumentNullException.ThrowIfNull(expectedManifestSha256);
         if (string.IsNullOrWhiteSpace(clientRequestId) || clientRequestId.Length > 128 || jobs < 1
             || !Path.IsPathFullyQualified(manifestPath) || !Path.IsPathFullyQualified(resultsDirectory)
@@ -386,31 +394,41 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         WorkspaceReadPaths paths = new(workspace);
         string source = paths.Require(manifestPath);
         string result = paths.Require(resultsDirectory);
-        if (NativeWorkflowPreparation.Contains(workspace, source) || NativeWorkflowPreparation.Contains(workspace, result))
+        if (NativeWorkflowPreparation.Contains(workspace, source) ||
+            NativeWorkflowPreparation.Contains(workspace, result))
         {
             throw new InvalidOperationException("native_preparation_requires_binary_admission");
         }
+
         string[] selection = WorkflowNodeSelection.Normalize(request.Only);
-        string? selectionJson = selection.Length == 0 ? null
+        string? selectionJson = selection.Length == 0
+            ? null
             : JsonSerializer.Serialize(selection, OperationLedgerJson.Default.StringArray);
         string identity = string.Join("\n", "workflow/start:v1", source,
-            expectedManifestSha256.ToUpperInvariant(), jobs.ToString(System.Globalization.CultureInfo.InvariantCulture), result);
+            expectedManifestSha256.ToUpperInvariant(), jobs.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            result);
         string digest = Hex(Encoding.UTF8.GetBytes(identity));
         if (selectionJson is not null)
         {
             digest = Hex(Encoding.UTF8.GetBytes($"workflow/start:selection:v1\n{digest}\n{selectionJson}"));
         }
-        (HistoryPolicyMode historyMode, string? historyDatabase) = WorkflowHistoryPolicy.Normalize(request.HistoryPolicy, paths);
+
+        (HistoryPolicyMode historyMode, string? historyDatabase) =
+            WorkflowHistoryPolicy.Normalize(request.HistoryPolicy, paths);
         if (historyDatabase is not null)
         {
-            digest = Hex(Encoding.UTF8.GetBytes($"workflow/start:history:v1\n{digest}\n{historyMode}\n{historyDatabase}"));
+            digest = Hex(
+                Encoding.UTF8.GetBytes($"workflow/start:history:v1\n{digest}\n{historyMode}\n{historyDatabase}"));
         }
+
         if (request.SourceSnapshotId is { } sourceSnapshotId)
         {
             // Extend rather than change the legacy digest: existing unsourced retries
             // retain their exact request identity and on-disk compatibility.
-            digest = Hex(Encoding.UTF8.GetBytes($"workflow/start:source:v1\n{digest}\n{sourceSnapshotId.ToUpperInvariant()}"));
+            digest = Hex(
+                Encoding.UTF8.GetBytes($"workflow/start:source:v1\n{digest}\n{sourceSnapshotId.ToUpperInvariant()}"));
         }
+
         // Do not resolve paths again between digest derivation and admission.
         return new DurableImmutableRequest(clientRequestId, source,
             expectedManifestSha256, result, digest, WorkflowSelection: selectionJson, HistoryDatabase: historyDatabase,
@@ -439,11 +457,13 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         WorkspaceReadPaths paths = new(workspace);
         string source = paths.Require(request.SnapshotPath);
         string result = paths.Require(request.ResultsDirectory);
-        AcceptedWorkflow accepted = AcceptImmutableCanonical(request with { SnapshotPath = source, ResultsDirectory = result });
+        AcceptedWorkflow accepted =
+            AcceptImmutableCanonical(request with { SnapshotPath = source, ResultsDirectory = result });
         if (UsesNativeJsonAdmission && request.DomainKind == "process")
         {
             _ = ReadProcessPlan(accepted.OperationId);
         }
+
         return accepted;
     }
 
@@ -457,7 +477,8 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         }
     }
 
-    private AcceptedWorkflow AcceptImmutableCanonical(DurableImmutableRequest request, BinaryWorkflowInput? binary = null)
+    private AcceptedWorkflow AcceptImmutableCanonical(DurableImmutableRequest request,
+        BinaryWorkflowInput? binary = null)
     {
         string source = request.SnapshotPath;
         _ = request.ResultsDirectory;
@@ -484,7 +505,8 @@ public sealed partial class DurableAcceptanceStore : IDisposable
                 AcceptedWorkflow existing = new(WorkspaceId, reader.GetString(0), clientRequestId,
                     reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4))
                 {
-                    CanceledBeforeDispatch = reader.GetString(4) == "cancel_requested" && reader.GetString(5) == "accepted_not_dispatched"
+                    CanceledBeforeDispatch = reader.GetString(4) == "cancel_requested" &&
+                                             reader.GetString(5) == "accepted_not_dispatched"
                 };
                 return existing;
             }
@@ -512,12 +534,15 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             {
                 throw new InvalidOperationException("stale_manifest");
             }
+
             ProcessWorkflowManifest process = ProcessWorkflowDomain.ReadPlan(snapshot, new(workspace));
-            if (request.HistoryDatabase is not null && process.Nodes[0].Node is null)
+            if (request.HistoryDatabase is not null && process.Nodes[0] is { Node: null, DotNet: null })
             {
-                throw new InvalidDataException("Process History requires a typed Node.js workflow.");
+                throw new InvalidDataException("Process History requires a typed Node.js or .NET workflow.");
             }
-            processFrame = NativeProcessInput.Encode(process, Convert.ToHexString(Convert.FromHexString(expectedManifestSha256)));
+
+            processFrame = NativeProcessInput.Encode(process,
+                Convert.ToHexString(Convert.FromHexString(expectedManifestSha256)));
         }
 
         string operationId = Guid.NewGuid().ToString("N");
@@ -554,7 +579,8 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         {
             using SqliteCommand insertSource = connection.CreateCommand();
             insertSource.Transaction = transaction;
-            insertSource.CommandText = "INSERT INTO operation_source_snapshots(operation_id,snapshot_id) VALUES($id,$snapshot);";
+            insertSource.CommandText =
+                "INSERT INTO operation_source_snapshots(operation_id,snapshot_id) VALUES($id,$snapshot);";
             _ = insertSource.Parameters.AddWithValue("$id", operationId);
             _ = insertSource.Parameters.AddWithValue("$snapshot", sourceSnapshotId.ToUpperInvariant());
             _ = insertSource.ExecuteNonQuery();
@@ -628,9 +654,10 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         if (request.Limit is < 1 or > 200 ||
             (request.State is not null && request.State is not
                 ("accepted_not_dispatched" or "dispatch_authorized" or "cancel_requested" or
-                 "succeeded" or "failed" or "canceled")) ||
+                "succeeded" or "failed" or "canceled")) ||
             (request.Domain is not null && (request.Domain.Length is < 1 or > 64 ||
-                request.Domain.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '_' or '-')))) ||
+                                            request.Domain.Any(c =>
+                                                !(char.IsAsciiLetterOrDigit(c) || c is '_' or '-')))) ||
             (request.Cursor is not null && request.Cursor.Length is < 1 or > 512))
         {
             throw new ArgumentException("Invalid operation list query.");
@@ -656,6 +683,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             watermark = (long)max.ExecuteScalar()!;
             before = long.MaxValue;
         }
+
         if (watermark == 0)
         {
             return new(1, [], null);
@@ -665,22 +693,23 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         using SqliteCommand check = connection.CreateCommand();
         check.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='operation_domains';";
         bool hasDomains = check.ExecuteScalar() is not null;
-        const string effectiveState = "COALESCE(f.terminal_state, CASE WHEN c.operation_id IS NOT NULL THEN 'cancel_requested' ELSE a.state END)";
+        const string effectiveState =
+            "COALESCE(f.terminal_state, CASE WHEN c.operation_id IS NOT NULL THEN 'cancel_requested' ELSE a.state END)";
         string domain = hasDomains ? "COALESCE(d.domain_kind, 'workflow')" : "'workflow'";
         using SqliteCommand cmd = connection.CreateCommand();
         cmd.CommandText = $"""
-            SELECT a.rowid, a.operation_id, a.request_id, a.manifest_sha256,
-                   a.manifest_base_directory, {effectiveState}, {domain}
-            FROM accepted_workflows a
-            LEFT JOIN operation_finalizations f ON f.operation_id = a.operation_id
-            LEFT JOIN operation_cancellations c ON c.operation_id = a.operation_id
-            {(hasDomains ? "LEFT JOIN operation_domains d ON d.operation_id = a.operation_id" : "")}
-            WHERE a.rowid <= $watermark AND a.rowid < $before
-              AND ($state IS NULL OR {effectiveState} = $state)
-              AND ($domain IS NULL OR {domain} = $domain)
-            ORDER BY a.rowid DESC
-            LIMIT $limit;
-            """;
+                           SELECT a.rowid, a.operation_id, a.request_id, a.manifest_sha256,
+                                  a.manifest_base_directory, {effectiveState}, {domain}
+                           FROM accepted_workflows a
+                           LEFT JOIN operation_finalizations f ON f.operation_id = a.operation_id
+                           LEFT JOIN operation_cancellations c ON c.operation_id = a.operation_id
+                           {(hasDomains ? "LEFT JOIN operation_domains d ON d.operation_id = a.operation_id" : "")}
+                           WHERE a.rowid <= $watermark AND a.rowid < $before
+                             AND ($state IS NULL OR {effectiveState} = $state)
+                             AND ($domain IS NULL OR {domain} = $domain)
+                           ORDER BY a.rowid DESC
+                           LIMIT $limit;
+                           """;
         _ = cmd.Parameters.AddWithValue("$watermark", watermark);
         _ = cmd.Parameters.AddWithValue("$before", before);
         _ = cmd.Parameters.AddWithValue("$state", (object?)request.State ?? DBNull.Value);
@@ -694,14 +723,21 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             while (reader.Read())
             {
                 ct.ThrowIfCancellationRequested();
-                if (items.Count == request.Limit) { hasMore = true; break; }
+                if (items.Count == request.Limit)
+                {
+                    hasMore = true;
+                    break;
+                }
+
                 lastRowId = reader.GetInt64(0);
                 items.Add(new OperationReference(WorkspaceId, reader.GetString(1), reader.GetString(2),
                     reader.GetString(6), reader.GetString(5), reader.GetString(3), reader.GetString(4)));
             }
         }
+
         return new(1, items, hasMore
-            ? EncodeOperationCursor(watermark, lastRowId, request.State, request.Domain) : null);
+            ? EncodeOperationCursor(watermark, lastRowId, request.State, request.Domain)
+            : null);
     }
 
     private string EncodeOperationCursor(long watermark, long before, string? state, string? domain)
@@ -727,12 +763,12 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             string[] fields = Encoding.UTF8.GetString(Convert.FromBase64String(encoded + new string('=', padding)))
                 .Split('|');
             return fields.Length != 6 || fields[0] != "v1" || fields[1] != WorkspaceId ||
-                fields[4] != (state ?? "") || fields[5] != (domain ?? "") ||
-                !long.TryParse(fields[2], System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture, out long watermark) ||
-                !long.TryParse(fields[3], System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture, out long before) ||
-                watermark < 1 || before < 1 || before > watermark
+                   fields[4] != (state ?? "") || fields[5] != (domain ?? "") ||
+                   !long.TryParse(fields[2], System.Globalization.NumberStyles.None,
+                       System.Globalization.CultureInfo.InvariantCulture, out long watermark) ||
+                   !long.TryParse(fields[3], System.Globalization.NumberStyles.None,
+                       System.Globalization.CultureInfo.InvariantCulture, out long before) ||
+                   watermark < 1 || before < 1 || before > watermark
                 ? throw new FormatException()
                 : ((long Watermark, long Before))(watermark, before);
         }
@@ -754,7 +790,8 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             ? new(WorkspaceId, reader.GetString(0), clientRequestId, reader.GetString(1),
                 reader.GetString(2), reader.GetString(3), reader.GetString(4))
             {
-                CanceledBeforeDispatch = reader.GetString(4) == "cancel_requested" && reader.GetString(5) == "accepted_not_dispatched"
+                CanceledBeforeDispatch = reader.GetString(4) == "cancel_requested" &&
+                                         reader.GetString(5) == "accepted_not_dispatched"
             }
             : null;
     }
@@ -771,14 +808,17 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             ? new(WorkspaceId, operationId, reader.GetString(0), reader.GetString(1),
                 reader.GetString(2), reader.GetString(3), reader.GetString(4))
             {
-                CanceledBeforeDispatch = reader.GetString(4) == "cancel_requested" && reader.GetString(5) == "accepted_not_dispatched"
+                CanceledBeforeDispatch = reader.GetString(4) == "cancel_requested" &&
+                                         reader.GetString(5) == "accepted_not_dispatched"
             }
             : null;
     }
 
     // Inspection does not read mutable run.json or infer whether a process is alive.
     // A dispatch authorization is not proof of a completed external effect.
-    [SuppressMessage("Design", "CA1034", Justification = "Store-scoped projection joining acceptance, dispatch binding and reconciliation; RecoveryView maps it to the separate Host RPC DTO.")]
+    [SuppressMessage("Design", "CA1034",
+        Justification =
+            "Store-scoped projection joining acceptance, dispatch binding and reconciliation; RecoveryView maps it to the separate Host RPC DTO.")]
     public sealed record RecoveryInspection(
         string OperationId,
         string AcceptanceState,
@@ -799,6 +839,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         {
             throw new ArgumentException("Invalid operation ID.", nameof(operationId));
         }
+
         using SqliteTransaction? tx = UsesIncrementalDispatch ? connection.BeginTransaction(deferred: true) : null;
         // Old stores opened read-only may not have the reconciliation table yet.
         using SqliteCommand schema = connection.CreateCommand();
@@ -813,14 +854,14 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         // Preserve the legacy projection for read-only stores without reconciliation tables.
         // Each assignment is a literal SQL statement, never constructed from input.
         cmd.CommandText = """
-                              SELECT a.state, f.terminal_state, c.operation_id, d.run_directory,
-                              d.checkpoint_sha256, NULL, NULL, NULL
-                              FROM accepted_workflows a
-                              LEFT JOIN operation_finalizations f ON f.operation_id=a.operation_id
-                              LEFT JOIN operation_cancellations c ON c.operation_id=a.operation_id
-                              LEFT JOIN dispatch_checkpoints d ON d.operation_id=a.operation_id
-                              WHERE a.operation_id=$id;
-                              """;
+                          SELECT a.state, f.terminal_state, c.operation_id, d.run_directory,
+                          d.checkpoint_sha256, NULL, NULL, NULL
+                          FROM accepted_workflows a
+                          LEFT JOIN operation_finalizations f ON f.operation_id=a.operation_id
+                          LEFT JOIN operation_cancellations c ON c.operation_id=a.operation_id
+                          LEFT JOIN dispatch_checkpoints d ON d.operation_id=a.operation_id
+                          WHERE a.operation_id=$id;
+                          """;
         if (hasDecisions)
         {
             cmd.CommandText = """
@@ -834,6 +875,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
                               WHERE a.operation_id=$id;
                               """;
         }
+
         if (hasDecisions && hasResume)
         {
             cmd.CommandText = """
@@ -856,7 +898,8 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             throw new KeyNotFoundException("Unknown operation.");
         }
 
-        RecoveryInspection result = new(operationId, reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1),
+        RecoveryInspection result = new(operationId, reader.GetString(0),
+            reader.IsDBNull(1) ? null : reader.GetString(1),
             !reader.IsDBNull(2), reader.IsDBNull(3) ? null : reader.GetString(3),
             reader.IsDBNull(4) ? null : reader.GetString(4),
             reader.IsDBNull(5) ? null : reader.GetString(5),
@@ -971,6 +1014,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             {
                 BindReceiptRecoverySource(operationId, native.Report, native.CheckpointDigest, tx);
             }
+
             _ = WriteNativeCheckpoint(operationId, native.Report, native.CheckpointDigest, tx);
         }
 
@@ -1085,7 +1129,8 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             hash = checkpoint.Digest;
             WorkflowReport report = checkpoint.State.Report;
             string source = report.Reconciliations.LastOrDefault()?.CheckpointSha256
-                ?? throw new InvalidDataException("Native resume requires a recorded checkpoint reconciliation.");
+                            ?? throw new InvalidDataException(
+                                "Native resume requires a recorded checkpoint reconciliation.");
             evidence = CMakeWorkflowCheckpointEvidenceCodec.ResumeEvidence(report, source);
         }
         else
@@ -1095,7 +1140,9 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             {
                 _ = ReadProcessPlan(operationId, transaction: tx);
             }
-            byte[] bytes = process ? ReadProcessCheckpoint(operationId, directory, tx)
+
+            byte[] bytes = process
+                ? ReadProcessCheckpoint(operationId, directory, tx)
                 : File.ReadAllBytes(new WorkspaceReadPaths(workspace).Require(Path.Combine(directory, "run.json")));
             IOperationCheckpointEvidenceCodec codec = process ? ProcessEvidenceCodec : checkpointCodec;
             hash = Hex(bytes);
@@ -1109,9 +1156,12 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         }
 
         ReceiptDispatchBinding? receiptBinding = native && UsesWorkflowReceipts(operationId, tx)
-            ? ReadReceiptBinding(operationId, tx) ?? throw new InvalidOperationException("resume_receipt_missing") : null;
-        string? receiptSource = receiptBinding is null ? null : ReadReceiptRecoverySource(operationId, receiptBinding, tx)
-            ?? throw new InvalidOperationException("resume_receipt_reconciliation_missing");
+            ? ReadReceiptBinding(operationId, tx) ?? throw new InvalidOperationException("resume_receipt_missing")
+            : null;
+        string? receiptSource = receiptBinding is null
+            ? null
+            : ReadReceiptRecoverySource(operationId, receiptBinding, tx)
+              ?? throw new InvalidOperationException("resume_receipt_reconciliation_missing");
         using (SqliteCommand verify = connection.CreateCommand())
         {
             verify.Transaction = tx;
@@ -1145,7 +1195,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
                 !string.Equals(evidence.SourceSnapshotId, reader.IsDBNull(8) ? null : reader.GetString(8),
                     StringComparison.Ordinal) ||
                 (evidence.ResumeSourceCheckpointSha256 is { } source &&
-                !string.Equals(source, dispatchSource, StringComparison.OrdinalIgnoreCase)))
+                 !string.Equals(source, dispatchSource, StringComparison.OrdinalIgnoreCase)))
             {
                 throw new InvalidOperationException("resume_not_admitted_or_bound");
             }
@@ -1178,7 +1228,9 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         return id;
     }
 
-    [SuppressMessage("Design", "CA1034", Justification = "Store-scoped result of the cancellation-intent CAS; session code maps it to OperationCancelResult rather than exposing the store projection.")]
+    [SuppressMessage("Design", "CA1034",
+        Justification =
+            "Store-scoped result of the cancellation-intent CAS; session code maps it to OperationCancelResult rather than exposing the store projection.")]
     public sealed record CancellationDecision(string OperationId, string State, long Revision, bool Requested);
 
     // ExpectedRevision is a CAS against the cancellation-intent revision (0 -> 1).
@@ -1341,13 +1393,15 @@ public sealed partial class DurableAcceptanceStore : IDisposable
     /// </remarks>
     public AcceptedWorkflow AuthorizeDispatch(string operationId) => AuthorizeDispatch(operationId, null, null);
 
-    internal AcceptedWorkflow AuthorizeDispatch(string operationId, BinaryWorkflowInput? verifiedBinary, byte[]? planBinding,
+    internal AcceptedWorkflow AuthorizeDispatch(string operationId, BinaryWorkflowInput? verifiedBinary,
+        byte[]? planBinding,
         StoredPlanAuthorization? planAuthorization = null)
     {
         if (string.IsNullOrWhiteSpace(operationId) || operationId.Length > 128)
         {
             throw new ArgumentException("Invalid operation ID.", nameof(operationId));
         }
+
         // BeginTransaction uses BEGIN IMMEDIATE by default in Microsoft.Data.Sqlite;
         // serialize authorization across independent connections/processes.
         using SqliteTransaction transaction = connection.BeginTransaction();
@@ -1375,10 +1429,12 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         {
             throw new InvalidDataException("Unexpected acceptance state.");
         }
+
         // Bind the dispatch to the exact admitted representation.
         BinaryWorkflowInput? binary = ReadBinaryInput(operationId, transaction);
         if (binary != verifiedBinary || (binary is not null &&
-            !string.Equals(binary.ManifestSha256, sha, StringComparison.OrdinalIgnoreCase)))
+                                         !string.Equals(binary.ManifestSha256, sha,
+                                             StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidDataException("Verified execution input does not match admission.");
         }
@@ -1440,7 +1496,8 @@ public sealed partial class DurableAcceptanceStore : IDisposable
     public string ConfirmRunnerCheckpoint(string operationId, string runDirectory) =>
         ConfirmRunnerCheckpoint(operationId, runDirectory, null);
 
-    internal string ConfirmRunnerCheckpoint(string operationId, string runDirectory, StoredPlanAuthorization? planAuthorization,
+    internal string ConfirmRunnerCheckpoint(string operationId, string runDirectory,
+        StoredPlanAuthorization? planAuthorization,
         WorkflowDispatchBatch? batch = null, IReadOnlyList<string>? planNodeIds = null)
     {
         if (string.IsNullOrWhiteSpace(operationId) || operationId.Length > 128 ||
@@ -1455,7 +1512,8 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         using SqliteTransaction transaction = connection.BeginTransaction();
         if (native && UsesWorkflowReceipts(operationId, transaction))
         {
-            string receipt = ConfirmIncrementalDispatch(operationId, directory, batch, planAuthorization, planNodeIds, transaction);
+            string receipt = ConfirmIncrementalDispatch(operationId, directory, batch, planAuthorization, planNodeIds,
+                transaction);
             transaction.Commit();
             return receipt;
         }
@@ -1470,7 +1528,8 @@ public sealed partial class DurableAcceptanceStore : IDisposable
                 throw new InvalidOperationException("Dispatch batch requires incremental workflow checkpoints.");
             }
 
-            IncrementalCheckpointRows.Head head = IncrementalCheckpointRows.ReadHead(connection, transaction, operationId) ??
+            IncrementalCheckpointRows.Head head =
+                IncrementalCheckpointRows.ReadHead(connection, transaction, operationId) ??
                 throw new InvalidOperationException("native_checkpoint_missing");
             if (head.Identity != batch.Revision || batch.Nodes.Count == 0 || batch.Nodes.Count > head.Count)
             {
@@ -1505,6 +1564,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             evidence = checkpointCodec.ForDispatch(bytes);
             hash = Hex(bytes);
         }
+
         BinaryWorkflowInput? binary = ReadBinaryInput(operationId, transaction);
         if (binary is not null)
         {
@@ -1516,6 +1576,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         {
             _ = ReadProcessPlan(operationId, transaction: transaction);
         }
+
         using (SqliteCommand verify = connection.CreateCommand())
         {
             verify.Transaction = transaction;
@@ -1536,8 +1597,8 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             if (reader.GetString(1) != "dispatch_authorized" ||
                 !string.Equals(reader.GetString(0), evidence.SnapshotSha256, StringComparison.OrdinalIgnoreCase) ||
                 (!nativeProcessInput &&
-                    !string.Equals(binary?.ManifestSha256 ?? Hex((byte[])reader.GetValue(2)), reader.GetString(0),
-                        StringComparison.OrdinalIgnoreCase)) ||
+                 !string.Equals(binary?.ManifestSha256 ?? Hex((byte[])reader.GetValue(2)), reader.GetString(0),
+                     StringComparison.OrdinalIgnoreCase)) ||
                 (binary is not null && !PathComparer.Equals(binary.ResultsDirectory, directory)))
             {
                 throw new InvalidOperationException("dispatch_checkpoint_mismatch");
@@ -1587,7 +1648,9 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         return hash;
     }
 
-    [SuppressMessage("Design", "CA1034", Justification = "Store-scoped terminal ledger row containing the verified report digest; it is consumed by durable execution and read-side verification.")]
+    [SuppressMessage("Design", "CA1034",
+        Justification =
+            "Store-scoped terminal ledger row containing the verified report digest; it is consumed by durable execution and read-side verification.")]
     public sealed record Finalization(string RunDirectory, string ReportSha256, string State, int ExitCode);
 
     public Finalization? GetFinalization(string operationId)
@@ -1634,13 +1697,15 @@ public sealed partial class DurableAcceptanceStore : IDisposable
     }
 
     private Finalization CommitFinalization(string operationId, string directory, int exitCode,
-        OperationCheckpointEvidence evidence, string hash, NativeReportReference? native = null, byte[]? processTerminal = null)
+        OperationCheckpointEvidence evidence, string hash, NativeReportReference? native = null,
+        byte[]? processTerminal = null)
     {
         string terminalState = evidence.TerminalState ??
-                            throw new InvalidDataException("Missing terminal operation evidence.");
+                               throw new InvalidDataException("Missing terminal operation evidence.");
         using SqliteTransaction tx = connection.BeginTransaction();
         ReceiptDispatchBinding? receipt = UsesWorkflowReceipts(operationId, tx)
-            ? ReadReceiptBinding(operationId, tx) ?? throw new InvalidOperationException("finalization_receipt_missing") : null;
+            ? ReadReceiptBinding(operationId, tx) ?? throw new InvalidOperationException("finalization_receipt_missing")
+            : null;
         using (SqliteCommand check = connection.CreateCommand())
         {
             check.Transaction = tx;
@@ -1705,7 +1770,8 @@ public sealed partial class DurableAcceptanceStore : IDisposable
                 }
 
                 if (processTerminal is not null &&
-                    !ReadProcessCheckpoint(operationId, directory, tx, terminal: true).AsSpan().SequenceEqual(processTerminal))
+                    !ReadProcessCheckpoint(operationId, directory, tx, terminal: true).AsSpan()
+                        .SequenceEqual(processTerminal))
                 {
                     throw new InvalidOperationException("operation_native_report_conflict");
                 }
@@ -1753,7 +1819,8 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         {
             RecoveryInspection inspected = InspectRecovery(operationId);
             return inspected.RunDirectory is { } directory && inspected.CheckpointSha256 is { } hash
-                ? (directory, hash) : null;
+                ? (directory, hash)
+                : null;
         }
 
         using SqliteCommand command = connection.CreateCommand();
@@ -1799,7 +1866,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         _ = command.Parameters.AddWithValue("$id", operationId);
         return command.ExecuteScalar() is string json
             ? JsonSerializer.Deserialize(json, OperationLedgerJson.Default.StringArray)
-                ?? throw new InvalidDataException("Missing accepted workflow selection.")
+              ?? throw new InvalidDataException("Missing accepted workflow selection.")
             : [];
     }
 
@@ -1813,7 +1880,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         verify.CommandText = "SELECT snapshot FROM accepted_workflows WHERE operation_id=$id;";
         _ = verify.Parameters.AddWithValue("$id", operationId);
         byte[] snapshot = (byte[]?)verify.ExecuteScalar() ??
-                       throw new InvalidDataException("Missing manifest snapshot.");
+                          throw new InvalidDataException("Missing manifest snapshot.");
         if (!string.Equals(Hex(snapshot), sha, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException("Admission snapshot integrity failure.");
@@ -1828,7 +1895,8 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         }
 
         using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = "SELECT length(snapshot),manifest_sha256,snapshot FROM accepted_workflows WHERE operation_id=$id;";
+        command.CommandText =
+            "SELECT length(snapshot),manifest_sha256,snapshot FROM accepted_workflows WHERE operation_id=$id;";
         _ = command.Parameters.AddWithValue("$id", operationId);
         using SqliteDataReader reader = command.ExecuteReader();
         if (!reader.Read())
@@ -1858,10 +1926,12 @@ public sealed partial class DurableAcceptanceStore : IDisposable
     }
 
     private static StringComparer PathComparer => OperatingSystem.IsWindows()
-        ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        ? StringComparer.OrdinalIgnoreCase
+        : StringComparer.Ordinal;
 
     private static string Hex(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
     private static bool IsSha256(string value) => value.Length == 64 && value.All(Uri.IsHexDigit);
+
     /// <summary>Closes this ledger connection; does not delete durable records or cancel execution.</summary>
     public void Dispose()
     {

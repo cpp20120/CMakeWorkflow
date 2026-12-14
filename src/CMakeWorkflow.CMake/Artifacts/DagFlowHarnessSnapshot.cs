@@ -37,6 +37,7 @@ internal static class DagFlowHarnessSnapshot
         {
             throw new InvalidDataException("harnessDirectory escapes the build tree.");
         }
+
         // Reject directory links below the canonical build root, including junctions on Windows.
         string at = root;
         foreach (string component in rel.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
@@ -89,7 +90,7 @@ internal static class DagFlowHarnessSnapshot
             string copy = Path.Combine(destination, name);
             await using (FileStream input = WorkflowArtifacts.OpenSequentialRead(original))
             await using (FileStream saved = new(copy, FileMode.CreateNew, FileAccess.Write, FileShare.None,
-                    64 * 1024, FileOptions.Asynchronous))
+                             64 * 1024, FileOptions.Asynchronous))
             {
                 await input.CopyToAsync(saved, ct);
             }
@@ -118,9 +119,9 @@ internal static class DagFlowHarnessSnapshot
                     && enabled.ValueKind == JsonValueKind.True))
             {
                 string binary = doc.RootElement.GetProperty("binary").GetString()
-                             ?? throw new InvalidDataException("Replay manifest has no native binary.");
+                                ?? throw new InvalidDataException("Replay manifest has no native binary.");
                 string expected = doc.RootElement.GetProperty("binary_sha256").GetString()
-                               ?? throw new InvalidDataException("Replay manifest has no binary hash.");
+                                  ?? throw new InvalidDataException("Replay manifest has no binary hash.");
                 if (expected.Length != 64 || expected.Any(c => !Uri.IsHexDigit(c)))
                 {
                     throw new InvalidDataException("Replay manifest has an invalid binary hash.");
@@ -130,6 +131,7 @@ internal static class DagFlowHarnessSnapshot
                 {
                     throw new InvalidDataException("Native benchmark binary must have an absolute path.");
                 }
+
                 // Source() checks every directory component, including a symlinked
                 // build subdirectory. The leaf itself must also be a regular file.
                 string original = Source(buildDirectory, Path.GetRelativePath(
@@ -142,7 +144,7 @@ internal static class DagFlowHarnessSnapshot
                 string saved = Path.Combine(destination, "replay-binary" + (OperatingSystem.IsWindows() ? ".exe" : ""));
                 await using (FileStream input = WorkflowArtifacts.OpenSequentialRead(original))
                 await using (FileStream output = new(saved, FileMode.CreateNew, FileAccess.Write, FileShare.None,
-                    64 * 1024, FileOptions.Asynchronous))
+                                 64 * 1024, FileOptions.Asynchronous))
                 {
                     // Bound disk usage for a single replayable executable.
                     if (input.Length > 512L * 1024 * 1024)

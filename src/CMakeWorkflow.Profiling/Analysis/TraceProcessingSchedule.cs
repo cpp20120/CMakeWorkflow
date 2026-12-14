@@ -7,7 +7,12 @@ internal sealed class TraceProcessingSchedule(TraceProcessingSchedule.Window win
     internal const int MaximumTimelineRows = 10_000;
     internal const int MaximumThreadRows = 20_000;
 
-    internal enum TransitionKind : byte { Running, OffCpu, Ready }
+    internal enum TransitionKind : byte
+    {
+        Running,
+        OffCpu,
+        Ready
+    }
 
     internal readonly record struct Window(long Start, long End)
     {
@@ -21,6 +26,7 @@ internal sealed class TraceProcessingSchedule(TraceProcessingSchedule.Window win
     }
 
     internal readonly record struct Instant(long UtcTicks, long Nanoseconds);
+
     internal readonly record struct Thread(int Id, long? Started, long? Finished)
     {
         internal bool Contains(long time) =>
@@ -28,16 +34,38 @@ internal sealed class TraceProcessingSchedule(TraceProcessingSchedule.Window win
     }
 
     internal readonly record struct Transition(Thread Thread, Instant Time, int Cpu, TransitionKind Kind);
-    internal readonly record struct Metrics(long In, long Out, long Ready, long RunningIntervals, long RunningNanoseconds,
-        long ReadyIntervals, long ReadyNanoseconds, long MaxReadyNanoseconds, long IncompleteRunning, long IncompleteReady);
+
+    internal readonly record struct Metrics(
+        long In,
+        long Out,
+        long Ready,
+        long RunningIntervals,
+        long RunningNanoseconds,
+        long ReadyIntervals,
+        long ReadyNanoseconds,
+        long MaxReadyNanoseconds,
+        long IncompleteRunning,
+        long IncompleteReady);
+
     internal readonly record struct ThreadRow(Thread Thread, Metrics Metrics);
-    internal sealed record Result(bool HasSwitches, bool HasReadyEvents, bool TargetThreadsResolved, long Unattributed, Metrics Totals,
-        IReadOnlyList<ThreadRow> Threads, long OmittedThreads, IReadOnlyList<Transition> Timeline, long OmittedTransitions);
+
+    internal sealed record Result(
+        bool HasSwitches,
+        bool HasReadyEvents,
+        bool TargetThreadsResolved,
+        long Unattributed,
+        Metrics Totals,
+        IReadOnlyList<ThreadRow> Threads,
+        long OmittedThreads,
+        IReadOnlyList<Transition> Timeline,
+        long OmittedTransitions);
 
     private readonly Dictionary<Thread, Counts> threads = [];
+
     // Keep the earliest transitions when the SDK returns switches and ready events in separate streams.
     private readonly PriorityQueue<Transition, (long Time, long Sequence)> timeline =
         new(Comparer<(long Time, long Sequence)>.Create((left, right) => right.CompareTo(left)));
+
     private long observedTransitions;
     private long unattributed;
 

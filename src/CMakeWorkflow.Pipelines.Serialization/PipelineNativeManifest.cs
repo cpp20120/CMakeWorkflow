@@ -8,7 +8,8 @@ namespace CMakeWorkflow.Pipelines;
 /// <summary>Versioned, canonical detached representation of an admitted pipeline manifest.</summary>
 public static class PipelineNativeManifest
 {
-    private static readonly MessageLimits Limits = MessageLimits.Default with { MaxSegments = 1, MaxTextBytes = 65_536 };
+    private static readonly MessageLimits
+        Limits = MessageLimits.Default with { MaxSegments = 1, MaxTextBytes = 65_536 };
 
     public static byte[] Encode(PipelineDocument document)
     {
@@ -178,5 +179,6 @@ public static class PipelineNativeManifest
         };
     }
 
-    private static string Required(string? value) => value ?? throw new InvalidDataException("Missing native pipeline text.");
+    private static string Required(string? value) =>
+        value ?? throw new InvalidDataException("Missing native pipeline text.");
 }

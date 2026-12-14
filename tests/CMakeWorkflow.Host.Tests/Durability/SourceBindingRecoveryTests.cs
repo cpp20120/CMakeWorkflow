@@ -36,7 +36,7 @@ internal static class SourceBindingRecoveryTests
                 "file(APPEND \"${OUT}\" \"a\\n\")\n");
             await File.WriteAllTextAsync(Path.Combine(source, "b.cmake"),
                 "file(APPEND \"${OUT}\" \"b\\n\")\n");
-            byte[] manifestBytes = Encoding.UTF8.GetBytes(/*lang=json,strict*/ """
+            byte[] manifestBytes = Encoding.UTF8.GetBytes( /*lang=json,strict*/ """
                 {"schemaVersion":1,
                  "contexts":{"w":{"buildDirectory":"ignored","sourceDirectory":"src","mode":"managed","generator":"Ninja"}},
                  "nodes":[
@@ -58,6 +58,7 @@ internal static class SourceBindingRecoveryTests
             {
                 operation = db.SeedHistorical(workspace, request).OperationId;
             }
+
             WorkspaceReadPaths paths = new(workspace);
             WorkflowPlan plan = await WorkflowSourceSnapshotExecution.PlanAsync(paths, operation, manifest,
                 output, manifestBytes, sourceId, [], CancellationToken.None);
@@ -77,15 +78,17 @@ internal static class SourceBindingRecoveryTests
             {
                 throw new UnreachableException("Partial source-bound run did not execute exactly A.");
             }
+
             string reportPath = Path.Combine(output, "run.json");
             WorkflowReport report = JsonSerializer.Deserialize(await File.ReadAllBytesAsync(reportPath),
-                WorkflowJson.Default.WorkflowReport)
-                ?? throw new UnreachableException("Partial source-bound report absent.");
+                                        WorkflowJson.Default.WorkflowReport)
+                                    ?? throw new UnreachableException("Partial source-bound report absent.");
             NodeResult pending = report.Nodes.Single(n => n.Id == "b");
             if (pending.Status != "outcome_unknown" || report.SourceSnapshotId != sourceId)
             {
                 throw new UnreachableException("Interrupted source-bound checkpoint was not quarantined.");
             }
+
             using (DurableAcceptanceStore db = new(workspace))
             {
                 db.ReserveResultsDirectory(operation, output);
@@ -122,6 +125,7 @@ internal static class SourceBindingRecoveryTests
                     throw new UnreachableException("Source-bound recovery admission failed.");
                 }
             }
+
             // Live edits are not authoritative during resume.
             await File.WriteAllTextAsync(Path.Combine(source, "b.cmake"),
                 "file(APPEND \"${OUT}\" \"live\\n\")\n");
@@ -137,6 +141,7 @@ internal static class SourceBindingRecoveryTests
             {
                 // Verification must fail before ClaimResumeAttempt.
             }
+
             await File.WriteAllTextAsync(materializedB, "file(APPEND \"${OUT}\" \"b\\n\")\n");
             // Missing native Lore manifest and bindings must also fail before the one-shot
             // resume claim even when materialized source bytes still match.
@@ -151,6 +156,7 @@ internal static class SourceBindingRecoveryTests
             catch (FileNotFoundException)
             {
             }
+
             await File.WriteAllBytesAsync(binding, bindingBytes);
             int code = await DurableWorkflowExecutor.ExecuteResumedAsync(workspace, operation,
                 CancellationToken.None);
@@ -158,12 +164,14 @@ internal static class SourceBindingRecoveryTests
             {
                 throw new UnreachableException("Recovery duplicated A or failed to execute the captured B.");
             }
+
             using (DurableAcceptanceStore db = new(workspace))
             {
                 if (db.GetFinalization(operation) is not { State: "succeeded", ExitCode: 0 })
                 {
                     throw new UnreachableException("Source-bound resume did not finalize durably.");
                 }
+
                 try
                 {
                     _ = db.ClaimResumeAttempt(operation, output);
@@ -173,6 +181,7 @@ internal static class SourceBindingRecoveryTests
                 {
                 }
             }
+
             await Console.Out.WriteLineAsync(
                 "Source P4.3: recovered captured CMake state, skipped completed A, executed only B, blocked tampering and repeat resume.");
         }
@@ -183,6 +192,7 @@ internal static class SourceBindingRecoveryTests
             {
                 Directory.Delete(storePath, recursive: true);
             }
+
             if (Directory.Exists(workspace))
             {
                 Directory.Delete(workspace, recursive: true);

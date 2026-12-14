@@ -62,7 +62,8 @@ internal static class TypedRecipeTests
         Check(WorkflowManifestBytes.Serialize(profileGraph).SequenceEqual(WorkflowManifestBytes.Serialize(
             ProfileRecipeBuilder.Build(profile))), "Profile graph nondeterministic");
         string otherPlatform = platform == "linux" ? "windows" : "linux";
-        WorkflowDocument remoteGraph = ProfileRecipeBuilder.Build(profile with { Platform = otherPlatform, Mode = "cpu" });
+        WorkflowDocument remoteGraph =
+            ProfileRecipeBuilder.Build(profile with { Platform = otherPlatform, Mode = "cpu" });
         Check(remoteGraph.Nodes.Where(n => n.Kind == "profile").All(n =>
                 n.Options["backend"] == (otherPlatform == "linux" ? "perf" : "etw")),
             "Profile auto backend depended on generator host OS");
@@ -77,7 +78,8 @@ internal static class TypedRecipeTests
         RoundTrip(new ProfileRecipePrepareRequest(Guid.NewGuid().ToString("N"), Path.Combine(root, "pmc.json"), pmc),
             HostJson.Default.ProfileRecipePrepareRequest);
         Check(ProfileRecipeBuilder.Build(pmc).Nodes.Where(n => n.Kind == "profile")
-            .All(n => n.Options["pmcInterval"] == "65536" && n.Options["pmcEvents"] == pmc.PmcEvents), "PMC recipe option fidelity");
+                .All(n => n.Options["pmcInterval"] == "65536" && n.Options["pmcEvents"] == pmc.PmcEvents),
+            "PMC recipe option fidelity");
         Reject(() => ProfileRecipeBuilder.Build(pmc with { Platform = "linux", Backend = "perf" }));
         Reject(() => ProfileRecipeBuilder.Build(pmc with { PmcInterval = 0 }));
         Reject(() => ProfileRecipeBuilder.Build(pmc with { PmcEvents = "TotalCycles,TotalCycles" }));
@@ -156,7 +158,8 @@ internal static class TypedRecipeTests
             "Benchmark Matrix order, isolation or argv");
         Check(WorkflowManifestBytes.Serialize(graph).SequenceEqual(WorkflowManifestBytes.Serialize(
             BenchmarkMatrixWorkflowBuilder.Build(matrix))), "Benchmark Matrix graph nondeterministic");
-        WorkflowDocument sequential = BenchmarkMatrixWorkflowBuilder.Build(matrix with { ExecutionOrder = "sequential" });
+        WorkflowDocument sequential =
+            BenchmarkMatrixWorkflowBuilder.Build(matrix with { ExecutionOrder = "sequential" });
         Check(sequential.Nodes[2].Id == "timing_debug_0001_001"
               && sequential.Nodes[3].Id == "timing_debug_0001_002", "Benchmark Matrix sequential order");
         Reject(() => BenchmarkMatrixWorkflowBuilder.Build(matrix with { Repeats = 0 }));
@@ -167,7 +170,13 @@ internal static class TypedRecipeTests
         }));
         Reject(() => BenchmarkMatrixWorkflowBuilder.Build(matrix with
         {
-            Axes = [new("huge", "--huge", [.. Enumerable.Range(0, 32).Select(i => i.ToString(System.Globalization.CultureInfo.CurrentCulture))])],
+            Axes =
+            [
+                new("huge", "--huge",
+                [
+                    .. Enumerable.Range(0, 32).Select(i => i.ToString(System.Globalization.CultureInfo.CurrentCulture))
+                ])
+            ],
             Repeats = 100
         }));
         string id = Guid.NewGuid().ToString("N");

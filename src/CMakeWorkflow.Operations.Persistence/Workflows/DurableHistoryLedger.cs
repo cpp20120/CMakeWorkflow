@@ -12,22 +12,22 @@ public sealed partial class DurableAcceptanceStore
         using SqliteCommand schema = connection.CreateCommand();
         schema.Transaction = tx;
         schema.CommandText = """
-            CREATE TABLE IF NOT EXISTS workflow_history_intents (
-              operation_id TEXT NOT NULL PRIMARY KEY REFERENCES accepted_workflows(operation_id),
-              database_path TEXT NOT NULL,
-              policy_mode TEXT NOT NULL CHECK(policy_mode IN ('Default', 'ExplicitDatabase')),
-              state TEXT NOT NULL CHECK(state IN ('Pending', 'Indexing', 'Indexed', 'Failed')),
-              updated_at TEXT NOT NULL,
-              diagnostic_code TEXT,
-              attempt_id TEXT
-            );
-            CREATE TABLE IF NOT EXISTS workflow_history_runs (
-              operation_id TEXT NOT NULL REFERENCES workflow_history_intents(operation_id),
-              run_id TEXT NOT NULL,
-              source_hash TEXT NOT NULL,
-              PRIMARY KEY(operation_id,run_id)
-            );
-            """;
+                             CREATE TABLE IF NOT EXISTS workflow_history_intents (
+                               operation_id TEXT NOT NULL PRIMARY KEY REFERENCES accepted_workflows(operation_id),
+                               database_path TEXT NOT NULL,
+                               policy_mode TEXT NOT NULL CHECK(policy_mode IN ('Default', 'ExplicitDatabase')),
+                               state TEXT NOT NULL CHECK(state IN ('Pending', 'Indexing', 'Indexed', 'Failed')),
+                               updated_at TEXT NOT NULL,
+                               diagnostic_code TEXT,
+                               attempt_id TEXT
+                             );
+                             CREATE TABLE IF NOT EXISTS workflow_history_runs (
+                               operation_id TEXT NOT NULL REFERENCES workflow_history_intents(operation_id),
+                               run_id TEXT NOT NULL,
+                               source_hash TEXT NOT NULL,
+                               PRIMARY KEY(operation_id,run_id)
+                             );
+                             """;
         _ = schema.ExecuteNonQuery();
 
         // Existing interrupted attempts have no owner token. They can be claimed
@@ -58,9 +58,9 @@ public sealed partial class DurableAcceptanceStore
         using SqliteCommand command = connection.CreateCommand();
         command.Transaction = tx;
         command.CommandText = """
-            INSERT INTO workflow_history_intents (operation_id,database_path,policy_mode,state,updated_at)
-            VALUES ($id,$database,$mode,'Pending',$now);
-            """;
+                              INSERT INTO workflow_history_intents (operation_id,database_path,policy_mode,state,updated_at)
+                              VALUES ($id,$database,$mode,'Pending',$now);
+                              """;
         _ = command.Parameters.AddWithValue("$id", operationId);
         _ = command.Parameters.AddWithValue("$database", database);
         _ = command.Parameters.AddWithValue("$mode", mode.ToString());
@@ -79,30 +79,34 @@ public sealed partial class DurableAcceptanceStore
 
         if (!HasHistoryIntents())
         {
-            return Get(operationId) is null ? throw new KeyNotFoundException("Unknown operation.")
+            return Get(operationId) is null
+                ? throw new KeyNotFoundException("Unknown operation.")
                 : new(operationId, HistoryIndexState.Disabled, null, null, null);
         }
 
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
-            SELECT h.database_path,h.state,h.updated_at,h.diagnostic_code,f.operation_id
-            FROM accepted_workflows a
-            LEFT JOIN workflow_history_intents h ON h.operation_id=a.operation_id
-            LEFT JOIN operation_finalizations f ON f.operation_id=a.operation_id
-            WHERE a.operation_id=$id;
-            """;
+                              SELECT h.database_path,h.state,h.updated_at,h.diagnostic_code,f.operation_id
+                              FROM accepted_workflows a
+                              LEFT JOIN workflow_history_intents h ON h.operation_id=a.operation_id
+                              LEFT JOIN operation_finalizations f ON f.operation_id=a.operation_id
+                              WHERE a.operation_id=$id;
+                              """;
         _ = command.Parameters.AddWithValue("$id", operationId);
         using SqliteDataReader reader = command.ExecuteReader();
         return !reader.Read() ? throw new KeyNotFoundException("Unknown operation.")
             : reader.IsDBNull(0) ? new(operationId, HistoryIndexState.Disabled, null, null, null)
-            : new(operationId, reader.IsDBNull(4) ? HistoryIndexState.AwaitingFinalization : reader.GetString(1) switch
-            {
-                "Pending" => HistoryIndexState.Pending,
-                "Indexing" => HistoryIndexState.Indexing,
-                "Indexed" => HistoryIndexState.Indexed,
-                "Failed" => HistoryIndexState.Failed,
-                _ => throw new InvalidDataException("Invalid history indexing state.")
-            }, reader.GetString(0), DateTimeOffset.ParseExact(reader.GetString(2), "O", CultureInfo.InvariantCulture),
+            : new(operationId, reader.IsDBNull(4)
+                    ? HistoryIndexState.AwaitingFinalization
+                    : reader.GetString(1) switch
+                    {
+                        "Pending" => HistoryIndexState.Pending,
+                        "Indexing" => HistoryIndexState.Indexing,
+                        "Indexed" => HistoryIndexState.Indexed,
+                        "Failed" => HistoryIndexState.Failed,
+                        _ => throw new InvalidDataException("Invalid history indexing state.")
+                    }, reader.GetString(0),
+                DateTimeOffset.ParseExact(reader.GetString(2), "O", CultureInfo.InvariantCulture),
                 reader.IsDBNull(3) ? null : reader.GetString(3));
     }
 
@@ -115,10 +119,10 @@ public sealed partial class DurableAcceptanceStore
 
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
-            SELECT h.operation_id FROM workflow_history_intents h
-            JOIN operation_finalizations f ON f.operation_id=h.operation_id
-            WHERE h.state IN ('Pending','Indexing') ORDER BY h.operation_id;
-            """;
+                              SELECT h.operation_id FROM workflow_history_intents h
+                              JOIN operation_finalizations f ON f.operation_id=h.operation_id
+                              WHERE h.state IN ('Pending','Indexing') ORDER BY h.operation_id;
+                              """;
         using SqliteDataReader reader = command.ExecuteReader();
         List<string> ids = [];
         while (reader.Read())
@@ -146,12 +150,12 @@ public sealed partial class DurableAcceptanceStore
         string attemptId = Guid.NewGuid().ToString("N");
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
-            UPDATE workflow_history_intents
-            SET state='Indexing',attempt_id=$attempt,updated_at=$now,diagnostic_code=NULL
-            WHERE operation_id=$id
-              AND (state IN ('Pending','Indexing') OR ($retry AND state='Failed'))
-              AND EXISTS (SELECT 1 FROM operation_finalizations WHERE operation_id=$id);
-            """;
+                              UPDATE workflow_history_intents
+                              SET state='Indexing',attempt_id=$attempt,updated_at=$now,diagnostic_code=NULL
+                              WHERE operation_id=$id
+                                AND (state IN ('Pending','Indexing') OR ($retry AND state='Failed'))
+                                AND EXISTS (SELECT 1 FROM operation_finalizations WHERE operation_id=$id);
+                              """;
         _ = command.Parameters.AddWithValue("$id", operationId);
         _ = command.Parameters.AddWithValue("$attempt", attemptId);
         _ = command.Parameters.AddWithValue("$now", HistoryTimestamp());
@@ -166,11 +170,11 @@ public sealed partial class DurableAcceptanceStore
         using SqliteCommand command = connection.CreateCommand();
         command.Transaction = tx;
         command.CommandText = """
-            UPDATE workflow_history_intents
-            SET state=$next,attempt_id=NULL,updated_at=$now,diagnostic_code=$diagnostic
-            WHERE operation_id=$id AND state='Indexing' AND attempt_id=$attempt
-              AND EXISTS (SELECT 1 FROM operation_finalizations WHERE operation_id=$id);
-            """;
+                              UPDATE workflow_history_intents
+                              SET state=$next,attempt_id=NULL,updated_at=$now,diagnostic_code=$diagnostic
+                              WHERE operation_id=$id AND state='Indexing' AND attempt_id=$attempt
+                                AND EXISTS (SELECT 1 FROM operation_finalizations WHERE operation_id=$id);
+                              """;
         _ = command.Parameters.AddWithValue("$id", operationId);
         _ = command.Parameters.AddWithValue("$attempt", attemptId);
         _ = command.Parameters.AddWithValue("$next", diagnosticCode is null ? "Indexed" : "Failed");
@@ -180,18 +184,20 @@ public sealed partial class DurableAcceptanceStore
         {
             return false;
         }
+
         foreach (IndexedRunIdentity run in runs ?? [])
         {
             using SqliteCommand insert = connection.CreateCommand();
             insert.Transaction = tx;
             insert.CommandText = """
-                INSERT INTO workflow_history_runs(operation_id,run_id,source_hash) VALUES ($id,$run,$hash);
-                """;
+                                 INSERT INTO workflow_history_runs(operation_id,run_id,source_hash) VALUES ($id,$run,$hash);
+                                 """;
             _ = insert.Parameters.AddWithValue("$id", operationId);
             _ = insert.Parameters.AddWithValue("$run", run.RunId);
             _ = insert.Parameters.AddWithValue("$hash", run.SourceHash);
             _ = insert.ExecuteNonQuery();
         }
+
         tx.Commit();
         return true;
     }
@@ -204,7 +210,9 @@ public sealed partial class DurableAcceptanceStore
         {
             return [];
         }
-        command.CommandText = "SELECT run_id,source_hash FROM workflow_history_runs WHERE operation_id=$id ORDER BY run_id;";
+
+        command.CommandText =
+            "SELECT run_id,source_hash FROM workflow_history_runs WHERE operation_id=$id ORDER BY run_id;";
         _ = command.Parameters.AddWithValue("$id", operationId);
         using SqliteDataReader reader = command.ExecuteReader();
         List<IndexedRunIdentity> runs = [];
@@ -212,6 +220,7 @@ public sealed partial class DurableAcceptanceStore
         {
             runs.Add(new(reader.GetString(0), reader.GetString(1)));
         }
+
         return runs.AsReadOnly();
     }
 

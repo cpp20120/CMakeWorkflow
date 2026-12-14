@@ -52,7 +52,9 @@ public readonly ref struct MessageReader
         int index = (int)id.Value;
         return offsets is not null
             ? contiguous[offsets[index]..offsets[index + 1]]
-            : index == 0 ? contiguous : segments[index].Span;
+            : index == 0
+                ? contiguous
+                : segments[index].Span;
     }
 
     public ulong ReadWord(WordAddress address)
@@ -111,7 +113,8 @@ public readonly ref struct MessageReader
         }
 
         StructLayout layout = Wire.Layout(pointer.Tag);
-        CheckRange(GetSegment(pointer.Target.Segment), pointer.Target.Offset.Value, layout.DataWords + layout.PointerWords);
+        CheckRange(GetSegment(pointer.Target.Segment), pointer.Target.Offset.Value,
+            layout.DataWords + layout.PointerWords);
         return new(pointer.Target, layout);
     }
 

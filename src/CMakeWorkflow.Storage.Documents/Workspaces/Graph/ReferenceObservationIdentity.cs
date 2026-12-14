@@ -14,21 +14,27 @@ public static class ReferenceObservationIdentity
     internal static ResourceGraphResult Seal(ResourceGraphResult graph, CancellationToken ct)
     {
         GraphObservationGeneration generation = Compute(graph, ct);
-        return graph with { Generation = generation, Roots = [.. graph.Roots.Select(root => root with { Generation = generation.Sha256 })] };
+        return graph with
+        {
+            Generation = generation,
+            Roots = [.. graph.Roots.Select(root => root with { Generation = generation.Sha256 })]
+        };
     }
 
     public static bool Verify(ResourceGraphResult graph, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(graph);
         return graph is { Consistency: GraphConsistency.Offline, Scope: not null, Generation: { } generation } &&
-            graph.Roots.All(root => root.Generation == generation.Sha256) && generation == Compute(graph, ct);
+               graph.Roots.All(root => root.Generation == generation.Sha256) && generation == Compute(graph, ct);
     }
 
     private static GraphObservationGeneration Compute(ResourceGraphResult graph, CancellationToken ct)
     {
         GraphInspectionScope scope = graph.Scope!;
         ushort version = scope.RetentionAuthoritySha256 is not null || !graph.RetentionFacts.IsEmpty ||
-            graph.Roots.Any(static root => root.Root.NativeHold is not null) ? (ushort)2 : (ushort)1;
+                         graph.Roots.Any(static root => root.Root.NativeHold is not null)
+            ? (ushort)2
+            : (ushort)1;
         MessageBuilder message = new(MessageLimits.Default);
         Envelope.Builder frame = Envelope.InitRoot(message);
         frame.SetVersion(version);
@@ -67,9 +73,12 @@ public static class ReferenceObservationIdentity
                 writer.Number((int)domain.Mode);
                 writer.Text(domain.ShareContract);
             });
-            w.Sequence(scope.RequiredDomains.OrderBy(static value => value.Value), static (writer, value) => writer.Guid(value.Value));
+            w.Sequence(scope.RequiredDomains.OrderBy(static value => value.Value),
+                static (writer, value) => writer.Guid(value.Value));
             w.Sequence(scope.BoundaryGaps.OrderBy(static value => value.Family, StringComparer.Ordinal)
-                .ThenBy(static value => value.Coverage).ThenBy(static value => value.Detail, StringComparer.Ordinal), WriteGap);
+                    .ThenBy(static value => value.Coverage)
+                    .ThenBy(static value => value.Detail, StringComparer.Ordinal),
+                WriteGap);
             if (version == 2)
             {
                 w.Text(scope.RetentionAuthoritySha256);
@@ -95,7 +104,8 @@ public static class ReferenceObservationIdentity
             writer.Sequence(provider.ReferenceFamilies, static (item, family) => item.Text(family));
             writer.Sequence(provider.Gaps, WriteGap);
         }), ct));
-        frame.SetResourcesSha256(Hash("resources", w => w.Sequence(graph.Resources, static (writer, value) => writer.Identity(value)), ct));
+        frame.SetResourcesSha256(Hash("resources",
+            w => w.Sequence(graph.Resources, static (writer, value) => writer.Identity(value)), ct));
         frame.SetReferencesSha256(Hash("references", w => w.Sequence(graph.References, static (writer, value) =>
         {
             ResourceReference reference = value.Reference;
@@ -179,6 +189,7 @@ public static class ReferenceObservationIdentity
                 Number(1);
                 write(this, value);
             }
+
             Number(0);
         }
 
@@ -203,10 +214,13 @@ public static class ReferenceObservationIdentity
                 Number(-1);
                 return;
             }
+
             int size = Utf8.GetByteCount(value);
             Number(size);
             byte[]? rented = null;
-            Span<byte> data = size <= 512 ? stackalloc byte[size] : (rented = ArrayPool<byte>.Shared.Rent(size)).AsSpan(0, size);
+            Span<byte> data = size <= 512
+                ? stackalloc byte[size]
+                : (rented = ArrayPool<byte>.Shared.Rent(size)).AsSpan(0, size);
             try
             {
                 _ = Utf8.GetBytes(value, data);

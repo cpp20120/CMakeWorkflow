@@ -6,7 +6,11 @@ namespace CMakeWorkflow.Campaigns.FuzzCorpus;
 
 internal static class FuzzNativeResult
 {
-    private static readonly MessageLimits Limits = MessageLimits.Default with { MaxSegments = 1, MaxListElements = 16_384 };
+    private static readonly MessageLimits Limits = MessageLimits.Default with
+    {
+        MaxSegments = 1,
+        MaxListElements = 16_384
+    };
 
     internal static byte[] Encode(FuzzRunReport report)
     {
@@ -74,7 +78,8 @@ internal static class FuzzNativeResult
             buildArguments.Set(i, report.BuildArguments[i]);
         }
 
-        Wire.Result.CampaignArgumentsListBuilder campaignArguments = root.InitCampaignArguments(report.CampaignArguments.Count);
+        Wire.Result.CampaignArgumentsListBuilder campaignArguments =
+            root.InitCampaignArguments(report.CampaignArguments.Count);
         for (int i = 0; i < report.CampaignArguments.Count; i++)
         {
             campaignArguments.Set(i, report.CampaignArguments[i]);
@@ -82,15 +87,18 @@ internal static class FuzzNativeResult
 
         Wire.Result.ArtifactSha256ListBuilder artifacts = root.InitArtifactSha256(report.ArtifactSha256.Count);
         int index = 0;
-        foreach ((string path, string digest) in report.ArtifactSha256.OrderBy(entry => entry.Key, StringComparer.Ordinal))
+        foreach ((string path, string digest) in report.ArtifactSha256.OrderBy(entry => entry.Key,
+                     StringComparer.Ordinal))
         {
             if (string.IsNullOrEmpty(path) || digest is not { Length: 64 } || !digest.All(char.IsAsciiHexDigitLower))
             {
                 throw new InvalidDataException("Invalid fuzz artifact digest.");
             }
+
             artifacts[index].SetPath(path);
             artifacts[index++].SetSha256(digest);
         }
+
         return CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
     }
 
@@ -109,10 +117,12 @@ internal static class FuzzNativeResult
             BuildDirectory = root.DecodeBuildDirectory() ?? throw new InvalidDataException("Missing fuzz result text."),
             Target = root.DecodeTarget() ?? throw new InvalidDataException("Missing fuzz result text."),
             Executable = root.DecodeExecutable() ?? throw new InvalidDataException("Missing fuzz result text."),
-            ExecutableSha256 = root.DecodeExecutableSha256() ?? throw new InvalidDataException("Missing fuzz result text."),
+            ExecutableSha256 = root.DecodeExecutableSha256() ??
+                               throw new InvalidDataException("Missing fuzz result text."),
             SourceCorpus = root.DecodeSourceCorpus() ?? throw new InvalidDataException("Missing fuzz result text."),
             FinalCorpusSha256 = root.DecodeFinalCorpusSha256(),
-            ReplayMechanism = root.DecodeReplayMechanism() ?? throw new InvalidDataException("Missing fuzz result text."),
+            ReplayMechanism = root.DecodeReplayMechanism() ??
+                              throw new InvalidDataException("Missing fuzz result text."),
             CampaignTool = root.DecodeCampaignTool(),
             Status = root.DecodeStatus() ?? throw new InvalidDataException("Missing fuzz result text."),
             Error = root.DecodeError(),
@@ -133,7 +143,8 @@ internal static class FuzzNativeResult
         };
         for (int i = 0; i < root.FailedInputs.Count; i++)
         {
-            report.FailedInputs.Add(root.FailedInputs.Decode(i) ?? throw new InvalidDataException("Missing fuzz list item."));
+            report.FailedInputs.Add(root.FailedInputs.Decode(i) ??
+                                    throw new InvalidDataException("Missing fuzz list item."));
         }
 
         for (int i = 0; i < root.NewInputs.Count; i++)
@@ -143,17 +154,20 @@ internal static class FuzzNativeResult
 
         for (int i = 0; i < root.CrashArtifacts.Count; i++)
         {
-            report.CrashArtifacts.Add(root.CrashArtifacts.Decode(i) ?? throw new InvalidDataException("Missing fuzz list item."));
+            report.CrashArtifacts.Add(root.CrashArtifacts.Decode(i) ??
+                                      throw new InvalidDataException("Missing fuzz list item."));
         }
 
         for (int i = 0; i < root.BuildArguments.Count; i++)
         {
-            report.BuildArguments.Add(root.BuildArguments.Decode(i) ?? throw new InvalidDataException("Missing fuzz list item."));
+            report.BuildArguments.Add(root.BuildArguments.Decode(i) ??
+                                      throw new InvalidDataException("Missing fuzz list item."));
         }
 
         for (int i = 0; i < root.CampaignArguments.Count; i++)
         {
-            report.CampaignArguments.Add(root.CampaignArguments.Decode(i) ?? throw new InvalidDataException("Missing fuzz list item."));
+            report.CampaignArguments.Add(root.CampaignArguments.Decode(i) ??
+                                         throw new InvalidDataException("Missing fuzz list item."));
         }
 
         foreach (Wire.ArtifactDigest.Reader artifact in root.ArtifactSha256)
@@ -164,7 +178,9 @@ internal static class FuzzNativeResult
             }
         }
 
-        return frame.SequenceEqual(Encode(report)) ? report : throw new InvalidDataException("Noncanonical fuzz result.");
+        return frame.SequenceEqual(Encode(report))
+            ? report
+            : throw new InvalidDataException("Noncanonical fuzz result.");
     }
 
     private static DateTimeOffset Timestamp(long ticks, short offset)

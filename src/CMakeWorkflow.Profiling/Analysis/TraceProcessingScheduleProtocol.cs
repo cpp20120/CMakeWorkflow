@@ -41,7 +41,8 @@ internal static class TraceProcessingScheduleProtocol
     internal static TraceProcessingSchedule.Result Read(BinaryReader reader, TraceProcessingSchedule.Window window)
     {
         if (reader.BaseStream.Position > TraceProcessingProtocol.MaximumBytes ||
-            (reader.BaseStream.Length - reader.BaseStream.Position > MaximumSectionBytes) || reader.ReadInt32() != Magic)
+            (reader.BaseStream.Length - reader.BaseStream.Position > MaximumSectionBytes) ||
+            reader.ReadInt32() != Magic)
         {
             throw new InvalidDataException("Invalid TraceProcessing scheduler response header.");
         }
@@ -76,7 +77,8 @@ internal static class TraceProcessingScheduleProtocol
             timeline[i] = new(thread, time, cpu, kind);
         }
 
-        return new(hasSwitches, hasReadyEvents, targetThreadsResolved, unattributed, totals, threads, omittedThreads, timeline,
+        return new(hasSwitches, hasReadyEvents, targetThreadsResolved, unattributed, totals, threads, omittedThreads,
+            timeline,
             omittedTransitions);
     }
 
@@ -120,13 +122,16 @@ internal static class TraceProcessingScheduleProtocol
     {
         long value = reader.ReadInt64();
         return value >= (optional ? -1 : 0) && value <= DateTimeOffset.MaxValue.UtcTicks
-            ? value : throw new InvalidDataException("Invalid scheduler UTC timestamp.");
+            ? value
+            : throw new InvalidDataException("Invalid scheduler UTC timestamp.");
     }
 
     private static int ReadCount(BinaryReader reader, int limit)
     {
         int value = reader.ReadInt32();
-        return value >= 0 && value <= limit ? value : throw new InvalidDataException("Invalid scheduler response count.");
+        return value >= 0 && value <= limit
+            ? value
+            : throw new InvalidDataException("Invalid scheduler response count.");
     }
 
     private static long ReadNonnegative(BinaryReader reader)

@@ -202,7 +202,7 @@ Use `tooling provision native plan` to review a native SDK selection, `tooling p
 to run compiler and linker probes, and `tooling provision native lock` to publish a verified execution
 binding. See [native provisioning](../toolchains/native-toolchain-provisioning.md).
 
-For mixed source projects, use `workspace projects ID ROOT` to discover CMake and Node.js. The Node.js toolchain
+Use `workspace projects ID ROOT` to discover CMake, Node.js and .NET projects in a Workspace. The Node.js toolchain
 uses `tooling node plan`, `setup` with an approved selection, and `verify --offline`. See the
 [Node.js CLI reference](../toolchains/nodejs.md).
 
@@ -237,3 +237,20 @@ Use `workflow node` to inspect, plan, run and cancel durable Node.js workflows,
 retrieve reports and artifacts, and compare normalized test evidence.
 Use `tooling vscode` to plan, install and verify pinned VS Code distributions.
 See the [Node.js workflow reference](../toolchains/node-workflows.md).
+
+## .NET and MSBuild execution
+
+| Command | Purpose |
+| --- | --- |
+| `workspace projects ID ROOT dotnet [PROJECT]` | Discover .NET projects and project metadata in the selected Workspace. |
+| `tooling dotnet plan ID ROOT PROJECT [--sdk-version VERSION]` | Plan an admitted SDK selection for the project directory. Add `--runtime` with `microsoft-net`, `aspnetcore` or `windows-desktop` to select an additional admitted runtime. |
+| `tooling dotnet setup ID ROOT PROJECT --yes --selection-sha SHA256` | Install the reviewed selection and return a toolchain lock. Include the same SDK selection options used for planning. |
+| `tooling dotnet verify ID --lock SHA256 --offline [--inventory]` | Verify a managed lock and the local installation. The optional inventory reports workload markers, manifest and set files, and installed SDK packs. |
+| `workflow dotnet inspect ROOT [PROJECT] [--lock SHA256 --evaluate]` | Inspect project metadata after `workflow init ROOT` has initialized the Host ledger. The evaluation flags authorize SDK-bound MSBuild project evaluation. |
+| `workflow dotnet plan ROOT MANIFEST` | Validate a typed manifest and declared input fingerprints. |
+| `workflow dotnet run ROOT MANIFEST RESULTS REQUEST [--jobs N]` | Admit and supervise a durable .NET workflow. |
+| `workflow dotnet <report\|cancel\|artifacts> ROOT OPERATION` | Use the shared operation reporting, cancellation and artifact services. |
+| `workflow dotnet binlog ROOT BINLOG --lock SHA256` | Replay a Workspace binlog in the SDK-bound worker and emit structured MSBuild events. Its output may contain sensitive build data. |
+| `workflow dotnet dependencies ROOT ASSETS [--lockfile LOCKFILE]` | Read resolved NuGet package identities, target membership and available integrity metadata from Workspace restore outputs. |
+
+See the [.NET workflow guide](../toolchains/dotnet-workflows.md).

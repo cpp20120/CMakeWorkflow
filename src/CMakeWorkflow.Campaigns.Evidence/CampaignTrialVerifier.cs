@@ -8,12 +8,14 @@ namespace CMakeWorkflow.CMake.Execution;
 // Verification of retained evidence; no process execution or recovery admission.
 internal static class CampaignTrialVerifier
 {
-    internal static async Task VerifyAsync(string output, CampaignTerminalEvidence terminal, Action<string>? guard, CancellationToken ct)
+    internal static async Task VerifyAsync(string output, CampaignTerminalEvidence terminal, Action<string>? guard,
+        CancellationToken ct)
     {
         if (terminal.TrialJournal is not { } trial)
         {
             return; // Historical native version-one completion.
         }
+
         string root = Path.Combine(output, CampaignTerminalEvidence.DirectoryName);
         Require(root, guard);
         string directory = Path.Combine(root, trial);
@@ -31,11 +33,13 @@ internal static class CampaignTrialVerifier
                 HistoricalTerminalSha256 = null,
                 IsQueueMutation = false
             };
-            if (Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(journalTerminal.Encode())) != original)
+            if (Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(journalTerminal.Encode())) !=
+                original)
             {
                 throw new InvalidDataException("Migrated mutation terminal differs from its original identity.");
             }
         }
+
         if (await ReadDigestAsync(directory, journalTerminal, guard, ct) != terminal.TrialEvidenceSha256)
         {
             throw new InvalidDataException("Campaign trial evidence differs from terminal completion.");
@@ -48,8 +52,10 @@ internal static class CampaignTrialVerifier
         Require(directory, guard);
         string logs = Path.Combine(directory, "logs");
         Require(logs, guard);
-        (string digest, IReadOnlyList<OrderedCommandJournal.Entry> commands) = new OrderedCommandJournal(directory).ReadCampaign(terminal.Campaign,
-            terminal.Report, terminal.Status == "succeeded", terminal.DefinitionDocumentId, terminal.DefinitionBlobId, guard);
+        (string digest, IReadOnlyList<OrderedCommandJournal.Entry> commands) =
+            new OrderedCommandJournal(directory).ReadCampaign(terminal.Campaign,
+                terminal.Report, terminal.Status == "succeeded", terminal.DefinitionDocumentId,
+                terminal.DefinitionBlobId, guard);
         await VerifyLogsAsync(directory, commands, guard, strict: false, ct);
         return digest;
     }
@@ -66,22 +72,28 @@ internal static class CampaignTrialVerifier
             {
                 throw new InvalidDataException("Campaign trial identity changed.");
             }
+
             if (entry.Outcome is null)
             {
                 continue; // Interrupted final intent remains unknown, never retried implicitly.
             }
+
             if (entry.Outcome is not { ReturnCode: not null } observed)
             {
                 if (strict)
                 {
                     throw new InvalidDataException($"Campaign outcome '{label}' has no observed exit.");
                 }
+
                 continue;
             }
-            if (strict && (observed.TimedOut is null || !double.IsFinite(observed.ElapsedSeconds) || observed.ElapsedSeconds < 0))
+
+            if (strict && (observed.TimedOut is null || !double.IsFinite(observed.ElapsedSeconds) ||
+                           observed.ElapsedSeconds < 0))
             {
                 throw new InvalidDataException($"Campaign outcome '{label}' has invalid observation fields.");
             }
+
             _ = await ReadLogAsync(directory, label, ".stdout", observed.StdoutSha256, guard, ct);
             _ = await ReadLogAsync(directory, label, ".stderr", observed.StderrSha256, guard, ct);
         }
@@ -96,7 +108,8 @@ internal static class CampaignTrialVerifier
         Require(path, guard);
         byte[] bytes = await File.ReadAllBytesAsync(path, ct);
         return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)) == expected
-            ? Encoding.UTF8.GetString(bytes) : throw new InvalidDataException($"Campaign trial output digest changed: {label}{suffix}");
+            ? Encoding.UTF8.GetString(bytes)
+            : throw new InvalidDataException($"Campaign trial output digest changed: {label}{suffix}");
     }
 
     internal static void Require(string path, Action<string>? guard)

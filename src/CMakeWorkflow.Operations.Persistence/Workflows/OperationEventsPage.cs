@@ -7,5 +7,4 @@ public sealed record OperationEventsPage(
     long AfterSequence,
     long NextSequence,
     bool HasMore,
-
-List<WorkflowEvent> Events);
+    List<WorkflowEvent> Events);

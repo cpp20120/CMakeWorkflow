@@ -12,6 +12,7 @@ internal sealed class FakeWindowsDevelopmentProbe : IWindowsDevelopmentProbe
         ct.ThrowIfCancellationRequested();
         return Task.FromResult(Msvc);
     }
+
     public string? WindowsSdk() => Sdk;
     public string? WindowsPerformanceRecorder() => Wpr;
 }

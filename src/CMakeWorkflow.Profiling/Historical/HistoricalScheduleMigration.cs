@@ -10,7 +10,9 @@ namespace CMakeWorkflow.Profiling.Historical;
 
 internal static class HistoricalScheduleMigration
 {
-    private static readonly string[] Required = ["manifest.json", "schedule.json", Path.Combine("commands.native", "journal.sqlite")];
+    private static readonly string[] Required =
+        ["manifest.json", "schedule.json", Path.Combine("commands.native", "journal.sqlite")];
+
     private const string Completion = "historical-completion.json";
 
     internal static async Task<string> PlanAsync(string run, string path, CancellationToken ct)
@@ -23,6 +25,7 @@ internal static class HistoricalScheduleMigration
         {
             throw new InvalidDataException("Historical capture already has a retained typed schedule.");
         }
+
         _ = await PrepareAsync(run, journal, ct);
         byte[] bytes = await InspectAsync(run, run, ct);
         await PublishAsync(path, bytes, ct);
@@ -39,6 +42,7 @@ internal static class HistoricalScheduleMigration
         {
             throw new InvalidDataException("Historical schedule migration plan exceeds its length limit.");
         }
+
         byte[] plan = await File.ReadAllBytesAsync(planPath, ct);
         string approval = Hash(plan);
         if (!string.Equals(approval, digest, StringComparison.OrdinalIgnoreCase))
@@ -56,6 +60,7 @@ internal static class HistoricalScheduleMigration
             {
                 throw new InvalidDataException("Historical capture changed since the approved plan.");
             }
+
             HistoricalScheduleEvidence schedule = await PrepareAsync(run, journal, ct);
             if (!Directory.Exists(backup))
             {
@@ -75,37 +80,45 @@ internal static class HistoricalScheduleMigration
             {
                 throw new InvalidDataException("Retained historical schedule belongs to another admission.");
             }
+
             await VerifyBackupAsync(run, backup, plan, ct);
         }
 
-        OrderedCommandJournal.HistoricalScheduleReference reopened = new OrderedCommandJournal(run).FindHistoricalSchedule()
+        OrderedCommandJournal.HistoricalScheduleReference reopened =
+            new OrderedCommandJournal(run).FindHistoricalSchedule()
             ?? throw new InvalidDataException("Committed historical schedule reference cannot be reopened.");
         if (reopened != binding)
         {
             throw new InvalidDataException("Historical schedule receipt changed.");
         }
+
         _ = await HistoricalScheduleDocuments.ReadAsync(run, reopened, null, ct);
     }
 
-    private static async Task<HistoricalScheduleEvidence> PrepareAsync(string run, OrderedCommandJournal journal, CancellationToken ct)
+    private static async Task<HistoricalScheduleEvidence> PrepareAsync(string run, OrderedCommandJournal journal,
+        CancellationToken ct)
     {
         JsonObject manifest = await ReadObjectAsync(run, "manifest.json", ct);
         JsonObject schedule = await ReadObjectAsync(run, "schedule.json", ct);
-        JsonNode identity = schedule["identity"] ?? throw new InvalidDataException("Historical schedule has no recorded identity.");
+        JsonNode identity = schedule["identity"] ??
+                            throw new InvalidDataException("Historical schedule has no recorded identity.");
         if (manifest["native_command_journal_version"]?.GetValue<int>() != 1 ||
             manifest["schedule_sha256"]?.GetValue<string>() is not { } publicSha ||
             manifest["cpus"]?.GetValue<string>() is not { } cpus ||
             manifest["jobs"]?.GetValue<int>() is not { } jobs)
         {
-            throw new InvalidDataException("Migration requires a version-2 schedule, ordered command journal and recorded execution conditions.");
+            throw new InvalidDataException(
+                "Migration requires a version-2 schedule, ordered command journal and recorded execution conditions.");
         }
 
         DagFlowHistoricalOptions options = new(run, run, identity["timingTrials"]!.GetValue<int>(),
             identity["statTrials"]!.GetValue<int>(), jobs, true, identity["algorithm"]!.GetValue<string>(),
-            [identity["seed"]!.GetValue<uint>()], identity["strategy"]!.GetValue<string>(), identity["scope"]!.GetValue<string>());
+            [identity["seed"]!.GetValue<uint>()], identity["strategy"]!.GetValue<string>(),
+            identity["scope"]!.GetValue<string>());
         string source = identity["sourceIdentity"]!.GetValue<string>();
         string recorded = HistoricalSchedule.Hash((manifest["source_sha256"]
-            ?? throw new InvalidDataException("Historical source provenance is missing.")).ToJsonString());
+                                                   ?? throw new InvalidDataException(
+                                                       "Historical source provenance is missing.")).ToJsonString());
         if (recorded != source || !JsonNode.DeepEquals(manifest["scheduling"]?["identity"], identity) ||
             manifest["timing_trials"]?.GetValue<int>() != options.TimingTrials ||
             manifest["stat_trials"]?.GetValue<int>() != options.StatTrials)
@@ -118,11 +131,13 @@ internal static class HistoricalScheduleMigration
         if (await DigestAsync(Record(run, "schedule.json"), ct) != publicSha ||
             commands.OfType<JsonObject>().Any(command =>
                 command["label"]?.GetValue<string>() is { } label &&
-                (label.StartsWith("time-", StringComparison.Ordinal) || label.StartsWith("stat-", StringComparison.Ordinal)) &&
+                (label.StartsWith("time-", StringComparison.Ordinal) ||
+                 label.StartsWith("stat-", StringComparison.Ordinal)) &&
                 command["timeout_seconds"]?.GetValue<int>() != HistoricalSchedule.MeasurementTimeoutSeconds))
         {
             throw new InvalidDataException("Historical schedule bytes or committed measurement timeout changed.");
         }
+
         HistoricalScheduleEvidence typed = HistoricalSchedule.ToNative(schedule, options, source, cpus, publicSha);
         HistoricalSchedule.VerifyNative(typed, options, source, cpus, commands);
         return typed;
@@ -154,10 +169,12 @@ internal static class HistoricalScheduleMigration
                 writer.Write(await DigestAsync(Record(root, name), ct));
             }
         }
+
         return payload.ToArray();
     }
 
-    private static string[] Records(string root) => File.Exists(Record(root, Completion)) ? [.. Required, Completion] : Required;
+    private static string[] Records(string root) =>
+        File.Exists(Record(root, Completion)) ? [.. Required, Completion] : Required;
 
     private static async Task<string> DigestAsync(string path, CancellationToken ct)
     {
@@ -177,6 +194,7 @@ internal static class HistoricalScheduleMigration
                 _ = Directory.CreateDirectory(Path.GetDirectoryName(output)!);
                 await ArtifactStoreFiles.CopyAsync(Record(run, name), output, ct);
             }
+
             DurableByteWriter.SyncDeploymentDirectory(Path.Combine(stage, "commands.native"));
             DurableByteWriter.SyncDeploymentDirectory(stage);
             Directory.Move(stage, backup);

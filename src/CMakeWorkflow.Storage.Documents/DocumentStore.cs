@@ -8,8 +8,17 @@ namespace CMakeWorkflow.Storage.Documents;
 
 internal enum StoreFault
 {
-    BeforeStage, DuringStage, AfterWrite, AfterFlush, BeforePublish, AfterPublish,
-    BeforeCommit, AfterCommit, BeforeReturn, AfterPrune, BeforeReferenceCommit
+    BeforeStage,
+    DuringStage,
+    AfterWrite,
+    AfterFlush,
+    BeforePublish,
+    AfterPublish,
+    BeforeCommit,
+    AfterCommit,
+    BeforeReturn,
+    AfterPrune,
+    BeforeReferenceCommit
 }
 
 /// <summary>Local workflow catalog and immutable CAS-backed document store.</summary>
@@ -23,7 +32,8 @@ public sealed partial class DocumentStore
     private readonly Action<StoreFault>? fault;
     private readonly Action<string>? historicalReadGuard;
 
-    private DocumentStore(string root, int catalogVersion, Action<StoreFault>? fault = null, bool requireIndexedActions = false,
+    private DocumentStore(string root, int catalogVersion, Action<StoreFault>? fault = null,
+        bool requireIndexedActions = false,
         Action<string>? historicalReadGuard = null)
     {
         Root = Path.GetFullPath(root);
@@ -45,6 +55,7 @@ public sealed partial class DocumentStore
     /// <summary>Opens or creates a shared, document-aware CAS with catalog schema version 2.</summary>
     public static Task<DocumentStore> OpenProductionStoreAsync(string path, CancellationToken ct = default) =>
         InitializeAsync(path, ct, production: true);
+
     internal static DocumentStore OpenExistingProductionStore(string path) => new(path, Catalog.WorkflowVersion);
 
     /// <summary>Opens or creates the fenced execution catalog with retained plans.</summary>
@@ -80,7 +91,8 @@ public sealed partial class DocumentStore
 
     internal static Task<DocumentStore> InitializeAsync(string path, CancellationToken ct,
         Action<StoreFault>? fault = null, bool production = false) =>
-        InitializeAsync(path, production ? Catalog.WorkflowVersion : Catalog.PrototypeVersion, fault, indexedActions: false, ct);
+        InitializeAsync(path, production ? Catalog.WorkflowVersion : Catalog.PrototypeVersion, fault,
+            indexedActions: false, ct);
 
     private static async Task<DocumentStore> InitializeAsync(string path, int catalogVersion, Action<StoreFault>? fault,
         bool indexedActions, CancellationToken ct)
@@ -91,7 +103,8 @@ public sealed partial class DocumentStore
         CheckAncestors(store.Root);
         _ = OperatingSystem.IsWindows()
             ? Directory.CreateDirectory(store.Root)
-            : Directory.CreateDirectory(store.Root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            : Directory.CreateDirectory(store.Root,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         if (!store.production && File.Exists(Path.Combine(store.Root, ".cas-format")))
         {
@@ -105,6 +118,7 @@ public sealed partial class DocumentStore
         {
             using CasReferenceIndex index = new(store.files);
         }
+
         return store;
     }
 
@@ -121,7 +135,8 @@ public sealed partial class DocumentStore
     internal static Task<DocumentStore> InitializeQueueMutationStoreAsync(string path, CancellationToken ct) =>
         InitializeAsync(path, Catalog.QueueMutationVersion, null, indexedActions: false, ct);
 
-    internal static DocumentStore OpenExistingQueueMutationStore(string path) => new(path, Catalog.QueueMutationVersion);
+    internal static DocumentStore OpenExistingQueueMutationStore(string path) =>
+        new(path, Catalog.QueueMutationVersion);
 
     internal static Task<DocumentStore> InitializeWeakMemoryStoreAsync(string path, CancellationToken ct) =>
         InitializeAsync(path, Catalog.WeakMemoryVersion, null, indexedActions: false, ct);
@@ -129,7 +144,8 @@ public sealed partial class DocumentStore
     internal static DocumentStore OpenExistingWeakMemoryStore(string path) => new(path, Catalog.WeakMemoryVersion);
 
     internal static Task<DocumentStore> InitializeHistoricalNumericalStoreAsync(string path, Action<StoreFault>? fault,
-        CancellationToken ct) => InitializeAsync(path, Catalog.HistoricalNumericalVersion, fault, indexedActions: false, ct);
+        CancellationToken ct) =>
+        InitializeAsync(path, Catalog.HistoricalNumericalVersion, fault, indexedActions: false, ct);
 
     internal static DocumentStore OpenHistoricalNumericalStore(string path, Action<StoreFault>? fault) =>
         new(path, Catalog.HistoricalNumericalVersion, fault);
@@ -153,15 +169,20 @@ public sealed partial class DocumentStore
         CancellationToken ct)
     {
         int requiredVersion = codec is DocumentCodec.WeakMemoryDefinitionCapnp or DocumentCodec.WeakMemoryResultCapnp
-            ? Catalog.WeakMemoryVersion : codec is DocumentCodec.QueueMutationDefinitionCapnp or DocumentCodec.QueueMutationResultCapnp
-            ? Catalog.QueueMutationVersion : codec is DocumentCodec.MutationDefinitionCapnp or DocumentCodec.MutationResultCapnp
-                ? Catalog.MutationVersion : Catalog.CampaignVersion;
+            ? Catalog.WeakMemoryVersion
+            : codec is DocumentCodec.QueueMutationDefinitionCapnp or DocumentCodec.QueueMutationResultCapnp
+                ? Catalog.QueueMutationVersion
+                : codec is DocumentCodec.MutationDefinitionCapnp or DocumentCodec.MutationResultCapnp
+                    ? Catalog.MutationVersion
+                    : Catalog.CampaignVersion;
         if (catalogVersion != requiredVersion)
         {
             throw new InvalidOperationException("Campaign evidence requires its matching campaign catalog.");
         }
+
         RequireName(reference);
-        return PublishAsync(WorkflowDocuments.ImportCampaignEvidence(frame, codec), ct, reference, immutableReference: true);
+        return PublishAsync(WorkflowDocuments.ImportCampaignEvidence(frame, codec), ct, reference,
+            immutableReference: true);
     }
 
     internal static Task<DocumentStore> InitializePipelineStoreAsync(string path, CancellationToken ct) =>
@@ -215,7 +236,8 @@ public sealed partial class DocumentStore
     }
 
     /// <summary>Publishes a workflow and establishes its retention reference in the same catalog transaction.</summary>
-    public Task<DocumentDescriptor> PublishRetainedAsync(WorkflowDocument workflow, string reference, CancellationToken ct = default)
+    public Task<DocumentDescriptor> PublishRetainedAsync(WorkflowDocument workflow, string reference,
+        CancellationToken ct = default)
     {
         RequireName(reference);
         ct.ThrowIfCancellationRequested();
@@ -252,7 +274,8 @@ public sealed partial class DocumentStore
         return PublishAsync(WorkflowDocuments.ImportBinary(frame, production), ct, reference, immutableReference: true);
     }
 
-    private async Task<DocumentDescriptor> PublishAsync(EncodedDocument document, CancellationToken ct, string? reference = null,
+    private async Task<DocumentDescriptor> PublishAsync(EncodedDocument document, CancellationToken ct,
+        string? reference = null,
         bool immutableReference = false, IReadOnlyList<string>? immutableReferences = null)
     {
         using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
@@ -285,6 +308,7 @@ public sealed partial class DocumentStore
                 catalog.Retain(1, reference, document.Descriptor.Id, transaction);
             }
         }
+
         if (immutableReferences is not null)
         {
             foreach (string name in immutableReferences)
@@ -372,7 +396,9 @@ public sealed partial class DocumentStore
         return catalog.Find(id);
     }
 
-    public Task SetReferenceAsync(string name, DocumentId id, CancellationToken ct = default) => RetainAsync(1, name, id, ct);
+    public Task SetReferenceAsync(string name, DocumentId id, CancellationToken ct = default) =>
+        RetainAsync(1, name, id, ct);
+
     public Task PinAsync(string name, DocumentId id, CancellationToken ct = default) => RetainAsync(2, name, id, ct);
     public Task<bool> RemoveReferenceAsync(string name, CancellationToken ct = default) => ReleaseAsync(1, name, ct);
     public Task<bool> UnpinAsync(string name, CancellationToken ct = default) => ReleaseAsync(2, name, ct);
@@ -402,15 +428,18 @@ public sealed partial class DocumentStore
     {
         using ArtifactStoreFiles.StoreLease lease = await AcquireAsync(create: false, ct).ConfigureAwait(false);
         return Directory.EnumerateFileSystemEntries(files.Actions).Any()
-            || Directory.EnumerateFileSystemEntries(files.Operations).Any()
-            ? throw new InvalidDataException("This CAS contains artifact roots. Collect through the artifact CAS command.")
-            : (await CollectLeasedAsync(new HashSet<string>(StringComparer.Ordinal), apply: true, new CasBlobVerification(files), ct)
+               || Directory.EnumerateFileSystemEntries(files.Operations).Any()
+            ? throw new InvalidDataException(
+                "This CAS contains artifact roots. Collect through the artifact CAS command.")
+            : (await CollectLeasedAsync(new HashSet<string>(StringComparer.Ordinal), apply: true,
+                    new CasBlobVerification(files), ct)
                 .ConfigureAwait(false)).Result;
     }
 
     // The artifact collector already holds the same namespace lease while it reads operation pins and actions.
     internal static Task<(CollectionResult Result, long Bytes, long Protected)> CollectArtifactNamespaceAsync(
-        string root, IReadOnlySet<string> artifactRoots, bool apply, CasBlobVerification verification, CancellationToken ct) =>
+        string root, IReadOnlySet<string> artifactRoots, bool apply, CasBlobVerification verification,
+        CancellationToken ct) =>
         new DocumentStore(root, Catalog.CollectProduction).CollectLeasedAsync(artifactRoots, apply, verification, ct);
 
     // The namespace lease prevents publication and collection while validating retained roots.
@@ -424,7 +453,8 @@ public sealed partial class DocumentStore
         _ = await VerifyRetainedAsync(catalog, new CasBlobVerification(files), ct).ConfigureAwait(false);
     }
 
-    private async Task<HashSet<string>> VerifyRetainedAsync(Catalog catalog, CasBlobVerification verification, CancellationToken ct)
+    private async Task<HashSet<string>> VerifyRetainedAsync(Catalog catalog, CasBlobVerification verification,
+        CancellationToken ct)
     {
         HashSet<string> retainedBlobs = new(StringComparer.Ordinal);
         foreach (DocumentDescriptor descriptor in catalog.ReadRetained())
@@ -499,7 +529,8 @@ public sealed partial class DocumentStore
         CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(jsonPath);
-        using FileStream input = new(jsonPath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);
+        using FileStream input = new(jsonPath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096,
+            FileOptions.Asynchronous);
         long length = input.Length;
         if (length is < 1 or > WorkflowDocuments.MaxStoredBytes)
         {
@@ -514,7 +545,8 @@ public sealed partial class DocumentStore
     }
 
     /// <summary>Verifies and durably retains both representations under one named archival prefix.</summary>
-    public Task<MigrationResult> ArchiveWorkflowAsync(ReadOnlyMemory<byte> snapshot, LegacyDigest expected, string archive,
+    public Task<MigrationResult> ArchiveWorkflowAsync(ReadOnlyMemory<byte> snapshot, LegacyDigest expected,
+        string archive,
         CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(archive);
@@ -537,7 +569,7 @@ public sealed partial class DocumentStore
         WorkflowDocuments.NormalizeProjection(source, preserveDependencyOrder: production);
         byte[] projected = WorkflowDocuments.Project(source);
         if (!projected.AsSpan().SequenceEqual(WorkflowDocuments.Project(
-            WorkflowDocuments.ReadBinary(binary.Bytes, binary.Descriptor.Codec))))
+                WorkflowDocuments.ReadBinary(binary.Bytes, binary.Descriptor.Codec))))
         {
             throw new InvalidDataException("Binary rehearsal would change supported normalized workflow values.");
         }
@@ -562,7 +594,8 @@ public sealed partial class DocumentStore
         return result;
     }
 
-    public async Task<string?> FindEquivalenceAsync(DocumentId legacy, DocumentId binary, CancellationToken ct = default)
+    public async Task<string?> FindEquivalenceAsync(DocumentId legacy, DocumentId binary,
+        CancellationToken ct = default)
     {
         RequireId(legacy);
         RequireId(binary);
@@ -582,7 +615,7 @@ public sealed partial class DocumentStore
             try
             {
                 await using (FileStream output = new(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096,
-                    FileOptions.Asynchronous))
+                                 FileOptions.Asynchronous))
                 {
                     int half = document.Bytes.Length / 2;
                     await output.WriteAsync(document.Bytes.AsMemory(0, half), ct).ConfigureAwait(false);
@@ -685,7 +718,7 @@ public sealed partial class DocumentStore
             return true;
         }
         catch (IOException exception) when ((exception.HResult & 0xffff) is 11 or 32 or 33 ||
-            (OperatingSystem.IsMacOS() && (exception.HResult & 0xffff) == 35))
+                                            (OperatingSystem.IsMacOS() && (exception.HResult & 0xffff) == 35))
         {
             return false;
         }

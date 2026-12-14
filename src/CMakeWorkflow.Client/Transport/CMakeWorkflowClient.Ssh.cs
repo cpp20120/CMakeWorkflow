@@ -15,7 +15,8 @@ public sealed partial class CMakeWorkflowClient
     /// <param name="options">Remote Host credentials, workspace, executable/channel settings and connection deadline.</param>
     /// <param name="ct">Cancels connection/initialization only; not a durable operation stop token after the client is returned.</param>
     /// <returns>Initialized client; the caller owns asynchronous disposal of its transport resources.</returns>
-    public static async Task<CMakeWorkflowClient> ConnectSshAsync(SshHostOptions options, CancellationToken ct = default)
+    public static async Task<CMakeWorkflowClient> ConnectSshAsync(SshHostOptions options,
+        CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(options);
         ProcessStartInfo start = SshCommand.Create(options);
@@ -25,7 +26,6 @@ public sealed partial class CMakeWorkflowClient
         SshProcessConnection? ssh = null;
         try
         {
-
 #pragma warning disable CA2000 // Ownership transfers to the returned object or connection task; surrounding using/catch/finally paths release failures.
             ssh = new SshProcessConnection(start);
 #pragma warning restore CA2000
@@ -47,7 +47,8 @@ public sealed partial class CMakeWorkflowClient
 
             if (error is IOException or ConnectionLostException or Win32Exception)
             {
-                throw new SshConnectionException("Cannot connect to the SSH Host. Check SSH authentication, the remote executable and endpoint.",
+                throw new SshConnectionException(
+                    "Cannot connect to the SSH Host. Check SSH authentication, the remote executable and endpoint.",
                     ssh?.Diagnostics ?? "", ssh?.ExitCode, error);
             }
 

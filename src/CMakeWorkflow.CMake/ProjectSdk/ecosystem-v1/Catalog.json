@@ -310,19 +310,19 @@
         },
         {
           "path": "include/@NAME@/api.h",
-          "resource": "interop.h"
+          "resource": "interop.h.in"
         },
         {
           "path": "src/interop.cpp",
-          "resource": "interop.cpp"
+          "resource": "interop.cpp.in"
         },
         {
           "path": "tests/smoke.c",
-          "resource": "interop-smoke.c"
+          "resource": "interop-smoke.c.in"
         },
         {
           "path": "tests/abi.cpp",
-          "resource": "interop-abi.cpp"
+          "resource": "interop-abi.cpp.in"
         },
         {
           "path": "managed/Consumer.csproj",

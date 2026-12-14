@@ -13,7 +13,8 @@ namespace CMakeWorkflow.CMake.Quality;
 public static partial class SourceFormatting
 {
     private static async Task<bool> RunCMakeAsync(string root, FormatRequest request, FormatToolIdentity tool,
-        string[] files, ConcurrentDictionary<string, FormatFile> results, ConcurrentQueue<FormatInvocation> invocations, CancellationToken ct)
+        string[] files, ConcurrentDictionary<string, FormatFile> results, ConcurrentQueue<FormatInvocation> invocations,
+        CancellationToken ct)
     {
         DirectoryInfo scratch = Directory.CreateTempSubdirectory("cmwf-format-");
         try
@@ -28,7 +29,8 @@ public static partial class SourceFormatting
             };
             string[] version = tool is { Origin: "managed", Version: { } pin } ? ["--required-version", pin] : [];
             CommandResult discovered = await CommandExecution.RunAsync(tool.Executable,
-                [.. version, "--list-input-files", "--color", "never", "."], root, request.Timeout, environment, Encoding.UTF8, ct);
+                [.. version, "--list-input-files", "--color", "never", "."], root, request.Timeout, environment,
+                Encoding.UTF8, ct);
             invocations.Enqueue(new("cmakefmt", "discover", discovered.ExitCode, discovered.Stderr ?? ""));
             if (discovered.ExitCode != 0 || discovered.TimedOut)
             {
@@ -40,15 +42,18 @@ public static partial class SourceFormatting
             string[] selected = [.. files.Where(visible.Contains)];
             foreach (string file in files.Where(file => !visible.Contains(file)))
             {
-                results[file] = new(FormatFiles.Relative(root, file), FormatStatus.Skipped, "Excluded by cmakefmt discovery rules.");
+                results[file] = new(FormatFiles.Relative(root, file), FormatStatus.Skipped,
+                    "Excluded by cmakefmt discovery rules.");
             }
+
             if (selected.Length == 0)
             {
                 return true;
             }
 
             string list = Path.Combine(scratch.FullName, "files");
-            await File.WriteAllTextAsync(list, string.Join('\0', selected.Select(file => "./" + FormatFiles.Relative(root, file))) + '\0', ct);
+            await File.WriteAllTextAsync(list,
+                string.Join('\0', selected.Select(file => "./" + FormatFiles.Relative(root, file))) + '\0', ct);
             string mode = request.Mode switch
             {
                 FormatMode.Apply => "--in-place",
@@ -56,20 +61,29 @@ public static partial class SourceFormatting
                 FormatMode.Check => "--check",
                 _ => throw new ArgumentOutOfRangeException(nameof(request))
             };
-            Dictionary<string, string>? before = request.Mode == FormatMode.Apply ? await SnapshotAsync(selected, ct) : null;
+            Dictionary<string, string>? before =
+                request.Mode == FormatMode.Apply ? await SnapshotAsync(selected, ct) : null;
             bool valid = false;
             try
             {
                 RequireEligible(root, selected);
                 CommandResult execution = await CommandExecution.RunAsync(tool.Executable,
-                    [.. version, mode, "--files-from", list, "--verify", "--keep-going", "--report-format", "json",
-                        "--color", "never", "--parallel", request.Jobs.ToString(CultureInfo.InvariantCulture)],
+                    [
+                        .. version, mode, "--files-from", list, "--verify", "--keep-going", "--report-format", "json",
+                        "--color", "never", "--parallel", request.Jobs.ToString(CultureInfo.InvariantCulture)
+                    ],
                     root, request.Timeout, environment, Encoding.UTF8, ct);
-                valid = ReadCMakeReport(root, selected, request.Mode, execution.Stdout ?? "", results, out string? diagnostic) &&
-                    !execution.TimedOut && (execution.ExitCode == 0 || (request.Mode == FormatMode.Check && execution.ExitCode == 1 &&
-                        selected.Any(file => results[file].Status == FormatStatus.FormattingRequired)));
-                string error = string.Join(Environment.NewLine, new[] { execution.TimedOut ? "cmakefmt timed out." : null,
-                    execution.Stderr, diagnostic }.Where(message => !string.IsNullOrWhiteSpace(message)));
+                valid = ReadCMakeReport(root, selected, request.Mode, execution.Stdout ?? "", results,
+                            out string? diagnostic) &&
+                        !execution.TimedOut && (execution.ExitCode == 0 ||
+                                                (request.Mode == FormatMode.Check && execution.ExitCode == 1 &&
+                                                 selected.Any(file =>
+                                                     results[file].Status == FormatStatus.FormattingRequired)));
+                string error = string.Join(Environment.NewLine, new[]
+                {
+                    execution.TimedOut ? "cmakefmt timed out." : null,
+                    execution.Stderr, diagnostic
+                }.Where(message => !string.IsNullOrWhiteSpace(message)));
                 invocations.Enqueue(new("cmakefmt", "format", execution.ExitCode, error, execution.Stdout));
                 return valid;
             }
@@ -100,9 +114,11 @@ public static partial class SourceFormatting
             {
                 string path = Path.GetFullPath(item.GetProperty("path").GetString()!, root);
                 FormatStatus status = item.GetProperty("skipped").GetBoolean() ? FormatStatus.Skipped :
-                    item.GetProperty("would_change").GetBoolean() ? FormatStatus.FormattingRequired : FormatStatus.Clean;
+                    item.GetProperty("would_change").GetBoolean() ? FormatStatus.FormattingRequired :
+                    FormatStatus.Clean;
                 Add(path, status, item.GetProperty("skip_reason").GetString(), item.GetProperty("diff").GetString());
             }
+
             HashSet<string> unboundErrors = new(StringComparer.Ordinal);
             foreach (JsonElement error in document.RootElement.GetProperty("errors").EnumerateArray())
             {
@@ -123,22 +139,26 @@ public static partial class SourceFormatting
             {
                 results[file] = value;
             }
+
             string expectedMode = mode == FormatMode.Apply ? "in-place" : mode.ToString();
             if (unboundErrors.Count > 0)
             {
                 diagnostic = string.Join(Environment.NewLine, unboundErrors);
                 return false;
             }
+
             if (reported.Count != selected.Length ||
-                !string.Equals(document.RootElement.GetProperty("mode").GetString(), expectedMode, StringComparison.OrdinalIgnoreCase))
+                !string.Equals(document.RootElement.GetProperty("mode").GetString(), expectedMode,
+                    StringComparison.OrdinalIgnoreCase))
             {
                 diagnostic = "cmakefmt did not report the expected mode and selected files.";
                 return false;
             }
+
             return reported.Values.All(file => file.Status != FormatStatus.Failed);
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or ArgumentException
-                                      or KeyNotFoundException or InvalidDataException)
+                                          or KeyNotFoundException or InvalidDataException)
         {
             diagnostic = "Invalid cmakefmt report. " + error.Message;
             return false;
@@ -146,7 +166,8 @@ public static partial class SourceFormatting
 
         void Add(string path, FormatStatus status, string? detail, string? diff)
         {
-            if (!scope.Contains(path) || !reported.TryAdd(path, new(FormatFiles.Relative(root, path), status, detail, diff)))
+            if (!scope.Contains(path) ||
+                !reported.TryAdd(path, new(FormatFiles.Relative(root, path), status, detail, diff)))
             {
                 throw new InvalidDataException("cmakefmt reported an unexpected or duplicate input.");
             }
@@ -154,11 +175,13 @@ public static partial class SourceFormatting
     }
 
     private static async Task<bool> RunClangAsync(string root, FormatRequest request, string executable, string[] files,
-        ConcurrentDictionary<string, FormatFile> results, ConcurrentQueue<FormatInvocation> invocations, CancellationToken ct)
+        ConcurrentDictionary<string, FormatFile> results, ConcurrentQueue<FormatInvocation> invocations,
+        CancellationToken ct)
     {
         int failures = 0;
         await Parallel.ForEachAsync(ClangBatches(files, request.BatchSize),
-            new ParallelOptions { MaxDegreeOfParallelism = request.Jobs, CancellationToken = ct }, async (batch, token) =>
+            new ParallelOptions { MaxDegreeOfParallelism = request.Jobs, CancellationToken = ct },
+            async (batch, token) =>
             {
                 bool apply = request.Mode == FormatMode.Apply;
                 Dictionary<string, string>? before = apply ? await SnapshotAsync(batch, token) : null;
@@ -167,7 +190,8 @@ public static partial class SourceFormatting
                 {
                     RequireEligible(root, batch);
                     CommandResult execution = await CommandExecution.RunAsync(executable,
-                        [apply ? "-i" : "--output-replacements-xml", "--", .. batch], root, request.Timeout, null, token);
+                        [apply ? "-i" : "--output-replacements-xml", "--", .. batch], root, request.Timeout, null,
+                        token);
                     succeeded = execution.ExitCode == 0 && !execution.TimedOut;
                     invocations.Enqueue(new("clang-format", "format", execution.ExitCode,
                         execution.TimedOut ? "clang-format timed out. " + execution.Stderr : execution.Stderr ?? ""));
@@ -175,6 +199,7 @@ public static partial class SourceFormatting
                     {
                         _ = Interlocked.Increment(ref failures);
                     }
+
                     if (succeeded && !apply)
                     {
                         ReadClangReport(root, batch, execution.Stdout ?? "", results);
@@ -191,22 +216,29 @@ public static partial class SourceFormatting
         return failures == 0;
     }
 
-    private static void ReadClangReport(string root, string[] files, string xml, ConcurrentDictionary<string, FormatFile> results)
+    private static void ReadClangReport(string root, string[] files, string xml,
+        ConcurrentDictionary<string, FormatFile> results)
     {
         const string declaration = "<?xml version='1.0'?>";
-        string[] documents = xml.Split(declaration, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        string[] documents = xml.Split(declaration,
+            StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (documents.Length != files.Length)
         {
             return;
         }
+
         for (int index = 0; index < files.Length; index++)
         {
             string file = files[index];
             try
             {
                 XElement report = XElement.Parse(documents[index]);
-                FormatStatus status = report.Name != "replacements" || (string?)report.Attribute("incomplete_format") == "true"
-                    ? FormatStatus.Failed : report.Elements("replacement").Any() ? FormatStatus.FormattingRequired : FormatStatus.Clean;
+                FormatStatus status =
+                    report.Name != "replacements" || (string?)report.Attribute("incomplete_format") == "true"
+                        ? FormatStatus.Failed
+                        : report.Elements("replacement").Any()
+                            ? FormatStatus.FormattingRequired
+                            : FormatStatus.Clean;
                 results[file] = new(FormatFiles.Relative(root, file), status);
             }
             catch (XmlException error)
@@ -230,9 +262,11 @@ public static partial class SourceFormatting
                 batch.Clear();
                 estimate = 0;
             }
+
             batch.Add(file);
             estimate += cost;
         }
+
         if (batch.Count > 0)
         {
             yield return [.. batch];
@@ -258,6 +292,7 @@ public static partial class SourceFormatting
         {
             hashes.Add(file, await CommandExecution.Sha256Async(file, ct));
         }
+
         return hashes;
     }
 
@@ -277,7 +312,8 @@ public static partial class SourceFormatting
                 {
                     results[file] = new(path, FormatStatus.Formatted, results.GetValueOrDefault(file)?.Detail);
                 }
-                else if (!results.TryGetValue(file, out FormatFile? reported) || reported.Status == FormatStatus.FormattingRequired)
+                else if (!results.TryGetValue(file, out FormatFile? reported) ||
+                         reported.Status == FormatStatus.FormattingRequired)
                 {
                     results[file] = new(path, cancelled ? FormatStatus.Cancelled :
                         succeeded && reported is null ? FormatStatus.Clean : FormatStatus.Unprocessed);

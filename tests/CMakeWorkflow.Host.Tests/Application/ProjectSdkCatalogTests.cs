@@ -19,20 +19,32 @@ internal static class ProjectSdkCatalogTests
         Reject(() => Parse(source with { Sdks = [runtime, .. source.Sdks] }));
         Reject(() => Parse(source with
         {
-            Sdks = [.. source.Sdks.Where(item => item.Id != runtime.Id),
-            runtime with { Extends = new(runtime.Id, runtime.Version) }]
+            Sdks =
+            [
+                .. source.Sdks.Where(item => item.Id != runtime.Id),
+                runtime with { Extends = new(runtime.Id, runtime.Version) }
+            ]
         }));
-        Reject(() => Parse(source with { Sdks = [.. source.Sdks, next with { Extends = new("Native.Base", "0.0.0") }] }));
-        Reject(() => Parse(source with { Sdks = [.. source.Sdks, next with { Scaffold = [new("../escape", "Native.cmake")] }] }));
+        Reject(() =>
+            Parse(source with { Sdks = [.. source.Sdks, next with { Extends = new("Native.Base", "0.0.0") }] }));
         Reject(() => Parse(source with
         {
-            Sdks = [.. source.Sdks, next with
-        {
-            Capabilities = next.Capabilities with { ExecutionModes = ["unrecognized-provider"] }
-        }]
+            Sdks = [.. source.Sdks, next with { Scaffold = [new("../escape", "Native.cmake")] }]
         }));
-        Reject(() => ProjectSdkCatalog.Load(/*lang=json,strict*/ """{"schemaVersion":1,"schemaVersion":1,"sdks":[]}"""u8.ToArray()));
-        Reject(() => ProjectSdkCatalog.Load(/*lang=json,strict*/ """{"schemaVersion":1,"sdks":[{"id":"Native.Broken"}]}"""u8.ToArray()));
+        Reject(() => Parse(source with
+        {
+            Sdks =
+            [
+                .. source.Sdks, next with
+                {
+                    Capabilities = next.Capabilities with { ExecutionModes = ["unrecognized-provider"] }
+                }
+            ]
+        }));
+        Reject(() => ProjectSdkCatalog.Load( /*lang=json,strict*/
+            """{"schemaVersion":1,"schemaVersion":1,"sdks":[]}"""u8.ToArray()));
+        Reject(() => ProjectSdkCatalog.Load( /*lang=json,strict*/
+            """{"schemaVersion":1,"sdks":[{"id":"Native.Broken"}]}"""u8.ToArray()));
         Console.WriteLine("SDK catalog versions, inheritance and invalid descriptor checks passed.");
     }
 
@@ -49,6 +61,7 @@ internal static class ProjectSdkCatalogTests
         {
             return;
         }
+
         throw new InvalidOperationException("Catalog accepted an invalid descriptor.");
     }
 

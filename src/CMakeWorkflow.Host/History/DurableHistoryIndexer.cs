@@ -70,7 +70,8 @@ internal static class DurableHistoryIndexer
             return status;
         }
 
-        string leaseDirectory = paths.Require(Path.Combine(paths.WorkspaceDirectory, ".cmakeworkflow", "history-locks"));
+        string leaseDirectory =
+            paths.Require(Path.Combine(paths.WorkspaceDirectory, ".cmakeworkflow", "history-locks"));
         _ = Directory.CreateDirectory(leaseDirectory);
         string leasePath = paths.Require(Path.Combine(leaseDirectory, operationId + ".lock"));
         using FileStream? lease = TryLease(leasePath);
@@ -89,7 +90,8 @@ internal static class DurableHistoryIndexer
         }
 
         DurableAcceptanceStore.Finalization finalization = ledger.GetFinalization(operationId)
-            ?? throw new InvalidOperationException("history_finalization_missing");
+                                                           ?? throw new InvalidOperationException(
+                                                               "history_finalization_missing");
         HistoryImportResult imported;
         NativeReportReference? native = null;
         try
@@ -112,14 +114,16 @@ internal static class DurableHistoryIndexer
         catch (Exception error) when (error is ApplicationRefusal or IOException or UnauthorizedAccessException
                                           or SqliteException or JsonException or ArgumentException
                                           or InvalidOperationException or InvalidDataException or FormatException
-                                          or System.ComponentModel.Win32Exception or OverflowException or NotSupportedException
+                                          or System.ComponentModel.Win32Exception or OverflowException
+                                          or NotSupportedException
                                           or KeyNotFoundException or System.Xml.XmlException)
         {
             string code = error switch
             {
                 ApplicationRefusal refusal => refusal.Code,
                 SqliteException => "history_database_error",
-                InvalidDataException or JsonException or KeyNotFoundException or System.Xml.XmlException => "history_source_invalid",
+                InvalidDataException or JsonException or KeyNotFoundException or System.Xml.XmlException =>
+                    "history_source_invalid",
                 UnauthorizedAccessException => "history_access_denied",
                 _ => "history_index_failed"
             };
@@ -133,6 +137,7 @@ internal static class DurableHistoryIndexer
         {
             await RecoveryFaults.HitAsync("after-native-history-commit", null, ct);
         }
+
         _ = ledger.CompleteHistoryIndex(operationId, attemptId, runs: imported.RunIdentities);
         return ledger.GetHistoryIndexStatus(operationId);
     }
@@ -151,7 +156,7 @@ internal static class DurableHistoryIndexer
         else
         {
             AcceptedWorkflow accepted = ledger.Get(operationId)
-                ?? throw new InvalidDataException("History report has no accepted workflow.");
+                                        ?? throw new InvalidDataException("History report has no accepted workflow.");
             nativeReport = await ledger.ReadNativeReportAsync(accepted, native, ct);
             if (nativeReport.ExitCode != finalization.ExitCode || nativeReport.Report.Status != finalization.State ||
                 nativeReport.RunDirectory != finalization.RunDirectory)
@@ -159,12 +164,14 @@ internal static class DurableHistoryIndexer
                 throw new InvalidDataException("Native History evidence differs from finalization.");
             }
         }
+
         string run = paths.Require(finalization.RunDirectory);
         bool nativeProfileAnalysis = nativeReport is not null && ledger.UsesNativeProfileAnalysis;
         if (nativeProfileAnalysis)
         {
             await RecoveryFaults.HitAsync("before-native-history-import", null, ct);
         }
+
         if (!nativeProfileAnalysis && finalization.State == "succeeded" &&
             Directory.EnumerateFiles(run, "*.results.json").Any() &&
             !File.Exists(paths.Require(Path.Combine(run, "analysis.json"))))
@@ -176,7 +183,8 @@ internal static class DurableHistoryIndexer
         using HistoryStore history = new(database);
         HistoryImportResult imported = nativeReport is not null && native is not null
             ? await history.ImportNativeWorkflowAsync(nativeReport,
-                new(operationId, native.Document.Value, native.Blob.Value, native.SchemaVersion), GuardPath, nativeProfileAnalysis, ct)
+                new(operationId, native.Document.Value, native.Blob.Value, native.SchemaVersion), GuardPath,
+                nativeProfileAnalysis, ct)
             : await history.ImportFinalizedWorkflowAsync(run, finalization.ReportSha256, GuardPath, ct);
 
         return (imported, native);
@@ -189,7 +197,8 @@ internal static class DurableHistoryIndexer
     }
 
     private static bool IsEligible(HistoryIndexState state, bool retry) =>
-        state is HistoryIndexState.Pending or HistoryIndexState.Indexing || (retry && state == HistoryIndexState.Failed);
+        state is HistoryIndexState.Pending or HistoryIndexState.Indexing ||
+        (retry && state == HistoryIndexState.Failed);
 
     private static FileStream? TryLease(string path)
     {

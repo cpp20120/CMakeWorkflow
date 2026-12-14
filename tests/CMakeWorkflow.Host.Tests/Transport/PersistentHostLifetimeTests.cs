@@ -14,9 +14,9 @@ internal static class PersistentHostLifetimeTests
 
         // The same daemon serves independently initialized connections.
         await using (CMakeWorkflowClient first = await CMakeWorkflowClient.ConnectAsync(
-            new(host.Endpoint, host.Root), deadline.Token))
+                         new(host.Endpoint, host.Root), deadline.Token))
         await using (CMakeWorkflowClient second = await CMakeWorkflowClient.ConnectAsync(
-            new(host.Endpoint, host.Root), deadline.Token))
+                         new(host.Endpoint, host.Root), deadline.Token))
         {
             await VerifyCollisionAsync(host.Endpoint, deadline.Token);
         }
@@ -28,16 +28,17 @@ internal static class PersistentHostLifetimeTests
 
     private static void VerifyCompositionBoundary()
     {
-        System.Reflection.Assembly runtime = typeof(CMakeWorkflow.Host.Transport.HostServer).Assembly;
+        System.Reflection.Assembly runtime = typeof(Host.Transport.HostServer).Assembly;
         System.Reflection.Assembly composition = typeof(HostCommand).Assembly;
-        if (composition != typeof(CMakeWorkflow.Developer.LocalDeveloperHost).Assembly || composition == runtime ||
+        if (composition != typeof(Developer.LocalDeveloperHost).Assembly || composition == runtime ||
             runtime.GetReferencedAssemblies().Any(reference => reference.Name is
                 "CMakeWorkflow.Hosting" or "Microsoft.Extensions.Hosting" or
                 "Microsoft.Extensions.Hosting.Abstractions" or "Microsoft.Extensions.Hosting.WindowsServices" or
                 "Microsoft.Extensions.Logging" or "Microsoft.Extensions.Logging.Console" or
                 "Microsoft.Extensions.Configuration" or "Microsoft.Extensions.Configuration.Abstractions"))
         {
-            throw new InvalidOperationException("Host runtime must not own application composition or console providers.");
+            throw new InvalidOperationException(
+                "Host runtime must not own application composition or console providers.");
         }
     }
 

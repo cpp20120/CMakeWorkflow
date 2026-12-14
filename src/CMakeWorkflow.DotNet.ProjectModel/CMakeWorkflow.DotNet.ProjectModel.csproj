@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsAotCompatible>true</IsAotCompatible>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../CMakeWorkflow.Ecosystems/CMakeWorkflow.Ecosystems.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.DotNet.MSBuildWorker/CMakeWorkflow.DotNet.MSBuildWorker.csproj"
+                          ReferenceOutputAssembly="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;Platform;PlatformTarget"/>
+    </ItemGroup>
+    <Target Name="_ResolveDotNetWorkerContent" BeforeTargets="AssignTargetPaths">
+        <MSBuild Projects="$(MSBuildThisFileDirectory)../CMakeWorkflow.DotNet.MSBuildWorker/CMakeWorkflow.DotNet.MSBuildWorker.csproj"
+                 Targets="GetDotNetWorkerContent" Properties="Configuration=$(Configuration);TargetFramework=net10.0"
+                 RemoveProperties="RuntimeIdentifier;SelfContained;Platform;PlatformTarget">
+            <Output TaskParameter="TargetOutputs" ItemName="_DotNetWorkerFile"/>
+        </MSBuild>
+        <ItemGroup>
+            <None Include="@(_DotNetWorkerFile)">
+                <Link>dotnet-worker/%(_DotNetWorkerFile.DestinationSubDirectory)%(_DotNetWorkerFile.Filename)%(_DotNetWorkerFile.Extension)</Link>
+                <TargetPath>dotnet-worker/%(_DotNetWorkerFile.DestinationSubDirectory)%(_DotNetWorkerFile.Filename)%(_DotNetWorkerFile.Extension)</TargetPath>
+                <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+                <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+            </None>
+        </ItemGroup>
+    </Target>
+</Project>

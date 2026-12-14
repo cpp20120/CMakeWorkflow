@@ -10,11 +10,16 @@ public sealed class NodeEcosystemProvider : IEcosystemInspector<NodeInspection>
 {
     private const int MaximumPackages = 2048;
     private const int MaximumDependencies = 100_000;
-    private static readonly string[] ConfigurationFiles = ["pnpm-workspace.yaml", ".npmrc", ".yarnrc.yml", ".nvmrc", ".node-version", "tsconfig.json"];
+
+    private static readonly string[] ConfigurationFiles =
+        ["pnpm-workspace.yaml", ".npmrc", ".yarnrc.yml", ".nvmrc", ".node-version", "tsconfig.json"];
 
     public EcosystemId Id => EcosystemId.NodeJs;
+
     public EcosystemCapabilities Capabilities => EcosystemCapabilities.Discovery | EcosystemCapabilities.Inspection |
-        EcosystemCapabilities.ToolchainRequirements | EcosystemCapabilities.ManagedProvisioning | EcosystemCapabilities.EnvironmentBinding;
+                                                 EcosystemCapabilities.ToolchainRequirements |
+                                                 EcosystemCapabilities.ManagedProvisioning |
+                                                 EcosystemCapabilities.EnvironmentBinding;
 
     public EcosystemProject? Discover(EcosystemWorkspace workspace, string directory)
     {
@@ -59,7 +64,8 @@ public sealed class NodeEcosystemProvider : IEcosystemInspector<NodeInspection>
                     ? await NodeManifestReader.ReadAsync(workspace, path, cancellationToken)
                     : new(null, null, false, NodeModuleKind.Unspecified, [], [], [], null, [], [], [], null, null);
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException
+                                              or InvalidDataException)
             {
                 diagnostics.Add(new("invalid-package-manifest", project.Manifest, error.Message));
                 continue;
@@ -73,19 +79,28 @@ public sealed class NodeEcosystemProvider : IEcosystemInspector<NodeInspection>
 
             if (manifest.ModuleType == NodeModuleKind.Unsupported)
             {
-                diagnostics.Add(new("unsupported-module-type", project.Manifest, "Expected package type module or commonjs."));
+                diagnostics.Add(new("unsupported-module-type", project.Manifest,
+                    "Expected package type module or commonjs."));
             }
-            if (manifest.Version is { } version && NodeVersions.Parse(version, project.Manifest).Kind != NodeVersionKind.Exact)
+
+            if (manifest.Version is { } version &&
+                NodeVersions.Parse(version, project.Manifest).Kind != NodeVersionKind.Exact)
             {
-                diagnostics.Add(new("invalid-package-version", project.Manifest, "Package version is not an exact semantic version."));
+                diagnostics.Add(new("invalid-package-version", project.Manifest,
+                    "Package version is not an exact semantic version."));
             }
 
             string directory = Path.GetDirectoryName(path)!;
-            ImmutableArray<string> files = [.. ConfigurationFiles.Select(file => Path.Combine(directory, file))
-                .Where(workspace.HasFile).Select(workspace.Relative)];
-            ImmutableArray<NodeLockfile> locks = await NodeLockfiles.InspectAsync(workspace, project, diagnostics, cancellationToken);
+            ImmutableArray<string> files =
+            [
+                .. ConfigurationFiles.Select(file => Path.Combine(directory, file))
+                    .Where(workspace.HasFile).Select(workspace.Relative)
+            ];
+            ImmutableArray<NodeLockfile> locks =
+                await NodeLockfiles.InspectAsync(workspace, project, diagnostics, cancellationToken);
             inputs.Add(project.Id.Directory, new(project, manifest, files, locks));
-            if (await NodeWorkspaces.ReadAsync(workspace, project, manifest, diagnostics, cancellationToken) is { } matcher)
+            if (await NodeWorkspaces.ReadAsync(workspace, project, manifest, diagnostics, cancellationToken) is
+                { } matcher)
             {
                 workspaceRoots.Add(project.Id.Directory, (project.Id, matcher));
             }
@@ -96,7 +111,9 @@ public sealed class NodeEcosystemProvider : IEcosystemInspector<NodeInspection>
         foreach ((string directory, NodePackageInput input) in inputs.OrderBy(item => item.Key, StringComparer.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            EcosystemProjectId? root = workspaceRoots.ContainsKey(directory) ? input.Project.Id : NodeWorkspaces.FindRoot(directory, workspaceRoots);
+            EcosystemProjectId? root = workspaceRoots.ContainsKey(directory)
+                ? input.Project.Id
+                : NodeWorkspaces.FindRoot(directory, workspaceRoots);
             NodeToolchainRequirements requirements = await NodeRequirements.ResolveAsync(workspace, input,
                 root is { } rootId ? inputs[rootId.Directory] : input, selection, cancellationToken);
             diagnostics.AddRange(requirements.Diagnostics);
@@ -106,6 +123,7 @@ public sealed class NodeEcosystemProvider : IEcosystemInspector<NodeInspection>
             {
                 _ = await typescript.ReadAsync(Path.Combine(workspace.Root, config), cancellationToken);
             }
+
             packages.Add(new(input.Project, input.Manifest, root, input.Files, input.Lockfiles, requirements, configs));
         }
 
@@ -113,7 +131,10 @@ public sealed class NodeEcosystemProvider : IEcosystemInspector<NodeInspection>
         NodePackageGraph graph = NodePackageGraphBuilder.Build(workspace, result, diagnostics, cancellationToken);
         ImmutableArray<TypeScriptConfiguration> configurations = await typescript.CompleteAsync(cancellationToken);
         return new(1, workspace.Id, Capabilities, result, graph, configurations,
-            [.. diagnostics.Distinct().OrderBy(item => item.Path, StringComparer.Ordinal).ThenBy(item => item.Code, StringComparer.Ordinal)
-                .ThenBy(item => item.Message, StringComparer.Ordinal)]);
+        [
+            .. diagnostics.Distinct().OrderBy(item => item.Path, StringComparer.Ordinal)
+                .ThenBy(item => item.Code, StringComparer.Ordinal)
+                .ThenBy(item => item.Message, StringComparer.Ordinal)
+        ]);
     }
 }

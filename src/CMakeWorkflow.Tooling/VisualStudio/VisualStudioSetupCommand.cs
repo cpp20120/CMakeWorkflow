@@ -50,18 +50,21 @@ public static class VisualStudioSetupCommand
 
             if (!yes || string.IsNullOrWhiteSpace(planSha))
             {
-                throw new ArgumentException("Installation requires --yes --plan-sha SHA256 from a reviewed tooling vs plan.");
+                throw new ArgumentException(
+                    "Installation requires --yes --plan-sha SHA256 from a reviewed tooling vs plan.");
             }
 
             VisualStudioSetupResult result = await service.ApplyAsync(request, planSha, ct);
             if (json)
             {
-                Console.WriteLine(JsonSerializer.Serialize(result, VisualStudioSetupJson.Default.VisualStudioSetupResult));
+                Console.WriteLine(JsonSerializer.Serialize(result,
+                    VisualStudioSetupJson.Default.VisualStudioSetupResult));
             }
             else
             {
-                Console.WriteLine(result.Ready ? "Visual Studio components verified." :
-                    $"Visual Studio is not ready: {result.Diagnostic}");
+                Console.WriteLine(result.Ready
+                    ? "Visual Studio components verified."
+                    : $"Visual Studio is not ready: {result.Diagnostic}");
             }
 
             return result.Ready ? 0 : 2;

@@ -14,16 +14,16 @@ internal static partial class BinaryWorkflowWireTests
         try
         {
             await File.WriteAllTextAsync(Path.Combine(root, "CMakeLists.txt"), """
-                cmake_minimum_required(VERSION 3.26)
-                project(script_replay NONE)
-                add_custom_target(effect COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_LIST_DIR}/effect.cmake")
-                """, ct);
+                                                                               cmake_minimum_required(VERSION 3.26)
+                                                                               project(script_replay NONE)
+                                                                               add_custom_target(effect COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_LIST_DIR}/effect.cmake")
+                                                                               """, ct);
             await File.WriteAllTextAsync(Path.Combine(root, "CMakePresets.json"), /*lang=json,strict*/ """
                 {"version":6,"configurePresets":[{"name":"test","generator":"Ninja","binaryDir":"${sourceDir}/build"}]}
                 """, ct);
             await File.WriteAllTextAsync(Path.Combine(root, "effect.cmake"), """
-                file(APPEND "${CMAKE_CURRENT_LIST_DIR}/effects.txt" "ran\n")
-                """, ct);
+                                                                             file(APPEND "${CMAKE_CURRENT_LIST_DIR}/effects.txt" "ran\n")
+                                                                             """, ct);
             string script = Path.Combine(root, "workflow.cs");
             await File.WriteAllTextAsync(script, "#:project " + Path.GetFullPath(scriptingProject) + "\n" + """
                 using CMakeWorkflow.Scripting;
@@ -33,14 +33,18 @@ internal static partial class BinaryWorkflowWireTests
                 NodeRef effect = workflow.Invoke("effect", context, "effect", [configure]);
                 return await WorkflowScript.ExportAsync(workflow.Compose([effect]));
                 """, ct);
-            string[] args = ["script", "run", script, "--approve", "--workspace", root, "--no-history",
-                "--request-id", "script-replay", "--results-dir", Path.Combine(root, "results")];
+            string[] args =
+            [
+                "script", "run", script, "--approve", "--workspace", root, "--no-history",
+                "--request-id", "script-replay", "--results-dir", Path.Combine(root, "results")
+            ];
             string marker = Path.Combine(root, "terminal");
             ProcessStartInfo fault = StartInfo(faultCli, args);
             fault.Environment["CMAKEWORKFLOW_TEST_FAULT"] = "before-terminal-commit";
             fault.Environment["CMAKEWORKFLOW_TEST_MARKER"] = marker;
             _ = fault.Environment.Remove("CMAKEWORKFLOW_TEST_NODE");
-            using (Process process = Process.Start(fault) ?? throw new UnreachableException("Could not start fault script."))
+            using (Process process =
+                   Process.Start(fault) ?? throw new UnreachableException("Could not start fault script."))
             {
                 Task<string> stderr = process.StandardError.ReadToEndAsync(ct);
                 Task<string> stdout = process.StandardOutput.ReadToEndAsync(ct);
@@ -49,7 +53,8 @@ internal static partial class BinaryWorkflowWireTests
                     await WaitForAsync(() => Task.FromResult(process.HasExited || File.Exists(marker)), ct);
                     if (process.HasExited)
                     {
-                        throw new UnreachableException("Script exited before terminal publication boundary. " + await stderr + await stdout);
+                        throw new UnreachableException("Script exited before terminal publication boundary. " +
+                                                       await stderr + await stdout);
                     }
                 }
                 finally
@@ -72,8 +77,10 @@ internal static partial class BinaryWorkflowWireTests
             Require((await File.ReadAllLinesAsync(Path.Combine(root, "effects.txt"), ct)).SequenceEqual(["ran"]),
                 "A stopped script controller repeated an external effect.");
             Require(!File.Exists(Path.Combine(root, "results", "run.json")) &&
-                !Directory.EnumerateFiles(root, ".cmwf-workflow-*.json").Any(), "Native script persisted a legacy JSON manifest or report.");
-            Console.WriteLine("Default script run recovered a published report under the same request and ran the effect once.");
+                    !Directory.EnumerateFiles(root, ".cmwf-workflow-*.json").Any(),
+                "Native script persisted a legacy JSON manifest or report.");
+            Console.WriteLine(
+                "Default script run recovered a published report under the same request and ran the effect once.");
         }
         finally
         {
@@ -85,7 +92,7 @@ internal static partial class BinaryWorkflowWireTests
     {
         using DurableAcceptanceStore store = new(workspace, readOnly: true);
         AcceptedWorkflow operation = store.Find("script-replay") ??
-            throw new InvalidDataException("Missing script operation.");
+                                     throw new InvalidDataException("Missing script operation.");
         Require(operation.State == expectedState, "Unexpected script operation state.");
         return operation.OperationId;
     }

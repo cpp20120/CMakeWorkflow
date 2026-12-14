@@ -60,11 +60,13 @@ internal static class ApplicationTests
         string outside = Directory.CreateDirectory(Path.Combine(parent, "other application workspace")).FullName;
         string build = Directory.CreateDirectory(Path.Combine(root, "build space")).FullName;
         await File.WriteAllTextAsync(Path.Combine(build, "CMakeCache.txt"),
-            $"CMAKE_HOME_DIRECTORY:INTERNAL={root}\nCMAKE_GENERATOR:INTERNAL=Ninja\nCMAKE_BUILD_TYPE:STRING=Debug\n", CancellationToken.None);
+            $"CMAKE_HOME_DIRECTORY:INTERNAL={root}\nCMAKE_GENERATOR:INTERNAL=Ninja\nCMAKE_BUILD_TYPE:STRING=Debug\n",
+            CancellationToken.None);
         string bridge = Directory.CreateDirectory(Path.Combine(build, "cmake-workflow", "targets", "Debug")).FullName;
         string executable = Path.Combine(build, "worker with spaces");
         await File.WriteAllTextAsync(Path.Combine(bridge, "worker.json"),
-            $$"""{"schemaVersion":1,"target":"worker","configuration":"Debug","executable":{{JsonSerializer.Serialize(executable)}}} """, CancellationToken.None);
+            $$"""{"schemaVersion":1,"target":"worker","configuration":"Debug","executable":{{JsonSerializer.Serialize(executable)}}} """,
+            CancellationToken.None);
         string manifest = Path.Combine(root, "workflow.json");
         await File.WriteAllTextAsync(manifest, /*lang=json,strict*/ """
                                                                     {"schemaVersion":2,"contexts":{"x":{"buildDirectory":"build space","mode":"adopt"}},
@@ -133,7 +135,7 @@ internal static class ApplicationTests
         await Refused(() => client.HistoricalProfileRenderAsync(new(archive), ct), "path_not_allowed");
         Check(!File.Exists(Path.Combine(archive, "index.html")), "Refused historical render published a report.");
         await Refused(() => client.ProfileReplayPrepareAsync(new ProfileReplayPrepareRequest(
-            "bad", Path.Combine(root, "replay-definitions"), root, root, "benchmark"), ct),
+                "bad", Path.Combine(root, "replay-definitions"), root, root, "benchmark"), ct),
             "invalid_argument");
 
         ProfilePrepareRequest prepareRequest = new("0123456789abcdef0123456789abcdef",
@@ -142,7 +144,8 @@ internal static class ApplicationTests
         ProfilePreparation prepared = await client.ProfilePrepareAsync(prepareRequest, ct);
         Check(prepared.SchemaVersion == 1 && File.Exists(prepared.Manifest)
                                           && prepared.ManifestSha256 ==
-                                          Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(prepared.Manifest, ct))),
+                                          Convert.ToHexString(
+                                              SHA256.HashData(await File.ReadAllBytesAsync(prepared.Manifest, ct))),
             "Profile preparation missing versioned immutable manifest and digest");
         Check(prepared == await client.ProfilePrepareAsync(prepareRequest, ct),
             "Profile preparation must be idempotent with the same request ID and contents");
@@ -182,26 +185,30 @@ internal static class ApplicationTests
             WorkflowReport replaySource = new()
             {
                 Status = "succeeded",
-                Nodes = [new NodeResult
-                {
-                    Id = "benchmark", Kind = "run", Status = "succeeded",
-                    WorkingDirectory = replaySources[index],
-                    EnvironmentOverrideHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                    Arguments = ["--case", "small"],
-                    Artifact = new("build",
-                        new CMakeTargetRef(replaySources[index], "worker", null), binary, digest,
-                        "VerifiedAfterBuild")
-                }]
+                Nodes =
+                [
+                    new NodeResult
+                    {
+                        Id = "benchmark", Kind = "run", Status = "succeeded",
+                        WorkingDirectory = replaySources[index],
+                        EnvironmentOverrideHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                        Arguments = ["--case", "small"],
+                        Artifact = new("build",
+                            new CMakeTargetRef(replaySources[index], "worker", null), binary, digest,
+                            "VerifiedAfterBuild")
+                    }
+                ]
             };
             await File.WriteAllBytesAsync(Path.Combine(replaySources[index], "run.json"),
                 JsonSerializer.SerializeToUtf8Bytes(replaySource, WorkflowJson.Default.WorkflowReport), ct);
         }
+
         ProfileReplayPrepareRequest replayRequest = new(
             "dddddddddddddddddddddddddddddddd", Path.Combine(root, "replay-definitions"),
             replaySources[0], replaySources[1], "benchmark");
         ProfilePreparation replayPrepared = await client.ProfileReplayPrepareAsync(replayRequest, ct);
         Check(File.Exists(replayPrepared.Manifest) && replayPrepared.ManifestSha256 ==
-              Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(replayPrepared.Manifest, ct))),
+            Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(replayPrepared.Manifest, ct))),
             "Durable replay preparation did not persist an immutable manifest.");
         Check(replayPrepared == await client.ProfileReplayPrepareAsync(replayRequest, ct),
             "Durable replay preparation must be idempotent.");
@@ -210,7 +217,9 @@ internal static class ApplicationTests
             PreparedWorkflow sdkReplay = await sdk.Profiles.PrepareReplayAsync(new(replayRequest.RequestId,
                 replayRequest.ResultsDirectory, replayRequest.BaselineDirectory, replayRequest.CandidateDirectory,
                 replayRequest.NodeId), ct);
-            Check(sdkReplay.Manifest == replayPrepared.Manifest && sdkReplay.ManifestSha256 == replayPrepared.ManifestSha256,
+            Check(
+                sdkReplay.Manifest == replayPrepared.Manifest &&
+                sdkReplay.ManifestSha256 == replayPrepared.ManifestSha256,
                 "The SDK did not read the same replay preparation as the Host wire client.");
         }
 
@@ -375,7 +384,8 @@ internal static class ApplicationTests
         await File.WriteAllTextAsync(Path.Combine(fixture, "raw.txt"), "raw fixture", CancellationToken.None);
         await File.WriteAllTextAsync(Path.Combine(fixture, "capture.results.json"),
             /*lang=json,strict*/
-            """{"captureId":"capture","backend":"fixture","mode":"cpu","eventSource":"test","rawTrace":"raw.txt"}""", CancellationToken.None);
+            """{"captureId":"capture","backend":"fixture","mode":"cpu","eventSource":"test","rawTrace":"raw.txt"}""",
+            CancellationToken.None);
         ProfileAnalysis analyzed = await client.ProfileAnalyzeAsync(new(fixture), ct);
         Check(analyzed.SchemaVersion == 1 && analyzed.AnalysisFile == Path.Combine(fixture, "analysis.json")
                                           && File.Exists(analyzed.AnalysisFile),
@@ -383,7 +393,7 @@ internal static class ApplicationTests
         await Refused(() => client.ProfileAnalyzeAsync(new(otherRun), ct), "path_not_allowed");
         // Recovery mutation and event replay must be real wire methods, not local-only helpers.
         string recoveryManifest = Path.Combine(root, "recovery-wire.json");
-        byte[] recoveryBytes = Encoding.UTF8.GetBytes(/*lang=json,strict*/ "{\"schemaVersion\":1}");
+        byte[] recoveryBytes = Encoding.UTF8.GetBytes( /*lang=json,strict*/ "{\"schemaVersion\":1}");
         await File.WriteAllBytesAsync(recoveryManifest, recoveryBytes, CancellationToken.None);
         string resumeId, blockedId;
         using (DurableAcceptanceStore durable = new(root))
@@ -436,7 +446,8 @@ internal static class ApplicationTests
         WorkflowReportSnapshot saved = await client.RunGetAsync(new(run), ct);
         Check(saved.Revision == Convert.ToHexString(SHA256.HashData(raw)) && saved.Report.Status == "outcome_unknown",
             "Report revision/status differs from authoritative bytes");
-        Check((await File.ReadAllBytesAsync(Path.Combine(run, "run.json"), ct)).SequenceEqual(raw), "Report query performed recovery");
+        Check((await File.ReadAllBytesAsync(Path.Combine(run, "run.json"), ct)).SequenceEqual(raw),
+            "Report query performed recovery");
         List<HistoryRun> history = await client.HistoryRunsAsync(new(database, 1), ct);
         Check(history.Count == 1 && history[0].Id == ownId, "Workspace filtering must precede limit");
         HistoryDetail detail = await client.HistoryShowAsync(new(database, ownId), ct);
@@ -447,7 +458,8 @@ internal static class ApplicationTests
             "Unexpected query result");
         List<HistoryDifference> comparison = await client.HistoryCompareAsync(new(database, ownId, ownId), ct);
         Check(comparison.Single().Status == "missing", "History comparison invented measurements");
-        HistoryDetectionReport detection = await client.HistoryDetectAsync(new(database, ownId, ownId, "duration", "higher-worse", 5), ct);
+        HistoryDetectionReport detection =
+            await client.HistoryDetectAsync(new(database, ownId, ownId, "duration", "higher-worse", 5), ct);
         Check(detection.SchemaVersion == 1, "History detect wire result");
         await Refused(() => client.HistoryRunsAsync(new(database, 1001), ct), "invalid_argument");
         await Refused(() => client.HistoryRunsAsync(new(database, Since: "invalid"), ct), "invalid_argument");
@@ -465,7 +477,9 @@ internal static class ApplicationTests
 
         // Invalid plans are data, not a transport success masquerading as valid.
         string invalid = Path.Combine(root, "invalid.json");
-        await File.WriteAllTextAsync(invalid, (await File.ReadAllTextAsync(manifest, ct)).Replace("\"adopt\"", "\"observe\"", StringComparison.Ordinal), CancellationToken.None);
+        await File.WriteAllTextAsync(invalid,
+            (await File.ReadAllTextAsync(manifest, ct)).Replace("\"adopt\"", "\"observe\"", StringComparison.Ordinal),
+            CancellationToken.None);
         Check(!(await client.WorkflowPlanAsync(new(invalid), ct)).Valid, "Known-invalid plan lost valid=false");
         if (!OperatingSystem.IsWindows())
         {
@@ -499,7 +513,8 @@ internal static class ApplicationTests
                 "SDK history metrics projection");
             Check((await sdk.History.QueryAsync(new(database, Metric: "duration"), ct)).Count == 0,
                 "SDK history query projection");
-            List<Client.History.HistoryDifference> historyComparison = await sdk.History.CompareAsync(new(database, ownId, ownId), ct);
+            List<Client.History.HistoryDifference> historyComparison =
+                await sdk.History.CompareAsync(new(database, ownId, ownId), ct);
             Check(historyComparison.Count == 1 && historyComparison[0].Status == "missing",
                 "SDK history compare projection");
             Client.History.HistoryDetectionReport detected = await sdk.History.DetectAsync(
@@ -518,7 +533,8 @@ internal static class ApplicationTests
 
         byte[] oldBytes = await File.ReadAllBytesAsync(database, ct);
         await Refused(() => client.HistoryRunsAsync(new(database), ct), "invalid_data");
-        Check((await File.ReadAllBytesAsync(database, ct)).SequenceEqual(oldBytes), "Read-only API migrated an old database");
+        Check((await File.ReadAllBytesAsync(database, ct)).SequenceEqual(oldBytes),
+            "Read-only API migrated an old database");
         // Recovery fixtures already created the operations store. Lookup must not mutate it.
         string operationsDb = Path.Combine(root, ".cmakeworkflow", "operations.sqlite");
         byte[] operationsDbBefore = await File.ReadAllBytesAsync(operationsDb, ct);
@@ -561,6 +577,7 @@ internal static class ApplicationTests
                   sdkPage.Items[0].WorkspaceId == acceptedWorkspaceId,
                 "SDK operation listing changed operation identity");
         }
+
         await Refused(() => client.OperationGetAsync(new("missing"), ct), "not_found");
         await Refused(() => client.OperationFindAsync(new(""), ct), "invalid_argument");
         using (Stream secondWire = await LocalTransport.ConnectAsync(endpoint, ct))
@@ -603,7 +620,8 @@ internal static class ApplicationTests
             Path.Combine(root, "fuzz")), ct), "path_not_allowed");
         await Refused(() => client.CampaignFuzzTriageAsync(new(otherRun), ct), "path_not_allowed");
         await Refused(() => client.CampaignFuzzMergeAsync(new(otherRun), ct), "path_not_allowed");
-        CampaignExecutionResult seeded = await client.CampaignFuzzSeedAsync(new("exceptions", Path.Combine(root, "fuzz-seeds")), ct);
+        CampaignExecutionResult seeded =
+            await client.CampaignFuzzSeedAsync(new("exceptions", Path.Combine(root, "fuzz-seeds")), ct);
         Check(seeded.Status == "succeeded" && seeded.Kind == "fuzz-seed"
                                            && Directory.Exists(seeded.ArtifactDirectory),
             "Typed fuzz seed RPC failed.");

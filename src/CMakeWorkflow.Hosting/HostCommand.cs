@@ -10,7 +10,8 @@ public static class HostCommand
 {
     public static Task<int> ExecuteAsync(string[] args, CancellationToken ct) => ExecuteAsync(args, null, ct);
 
-    internal static Task<int> ExecuteAsync(string[] args, IWorkspaceAdministration? administration, CancellationToken ct)
+    internal static Task<int> ExecuteAsync(string[] args, IWorkspaceAdministration? administration,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(args);
         return args is ["serve", ..]
@@ -18,7 +19,8 @@ public static class HostCommand
             : HostClientCommand.ExecuteAsync(args, ct);
     }
 
-    private static async Task<int> ServeAsync(string[] args, IWorkspaceAdministration? administration, CancellationToken ct)
+    private static async Task<int> ServeAsync(string[] args, IWorkspaceAdministration? administration,
+        CancellationToken ct)
     {
         string? endpoint = null;
         bool stdio = false;

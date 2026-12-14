@@ -14,7 +14,9 @@ internal sealed class RecordingHostLoggerProvider : ILoggerProvider
 
     public ILogger CreateLogger(string categoryName) => new RecordingLogger(entries);
 
-    public void Dispose() { }
+    public void Dispose()
+    {
+    }
 
     private sealed record Entry(int EventId, IReadOnlyList<KeyValuePair<string, object?>> Properties);
 
@@ -29,7 +31,8 @@ internal sealed class RecordingHostLoggerProvider : ILoggerProvider
             if (IsEnabled(logLevel))
             {
                 entries.Enqueue(new(eventId.Id, state is IEnumerable<KeyValuePair<string, object?>> properties
-                    ? properties.ToArray() : []));
+                    ? properties.ToArray()
+                    : []));
             }
         }
     }

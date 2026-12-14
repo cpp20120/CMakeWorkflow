@@ -78,7 +78,8 @@ internal static class DurableByteWriterTests
         {
         }
 
-        Check((await File.ReadAllBytesAsync(path, CancellationToken.None)).SequenceEqual(original), "Callback failure replaced the original.");
+        Check((await File.ReadAllBytesAsync(path, CancellationToken.None)).SequenceEqual(original),
+            "Callback failure replaced the original.");
         Check((await File.ReadAllBytesAsync(path + ".tmp", CancellationToken.None)).SequenceEqual(Payload),
             "Callback failure changed the flushed temporary bytes.");
     }
@@ -94,13 +95,15 @@ internal static class DurableByteWriterTests
         {
             await DurableByteWriter.WriteAsync(path, Payload, cancellation.Token,
                 afterFlushed: cancellation.CancelAsync);
-            throw new System.Diagnostics.UnreachableException("Writer committed after cancellation at the flush boundary.");
+            throw new System.Diagnostics.UnreachableException(
+                "Writer committed after cancellation at the flush boundary.");
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
         }
 
-        Check((await File.ReadAllBytesAsync(path, CancellationToken.None)).SequenceEqual(original), "Post-flush cancellation replaced the original.");
+        Check((await File.ReadAllBytesAsync(path, CancellationToken.None)).SequenceEqual(original),
+            "Post-flush cancellation replaced the original.");
         Check((await File.ReadAllBytesAsync(path + ".tmp", CancellationToken.None)).SequenceEqual(Payload),
             "Post-flush cancellation changed the flushed temporary bytes.");
     }

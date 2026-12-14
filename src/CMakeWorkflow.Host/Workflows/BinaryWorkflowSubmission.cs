@@ -29,7 +29,7 @@ public static class BinaryWorkflowSubmission
         WorkspaceReadPaths paths = new(workspace);
         using DurableAcceptanceStore ledger = new(paths.WorkspaceDirectory, readOnly: true);
         BinaryWorkflowInput input = ledger.ReadBinaryInput(operationId)
-            ?? throw new InvalidOperationException("Operation has no native binary input.");
+                                    ?? throw new InvalidOperationException("Operation has no native binary input.");
         return await OpenVerifiedAsync(ledger, input.Document, ct);
     }
 

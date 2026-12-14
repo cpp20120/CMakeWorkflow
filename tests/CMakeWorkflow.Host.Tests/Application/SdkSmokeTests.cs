@@ -87,7 +87,8 @@ internal static class SdkSmokeTests
         string results = Path.Combine(workspace, "results");
         _ = Directory.CreateDirectory(source);
         _ = Directory.CreateDirectory(Path.Combine(build, ".cmake", "api", "v1", "query"));
-        await File.WriteAllTextAsync(Path.Combine(build, ".cmake", "api", "v1", "query", "codemodel-v2"), "", CancellationToken.None);
+        await File.WriteAllTextAsync(Path.Combine(build, ".cmake", "api", "v1", "query", "codemodel-v2"), "",
+            CancellationToken.None);
         string marker = Path.Combine(source, "effects.txt");
         await File.WriteAllTextAsync(Path.Combine(source, "effect.cmake"),
             "file(APPEND \"${CMAKE_CURRENT_LIST_DIR}/effects.txt\" \"start\\n\")\n" +
@@ -95,7 +96,8 @@ internal static class SdkSmokeTests
             "file(APPEND \"${CMAKE_CURRENT_LIST_DIR}/effects.txt\" \"finish\\n\")\n", CancellationToken.None);
         await File.WriteAllTextAsync(Path.Combine(source, "CMakeLists.txt"),
             "cmake_minimum_required(VERSION 3.26)\nproject(sdk_smoke NONE)\n" +
-            "add_custom_target(effect COMMAND \"${CMAKE_COMMAND}\" -P \"${CMAKE_CURRENT_SOURCE_DIR}/effect.cmake\")\n", CancellationToken.None);
+            "add_custom_target(effect COMMAND \"${CMAKE_COMMAND}\" -P \"${CMAKE_CURRENT_SOURCE_DIR}/effect.cmake\")\n",
+            CancellationToken.None);
         ProcessStartInfo start = new("cmake")
         {
             UseShellExecute = false,
@@ -144,7 +146,8 @@ internal static class SdkSmokeTests
         Check(page.Events.Count > 0 && page.NextSequence > 0, "SDK event page empty");
         EventPage next = await operation.ReadEventsAsync(page.NextSequence, 100, timeout.Token);
         Check(next.Events.Count == 0, "SDK event cursor repeated events");
-        Check((await File.ReadAllLinesAsync(marker, ct)).SequenceEqual(["start", "finish"]), "SDK duplicated external effect");
+        Check((await File.ReadAllLinesAsync(marker, ct)).SequenceEqual(["start", "finish"]),
+            "SDK duplicated external effect");
         Console.WriteLine("SDK lifecycle checks passed: start, retry, wait, snapshot, event cursor and single effect.");
     }
 }

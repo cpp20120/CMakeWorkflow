@@ -6,11 +6,13 @@ namespace CMakeWorkflow.CMake.Planning;
 /// prerequisites have been recorded. Cached ancestor answers remain valid when
 /// later producers are registered. No per-node transitive ancestor set is built.
 /// </remarks>
-internal sealed class WorkflowPrerequisiteIndex(IReadOnlyDictionary<string, string[]> dependencies,
+internal sealed class WorkflowPrerequisiteIndex(
+    IReadOnlyDictionary<string, string[]> dependencies,
     IEnumerable<string> topologicalOrder)
 {
     private readonly Dictionary<string, int> ranks = topologicalOrder.Select((id, rank) => (id, rank))
         .ToDictionary(item => item.id, item => item.rank, StringComparer.Ordinal);
+
     private readonly Dictionary<string, Dictionary<(bool Build, string? Configuration), Reachability>> trees =
         new(WorkflowPlanner.PathComparer);
 
@@ -50,7 +52,8 @@ internal sealed class WorkflowPrerequisiteIndex(IReadOnlyDictionary<string, stri
     // Memoize a strict-ancestor predicate, independently of whether a node is
     // itself a producer. Each visited node/edge is processed at most once per key.
     // Missing keys allocate nothing. Explicit frames avoid recursion on deep DAGs.
-    private sealed class Reachability(IReadOnlyDictionary<string, string[]> dependencies,
+    private sealed class Reachability(
+        IReadOnlyDictionary<string, string[]> dependencies,
         Dictionary<string, int> ranks)
     {
         private readonly HashSet<string> producers = new(StringComparer.Ordinal);

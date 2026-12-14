@@ -20,7 +20,8 @@ internal static class BinaryWorkflowAdmission
         using DurableAcceptanceStore ledger = new(canonical);
     }
 
-    internal static async Task<DocumentSession> OpenVerifiedAsync(DurableAcceptanceStore ledger, DocumentDescriptor expected,
+    internal static async Task<DocumentSession> OpenVerifiedAsync(DurableAcceptanceStore ledger,
+        DocumentDescriptor expected,
         CancellationToken ct)
     {
         DocumentStore documents = ledger.OpenExecutionDocumentReader();

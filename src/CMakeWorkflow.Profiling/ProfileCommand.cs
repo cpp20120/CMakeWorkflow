@@ -28,15 +28,21 @@ public static class ProfileCommand
                 : await HistoricalScheduleMigration.PlanAsync(run, plan, ct));
             return 0;
         }
+
         if (args is ["inspect-historical", string historicalDirectory])
         {
             CampaignRecoveryStatus recovery = await HistoricalRecoveryInspection.InspectAsync(historicalDirectory, ct);
             Console.WriteLine(JsonSerializer.Serialize(recovery, ProfileJson.Default.CampaignRecoveryStatus));
             return recovery.State == CampaignRecoveryState.InvalidEvidence ? 1 : 0;
         }
-        if (args is ["historical-storage", "apply", string sourceRun, string approvedPlan, string approval, string backup, "--offline"])
+
+        if (args is
+            [
+                "historical-storage", "apply", string sourceRun, string approvedPlan, string approval, string backup,
+                "--offline"
+            ])
         {
-            Task Fault(string point) => CMakeWorkflow.CMake.Recovery.RecoveryFaults.HitAsync(point, null, ct);
+            Task Fault(string point) => CMake.Recovery.RecoveryFaults.HitAsync(point, null, ct);
             if (HistoricalProductionMigration.IsPlan(approvedPlan))
             {
                 await HistoricalProductionMigration.ApplyAsync(sourceRun, approvedPlan, approval, backup, Fault, ct);
@@ -45,6 +51,7 @@ public static class ProfileCommand
             {
                 await HistoricalScheduleMigration.ApplyAsync(sourceRun, approvedPlan, approval, backup, Fault, ct);
             }
+
             return 0;
         }
 
@@ -81,7 +88,7 @@ public static class ProfileCommand
                 if (args[i] is not ("--source-dir" or "--output" or "--trials"
                         or "--stat-trials" or "--jobs" or "--shuffle-algorithm" or "--seeds"
                         or "--schedule-strategy" or "--shuffle-scope") || i + 1 >= args.Length
-                                                        || !values.TryAdd(args[i], args[++i]))
+                                                                       || !values.TryAdd(args[i], args[++i]))
                 {
                     throw new ArgumentException("Invalid historical profile option.");
                 }
@@ -98,6 +105,7 @@ public static class ProfileCommand
             {
                 pid = parsed;
             }
+
             return args.Length == 4 || pid.HasValue
                 ? await ImportedTraceInput.ImportAsync(args[1], args[2], args[3], pid, ct)
                 : throw new ArgumentException("profile import <lttng|perfetto> TRACE RUN_DIRECTORY [--target-pid PID]");
@@ -108,7 +116,8 @@ public static class ProfileCommand
             return args switch
             {
                 ["analyze", string directory] => await ProfileAnalyzer.AnalyzeAsync(directory, ct),
-                ["analyze", string directory, "--symfs", string root] => await ProfileAnalyzer.AnalyzeAsync(directory, root, ct),
+                ["analyze", string directory, "--symfs", string root] => await ProfileAnalyzer.AnalyzeAsync(directory,
+                    root, ct),
                 _ => throw new ArgumentException("profile analyze RUN_DIRECTORY [--symfs SYMBOL_ROOT]")
             };
         }
@@ -236,24 +245,33 @@ public static class ProfileCommand
             target, source, options.GetValueOrDefault("--config"), preset, repeats,
             seconds, targetArgs, options.GetValueOrDefault("--backend", "auto"),
             options.GetValueOrDefault("--mode", "cpu"));
-        foreach ((string flag, string key) in new[] { ("--memory-stall-event", "memoryStallEvent"),
-                     ("--pmc-events", "pmcEvents"), ("--pmc-interval", "pmcInterval") })
+        foreach ((string flag, string key) in new[]
+                 {
+                     ("--memory-stall-event", "memoryStallEvent"),
+                     ("--pmc-events", "pmcEvents"), ("--pmc-interval", "pmcInterval")
+                 })
         {
             if (!options.TryGetValue(flag, out string? value))
             {
                 continue;
             }
-            WorkflowNode[] counterNodes = [.. document.Nodes.Where(n => n.Kind == "profile"
-                && n.Options.GetValueOrDefault("mode") == "counters")];
+
+            WorkflowNode[] counterNodes =
+            [
+                .. document.Nodes.Where(n => n.Kind == "profile"
+                                             && n.Options.GetValueOrDefault("mode") == "counters")
+            ];
             if (counterNodes.Length == 0)
             {
                 throw new ArgumentException($"{flag} requires a counters capture.");
             }
+
             foreach (WorkflowNode node in counterNodes)
             {
                 node.Options[key] = value;
             }
         }
+
         string manifest = Path.Combine(output, "profile-workflow-" + Guid.NewGuid().ToString("N") + ".json");
         await File.WriteAllTextAsync(manifest,
             JsonSerializer.Serialize(document, CMake.Serialization.WorkflowJson.Default.WorkflowDocument) + "\n", ct);

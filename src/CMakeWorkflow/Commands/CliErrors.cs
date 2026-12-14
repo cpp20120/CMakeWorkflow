@@ -16,10 +16,13 @@ internal static class CliErrors
     internal static bool IsExpected(Exception error) => error switch
     {
         ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException or
-            InvalidOperationException or NotSupportedException or TimeoutException or FormatException or OverflowException or
-            KeyNotFoundException or ApplicationRefusal or JsonException or XmlException or Win32Exception or SqliteException or
+            InvalidOperationException or NotSupportedException or TimeoutException or FormatException
+            or OverflowException or
+            KeyNotFoundException or ApplicationRefusal or JsonException or XmlException or Win32Exception
+            or SqliteException or
             SshException or RemoteRpcException or ConnectionLostException or CMakeWorkflowRpcRefusalException => true,
-        AggregateException aggregate => aggregate.InnerExceptions.Count != 0 && aggregate.InnerExceptions.All(IsExpected),
+        AggregateException aggregate => aggregate.InnerExceptions.Count != 0 &&
+                                        aggregate.InnerExceptions.All(IsExpected),
         _ => false
     };
 }

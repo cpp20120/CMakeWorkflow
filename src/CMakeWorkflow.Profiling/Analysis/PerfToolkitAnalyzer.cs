@@ -37,8 +37,10 @@ internal sealed class PerfToolkitAnalyzer(IProfileProcess process, string reader
         {
             string response = Path.Combine(staging.FullName, "response.bin");
             CommandResult result = await process.RunAsync(reader,
-                [supportsAnalysis ? PerfToolkitProtocol.AnalysisCommand : PerfToolkitProtocol.Command,
-                    Path.GetFullPath(trace), response], workerDirectory,
+                [
+                    supportsAnalysis ? PerfToolkitProtocol.AnalysisCommand : PerfToolkitProtocol.Command,
+                    Path.GetFullPath(trace), response
+                ], workerDirectory,
                 TimeSpan.FromMinutes(15), null, ct);
             if (result.TimedOut)
             {
@@ -52,7 +54,8 @@ internal sealed class PerfToolkitAnalyzer(IProfileProcess process, string reader
             }
 
             using BinaryReader binary = new(File.OpenRead(response));
-            PerfToolkitProtocol.Analysis? analytical = supportsAnalysis ? PerfToolkitProtocol.ReadAnalysis(binary, ct) : null;
+            PerfToolkitProtocol.Analysis? analytical =
+                supportsAnalysis ? PerfToolkitProtocol.ReadAnalysis(binary, ct) : null;
             PerfToolkitProtocol.Result data = analytical?.Generic ?? PerfToolkitProtocol.Read(binary);
             JsonObject summary = new()
             {
@@ -62,7 +65,9 @@ internal sealed class PerfToolkitAnalyzer(IProfileProcess process, string reader
                 ["engineVersion"] = PerfToolkitProtocol.EngineVersion,
                 ["plugin"] = PerfToolkitProtocol.Plugin,
                 ["pluginVersion"] = PerfToolkitProtocol.PluginVersion,
-                ["workerCapability"] = supportsAnalysis ? PerfToolkitProtocol.AnalysisCapability : PerfToolkitProtocol.Capability,
+                ["workerCapability"] = supportsAnalysis
+                    ? PerfToolkitProtocol.AnalysisCapability
+                    : PerfToolkitProtocol.Capability,
                 ["analysisStatus"] = "decoded",
                 ["genericEventRows"] = data.GenericEventRows,
                 ["unit"] = "rows",
@@ -89,10 +94,11 @@ internal sealed class PerfToolkitAnalyzer(IProfileProcess process, string reader
 
     private async Task<bool> DiscoverCapabilityAsync(string directory, CancellationToken ct)
     {
-        CommandResult modern = await process.RunAsync(reader, ["--capabilities", PerfToolkitProtocol.AnalysisCapability],
+        CommandResult modern = await process.RunAsync(reader,
+            ["--capabilities", PerfToolkitProtocol.AnalysisCapability],
             directory, TimeSpan.FromSeconds(15), null, ct);
         if (!modern.TimedOut && modern.ExitCode == 0
-            && (modern.Stdout ?? modern.Output).Trim() == PerfToolkitProtocol.AnalysisCapability)
+                             && (modern.Stdout ?? modern.Output).Trim() == PerfToolkitProtocol.AnalysisCapability)
         {
             return true;
         }
@@ -101,6 +107,7 @@ internal sealed class PerfToolkitAnalyzer(IProfileProcess process, string reader
             TimeSpan.FromSeconds(15), null, ct);
         ProfileEnvironment.RequireSuccess(legacy, "Perf Toolkit capability discovery");
         return (legacy.Stdout ?? legacy.Output).Trim() == PerfToolkitProtocol.Capability
-            ? false : throw new InvalidDataException("Perf Toolkit worker does not advertise a supported capability.");
+            ? false
+            : throw new InvalidDataException("Perf Toolkit worker does not advertise a supported capability.");
     }
 }

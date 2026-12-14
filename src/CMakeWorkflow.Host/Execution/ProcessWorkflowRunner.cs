@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using CMakeWorkflow.CMake.Recovery;
+using CMakeWorkflow.Contracts.DotNet;
 using CMakeWorkflow.Core.Execution;
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Core.Processes;
@@ -43,8 +44,10 @@ internal static class ProcessWorkflowRunner
     /// <param name="persistence">Ledger publication context for a native process run.</param>
     /// <returns>0 for success, 1 for failure, 130 for cancellation, or 4 for unresolved outcome; persistence failures may throw.</returns>
     internal static async Task<int> RunAsync(ProcessWorkflowManifest manifest, string snapshotSha256,
-        WorkspaceReadPaths paths, string output, int jobs, Func<Task> confirmDispatch, bool resume = false, string? expectedCheckpointSha256 = null,
-        Func<Task>? claimResume = null, ProcessRunPersistence? persistence = null, CancellationToken cancellationToken = default)
+        WorkspaceReadPaths paths, string output, int jobs, Func<Task> confirmDispatch, bool resume = false,
+        string? expectedCheckpointSha256 = null,
+        Func<Task>? claimResume = null, ProcessRunPersistence? persistence = null,
+        CancellationToken cancellationToken = default)
     {
         if (resume && !Directory.Exists(output))
         {
@@ -69,12 +72,14 @@ internal static class ProcessWorkflowRunner
                 paths.Read(file);
                 bytes = await File.ReadAllBytesAsync(file, cancellationToken);
             }
+
             if (ProcessWorkflowRecovery.Hash(bytes) != expectedCheckpointSha256)
             {
                 throw new InvalidOperationException("resume_checkpoint_changed");
             }
 
-            ProcessCheckpointEvidenceCodec codec = persistence?.Store.ProcessEvidenceCodec ?? ProcessCheckpointEvidenceCodec.Instance;
+            ProcessCheckpointEvidenceCodec codec = persistence?.Store.ProcessEvidenceCodec ??
+                                                   ProcessCheckpointEvidenceCodec.Instance;
             _ = codec.ForResume(bytes);
             report = codec.Read(bytes);
             ProcessWorkflowRecovery.ValidatePlan(report, manifest, snapshotSha256, paths, output);
@@ -102,7 +107,11 @@ internal static class ProcessWorkflowRunner
             report = new ProcessOperationReport
             {
                 SnapshotSha256 = snapshotSha256,
-                Nodes = [.. manifest.Nodes.Select(n => new ProcessNodeReport { Id = n.Id, Dependencies = n.Dependencies ?? [] })]
+                Nodes =
+                [
+                    .. manifest.Nodes.Select(n => new ProcessNodeReport
+                        { Id = n.Id, Dependencies = n.Dependencies ?? [] })
+                ]
             };
         }
 
@@ -115,7 +124,7 @@ internal static class ProcessWorkflowRunner
         ExecutionResourceCatalog resourceCatalog = new();
         ExecutionPlan<ProcessWorkflowNode> graph = new(manifest.Nodes
             .Where(n => states[n.Id].Status is not ("failed" or "canceled")).Select(n =>
-            new ExecutionNode<ProcessWorkflowNode>(n.Id, n.Dependencies ?? [], n.Exclusive, n)).ToList());
+                new ExecutionNode<ProcessWorkflowNode>(n.Id, n.Dependencies ?? [], n.Exclusive, n)).ToList());
         using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         if (persistence is null)
         {
@@ -139,9 +148,11 @@ internal static class ProcessWorkflowRunner
                 _ = paths.Require(file + ".tmp");
                 await DurableByteWriter.WriteAsync(file, bytes, CancellationToken.None);
             }
+
             await journal.PublishAsync(report, incremental ? dirty : null);
             dirty.Clear();
         }
+
         await Persist();
         try
         {
@@ -179,8 +190,9 @@ internal static class ProcessWorkflowRunner
                         state.Status = "running";
                         _ = dirty.Add(reportIndex[node.Id]);
                         state.StartedAt = DateTimeOffset.UtcNow;
-                        string stem = "process_" + index[node.Id].ToString("D4", System.Globalization.CultureInfo.CurrentCulture) +
-                            (resume ? ".resume-" + report.ResumeCount : "");
+                        string stem = "process_" +
+                                      index[node.Id].ToString("D4", System.Globalization.CultureInfo.CurrentCulture) +
+                                      (resume ? ".resume-" + report.ResumeCount : "");
                         state.Stdout = stem + ".stdout.log";
                         state.Stderr = stem + ".stderr.log";
                         return index[node.Id];
@@ -194,7 +206,8 @@ internal static class ProcessWorkflowRunner
                     },
                     BeforeExecute = (node, token) => RecoveryFaults.HitAsync("process-before-spawn", node.Id, token),
                     Execute = (node, reservation, token) => ExecuteNodeAsync(node.Payload,
-                        states[node.Id], paths, output, persistence, report.ResumeCount, token, cancellationToken),
+                        states[node.Id], manifest, states, paths, output, persistence, report.ResumeCount, token,
+                        cancellationToken),
                     AfterExecute = (node, token) => RecoveryFaults.HitAsync("process-child-completed", node.Id, token),
                     Complete = (node, completed) =>
                     {
@@ -211,7 +224,6 @@ internal static class ProcessWorkflowRunner
                 state.Status = "canceled";
             }
         }
-
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
         catch (Exception error)
         {
@@ -238,7 +250,9 @@ internal static class ProcessWorkflowRunner
         {
             report.Status = cancellationToken.IsCancellationRequested
                 ? "canceled"
-                : report.Error is null && report.Nodes.All(x => x.Status == "succeeded") ? "succeeded" : "failed";
+                : report.Error is null && report.Nodes.All(x => x.Status == "succeeded")
+                    ? "succeeded"
+                    : "failed";
         }
 
         report.RecoveryPhase = report.Status == "outcome_unknown" ? "interrupted" : "finished";
@@ -267,6 +281,8 @@ internal static class ProcessWorkflowRunner
     /// </remarks>
     /// <param name="node">Validated immutable launch definition.</param>
     /// <param name="state">Reserved report state supplying unique log names; not mutated by this worker.</param>
+    /// <param name="manifest">Validated workflow, including declared dependency edges.</param>
+    /// <param name="reports">Verified reports for completed dependencies.</param>
     /// <param name="paths">Workspace authorization policy.</param>
     /// <param name="output">Run directory for create-new log destinations.</param>
     /// <param name="stop">Scheduler stop token, linked to the per-node timeout.</param>
@@ -274,12 +290,17 @@ internal static class ProcessWorkflowRunner
     /// <param name="persistence">Optional native lifecycle sink.</param>
     /// <param name="attempt">Durable attempt number for this node.</param>
     private static async Task<ProcessNodeReport> ExecuteNodeAsync(ProcessWorkflowNode node,
-        ProcessNodeReport state, WorkspaceReadPaths paths, string output,
+        ProcessNodeReport state, ProcessWorkflowManifest manifest,
+        IReadOnlyDictionary<string, ProcessNodeReport> reports,
+        WorkspaceReadPaths paths, string output,
         ProcessRunPersistence? persistence, int attempt, CancellationToken stop, CancellationToken requestCancellation)
     {
         bool started = false;
         bool completed = false;
         bool unknown = false;
+        ProcessStartInfo? launchInfo = null;
+        NuGetRestoreHostCredentials? credentials = null;
+
         void Observe(WorkflowProcessBackend.LifecycleObservation evidence)
         {
             started |= evidence.Stage == WorkflowProcessBackend.LifecycleStage.Started;
@@ -324,16 +345,35 @@ internal static class ProcessWorkflowRunner
 
         try
         {
-            ProcessStartInfo info = node.Node is null ? PrepareLiteral(node, paths) :
-                await NodeProcessAdapter.PrepareAsync(node, paths, output, state.Stdout!, deadline.Token);
+            await using FileStream? dotnetLease = node.DotNet is null
+                ? null
+                : await AcquireDotNetLeaseAsync(paths, deadline.Token);
+
+            ProcessStartInfo info = node.DotNet is not null
+                ? await DotNetProcessAdapter.PrepareAsync(node, manifest, reports, paths, output, state.Stdout!,
+                    deadline.Token)
+                : node.Node is null
+                    ? PrepareLiteral(node, paths)
+                    : await NodeProcessAdapter.PrepareAsync(node, paths, output, state.Stdout!, deadline.Token);
+            launchInfo = info;
             info.RedirectStandardInput = true;
             info.RedirectStandardOutput = true;
             info.RedirectStandardError = true;
-            await using FileStream stdout = new(paths.Require(Path.Combine(output, state.Stdout!)), FileMode.CreateNew, FileAccess.Write, FileShare.Read);
-            await using FileStream stderr = new(paths.Require(Path.Combine(output, state.Stderr!)), FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+            await using FileStream stdout = new(paths.Require(Path.Combine(output, state.Stdout!)), FileMode.CreateNew,
+                FileAccess.Write, FileShare.Read);
+            await using FileStream stderr = new(paths.Require(Path.Combine(output, state.Stderr!)), FileMode.CreateNew,
+                FileAccess.Write, FileShare.Read);
             deadline.Token.ThrowIfCancellationRequested();
-            NodeActionCache? cache = node.Node is { Cache: true } ? NodeActionCache.Open(node, info, paths) : null;
+            if (node.DotNet is not null)
+            {
+                NuGetRestoreHostCredentials.StripInheritedCredentials(info);
+                await DotNetProcessAdapter.VerifySdkResolutionAsync(node, info, deadline.Token);
+            }
+
+            NodeActionCache? cache = node.Node is { Cache: true } ? NodeActionCache.Open(node, info, paths) :
+                node.DotNet is { Cache: true } ? NodeActionCache.OpenDotNet(node, info, paths) : null;
             bool hit = cache is not null && await cache.RestoreAsync(deadline.Token);
+            DotNetNativeCapture? nativeProfile = null;
             if (hit)
             {
                 result.Status = "succeeded";
@@ -341,19 +381,50 @@ internal static class ProcessWorkflowRunner
             }
             else
             {
-                WorkflowProcessBackend.Outcome execution = await WorkflowProcessBackend.RunAsync(
-                    new(info, stdout, stderr, resources => result.ProcessResources = resources, persistence is null ? null : Observe),
-                    null, _ => { }, ct: deadline.Token);
+                if (node.DotNet is { } restore && !restore.RestoreCredentials.IsDefaultOrEmpty)
+                {
+                    string? binding =
+                        Environment.GetEnvironmentVariable(NuGetRestoreHostCredentials.BindingFileVariable);
+#pragma warning disable CA2000 // Ownership is retained for exception redaction and disposed in the enclosing finally.
+                    credentials =
+                        await NuGetRestoreHostCredentials.BindAsync(restore, paths, info, binding, deadline.Token);
+#pragma warning restore CA2000
+                }
+
+                await using NuGetCredentialRedactingStream? protectedOutput = credentials?.Protect(stdout);
+                await using NuGetCredentialRedactingStream? protectedError = credentials?.Protect(stderr);
+                WorkflowProcessBackend.Specification supervised = new(info, protectedOutput ?? (Stream)stdout,
+                    protectedError ?? (Stream)stderr,
+                    resources => result.ProcessResources = resources, persistence is null ? null : Observe);
+                WorkflowProcessBackend.Outcome execution;
+                if (node.DotNet?.Profile == DotNetDiagnosticProfile.Native)
+                {
+                    (execution, nativeProfile) = await DotNetNativeProfile.RunAsync(supervised, paths, output,
+                        state.Stdout!,
+                        node.TimeoutSeconds, deadline.Token);
+                }
+                else
+                {
+                    execution = await WorkflowProcessBackend.RunAsync(supervised, null, _ => { }, ct: deadline.Token);
+                }
+
+                if (protectedOutput is not null && protectedError is not null)
+                {
+                    await protectedOutput.CompleteAsync(deadline.Token);
+                    await protectedError.CompleteAsync(deadline.Token);
+                }
+
                 result.ProcessResources = execution.Resources;
                 result.ExitCode = execution.ExitCode;
                 result.Status = execution.ExitCode == 0 && execution.StartError is null ? "succeeded" : "failed";
-                result.Error = execution.StartError?.Message ??
+                result.Error = credentials?.Redact(execution.StartError?.Message) ?? execution.StartError?.Message ??
                     (execution.ExitCode != 0 ? "Process exited with code " + execution.ExitCode : null);
             }
 
             if (node.Node is { } provider)
             {
-                NodeArtifactPublication published = await NodeArtifactPublisher.PublishAsync(provider, paths, output, state.Stdout!,
+                NodeArtifactPublication published = await NodeArtifactPublisher.PublishAsync(provider, paths, output,
+                    state.Stdout!,
                     result.Status == "succeeded", deadline.Token);
                 result.Artifacts = published.Evidence;
                 if (published.Error is { } error)
@@ -374,21 +445,115 @@ internal static class ProcessWorkflowRunner
                     }
                 }
             }
+            else if (node.DotNet is { } dotnetProvider)
+            {
+                NodeArtifactPublication published = await NodeArtifactPublisher.PublishDotNetAsync(
+                    dotnetProvider.Artifacts,
+                    paths, output, state.Stdout!, result.Status == "succeeded", deadline.Token);
+                result.Artifacts = published.Evidence;
+                if (published.Error is { } error)
+                {
+                    result.Status = "failed";
+                    result.Error = result.Error is null ? error : result.Error + " " + error;
+                }
+                else if (cache is not null && result.Status == "succeeded")
+                {
+                    if (hit)
+                    {
+                        result.ActionCacheKey = cache.Key;
+                    }
+                    else
+                    {
+                        await cache.PublishAsync(paths.Require(Path.Combine(output, result.Artifacts[0].Leaf)),
+                            result.Artifacts[0].Sha256, deadline.Token);
+                    }
+                }
+
+                if (nativeProfile is not null)
+                {
+                    result.Artifacts = result.Artifacts.Add(await DotNetDiagnosticArtifacts.CollectNativeAsync(
+                        nativeProfile, paths,
+                        output, state.Stdout!, deadline.Token));
+                }
+
+                if (await DotNetDiagnosticArtifacts.CollectBinlogAsync(dotnetProvider, paths, output, state.Stdout!,
+                        result.Status == "succeeded", result.Artifacts, deadline.Token) is { } binlog)
+                {
+                    result.Artifacts = result.Artifacts.Add(binlog);
+                }
+
+                if (await DotNetDiagnosticArtifacts.CollectEventPipeAsync(dotnetProvider, paths, output, state.Stdout!,
+                        result.Artifacts, deadline.Token) is { } eventPipe)
+                {
+                    result.Artifacts = result.Artifacts.Add(eventPipe);
+                }
+            }
         }
         catch (OperationCanceledException)
         {
             result.Status = requestCancellation.IsCancellationRequested ? "canceled" : "failed";
-            result.Error = requestCancellation.IsCancellationRequested ? "Canceled." :
-                $"Timed out after {node.TimeoutSeconds} seconds.";
+            result.Error = requestCancellation.IsCancellationRequested
+                ? "Canceled."
+                : $"Timed out after {node.TimeoutSeconds} seconds.";
         }
-
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
         catch (Exception error)
         {
             result.Status = "failed";
-            result.Error = error.Message;
+            result.Error = credentials?.Redact(error.Message) ?? error.Message;
         }
 #pragma warning restore CA1031
+        finally
+        {
+            try
+            {
+                credentials?.Dispose();
+            }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+            {
+                result.Status = "failed";
+                result.Error = (result.Error is null ? "" : result.Error + " ") +
+                               "The temporary NuGet configuration could not be removed.";
+            }
+
+            if (!unknown && (!started || completed))
+            {
+                try
+                {
+                    DotNetDiagnosticArtifacts.DeleteTemporaryBinlog(node.DotNet, paths, output, state.Stdout!);
+                }
+                catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException
+                                                    or InvalidDataException)
+                {
+                    result.Status = "failed";
+                    result.Error = (result.Error is null ? "" : result.Error + " ") +
+                                   "The temporary MSBuild binary log could not be removed.";
+                }
+            }
+
+            if (!unknown && launchInfo?.Environment.TryGetValue("CMWF_NATIVE_STAGING", out string? staging) == true &&
+                staging is not null)
+            {
+                try
+                {
+                    File.Delete(paths.Require(staging));
+                }
+                catch (IOException)
+                {
+                }
+                catch (UnauthorizedAccessException)
+                {
+                }
+            }
+
+            if (!unknown && launchInfo is not null &&
+                node.DotNet is { Kind: DotNetOperationKind.ExecuteAssembly } assembly &&
+                DotNetProcessContract.UsesDependencyEntry(assembly))
+            {
+                string runInput = Path.Combine(output, Path.GetFileNameWithoutExtension(state.Stdout!) + ".inputs");
+                ManagedAssemblyArtifact.TryDeleteDirectory(ManagedAssemblyArtifact.StagingDirectory(runInput));
+            }
+        }
 
         if (unknown || (started && !completed))
         {
@@ -401,9 +566,11 @@ internal static class ProcessWorkflowRunner
 
     private static ProcessStartInfo PrepareLiteral(ProcessWorkflowNode node, WorkspaceReadPaths paths)
     {
-        string wd = node.WorkingDirectory is null ? paths.WorkspaceDirectory
+        string wd = node.WorkingDirectory is null
+            ? paths.WorkspaceDirectory
             : Path.IsPathFullyQualified(node.WorkingDirectory)
-                ? node.WorkingDirectory : Path.Combine(paths.WorkspaceDirectory, node.WorkingDirectory);
+                ? node.WorkingDirectory
+                : Path.Combine(paths.WorkspaceDirectory, node.WorkingDirectory);
         ProcessStartInfo info = new(node.Executable!)
         {
             UseShellExecute = false,
@@ -413,10 +580,31 @@ internal static class ProcessWorkflowRunner
         {
             info.ArgumentList.Add(arg);
         }
+
         foreach ((string key, string value) in node.Environment ?? [])
         {
             info.Environment[key] = value;
         }
+
         return info;
+    }
+
+    private static async Task<FileStream> AcquireDotNetLeaseAsync(WorkspaceReadPaths paths, CancellationToken ct)
+    {
+        string directory = paths.Require(Path.Combine(paths.WorkspaceDirectory, ".cmakeworkflow", "locks"));
+        _ = Directory.CreateDirectory(directory);
+        string path = paths.Require(Path.Combine(directory, "dotnet-workspace.lock"));
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException error) when ((error.HResult & 0xffff) is 11 or 32 or 33 or 35)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(100), ct);
+            }
+        }
     }
 }

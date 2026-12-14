@@ -17,7 +17,8 @@ internal static class QueueMutationHistoryImportTests
         Guid trialId = Guid.NewGuid();
         string trial = trialId.ToString("N");
         string storePath = CampaignEvidenceDocuments.TrialStorePath(run, trial);
-        QueueMutationDefinitionEvidence definition = new(run, "c++", "123", 48, 48, 30, new string('a', 64), new string('b', 64));
+        QueueMutationDefinitionEvidence definition = new(run, "c++", "123", 48, 48, 30, new string('a', 64),
+            new string('b', 64));
         DocumentDescriptor input = await CampaignEvidenceDocuments.PublishAsync(storePath, definition.Encode(),
             DocumentCodec.QueueMutationDefinitionCapnp, "definition", null, ct);
         CampaignTrialEvidence journal = CampaignTrialEvidence.Begin(run, "mutation", "report.json",
@@ -26,11 +27,13 @@ internal static class QueueMutationHistoryImportTests
                 ["definitionDocumentId"] = input.Id.Value,
                 ["definitionBlobId"] = input.Blob.Value
             }, trialId: trialId);
-        CommandResult observed = await journal.RunAsync("cmake", ["-E", "echo", "observed"], run, TimeSpan.FromSeconds(30), null, ct);
+        CommandResult observed = await journal.RunAsync("cmake", ["-E", "echo", "observed"], run,
+            TimeSpan.FromSeconds(30), null, ct);
         if (observed.ExitCode != 0)
         {
             throw new InvalidOperationException("Queue mutation History fixture command failed.");
         }
+
         QueueMutationObservationEvidence[] observations =
         [
             new("baseline", "PASS", ""),
@@ -44,6 +47,7 @@ internal static class QueueMutationHistoryImportTests
         {
             results[entry.Name] = new JsonObject { ["status"] = entry.Status, ["output"] = entry.Output };
         }
+
         JsonObject projection = new()
         {
             ["compiler"] = definition.Compiler,
@@ -59,23 +63,26 @@ internal static class QueueMutationHistoryImportTests
         DocumentDescriptor output = await CampaignEvidenceDocuments.PublishAsync(storePath, result.Encode(),
             DocumentCodec.QueueMutationResultCapnp, "result", null, ct);
         DateTimeOffset now = DateTimeOffset.UtcNow;
-        CampaignTerminalEvidence terminal = await journal.SealAsync(new("mutation", "report.json", result.ReportSha256, now, now, "succeeded")
-        {
-            IsQueueMutation = true,
-            DefinitionDocumentId = input.Id.Value,
-            DefinitionBlobId = input.Blob.Value,
-            ResultDocumentId = output.Id.Value,
-            ResultBlobId = output.Blob.Value
-        });
+        CampaignTerminalEvidence terminal = await journal.SealAsync(
+            new("mutation", "report.json", result.ReportSha256, now, now, "succeeded")
+            {
+                IsQueueMutation = true,
+                DefinitionDocumentId = input.Id.Value,
+                DefinitionBlobId = input.Blob.Value,
+                ResultDocumentId = output.Id.Value,
+                ResultBlobId = output.Blob.Value
+            });
         string marker = Path.Combine(run, CampaignTerminalEvidence.DirectoryName, CampaignTerminalEvidence.FileName);
         await File.WriteAllBytesAsync(marker, terminal.Encode(), ct);
         using HistoryStore history = new(Path.Combine(root, "queue-mutation-history.sqlite"));
         string imported = await history.ImportAsync(run, false);
         string reimported = await history.ImportAsync(run, false);
-        if (!imported.Contains("Imported 1", StringComparison.Ordinal) || !reimported.Contains("unchanged 1", StringComparison.Ordinal))
+        if (!imported.Contains("Imported 1", StringComparison.Ordinal) ||
+            !reimported.Contains("unchanged 1", StringComparison.Ordinal))
         {
             throw new InvalidOperationException("History did not import native queue mutation without JSON.");
         }
+
         Console.WriteLine("Queue mutation History import without JSON passed.");
     }
 }

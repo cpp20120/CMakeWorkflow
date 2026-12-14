@@ -26,7 +26,8 @@ public readonly ref struct ListReader
             ListElementSize.PointerWord => new(message, default, list.Start.Add(index), 1),
             ListElementSize.Void => default,
             ListElementSize.Bit => throw Wire.Invalid("Bool lists cannot be read as structs."),
-            ListElementSize.Byte or ListElementSize.TwoBytes or ListElementSize.FourBytes or ListElementSize.EightBytes =>
+            ListElementSize.Byte or ListElementSize.TwoBytes or ListElementSize.FourBytes
+                or ListElementSize.EightBytes =>
                 new(message, PrimitiveElement(index), default, 0),
             _ => throw Wire.Invalid("Unsupported list element size.")
         };
@@ -71,7 +72,8 @@ public readonly ref struct ListReader
             ListElementSize.Composite => width != 1 && list.Layout.DataWords > 0
                 ? GetStruct(index).ReadScalar(0, width)
                 : throw Wire.Invalid("Incompatible struct list data prefix."),
-            ListElementSize.Byte or ListElementSize.TwoBytes or ListElementSize.FourBytes or ListElementSize.EightBytes =>
+            ListElementSize.Byte or ListElementSize.TwoBytes or ListElementSize.FourBytes
+                or ListElementSize.EightBytes =>
                 width != 1 && width <= Wire.Bits(list.Kind)
                     ? Wire.ReadScalar(PrimitiveElement(index), 0, width)
                     : throw Wire.Invalid("Incompatible primitive list width."),
@@ -92,15 +94,17 @@ public readonly ref struct ListReader
             {
                 ListElementSize.Void => true,
                 ListElementSize.PointerWord => list.Layout.PointerWords > 0,
-                ListElementSize.Byte or ListElementSize.TwoBytes or ListElementSize.FourBytes or ListElementSize.EightBytes =>
+                ListElementSize.Byte or ListElementSize.TwoBytes or ListElementSize.FourBytes
+                    or ListElementSize.EightBytes =>
                     list.Layout.DataWords > 0,
                 ListElementSize.Bit or ListElementSize.Composite => false,
                 _ => false
             }
             : list.Kind != ListElementSize.Bit && expected != ListElementSize.Bit
-                && (expected is ListElementSize.Void or ListElementSize.Composite
-                    || (list.Kind != ListElementSize.PointerWord && expected != ListElementSize.PointerWord
-                        && Wire.Bits(list.Kind) >= Wire.Bits(expected)));
+                                               && (expected is ListElementSize.Void or ListElementSize.Composite
+                                                   || (list.Kind != ListElementSize.PointerWord &&
+                                                       expected != ListElementSize.PointerWord
+                                                       && Wire.Bits(list.Kind) >= Wire.Bits(expected)));
         if (!compatible)
         {
             throw Wire.Invalid("Unexpected list element size.");

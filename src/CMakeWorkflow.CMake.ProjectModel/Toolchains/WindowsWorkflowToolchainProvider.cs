@@ -18,6 +18,7 @@ public sealed class WindowsWorkflowToolchainProvider : IWorkflowToolchainProvide
         {
             throw new PlatformNotSupportedException("Explicit Windows toolchains require Windows.");
         }
+
         // Discovery currently verifies only Hostx64/x64 MSVC and the x64 SDK libs.
         // A future architecture-aware candidate model must precede cross-target execution.
         if (binding.HostArchitecture != "x64" || binding.TargetArchitecture != "x64")
@@ -26,10 +27,12 @@ public sealed class WindowsWorkflowToolchainProvider : IWorkflowToolchainProvide
         }
 
         bool requireMsvc = binding.EnvironmentProfileId == "windows-msvc";
-        if (requireMsvc && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture != System.Runtime.InteropServices.Architecture.X64)
+        if (requireMsvc && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture !=
+            System.Runtime.InteropServices.Architecture.X64)
         {
             throw new PlatformNotSupportedException("The MSVC Kit requires a Windows x64 Host.");
         }
+
         ToolchainInventory inventory = await WindowsToolchains.DiscoverAsync(ct);
         ToolchainResolution selected = WindowsToolchains.Resolve(inventory, new ToolchainSelection(
             binding.CMakeCandidateId, binding.NinjaCandidateId, binding.CompilerCandidateId,
@@ -39,10 +42,14 @@ public sealed class WindowsWorkflowToolchainProvider : IWorkflowToolchainProvide
             throw new InvalidOperationException("Cannot activate requested toolchain: " +
                                                 string.Join("; ", selected.Diagnostics));
         }
-        if (requireMsvc && (selected.Compiler.Flavor != "msvc" || selected.Sdk is null || selected.EnvironmentProfileId is null))
+
+        if (requireMsvc && (selected.Compiler.Flavor != "msvc" || selected.Sdk is null ||
+                            selected.EnvironmentProfileId is null))
         {
-            throw new InvalidOperationException("The MSVC Kit requires an MSVC toolset, Windows SDK and VS developer environment.");
+            throw new InvalidOperationException(
+                "The MSVC Kit requires an MSVC toolset, Windows SDK and VS developer environment.");
         }
+
         // This execution adapter supports Ninja. VS generators also need an
         // instance/architecture-specific project-system binding, not just PATH.
         if (binding.Generator is not ("Ninja" or "Ninja Multi-Config"))
@@ -113,6 +120,7 @@ public sealed class WindowsWorkflowToolchainProvider : IWorkflowToolchainProvide
                 throw new FileNotFoundException("Toolchain executable disappeared after discovery.", executable);
             }
         }
+
         // Bind exact tool executables, not just their installation paths. This
         // prevents a replaced binary from silently matching the same candidate ID.
         List<string> executableHashes = [];
@@ -132,7 +140,8 @@ public sealed class WindowsWorkflowToolchainProvider : IWorkflowToolchainProvide
                 .Select(x => x.Key.ToUpperInvariant() + "=" + x.Value)));
         string fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fingerprintText)));
         return new(selected.CMake.Path, selected.Ninja?.Path, selected.Compiler.Path,
-            selected.Sdk?.Path, requireMsvc ? binding.EnvironmentProfileId : selected.EnvironmentProfileId, binding.Generator,
+            selected.Sdk?.Path, requireMsvc ? binding.EnvironmentProfileId : selected.EnvironmentProfileId,
+            binding.Generator,
             fingerprint, variables)
         {
             RequireConfiguredFingerprint = requireMsvc,

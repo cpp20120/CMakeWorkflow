@@ -47,7 +47,9 @@ internal static class ArtifactPathBoundaryTests
                 using FileStream forbidden = OperationArtifactFile.OpenRead(root, external);
                 throw new System.Diagnostics.UnreachableException("Outside workspace path accepted.");
             }
-            catch (ApplicationRefusal error) when (error.Code == "path_not_allowed") { }
+            catch (ApplicationRefusal error) when (error.Code == "path_not_allowed")
+            {
+            }
 
             // On Windows only the capability probe may be skipped. Once links
             // can be created, all rejection assertions are mandatory.
@@ -57,11 +59,22 @@ internal static class ArtifactPathBoundaryTests
                 string probe = Path.Combine(root, "symlink-probe");
                 const int privilegeNotHeld = unchecked((int)0x80070522);
                 const int notSupported = unchecked((int)0x80070032);
-                try { _ = File.CreateSymbolicLink(probe, privateFile); }
-                catch (UnauthorizedAccessException) { linksSupported = false; }
-                catch (PlatformNotSupportedException) { linksSupported = false; }
+                try
+                {
+                    _ = File.CreateSymbolicLink(probe, privateFile);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    linksSupported = false;
+                }
+                catch (PlatformNotSupportedException)
+                {
+                    linksSupported = false;
+                }
                 catch (IOException error) when (error.HResult is privilegeNotHeld or notSupported)
-                { linksSupported = false; }
+                {
+                    linksSupported = false;
+                }
                 finally
                 {
                     if (File.Exists(probe))
@@ -70,6 +83,7 @@ internal static class ArtifactPathBoundaryTests
                     }
                 }
             }
+
             if (linksSupported)
             {
                 AssertLinks(root, directory, outside, expected, privateFile);
@@ -89,18 +103,25 @@ internal static class ArtifactPathBoundaryTests
 
     private static void VerifyWorkspaceAccess(string root)
     {
-        Type[] coreTypes = [typeof(WorkspaceReadPaths), typeof(WorkspaceDeploymentLease),
-            typeof(OperationArtifactFile), typeof(ApplicationRefusal), typeof(IWorkspaceAdministration)];
+        Type[] coreTypes =
+        [
+            typeof(WorkspaceReadPaths), typeof(WorkspaceDeploymentLease),
+            typeof(OperationArtifactFile), typeof(ApplicationRefusal), typeof(IWorkspaceAdministration)
+        ];
         foreach (Type type in coreTypes)
         {
-            Check(type.Assembly.GetName().Name == "CMakeWorkflow.Core", "Workspace access must be owned by Core: " + type.Name);
+            Check(type.Assembly.GetName().Name == "CMakeWorkflow.Core",
+                "Workspace access must be owned by Core: " + type.Name);
         }
+
         Check(typeof(WorkflowLedgerPath).Assembly.GetName().Name == "CMakeWorkflow.Execution.Persistence",
             "Execution ledger layout must be owned by Execution.Persistence.");
-        foreach (System.Reflection.Assembly assembly in new[] { typeof(WorkspaceReadPaths).Assembly, typeof(WorkflowLedgerPath).Assembly })
+        foreach (System.Reflection.Assembly assembly in new[]
+                     { typeof(WorkspaceReadPaths).Assembly, typeof(WorkflowLedgerPath).Assembly })
         {
             Check(!assembly.GetReferencedAssemblies().Any(static reference => reference.Name is
-                "CMakeWorkflow.Host" or "CMakeWorkflow.CMake" or "CMakeWorkflow.Workspace.Administration" or "StreamJsonRpc"),
+                    "CMakeWorkflow.Host" or "CMakeWorkflow.CMake" or "CMakeWorkflow.Workspace.Administration"
+                    or "StreamJsonRpc"),
                 "Workspace access and ledger layout must not depend on transport or executors.");
         }
 
@@ -110,14 +131,18 @@ internal static class ArtifactPathBoundaryTests
         string legacy = Path.Combine(metadata, "operations.sqlite");
         Check(WorkflowLedgerPath.Resolve(workspace) == legacy && !Directory.Exists(metadata),
             "Read-only ledger layout observation created storage.");
-        Check(paths.Contains(legacy) && !paths.Contains(Path.Combine(Path.GetDirectoryName(workspace)!, "outside.sqlite")),
+        Check(
+            paths.Contains(legacy) &&
+            !paths.Contains(Path.Combine(Path.GetDirectoryName(workspace)!, "outside.sqlite")),
             "Workspace containment changed.");
         try
         {
             _ = paths.Database(legacy);
             throw new System.Diagnostics.UnreachableException("Missing database was accepted.");
         }
-        catch (ApplicationRefusal error) when (error.Code == "not_found") { }
+        catch (ApplicationRefusal error) when (error.Code == "not_found")
+        {
+        }
 
         using (FileStream lease = WorkspaceDeploymentLease.Open(workspace, exclusive: true))
         {
@@ -126,7 +151,7 @@ internal static class ArtifactPathBoundaryTests
             WorkflowLedgerPath.FenceFresh(workspace);
             string native = Path.Combine(legacy, "execution-v2.sqlite");
             Check(Directory.Exists(legacy) && WorkflowLedgerPath.Resolve(workspace) == native &&
-                WorkflowLedgerPath.IsBinary(workspace, native), "Binary ledger reservation changed.");
+                  WorkflowLedgerPath.IsBinary(workspace, native), "Binary ledger reservation changed.");
         }
 
         string legacyWorkspace = Path.Combine(workspace, "legacy-workspace");
@@ -143,9 +168,15 @@ internal static class ArtifactPathBoundaryTests
                 WorkflowLedgerPath.Fence(legacyWorkspace);
                 throw new System.Diagnostics.UnreachableException("Native reservation replaced a legacy database.");
             }
-            catch (InvalidOperationException error) when (error.Message == "binary_workspace_requires_fresh_operation_ledger") { }
+            catch (InvalidOperationException error) when (error.Message ==
+                                                          "binary_workspace_requires_fresh_operation_ledger")
+            {
+            }
         }
-        Check(WorkflowLedgerPath.Resolve(legacyWorkspace) == existingLedger && File.ReadAllBytes(existingLedger).SequenceEqual(existingBytes),
+
+        Check(
+            WorkflowLedgerPath.Resolve(legacyWorkspace) == existingLedger &&
+            File.ReadAllBytes(existingLedger).SequenceEqual(existingBytes),
             "Existing legacy database changed during reservation.");
 
         string checkpoint = DeploymentStorageLease.Checkpoint(workspace);
@@ -157,7 +188,10 @@ internal static class ArtifactPathBoundaryTests
                 using FileStream forbidden = WorkspaceDeploymentLease.Open(workspace, exclusive: false);
                 throw new System.Diagnostics.UnreachableException("Pending restore admitted an ordinary lease.");
             }
-            catch (InvalidOperationException) { }
+            catch (InvalidOperationException)
+            {
+            }
+
             using FileStream restoring = WorkspaceDeploymentLease.Open(workspace, exclusive: true, restoring: true);
             Check(restoring.CanWrite, "Explicit restore could not acquire its lease.");
         }
@@ -165,6 +199,7 @@ internal static class ArtifactPathBoundaryTests
         {
             File.Delete(checkpoint);
         }
+
         Console.WriteLine("Workspace access, authority port and ledger layout assembly boundaries passed.");
     }
 
@@ -212,6 +247,7 @@ internal static class ArtifactPathBoundaryTests
                 _ = Directory.CreateSymbolicLink(directory, outside);
                 Reject(root, expected);
             }
+
             using StreamReader reader = new(held, Encoding.UTF8, leaveOpen: true);
             Check(reader.ReadToEnd() == "authorized-result", "Pinned file handle was redirected.");
         }
@@ -259,7 +295,12 @@ internal static class ArtifactPathBoundaryTests
             using FileStream stream = OperationArtifactFile.OpenRead(root, path);
             throw new System.Diagnostics.UnreachableException("Symlink/junction artifact was opened.");
         }
-        catch (ApplicationRefusal error) when (error.Code == "path_not_allowed") { }
-        catch (IOException) { /* OS no-follow open can return ELOOP/NTSTATUS. */ }
+        catch (ApplicationRefusal error) when (error.Code == "path_not_allowed")
+        {
+        }
+        catch (IOException)
+        {
+            /* OS no-follow open can return ELOOP/NTSTATUS. */
+        }
     }
 }

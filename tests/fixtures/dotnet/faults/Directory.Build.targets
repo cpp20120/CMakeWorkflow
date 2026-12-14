@@ -1,0 +1,17 @@
+<Project>
+  <UsingTask TaskName="WaitAtQualificationBoundary" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Marker ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        System.IO.File.WriteAllText(Marker, "started");
+        System.Threading.Thread.Sleep(System.TimeSpan.FromMinutes(5));
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="P131WaitAtBoundary" BeforeTargets="$(P131FaultTarget)" Condition="'$(P131FaultMarker)' != ''">
+    <WaitAtQualificationBoundary Marker="$(P131FaultMarker)" />
+  </Target>
+</Project>

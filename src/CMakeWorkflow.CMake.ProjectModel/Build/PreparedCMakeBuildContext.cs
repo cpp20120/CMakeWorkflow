@@ -4,7 +4,6 @@ namespace CMakeWorkflow.CMake.Build;
 // It deliberately NEVER calls cmake --build, avoiding re-entrancy into Ninja.
 public sealed class PreparedCMakeBuildContext : ICMakeBuildContext
 {
-
     public async Task<BuiltArtifact> EnsureBuiltAsync(CMakeTargetRef target, CancellationToken cancellationToken)
     {
         target = await CMakeConfiguration.ResolveAsync(target, cancellationToken);

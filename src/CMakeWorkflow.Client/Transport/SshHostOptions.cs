@@ -6,6 +6,7 @@ public sealed record SshHostOptions(string Destination, string Endpoint, string 
 {
     public string RemoteExecutable { get; init; } = "cmakeworkflow";
     public string SshExecutable { get; init; } = "ssh";
+
     /// <summary>Local initialization deadline, followed by at most a two-second process cleanup grace.</summary>
     public TimeSpan ConnectionTimeout { get; init; } = TimeSpan.FromSeconds(15);
 }

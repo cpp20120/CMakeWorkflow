@@ -76,10 +76,13 @@ internal static class NativeNodeOperation
             Cache = wire.Cache,
             AuthorizePublication = wire.AuthorizePublication,
             Registry = wire.DecodeRegistry(),
-            VsCode = wire.HasVsCode ? new(Text(vscode.DecodeDistributionLock()), Text(vscode.DecodeTestWorkspace()),
-                vscode.DecodeTestEntry(), (VsCodeDisplayPolicy)vscode.Display) : null
+            VsCode = wire.HasVsCode
+                ? new(Text(vscode.DecodeDistributionLock()), Text(vscode.DecodeTestWorkspace()),
+                    vscode.DecodeTestEntry(), (VsCodeDisplayPolicy)vscode.Display)
+                : null
         };
     }
 
-    private static string Text(string? value) => value ?? throw new InvalidDataException("Missing native Node.js field.");
+    private static string Text(string? value) =>
+        value ?? throw new InvalidDataException("Missing native Node.js field.");
 }

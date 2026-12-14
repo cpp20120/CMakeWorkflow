@@ -33,7 +33,8 @@ internal static class NativeLiveAcceptance
         }
     }
 
-    private static async Task<int> RunAsync(string rid, string? approvedSha256, bool installManaged, CancellationToken ct)
+    private static async Task<int> RunAsync(string rid, string? approvedSha256, bool installManaged,
+        CancellationToken ct)
     {
         (ToolPlatform platform, string architecture, Guid operation) = rid switch
         {
@@ -41,7 +42,8 @@ internal static class NativeLiveAcceptance
             "win-x64-managed-sdk" => (ToolPlatform.Windows, "x64", new Guid("b4048f4a-ab04-4538-a6d5-0d5d738cb027")),
             "osx-arm64" => (ToolPlatform.MacOS, "arm64", new Guid("8a31ed46-98bf-4f4a-a45a-04baf36826d7")),
             "osx-x64" => (ToolPlatform.MacOS, "x64", new Guid("c00eaa69-4939-424d-a048-e13e564d5127")),
-            _ => throw new ArgumentException("Expected win-x64, win-x64-managed-sdk, osx-arm64 or osx-x64.", nameof(rid))
+            _ => throw new ArgumentException("Expected win-x64, win-x64-managed-sdk, osx-arm64 or osx-x64.",
+                nameof(rid))
         };
         if (new SystemToolingRuntime().Platform != platform ||
             ManagedComponentCatalog.ArchitectureName(RuntimeInformation.ProcessArchitecture) != architecture ||
@@ -52,10 +54,13 @@ internal static class NativeLiveAcceptance
         }
 
         bool windows = platform == ToolPlatform.Windows;
-        ProvisioningTarget target = windows ? new("windows", "x64", "msvc") { Triple = "x86_64-pc-windows-msvc" } :
-            new("macos", architecture, "darwin") { Triple = architecture == "arm64" ? "arm64-apple-darwin" : "x86_64-apple-darwin" };
+        ProvisioningTarget target = windows
+            ? new("windows", "x64", "msvc") { Triple = "x86_64-pc-windows-msvc" }
+            : new("macos", architecture, "darwin")
+            { Triple = architecture == "arm64" ? "arm64-apple-darwin" : "x86_64-apple-darwin" };
         bool managedSdk = rid == "win-x64-managed-sdk";
-        NativeCompiler compiler = windows ? managedSdk ? NativeCompiler.ClangCl : NativeCompiler.Msvc : NativeCompiler.AppleClang;
+        NativeCompiler compiler =
+            windows ? managedSdk ? NativeCompiler.ClangCl : NativeCompiler.Msvc : NativeCompiler.AppleClang;
         NativeToolchainOptions options = new(operation, target, compiler,
             SdkPolicy: managedSdk ? NativeSdkPolicy.ManagedOnly : NativeSdkPolicy.SystemOnly,
             IncludeManagedBuildTools: true, UseManagedCompiler: managedSdk);
@@ -67,7 +72,8 @@ internal static class NativeLiveAcceptance
             string approval = ProvisioningEngine.ApprovalSha256(plan);
             await Console.Error.WriteLineAsync($"Acceptance plan SHA-256: {approval}");
             string? applyApproval = installManaged ? approval : approvedSha256;
-            if (applyApproval is null || plan.Entries.Any(entry => entry.Action is not null && !AllowedArchive(entry, managedSdk)))
+            if (applyApproval is null ||
+                plan.Entries.Any(entry => entry.Action is not null && !AllowedArchive(entry, managedSdk)))
             {
                 return 2;
             }
@@ -81,7 +87,8 @@ internal static class NativeLiveAcceptance
         }
 
         (_, NativeToolchainVerification verification) = await provisioning.VerifyInstalledAsync(ct);
-        Console.WriteLine(JsonSerializer.Serialize(verification, NativeToolchainJson.Default.NativeToolchainVerification));
+        Console.WriteLine(JsonSerializer.Serialize(verification,
+            NativeToolchainJson.Default.NativeToolchainVerification));
         if (!verification.Ready || !installManaged)
         {
             return verification.Ready ? 0 : 2;
@@ -96,6 +103,7 @@ internal static class NativeLiveAcceptance
             await Console.Out.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
                 $"lock-reverification {rid} sample={sample} elapsed_ms={elapsed.TotalMilliseconds:F2}"));
         }
+
         return 0;
     }
 
@@ -104,8 +112,9 @@ internal static class NativeLiveAcceptance
         (entry.Candidate.Provider.Value switch
         {
             "managed-release" => entry.Candidate.Component.Value is "cmake" or "ninja" ||
-                (managedSdk && entry.Candidate.Component.Value == "llvm"),
-            "windows-sdk-nuget" => managedSdk && entry.Candidate.Component.Value is "windows-sdk" or "windows-sdk-headers",
+                                 (managedSdk && entry.Candidate.Component.Value == "llvm"),
+            "windows-sdk-nuget" => managedSdk &&
+                                   entry.Candidate.Component.Value is "windows-sdk" or "windows-sdk-headers",
             _ => false
         });
 }

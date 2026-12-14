@@ -21,13 +21,16 @@ internal sealed class CollectionExecutionFence
         bindings = [.. execution.Plan.Bindings.Where(binding => domains.Contains(binding.Domain))];
         paths = bindings.Select(static binding => binding.Location).ToImmutableSortedSet(StringComparer.Ordinal);
         stagingSuffix = ".collection-" + execution.IntentSha256;
-        frame = CollectionExecutionWire.Encode(execution.IntentSha256, new(0, CollectionUnitProgress.Pending, CollectionExecutionState.Admitted));
+        frame = CollectionExecutionWire.Encode(execution.IntentSha256,
+            new(0, CollectionUnitProgress.Pending, CollectionExecutionState.Admitted));
     }
 
     internal ReadOnlyMemory<byte> At(string path) => paths.Contains(path) ? frame : ReadOnlyMemory<byte>.Empty;
 
-    internal bool Covers(GraphInspectionScope? scope) => scope is not null && bindings.All(approved => scope.Bindings.Any(binding =>
-        binding.Id.Value == approved.Id && binding.Domain.Id == approved.Domain && binding.Domain.Location == approved.Location));
+    internal bool Covers(GraphInspectionScope? scope) => scope is not null && bindings.All(approved =>
+        scope.Bindings.Any(binding =>
+            binding.Id.Value == approved.Id && binding.Domain.Id == approved.Domain &&
+            binding.Domain.Location == approved.Location));
 
     internal bool AllInstalled() => paths.All(path => Owns(DeploymentStorageLease.Checkpoint(path)));
 
@@ -73,5 +76,6 @@ internal sealed class CollectionExecutionFence
         }
     }
 
-    private bool Owns(string checkpoint) => Path.Exists(checkpoint) && DeploymentStorageLease.CheckpointMatches(checkpoint, frame);
+    private bool Owns(string checkpoint) =>
+        Path.Exists(checkpoint) && DeploymentStorageLease.CheckpointMatches(checkpoint, frame);
 }

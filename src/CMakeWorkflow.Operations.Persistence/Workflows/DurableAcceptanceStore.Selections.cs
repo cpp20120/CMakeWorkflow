@@ -6,23 +6,25 @@ namespace CMakeWorkflow.Host.Workflows;
 public sealed partial class DurableAcceptanceStore
 {
     private const string NativeSelectionSchema = """
-        CREATE TABLE native_workflow_selections (
-            operation_id TEXT PRIMARY KEY NOT NULL REFERENCES accepted_workflows(operation_id),
-            node_count INTEGER NOT NULL CHECK(node_count >= 0)
-        ) STRICT;
-        CREATE TABLE native_workflow_selection_nodes (
-            operation_id TEXT NOT NULL REFERENCES native_workflow_selections(operation_id),
-            ordinal INTEGER NOT NULL CHECK(ordinal >= 0),
-            node_id TEXT NOT NULL,
-            PRIMARY KEY(operation_id, ordinal)
-        ) STRICT;
-        """;
+                                                 CREATE TABLE native_workflow_selections (
+                                                     operation_id TEXT PRIMARY KEY NOT NULL REFERENCES accepted_workflows(operation_id),
+                                                     node_count INTEGER NOT NULL CHECK(node_count >= 0)
+                                                 ) STRICT;
+                                                 CREATE TABLE native_workflow_selection_nodes (
+                                                     operation_id TEXT NOT NULL REFERENCES native_workflow_selections(operation_id),
+                                                     ordinal INTEGER NOT NULL CHECK(ordinal >= 0),
+                                                     node_id TEXT NOT NULL,
+                                                     PRIMARY KEY(operation_id, ordinal)
+                                                 ) STRICT;
+                                                 """;
 
     private void InsertNativeSelection(SqliteTransaction transaction, string operationId, string? canonicalJson)
     {
         // JSON remains part of the existing request digest contract, not persisted selection state.
-        string[] nodes = canonicalJson is null ? [] : JsonSerializer.Deserialize(canonicalJson, OperationLedgerJson.Default.StringArray)
-            ?? throw new InvalidDataException("Missing accepted workflow selection.");
+        string[] nodes = canonicalJson is null
+            ? []
+            : JsonSerializer.Deserialize(canonicalJson, OperationLedgerJson.Default.StringArray)
+              ?? throw new InvalidDataException("Missing accepted workflow selection.");
         using SqliteCommand header = connection.CreateCommand();
         header.Transaction = transaction;
         header.CommandText = "INSERT INTO native_workflow_selections(operation_id,node_count) VALUES($id,$count);";
@@ -32,7 +34,8 @@ public sealed partial class DurableAcceptanceStore
 
         using SqliteCommand insert = connection.CreateCommand();
         insert.Transaction = transaction;
-        insert.CommandText = "INSERT INTO native_workflow_selection_nodes(operation_id,ordinal,node_id) VALUES($id,$ordinal,$node);";
+        insert.CommandText =
+            "INSERT INTO native_workflow_selection_nodes(operation_id,ordinal,node_id) VALUES($id,$ordinal,$node);";
         _ = insert.Parameters.AddWithValue("$id", operationId);
         SqliteParameter ordinal = insert.Parameters.Add("$ordinal", SqliteType.Integer);
         SqliteParameter node = insert.Parameters.Add("$node", SqliteType.Text);
@@ -48,11 +51,11 @@ public sealed partial class DurableAcceptanceStore
     {
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
-            SELECT s.node_count,n.ordinal,n.node_id
-            FROM native_workflow_selections s
-            LEFT JOIN native_workflow_selection_nodes n ON n.operation_id=s.operation_id
-            WHERE s.operation_id=$id ORDER BY n.ordinal;
-            """;
+                              SELECT s.node_count,n.ordinal,n.node_id
+                              FROM native_workflow_selections s
+                              LEFT JOIN native_workflow_selection_nodes n ON n.operation_id=s.operation_id
+                              WHERE s.operation_id=$id ORDER BY n.ordinal;
+                              """;
         _ = command.Parameters.AddWithValue("$id", operationId);
         using SqliteDataReader reader = command.ExecuteReader();
         if (!reader.Read())
@@ -77,10 +80,13 @@ public sealed partial class DurableAcceptanceStore
                 {
                     throw new InvalidDataException("Invalid native workflow selection order.");
                 }
+
                 nodes.Add(reader.GetString(2));
             }
         } while (reader.Read());
 
-        return nodes.Count == count ? [.. nodes] : throw new InvalidDataException("Incomplete native workflow selection.");
+        return nodes.Count == count
+            ? [.. nodes]
+            : throw new InvalidDataException("Incomplete native workflow selection.");
     }
 }

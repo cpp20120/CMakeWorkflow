@@ -92,7 +92,8 @@ try
 
     Assembly assembly = typeof(FuzzSeedCampaign).Assembly;
     using (Stream catalog = assembly.GetManifestResourceStream("CMakeWorkflow.Campaigns.Mutation.mutants.json")
-                         ?? throw new System.Diagnostics.UnreachableException("Mutation catalog missing from assembly."))
+                            ?? throw new System.Diagnostics.UnreachableException(
+                                "Mutation catalog missing from assembly."))
     using (JsonDocument document = await JsonDocument.ParseAsync(catalog))
     {
         if (!document.RootElement.GetProperty("mutants").TryGetProperty("graph-drop-last-token", out _))
@@ -102,8 +103,9 @@ try
     }
 
     using (Stream catalog = typeof(Program).Assembly.GetManifestResourceStream(
-                             "CMakeWorkflow.Campaigns.Tests.weak-memory-catalog.json.gz")
-                         ?? throw new System.Diagnostics.UnreachableException("Weak-memory catalog missing from assembly."))
+                                "CMakeWorkflow.Campaigns.Tests.weak-memory-catalog.json.gz")
+                            ?? throw new System.Diagnostics.UnreachableException(
+                                "Weak-memory catalog missing from assembly."))
     using (GZipStream compressed = new(catalog, CompressionMode.Decompress))
     using (JsonDocument document = await JsonDocument.ParseAsync(compressed))
     {
@@ -124,7 +126,8 @@ try
                 JsonElement[] expected = [.. protocol.Value.GetProperty("variants").EnumerateArray()];
                 if (generated.Count != expected.Length)
                 {
-                    throw new System.Diagnostics.UnreachableException("Source-derived variant count changed: " + protocol.Name);
+                    throw new System.Diagnostics.UnreachableException("Source-derived variant count changed: " +
+                                                                      protocol.Name);
                 }
 
                 for (int i = 0; i < generated.Count; i++)
@@ -136,18 +139,20 @@ try
                         string frozen = expected[i].GetProperty("header").GetString()!;
                         int first = Enumerable.Range(0, Math.Min(actual.Length, frozen.Length))
                             .FirstOrDefault(index => actual[index] != frozen[index], -1);
-                        throw new System.Diagnostics.UnreachableException("Source-derived adapter differs from frozen catalog: "
-                                            + protocol.Name + "/" + generated[i].Name + " at " + first
-                                            + " actual=" +
-                                            actual[Math.Max(0, first - 35)..Math.Min(actual.Length, first + 60)]
-                                            + " frozen=" +
-                                            frozen[Math.Max(0, first - 35)..Math.Min(frozen.Length, first + 60)]);
+                        throw new System.Diagnostics.UnreachableException(
+                            "Source-derived adapter differs from frozen catalog: "
+                            + protocol.Name + "/" + generated[i].Name + " at " + first
+                            + " actual=" +
+                            actual[Math.Max(0, first - 35)..Math.Min(actual.Length, first + 60)]
+                            + " frozen=" +
+                            frozen[Math.Max(0, first - 35)..Math.Min(frozen.Length, first + 60)]);
                     }
 
                     JsonElement[] expectedSuites = [.. expected[i].GetProperty("suites").EnumerateArray()];
                     if (generated[i].Suites.Length != expectedSuites.Length)
                     {
-                        throw new System.Diagnostics.UnreachableException("Source-derived suite count changed: " + protocol.Name);
+                        throw new System.Diagnostics.UnreachableException("Source-derived suite count changed: " +
+                                                                          protocol.Name);
                     }
 
                     for (int suite = 0; suite < expectedSuites.Length; suite++)
@@ -158,7 +163,8 @@ try
                                     .Select(x => x.GetString()!)))
                         {
                             throw new System.Diagnostics.UnreachableException("Source-derived expectation changed: "
-                                                + protocol.Name + "/" + generated[i].Name);
+                                                                              + protocol.Name + "/" +
+                                                                              generated[i].Name);
                         }
                     }
                 }
@@ -173,8 +179,8 @@ try
     await File.WriteAllTextAsync(Path.Combine(runCorpus, "seed"), "seed");
     await File.WriteAllTextAsync(Path.Combine(runCorpus, "new"), "mutation");
     await File.WriteAllTextAsync(Path.Combine(run, "report.json"),
-                             /*lang=json,strict*/
-                             """{"Status":"succeeded","BuildDirectory":"/unused","Target":"dagflow_fuzz_ranges"}""");
+        /*lang=json,strict*/
+        """{"Status":"succeeded","BuildDirectory":"/unused","Target":"dagflow_fuzz_ranges"}""");
     JsonObject inventory = new()
     {
         ["seed"] = await CommandExecution.Sha256Async(Path.Combine(runCorpus, "seed"), CancellationToken.None),
@@ -260,6 +266,7 @@ try
     {
         throw new InvalidDataException("Native fuzz fixture lost zero or absent values.");
     }
+
     byte[] originalTypedResult = await File.ReadAllBytesAsync(typedResult);
     await File.AppendAllTextAsync(typedResult, " ");
     await RequireInvalidNativeAsync(() => FuzzRunCampaign.MergeAsync(nativeRun, nativeMerged, CancellationToken.None));
@@ -268,7 +275,8 @@ try
     byte[] originalInventory = await File.ReadAllBytesAsync(typedInventory);
     await File.WriteAllTextAsync(nativeInput, "changed");
     await File.WriteAllBytesAsync(typedInventory, FuzzCorpusInventory.Encode(
-        new Dictionary<string, string> { ["seed"] = await CommandExecution.Sha256Async(nativeInput, CancellationToken.None) }));
+        new Dictionary<string, string>
+        { ["seed"] = await CommandExecution.Sha256Async(nativeInput, CancellationToken.None) }));
     await RequireInvalidNativeAsync(() => FuzzRunCampaign.MergeAsync(nativeRun, nativeMerged, CancellationToken.None));
     File.Delete(typedInventory);
     try
@@ -279,6 +287,7 @@ try
     catch (FileNotFoundException)
     {
     }
+
     await File.WriteAllBytesAsync(typedInventory, originalInventory);
     File.Delete(nativeAuthority);
     try
@@ -289,6 +298,7 @@ try
     catch (FileNotFoundException)
     {
     }
+
     await File.WriteAllBytesAsync(nativeAuthority, originalAuthority);
     Directory.Delete(nativeRoot, recursive: true);
     await File.WriteAllBytesAsync(nativeReport, originalReport);
@@ -313,6 +323,7 @@ try
     {
         throw new System.Diagnostics.UnreachableException("Unexpected trial fixture outcome.");
     }
+
     CampaignTerminalEvidence terminal = await trials.SealAsync(new("mutation", "report.json",
         new string('a', 64), now, DateTimeOffset.UtcNow, "succeeded"));
     terminal = CampaignTerminalEvidence.Decode(terminal.Encode());
@@ -320,6 +331,7 @@ try
     {
         throw new System.Diagnostics.UnreachableException("Reserved campaign identity changed during admission.");
     }
+
     await CampaignTrialEvidence.VerifyAsync(trialRun, terminal, null, CancellationToken.None);
     string trialDirectory = Path.Combine(trialRun, CampaignTerminalEvidence.DirectoryName, terminal.TrialJournal!);
     string trialLog = Path.Combine(trialDirectory, "logs", "trial-00000002.stdout");

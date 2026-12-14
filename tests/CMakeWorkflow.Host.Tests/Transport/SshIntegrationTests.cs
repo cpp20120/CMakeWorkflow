@@ -13,6 +13,7 @@ internal static class SshIntegrationTests
             Console.WriteLine("Persistent SSH fixture requires the POSIX test shell.");
             return;
         }
+
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(45));
         CancellationToken ct = deadline.Token;
         await using TransportTestHost host = new();
@@ -39,14 +40,19 @@ internal static class SshIntegrationTests
                 SshTransportTests.Check(client.Host.ProcessId == Environment.ProcessId, "SSH started a new Host.");
                 for (int i = 0; i < 3; i++)
                 {
-                    _ = await SshTransportTests.RejectAsync<RemoteInvocationException>(
-                        () => client.Operations.GetAsync(Guid.NewGuid().ToString("N"), ct));
+                    _ = await SshTransportTests.RejectAsync<RemoteInvocationException>(() =>
+                        client.Operations.GetAsync(Guid.NewGuid().ToString("N"), ct));
                 }
             }
+
             files.AssertExited();
         }
-        await using CMakeWorkflowClient direct = await CMakeWorkflowClient.ConnectAsync(new(host.Endpoint, host.Root), ct);
-        SshTransportTests.Check(direct.Host.ProcessId == Environment.ProcessId, "SSH disposal stopped the persistent Host.");
-        Console.WriteLine("SSH integration passed: SDK, shell quoting, actual bridge, persistent Host, typed reads and reconnect.");
+
+        await using CMakeWorkflowClient direct =
+            await CMakeWorkflowClient.ConnectAsync(new(host.Endpoint, host.Root), ct);
+        SshTransportTests.Check(direct.Host.ProcessId == Environment.ProcessId,
+            "SSH disposal stopped the persistent Host.");
+        Console.WriteLine(
+            "SSH integration passed: SDK, shell quoting, actual bridge, persistent Host, typed reads and reconnect.");
     }
 }

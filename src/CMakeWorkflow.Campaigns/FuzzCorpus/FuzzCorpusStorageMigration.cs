@@ -23,7 +23,8 @@ internal static class FuzzCorpusStorageMigration
         CampaignTerminalEvidence.DirectoryName)), CampaignTerminalEvidence.FileName));
 
     private static FileStream Lease(string run) => File.Open(Guard(Path.Combine(Guard(Path.Combine(run,
-        CampaignTerminalEvidence.DirectoryName)), ".lock")), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            CampaignTerminalEvidence.DirectoryName)), ".lock")), FileMode.OpenOrCreate, FileAccess.ReadWrite,
+        FileShare.None);
 
     private static string External(string run, string path)
     {
@@ -34,10 +35,12 @@ internal static class FuzzCorpusStorageMigration
         {
             throw new ArgumentException("Corpus migration plan and backup must be outside the run.");
         }
+
         for (string? item = absolute; item is not null; item = Path.GetDirectoryName(item))
         {
             _ = Guard(item);
         }
+
         return absolute;
     }
 
@@ -48,6 +51,7 @@ internal static class FuzzCorpusStorageMigration
         {
             throw new InvalidDataException("Invalid corpus migration evidence length.");
         }
+
         byte[] bytes = new byte[(int)stream.Length];
         await stream.ReadExactlyAsync(bytes, ct);
         return bytes;
@@ -62,6 +66,7 @@ internal static class FuzzCorpusStorageMigration
             writer.Write(run);
             writer.Write(Hash(marker));
         }
+
         return bytes.ToArray();
     }
 
@@ -84,18 +89,23 @@ internal static class FuzzCorpusStorageMigration
     {
         CampaignTerminalEvidence terminal = CampaignTerminalEvidence.Decode(bytes);
         return terminal.Campaign == "fuzz" && terminal.ResultDocumentId is not null &&
-            terminal.FinalCorpusDocumentId is not null && terminal.FinalCorpusInventorySha256 is not null && !terminal.IsIndexedFuzzCorpus
-            ? terminal : throw new InvalidDataException("Corpus migration requires a v4 fuzz completion with a bound inventory.");
+               terminal.FinalCorpusDocumentId is not null && terminal.FinalCorpusInventorySha256 is not null &&
+               !terminal.IsIndexedFuzzCorpus
+            ? terminal
+            : throw new InvalidDataException("Corpus migration requires a v4 fuzz completion with a bound inventory.");
     }
 
-    private static async Task<FuzzRunReport> VerifyOriginalAsync(string run, CampaignTerminalEvidence terminal, CancellationToken ct)
+    private static async Task<FuzzRunReport> VerifyOriginalAsync(string run, CampaignTerminalEvidence terminal,
+        CancellationToken ct)
     {
         await CampaignTrialEvidence.VerifyAsync(run, terminal, null, ct);
         FuzzRunReport report = await FuzzRunDocuments.ReadResultAsync(run, terminal, null, ct);
         await FuzzRunCampaign.VerifyCorpusSnapshotAsync(run, Path.Combine(run, "corpus"), report, null, ct);
         IReadOnlyDictionary<string, string> entries = await FuzzRunDocuments.ReadCorpusAsync(run,
             terminal.FinalCorpusDocumentId!, terminal.FinalCorpusInventorySha256!, null, ct);
-        return entries.Count == report.FinalInputs ? report : throw new InvalidDataException("Corpus count differs from the terminal result.");
+        return entries.Count == report.FinalInputs
+            ? report
+            : throw new InvalidDataException("Corpus count differs from the terminal result.");
     }
 
     private static CampaignTerminalEvidence Upgraded(CampaignTerminalEvidence terminal, byte[] marker) => terminal with
@@ -127,6 +137,7 @@ internal static class FuzzCorpusStorageMigration
         {
             throw new InvalidDataException("Corpus migration approval differs from the plan.");
         }
+
         using FileStream lease = Lease(run);
         string path = Marker(run);
         byte[] current = await ReadAsync(path, ct);
@@ -137,6 +148,7 @@ internal static class FuzzCorpusStorageMigration
         {
             throw new InvalidDataException("Corpus migration source differs from the approved original.");
         }
+
         CampaignTerminalEvidence expected = Upgraded(old, marker);
         if (terminal.IsIndexedFuzzCorpus)
         {
@@ -152,10 +164,12 @@ internal static class FuzzCorpusStorageMigration
             {
                 await PublishNewAsync(backup, marker, ct);
             }
+
             if (!(await ReadAsync(backup, ct)).AsSpan().SequenceEqual(marker))
             {
                 throw new InvalidDataException("Corpus migration backup differs from the approved original.");
             }
+
             IReadOnlyDictionary<string, string> entries = await FuzzRunDocuments.ReadCorpusAsync(run,
                 old.FinalCorpusDocumentId!, old.FinalCorpusInventorySha256!, null, ct);
             await FuzzCorpusPayloads.PublishAsync(run, old.FinalCorpusInventorySha256!, entries, null, ct);
@@ -166,11 +180,13 @@ internal static class FuzzCorpusStorageMigration
             await DurableByteWriter.WriteAsync(path, expected.Encode(), ct);
             await fault("fuzz-corpus-migration-after-commit");
         }
+
         CampaignTerminalEvidence reopened = CampaignTerminalEvidence.Decode(await ReadAsync(path, ct));
         if (reopened != expected)
         {
             throw new InvalidDataException("Corpus migration terminal changed during publication.");
         }
+
         FuzzRunReport retained = await FuzzRunCampaign.ReadReportAsync(run, null, ct);
         await FuzzCorpusPayloads.VerifyAsync(run, retained, null, ct);
     }

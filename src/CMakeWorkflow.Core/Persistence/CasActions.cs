@@ -12,9 +12,11 @@ internal sealed partial class CasActionJson : JsonSerializerContext;
 
 internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
 {
-    internal async Task<bool> TryRestoreAsync(string key, string output, CancellationToken ct, bool requireWritableOnMiss = false)
+    internal async Task<bool> TryRestoreAsync(string key, string output, CancellationToken ct,
+        bool requireWritableOnMiss = false)
     {
-        await using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(true, ct, preferIndexedActions: true);
+        await using ArtifactStoreFiles.StoreLease lease =
+            await files.OpenLeaseAsync(true, ct, preferIndexedActions: true);
         string reference = PathFor(files, key);
         using CasReferenceIndex? index = await files.HasIndexedActionsAsync(ct) ? new(files) : null;
         CasActionResult? entry = index is not null ? index.Find(key, keyPolicy)
@@ -22,7 +24,8 @@ internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
         if (entry is null)
         {
             return index is null && requireWritableOnMiss
-                ? throw new InvalidDataException("Action Cache miss in a read-only legacy CAS. Import actions into an indexed CAS before execution.")
+                ? throw new InvalidDataException(
+                    "Action Cache miss in a read-only legacy CAS. Import actions into an indexed CAS before execution.")
                 : false;
         }
 
@@ -52,7 +55,8 @@ internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
             throw new ArgumentException("Invalid action digest.", nameof(key));
         }
 
-        await using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(true, ct, requireIndexedActions: true);
+        await using ArtifactStoreFiles.StoreLease lease =
+            await files.OpenLeaseAsync(true, ct, requireIndexedActions: true);
         using CasReferenceIndex index = new(files);
         CasActionResult? existing = index.Find(key, keyPolicy);
         if (existing is not null && existing != result)
@@ -84,7 +88,8 @@ internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
             throw new InvalidDataException("Action Cache import requires a legacy JSON source store.");
         }
 
-        await using ArtifactStoreFiles.StoreLease destinationLease = await files.OpenLeaseAsync(create: false, ct, requireIndexedActions: true);
+        await using ArtifactStoreFiles.StoreLease destinationLease =
+            await files.OpenLeaseAsync(create: false, ct, requireIndexedActions: true);
         using CasReferenceIndex index = new(files);
         List<CasActionResult> additions = [];
         foreach (string path in Directory.EnumerateFiles(source.Actions, "*.json").Order(StringComparer.Ordinal))
@@ -145,7 +150,6 @@ internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
                 Directory.Delete(stage, recursive: true);
             }
         }
-
     }
 
     internal async Task DropAsync(string key, CancellationToken ct)
@@ -172,7 +176,8 @@ internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
         {
             if (legacy.Any())
             {
-                throw new InvalidDataException("Legacy action reference found in an indexed CAS. Restore the original store format.");
+                throw new InvalidDataException(
+                    "Legacy action reference found in an indexed CAS. Restore the original store format.");
             }
 
             using CasReferenceIndex index = new(files);
@@ -187,6 +192,7 @@ internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
             {
                 await verification.VerifyAsync(entry.Digest, entry.Size, ct);
             }
+
             _ = reachable.Add(entry.Digest);
         }
     }
@@ -203,7 +209,7 @@ internal sealed class CasActions(ArtifactStoreFiles files, int keyPolicy = 1)
         CasActionResult? result = JsonSerializer.Deserialize(await File.ReadAllBytesAsync(path, ct),
             CasActionJson.Default.CasActionResult);
         return result is not { SchemaVersion: 1, Size: >= 0 } || result.ActionDigest != key
-               || !ArtifactStoreFiles.IsCanonicalHex(result.Digest, 64)
+                                                              || !ArtifactStoreFiles.IsCanonicalHex(result.Digest, 64)
             ? throw new InvalidDataException("Invalid CAS action reference.")
             : result;
     }

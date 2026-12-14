@@ -12,7 +12,8 @@ namespace CMakeWorkflow.Core.Persistence;
 /// </remarks>
 internal sealed class WorkspaceReadPaths(string workspace)
 {
-    internal string WorkspaceDirectory { get; } = DirectoryIdentity.CanonicalExistingDirectory(workspace, allowMissing: true);
+    internal string WorkspaceDirectory { get; } =
+        DirectoryIdentity.CanonicalExistingDirectory(workspace, allowMissing: true);
 
     /// <summary>Resolves an absolute Host path and rejects a resolved target outside the workspace.</summary>
     /// <remarks>
@@ -45,7 +46,7 @@ internal sealed class WorkspaceReadPaths(string workspace)
 
         string relative = Path.GetRelativePath(WorkspaceDirectory, current);
         return Path.IsPathRooted(relative) || relative == ".." ||
-            relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+               relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
             ? throw new ApplicationRefusal("path_not_allowed", "Requested path is outside the initialized workspace.")
             : current;
     }

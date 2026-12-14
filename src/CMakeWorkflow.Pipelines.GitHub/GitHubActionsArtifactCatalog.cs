@@ -15,14 +15,18 @@ namespace CMakeWorkflow.Pipelines.GitHub;
 /// HttpClient belongs to the caller; token is used only for GitHub API requests.
 /// </remarks>
 public sealed class GitHubActionsArtifactCatalog(
-    HttpClient client, IGitHubActionsRunReader attemptReader, string? token = null)
+    HttpClient client,
+    IGitHubActionsRunReader attemptReader,
+    string? token = null)
 {
     private const int PageSize = 100;
     private const int MaximumEntries = 512;
     private const int MaximumPageBytes = 1024 * 1024;
     private readonly HttpClient client = client ?? throw new ArgumentNullException(nameof(client));
+
     private readonly IGitHubActionsRunReader attemptReader = attemptReader ??
-        throw new ArgumentNullException(nameof(attemptReader));
+                                                             throw new ArgumentNullException(nameof(attemptReader));
+
     private readonly string? token = token;
 
     /// <summary>Read the terminal attached stage in an admitted immutable pipeline snapshot.</summary>
@@ -38,7 +42,7 @@ public sealed class GitHubActionsArtifactCatalog(
         }
 
         PipelineStageSnapshot snapshot = pipeline.Stages.SingleOrDefault(s => s.Id == stageId)
-            ?? throw new ArgumentException("Unknown pipeline stage.", nameof(stageId));
+                                         ?? throw new ArgumentException("Unknown pipeline stage.", nameof(stageId));
         if (snapshot.Kind != "github.actions" ||
             snapshot.Status is not (PipelineStageStates.Succeeded or PipelineStageStates.Failed))
         {
@@ -48,16 +52,16 @@ public sealed class GitHubActionsArtifactCatalog(
         PipelineDocument frozen = pipeline.ReadManifest();
         _ = PipelinePlanner.Plan(frozen);
         PipelineGitHubActionsStage admitted = frozen.Stages.Single(s => s.Id == stageId).GitHubActions
-            ?? throw new InvalidDataException("Terminal GitHub stage lacks its admitted provider identity.");
-        PipelineGitHubActionsStage pinned = admitted.Mode == "attach" ? admitted :
-            PinDispatched(admitted, snapshot);
+                                              ?? throw new InvalidDataException(
+                                                  "Terminal GitHub stage lacks its admitted provider identity.");
+        PipelineGitHubActionsStage pinned = admitted.Mode == "attach" ? admitted : PinDispatched(admitted, snapshot);
 
         string reference = "github:" + pinned.Repository + ":" + pinned.Workflow + ":" +
-            pinned.RunId.ToString(CultureInfo.InvariantCulture) + ":" +
-            pinned.RunAttempt.ToString(CultureInfo.InvariantCulture) + ":" + pinned.ExpectedHeadSha;
+                           pinned.RunId.ToString(CultureInfo.InvariantCulture) + ":" +
+                           pinned.RunAttempt.ToString(CultureInfo.InvariantCulture) + ":" + pinned.ExpectedHeadSha;
         string evidence = "github-attempt:" + pinned.Repository + ":" +
-            pinned.RunId.ToString(CultureInfo.InvariantCulture) + ":" +
-            pinned.RunAttempt.ToString(CultureInfo.InvariantCulture) + ":sha256:";
+                          pinned.RunId.ToString(CultureInfo.InvariantCulture) + ":" +
+                          pinned.RunAttempt.ToString(CultureInfo.InvariantCulture) + ":sha256:";
         if (!string.Equals(snapshot.ExternalReference, reference, StringComparison.Ordinal) ||
             snapshot.EvidenceReference is not { Length: > 0 } ||
             !snapshot.EvidenceReference.StartsWith(evidence, StringComparison.Ordinal) ||
@@ -76,6 +80,7 @@ public sealed class GitHubActionsArtifactCatalog(
         {
             throw new InvalidDataException("Dispatch artifact run lacks its durable correlation marker.");
         }
+
         if (attempt.Status != "completed")
         {
             throw new InvalidOperationException("Artifact catalog requires a completed pinned attempt.");
@@ -118,10 +123,12 @@ public sealed class GitHubActionsArtifactCatalog(
                 {
                     break;
                 }
+
                 if (buffer.Length + count > MaximumPageBytes)
                 {
                     throw new InvalidDataException("GitHub artifact catalog response exceeds bounded size.");
                 }
+
                 await buffer.WriteAsync(chunk.AsMemory(0, count), cancellationToken);
             }
 
@@ -146,6 +153,7 @@ public sealed class GitHubActionsArtifactCatalog(
                 {
                     throw new InvalidDataException("GitHub artifact entry is not an object.");
                 }
+
                 long id = RequiredPositiveInt(item, "id");
                 JsonElement run = RequiredObject(item, "workflow_run");
                 if (!ids.Add(id) || RequiredPositiveInt(run, "id") != pinned.RunId ||
@@ -160,6 +168,7 @@ public sealed class GitHubActionsArtifactCatalog(
                 {
                     throw new InvalidDataException("GitHub artifact name exceeds limits.");
                 }
+
                 long size = RequiredNonnegativeInt(item, "size_in_bytes");
                 string? digest = Digest(item);
                 if (!item.TryGetProperty("expired", out JsonElement expiredElement) ||
@@ -167,6 +176,7 @@ public sealed class GitHubActionsArtifactCatalog(
                 {
                     throw new InvalidDataException("Invalid GitHub artifact expired state.");
                 }
+
                 bool expired = expiredElement.GetBoolean();
                 DateTimeOffset? expiresAt = Expiration(item);
                 FederatedArtifactKey key = new(ArtifactOrigin.GitHubActions, pipeline.OperationId, stageId,
@@ -182,10 +192,12 @@ public sealed class GitHubActionsArtifactCatalog(
             {
                 throw new InvalidDataException("GitHub artifact pagination exceeded provider total.");
             }
+
             if (artifacts.Count == total.Value)
             {
                 return artifacts.AsReadOnly();
             }
+
             if (entries.GetArrayLength() != PageSize || page >= 6)
             {
                 throw new InvalidDataException("GitHub artifact pagination is missing or inconsistent.");
@@ -212,7 +224,9 @@ public sealed class GitHubActionsArtifactCatalog(
 
         string number = binding[prefix.Length..^suffix.Length];
         long runId = long.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out long parsed) &&
-            parsed > 0 ? parsed : throw new InvalidDataException("Invalid durable GitHub dispatch run ID.");
+                     parsed > 0
+            ? parsed
+            : throw new InvalidDataException("Invalid durable GitHub dispatch run ID.");
 
         return Pin(admitted, runId);
     }
@@ -231,29 +245,33 @@ public sealed class GitHubActionsArtifactCatalog(
     private static JsonElement RequiredObject(JsonElement parent, string key)
     {
         JsonElement value = parent.GetProperty(key);
-        return value.ValueKind == JsonValueKind.Object ? value :
-            throw new InvalidDataException("GitHub artifact field must be an object: " + key);
+        return value.ValueKind == JsonValueKind.Object
+            ? value
+            : throw new InvalidDataException("GitHub artifact field must be an object: " + key);
     }
 
     private static string RequiredString(JsonElement parent, string key)
     {
         JsonElement value = parent.GetProperty(key);
-        return value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString()) ?
-            value.GetString()! : throw new InvalidDataException("GitHub artifact field must be text: " + key);
+        return value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString())
+            ? value.GetString()!
+            : throw new InvalidDataException("GitHub artifact field must be text: " + key);
     }
 
     private static long RequiredPositiveInt(JsonElement parent, string key)
     {
         JsonElement value = parent.GetProperty(key);
-        return value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long number) && number > 0 ?
-            number : throw new InvalidDataException("GitHub artifact ID must be positive: " + key);
+        return value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long number) && number > 0
+            ? number
+            : throw new InvalidDataException("GitHub artifact ID must be positive: " + key);
     }
 
     private static long RequiredNonnegativeInt(JsonElement parent, string key)
     {
         JsonElement value = parent.GetProperty(key);
-        return value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long number) && number >= 0 ?
-            number : throw new InvalidDataException("GitHub artifact size must be nonnegative: " + key);
+        return value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long number) && number >= 0
+            ? number
+            : throw new InvalidDataException("GitHub artifact size must be nonnegative: " + key);
     }
 
     private static string? Digest(JsonElement item)
@@ -262,13 +280,15 @@ public sealed class GitHubActionsArtifactCatalog(
         {
             return null;
         }
+
         if (value.ValueKind != JsonValueKind.String)
         {
             throw new InvalidDataException("GitHub artifact digest must be text.");
         }
+
         string? raw = value.GetString();
         return raw is null || !raw.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ||
-            raw.Length != 71 || !raw[7..].All(char.IsAsciiHexDigit)
+               raw.Length != 71 || !raw[7..].All(char.IsAsciiHexDigit)
             ? throw new InvalidDataException("Unsupported or malformed GitHub artifact digest.")
             : raw[7..].ToUpperInvariant();
     }
@@ -279,14 +299,16 @@ public sealed class GitHubActionsArtifactCatalog(
         {
             return null;
         }
+
         if (value.ValueKind != JsonValueKind.String)
         {
             throw new InvalidDataException("Invalid artifact expiry timestamp.");
         }
+
         string? timestamp = value.GetString();
         return timestamp is null || !timestamp.EndsWith('Z') ||
-            !DateTimeOffset.TryParse(timestamp, CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal, out DateTimeOffset date)
+               !DateTimeOffset.TryParse(timestamp, CultureInfo.InvariantCulture,
+                   DateTimeStyles.AssumeUniversal, out DateTimeOffset date)
             ? throw new InvalidDataException("Invalid artifact expiry timestamp.")
             : date;
     }

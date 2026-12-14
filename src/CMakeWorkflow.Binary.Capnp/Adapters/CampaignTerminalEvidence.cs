@@ -4,8 +4,13 @@ using Capnp.Managed;
 namespace CMakeWorkflow.Binary.Capnp;
 
 /// <summary>Terminal evidence for a campaign and the exact report supplied by its harness.</summary>
-public sealed record CampaignTerminalEvidence(string Campaign, string Report, string ReportSha256,
-    DateTimeOffset StartedAt, DateTimeOffset FinishedAt, string Status)
+public sealed record CampaignTerminalEvidence(
+    string Campaign,
+    string Report,
+    string ReportSha256,
+    DateTimeOffset StartedAt,
+    DateTimeOffset FinishedAt,
+    string Status)
 {
     /// <summary>Directory fence for campaign completion evidence.</summary>
     public const string DirectoryName = "campaign.native";
@@ -45,31 +50,50 @@ public sealed record CampaignTerminalEvidence(string Campaign, string Report, st
             ReportSha256.Length != 64 || !ReportSha256.All(Uri.IsHexDigit) ||
             FinishedAt < StartedAt || Status is not ("succeeded" or "failed" or "canceled") ||
             (FinalCorpusInventorySha256 is { } inventory && (Campaign != "fuzz" ||
-                inventory.Length != 64 || !inventory.All(char.IsAsciiHexDigitLower))) ||
+                                                             inventory.Length != 64 ||
+                                                             !inventory.All(char.IsAsciiHexDigitLower))) ||
             (ResultDocumentId is null) != (ResultBlobId is null) ||
             (IsQueueMutation && (Campaign != "mutation" || ResultDocumentId is null)) ||
-            (IsIndexedFuzzCorpus && (Campaign != "fuzz" || FinalCorpusDocumentId is null || FinalCorpusInventorySha256 is null)) ||
-            (ResultDocumentId is not null && (Campaign is not ("fuzz" or "mutation" or "weak-memory") || !Digest(ResultDocumentId) || !Digest(ResultBlobId) ||
-                (FinalCorpusInventorySha256 is null) != (FinalCorpusDocumentId is null))) ||
-            (Campaign is "mutation" or "weak-memory" && ResultDocumentId is not null && (DefinitionDocumentId is null || TrialJournal is null ||
+            (IsIndexedFuzzCorpus &&
+             (Campaign != "fuzz" || FinalCorpusDocumentId is null || FinalCorpusInventorySha256 is null)) ||
+            (ResultDocumentId is not null && (Campaign is not ("fuzz" or "mutation" or "weak-memory") ||
+                                              !Digest(ResultDocumentId) || !Digest(ResultBlobId) ||
+                                              (FinalCorpusInventorySha256 is null) !=
+                                              (FinalCorpusDocumentId is null))) ||
+            (Campaign is "mutation" or "weak-memory" && ResultDocumentId is not null && (DefinitionDocumentId is null ||
+                TrialJournal is null ||
                 FinalCorpusInventorySha256 is not null || FinalCorpusDocumentId is not null)) ||
             (FinalCorpusDocumentId is not null && (ResultDocumentId is null || !Digest(FinalCorpusDocumentId))) ||
             (HistoricalTerminalSha256 is not null && (ResultDocumentId is null || !Digest(HistoricalTerminalSha256))) ||
             (DefinitionDocumentId is null) != (DefinitionBlobId is null) ||
             (DefinitionDocumentId is not null && (ResultDocumentId is null || TrialJournal is null ||
-                !Digest(DefinitionDocumentId) || !Digest(DefinitionBlobId))) ||
+                                                  !Digest(DefinitionDocumentId) || !Digest(DefinitionBlobId))) ||
             (TrialJournal is null) != (TrialEvidenceSha256 is null) ||
             (TrialJournal is not null && (!Guid.TryParseExact(TrialJournal, "N", out Guid journal) ||
-                journal.ToString("N") != TrialJournal || TrialEvidenceSha256 is not { Length: 64 } ||
-                !TrialEvidenceSha256.All(Uri.IsHexDigit))))
+                                          journal.ToString("N") != TrialJournal || TrialEvidenceSha256 is not
+                                          { Length: 64 } ||
+                                          !TrialEvidenceSha256.All(Uri.IsHexDigit))))
         {
             throw new InvalidDataException("Invalid native campaign completion.");
         }
 
         MessageBuilder message = new(CapnpWire.ViewLimits);
         CampaignTerminal.Builder root = CampaignTerminal.InitRoot(message);
-        root.SetFormatVersion(IsIndexedFuzzCorpus ? (ushort)8 : IsQueueMutation ? (ushort)6 : ResultDocumentId is not null ? (Campaign == "weak-memory" ? (ushort)7 : Campaign == "mutation" ? (ushort)5 : (ushort)4) :
-            FinalCorpusInventorySha256 is not null ? (ushort)3 : TrialJournal is null ? (ushort)1 : (ushort)2);
+        root.SetFormatVersion(IsIndexedFuzzCorpus
+            ? (ushort)8
+            :
+            IsQueueMutation
+                ? (ushort)6
+                :
+                ResultDocumentId is not null
+                    ?
+                    (Campaign == "weak-memory" ? (ushort)7 : Campaign == "mutation" ? (ushort)5 : (ushort)4)
+                    :
+                    FinalCorpusInventorySha256 is not null
+                        ? (ushort)3
+                        : TrialJournal is null
+                            ? (ushort)1
+                            : (ushort)2);
         root.SetCampaign(Campaign);
         root.SetReport(Report);
         root.SetReportSha256(ReportSha256);
@@ -92,7 +116,8 @@ public sealed record CampaignTerminalEvidence(string Campaign, string Report, st
     public static CampaignTerminalEvidence Decode(ReadOnlySpan<byte> frame)
     {
         CampaignTerminal.Reader root = CampaignTerminal.ReadRoot(FrameCodec.Read(frame, CapnpWire.ViewLimits));
-        if (root.FormatVersion is not (1 or 2 or 3 or 4 or 5 or 6 or 7 or 8) || root.StartedUtcTicks < 0 || root.FinishedUtcTicks > DateTimeOffset.MaxValue.Ticks ||
+        if (root.FormatVersion is not (1 or 2 or 3 or 4 or 5 or 6 or 7 or 8) || root.StartedUtcTicks < 0 ||
+            root.FinishedUtcTicks > DateTimeOffset.MaxValue.Ticks ||
             root.FinishedUtcTicks < root.StartedUtcTicks)
         {
             throw new InvalidDataException("Unsupported native campaign completion.");
@@ -115,6 +140,7 @@ public sealed record CampaignTerminalEvidence(string Campaign, string Report, st
             IsIndexedFuzzCorpus = root.FormatVersion == 8
         };
         return frame.SequenceEqual(evidence.Encode())
-            ? evidence : throw new InvalidDataException("Noncanonical campaign completion.");
+            ? evidence
+            : throw new InvalidDataException("Noncanonical campaign completion.");
     }
 }

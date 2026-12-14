@@ -8,8 +8,16 @@ namespace CMakeWorkflow.Commands;
 
 internal static class ProjectConfigurationCommand
 {
-    private const string Usage = "project config <list|plan|lock|verify|workflow> DIRECTORY [--profile NAME|--matrix] [--overrides FILE] [--plan-sha SHA256] [--variant ID]";
-    private sealed record Selection(string? Profile, bool Matrix, string? Overrides, string? Approval, string? Variant, bool Json);
+    private const string Usage =
+        "project config <list|plan|lock|verify|workflow> DIRECTORY [--profile NAME|--matrix] [--overrides FILE] [--plan-sha SHA256] [--variant ID]";
+
+    private sealed record Selection(
+        string? Profile,
+        bool Matrix,
+        string? Overrides,
+        string? Approval,
+        string? Variant,
+        bool Json);
 
     internal static async Task<int> ExecuteAsync(string[] args, CancellationToken ct)
     {
@@ -26,10 +34,12 @@ internal static class ProjectConfigurationCommand
             {
                 throw new ArgumentException(Usage);
             }
+
             JsonElement profiles = await DeveloperLifecycle.ListConfigurationProfilesAsync(root, ct);
             await Console.Out.WriteLineAsync(profiles.GetRawText());
             return 0;
         }
+
         bool locking = args[0] == "lock";
         bool hasApproval = selection.Approval is not null;
         bool variantAllowed = selection.Variant is null || args[0] == "workflow";
@@ -38,7 +48,8 @@ internal static class ProjectConfigurationCommand
             throw new ArgumentException(Usage);
         }
 
-        ConfigurationSelection configuration = new() { Profile = selection.Profile, Matrix = selection.Matrix, Overrides = selection.Overrides };
+        ConfigurationSelection configuration = new()
+        { Profile = selection.Profile, Matrix = selection.Matrix, Overrides = selection.Overrides };
         if (args[0] == "plan")
         {
             ConfigurationPlan plan = await DeveloperLifecycle.PlanConfigurationAsync(root, configuration, ct);
@@ -53,7 +64,8 @@ internal static class ProjectConfigurationCommand
         string digest = current.Lock.Sha256;
         if (args[0] == "workflow")
         {
-            WorkflowDocument workflow = await DeveloperLifecycle.CreateConfigurationWorkflowAsync(root, configuration, selection.Variant, ct);
+            WorkflowDocument workflow =
+                await DeveloperLifecycle.CreateConfigurationWorkflowAsync(root, configuration, selection.Variant, ct);
             await Console.Out.WriteLineAsync(JsonSerializer.Serialize(workflow, WorkflowJson.Default.WorkflowDocument));
         }
         else if (selection.Json)
@@ -67,6 +79,7 @@ internal static class ProjectConfigurationCommand
                 writer.WriteString("path", current.Lock.Path);
                 writer.WriteEndObject();
             }
+
             await Console.Out.WriteLineAsync(Encoding.UTF8.GetString(output.ToArray()));
         }
         else
@@ -93,6 +106,7 @@ internal static class ProjectConfigurationCommand
             {
                 throw new ArgumentException(Usage);
             }
+
             switch (option)
             {
                 case "--profile" when i + 1 < args.Length: profile = args[++i]; break;
@@ -104,8 +118,9 @@ internal static class ProjectConfigurationCommand
                 default: throw new ArgumentException(Usage);
             }
         }
-        return matrix && profile is not null ? throw new ArgumentException(Usage) :
-            new(profile, matrix, overrides, approval, variant, json);
-    }
 
+        return matrix && profile is not null
+            ? throw new ArgumentException(Usage)
+            : new(profile, matrix, overrides, approval, variant, json);
+    }
 }

@@ -12,8 +12,8 @@ public sealed partial class DoctorSession
         return workspace is null
             ? throw new InvalidOperationException("not_initialized")
             : request.SchemaVersion != 1
-            ? throw new ArgumentException("Unsupported Host status schema.")
-            : Task.FromResult(durableExecutions?.GetStatus()
-            ?? throw new InvalidOperationException("durable_execution_unavailable"));
+                ? throw new ArgumentException("Unsupported Host status schema.")
+                : Task.FromResult(durableExecutions?.GetStatus()
+                                  ?? throw new InvalidOperationException("durable_execution_unavailable"));
     }
 }

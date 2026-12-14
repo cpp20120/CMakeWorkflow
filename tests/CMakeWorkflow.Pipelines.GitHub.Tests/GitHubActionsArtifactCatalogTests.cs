@@ -21,7 +21,8 @@ internal static class GitHubActionsArtifactCatalogTests
         await RefuseRunMismatchAsync();
         await RefusePaginationAndDigestAsync();
         await RefuseInvalidAttemptAndNetworkAsync();
-        Console.WriteLine("P5a GitHub artifact catalog: exact run, bounded pagination, digest and attempt provenance passed.");
+        Console.WriteLine(
+            "P5a GitHub artifact catalog: exact run, bounded pagination, digest and attempt provenance passed.");
     }
 
     private static PipelineGitHubActionsStage Pinned() => new()
@@ -36,26 +37,33 @@ internal static class GitHubActionsArtifactCatalogTests
 
     private static PipelineRunSnapshot Snapshot(string stageStatus = PipelineStageStates.Succeeded,
         string? externalReference = null, bool dispatched = false) => new(
-            "pipeline-1", "client-request", "test", new string('C', 64),
-            PipelineManifest.ToJson(new PipelineDocument
-            {
-                SchemaVersion = 1,
-                Name = "test",
-                Stages = [new PipelineStage
+        "pipeline-1", "client-request", "test", new string('C', 64),
+        PipelineManifest.ToJson(new PipelineDocument
+        {
+            SchemaVersion = 1,
+            Name = "test",
+            Stages =
+            [
+                new PipelineStage
                 {
-                    Id = "ci", Kind = "github.actions", GitHubActions = dispatched ? new PipelineGitHubActionsStage
-                    {
-                        Mode = "dispatch", Repository = "cpp20120/CMakeWorkflow", Workflow = "ci.yml",
-                        Ref = "refs/heads/main", ExpectedHeadSha = CommitSha
-                    } : Pinned()
-                }]
-            }),
-            2, stageStatus,
-            [new PipelineStageSnapshot("ci", "github.actions", stageStatus, 2,
+                    Id = "ci", Kind = "github.actions", GitHubActions = dispatched
+                        ? new PipelineGitHubActionsStage
+                        {
+                            Mode = "dispatch", Repository = "cpp20120/CMakeWorkflow", Workflow = "ci.yml",
+                            Ref = "refs/heads/main", ExpectedHeadSha = CommitSha
+                        }
+                        : Pinned()
+                }
+            ]
+        }),
+        2, stageStatus,
+        [
+            new PipelineStageSnapshot("ci", "github.actions", stageStatus, 2,
                 dispatched ? "corr-1" : null, null,
                 externalReference ?? ExternalReference(dispatched),
                 "github-attempt:cpp20120/CMakeWorkflow:99:" +
-                    (dispatched ? "1:sha256:" : "2:sha256:") + new string('B', 64))]);
+                (dispatched ? "1:sha256:" : "2:sha256:") + new string('B', 64))
+        ]);
 
     private static string ExternalReference(bool dispatched) =>
         "github:cpp20120/CMakeWorkflow:ci.yml:99:" + (dispatched ? "1:" : "2:") + CommitSha;
@@ -125,7 +133,9 @@ internal static class GitHubActionsArtifactCatalogTests
             DisplayTitle = "cmwf-other"
         }));
         await RefusedAsync<InvalidDataException>(async () =>
-            { _ = await wrongMarker.ListAsync(Snapshot(dispatched: true), "ci"); });
+        {
+            _ = await wrongMarker.ListAsync(Snapshot(dispatched: true), "ci");
+        });
     }
 
     private static async Task PaginationAsync()
@@ -135,7 +145,8 @@ internal static class GitHubActionsArtifactCatalogTests
         using StubHandler handler = new(request => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent(request.RequestUri!.Query.EndsWith("page=1", StringComparison.Ordinal)
-                ? first : second, Encoding.UTF8, "application/json")
+                ? first
+                : second, Encoding.UTF8, "application/json")
         });
         using HttpClient http = new(handler, disposeHandler: false);
         GitHubActionsArtifactCatalog catalog = new(http, new StubReader(Attempt()));
@@ -147,12 +158,12 @@ internal static class GitHubActionsArtifactCatalogTests
     private static async Task RefuseRunMismatchAsync()
     {
         foreach (string bad in new[]
-        {
-            Page(1, Item(12, runId: 100)),
-            Page(1, Item(12, sha: new string('F', 40))),
-            Page(2, Item(12)),
-            Page(2, Item(12), Item(12))
-        })
+                 {
+                     Page(1, Item(12, runId: 100)),
+                     Page(1, Item(12, sha: new string('F', 40))),
+                     Page(2, Item(12)),
+                     Page(2, Item(12), Item(12))
+                 })
         {
             using StubHandler handler = new(_ => new HttpResponseMessage(HttpStatusCode.OK)
             {
@@ -160,19 +171,18 @@ internal static class GitHubActionsArtifactCatalogTests
             });
             using HttpClient http = new(handler, disposeHandler: false);
             GitHubActionsArtifactCatalog catalog = new(http, new StubReader(Attempt()));
-            await RefusedAsync<InvalidDataException>(async () =>
-                { _ = await catalog.ListAsync(Snapshot(), "ci"); });
+            await RefusedAsync<InvalidDataException>(async () => { _ = await catalog.ListAsync(Snapshot(), "ci"); });
         }
     }
 
     private static async Task RefusePaginationAndDigestAsync()
     {
         foreach (string bad in new[]
-        {
-            Page(1, Item(12, "not-a-digest")),
-            Page(513),
-            JsonSerializer.Serialize(new { total_count = 1, artifacts = new { } })
-        })
+                 {
+                     Page(1, Item(12, "not-a-digest")),
+                     Page(513),
+                     JsonSerializer.Serialize(new { total_count = 1, artifacts = new { } })
+                 })
         {
             using StubHandler handler = new(_ => new HttpResponseMessage(HttpStatusCode.OK)
             {
@@ -180,8 +190,7 @@ internal static class GitHubActionsArtifactCatalogTests
             });
             using HttpClient http = new(handler, disposeHandler: false);
             GitHubActionsArtifactCatalog catalog = new(http, new StubReader(Attempt()));
-            await RefusedAsync<InvalidDataException>(async () =>
-                { _ = await catalog.ListAsync(Snapshot(), "ci"); });
+            await RefusedAsync<InvalidDataException>(async () => { _ = await catalog.ListAsync(Snapshot(), "ci"); });
         }
 
         using StubHandler malformedHandler = new(_ => new HttpResponseMessage(HttpStatusCode.OK)
@@ -191,18 +200,17 @@ internal static class GitHubActionsArtifactCatalogTests
         });
         using HttpClient malformed = new(malformedHandler, disposeHandler: false);
         GitHubActionsArtifactCatalog malformedCatalog = new(malformed, new StubReader(Attempt()));
-        await RefusedAsync<JsonException>(async () =>
-            { _ = await malformedCatalog.ListAsync(Snapshot(), "ci"); });
+        await RefusedAsync<JsonException>(async () => { _ = await malformedCatalog.ListAsync(Snapshot(), "ci"); });
     }
 
     private static async Task RefuseInvalidAttemptAndNetworkAsync()
     {
-        using StubHandler never = new(_ => throw new UnreachableException("Attempt identity must precede catalog HTTP."));
+        using StubHandler never =
+            new(_ => throw new UnreachableException("Attempt identity must precede catalog HTTP."));
         using (HttpClient http = new(never, disposeHandler: false))
         {
             GitHubActionsArtifactCatalog catalog = new(http, new StubReader(Attempt(3)));
-            await RefusedAsync<InvalidDataException>(async () =>
-                { _ = await catalog.ListAsync(Snapshot(), "ci"); });
+            await RefusedAsync<InvalidDataException>(async () => { _ = await catalog.ListAsync(Snapshot(), "ci"); });
             Check(never.Requests == 0, "Mismatched attempt was followed by a provider request.");
         }
 
@@ -211,15 +219,16 @@ internal static class GitHubActionsArtifactCatalogTests
         {
             GitHubActionsArtifactCatalog catalog = new(http, new StubReader(Attempt()));
             await RefusedAsync<InvalidDataException>(async () =>
-                { _ = await catalog.ListAsync(Snapshot(externalReference: "github:wrong"), "ci"); });
+            {
+                _ = await catalog.ListAsync(Snapshot(externalReference: "github:wrong"), "ci");
+            });
             Check(noBinding.Requests == 0, "Tampered stage binding reached GitHub.");
         }
 
         using StubHandler failingHandler = new(_ => new HttpResponseMessage(HttpStatusCode.Forbidden));
         using HttpClient failing = new(failingHandler, disposeHandler: false);
         GitHubActionsArtifactCatalog provider = new(failing, new StubReader(Attempt()));
-        await RefusedAsync<HttpRequestException>(async () =>
-            { _ = await provider.ListAsync(Snapshot(), "ci"); });
+        await RefusedAsync<HttpRequestException>(async () => { _ = await provider.ListAsync(Snapshot(), "ci"); });
     }
 
     private static void Check(bool condition, string detail)
@@ -240,6 +249,7 @@ internal static class GitHubActionsArtifactCatalogTests
         {
             return;
         }
+
         throw new UnreachableException("Expected: " + typeof(T).Name);
     }
 
