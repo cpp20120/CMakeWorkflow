@@ -103,20 +103,38 @@ public sealed partial class PipelineLedger
         using FileStream ownership =
             DeploymentStorageLease.Open(ExperimentStorageRoot(ledger) ?? ledger, exclusive: true);
         using SqliteConnection source = OpenMigrationConnection(ledger, SqliteOpenMode.ReadWrite);
-        using SqliteTransaction write = source.BeginTransaction();
-        (long schema, long application) = ReadFormat(source, write);
-        if (schema == NativeVersion && application == ApplicationId)
+        bool alreadyMigrated;
+        using (SqliteTransaction read = source.BeginTransaction(deferred: true))
         {
-            VerifyCommittedMigration(source, write, approval, backup, fingerprint, ct);
-            write.Commit();
-        }
-        else
-        {
-            if (application != 0 || schema != originalVersion || Fingerprint(source, write, ct) != fingerprint)
+            (long schema, long application) = ReadFormat(source, read);
+            alreadyMigrated = schema == NativeVersion && application == ApplicationId;
+            if (alreadyMigrated)
             {
-                throw new InvalidDataException("Pipeline ledger changed since the approved plan.");
+                VerifyCommittedMigration(source, read, approval, backup, fingerprint, ct);
+            }
+            else
+            {
+                RequireApprovedSource(source, read, originalVersion, fingerprint, ct);
             }
 
+            read.Commit();
+        }
+
+        if (!alreadyMigrated)
+        {
+            // Offline cutover commits directly to the ledger. A process killed after
+            // commit leaves no WAL or shared-memory state for the next opener to recover.
+            using (SqliteCommand journal = MigrationQuery(source, null,
+                       static sql => sql.CommandText = "PRAGMA journal_mode=DELETE;"))
+            {
+                if (journal.ExecuteScalar() is not "delete")
+                {
+                    throw new InvalidDataException("Offline pipeline migration requires exclusive access to switch the ledger to rollback journaling.");
+                }
+            }
+
+            using SqliteTransaction write = source.BeginTransaction();
+            RequireApprovedSource(source, write, originalVersion, fingerprint, ct);
             string backupDigest = PublishBackup(ledger, backup, fingerprint, ct);
             DocumentStore destination = DocumentStore.InitializePipelineStoreAsync(DocumentPath(ledger), ct)
                 .GetAwaiter().GetResult();
@@ -164,6 +182,16 @@ public sealed partial class PipelineLedger
         {
             ct.ThrowIfCancellationRequested();
             _ = migrated.Read(rows.GetString(0), reopen);
+        }
+    }
+
+    private static void RequireApprovedSource(SqliteConnection source, SqliteTransaction transaction,
+        int originalVersion, string fingerprint, CancellationToken ct)
+    {
+        (long schema, long application) = ReadFormat(source, transaction);
+        if (application != 0 || schema != originalVersion || Fingerprint(source, transaction, ct) != fingerprint)
+        {
+            throw new InvalidDataException("Pipeline ledger changed since the approved plan.");
         }
     }
 

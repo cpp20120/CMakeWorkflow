@@ -199,6 +199,8 @@ CMakeWorkflow pipeline storage apply LEDGER PLAN SHA256 BACKUP --offline
 The plan approves the source path, format and logical SQLite snapshot. Apply
 rechecks that snapshot, publishes a verified standalone backup and immutable
 documents, then commits the native references and writer fence together.
+The offline transaction uses SQLite rollback journaling so a committed cutover
+reopens directly after process termination. The normal writable ledger enables WAL.
 Source JSON bytes survive in the backup. A retry of a committed migration
 checks the backup and retained documents before returning success.
 

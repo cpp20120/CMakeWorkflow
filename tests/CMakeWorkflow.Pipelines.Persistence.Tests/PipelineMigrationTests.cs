@@ -32,6 +32,8 @@ internal static class PipelineMigrationTests
             PipelineRunSnapshot reserved = SeedHistorical(historical, out PipelineChildLaunch launch, out string json);
             Check(ReadScalar(historical, static sql => sql.CommandText = "PRAGMA user_version;") is 2L,
                 "Historical fixture version is incorrect.");
+            Check(ReadScalar(historical, static sql => sql.CommandText = "PRAGMA journal_mode;") is "wal",
+                "Historical fixture must start in WAL mode.");
             ExpectInvalid(() => new PipelineLedger(historical).Dispose());
             using (PipelineLedger reader = PipelineLedger.OpenReadOnly(historical))
             {
@@ -48,8 +50,7 @@ internal static class PipelineMigrationTests
                 await InterruptAsync(faultCli, apply, "pipeline-migration-before-commit", root, ct);
                 RequireOldLedger();
                 await InterruptAsync(faultCli, apply, "pipeline-migration-after-commit", root, ct);
-                Check(ReadScalar(historical, static sql => sql.CommandText = "PRAGMA user_version;") is 5L,
-                    "Interrupted committed migration lost the cutover.");
+                RequireCommittedLedger();
                 _ = await RunCommandAsync(nativeCli, apply, ct);
             }
             else
@@ -60,8 +61,7 @@ internal static class PipelineMigrationTests
                 UnexpectedAt("pipeline-migration-before-commit");
                 RequireOldLedger();
                 UnexpectedAt("pipeline-migration-after-commit");
-                Check(ReadScalar(historical, static sql => sql.CommandText = "PRAGMA user_version;") is 5L,
-                    "Interrupted committed migration lost the cutover.");
+                RequireCommittedLedger();
                 PipelineLedger.ApplyMigration(historical, plan, approval, backup, _ => { }, ct);
             }
 
@@ -84,6 +84,8 @@ internal static class PipelineMigrationTests
             VerifyLegacySqlFenced(historical);
 
             using PipelineLedger migrated = new(historical);
+            Check(ReadScalar(historical, static sql => sql.CommandText = "PRAGMA journal_mode;") is "wal",
+                "Runtime use did not enable WAL on the migrated ledger.");
             PipelineRunSnapshot reopened = migrated.Get(reserved.OperationId);
             Check(reopened.OperationId == reserved.OperationId &&
                   reopened.ClientRequestId == reserved.ClientRequestId &&
@@ -125,10 +127,25 @@ internal static class PipelineMigrationTests
 
             void RequireOldLedger()
             {
+                RequireRollbackJournal();
                 Check(ReadScalar(historical, static sql => sql.CommandText = "PRAGMA user_version;") is 2L &&
                       (string?)ReadScalar(historical,
                           static sql => sql.CommandText = "SELECT manifest_json FROM pipeline_runs;") == json,
                     "Pre-commit interruption changed the source ledger.");
+            }
+
+            void RequireCommittedLedger()
+            {
+                RequireRollbackJournal();
+                Check(ReadScalar(historical, static sql => sql.CommandText = "PRAGMA user_version;") is 5L,
+                    "Interrupted committed migration did not leave the cutover readable directly from the ledger.");
+            }
+
+            void RequireRollbackJournal()
+            {
+                Check(!File.Exists(historical + "-wal") && !File.Exists(historical + "-shm") &&
+                      ReadScalar(historical, static sql => sql.CommandText = "PRAGMA journal_mode;") is "delete",
+                    "Interrupted offline migration left WAL or shared-memory state.");
             }
 
             void UnexpectedAt(string point)
