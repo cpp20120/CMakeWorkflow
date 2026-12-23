@@ -2,6 +2,8 @@ name: .NET ecosystem live qualification
 
 on:
   workflow_dispatch:
+  push:
+    branches: [fix/p13-core-qualification]
 
 permissions:
   contents: read
