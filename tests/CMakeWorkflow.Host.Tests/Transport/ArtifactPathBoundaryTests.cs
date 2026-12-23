@@ -1,8 +1,11 @@
+using CMakeWorkflow.Core;
 using CMakeWorkflow.Core.Authority;
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Execution.Persistence;
+using CMakeWorkflow.Host.Execution;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 // No Host, network, or CMake needed: exercises the actual cross-platform
 // descriptor-relative artifact opener, including held-handle path replacement.
@@ -47,6 +50,7 @@ internal static class ArtifactPathBoundaryTests
                 CancellationToken.None);
             Check((await File.ReadAllBytesAsync(Path.Combine(directory, manifestName))).SequenceEqual(manifest),
                 "Ordinary descriptor-relative manifest publication failed.");
+            await VerifyGeneratedDiagnosticCheckpointAsync(root, directory);
 
             // A path outside the anchored workspace is rejected before opening.
             string external = Path.Combine(Path.GetDirectoryName(root)!, "sibling.txt");
@@ -108,6 +112,67 @@ internal static class ArtifactPathBoundaryTests
         {
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    private static async Task VerifyGeneratedDiagnosticCheckpointAsync(string root, string output)
+    {
+        string digest = new('a', 64);
+        DateTimeOffset instant = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        // Synthetic structured evidence; this exercises publication and persistence,
+        // not actual profiler execution or platform event delivery.
+        WorkflowProfileEvidence profile = new("capture", "perf", "cpu", "succeeded", 0, instant, instant,
+            "fixture", digest, "fixture.trace", digest, null, null, null, null, null, "fixture", "fixture",
+            "fixture", "fixture", ["cpu"], ["trace"], null, null, null, null, 0, 0);
+        ProcessArtifactEvidence artifact = await DotNetDiagnosticArtifacts.CollectNativeAsync(
+            new(1, profile, null, "fixture"), new WorkspaceReadPaths(root), output, "effect.stdout",
+            CancellationToken.None);
+        Check(artifact.Name == "dotnet.diagnostics.native" &&
+              artifact.Leaf == "process-artifact-effect.native-profile.json",
+            "Generated diagnostic summary has an invalid artifact identity.");
+        await using FileStream stream = OperationArtifactFile.OpenRead(root, Path.Combine(output, artifact.Leaf));
+        Check(stream.Length == artifact.Length &&
+              Convert.ToHexStringLower(await SHA256.HashDataAsync(stream)) == artifact.Sha256,
+            "Generated diagnostic summary evidence does not bind the published bytes.");
+
+        ProcessNodeReport node = new()
+        {
+            Id = "effect",
+            Status = "succeeded",
+            ExitCode = 0,
+            StartedAt = instant,
+            FinishedAt = instant,
+            Stdout = "effect.stdout",
+            Stderr = "effect.stderr",
+            Artifacts = [artifact]
+        };
+        ProcessOperationReport report = new()
+        {
+            SnapshotSha256 = digest,
+            Status = "succeeded",
+            FinishedAt = instant,
+            Nodes = [node]
+        };
+        ProcessCheckpointBinding binding = new(Guid.NewGuid().ToString("D"), Guid.NewGuid().ToString("N"), digest,
+            output);
+        NativeProcessCheckpoint checkpoint = new(binding, 1, 1, report);
+        ProcessOperationReport native =
+            NativeProcessCheckpointCodec.Decode(NativeProcessCheckpointCodec.Encode(checkpoint)).Report;
+        ProcessOperationReport json = ProcessCheckpointEvidenceCodec.Parse(
+            JsonSerializer.SerializeToUtf8Bytes(report, ProcessWorkflowJson.Default.ProcessOperationReport));
+        Check(native.Nodes.Single().Artifacts.Single() == artifact && json.Nodes.Single().Artifacts.Single() == artifact,
+            "Diagnostic artifact evidence changed during checkpoint roundtrip.");
+
+        node.Artifacts = [artifact with { Leaf = "effect.native-profile.json" }];
+        try
+        {
+            _ = NativeProcessCheckpointCodec.Decode(NativeProcessCheckpointCodec.Encode(checkpoint));
+            throw new System.Diagnostics.UnreachableException("Checkpoint accepted a diagnostic leaf outside its namespace.");
+        }
+        catch (InvalidDataException error) when (error.Message == "Invalid process artifact evidence.")
+        {
+        }
+
+        Console.WriteLine("PASS generated diagnostic artifact checkpoint identity and byte evidence");
     }
 
     private static async Task AssertManifestRedirectRejectedAsync(string root, string outside, byte[] manifest,

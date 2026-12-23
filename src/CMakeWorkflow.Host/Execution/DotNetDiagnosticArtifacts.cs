@@ -158,6 +158,9 @@ internal static class DotNetDiagnosticArtifacts
     private static async Task<ProcessArtifactEvidence> WriteAsync(WorkspaceReadPaths paths, string output, string leaf,
         string name, byte[] bytes, CancellationToken cancellationToken)
     {
+        // Generated summaries are durable process artifacts and must use the same
+        // snapshot-leaf namespace as declared outputs and the checkpoint codec.
+        leaf = "process-artifact-" + leaf;
         await using FileStream file = new(paths.Require(Path.Combine(output, leaf)), FileMode.CreateNew,
             FileAccess.Write, FileShare.None);
         await file.WriteAsync(bytes, cancellationToken);
