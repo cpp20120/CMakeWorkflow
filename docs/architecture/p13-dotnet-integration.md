@@ -20,7 +20,7 @@ Execution uses an admitted toolchain lock and hashes declared inputs. A reusable
 Run on the target machine with the .NET 10 SDK and the platform's .NET NativeAOT compiler prerequisites. Run these commands from the repository root.
 
 ```text
-dotnet build tests/CMakeWorkflow.IntegrationTests -c Release -warnaserror
+dotnet build tests/CMakeWorkflow.IntegrationTests -c Release -warnaserror -o out/p13-harness
 dotnet msbuild eng/Architecture.proj -t:Validate
 ```
 
@@ -36,13 +36,13 @@ dotnet msbuild eng/Architecture.proj -t:Validate
 On Linux and macOS, run:
 
 ```text
-dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll out/dotnet-qualification/CMakeWorkflow --dotnet-live
+dotnet out/p13-harness/CMakeWorkflow.IntegrationTests.dll out/dotnet-qualification/CMakeWorkflow --dotnet-live
 ```
 
 On Windows, run:
 
 ```text
-dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll out/dotnet-qualification/CMakeWorkflow.exe --dotnet-live
+dotnet out/p13-harness/CMakeWorkflow.IntegrationTests.dll out/dotnet-qualification/CMakeWorkflow.exe --dotnet-live
 ```
 
 The manually dispatched [.NET ecosystem live qualification workflow](../../.github/workflows/p13-dotnet-live.yml) uses this matrix. Archive checks validate Microsoft’s distribution digests and the expanded trees. Live execution evidence is currently recorded for Linux x64. The other targets require execution on the listed hosts.

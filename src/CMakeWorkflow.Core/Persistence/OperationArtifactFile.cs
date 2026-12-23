@@ -94,10 +94,9 @@ internal static partial class OperationArtifactFile
 
     private static SafeFileHandle OpenUnix(string root, string[] components)
     {
-        // Linux and Darwin have different O_DIRECTORY/O_NOFOLLOW/O_CLOEXEC bits.
-        int directoryFlags = OperatingSystem.IsLinux() ? 0x10000 | 0x20000 | 0x80000 : 0x100000 | 0x100 | 0x1000000;
+        int directoryFlags = UnixOpenFlags.Directory | UnixOpenFlags.NoFollow | UnixOpenFlags.CloseOnExec;
         // NONBLOCK prevents a malicious FIFO leaf from stalling the Host in open().
-        int fileFlags = OperatingSystem.IsLinux() ? 0x20000 | 0x80000 | 0x800 : 0x100 | 0x1000000 | 0x4;
+        int fileFlags = UnixOpenFlags.NoFollow | UnixOpenFlags.CloseOnExec | UnixOpenFlags.NonBlocking;
         int fd = UnixOpen(root, directoryFlags);
         if (fd == -1)
         {

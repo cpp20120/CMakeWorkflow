@@ -1,6 +1,7 @@
 using CMakeWorkflow.Core.Authority;
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Execution.Persistence;
+using System.Security.Cryptography;
 using System.Text;
 
 // No Host, network, or CMake needed: exercises the actual cross-platform
@@ -39,6 +40,13 @@ internal static class ArtifactPathBoundaryTests
             }
 
             VerifyWorkspaceAccess(root);
+            byte[] manifest = Encoding.UTF8.GetBytes("verified manifest bytes");
+            string digest = Convert.ToHexStringLower(SHA256.HashData(manifest));
+            const string manifestName = "manifest.json";
+            await OperationArtifactFile.PublishManifestAsync(root, directory, manifestName, manifest, digest,
+                CancellationToken.None);
+            Check((await File.ReadAllBytesAsync(Path.Combine(directory, manifestName))).SequenceEqual(manifest),
+                "Ordinary descriptor-relative manifest publication failed.");
 
             // A path outside the anchored workspace is rejected before opening.
             string external = Path.Combine(Path.GetDirectoryName(root)!, "sibling.txt");
@@ -87,6 +95,7 @@ internal static class ArtifactPathBoundaryTests
             if (linksSupported)
             {
                 AssertLinks(root, directory, outside, expected, privateFile);
+                await AssertManifestRedirectRejectedAsync(root, outside, manifest, digest);
             }
             else
             {
@@ -98,6 +107,38 @@ internal static class ArtifactPathBoundaryTests
         finally
         {
             Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static async Task AssertManifestRedirectRejectedAsync(string root, string outside, byte[] manifest,
+        string digest)
+    {
+        string redirect = Path.Combine(root, "manifest-redirect");
+        _ = Directory.CreateSymbolicLink(redirect, outside);
+        const string fileName = "redirected-manifest.json";
+        try
+        {
+            try
+            {
+                await OperationArtifactFile.PublishManifestAsync(root, redirect, fileName, manifest, digest,
+                    CancellationToken.None);
+                throw new System.Diagnostics.UnreachableException("Manifest publication followed a directory symlink.");
+            }
+            catch (ApplicationRefusal error) when (error.Code == "path_not_allowed")
+            {
+            }
+            catch (IOException)
+            {
+                // Native no-follow open can report a platform-specific error.
+            }
+
+            Check(!File.Exists(Path.Combine(outside, fileName)), "Manifest publication wrote through a symlink.");
+            Check(!Directory.EnumerateFiles(root, ".cmwf-manifest-*.tmp").Any(),
+                "Rejected manifest publication leaked a staged file.");
+        }
+        finally
+        {
+            Directory.Delete(redirect);
         }
     }
 

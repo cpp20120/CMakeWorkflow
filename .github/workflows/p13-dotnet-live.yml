@@ -36,7 +36,12 @@ jobs:
         with:
           arch: ${{ matrix.rid == 'win-arm64' && 'arm64' || 'x64' }}
       - name: Build the Release acceptance harness
-        run: dotnet build tests/CMakeWorkflow.IntegrationTests -c Release -warnaserror
+        run: dotnet build tests/CMakeWorkflow.IntegrationTests -c Release -warnaserror -o out/p13-harness
+      - name: Verify Linux ARM64 descriptor-relative artifact and manifest boundaries
+        if: matrix.rid == 'linux-arm64'
+        run: >-
+          dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release
+          -p:TreatWarningsAsErrors=true -- --artifact-path-tests
       - name: Publish the framework-dependent CLI
         run: >-
           dotnet publish src/CMakeWorkflow -c Release -r ${{ matrix.rid }}
@@ -44,7 +49,7 @@ jobs:
           -p:PublishAot=false --no-self-contained
       - name: Qualify the managed CLI and verify managed SDK installation
         run: >-
-          dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll
+          dotnet out/p13-harness/CMakeWorkflow.IntegrationTests.dll
           out/dotnet-qualification-managed/${{ matrix.executable }} --dotnet-live
       - name: Publish the NativeAOT CLI
         run: >-
@@ -52,5 +57,5 @@ jobs:
           -o out/dotnet-qualification -warnaserror -p:TreatWarningsAsErrors=true
       - name: Qualify the NativeAOT CLI and its managed MSBuild worker
         run: >-
-          dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll
+          dotnet out/p13-harness/CMakeWorkflow.IntegrationTests.dll
           out/dotnet-qualification/${{ matrix.executable }} --dotnet-live

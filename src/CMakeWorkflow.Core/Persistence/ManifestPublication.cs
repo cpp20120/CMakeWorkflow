@@ -88,7 +88,7 @@ internal static partial class OperationArtifactFile
 
     private static void PublishUnix(string workspace, string[] components, string temporary, string destination)
     {
-        int flags = OperatingSystem.IsLinux() ? 0x10000 | 0x20000 | 0x80000 : 0x100000 | 0x100 | 0x1000000;
+        int flags = UnixOpenFlags.Directory | UnixOpenFlags.NoFollow | UnixOpenFlags.CloseOnExec;
         int rootFd = UnixOpen(workspace, flags);
         if (rootFd == -1)
         {
