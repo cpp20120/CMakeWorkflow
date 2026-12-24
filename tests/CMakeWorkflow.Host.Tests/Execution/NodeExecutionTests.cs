@@ -45,9 +45,24 @@ internal static class NodeExecutionTests
         Check(!Accept(root, string.Empty, [root]), "A missing package folder was admitted.");
         Check(!Accept(root, root, [root, other]), "An external generated SourceRoot was admitted.");
         Check(!Accept(other, root, [root]), "An external NuGetPackageRoot was admitted.");
+        string profile = Path.TrimEndingDirectorySeparator(Path.GetTempPath());
+        string profileRoot = "$(UserProfile)" + Path.DirectorySeparatorChar +
+                             Path.GetRelativePath(profile, store);
+        Check(Accept(profileRoot, root + ";" + store, [root, root], profile),
+            "NuGet's profile-relative spelling of the same store must be admitted.");
+        Check(Accept(profileRoot + Path.DirectorySeparatorChar, root, [root], profile),
+            "The exact profile-relative store may end in a directory separator.");
+        Check(!Accept(profileRoot, root, [root]), "A profile-derived root without a bound profile was admitted.");
+        Check(!Accept(profileRoot, root, [root], other), "A profile-derived root with another profile was admitted.");
+        Check(!Accept(profileRoot + "-other", root, [root], profile), "A different profile-relative store was admitted.");
+        Check(!Accept(profileRoot.Replace("$(UserProfile)", "$(HOME)", StringComparison.Ordinal), root, [root], profile),
+            "An unrelated MSBuild property was admitted.");
+        Check(!Accept(profileRoot + "$(Expression)", root, [root], profile), "A nested MSBuild expression was admitted.");
+        Check(!Accept(profileRoot, root + ";" + other, [root], profile), "An external fallback was admitted.");
+        Check(!Accept(profileRoot, root, [root, other], profile), "An external SourceRoot was admitted.");
         Console.WriteLine("PASS Pack generated imports accept only identical Workspace store references");
 
-        bool Accept(string packageRoot, string packageFolders, string[] sourceRoots)
+        bool Accept(string packageRoot, string packageFolders, string[] sourceRoots, string? userProfile = null)
         {
             XElement props = new(msbuild + "Project", new XAttribute("ToolsVersion", "14.0"),
                 new XElement(msbuild + "PropertyGroup", new XAttribute("Condition", condition),
@@ -57,7 +72,7 @@ internal static class NodeExecutionTests
                         packageFolders)),
                 new XElement(msbuild + "ItemGroup", new XAttribute("Condition", condition),
                     sourceRoots.Select(path => new XElement(msbuild + "SourceRoot", new XAttribute("Include", path)))));
-            return DotNetPackCacheClosure.GeneratedImportsAreClosed(Bytes(props), targets, store);
+            return DotNetPackCacheClosure.GeneratedImportsAreClosed(Bytes(props), targets, store, userProfile);
         }
 
         static byte[] Bytes(XElement xml) => Encoding.UTF8.GetBytes(xml.ToString());

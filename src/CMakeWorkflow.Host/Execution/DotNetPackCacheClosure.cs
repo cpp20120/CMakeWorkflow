@@ -101,7 +101,8 @@ internal static class DotNetPackCacheClosure
             byte[] props = await ReadAsync(workspace, generated + "props", cancellationToken);
             byte[] targets = await ReadAsync(workspace, generated + "targets", cancellationToken);
             return launch.Environment["NUGET_PACKAGES"] is not { } packageStore ||
-                !GeneratedImportsAreClosed(props, targets, packageStore)
+                !GeneratedImportsAreClosed(props, targets, packageStore,
+                    launch.Environment.TryGetValue("USERPROFILE", out string? userProfile) ? userProfile : null)
                 ? null
                 : [
                 new(generated + "props", Convert.ToHexStringLower(SHA256.HashData(props))),
@@ -206,7 +207,8 @@ internal static class DotNetPackCacheClosure
         return properties;
     }
 
-    internal static bool GeneratedImportsAreClosed(byte[] props, byte[] targets, string packageStore)
+    internal static bool GeneratedImportsAreClosed(byte[] props, byte[] targets, string packageStore,
+        string? userProfile = null)
     {
         XNamespace msbuild = "http://schemas.microsoft.com/developer/msbuild/2003";
         XElement importProps = ParseXml(props);
@@ -216,7 +218,7 @@ internal static class DotNetPackCacheClosure
                importProps.Elements().All(group =>
                    HasOnlyAttribute(group, "Condition", "'$(ExcludeRestorePackageImports)' != 'true'")) &&
                importProps.Elements().All(group => group.Name == msbuild + "PropertyGroup"
-                   ? group.Elements().All(property => IsGeneratedProperty(property, msbuild, packageStore))
+                   ? group.Elements().All(property => IsGeneratedProperty(property, msbuild, packageStore, userProfile))
                    : group.Name == msbuild + "ItemGroup" &&
                      group.Elements().All(item => item.Name == msbuild + "SourceRoot" && !item.HasElements &&
                                                   HasOnlyAttribute(item, "Include",
@@ -229,7 +231,8 @@ internal static class DotNetPackCacheClosure
         project.Attributes().Where(attribute => !attribute.IsNamespaceDeclaration).ToArray() is [var version] &&
         version.Name == "ToolsVersion" && version.Value == "14.0";
 
-    private static bool IsGeneratedProperty(XElement property, XNamespace msbuild, string packageStore)
+    private static bool IsGeneratedProperty(XElement property, XNamespace msbuild, string packageStore,
+        string? userProfile)
     {
         string name = property.Name.LocalName;
         if (property.Name.Namespace != msbuild || property.HasElements || !NuGetProperties.Contains(name) ||
@@ -244,8 +247,7 @@ internal static class DotNetPackCacheClosure
             "RestoreSuccess" => value == "True",
             "RestoreTool" => value == "NuGet",
             "ProjectAssetsFile" => value == "$(MSBuildThisFileDirectory)project.assets.json",
-            "NuGetPackageRoot" => Path.TrimEndingDirectorySeparator(value) ==
-                                  Path.TrimEndingDirectorySeparator(packageStore),
+            "NuGetPackageRoot" => PackageRootIsClosed(value, packageStore, userProfile),
             // NuGet can repeat the global store in generated imports when it is also the only fallback.
             // Every entry must still be the exact admitted store; never admit a different path or an empty entry.
             "NuGetPackageFolders" => value.Split(';').All(folder => folder.Length != 0 &&
@@ -254,6 +256,36 @@ internal static class DotNetPackCacheClosure
             "NuGetToolVersion" => Version.TryParse(value, out _),
             _ => false
         };
+    }
+
+    private static bool PackageRootIsClosed(string value, string packageStore, string? userProfile)
+    {
+        string root = Path.TrimEndingDirectorySeparator(value);
+        string store = Path.TrimEndingDirectorySeparator(packageStore);
+        if (root == store)
+        {
+            return true;
+        }
+
+        // NuGet rewrites the global package root under the user's profile as $(UserProfile).
+        // Admit only that exact spelling and suffix, bound to the same launch environment hashed by the cache.
+        // Do not evaluate arbitrary MSBuild expressions or normalize a different directory into the store.
+        if (string.IsNullOrEmpty(userProfile) || !Path.IsPathFullyQualified(userProfile) ||
+            userProfile.AsSpan().ContainsAny('$', '@', '%') || userProfile.Contains(';', StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string prefix = Path.TrimEndingDirectorySeparator(userProfile) + Path.DirectorySeparatorChar;
+        if (!store.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string relative = store[prefix.Length..];
+        return relative.Length != 0 && !relative.AsSpan().ContainsAny('$', '@', '%') &&
+               !relative.Contains(';', StringComparison.Ordinal) &&
+               root == "$(UserProfile)" + Path.DirectorySeparatorChar + relative;
     }
 
     private static bool HasOnlyAttribute(XElement element, string name, string value) =>
