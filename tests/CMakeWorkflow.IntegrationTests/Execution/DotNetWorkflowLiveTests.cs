@@ -111,7 +111,7 @@ internal static class DotNetWorkflowLiveTests
 
             JsonObject inspection = JsonNode.Parse(Command(Cli, [
                 "workflow", "dotnet", "inspect", workspace,
-                "console/Hello.csproj", "--lock", lockSha, "--evaluate"
+                "console/Hello.csproj", "--lock", lockSha, "--evaluate", "--configuration", "Release", "--framework", "net10.0"
             ], timeoutSeconds: 180, environment: env).StandardOutput)!.AsObject();
             Check(inspection["evaluationCompleted"]?.GetValue<bool>() == true &&
                   inspection["projects"]!.AsArray()
@@ -131,7 +131,9 @@ internal static class DotNetWorkflowLiveTests
             _ = Command(Cli, ["tooling", "dotnet", "verify", id, "--lock", lockSha, "--offline", "--json"],
                 timeoutSeconds: 180, environment: env);
             Pass(".NET console workflow, evaluation, NuGet evidence, artifact retrieval and History");
-            VerifyEmbeddedCancellationAsync(lockSha).GetAwaiter().GetResult();
+            string consoleEntry = DotNetBuildOutput.ReadTargetPath(workspace, "console/Hello.csproj", inspection);
+            VerifyEmbeddedCancellationAsync(lockSha, consoleEntry).GetAwaiter().GetResult();
+            VerifyPlatformOutput(lockSha, consoleEntry);
             string publishDirectory = Path.Combine(workspace, "publish");
             if (Directory.Exists(publishDirectory))
             {
@@ -165,7 +167,7 @@ internal static class DotNetWorkflowLiveTests
             VerifyProjectScenarios(lockSha);
             DotNetRunnerLiveTests.Run(workspace, lockSha, env);
             DotNetDiagnosticsLiveTests.Run(workspace, lockSha, env);
-            VerifyProcessFailures(lockSha);
+            VerifyProcessFailures(lockSha, consoleEntry);
             VerifyPhaseCancellationAsync(lockSha).GetAwaiter().GetResult();
             Pass(nameof(DotNetWorkflowLiveTests));
         }
@@ -181,23 +183,40 @@ internal static class DotNetWorkflowLiveTests
             throw;
         }
 
-        Task VerifyEmbeddedCancellationAsync(string lockSha)
+        Task VerifyEmbeddedCancellationAsync(string lockSha, string entry)
         {
             string marker = Path.Combine(workspace, "cancel-started");
             string dependentMarker = Path.Combine(workspace, "cancel-dependent-started");
-            DotNetExecutionSpec run = ConsoleExecution(lockSha);
+            DotNetExecutionSpec run = ConsoleExecution(lockSha, entry);
             return VerifyCancellationAsync("assembly", new("wait", run) { Arguments = ["wait", marker] }, marker,
                 new("after", run) { Arguments = ["wait", dependentMarker], Dependencies = ["wait"] }, dependentMarker);
         }
 
-        DotNetExecutionSpec ConsoleExecution(string lockSha)
+        DotNetExecutionSpec ConsoleExecution(string lockSha, string entry)
         {
-            const string entry = "console/bin/Release/net10.0/Hello.dll";
             return new(".", lockSha, DotNetOperationKind.ExecuteAssembly)
             {
                 Entry = entry,
                 Inputs = [Fingerprint(entry)]
             };
+        }
+
+        void VerifyPlatformOutput(string lockSha, string defaultEntry)
+        {
+            const string project = "console/Hello.csproj";
+            const string platform = "P13Qualification";
+            DotNetExecutionSpec build = new(project, lockSha, DotNetOperationKind.Build)
+            {
+                Configuration = "Release", Platform = platform, NoRestore = true,
+                Inputs = [Fingerprint(project), Fingerprint("console/Program.cs")]
+            };
+            _ = Execute(WriteWorkflow("explicit-platform", new("build", build)), "dotnet-explicit-platform");
+            string entry = DotNetBuildOutput.Resolve(workspace, project, lockSha, env, platform);
+            Check(entry != defaultEntry && entry.Split('/').Contains(platform, StringComparer.Ordinal),
+                "Evaluating the explicit MSBuild Platform did not resolve its distinct output. " + entry);
+            _ = Execute(WriteWorkflow("explicit-platform-run", new("run", ConsoleExecution(lockSha, entry))),
+                "dotnet-explicit-platform-run");
+            Pass(".NET explicit MSBuild Platform output resolution and execution");
         }
 
         async Task VerifyPhaseCancellationAsync(string lockSha)
@@ -253,9 +272,9 @@ internal static class DotNetWorkflowLiveTests
             }
         }
 
-        void VerifyProcessFailures(string lockSha)
+        void VerifyProcessFailures(string lockSha, string entry)
         {
-            DotNetExecutionSpec execute = ConsoleExecution(lockSha);
+            DotNetExecutionSpec execute = ConsoleExecution(lockSha, entry);
             string timeoutMarker = Path.Combine(workspace, "timeout-started");
             string timeoutManifest = WriteWorkflow("timeout", new("timeout", execute)
             {
@@ -281,9 +300,11 @@ internal static class DotNetWorkflowLiveTests
                     Arguments = ["wait", lockMarker]
                 });
             JsonObject refused = Execute(invalidLock, "dotnet-invalid-lock", expected: 1);
-            Check(!File.Exists(lockMarker) && Status(refused, "invalid-lock") == "failed" &&
-                  S(Item(refused, "invalid-lock")["error"]).Contains("lock", StringComparison.OrdinalIgnoreCase),
-                "The workflow dispatched an assembly without the admitted toolchain lock. " + refused.ToJsonString());
+            JsonObject refusedStep = Item(refused, "invalid-lock");
+            Check(!File.Exists(lockMarker) && S(refused["status"]) == "failed" &&
+                  S(refusedStep["status"]) == "failed" && refusedStep["exitCode"] is null &&
+                  S(refusedStep["error"]) == "The .NET toolchain lock is not present in the managed store.",
+                "The workflow did not record pre-launch refusal of the unknown toolchain lock. " + refused.ToJsonString());
             Pass(".NET timeout, process crash and refusal of an unadmitted lock");
         }
 
@@ -420,7 +441,7 @@ internal static class DotNetWorkflowLiveTests
                 [
                     Fingerprint(project), Fingerprint(source), Fingerprint("package/packages.lock.json"),
                     Fingerprint("package/obj/project.assets.json"),
-                    Fingerprint("package/bin/Release/net10.0/Package.dll")
+                    Fingerprint(DotNetBuildOutput.Resolve(workspace, project, lockSha, env))
                 ],
                 Artifacts = [new("package", "@run/packages/CMakeWorkflow.Fixture.Package.1.0.0.nupkg")]
             };

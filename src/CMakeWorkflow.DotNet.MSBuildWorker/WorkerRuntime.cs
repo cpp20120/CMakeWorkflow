@@ -20,7 +20,7 @@ internal static class WorkerRuntime
     [
         "MSBuildProjectFullPath", "MSBuildProjectName", "MSBuildProjectExtension", "MSBuildProjectDirectory",
         "MSBuildProjectExtensionsPath", "MSBuildProjectSdk", "TargetFramework", "TargetFrameworks", "RuntimeIdentifier",
-        "RuntimeIdentifiers", "Configuration", "Platform", "OutputType", "AssemblyName", "OutputPath", "BaseOutputPath",
+        "RuntimeIdentifiers", "Configuration", "Platform", "OutputType", "AssemblyName", "TargetPath", "OutputPath", "BaseOutputPath",
         "IntermediateOutputPath", "BaseIntermediateOutputPath", "PublishDir", "PublishAot", "PublishTrimmed",
         "PublishSingleFile", "IsTestProject", "TargetFrameworkIdentifier", "TargetFrameworkVersion",
         "MSBuildAllProjects", "NuGetLockFilePath", "DirectoryPackagesPropsPath"

@@ -29,7 +29,7 @@ public sealed class DotNetToolchainService
         string rid = HostRid();
         EcosystemEnvironmentLock? required = existingLockSha256 is null
             ? null
-            : await ManagedEnvironmentLocks.ReadEcosystemAsync(existingLockSha256, store, cancellationToken);
+            : await ReadLockAsync(existingLockSha256, cancellationToken);
         string requested = requirements.SdkVersion ?? required?.Runtime.Version ?? DotNetReleaseCatalog.SdkVersion;
         ManagedToolRelease? selectedRelease = DotNetReleaseCatalog.FindSdk(rid, requested);
         if (selectedRelease is null)
@@ -241,9 +241,7 @@ public sealed class DotNetToolchainService
 
     public async Task<DotNetToolchainInstallation> VerifyAsync(string lockSha256, CancellationToken cancellationToken)
     {
-        ManagedEnvironmentLocks.RequireDigest(lockSha256);
-        EcosystemEnvironmentLock document =
-            await ManagedEnvironmentLocks.ReadEcosystemAsync(lockSha256, store, cancellationToken);
+        EcosystemEnvironmentLock document = await ReadLockAsync(lockSha256, cancellationToken);
         ManagedToolRelease release = DotNetReleaseCatalog.FindSdk(HostRid(), document.Runtime.Version) ??
                                      throw new InvalidDataException(
                                          "The locked .NET SDK is absent from the admitted catalog.");
@@ -300,6 +298,18 @@ public sealed class DotNetToolchainService
             RuntimeRoot = runtimeExecutable is null ? null : Path.GetDirectoryName(runtimeExecutable),
             Workload = workload
         };
+    }
+
+    private async Task<EcosystemEnvironmentLock> ReadLockAsync(string lockSha256, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ManagedEnvironmentLocks.ReadEcosystemAsync(lockSha256, store, cancellationToken);
+        }
+        catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            throw new InvalidDataException("The .NET toolchain lock is not present in the managed store.", error);
+        }
     }
 
     private EcosystemEnvironmentLock Document(ManagedToolRelease sdk, DotNetCatalogDistribution? runtime,

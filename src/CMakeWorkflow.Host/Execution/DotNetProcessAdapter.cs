@@ -412,6 +412,7 @@ internal static class DotNetProcessAdapter
         }
 
         foreach (string key in start.Environment.Keys.Where(key =>
+                     key.Equals("Platform", StringComparison.OrdinalIgnoreCase) ||
                      key.StartsWith("DOTNET_", StringComparison.OrdinalIgnoreCase) ||
                      key.StartsWith("NUGET_", StringComparison.OrdinalIgnoreCase) ||
                      key.StartsWith("MSBUILD", StringComparison.OrdinalIgnoreCase)).ToArray())

@@ -36,11 +36,33 @@ internal static class DotNetToolchainTests
 
             await VerifySdkInventoryAsync(Path.Combine(root, "test-sdk"), cancellationToken);
             await VerifySdkMetadataIntegrityAsync(Path.Combine(root, "test-store"), cancellationToken);
+            await VerifyMissingLockAsync(Path.Combine(root, "missing-lock-store"), cancellationToken);
             await Console.Out.WriteLineAsync(".NET catalog, SDK inventory, and NuGet evidence checks passed.");
         }
         finally
         {
             Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static async Task VerifyMissingLockAsync(string store, CancellationToken cancellationToken)
+    {
+        if (OperatingSystem.IsMacOS() && store.StartsWith("/var/", StringComparison.Ordinal))
+        {
+            store = "/private" + store;
+        }
+
+        Directory.CreateDirectory(store);
+        DotNetToolchainService service = new(store);
+        try
+        {
+            _ = await service.VerifyAsync(new string('f', 64), cancellationToken);
+            throw new InvalidOperationException("Verification accepted an unknown environment lock.");
+        }
+        catch (InvalidDataException error) when (error.InnerException is FileNotFoundException or DirectoryNotFoundException)
+        {
+            Check(error.Message == "The .NET toolchain lock is not present in the managed store.",
+                "an unknown lock produces an actionable .NET diagnostic without a store path");
         }
     }
 
