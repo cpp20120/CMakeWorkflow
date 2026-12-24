@@ -62,9 +62,18 @@ jobs:
           dotnet out/p13-harness/CMakeWorkflow.IntegrationTests.dll
           out/dotnet-qualification-managed/${{ matrix.executable }} --dotnet-live
       - name: Publish the NativeAOT CLI
+        if: runner.os != 'macOS'
         run: >-
           dotnet publish src/CMakeWorkflow -c Release -r ${{ matrix.rid }}
           -o out/dotnet-qualification -warnaserror -p:TreatWarningsAsErrors=true
+      # .NET 10 dsymutil reads unavailable Apple build-machine module caches from Swift static libraries.
+      # Qualify the unstripped CLI (symbols remain in the binary), not the separate dSYM packaging step.
+      # Keep strict warnings enabled. Upstream: https://github.com/dotnet/runtime/pull/124266
+      - name: Publish the NativeAOT CLI with embedded symbols
+        if: runner.os == 'macOS'
+        run: >-
+          dotnet publish src/CMakeWorkflow -c Release -r ${{ matrix.rid }}
+          -o out/dotnet-qualification -warnaserror -p:TreatWarningsAsErrors=true -p:StripSymbols=false
       - name: Qualify the NativeAOT CLI and its managed MSBuild worker
         run: >-
           dotnet out/p13-harness/CMakeWorkflow.IntegrationTests.dll

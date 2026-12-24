@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Runtime.InteropServices;
+using System.Xml.Linq;
 using CMakeWorkflow.Client.DotNet;
 using CMakeWorkflow.Contracts.DotNet;
 using CMakeWorkflow.Contracts.Node;
@@ -157,8 +158,36 @@ internal static class DotNetWorkflowLiveTests
                 failed.ToJsonString());
             Pass(".NET required-artifact failure");
 
+            string fallback = Directory.CreateDirectory(Path.Combine(workspace, "unused NuGet fallback")).FullName;
+            string aotDirectory = Path.Combine(workspace, "aot");
+            // Deliberately model both NuGet.config and MSBuild fallback directories independently of the runner.
+            new XElement("configuration", new XElement("fallbackPackageFolders",
+                new XElement("clear"), new XElement("add", new XAttribute("key", "qualification"),
+                    new XAttribute("value", fallback)))).Save(Path.Combine(aotDirectory, "NuGet.Config"));
+            new XElement("Project", new XElement("PropertyGroup",
+                new XElement("RestoreAdditionalProjectFallbackFolders", fallback)))
+                .Save(Path.Combine(aotDirectory, "Directory.Build.props"));
+            string nativeAssets = Path.Combine(aotDirectory, "obj", "project.assets.json");
             string nativeManifest = Compose("aot", lockSha, RuntimeInformation.RuntimeIdentifier);
-            JsonObject native = Execute(nativeManifest, "dotnet-nativeaot");
+            JsonObject native;
+            try
+            {
+                native = Execute(nativeManifest, "dotnet-nativeaot");
+            }
+            finally
+            {
+                // Report only the binding fields of this synthetic fixture, not the full assets document.
+                if (File.Exists(nativeAssets))
+                {
+                    JsonObject assets = J(File.ReadAllText(nativeAssets));
+                    Console.WriteLine("NativeAOT restore binding: " + new JsonObject
+                    {
+                        ["projectPath"] = assets["project"]?["restore"]?["projectPath"]?.DeepClone(),
+                        ["packagesPath"] = assets["project"]?["restore"]?["packagesPath"]?.DeepClone(),
+                        ["packageFolders"] = assets["packageFolders"]?.DeepClone()
+                    }.ToJsonString());
+                }
+            }
             Check(S(native["status"]) == "succeeded" &&
                   native["nodes"]!.AsArray().Any(node =>
                       S(node?["id"]) == "variant-0-run" && S(node?["status"]) == "succeeded"),
@@ -174,6 +203,7 @@ internal static class DotNetWorkflowLiveTests
                   prerequisites["platform"]?["files"] is JsonArray { Count: >= 2 },
                 "NativeAOT publication did not retain bound compiler, linker and runtime-pack identities.");
             VerifyUnsupportedNativeTarget(lockSha);
+            VerifyNativeRestoreFolderBoundary(lockSha, nativeAssets, fallback);
             Pass(".NET NativeAOT publish and verified binary execution");
             VerifyPackageCache(lockSha);
             VerifyProjectScenarios(lockSha);
@@ -193,6 +223,40 @@ internal static class DotNetWorkflowLiveTests
             }
 
             throw;
+        }
+
+        void VerifyNativeRestoreFolderBoundary(string lockSha, string assetsPath, string fallback)
+        {
+            byte[] original = File.ReadAllBytes(assetsPath);
+            JsonObject assets = J(File.ReadAllText(assetsPath));
+            JsonObject folders = assets["packageFolders"]!.AsObject();
+            Check(folders.Count == 1, "NativeAOT restore included a non-workspace package folder.");
+            folders.Add(fallback, new JsonObject());
+            try
+            {
+                File.WriteAllText(assetsPath, assets.ToJsonString());
+                const string project = "aot/Aot.csproj";
+                DotNetExecutionSpec publish = new(project, lockSha, DotNetOperationKind.Publish)
+                {
+                    Configuration = "Release",
+                    RuntimeIdentifier = RuntimeInformation.RuntimeIdentifier,
+                    NativeAot = true,
+                    NoRestore = true,
+                    Inputs = [Fingerprint(project), Fingerprint("aot/Program.cs")]
+                };
+                JsonObject refused = Execute(WriteWorkflow("native-fallback-refusal", new("publish", publish)),
+                    "dotnet-native-fallback-refusal", expected: 1);
+                JsonObject step = Item(refused, "publish");
+                Check(S(step["status"]) == "failed" && step["exitCode"] is null &&
+                      S(step["error"]).Contains("packageFolders", StringComparison.Ordinal),
+                    "NativeAOT admitted an unexpected fallback package folder. " + refused.ToJsonString());
+            }
+            finally
+            {
+                File.WriteAllBytes(assetsPath, original);
+            }
+
+            Pass(".NET NativeAOT isolated restore store and external fallback refusal");
         }
 
         void VerifyUnsupportedNativeTarget(string lockSha)

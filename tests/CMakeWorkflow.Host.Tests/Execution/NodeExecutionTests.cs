@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Collections.Immutable;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using CMakeWorkflow.Contracts.Node;
 using CMakeWorkflow.Contracts.DotNet;
 using CMakeWorkflow.Core.Persistence;
@@ -18,10 +19,72 @@ internal static class NodeExecutionTests
         NativeGraphPreservesOperationAndPolicies();
         DotNetGraphPreservesTypedOperation();
         await DotNetTestRunnerBindsArgumentsAsync();
+        await NativeRestoreBindingRejectsNonWorkspaceAssetsAsync();
         await NuGetCredentialSecurityTests.RunAsync();
         RestorePoliciesAreManagerSpecific();
         await ReportsPreserveAttemptsAndRejectContradictionsAsync();
         Console.WriteLine("PASS Node.js operation wire, manager restore policies, and report normalization");
+    }
+
+    private static async Task NativeRestoreBindingRejectsNonWorkspaceAssetsAsync()
+    {
+        string workspace = Directory.CreateTempSubdirectory("cmwf-native-restore-binding-").FullName;
+        try
+        {
+            WorkspaceReadPaths paths = new(workspace);
+            string project = Path.Combine(paths.WorkspaceDirectory, "App.csproj");
+            string packages = Path.Combine(paths.WorkspaceDirectory, ".cmakeworkflow", "dotnet-packages");
+            string other = Path.Combine(paths.WorkspaceDirectory, "unexpected-packages");
+            string assetsPath = Path.Combine(Directory.CreateDirectory(Path.Combine(paths.WorkspaceDirectory, "obj"))
+                .FullName, "project.assets.json");
+            DotNetExecutionSpec spec = new("App.csproj", Hash, DotNetOperationKind.Publish);
+            using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(15));
+            CancellationToken ct = deadline.Token;
+            await RejectAsync(Path.Combine(paths.WorkspaceDirectory, "Other.csproj"), packages, [packages], "projectPath");
+            await RejectAsync(project, other, [packages], "packagesPath");
+            await RejectAsync(project, packages, [packages, other], "packageFolders");
+            await RejectAsync(project, packages, [other], "packageFolders");
+            await RejectAsync(project, packages, [], "packageFolders");
+            Console.WriteLine("PASS NativeAOT restore binding rejects wrong project, store, and extra/missing package folders");
+
+            async Task RejectAsync(string actualProject, string actualPackages, string[] packageFolders,
+                string expectedDiagnostic)
+            {
+                JsonObject folders = [];
+                foreach (string folder in packageFolders)
+                {
+                    folders.Add(folder, new JsonObject());
+                }
+
+                JsonObject assets = new()
+                {
+                    ["project"] = new JsonObject
+                    {
+                        ["restore"] = new JsonObject
+                        {
+                            ["projectPath"] = actualProject,
+                            ["packagesPath"] = actualPackages
+                        }
+                    },
+                    ["packageFolders"] = folders
+                };
+                await File.WriteAllTextAsync(assetsPath, assets.ToJsonString(), ct);
+                try
+                {
+                    _ = await DotNetNativePacks.VerifyAsync(spec, paths, "linux-x64", ct);
+                    throw new UnreachableException("Invalid NativeAOT restore binding was accepted.");
+                }
+                catch (InvalidDataException error)
+                {
+                    Check(error.Message.Contains(expectedDiagnostic, StringComparison.Ordinal),
+                        "NativeAOT restore refused the wrong binding: " + error.Message);
+                }
+            }
+        }
+        finally
+        {
+            Directory.Delete(workspace, recursive: true);
+        }
     }
 
     private static async Task DotNetTestRunnerBindsArgumentsAsync()
