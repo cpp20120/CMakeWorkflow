@@ -370,8 +370,13 @@ internal static class ProcessWorkflowRunner
                 await DotNetProcessAdapter.VerifySdkResolutionAsync(node, info, deadline.Token);
             }
 
+            ProcessArtifactEvidence? prerequisites = node.DotNet is { NativeAot: true } publish
+                ? await DotNetNativePrerequisites.BindAsync(publish, info, paths, output, state.Stdout!, deadline.Token)
+                : null;
             NodeActionCache? cache = node.Node is { Cache: true } ? NodeActionCache.Open(node, info, paths) :
-                node.DotNet is { Cache: true } ? NodeActionCache.OpenDotNet(node, info, paths) : null;
+                node.DotNet is { Cache: true }
+                    ? await NodeActionCache.OpenDotNetAsync(node, info, paths, deadline.Token)
+                    : null;
             bool hit = cache is not null && await cache.RestoreAsync(deadline.Token);
             DotNetNativeCapture? nativeProfile = null;
             if (hit)
@@ -451,6 +456,10 @@ internal static class ProcessWorkflowRunner
                     dotnetProvider.Artifacts,
                     paths, output, state.Stdout!, result.Status == "succeeded", deadline.Token);
                 result.Artifacts = published.Evidence;
+                if (prerequisites is not null)
+                {
+                    result.Artifacts = result.Artifacts.Add(prerequisites);
+                }
                 if (published.Error is { } error)
                 {
                     result.Status = "failed";

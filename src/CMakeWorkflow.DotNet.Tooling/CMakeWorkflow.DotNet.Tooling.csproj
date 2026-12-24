@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../CMakeWorkflow.Tooling/CMakeWorkflow.Tooling.csproj" />
+        <InternalsVisibleTo Include="CMakeWorkflow.Tooling.Tests" />
   </ItemGroup>
 </Project>

@@ -37,6 +37,7 @@ internal static class DotNetToolchainTests
             await VerifySdkInventoryAsync(Path.Combine(root, "test-sdk"), cancellationToken);
             await VerifySdkMetadataIntegrityAsync(Path.Combine(root, "test-store"), cancellationToken);
             await VerifyMissingLockAsync(Path.Combine(root, "missing-lock-store"), cancellationToken);
+            await VerifyConflictingLockAsync(root, sdk, cancellationToken);
             await Console.Out.WriteLineAsync(".NET catalog, SDK inventory, and NuGet evidence checks passed.");
         }
         finally
@@ -52,7 +53,7 @@ internal static class DotNetToolchainTests
             store = "/private" + store;
         }
 
-        Directory.CreateDirectory(store);
+        _ = Directory.CreateDirectory(store);
         DotNetToolchainService service = new(store);
         try
         {
@@ -63,6 +64,47 @@ internal static class DotNetToolchainTests
         {
             Check(error.Message == "The .NET toolchain lock is not present in the managed store.",
                 "an unknown lock produces an actionable .NET diagnostic without a store path");
+        }
+    }
+
+    private static async Task VerifyConflictingLockAsync(string store, DotNetToolchainResolution selection,
+        CancellationToken cancellationToken)
+    {
+        string rid = ManagedComponentCatalog.Rid(ManagedComponentCatalog.Host(selection.Host.Platform,
+            selection.Host.Architecture));
+        ManagedToolRelease sdk = DotNetReleaseCatalog.FindSdk(rid)!;
+        if (OperatingSystem.IsMacOS() && store.StartsWith("/var/", StringComparison.Ordinal))
+        {
+            store = "/private" + store;
+        }
+
+        EcosystemEnvironmentLock canonical = new("dotnet", selection.CatalogRevision, selection.Host, sdk,
+            null, "dotnet-sdk", sdk.Version, "dotnet", "dotnet", false, false);
+        Check(BinaryEcosystemEnvironmentLock.Identity(BinaryEcosystemEnvironmentLock.Encode(canonical)) ==
+              selection.SelectionSha256, "the fixture matches the approved .NET plan identity");
+        EcosystemEnvironmentLock[] conflicts =
+        [
+            canonical with { Ecosystem = "other" },
+            canonical with { RuntimeExecutable = "other-dotnet" },
+            canonical with { ManagerEntryPoint = "other-dotnet" },
+            canonical with { RuntimeAllowsLinks = true },
+            canonical with { ManagerAllowsLinks = true },
+            canonical with { RuntimeExpandedByteLimit = 1024 }
+        ];
+        DotNetToolchainService service = new(store);
+        foreach (EcosystemEnvironmentLock conflict in conflicts)
+        {
+            string digest = await ManagedEnvironmentLocks.PublishEcosystemAsync(conflict, store, cancellationToken);
+            try
+            {
+                _ = await service.VerifyAsync(digest, cancellationToken);
+                throw new InvalidOperationException("Verification accepted a conflicting .NET lock.");
+            }
+            catch (InvalidDataException error)
+            {
+                Check(error.Message == "The .NET environment lock differs from the admitted host or SDK catalog.",
+                    "a conflicting lock is rejected before resolving installed SDK contents");
+            }
         }
     }
 

@@ -35,6 +35,8 @@ Supply a unique request id for each run. After submission, the CLI writes the du
 
 Use workspace-owned relative project and artifact paths. Declare output artifacts so the Host can verify and publish them. MSBuild schedules project references and executes their targets within a workflow operation. `Configuration`, `Platform`, TFM and RID are part of evaluated project identity where selected.
 
+For NativeAOT, restore for the explicit host RID in a separate step, then publish with `NoRestore`. The Host verifies the installed compiler, linker and restored packs before launch and includes their identities in the operation artifact catalog. The typed `Platform` property selects an MSBuild platform independently of the Visual Studio developer environment used to locate native tools.
+
 Offline restore restricts NuGet to explicit local package sources. Custom MSBuild tasks retain the worker account's network access. Use locked restore and checked-in NuGet lock files where the repository requires repeatable dependency resolution. Enable binlog retention explicitly because binlogs can contain environment values, imported project text, and credentials. Retained files may contain sensitive values verbatim.
 
 `workflow dotnet dependencies ROOT ASSETS --lockfile LOCKFILE` reads resolved packages and the framework and RID targets recorded by NuGet. Omit `--lockfile` when the project has no lock file. `workflow dotnet binlog ROOT BINLOG --lock LOCK_SHA` replays an explicitly retained binlog with the SDK’s MSBuild reader.

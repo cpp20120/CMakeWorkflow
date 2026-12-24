@@ -247,19 +247,16 @@ public sealed class DotNetToolchainService
                                          "The locked .NET SDK is absent from the admitted catalog.");
         DotNetCatalogDistribution? runtimeDistribution =
             FindRuntime(document.ManagerId, document.ManagerVersion, document.ManagerDistribution);
-        if (document.Host != host || document.CatalogRevision != DotNetReleaseCatalog.Revision ||
-            document.Runtime != release || (document.ManagerId != "dotnet-sdk" && runtimeDistribution is null) ||
-            document.ManagerDistribution != runtimeDistribution?.Release ||
-            document.ManagerVersion != (runtimeDistribution?.Release.Version ?? release.Version))
-        {
-            throw new InvalidDataException("The .NET environment lock differs from the admitted host or SDK catalog.");
-        }
-
         DotNetSdkWorkload? workload = document.SdkWorkload is null
             ? null
             : DotNetSdkWorkload.Select(document.SdkWorkload, release.Version, HostRid(), locked: true) ??
               throw new InvalidDataException(
                   "The locked workload does not match the admitted SDK, host, or workload catalog.");
+        if (document != Document(release, runtimeDistribution, workload))
+        {
+            throw new InvalidDataException("The .NET environment lock differs from the admitted host or SDK catalog.");
+        }
+
         DotNetWorkloadProvider? provider = workload is null ? null : new(store, host, release, workload, installer);
         (ProvisioningEngine engine, ProvisioningRequest request) =
             provider is null ? Engine(release) : Engine(provider);

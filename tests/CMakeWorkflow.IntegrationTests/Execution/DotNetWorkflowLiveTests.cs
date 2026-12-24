@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Runtime.InteropServices;
+using CMakeWorkflow.Client.DotNet;
 using CMakeWorkflow.Contracts.DotNet;
 using CMakeWorkflow.Contracts.Node;
 using CMakeWorkflow.IntegrationTests.Support;
@@ -162,6 +163,17 @@ internal static class DotNetWorkflowLiveTests
                   native["nodes"]!.AsArray().Any(node =>
                       S(node?["id"]) == "variant-0-run" && S(node?["status"]) == "succeeded"),
                 "The NativeAOT workflow did not publish and execute the verified binary.");
+            string prerequisitePath = Path.Combine(workspace, "native-prerequisites.json");
+            _ = Command(Cli,
+                ["workflow", "dotnet", "artifacts", workspace, operationId,
+                    "output:variant-0:dotnet.diagnostics.native-prerequisites", prerequisitePath], environment: env);
+            JsonObject prerequisites = J(File.ReadAllText(prerequisitePath));
+            Check(S(prerequisites["runtimeIdentifier"]) == RuntimeInformation.RuntimeIdentifier &&
+                  S(prerequisites["toolchainLock"]) == lockSha &&
+                  prerequisites["restore"]?["packs"] is JsonArray { Count: 3 } &&
+                  prerequisites["platform"]?["files"] is JsonArray { Count: >= 2 },
+                "NativeAOT publication did not retain bound compiler, linker and runtime-pack identities.");
+            VerifyUnsupportedNativeTarget(lockSha);
             Pass(".NET NativeAOT publish and verified binary execution");
             VerifyPackageCache(lockSha);
             VerifyProjectScenarios(lockSha);
@@ -183,6 +195,35 @@ internal static class DotNetWorkflowLiveTests
             throw;
         }
 
+        void VerifyUnsupportedNativeTarget(string lockSha)
+        {
+            const string project = "aot/Aot.csproj";
+            string other = OperatingSystem.IsWindows() ? "linux-x64" : "win-x64";
+            DotNetExecutionSpec publish = new(project, lockSha, DotNetOperationKind.Publish)
+            {
+                Configuration = "Release",
+                RuntimeIdentifier = other,
+                NativeAot = true,
+                NoRestore = true,
+                Inputs = [Fingerprint(project), Fingerprint("aot/Program.cs")]
+            };
+            JsonObject refusal = Execute(WriteWorkflow("native-cross-target", new("publish", publish)),
+                "dotnet-native-cross-target", expected: 1);
+            JsonObject step = Item(refusal, "publish");
+            Check(S(step["status"]) == "failed" && step["exitCode"] is null &&
+                  S(step["error"]).Contains("matching native runtime identifier", StringComparison.Ordinal),
+                "An unsupported NativeAOT target reached process launch. " + refusal.ToJsonString());
+
+            JsonObject implicitRestore = Execute(WriteWorkflow("native-implicit-restore", new("publish", publish with
+                {
+                    RuntimeIdentifier = RuntimeInformation.RuntimeIdentifier,
+                    NoRestore = false
+                })), "dotnet-native-implicit-restore", expected: 1);
+            JsonObject restoreStep = Item(implicitRestore, "publish");
+            Check(S(restoreStep["status"]) == "failed" && restoreStep["exitCode"] is null &&
+                  S(restoreStep["error"]).Contains("in a separate step", StringComparison.Ordinal),
+                "NativeAOT publication admitted implicit restore after prerequisite verification. " + implicitRestore.ToJsonString());
+        }
         Task VerifyEmbeddedCancellationAsync(string lockSha, string entry)
         {
             string marker = Path.Combine(workspace, "cancel-started");
@@ -207,7 +248,9 @@ internal static class DotNetWorkflowLiveTests
             const string platform = "P13Qualification";
             DotNetExecutionSpec build = new(project, lockSha, DotNetOperationKind.Build)
             {
-                Configuration = "Release", Platform = platform, NoRestore = true,
+                Configuration = "Release",
+                Platform = platform,
+                NoRestore = true,
                 Inputs = [Fingerprint(project), Fingerprint("console/Program.cs")]
             };
             _ = Execute(WriteWorkflow("explicit-platform", new("build", build)), "dotnet-explicit-platform");
@@ -428,6 +471,8 @@ internal static class DotNetWorkflowLiveTests
 
             const string project = "package/Package.csproj";
             const string source = "package/Marker.cs";
+            string entry = DotNetBuildOutput.Resolve(workspace, project, lockSha, env);
+            NodeExecutionInput sourceTree = DotNetInputTrees.CaptureAsync(workspace, "package").GetAwaiter().GetResult();
             DotNetExecutionSpec pack = new(project, lockSha, DotNetOperationKind.Pack)
             {
                 Configuration = "Release",
@@ -439,9 +484,10 @@ internal static class DotNetWorkflowLiveTests
                     .Add("Deterministic", "true").Add("ContinuousIntegrationBuild", "true"),
                 Inputs =
                 [
-                    Fingerprint(project), Fingerprint(source), Fingerprint("package/packages.lock.json"),
+                    sourceTree, Fingerprint(project), Fingerprint(source), Fingerprint("package/packages.lock.json"),
                     Fingerprint("package/obj/project.assets.json"),
-                    Fingerprint(DotNetBuildOutput.Resolve(workspace, project, lockSha, env))
+                    Fingerprint(entry), Fingerprint(Path.ChangeExtension(entry, ".deps.json")),
+                    Fingerprint(Path.ChangeExtension(entry, ".pdb"))
                 ],
                 Artifacts = [new("package", "@run/packages/CMakeWorkflow.Fixture.Package.1.0.0.nupkg")]
             };
@@ -455,6 +501,20 @@ internal static class DotNetWorkflowLiveTests
             Check(first?["actionCacheKey"] is null && S(second?["actionCacheKey"]).Length == 64 &&
                   S(first?["artifacts"]?[0]?["sha256"]) == S(second?["artifacts"]?[0]?["sha256"]),
                 "The Action Cache did not restore the package with its original artifact digest.");
+            string props = Path.Combine(workspace, "Directory.Build.props");
+            File.WriteAllText(props, "<Project><PropertyGroup><PackageDescription>Changed ancestor input</PackageDescription></PropertyGroup></Project>");
+            try
+            {
+                JsonNode? uncached = Execute(manifest, "dotnet-cache-import-drift")["nodes"]![0];
+                Check(uncached?["actionCacheKey"] is null &&
+                      S(uncached?["artifacts"]?[0]?["sha256"]) != S(first?["artifacts"]?[0]?["sha256"]),
+                    "Pack reused a cached artifact after an ancestor MSBuild import changed the package.");
+            }
+            finally
+            {
+                File.Delete(props);
+            }
+
             File.AppendAllText(Path.Combine(workspace, source), "\n// Acceptance source drift.\n");
             JsonObject drift = Execute(manifest, "dotnet-cache-source-drift", expected: 1);
             Check(S(drift["nodes"]?[0]?["error"]).Contains("changed", StringComparison.OrdinalIgnoreCase),

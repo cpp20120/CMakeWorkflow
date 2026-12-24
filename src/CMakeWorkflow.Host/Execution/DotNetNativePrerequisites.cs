@@ -26,6 +26,12 @@ internal static class DotNetNativePrerequisites
         }
 
         string rid = RequireHostRuntime(spec.RuntimeIdentifier, RuntimeInformation.RuntimeIdentifier);
+        if (!spec.NoRestore)
+        {
+            throw new InvalidDataException(
+                "Restore NativeAOT runtime packs in a separate step, then publish with NoRestore to preserve the verified restore inputs.");
+        }
+
         if (spec.GlobalProperties?.Keys.Any(OverridesPrerequisites) == true)
         {
             throw new InvalidDataException(
@@ -134,7 +140,8 @@ internal static class DotNetNativePrerequisites
         string linker = await ProbeAsync(compiler, ["-print-prog-name=ld.bfd"], launch, cancellationToken);
         if (!Path.IsPathFullyQualified(linker) || !File.Exists(linker))
         {
-            linker = RequireExecutable(launch.Environment["PATH"], "ld.lld");
+            linker = FindExecutable(launch.Environment["PATH"], "ld.bfd") ??
+                     RequireExecutable(launch.Environment["PATH"], "ld.lld");
         }
 
         IReadOnlyList<(string, string)> libraries = await Task.WhenAll(
@@ -255,22 +262,21 @@ internal static class DotNetNativePrerequisites
         : throw new InvalidDataException(
             "A native toolchain path cannot be represented safely as an MSBuild property.");
 
-    private static string RequireExecutable(string? path, string name) => (path ?? string.Empty)
-                                                                          .Split(Path.PathSeparator,
-                                                                              StringSplitOptions.RemoveEmptyEntries)
-                                                                          .Where(Path.IsPathFullyQualified)
-                                                                          .Select(directory =>
-                                                                              Path.Combine(directory, name))
-                                                                          .FirstOrDefault(File.Exists)
-                                                                          ?? throw new InvalidDataException(
-                                                                              $"NativeAOT requires '{name}' on the execution host PATH.");
+    private static string RequireExecutable(string? path, string name) => FindExecutable(path, name) ??
+        throw new InvalidDataException($"NativeAOT requires '{name}' on the execution host PATH.");
+
+    private static string? FindExecutable(string? path, string name) => (path ?? string.Empty)
+        .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+        .Where(Path.IsPathFullyQualified)
+        .Select(directory => Path.Combine(directory, name))
+        .FirstOrDefault(File.Exists);
 
     private static async Task<string> ProbeAsync(string executable, string[] arguments, ProcessStartInfo launch,
         CancellationToken cancellationToken)
     {
         CommandResult command = await CommandExecution.RunAsync(executable, arguments, launch.WorkingDirectory,
             ProbeTimeout,
-            (IReadOnlyDictionary<string, string?>?)launch.Environment, cancellationToken);
+            launch.Environment.ToDictionary(StringComparer.Ordinal), cancellationToken);
         return command.TimedOut || command.ExitCode != 0
             ? throw new InvalidDataException(
                 "NativeAOT compiler or link probe failed. Verify the installed target runtime and SDK prerequisites.")
