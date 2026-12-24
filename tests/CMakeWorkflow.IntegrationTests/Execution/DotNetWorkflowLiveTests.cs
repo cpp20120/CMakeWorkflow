@@ -214,11 +214,13 @@ internal static class DotNetWorkflowLiveTests
                   S(step["error"]).Contains("matching native runtime identifier", StringComparison.Ordinal),
                 "An unsupported NativeAOT target reached process launch. " + refusal.ToJsonString());
 
-            JsonObject implicitRestore = Execute(WriteWorkflow("native-implicit-restore", new("publish", publish with
-                {
-                    RuntimeIdentifier = RuntimeInformation.RuntimeIdentifier,
-                    NoRestore = false
-                })), "dotnet-native-implicit-restore", expected: 1);
+            DotNetExecutionSpec implicitPublish = publish with
+            {
+                RuntimeIdentifier = RuntimeInformation.RuntimeIdentifier,
+                NoRestore = false
+            };
+            JsonObject implicitRestore = Execute(WriteWorkflow("native-implicit-restore", new("publish", implicitPublish)),
+                "dotnet-native-implicit-restore", expected: 1);
             JsonObject restoreStep = Item(implicitRestore, "publish");
             Check(S(restoreStep["status"]) == "failed" && restoreStep["exitCode"] is null &&
                   S(restoreStep["error"]).Contains("in a separate step", StringComparison.Ordinal),
