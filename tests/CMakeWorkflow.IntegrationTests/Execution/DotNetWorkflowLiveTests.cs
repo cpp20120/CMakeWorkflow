@@ -532,6 +532,11 @@ internal static class DotNetWorkflowLiveTests
 
         void VerifyPackageCache(string lockSha)
         {
+            string fallback = Directory.CreateDirectory(Path.Combine(workspace, "unused Pack fallback")).FullName;
+            // Reproduce a machine NuGet fallback on every runner without introducing an untracked MSBuild import.
+            new XElement("configuration", new XElement("fallbackPackageFolders",
+                new XElement("clear"), new XElement("add", new XAttribute("key", "qualification"),
+                    new XAttribute("value", fallback)))).Save(Path.Combine(workspace, "package", "NuGet.Config"));
             JsonObject prepared = Execute(Compose("package", lockSha), "dotnet-package");
             Check(S(prepared["status"]) == "succeeded", "The .NET package fixture did not build.");
 
@@ -566,7 +571,9 @@ internal static class DotNetWorkflowLiveTests
             JsonNode? second = Execute(manifest, "dotnet-cache-hit")["nodes"]![0];
             Check(first?["actionCacheKey"] is null && S(second?["actionCacheKey"]).Length == 64 &&
                   S(first?["artifacts"]?[0]?["sha256"]) == S(second?["artifacts"]?[0]?["sha256"]),
-                "The Action Cache did not restore the package with its original artifact digest.");
+                "The Action Cache did not restore the package with its original artifact digest. First: " +
+                first?.ToJsonString() + "; second: " + second?.ToJsonString() + "; generated imports: " +
+                File.ReadAllText(Path.Combine(workspace, "package", "obj", "Package.csproj.nuget.g.props")));
             string props = Path.Combine(workspace, "Directory.Build.props");
             File.WriteAllText(props, "<Project><PropertyGroup><PackageDescription>Changed ancestor input</PackageDescription></PropertyGroup></Project>");
             try

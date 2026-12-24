@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text;
+using System.Xml.Linq;
 using CMakeWorkflow.Contracts.Node;
 using CMakeWorkflow.Contracts.DotNet;
 using CMakeWorkflow.Core.Persistence;
@@ -20,10 +22,45 @@ internal static class NodeExecutionTests
         DotNetGraphPreservesTypedOperation();
         await DotNetTestRunnerBindsArgumentsAsync();
         await NativeRestoreBindingRejectsNonWorkspaceAssetsAsync();
+        PackGeneratedImportsBindOnlyWorkspaceStore();
         await NuGetCredentialSecurityTests.RunAsync();
         RestorePoliciesAreManagerSpecific();
         await ReportsPreserveAttemptsAndRejectContradictionsAsync();
         Console.WriteLine("PASS Node.js operation wire, manager restore policies, and report normalization");
+    }
+
+    private static void PackGeneratedImportsBindOnlyWorkspaceStore()
+    {
+        string store = Path.Combine(Path.GetTempPath(), "workspace", ".cmakeworkflow", "dotnet-packages");
+        string root = store + Path.DirectorySeparatorChar;
+        string other = Path.Combine(Path.GetTempPath(), "machine-packages") + Path.DirectorySeparatorChar;
+        XNamespace msbuild = "http://schemas.microsoft.com/developer/msbuild/2003";
+        const string condition = "'$(ExcludeRestorePackageImports)' != 'true'";
+        byte[] targets = Bytes(new XElement(msbuild + "Project", new XAttribute("ToolsVersion", "14.0")));
+        Check(Accept(root, root, [root]), "The isolated package store was not admitted.");
+        Check(Accept(root, root + ";" + store, [root, root]),
+            "Repeating the exact isolated package store must not disable Pack caching.");
+        Check(!Accept(root, root + ";" + other, [root]), "An external package folder was admitted.");
+        Check(!Accept(root, root + ";", [root]), "An empty package folder was admitted.");
+        Check(!Accept(root, string.Empty, [root]), "A missing package folder was admitted.");
+        Check(!Accept(root, root, [root, other]), "An external generated SourceRoot was admitted.");
+        Check(!Accept(other, root, [root]), "An external NuGetPackageRoot was admitted.");
+        Console.WriteLine("PASS Pack generated imports accept only identical Workspace store references");
+
+        bool Accept(string packageRoot, string packageFolders, string[] sourceRoots)
+        {
+            XElement props = new(msbuild + "Project", new XAttribute("ToolsVersion", "14.0"),
+                new XElement(msbuild + "PropertyGroup", new XAttribute("Condition", condition),
+                    new XElement(msbuild + "NuGetPackageRoot", new XAttribute("Condition", "'$(NuGetPackageRoot)' == ''"),
+                        packageRoot),
+                    new XElement(msbuild + "NuGetPackageFolders", new XAttribute("Condition", "'$(NuGetPackageFolders)' == ''"),
+                        packageFolders)),
+                new XElement(msbuild + "ItemGroup", new XAttribute("Condition", condition),
+                    sourceRoots.Select(path => new XElement(msbuild + "SourceRoot", new XAttribute("Include", path)))));
+            return DotNetPackCacheClosure.GeneratedImportsAreClosed(Bytes(props), targets, store);
+        }
+
+        static byte[] Bytes(XElement xml) => Encoding.UTF8.GetBytes(xml.ToString());
     }
 
     private static async Task NativeRestoreBindingRejectsNonWorkspaceAssetsAsync()

@@ -281,9 +281,9 @@ internal static class DotNetProcessAdapter
 
             if (spec.Kind == DotNetOperationKind.Restore)
             {
-                if (spec.RuntimeIdentifier is not null)
+                if (!fileRestore || spec.RuntimeIdentifier is not null)
                 {
-                    AddRidRestoreStoreDefaults(args, spec, packageStore);
+                    AddRestoreStoreDefaults(args, spec, packageStore);
                 }
 
                 if (spec.LockedRestore)
@@ -526,7 +526,7 @@ internal static class DotNetProcessAdapter
             : requested ?? admitted;
     }
 
-    private static void AddRidRestoreStoreDefaults(List<string> args, DotNetExecutionSpec spec, string packageStore)
+    private static void AddRestoreStoreDefaults(List<string> args, DotNetExecutionSpec spec, string packageStore)
     {
         // NuGet merges machine fallback folders (notably Visual Studio's) even with NUGET_PACKAGES set.
         // Use the workspace store itself as the only default fallback: NuGet deduplicates that folder.

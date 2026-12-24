@@ -206,7 +206,7 @@ internal static class DotNetPackCacheClosure
         return properties;
     }
 
-    private static bool GeneratedImportsAreClosed(byte[] props, byte[] targets, string packageStore)
+    internal static bool GeneratedImportsAreClosed(byte[] props, byte[] targets, string packageStore)
     {
         XNamespace msbuild = "http://schemas.microsoft.com/developer/msbuild/2003";
         XElement importProps = ParseXml(props);
@@ -244,8 +244,12 @@ internal static class DotNetPackCacheClosure
             "RestoreSuccess" => value == "True",
             "RestoreTool" => value == "NuGet",
             "ProjectAssetsFile" => value == "$(MSBuildThisFileDirectory)project.assets.json",
-            "NuGetPackageRoot" or "NuGetPackageFolders" => Path.TrimEndingDirectorySeparator(value) ==
-                                                           Path.TrimEndingDirectorySeparator(packageStore),
+            "NuGetPackageRoot" => Path.TrimEndingDirectorySeparator(value) ==
+                                  Path.TrimEndingDirectorySeparator(packageStore),
+            // NuGet can repeat the global store in generated imports when it is also the only fallback.
+            // Every entry must still be the exact admitted store; never admit a different path or an empty entry.
+            "NuGetPackageFolders" => value.Split(';').All(folder => folder.Length != 0 &&
+                Path.TrimEndingDirectorySeparator(folder) == Path.TrimEndingDirectorySeparator(packageStore)),
             "NuGetProjectStyle" => value == "PackageReference",
             "NuGetToolVersion" => Version.TryParse(value, out _),
             _ => false
