@@ -385,15 +385,35 @@ internal static class DotNetWorkflowLiveTests
         {
             DotNetExecutionSpec execute = ConsoleExecution(lockSha, entry);
             string timeoutMarker = Path.Combine(workspace, "timeout-started");
+            // Node deadlines include lease acquisition, installed toolchain verification and process preparation.
+            // Give slower live runners time to actually enter the wait branch, which sleeps for five minutes.
+            // This changes only the fixture budget, not the Host timeout contract or the child-start requirement.
+            const int timeoutSeconds = 60;
             string timeoutManifest = WriteWorkflow("timeout", new("timeout", execute)
             {
                 Arguments = ["wait", timeoutMarker],
-                TimeoutSeconds = 12
+                TimeoutSeconds = timeoutSeconds
             });
             JsonObject timeout = Execute(timeoutManifest, "dotnet-timeout", expected: 1);
-            Check(File.Exists(timeoutMarker) && Status(timeout, "timeout") == "failed" &&
-                  S(Item(timeout, "timeout")["error"]).Contains("Timed out", StringComparison.Ordinal),
-                "The launched .NET assembly did not produce bounded timeout evidence. " + timeout.ToJsonString());
+            JsonObject timeoutNode = Item(timeout, "timeout");
+            DateTimeOffset started = timeoutNode["startedAt"]!.GetValue<DateTimeOffset>();
+            DateTimeOffset finished = timeoutNode["finishedAt"]!.GetValue<DateTimeOffset>();
+            TimeSpan elapsed = finished - started;
+            bool markerExists = File.Exists(timeoutMarker);
+            TimeSpan? markerDelay = markerExists ? File.GetLastWriteTimeUtc(timeoutMarker) - started : null;
+            string evidence = FormattableString.Invariant(
+                $"markerExists={markerExists}, markerDelay={markerDelay}, nodeElapsed={elapsed}. ") +
+                timeout.ToJsonString();
+            Check(markerExists && File.ReadAllText(timeoutMarker) == "started" &&
+                  markerDelay >= TimeSpan.FromSeconds(-1) && markerDelay < elapsed &&
+                  S(timeoutNode["status"]) == "failed" && timeoutNode["exitCode"] is null &&
+                  S(timeoutNode["error"]).Contains(
+                      FormattableString.Invariant($"Timed out after {timeoutSeconds} seconds."), StringComparison.Ordinal) &&
+                  elapsed >= TimeSpan.FromSeconds(timeoutSeconds - 1) &&
+                  elapsed <= TimeSpan.FromSeconds(timeoutSeconds + 30),
+                "The launched .NET assembly did not produce bounded timeout evidence. " + evidence);
+            Console.WriteLine(FormattableString.Invariant(
+                $".NET timeout evidence: markerDelay={markerDelay}, nodeElapsed={elapsed}."));
 
             string crashManifest = WriteWorkflow("crash", new("crash", execute) { Arguments = ["crash"] });
             JsonObject crash = Execute(crashManifest, "dotnet-crash", expected: 1);
