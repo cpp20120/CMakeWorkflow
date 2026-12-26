@@ -29,7 +29,7 @@ public sealed class DotNetToolchainService
         string rid = HostRid();
         EcosystemEnvironmentLock? required = existingLockSha256 is null
             ? null
-            : await ManagedEnvironmentLocks.ReadEcosystemAsync(existingLockSha256, store, cancellationToken);
+            : await ReadLockAsync(existingLockSha256, cancellationToken);
         string requested = requirements.SdkVersion ?? required?.Runtime.Version ?? DotNetReleaseCatalog.SdkVersion;
         ManagedToolRelease? selectedRelease = DotNetReleaseCatalog.FindSdk(rid, requested);
         if (selectedRelease is null)
@@ -241,27 +241,22 @@ public sealed class DotNetToolchainService
 
     public async Task<DotNetToolchainInstallation> VerifyAsync(string lockSha256, CancellationToken cancellationToken)
     {
-        ManagedEnvironmentLocks.RequireDigest(lockSha256);
-        EcosystemEnvironmentLock document =
-            await ManagedEnvironmentLocks.ReadEcosystemAsync(lockSha256, store, cancellationToken);
+        EcosystemEnvironmentLock document = await ReadLockAsync(lockSha256, cancellationToken);
         ManagedToolRelease release = DotNetReleaseCatalog.FindSdk(HostRid(), document.Runtime.Version) ??
                                      throw new InvalidDataException(
                                          "The locked .NET SDK is absent from the admitted catalog.");
         DotNetCatalogDistribution? runtimeDistribution =
             FindRuntime(document.ManagerId, document.ManagerVersion, document.ManagerDistribution);
-        if (document.Host != host || document.CatalogRevision != DotNetReleaseCatalog.Revision ||
-            document.Runtime != release || (document.ManagerId != "dotnet-sdk" && runtimeDistribution is null) ||
-            document.ManagerDistribution != runtimeDistribution?.Release ||
-            document.ManagerVersion != (runtimeDistribution?.Release.Version ?? release.Version))
-        {
-            throw new InvalidDataException("The .NET environment lock differs from the admitted host or SDK catalog.");
-        }
-
         DotNetSdkWorkload? workload = document.SdkWorkload is null
             ? null
             : DotNetSdkWorkload.Select(document.SdkWorkload, release.Version, HostRid(), locked: true) ??
               throw new InvalidDataException(
                   "The locked workload does not match the admitted SDK, host, or workload catalog.");
+        if (document != Document(release, runtimeDistribution, workload))
+        {
+            throw new InvalidDataException("The .NET environment lock differs from the admitted host or SDK catalog.");
+        }
+
         DotNetWorkloadProvider? provider = workload is null ? null : new(store, host, release, workload, installer);
         (ProvisioningEngine engine, ProvisioningRequest request) =
             provider is null ? Engine(release) : Engine(provider);
@@ -300,6 +295,18 @@ public sealed class DotNetToolchainService
             RuntimeRoot = runtimeExecutable is null ? null : Path.GetDirectoryName(runtimeExecutable),
             Workload = workload
         };
+    }
+
+    private async Task<EcosystemEnvironmentLock> ReadLockAsync(string lockSha256, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ManagedEnvironmentLocks.ReadEcosystemAsync(lockSha256, store, cancellationToken);
+        }
+        catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            throw new InvalidDataException("The .NET toolchain lock is not present in the managed store.", error);
+        }
     }
 
     private EcosystemEnvironmentLock Document(ManagedToolRelease sdk, DotNetCatalogDistribution? runtime,

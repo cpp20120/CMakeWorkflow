@@ -14,7 +14,6 @@ internal static class DotNetDiagnosticsLiveTests
     {
         const string fixture = "diagnostics";
         const string project = fixture + "/Diagnostics.csproj";
-        const string entry = fixture + "/bin/Release/net10.0/Diagnostics.dll";
         const string canary = "CmwfSyntheticBinlogSecret61d8";
         CopyFixture("dotnet/" + fixture, Path.Combine(workspace, fixture));
 
@@ -65,6 +64,7 @@ internal static class DotNetDiagnosticsLiveTests
             "Explicit binary log publication and inspection did not preserve the synthetic target.");
         Pass(".NET binlog temporary cleanup, summary disclosure limits and explicit raw publication");
 
+        string entry = DotNetBuildOutput.Resolve(workspace, project, lockSha, environment);
         DotNetExecutionSpec application = new(".", lockSha, DotNetOperationKind.ExecuteAssembly)
         {
             Entry = entry,

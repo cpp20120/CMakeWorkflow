@@ -37,12 +37,21 @@ internal static class DotNetNativePacks
         JsonElement root = document.RootElement;
         JsonElement restore = root.GetProperty("project").GetProperty("restore");
         JsonProperty[] folders = [.. root.GetProperty("packageFolders").EnumerateObject().Take(2)];
-        if (!SamePath(restore.GetProperty("projectPath").GetString(), project) ||
-            !SamePath(restore.GetProperty("packagesPath").GetString(), packages) ||
-            folders.Length != 1 || !SamePath(folders[0].Name, packages))
+        if (!SamePath(restore.GetProperty("projectPath").GetString(), project))
+        {
+            throw new InvalidDataException("The NativeAOT restore assets projectPath must bind the selected project.");
+        }
+
+        if (!SamePath(restore.GetProperty("packagesPath").GetString(), packages))
         {
             throw new InvalidDataException(
-                "The NativeAOT restore assets must bind the project and the isolated Workspace package store.");
+                "The NativeAOT restore assets packagesPath must bind the isolated Workspace package store.");
+        }
+
+        if (folders.Length != 1 || !SamePath(folders[0].Name, packages))
+        {
+            throw new InvalidDataException(
+                "The NativeAOT restore assets packageFolders must contain only the isolated Workspace package store.");
         }
 
         JsonElement targets = root.GetProperty("targets");

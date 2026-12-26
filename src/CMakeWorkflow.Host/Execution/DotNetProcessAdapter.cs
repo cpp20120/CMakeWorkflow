@@ -281,6 +281,11 @@ internal static class DotNetProcessAdapter
 
             if (spec.Kind == DotNetOperationKind.Restore)
             {
+                if (!fileRestore || spec.RuntimeIdentifier is not null)
+                {
+                    AddRestoreStoreDefaults(args, spec, packageStore);
+                }
+
                 if (spec.LockedRestore)
                 {
                     args.Add("--locked-mode");
@@ -412,6 +417,7 @@ internal static class DotNetProcessAdapter
         }
 
         foreach (string key in start.Environment.Keys.Where(key =>
+                     key.Equals("Platform", StringComparison.OrdinalIgnoreCase) ||
                      key.StartsWith("DOTNET_", StringComparison.OrdinalIgnoreCase) ||
                      key.StartsWith("NUGET_", StringComparison.OrdinalIgnoreCase) ||
                      key.StartsWith("MSBUILD", StringComparison.OrdinalIgnoreCase)).ToArray())
@@ -518,6 +524,30 @@ internal static class DotNetProcessAdapter
             ? throw new InvalidDataException(
                 $"The requested MSBuild MaxCpuCount exceeds the {admitted} processors available to the Host.")
             : requested ?? admitted;
+    }
+
+    private static void AddRestoreStoreDefaults(List<string> args, DotNetExecutionSpec spec, string packageStore)
+    {
+        // NuGet merges machine fallback folders (notably Visual Studio's) even with NUGET_PACKAGES set.
+        // Use the workspace store itself as the only default fallback: NuGet deduplicates that folder.
+        // A command-line RestoreFallbackFolders=clear is interpreted as a literal directory by SDK 10.0.405.
+        if (spec.GlobalProperties?.Keys.Contains("RestoreFallbackFolders", StringComparer.OrdinalIgnoreCase) != true)
+        {
+            if (packageStore.Any(character => char.IsControl(character) ||
+                                              character is '"' or ';' or ',' or '`' or '$' or '%'))
+            {
+                throw new InvalidDataException(
+                    "The Workspace package store cannot be represented safely as an MSBuild fallback folder.");
+            }
+
+            Property(args, "RestoreFallbackFolders", packageStore);
+        }
+
+        if (spec.GlobalProperties?.Keys.Contains("RestoreAdditionalProjectFallbackFolders",
+                StringComparer.OrdinalIgnoreCase) != true)
+        {
+            Property(args, "RestoreAdditionalProjectFallbackFolders", string.Empty);
+        }
     }
 
     private static void AddBuildArguments(List<string> args, DotNetExecutionSpec spec, int? cpuLimit)

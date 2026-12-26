@@ -179,7 +179,7 @@ internal static class DurableByteWriter
     private static void SyncDirectory(string directory)
     {
         // O_RDONLY | O_DIRECTORY | O_CLOEXEC; never leak directory descriptors to workers.
-        int fd = Open(directory, OperatingSystem.IsMacOS() ? 0x100000 | 0x1000000 : 0x10000 | 0x80000);
+        int fd = Open(directory, UnixOpenFlags.Directory | UnixOpenFlags.CloseOnExec);
         if (fd < 0)
         {
             throw NativeError("Open checkpoint directory");

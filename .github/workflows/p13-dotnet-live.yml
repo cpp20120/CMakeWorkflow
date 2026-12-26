@@ -10,8 +10,6 @@ jobs:
   dotnet-live:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
-    env:
-      CMWF_LIVE_DOTNET_STORE: ${{ github.workspace }}/out/p13-tool-store
     strategy:
       fail-fast: false
       matrix:
@@ -27,6 +25,16 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Select the Unix managed tool store
+        if: runner.os != 'Windows'
+        shell: bash
+        run: printf 'CMWF_LIVE_DOTNET_STORE=%s\n' "$GITHUB_WORKSPACE/out/p13-tool-store" >> "$GITHUB_ENV"
+      - name: Select a policy-permitted Windows managed tool store
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $store = Join-Path ([System.IO.Path]::GetTempPath()) "cmwf-p13-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          "CMWF_LIVE_DOTNET_STORE=$store" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Install Linux NativeAOT prerequisites
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
@@ -36,7 +44,12 @@ jobs:
         with:
           arch: ${{ matrix.rid == 'win-arm64' && 'arm64' || 'x64' }}
       - name: Build the Release acceptance harness
-        run: dotnet build tests/CMakeWorkflow.IntegrationTests -c Release -warnaserror
+        run: dotnet build tests/CMakeWorkflow.IntegrationTests -c Release -warnaserror -o out/p13-harness
+      - name: Verify Linux ARM64 descriptor-relative artifact and manifest boundaries
+        if: matrix.rid == 'linux-arm64'
+        run: >-
+          dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release
+          -p:TreatWarningsAsErrors=true -- --artifact-path-tests
       - name: Publish the framework-dependent CLI
         run: >-
           dotnet publish src/CMakeWorkflow -c Release -r ${{ matrix.rid }}
@@ -44,13 +57,22 @@ jobs:
           -p:PublishAot=false --no-self-contained
       - name: Qualify the managed CLI and verify managed SDK installation
         run: >-
-          dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll
+          dotnet out/p13-harness/CMakeWorkflow.IntegrationTests.dll
           out/dotnet-qualification-managed/${{ matrix.executable }} --dotnet-live
       - name: Publish the NativeAOT CLI
+        if: runner.os != 'macOS'
         run: >-
           dotnet publish src/CMakeWorkflow -c Release -r ${{ matrix.rid }}
           -o out/dotnet-qualification -warnaserror -p:TreatWarningsAsErrors=true
+      # .NET 10 dsymutil reads unavailable Apple build-machine module caches from Swift static libraries.
+      # Qualify the unstripped CLI (symbols remain in the binary), not the separate dSYM packaging step.
+      # Keep strict warnings enabled. Upstream: https://github.com/dotnet/runtime/pull/124266
+      - name: Publish the NativeAOT CLI with embedded symbols
+        if: runner.os == 'macOS'
+        run: >-
+          dotnet publish src/CMakeWorkflow -c Release -r ${{ matrix.rid }}
+          -o out/dotnet-qualification -warnaserror -p:TreatWarningsAsErrors=true -p:StripSymbols=false
       - name: Qualify the NativeAOT CLI and its managed MSBuild worker
         run: >-
-          dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll
+          dotnet out/p13-harness/CMakeWorkflow.IntegrationTests.dll
           out/dotnet-qualification/${{ matrix.executable }} --dotnet-live

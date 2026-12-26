@@ -8,7 +8,7 @@
     <ItemGroup>
         <ProjectReference Include="../CMakeWorkflow.Ecosystems/CMakeWorkflow.Ecosystems.csproj"/>
         <PackageReference Include="Semver" Version="3.0.0"/>
-        <PackageReference Include="YamlDotNet" Version="16.3.0"/>
+        <PackageReference Include="YamlDotNet" Version="18.1.2"/>
         <PackageReference Include="Microsoft.Extensions.FileSystemGlobbing" Version="10.0.0"/>
     </ItemGroup>
 </Project>

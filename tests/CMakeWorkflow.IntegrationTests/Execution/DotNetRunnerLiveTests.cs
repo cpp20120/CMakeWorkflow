@@ -92,7 +92,8 @@ internal static class DotNetRunnerLiveTests
             Pass(".NET Microsoft.Testing.Platform Cobertura acquisition, normalization and History");
         }
 
-        string applicationHost = "mtp/bin/Release/net10.0/Tests" + (OperatingSystem.IsWindows() ? ".exe" : "");
+        string assembly = DotNetBuildOutput.Resolve(workspace, mtp, lockSha, environment);
+        string applicationHost = Path.ChangeExtension(assembly, OperatingSystem.IsWindows() ? ".exe" : null);
         string applicationDirectory = Path.GetDirectoryName(Path.Combine(workspace, applicationHost))!;
         string externalResults = Path.Combine(workspace, "external-results");
         _ = Directory.CreateDirectory(externalResults);

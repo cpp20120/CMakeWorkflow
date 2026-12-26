@@ -169,6 +169,7 @@ public sealed class DotNetEcosystemProvider : IEcosystemMultiProjectProvider
         ImmutableDictionary<string, string> globals = BuildGlobalProperties(query);
         string host = ResolveDotNetExecutable(executable, environment);
         Dictionary<string, string?> childEnvironment = ToNullableEnvironment(environment);
+        childEnvironment["Platform"] = null;
         CommandResult versionResult = await CommandExecution.RunBoundedAsync(host, ["--version"], workspace.Root,
             TimeSpan.FromSeconds(20), childEnvironment, 8192, 8192, cancellationToken);
         if (versionResult.TimedOut || versionResult.ExitCode != 0)

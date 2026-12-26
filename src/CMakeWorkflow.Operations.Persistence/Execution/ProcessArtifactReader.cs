@@ -207,7 +207,7 @@ internal static class ProcessArtifactReader
         if (candidate.Evidence is { } expected &&
             (expected.Length != length || !expected.Sha256.Equals(digest, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new ApplicationRefusal("artifact_changed", "Declared process artifact differs from its checkpoint.");
+            throw new ApplicationRefusal("artifact_changed", "Declared process artifact length or SHA-256 digest differs from its checkpoint.");
         }
     }
 

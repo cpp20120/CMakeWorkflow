@@ -66,8 +66,8 @@ internal sealed class NodeActionCache(CasActions actions, string key, string des
         return new(new CasActions(new ArtifactStoreFiles(store)), digest, output);
     }
 
-    internal static NodeActionCache OpenDotNet(ProcessWorkflowNode step, ProcessStartInfo launch,
-        WorkspaceReadPaths paths)
+    internal static async Task<NodeActionCache?> OpenDotNetAsync(ProcessWorkflowNode step, ProcessStartInfo launch,
+        WorkspaceReadPaths paths, CancellationToken cancellationToken)
     {
         if (Environment.GetEnvironmentVariable("CMAKEWORKFLOW_TRUST_DECLARED_DOTNET_CACHE") != "1" ||
             Environment.GetEnvironmentVariable("CMAKEWORKFLOW_ARTIFACT_CAS") is not { } store ||
@@ -78,12 +78,20 @@ internal sealed class NodeActionCache(CasActions actions, string key, string des
         }
 
         DotNetExecutionSpec dotnet = step.DotNet!;
+        IReadOnlyList<NodeExecutionInput>? verified =
+            await DotNetPackCacheClosure.InspectAsync(dotnet, launch, paths, cancellationToken);
+        if (verified is null)
+        {
+            return null;
+        }
+
+        DotNetPackCacheClosure.BindEnvironment(launch);
         string runInput = launch.Environment["CMWF_ARTIFACT_DIRECTORY"]!;
         string runRoot = Path.GetDirectoryName(runInput)!;
         string output = paths.Require(NodeArtifactPublisher.Source(dotnet.Artifacts[0], paths, runInput));
         using MemoryStream data = new();
         using BinaryWriter bytes = new(data, Encoding.UTF8, leaveOpen: true);
-        bytes.Write("cmakeworkflow-dotnet-action-v1");
+        bytes.Write("cmakeworkflow-dotnet-action-v2");
         bytes.Write(RuntimeInformation.OSDescription);
         bytes.Write(RuntimeInformation.OSArchitecture.ToString());
         bytes.Write(Environment.MachineName);
@@ -99,8 +107,8 @@ internal sealed class NodeActionCache(CasActions actions, string key, string des
                 .Replace(paths.WorkspaceDirectory, "@workspace", StringComparison.Ordinal));
         }
 
-        bytes.Write(dotnet.Inputs.Length);
-        foreach (NodeExecutionInput input in dotnet.Inputs.OrderBy(input => input.Path, StringComparer.Ordinal))
+        bytes.Write(dotnet.Inputs.Length + verified.Count);
+        foreach (NodeExecutionInput input in dotnet.Inputs.Concat(verified).OrderBy(input => input.Path, StringComparer.Ordinal))
         {
             bytes.Write(input.Path);
             bytes.Write(input.Sha256);
