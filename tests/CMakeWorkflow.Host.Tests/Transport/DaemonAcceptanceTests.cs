@@ -47,6 +47,93 @@ internal static class DaemonAcceptanceTests
         }
     }
 
+    // Explicit operator-only use: the fixed service must have been installed under an isolated build identity.
+    // Do not invoke this against a valuable or shared Host. Preserve the workspace as durable evidence.
+    internal static async Task RunServiceManagerAsync(string executable, string endpoint)
+    {
+        string cli = Path.GetFullPath(executable);
+        using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(8));
+        CancellationToken ct = deadline.Token;
+        DirectoryInfo root = Directory.CreateTempSubdirectory("cmw-service-live-");
+        Console.WriteLine("Service-manager acceptance evidence: " + root.FullName);
+        _ = await RunCheckedAsync(cli, ["host", "service", "status"], ct);
+        Fixture active = await CreateProcessAsync(root.FullName, "service-active", ct);
+        Fixture waiting = await CreateProcessAsync(root.FullName, "service-waiting", ct);
+        try
+        {
+            string activeId;
+            string waitingId;
+            int oldPid;
+            await using (CMakeWorkflowClient first = await ConnectAsync(null, endpoint, active.Workspace, ct))
+            await using (CMakeWorkflowClient second = await ConnectAsync(null, endpoint, waiting.Workspace, ct))
+            {
+                HostDaemonStatus initial = await first.GetHostStatusAsync(ct);
+                oldPid = initial.ProcessId;
+                Check(initial.Operations.Count == 0 && initial.Resources is
+                { CpuBudget: 4, BuildParallelism: 2, AvailablePermits: 4, QueuedPermits: 0 },
+                    "Use an idle isolated service installed with --cpu-budget 4 --build-parallelism 2 --queue-permits 8.");
+                WorkflowOperation one = await first.Executions.StartAsync(active.Request, ct);
+                activeId = one.OperationId;
+                await UntilAsync(() => File.Exists(active.Started), ct);
+                WorkflowOperation two = await second.Executions.StartAsync(waiting.Request, ct);
+                waitingId = two.OperationId;
+                Check((await two.GetSnapshotAsync(ct)).State == "accepted_not_dispatched" && !File.Exists(waiting.Started),
+                    "Service-manager acceptance did not retain an undispatched request.");
+            }
+
+            using (Process old = Process.GetProcessById(oldPid))
+            {
+                VerifyServiceExecutable(old, cli);
+                _ = await RunCheckedAsync(cli, ["host", "service", "stop", "--yes"], ct);
+                await old.WaitForExitAsync(ct).WaitAsync(TimeSpan.FromSeconds(30), ct);
+            }
+
+            Check(!File.Exists(active.Finished) && !File.Exists(waiting.Started), "Service stop permitted an unapproved effect.");
+            if (!OperatingSystem.IsWindows())
+            {
+                Check(!Path.Exists(endpoint), "Service stop left the owned Unix endpoint behind.");
+            }
+
+            _ = await RunCheckedAsync(cli, ["host", "service", "start", "--yes"], ct);
+            await using CMakeWorkflowClient recovered = await ConnectAsync(null, endpoint, active.Workspace, ct);
+            await using CMakeWorkflowClient queued = await ConnectAsync(null, endpoint, waiting.Workspace, ct);
+            HostDaemonStatus restarted = await queued.GetHostStatusAsync(ct);
+            using (Process current = Process.GetProcessById(restarted.ProcessId))
+            {
+                VerifyServiceExecutable(current, cli);
+            }
+
+            Check(restarted.ProcessId != oldPid && restarted.Operations.Count == 0 && restarted.Resources is
+            { AvailablePermits: 4, QueuedPermits: 0 }, "Restart automatically replayed work or reused in-memory permits.");
+            OperationSnapshot interrupted = await recovered.Operations.FindAsync(active.Request.ClientRequestId, ct);
+            OperationSnapshot saved = await queued.Operations.FindAsync(waiting.Request.ClientRequestId, ct);
+            Check(interrupted.OperationId == activeId && interrupted.State == "canceled" &&
+                  saved.OperationId == waitingId && saved.State == "accepted_not_dispatched" && !File.Exists(waiting.Started),
+                "Service manager did not preserve the graceful drain and durable restart contract.");
+            await waiting.ReleaseAsync(ct);
+            WorkflowOperation retry = await queued.Executions.StartAsync(waiting.Request, ct);
+            Check(retry.OperationId == waitingId && (await retry.WaitForCompletionAsync(ct: ct)).State == "succeeded" &&
+                  await File.ReadAllTextAsync(waiting.Started, ct) == "started" && File.Exists(waiting.Finished) &&
+                  await File.ReadAllTextAsync(active.Started, ct) == "started" && !File.Exists(active.Finished),
+                "Explicit same-ID retry after a service restart did not complete exactly once.");
+            Console.WriteLine($"PASS P10 live service-manager stop/restart, active {activeId}, waiting {waitingId}, original and restarted PIDs {oldPid}/{restarted.ProcessId}.");
+        }
+        finally
+        {
+            // In a failed acceptance, bounded gates can exit. Retain all workspaces/ledger evidence for inspection.
+            await active.ReleaseAsync(CancellationToken.None);
+            await waiting.ReleaseAsync(CancellationToken.None);
+        }
+    }
+
+    private static void VerifyServiceExecutable(Process process, string expected)
+    {
+        string? actual = process.MainModule?.FileName;
+        Check(actual is not null && string.Equals(Path.GetFullPath(actual), expected,
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal),
+            "Service is not executing the installed bundle: " + actual + " != " + expected);
+    }
+
     private static async Task VerifyBuildsAsync(string cli, string root, CancellationToken ct)
     {
         Fixture a = await CreateBuildAsync(root, "build-a", ct);
@@ -284,7 +371,7 @@ internal static class DaemonAcceptanceTests
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
     }
 
-    private static async Task<CMakeWorkflowClient> ConnectAsync(Process process, string endpoint, string workspace,
+    private static async Task<CMakeWorkflowClient> ConnectAsync(Process? process, string endpoint, string workspace,
         CancellationToken ct)
     {
         using CancellationTokenSource startup = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -292,7 +379,7 @@ internal static class DaemonAcceptanceTests
         while (true)
         {
             startup.Token.ThrowIfCancellationRequested();
-            if (process.HasExited)
+            if (process is { HasExited: true })
             {
                 throw new InvalidOperationException($"External Host exited before RPC readiness: {process.ExitCode}.");
             }

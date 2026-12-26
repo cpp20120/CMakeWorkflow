@@ -40,6 +40,60 @@ With governance enabled, the `CMakeWorkflow.Host` Meter exposes observable instr
 An in-process MeterListener or compatible metrics collector can observe these; no exporter or network port
 is installed by this increment. NativeAOT diagnostics transport availability depends on publish configuration.
 
+## Managed service deployment (P10.G)
+
+The `host service` commands register the **already published executable** with the native service manager. They do
+not create another RPC endpoint, change execution identity, install SDKs, copy a running binary, remove workspaces,
+CAS or ledger data, or replay durable operations. Publish each NativeAOT (or framework-dependent apphost) bundle
+into a stable versioned directory with its worker files before registering it. Run the operator CLI under the
+appropriate deployment identity:
+
+```text
+CMakeWorkflow host service plan --executable ABSOLUTE_EXECUTABLE --cpu-budget 4 --build-parallelism 2 --queue-permits 8
+CMakeWorkflow host service install --executable ABSOLUTE_EXECUTABLE --cpu-budget 4 --build-parallelism 2 --queue-permits 8 --yes
+CMakeWorkflow host service status
+CMakeWorkflow host service stop --yes
+CMakeWorkflow host service start --yes
+CMakeWorkflow host service restart --yes
+CMakeWorkflow host service upgrade --executable NEW_ABSOLUTE_EXECUTABLE --cpu-budget 4 --build-parallelism 2 --queue-permits 8 --yes
+CMakeWorkflow host service uninstall --yes
+```
+
+`plan` prints the definition and endpoint without touching the service, files or manager. Mutation explicitly
+requires `--yes`. Install registers and starts the service, with startup at user login on Unix or automatic SCM
+startup on Windows. The manager's status is **not** RPC readiness; use the printed endpoint with `host status`
+from the same build identity. The optional typed resource flags are passed as literal `host serve` arguments and
+override the environment resource budget as a unit (without them the environment configuration remains unchanged).
+They are not accepted by private `--stdio` Hosts. Continue to configure compiler/toolchain environment and the
+workspace catalog for the actual service identity, not for the admin who registers the service.
+
+Linux uses a systemd user unit at `$XDG_CONFIG_HOME/systemd/user/cmakeworkflow.service` (default `~/.config`),
+with the manager-owned `%t/cmw/rpc.sock`. Use a working user manager and its `XDG_RUNTIME_DIR`. macOS uses the
+current GUI user's `~/Library/LaunchAgents/org.cmakeworkflow.host.plist` and private `~/.cmw/rpc.sock`.
+Windows uses the `CMakeWorkflow` SCM name and `\\.\pipe\cmakeworkflow-daemon`. For Windows, run registration
+from an authorized administrator console and add `--account DOMAIN\build-user` (or `.\build-user`) to install.
+The dedicated non-elevated build account must already exist, have the appropriate **Log on as a service** rights,
+read/execute the installed bundle and own its tools/workspaces. PowerShell's credential prompt supplies credentials
+only to SCM; the password is not a CLI argument or environment value. Built-in SYSTEM/service identities are refused;
+operators must ensure the chosen account is not an administrator. The same-user IPC boundary is unchanged.
+
+The managed definition/description identifies registrations created by this command. Existing manually installed
+or unrelated registrations are refused rather than overwritten. Unix upgrades retain a `.previous-*` definition
+and switch the executable only after manager stop; Windows changes the SCM binary path after stop while preserving
+its configured account. Keep the prior bundle for an explicit rollback (`upgrade --executable OLD ...`). Do not
+retry blindly after a failed or interrupted manager operation: inspect manager status, the RPC endpoint, and the
+saved operation identities. A service-manager stop deadline or hard kill is not quiescence. Uninstall stops and
+removes only the managed registration; bundles, backups, logs, workspace state and CAS are not deleted.
+
+Automatic **startup** is separate from failure recovery. The generated definitions deliberately retain `Restart=no`
+and `KeepAlive=false`; SCM recovery is not auto-configured. This is a conservative default because an interrupted
+process may leave an occupied/stale endpoint and uncertain external effects. Recovery never unlinks arbitrary
+sockets or automatically replays dispatched work. Explicit stop/start after inspection is supported. Administrator
+service-account and manager policy changes remain explicit.
+
+The platform-native manual equivalents below remain useful when deploying outside the managed registration CLI;
+manual registrations are intentionally not adopted automatically.
+
 ## Linux: systemd user unit
 
 Save as `~/.config/systemd/user/cmakeworkflow.service`, adjusting the executable path and budget.
@@ -74,7 +128,7 @@ systemctl --user stop cmakeworkflow.service
 
 The normal stop signals the Host so it can cancel and drain its children. Manual hard kills or service-manager
 termination can leave uncertain operations and stale endpoints. Inspect ownership before removing a stale
-socket; never unlink an occupied endpoint automatically. No service is installed by CMakeWorkflow itself.
+socket; never unlink an occupied endpoint automatically. This manual example does not install a managed registration; use `host service install` above for that lifecycle.
 
 ## macOS: launchd LaunchAgent
 
@@ -118,7 +172,7 @@ and an absolute executable command line such as:
 Use a dedicated **non-elevated build user** with its own tools/workspaces. The pipe remains `CurrentUserOnly`;
 clients must run as that same identity with compatible privilege. Do not register this arbitrary-code execution
 Host as LocalSystem or expose it across users. SCM registration, account credentials and service environment
-are administrator deployment tasks, not automatic CLI actions. In an interactive developer environment the
+are administrator deployment tasks; the managed CLI above prompts for the dedicated account's credential. In an interactive developer environment the
 foreground Host is simpler. Service stop deadlines, Event Log access, account/profile environment, named pipe
 access and NativeAOT service behavior require live Windows acceptance; no parity is implied by managed build.
 
@@ -149,6 +203,27 @@ must cancel and finalize the active process, retain the undispatched request, re
 allow restart at that endpoint. Windows SCM graceful stop is intentionally not simulated by Process.Kill.
 
 ### Live service-manager qualification (deployment-specific)
+
+The ordinary hosted CI lifecycle gate checks rendering, argument preservation, ownership refusal and the registration
+state machine with a controlled manager, and P10.D tests the actual managed/NativeAOT foreground daemon.
+The separate [P10 native service deployment](../../../.github/workflows/p10-service-deployment-live.yml) workflow attempts
+real user-manager install, drain/restart, upgrade to a distinct bundle, and uninstall on disposable Linux/macOS runners.
+Check the exact run before treating either platform as qualified. It deliberately does not install a Windows service
+as a hosted runner administrator; Windows requires the dedicated account acceptance below. The following acceptance is **opt-in** on an isolated test
+account; never run it against an active shared development Host. Install with the test resource budget above,
+ensure CMake is available to the service account, then run the native .NET acceptance harness from that same
+identity (on Windows it also requires explicit service start/stop/query permission granted by the operator):
+
+```text
+dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -- --host-service-manager-acceptance ABSOLUTE_CLI PRINTED_ENDPOINT
+```
+
+It submits an active process and a queued request, calls the real service stop/start commands, waits for the
+old PID to exit, verifies socket cleanup on Unix and stable durable identities, and explicitly retries the queued
+operation once. It fails on an ungraceful stop rather than treating a canceled manager operation as a passing drain.
+The test prints a retained evidence directory and operation IDs. Exercise upgrade to a second published bundle,
+repeat acceptance and uninstall using the managed commands; do not delete the previous bundle until validation
+is complete. Actual SCM/launchd/systemd results depend on the target machine and account.
 
 These are additional operator checks, not claims made by the hosted CI. Use an isolated test account and
 workspace with no valuable workloads. Install the NativeAOT executable and the reviewed service configuration

@@ -1,5 +1,6 @@
 using CMakeWorkflow.Core.Authority;
 using CMakeWorkflow.Host.Transport;
+using CMakeWorkflow.Host.Workflows;
 using Microsoft.Extensions.Logging;
 
 namespace CMakeWorkflow.Host;
@@ -14,9 +15,12 @@ public static class HostCommand
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(args);
-        return args is ["serve", ..]
-            ? ServeAsync(args, administration, ct)
-            : HostClientCommand.ExecuteAsync(args, ct);
+        return args switch
+        {
+            ["serve", ..] => ServeAsync(args, administration, ct),
+            ["service", .. string[] tail] => HostServiceCommand.ExecuteAsync(tail, ct),
+            _ => HostClientCommand.ExecuteAsync(args, ct)
+        };
     }
 
     private static async Task<int> ServeAsync(string[] args, IWorkspaceAdministration? administration,
@@ -24,21 +28,26 @@ public static class HostCommand
     {
         string? endpoint = null;
         bool stdio = false;
+        string? budget = null, parallelism = null, queue = null;
         for (int i = 1; i < args.Length; i++)
         {
             switch (args[i])
             {
                 case "--endpoint" when i + 1 < args.Length: endpoint = args[++i]; break;
                 case "--stdio" when !stdio: stdio = true; break;
+                case "--cpu-budget" when i + 1 < args.Length && budget is null: budget = args[++i]; break;
+                case "--build-parallelism" when i + 1 < args.Length && parallelism is null: parallelism = args[++i]; break;
+                case "--queue-permits" when i + 1 < args.Length && queue is null: queue = args[++i]; break;
                 default: throw new ArgumentException($"Invalid host option: {args[i]}");
             }
         }
 
+        HostResourceOptions? resources = HostResourceConfiguration.Read(budget, parallelism, queue);
         if (stdio)
         {
-            if (endpoint is not null)
+            if (endpoint is not null || resources is not null)
             {
-                throw new ArgumentException("--stdio cannot be combined with --endpoint.");
+                throw new ArgumentException("--stdio cannot be combined with --endpoint or persistent resource options.");
             }
 
             using ILoggerFactory logging = HostLogging.CreateFactory();
@@ -53,7 +62,7 @@ public static class HostCommand
             throw new ArgumentException("--endpoint is required.");
         }
 
-        await PersistentHostLifetime.RunAsync(endpoint, administration, ct);
+        await PersistentHostLifetime.RunAsync(endpoint, administration, resources, ct);
         return 0;
     }
 }

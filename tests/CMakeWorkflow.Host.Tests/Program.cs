@@ -22,6 +22,12 @@ if (args is ["--node-execution-tests"])
     return;
 }
 
+if (args is ["--host-service-manager-acceptance", string serviceCli, string serviceEndpoint])
+{
+    await DaemonAcceptanceTests.RunServiceManagerAsync(serviceCli, serviceEndpoint);
+    return;
+}
+
 if (args is ["--host-daemon-acceptance", string daemonCli])
 {
     await DaemonAcceptanceTests.RunAsync(daemonCli);
@@ -40,9 +46,16 @@ if (args is ["--host-resource-tests"])
     return;
 }
 
+if (args is ["--host-service-deployment-tests"])
+{
+    await HostServiceDeploymentTests.RunAsync();
+    return;
+}
+
 if (args is ["--host-lifecycle-tests"])
 {
     await PersistentHostLifetimeTests.RunAsync();
+    await HostServiceDeploymentTests.RunAsync();
     return;
 }
 

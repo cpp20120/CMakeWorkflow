@@ -19,6 +19,23 @@ Choose a runtime identifier appropriate to the host; a native Windows executable
 source requires the SDK; a framework-dependent DLL requires a matching runtime. NativeAOT removes the .NET runtime
 deployment requirement but does not bundle CMake, Ninja, a C++ compiler or profiling tools.
 
+## Persistent Host service
+
+```text
+CMakeWorkflow host serve --endpoint PATH [--cpu-budget N --build-parallelism N --queue-permits N]
+CMakeWorkflow host service plan --executable PATH [--cpu-budget N --build-parallelism N --queue-permits N]
+CMakeWorkflow host service install --executable PATH [--account USER] [--cpu-budget N --build-parallelism N --queue-permits N] --yes
+CMakeWorkflow host service <start|stop|restart|uninstall> --yes
+CMakeWorkflow host service status
+CMakeWorkflow host service upgrade --executable NEW_PATH [--cpu-budget N --build-parallelism N --queue-permits N] --yes
+CMakeWorkflow host status --endpoint PATH [--workspace DIR] [--json]
+```
+
+The `service` commands manage the local systemd user unit, launchd LaunchAgent or Windows SCM registration.
+`plan` is read-only. Windows install requires a dedicated build account and interactive credential prompt.
+The executable is an already installed, versioned published bundle. Uninstall does not delete workspaces or toolchain
+state. Service manager status is not RPC readiness. See [daemon management](../host/daemon-management.md#managed-service-deployment-p10g).
+
 ## Inspect and execute native targets
 
 ```sh

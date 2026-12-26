@@ -1,0 +1,84 @@
+name: P10 native service deployment
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'src/CMakeWorkflow.Hosting/**'
+      - 'tests/CMakeWorkflow.Host.Tests/Transport/DaemonAcceptanceTests.cs'
+      - 'tests/CMakeWorkflow.Host.Tests/Transport/HostServiceDeploymentTests.cs'
+      - '.github/workflows/p10-service-deployment-live.yml'
+
+permissions:
+  contents: read
+
+# Actual user managers on disposable hosted machines. Windows SCM uses the documented isolated
+# build-account acceptance; do not register the test Host as the hosted runner's administrator.
+jobs:
+  unix-service:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, rid: linux-x64 }
+          - { os: macos-26, rid: osx-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Install Linux NativeAOT prerequisites and start the isolated user manager
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang zlib1g-dev
+          sudo loginctl enable-linger "$(id -un)"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          for attempt in {1..30}; do
+            if systemctl --user show-environment >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          systemctl --user show-environment >/dev/null
+          systemctl --user import-environment PATH
+          printf 'XDG_RUNTIME_DIR=%s\nDBUS_SESSION_BUS_ADDRESS=%s\nCMWF_SERVICE_ENDPOINT=%s/cmw/rpc.sock\n' \
+            "$XDG_RUNTIME_DIR" "$DBUS_SESSION_BUS_ADDRESS" "$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
+      - name: Verify the isolated macOS GUI manager and configure tool lookup
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          launchctl print "gui/$(id -u)" >/dev/null
+          launchctl setenv PATH "$PATH"
+          printf 'CMWF_SERVICE_ENDPOINT=%s/.cmw/rpc.sock\n' "$HOME" >> "$GITHUB_ENV"
+      - name: Build strict acceptance harness
+        run: dotnet build tests/CMakeWorkflow.Host.Tests -c Release -warnaserror -o out/service-harness
+      - name: Publish strict NativeAOT executable (Linux)
+        if: runner.os == 'Linux'
+        run: dotnet publish src/CMakeWorkflow -c Release -r ${{ matrix.rid }} -o out/service-v1 -warnaserror -p:TreatWarningsAsErrors=true
+      # Same .NET 10 dsymutil boundary as P13: use embedded symbols for live qualification, not release packaging.
+      - name: Publish strict NativeAOT executable (macOS)
+        if: runner.os == 'macOS'
+        run: dotnet publish src/CMakeWorkflow -c Release -r ${{ matrix.rid }} -o out/service-v1 -warnaserror -p:TreatWarningsAsErrors=true -p:StripSymbols=false
+      - name: Qualify distinct versioned bundles
+        shell: bash
+        run: cp -R out/service-v1 out/service-v2
+      - name: Plan and install the isolated native service
+        id: install
+        shell: bash
+        run: |
+          "$GITHUB_WORKSPACE/out/service-v1/CMakeWorkflow" host service plan --executable "$GITHUB_WORKSPACE/out/service-v1/CMakeWorkflow" --cpu-budget 4 --build-parallelism 2 --queue-permits 8
+          "$GITHUB_WORKSPACE/out/service-v1/CMakeWorkflow" host service install --executable "$GITHUB_WORKSPACE/out/service-v1/CMakeWorkflow" --cpu-budget 4 --build-parallelism 2 --queue-permits 8 --yes
+      - name: Verify real manager stop, restart and durable acceptance
+        run: dotnet out/service-harness/CMakeWorkflow.Host.Tests.dll "--host-service-manager-acceptance" "${{ github.workspace }}/out/service-v1/CMakeWorkflow" "${{ env.CMWF_SERVICE_ENDPOINT }}"
+      - name: Upgrade to a distinct installed bundle
+        shell: bash
+        run: '"$GITHUB_WORKSPACE/out/service-v1/CMakeWorkflow" host service upgrade --executable "$GITHUB_WORKSPACE/out/service-v2/CMakeWorkflow" --cpu-budget 4 --build-parallelism 2 --queue-permits 8 --yes'
+      - name: Verify upgraded executable identity and real manager lifecycle
+        run: dotnet out/service-harness/CMakeWorkflow.Host.Tests.dll "--host-service-manager-acceptance" "${{ github.workspace }}/out/service-v2/CMakeWorkflow" "${{ env.CMWF_SERVICE_ENDPOINT }}"
+      - name: Stop and uninstall only the managed service
+        if: always() && steps.install.outcome == 'success'
+        shell: bash
+        run: '"$GITHUB_WORKSPACE/out/service-v1/CMakeWorkflow" host service uninstall --yes'
