@@ -365,6 +365,7 @@ CMakeWorkflow env probe-etw user|kernel.cpu|kernel.scheduler [--json]
 
 ```text
 CMakeWorkflow host serve (--endpoint PATH | --stdio)
+CMakeWorkflow host service <plan|install|upgrade|start|stop|restart|status|uninstall> [--executable PATH] [--account USER] [--cpu-budget N --build-parallelism N --queue-permits N] [--yes]
 CMakeWorkflow host doctor --endpoint PATH [--workspace DIR] [--profile NAME]... [--install-dir DIR] [--json]
 CMakeWorkflow host fix --endpoint PATH [--workspace DIR] [--profile NAME]... [--install-dir DIR] [--json]
   [--pm NAME] [--no-fallback] [--yes] [--dry-run]
@@ -372,6 +373,10 @@ CMakeWorkflow host bridge --stdio --endpoint PATH
 ```
 
 - `serve` запускает Host. `--endpoint` задаёт Unix-сокет или Windows named pipe, `--stdio` использует stdin/stdout.
+- `service` управляет systemd user unit, launchd LaunchAgent или Windows SCM. `plan` не меняет систему;
+  изменения требуют `--yes`, на Windows установка требует отдельный аккаунт и защищённый ввод credentials.
+  Upgrade переключает установленный bundle, uninstall не удаляет workspace/ledger/CAS.
+  [Deployment и live-проверки](../../en/host/daemon-management.md#managed-service-deployment-p10g).
 - `doctor` и `fix` подключаются к существующему Host. `--workspace` по умолчанию текущий каталог.
   `--profile` повторяется, `--install-dir` задаёт каталог установки инструментов, `--json` включает JSON-вывод.
 - `fix` формирует план и применяет его с `--yes`. `--dry-run` оставляет только план, даже если указан `--yes`.
