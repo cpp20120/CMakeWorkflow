@@ -56,8 +56,9 @@ internal static class DockerMaintenance
             try
             {
                 DockerExecutionSpec? spec = store.ReadProcessPlan(operation).Nodes.Single(node => node.Id == item.Node).Docker;
-                if (spec is not { Backend: DockerBackend.EngineHttp, CleanupOnExit: true, DaemonId: not null } ||
-                    spec.Kind is not (DockerOperationKind.ContainerCreate or DockerOperationKind.NetworkCreate) ||
+                if (spec is not { CleanupOnExit: true, DaemonId: not null } ||
+                    spec.Kind is not (DockerOperationKind.ContainerCreate or DockerOperationKind.NetworkCreate
+                        or DockerOperationKind.ComposeUp) ||
                     store.GetDispatchCheckpoint(operation) is null)
                 {
                     throw new InvalidDataException("No matching cleanup authority.");
@@ -80,6 +81,12 @@ internal static class DockerMaintenance
         using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(15));
         using EngineHttp engine = new(spec.Endpoint!);
+        if (spec.Kind == DockerOperationKind.ComposeUp)
+        {
+            await ComposeOwnership.CleanupAsync(engine, store, item, spec, deadline.Token);
+            return;
+        }
+
         await ApplyAsync(engine, item, spec, (state, id, reason) =>
             store.RecordDockerState(item, state, id, reason), deadline.Token);
     }

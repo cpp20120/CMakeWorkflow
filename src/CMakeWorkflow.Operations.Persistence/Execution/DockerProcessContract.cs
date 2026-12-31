@@ -29,7 +29,14 @@ internal static class DockerProcessContract
         }
         else if (spec.CleanupOnExit || spec.DaemonId is not null)
         {
-            throw new InvalidDataException("Daemon pinning and automatic cleanup require Engine HTTP.");
+            bool managedProject = kind is ComposeUp or ComposeReady or ComposeStart or ComposeStop or
+                ComposeRestart or ComposePs or ComposeExec or ComposeLogs;
+            bool volume = kind is VolumeCreate or VolumeInspect or VolumeRemove;
+            if ((!managedProject && !volume) || !Operand(spec.DaemonId) || !Operand(spec.Endpoint) ||
+                spec.CleanupOnExit != (kind == ComposeUp))
+            {
+                throw new InvalidDataException("Pinned CLI operations require an explicit local endpoint. Only ComposeUp can arm project cleanup.");
+            }
         }
 
         bool inventory = kind is ListOwnedContainers or ListOwnedNetworks or ListOwnedVolumes;
@@ -97,6 +104,11 @@ internal static class DockerProcessContract
 
     internal static void ValidateOwnership(Dictionary<string, ProcessWorkflowNode> table)
     {
+        if (table.Values.Count(step => step.Docker is { Kind: ComposeUp, CleanupOnExit: true }) > 1)
+        {
+            throw new InvalidDataException("Only one automatically managed Compose project is allowed per workflow.");
+        }
+
         foreach (ProcessWorkflowNode node in table.Values)
         {
             if (node.Docker is not { } target)

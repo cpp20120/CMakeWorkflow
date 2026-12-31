@@ -11,7 +11,8 @@ namespace CMakeWorkflow.Host.Execution;
 internal sealed record EngineContainerRequest(string Image, string[]? Cmd, Dictionary<string, string> Labels);
 internal sealed record EngineNetworkRequest(string Name, Dictionary<string, string> Labels);
 internal sealed record EngineCapabilities(string ID, string ApiVersion);
-internal sealed record EngineObject(string Id, string Name, string? Owner, string? Token, string State);
+internal sealed record EngineObject(string Id, string Name, string? Owner, string? Token, string State,
+    string? Project = null, string? Component = null);
 
 [JsonSourceGenerationOptions(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(EngineContainerRequest))]
@@ -178,7 +179,26 @@ internal sealed class EngineHttp : IDockerEngineBackend
         string? Label(string key) => labels.ValueKind == JsonValueKind.Object &&
             labels.TryGetProperty(key, out JsonElement value) ? value.GetString() : null;
         return new(RequireId(item), item.GetProperty("Name").GetString()!.TrimStart('/'), Label(Owner), Label(Token),
-            network ? "created" : item.GetProperty("State").GetProperty("Status").GetString()!);
+            network ? "created" : item.GetProperty("State").GetProperty("Status").GetString()!,
+            Label("com.docker.compose.project"), Label(network ? "com.docker.compose.network" : "com.docker.compose.service"));
+    }
+
+    internal async Task<string[]> ProjectIdsAsync(string project, bool network, CancellationToken cancellationToken)
+    {
+        string route = network ? "/networks?" : "/containers/json?all=true&";
+        string filter = Uri.EscapeDataString("{\"label\":[\"com.docker.compose.project=" + project + "\"]}");
+        JsonElement list = await SendAsync(HttpMethod.Get, prefix + route + "filters=" + filter, null, cancellationToken);
+        return [.. list.EnumerateArray().Select(RequireId)];
+    }
+
+    internal async Task VerifyVolumeAsync(string name, CancellationToken cancellationToken)
+    {
+        JsonElement volume = await SendAsync(HttpMethod.Get, prefix + "/volumes/" + name, null, cancellationToken);
+        if (volume.GetProperty("Name").GetString() != name ||
+            volume.GetProperty("Labels").GetProperty(Owner).GetString() != name)
+        {
+            throw new InvalidDataException("Docker volume identity mismatch.");
+        }
     }
 
     public async Task StartAsync(string id, CancellationToken cancellationToken) =>

@@ -107,12 +107,78 @@ internal static class DockerRecoveryTests
             Check(code == 0 && view.DockerCleanup is [{ State: "completed", ResourceId: not null }]);
             Check(await engine.InspectAsync(true, DockerProcessAdapter.Identity(operation), deadline.Token) is null);
             await CrashAsync(root, engine, caps, deadline.Token);
+            await ComposeFailureAsync(root, engine, caps, deadline.Token);
             Console.WriteLine("PASS live HTTP daemon pinning, native execution, network cleanup and restart sweep");
         }
         finally
         {
             temp.Delete(true);
         }
+    }
+
+    private static async Task ComposeFailureAsync(string root, EngineHttp engine, EngineCapabilities caps,
+        CancellationToken cancellationToken)
+    {
+        await File.WriteAllTextAsync(Path.Combine(root, "compose.yaml"), """
+            services:
+              target:
+                image: busybox:1.37
+                command: ["sleep", "180"]
+            """, cancellationToken);
+        DockerExecutionSpec up = new(ComposeUp)
+        {
+            Compose = new(),
+            DaemonId = caps.ID,
+            Endpoint = "unix:///var/run/docker.sock",
+            CleanupOnExit = true
+        };
+        DockerExecutionSpec exec = up with { Kind = ComposeExec, CleanupOnExit = false, Service = "target" };
+        foreach (bool cancel in new[] { false, true })
+        {
+            string key = cancel ? "cancel-compose" : "fail-compose";
+            DockerWorkflowDefinition graph = new([
+                new("up") { Docker = up, TimeoutSeconds = 30 },
+                new("exec")
+                {
+                    Docker = exec,
+                    Arguments = cancel ? ["sleep", "90"] : ["false"],
+                    Dependencies = ["up"]
+                }
+            ]);
+            string manifest = Path.Combine(root, key + ".json");
+            string output = Path.Combine(root, key);
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(graph, DockerWorkflowJson.Default.DockerWorkflowDefinition);
+            await File.WriteAllBytesAsync(manifest, bytes, cancellationToken);
+            DurableImmutableRequest request = ProcessWorkflowDomain.Admission(new("process", key, manifest,
+                ProcessWorkflowRecovery.Hash(bytes), 1, output));
+            string operation;
+            using (DurableAcceptanceStore store = new(root, false, ProcessCheckpointEvidenceCodec.Instance))
+            {
+                operation = store.AcceptImmutable(request).OperationId;
+            }
+
+            using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            Task<int> run = DurableProcessWorkflowExecutor.ExecuteAcceptedAsync(root, operation, request, 1, stop.Token);
+            if (cancel)
+            {
+                while (!run.IsCompleted && !File.Exists(Path.Combine(output, "process_0001.stdout.log")))
+                {
+                    await Task.Delay(100, cancellationToken);
+                }
+
+                await stop.CancelAsync();
+            }
+
+            int code = await run;
+            using DurableAcceptanceStore reopened = new(root, readOnly: true);
+            DockerIntent item = reopened.DockerIntents(operation, false).Single();
+            Check(code == (cancel ? 130 : 1) && item.State == "completed");
+            string project = ComposeOwnership.Project(item);
+            Check((await engine.ProjectIdsAsync(project, false, cancellationToken)).Length == 0);
+            Check((await engine.ProjectIdsAsync(project, true, cancellationToken)).Length == 0);
+        }
+
+        Console.WriteLine("PASS managed Compose cleanup on failure and cancellation");
     }
 
     private static async Task CrashAsync(string root, EngineHttp engine, EngineCapabilities caps,

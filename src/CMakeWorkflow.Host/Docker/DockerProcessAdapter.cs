@@ -19,7 +19,9 @@ internal static class DockerProcessAdapter
         string operationId, CancellationToken cancellationToken)
     {
         DockerExecutionSpec spec = node.Docker!;
-        string name = Identity(operationId);
+        string name = spec.DaemonId is null
+            ? Identity(operationId)
+            : await ComposeOwnership.BindAsync(node, manifest, paths, operationId, cancellationToken);
         string target = await DockerResourceIdentity.ResolveAsync(node, manifest, reports, paths, output, operationId,
             cancellationToken);
         const string owner = "{{index .Labels \"org.cmakeworkflow.run\"}}";

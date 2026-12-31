@@ -444,6 +444,12 @@ internal static class ProcessWorkflowRunner
                 result.Status = execution.ExitCode == 0 && execution.StartError is null ? "succeeded" : "failed";
                 result.Error = credentials?.Redact(execution.StartError?.Message) ?? execution.StartError?.Message ??
                     (execution.ExitCode != 0 ? "Process exited with code " + execution.ExitCode : null);
+                if (node.Docker is { Kind: DockerOperationKind.ComposeUp, CleanupOnExit: true } &&
+                    result.Status == "succeeded" && persistence is not null)
+                {
+                    ComposeOwnership.Acknowledge(persistence, node.Id);
+                }
+
                 capture?.Publish(stdout, node.Docker!, result, persistence?.OperationId ?? output);
                 if (node.Docker is not null && result.Status == "succeeded")
                 {

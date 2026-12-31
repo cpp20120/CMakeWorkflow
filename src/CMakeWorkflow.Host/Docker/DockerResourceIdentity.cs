@@ -58,6 +58,17 @@ internal static class DockerResourceIdentity
         }
 
         string name = DockerProcessAdapter.Identity(store.UsesNativeProcessCheckpoints ? prior : dispatch.RunDirectory);
+        if (spec.ComposeLabels)
+        {
+            ProcessWorkflowNode? project = store.ReadProcessPlan(prior).Nodes.SingleOrDefault(node =>
+                node.Docker is { Kind: DockerOperationKind.ComposeUp, CleanupOnExit: true } docker &&
+                docker.Endpoint == spec.Endpoint);
+            if (project is not null)
+            {
+                name = ComposeOwnership.Project(store.DockerIntents(prior, false).Single(item => item.Node == project.Id));
+            }
+        }
+
         return spec.ComposeLabels ? "label=com.docker.compose.project=" + name : "label=org.cmakeworkflow.run=" + name;
     }
 }
