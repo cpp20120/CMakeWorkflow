@@ -19,11 +19,13 @@
           "arguments":{"$ref":"#/$defs/list"},
           "timeoutSeconds":{"type":["integer","null"],"minimum":1,"maximum":86400},
           "exclusive":{"type":"boolean"},
+          "cMakeBuildDirectory":{"type":"string","minLength":1},
           "docker":{"anyOf":[{"$ref":"#/$defs/docker"},{"type":"null"}]},
           "node":{"type":["object","null"]},
           "dotNet":{"type":["object","null"]}
         },
         "oneOf":[
+          {"required":["cMakeBuildDirectory"]},
           {"required":["docker"],"properties":{"docker":{"type":"object"}}},
           {"required":["node"],"properties":{"node":{"type":"object"}}},
           {"required":["dotNet"],"properties":{"dotNet":{"type":"object"}}}
@@ -45,6 +47,9 @@
           "ComposePs","ComposeLogs","ComposeExec","ComposeJob",
           "ListOwnedContainers","ListOwnedNetworks","ListOwnedVolumes"
         ]},
+        "backend":{"enum":["Cli","EngineHttp"]},
+        "cleanupOnExit":{"type":"boolean"},
+        "daemonId":{"type":"string","minLength":1},
         "directory":{"type":"string"},
         "context":{"type":["string","null"]},
         "endpoint":{"type":["string","null"]},
@@ -63,6 +68,21 @@
         }
       },
       "allOf":[{
+        "if":{"required":["backend"],"properties":{"backend":{"const":"EngineHttp"}}},
+        "then":{
+          "required":["endpoint"],
+          "properties":{
+            "kind":{"enum":["Version","ContainerCreate","ContainerStart","ContainerInspect","ContainerWait","NetworkCreate","NetworkInspect"]},
+            "endpoint":{"type":"string","pattern":"^(unix:///|npipe:////[.]/pipe/|https://)"},
+            "context":{"type":"null"}
+          },
+          "if":{"properties":{"kind":{"const":"Version"}}},
+          "else":{"required":["daemonId"]}
+        }
+      },{
+        "if":{"required":["cleanupOnExit"],"properties":{"cleanupOnExit":{"const":true}}},
+        "then":{"required":["daemonId","endpoint"],"properties":{"kind":{"enum":["ContainerCreate","NetworkCreate","ComposeUp"]}}}
+      },{
         "if":{"properties":{"kind":{"enum":["ListOwnedContainers","ListOwnedNetworks","ListOwnedVolumes"]}}},
         "then":{"required":["inspectOperationId"]},
         "else":{"not":{"anyOf":[{"required":["inspectOperationId"]},{"required":["composeLabels"]}]}}

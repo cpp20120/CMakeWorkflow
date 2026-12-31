@@ -2165,3 +2165,5 @@ composition. See the [Node.js workflow reference](../en/toolchains/node-workflow
 `CMakeWorkflow.Contracts.Docker` exposes DockerOperationKind, DockerExecutionSpec, ComposeProject, DockerWorkflowStep, DockerWorkflowDefinition and DockerWorkflowJson. WorkflowService.PrepareDockerAsync stages a graph. Workflow.ComposeDocker and WorkflowManifest.ToDockerDefinition support scripting.
 
 DockerExecutionSpec.InspectOperationId and ComposeLabels select a prior dispatch for ListOwnedContainers, ListOwnedNetworks and ListOwnedVolumes. See [restart inventory](../en/workflows/docker.md#inventory-after-a-restart).
+
+P14 also adds DockerBackend, DockerExecutionSpec.Backend, DaemonId and CleanupOnExit. DockerWorkflowStep.CMakeBuildDirectory builds an existing configured tree. OperationOverview.DockerCleanup carries optional DockerCleanupStatus snapshots through operations/overview. ResourceId identifies the full Engine ID or the managed Compose namespace. A null collection means no recorded cleanup intent.

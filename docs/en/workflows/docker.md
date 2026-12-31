@@ -36,9 +36,9 @@ Use `snapshot.PrepareAsync` or `WorkflowService.PrepareDockerAsync` with the con
 
 ## Interruption and recovery
 
-A failed prerequisite blocks ordinary teardown. On cancellation, timeout, lost daemon connection or Host interruption, preserve the operation ID, logs and target context. Derive the namespace as `cmwf-` plus the first 32 lowercase hexadecimal characters of SHA-256 over the UTF-8 operation ID. Inspect with `docker ps -a --filter label=org.cmakeworkflow.run=NAME` and `docker compose -p NAME ps -a` with the original project files. Check networks and volumes separately. Verify ownership and daemon identity before manual cleanup. Do not replay an uncertain operation.
+A failed prerequisite blocks ordinary teardown. On cancellation, timeout, lost daemon connection or Host interruption, preserve the operation ID, logs and target context. For default CLI projects derive the namespace as `cmwf-` plus the first 32 lowercase hexadecimal characters of SHA-256 over the UTF-8 operation ID. Inspect with `docker ps -a --filter label=org.cmakeworkflow.run=NAME` and `docker compose -p NAME ps -a` with the original project files. Check networks and volumes separately. Verify ownership and daemon identity before manual cleanup. Do not replay an uncertain operation.
 
-This preview lacks automatic orphan reconciliation, guaranteed finalizers, daemon-wide resource locks, integrated CMake-domain nodes and a platform capability matrix. See [ADR 0031](../../adr/0031-docker-process-provider.md).
+This preview has no daemon-wide resource locks or guarantee of immediate cleanup when a daemon or Host is offline. Automatic reconciliation is opt-in. See [ADR 0031](../../adr/0031-docker-process-provider.md).
 
 ## Local qualification
 
@@ -64,3 +64,52 @@ This submits a separate read-only Docker workflow. The CLI derives context, endp
 Inventory never repeats a prior command, changes its outcome or deletes resources. It cannot prove a build or exec stopped. It excludes unlabelled objects, external Compose resources and images. For SDK workflows use ListOwnedContainers, ListOwnedNetworks or ListOwnedVolumes with inspectOperationId and the original context or endpoint. Set composeLabels to true for Compose projects.
 
 Engine container and network operations use the full ID from the prerequisite creation artifact. A missing, ambiguous or altered artifact prevents dispatch. Named volumes and Compose operations still rely on names and labels. Keep their daemon and configuration stable until teardown.
+
+## Engine HTTP and managed cleanup
+
+Run the Linux probe in a fresh copy of the examples directory.
+
+```console
+CMakeWorkflow workflow docker run . http.json probe-results probe-1
+```
+
+Read ID and ApiVersion from the probe stdout. Use the actual ID in each resource step. The EngineHttp subset includes Version, NetworkCreate, NetworkInspect, ContainerCreate, ContainerStart, ContainerInspect and ContainerWait. Images must already exist for HTTP creation. Use the CLI backend for pull, build, credential helper support and other commands. Context names are CLI-only.
+
+```json
+{
+  "schemaVersion": 1,
+  "domain": "process",
+  "nodes": [{
+    "id": "network",
+    "docker": {
+      "kind": "NetworkCreate",
+      "backend": "EngineHttp",
+      "endpoint": "unix:///var/run/docker.sock",
+      "daemonId": "REPLACE_WITH_PROBE_ID",
+      "cleanupOnExit": true
+    }
+  }]
+}
+```
+
+CleanupOnExit is explicit permission to remove this run's managed containers, including running containers, and its networks after success, failure, cancellation or interruption. For managed Compose use backend Cli with a local endpoint, daemonId and cleanupOnExit on ComposeUp. Repeat the same endpoint and ID on each downstream Compose step, omit cleanupOnExit there and omit ComposeDown. Managed project names appear in cleanup-status. Do not mix managed and ordinary Compose projects on one endpoint. Pinned volumes require the same endpoint and daemonId on create, inspect and explicitly authorized remove. No automatic volume removal occurs.
+
+```console
+CMakeWorkflow workflow docker cleanup-status . OPERATION
+```
+
+An empty array means no recorded intent. Exit 4 indicates a pending observation. The states are interrupted (creation uncertain), running (active ownership), orphaned (remaining resource or mismatch), unknown (observation unavailable) and completed (verified cleanup). Each new Host workspace session schedules a sweep. Status can race that sweep. Recheck after daemon connectivity returns. The command does not retry the original workload.
+
+For SSH execution, stage the manifest through the connected Host. Workspace files and local socket names are resolved there. Bind mounts refer to paths on the Docker daemon machine. An HTTPS origin must match CMWF_DOCKER_HTTPS_ENDPOINT on the Host exactly. Use a protected gateway with a trusted certificate. This implementation supplies no client certificates. Never expose an unauthenticated daemon to the network. Windows pipe and remote TLS paths still require platform acceptance.
+
+## Mixed DAG on Linux
+
+Copy examples/docker/mixed to an empty workspace. From the repository root, replace WORKSPACE with that path. The explicit --provision option resolves and downloads managed Node.js and .NET toolchains. Alternatively pass their approved lock digests in that order. Use the same CMAKEWORKFLOW_TOOL_STORE for authoring and execution.
+
+```console
+cmake -S WORKSPACE/native -B WORKSPACE/build -G Ninja
+dotnet run --file examples/scripting/docker/mixed.cs -c Release -- WORKSPACE --provision
+CMakeWorkflow workflow docker run WORKSPACE WORKSPACE/mixed.json WORKSPACE/results mixed-1 --jobs 3
+```
+
+The example builds a native executable, writes a version marker from an MSBuild target and generates a JS bundle. Compose mounts the outputs read-only. A health check gates an exec that measures all three files. The graph collects logs and tears down the project. Use a fresh copy for each run because existing declared artifacts are rejected.

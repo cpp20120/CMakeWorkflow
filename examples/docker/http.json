@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "domain": "process",
+  "nodes": [
+    {
+      "id": "probe",
+      "timeoutSeconds": 10,
+      "docker": {
+        "backend": "EngineHttp",
+        "endpoint": "unix:///var/run/docker.sock",
+        "kind": "Version"
+      }
+    }
+  ]
+}

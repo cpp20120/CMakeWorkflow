@@ -3502,3 +3502,5 @@ See [ADR 0029](../adr/0029-ecosystem-providers.md) for composition, persistence,
 DockerProcessContract validates admission. DockerProcessAdapter, ComposeAdapter and DockerCapture prepare supervised launches and project evidence inside the Host. See [ADR 0031](../adr/0031-docker-process-provider.md).
 
 DockerResourceIdentity verifies creation evidence for container and network consumers and resolves inventory selectors from the prior dispatch ledger.
+
+EngineHttp implements IDockerEngineBackend. DockerHttpExecution runs after process dispatch authorization. ComposeAdapter implements IComposeBackend for the official CLI. DockerMaintenance and ComposeOwnership observe resources and reconcile explicit intents using the existing operation lease. DurableAcceptanceStore.Docker stores and conditionally updates those intents.

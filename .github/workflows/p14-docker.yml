@@ -53,6 +53,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet build src/CMakeWorkflow -c Release -warnaserror
+      - run: mkdir -p out/p14-tools out/p14-cas
       - run: cmake -S examples/docker/mixed/native -B examples/docker/mixed/build -G Ninja
       - run: dotnet run --file examples/scripting/docker/mixed.cs -c Release -- examples/docker/mixed --provision
       - name: Run three build providers and the Compose integration gate
