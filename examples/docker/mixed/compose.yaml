@@ -1,0 +1,13 @@
+services:
+  probe:
+    image: busybox:1.37
+    command: ["sleep", "180"]
+    volumes:
+      - ./build:/out/native:ro
+      - ./net:/out/net:ro
+      - ./js:/out/js:ro
+    healthcheck:
+      test: ["CMD", "test", "-x", "/out/native/native"]
+      interval: 1s
+      timeout: 1s
+      retries: 10

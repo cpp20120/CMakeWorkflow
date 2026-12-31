@@ -13,11 +13,22 @@ using CMakeWorkflow.Scripting;
 Check(!JsonSerializer.IsReflectionEnabledByDefault, "reflection disabled");
 TestComposition();
 WorkflowManifest docker = Workflow.Define("docker", ".").ComposeDocker([
-    new("probe") { Docker = new(DockerOperationKind.Version) },
+    new("native") { CMakeBuildDirectory = "build" },
+    new("probe")
+    {
+        Docker = new(DockerOperationKind.Version)
+        {
+            Backend = DockerBackend.EngineHttp,
+            Endpoint = "unix:///var/run/docker.sock"
+        },
+        Dependencies = ["native"]
+    },
     new("unused") { Docker = new(DockerOperationKind.ComposeVersion) },
     new("config") { Docker = new(DockerOperationKind.ComposeConfig) { Compose = new() }, Dependencies = ["probe"] }
 ], "config");
-Check(docker.ToDockerDefinition().Nodes.Length == 2, "Docker dependency closure");
+Check(docker.ToDockerDefinition().Nodes is
+    [{ CMakeBuildDirectory: "build" }, { Docker.Backend: DockerBackend.EngineHttp }, { Id: "config" }],
+    "Docker dependency closure");
 TestArtifactPrerequisites();
 TestScopes();
 TestFormatGate();

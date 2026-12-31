@@ -6,6 +6,8 @@ on:
       - '**/*Docker*'
       - '**/Docker/**'
       - 'examples/docker/**'
+      - 'examples/scripting/docker/**'
+      - 'schemas/docker-workflow-v1.schema.json'
       - '.github/workflows/p14-docker.yml'
 permissions:
   contents: read
@@ -39,3 +41,20 @@ jobs:
       - run: dotnet run -c Release --project tests/CMakeWorkflow.Host.Tests -- --docker-live
       - run: dotnet publish tests/CMakeWorkflow.Scripting.AotSmoke -r linux-x64 -c Release -warnaserror -o out/p14
       - run: out/p14/CMakeWorkflow.Scripting.AotSmoke --self-test
+  mixed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CMAKEWORKFLOW_TOOL_STORE: ${{ github.workspace }}/out/p14-tools
+      CMAKEWORKFLOW_ARTIFACT_CAS: ${{ github.workspace }}/out/p14-cas
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build src/CMakeWorkflow -c Release -warnaserror
+      - run: cmake -S examples/docker/mixed/native -B examples/docker/mixed/build -G Ninja
+      - run: dotnet run --file examples/scripting/docker/mixed.cs -c Release -- examples/docker/mixed --provision
+      - name: Run three build providers and the Compose integration gate
+        working-directory: examples/docker/mixed
+        run: dotnet ../../../src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll workflow docker run . mixed.json results mixed-ci --jobs 3
