@@ -24,6 +24,12 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Resolve macOS temporary directory for native persistence tests
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          physical_tmp="$(cd -P -- "${TMPDIR:-/tmp}" && pwd -P)"
+          printf 'TMPDIR=%s/\n' "${physical_tmp%/}" >> "$GITHUB_ENV"
       - run: dotnet build tests/CMakeWorkflow.Host.Tests -c Release -warnaserror
       - run: dotnet run --no-build -c Release --project tests/CMakeWorkflow.Host.Tests -- --docker-tests
       - run: dotnet run --no-build -c Release --project tests/CMakeWorkflow.Host.Tests -- --node-execution-tests
