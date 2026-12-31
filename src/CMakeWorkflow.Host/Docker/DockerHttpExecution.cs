@@ -33,6 +33,10 @@ internal static class DockerHttpExecution
             case (DockerOperationKind.Version, DockerBackend.EngineHttp):
                 text = JsonSerializer.Serialize(caps, EngineJson.Default.EngineCapabilities);
                 break;
+            case (ImageInspect, DockerBackend.EngineHttp):
+                text = JsonSerializer.Serialize(await engine.InspectImageAsync(spec.Image!, cancellationToken),
+                    EngineJson.Default.String);
+                break;
             case (NetworkCreate, DockerBackend.EngineHttp):
             case (ContainerCreate, DockerBackend.EngineHttp):
                 DockerIntent? intent = spec.CleanupOnExit
@@ -50,6 +54,7 @@ internal static class DockerHttpExecution
             case (NetworkInspect, DockerBackend.EngineHttp):
             case (ContainerInspect, DockerBackend.EngineHttp):
             case (ContainerStart, DockerBackend.EngineHttp):
+            case (ContainerStop, DockerBackend.EngineHttp):
             case (ContainerWait, DockerBackend.EngineHttp):
                 EngineObject? found = await engine.InspectAsync(spec.Kind == NetworkInspect, target, cancellationToken);
                 if (found is null || found.Id != target || found.Name != name || found.Owner != name)
@@ -61,6 +66,10 @@ internal static class DockerHttpExecution
                 if (spec.Kind == ContainerStart)
                 {
                     await engine.StartAsync(target, cancellationToken);
+                }
+                else if (spec.Kind == ContainerStop)
+                {
+                    await engine.StopAsync(target, cancellationToken);
                 }
                 else if (spec.Kind == ContainerWait)
                 {

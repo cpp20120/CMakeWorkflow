@@ -17,6 +17,7 @@ internal sealed record EngineObject(string Id, string Name, string? Owner, strin
 [JsonSourceGenerationOptions(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(EngineContainerRequest))]
 [JsonSerializable(typeof(EngineNetworkRequest))]
+[JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(EngineCapabilities))]
 internal partial class EngineJson : JsonSerializerContext;
 
@@ -26,6 +27,8 @@ internal interface IDockerEngineBackend : IDisposable
     Task<string> CreateAsync(DockerExecutionSpec spec, string name, string token, string[] arguments,
         CancellationToken cancellationToken);
     Task<EngineObject?> InspectAsync(bool network, string id, CancellationToken cancellationToken);
+    Task<string> InspectImageAsync(string image, CancellationToken cancellationToken);
+    Task StopAsync(string id, CancellationToken cancellationToken);
     Task StartAsync(string id, CancellationToken cancellationToken);
     Task<int> WaitAsync(string id, CancellationToken cancellationToken);
     Task RemoveAsync(bool network, string id, CancellationToken cancellationToken);
@@ -200,6 +203,24 @@ internal sealed class EngineHttp : IDockerEngineBackend
             throw new InvalidDataException("Docker volume identity mismatch.");
         }
     }
+
+    public async Task<string> InspectImageAsync(string image, CancellationToken cancellationToken)
+    {
+        if (image.Split('/').Any(part => part is "" or "." or ".."))
+        {
+            throw new InvalidDataException("Invalid image reference.");
+        }
+
+        JsonElement response = await SendAsync(HttpMethod.Get,
+            prefix + "/images/" + Uri.EscapeDataString(image) + "/json", null, cancellationToken);
+        return response.GetProperty("Id").GetString() is { Length: 71 } id &&
+               id.StartsWith("sha256:", StringComparison.Ordinal) && id[7..].All(char.IsAsciiHexDigitLower)
+            ? id
+            : throw new InvalidDataException("Expected a SHA-256 Docker image ID.");
+    }
+
+    public async Task StopAsync(string id, CancellationToken cancellationToken) =>
+        _ = await SendAsync(HttpMethod.Post, prefix + "/containers/" + id + "/stop", null, cancellationToken);
 
     public async Task StartAsync(string id, CancellationToken cancellationToken) =>
         _ = await SendAsync(HttpMethod.Post, prefix + "/containers/" + id + "/start", null, cancellationToken);

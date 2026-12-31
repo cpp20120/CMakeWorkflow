@@ -76,13 +76,23 @@ internal static class DockerRecoveryTests
             DaemonId = caps.ID,
             CleanupOnExit = true
         };
+        DockerExecutionSpec startContainer = create with { Kind = ContainerStart, CleanupOnExit = false };
         DockerWorkflowDefinition graph = new([
-            new("create") { Docker = create },
+            new("image") { Docker = create with { Kind = ImageInspect, CleanupOnExit = false, Image = "busybox:1.37" } },
+            new("create") { Docker = create, Dependencies = ["image"] },
             new("inspect")
             {
                 Docker = create with { Kind = NetworkInspect, CleanupOnExit = false },
                 Dependencies = ["create"]
-            }
+            },
+            new("container")
+            {
+                Docker = create with { Kind = ContainerCreate, Image = "busybox:1.37" },
+                Arguments = ["sleep", "120"],
+                Dependencies = ["inspect"]
+            },
+            new("start") { Docker = startContainer, Dependencies = ["container"] },
+            new("stop") { Docker = startContainer with { Kind = ContainerStop }, Dependencies = ["start"] }
         ]);
         DirectoryInfo temp = Directory.CreateTempSubdirectory("cmwf-engine-");
         try
@@ -104,7 +114,8 @@ internal static class DockerRecoveryTests
             WorkspaceReadPaths paths = new(root);
             Check(!await DockerMaintenance.RecoverAsync(paths, deadline.Token));
             OperationOverview view = await OperationOverviewReader.ReadAsync(paths, operation, deadline.Token);
-            Check(code == 0 && view.DockerCleanup is [{ State: "completed", ResourceId: not null }]);
+            Check(code == 0 && view.DockerCleanup is { Length: 2 } cleanup &&
+                  cleanup.All(item => item is { State: "completed", ResourceId: not null }));
             Check(await engine.InspectAsync(true, DockerProcessAdapter.Identity(operation), deadline.Token) is null);
             await CrashAsync(root, engine, caps, deadline.Token);
             await ComposeFailureAsync(root, engine, caps, deadline.Token);
@@ -312,6 +323,10 @@ internal static class DockerRecoveryTests
         public Task<string> CreateAsync(DockerExecutionSpec spec, string name, string token, string[] arguments,
             CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task<string> InspectImageAsync(string image, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task StopAsync(string id, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task StartAsync(string id, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<int> WaitAsync(string id, CancellationToken cancellationToken) => throw new NotSupportedException();
         public void Dispose()

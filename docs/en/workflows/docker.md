@@ -73,7 +73,7 @@ Run the Linux probe in a fresh copy of the examples directory.
 CMakeWorkflow workflow docker run . http.json probe-results probe-1
 ```
 
-Read ID and ApiVersion from the probe stdout. Use the actual ID in each resource step. The EngineHttp subset includes Version, NetworkCreate, NetworkInspect, ContainerCreate, ContainerStart, ContainerInspect and ContainerWait. Images must already exist for HTTP creation. Use the CLI backend for pull, build, credential helper support and other commands. Context names are CLI-only.
+Read ID and ApiVersion from the probe stdout. Use the actual ID in each resource step. The EngineHttp subset includes Version, ImageInspect, NetworkCreate, NetworkInspect, ContainerCreate, ContainerStart, ContainerStop, ContainerInspect and ContainerWait. Images must already exist for HTTP creation. Use the CLI backend for pull, build, credential helper support and other commands. Context names are CLI-only.
 
 ```json
 {
