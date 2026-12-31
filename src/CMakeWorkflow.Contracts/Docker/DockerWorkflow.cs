@@ -12,7 +12,8 @@ public enum DockerOperationKind
     ContainerLogs, ContainerExec, NetworkCreate, NetworkInspect, NetworkRemove,
     VolumeCreate, VolumeInspect, VolumeRemove, ComposeVersion, ComposeConfig, ComposeBuild,
     ComposePull, ComposeUp, ComposeReady, ComposeStart, ComposeStop, ComposeRestart, ComposeDown,
-    ComposePs, ComposeLogs, ComposeExec, ComposeJob
+    ComposePs, ComposeLogs, ComposeExec, ComposeJob,
+    ListOwnedContainers, ListOwnedNetworks, ListOwnedVolumes
 }
 
 public sealed record ComposeProject
@@ -30,6 +31,12 @@ public sealed record DockerExecutionSpec(DockerOperationKind Kind)
     public string? Service { get; init; }
     public string Directory { get; init => field = value ?? "."; } = ".";
     public ComposeProject? Compose { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? InspectOperationId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ComposeLabels { get; init; }
+
     public bool AuthorizeRemoval { get; init; }
 }
 

@@ -10,6 +10,15 @@ internal static class DockerProcessContract
     {
         DockerExecutionSpec spec = node.Docker!;
         DockerOperationKind kind = spec.Kind;
+        bool inventory = kind is ListOwnedContainers or ListOwnedNetworks or ListOwnedVolumes;
+        if (inventory
+                ? !Guid.TryParseExact(spec.InspectOperationId, "N", out Guid prior) ||
+                  prior.ToString("N") != spec.InspectOperationId
+                : spec.InspectOperationId is not null || spec.ComposeLabels)
+        {
+            throw new InvalidDataException("Expected a canonical prior operation ID only on Docker inventory steps.");
+        }
+
         if (node.Executable is not null || node.WorkingDirectory is not null || node.Environment is not null ||
             !Enum.IsDefined(kind) || kind == Unspecified || !Operand(spec.Directory) ||
             (spec.Context is not null && !Operand(spec.Context)) ||
@@ -24,7 +33,7 @@ internal static class DockerProcessContract
             (node.Arguments is { Count: > 0 } && kind is not (ContainerCreate or ContainerExec or ComposeExec)) ||
             node.Arguments?.Any(arg => arg.Contains('\0', StringComparison.Ordinal)) == true ||
             (kind is ContainerRemove or VolumeRemove or NetworkRemove or ComposeDown) != spec.AuthorizeRemoval ||
-            (kind is >= ComposeConfig) != (spec.Compose is not null))
+            (kind is >= ComposeConfig and <= ComposeJob) != (spec.Compose is not null))
         {
             throw new InvalidDataException("Invalid Docker operation, operand or removal authorization.");
         }
@@ -78,6 +87,7 @@ internal static class DockerProcessContract
                 VolumeInspect => VolumeCreate,
                 VolumeRemove => VolumeInspect,
                 ComposeReady or ComposeStart or ComposeStop or ComposeRestart or ComposeDown or ComposePs or ComposeLogs or ComposeExec => ComposeUp,
+                ListOwnedContainers or ListOwnedNetworks or ListOwnedVolumes or
                 Unspecified or DockerOperationKind.Version or ContextInspect or ImageBuild or ImagePull or ImageInspect or ContainerCreate or NetworkCreate or VolumeCreate or ComposeVersion or ComposeConfig or ComposeBuild or ComposePull or ComposeUp or ComposeJob => Unspecified,
                 _ => throw new InvalidDataException("Unknown Docker operation.")
             };
@@ -86,35 +96,44 @@ internal static class DockerProcessContract
                 continue;
             }
 
-            Stack<string> pending = new(node.Dependencies ?? []);
-            HashSet<string> seen = new(StringComparer.Ordinal);
-            bool found = false;
-            while (pending.TryPop(out string? id))
+            _ = RequireProducer(table, node, owner);
+        }
+    }
+
+    internal static string RequireProducer(Dictionary<string, ProcessWorkflowNode> table, ProcessWorkflowNode node,
+        DockerOperationKind owner)
+    {
+        DockerExecutionSpec target = node.Docker!;
+        Stack<string> pending = new(node.Dependencies ?? []);
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        string? match = null;
+        while (pending.TryPop(out string? id))
+        {
+            if (!seen.Add(id) || !table.TryGetValue(id, out ProcessWorkflowNode? dependency))
             {
-                if (!seen.Add(id) || !table.TryGetValue(id, out ProcessWorkflowNode? dependency))
-                {
-                    continue;
-                }
-
-                if (dependency.Docker is { } producer && producer.Kind == owner &&
-                    producer.Context == target.Context && producer.Endpoint == target.Endpoint &&
-                    producer.Directory == target.Directory && SameProject(producer.Compose, target.Compose))
-                {
-                    found = true;
-                    break;
-                }
-
-                foreach (string parent in dependency.Dependencies ?? [])
-                {
-                    pending.Push(parent);
-                }
+                continue;
             }
 
-            if (!found)
+            if (dependency.Docker is { } producer && producer.Kind == owner &&
+                producer.Context == target.Context && producer.Endpoint == target.Endpoint &&
+                producer.Directory == target.Directory && SameProject(producer.Compose, target.Compose))
             {
-                throw new InvalidDataException($"Docker step requires a matching {owner} dependency.");
+                if (match is not null && owner is ContainerCreate or NetworkCreate)
+                {
+                    throw new InvalidDataException($"Ambiguous Docker {owner} dependencies.");
+                }
+
+                match = id;
+                continue;
+            }
+
+            foreach (string parent in dependency.Dependencies ?? [])
+            {
+                pending.Push(parent);
             }
         }
+
+        return match ?? throw new InvalidDataException($"Docker step requires a matching {owner} dependency.");
     }
 
     private static bool SameProject(ComposeProject? left, ComposeProject? right) =>

@@ -50,6 +50,7 @@ internal static class ComposeAdapter
             ComposeLogs => ["logs", "--no-color"],
             ComposeExec => ["exec", "-T", "--", spec.Service!, .. arguments!],
             ComposeJob => ["up", "--exit-code-from", spec.Service!, spec.Service!],
+            ListOwnedContainers or ListOwnedNetworks or ListOwnedVolumes or
             Unspecified or DockerOperationKind.Version or ContextInspect or ImageBuild or ImagePull or ImageInspect or ContainerCreate or ContainerStart or ContainerStop or ContainerInspect or ContainerWait or ContainerRemove or ContainerLogs or ContainerExec or NetworkCreate or NetworkInspect or NetworkRemove or VolumeCreate or VolumeInspect or VolumeRemove or ComposeVersion => throw new InvalidDataException("Expected a Compose project operation."),
             _ => throw new InvalidDataException("Unknown Compose operation.")
         };

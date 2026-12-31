@@ -42,13 +42,16 @@
           "ContainerRemove","ContainerLogs","ContainerExec","NetworkCreate","NetworkInspect","NetworkRemove",
           "VolumeCreate","VolumeInspect","VolumeRemove","ComposeVersion","ComposeConfig","ComposeBuild",
           "ComposePull","ComposeUp","ComposeReady","ComposeStart","ComposeStop","ComposeRestart","ComposeDown",
-          "ComposePs","ComposeLogs","ComposeExec","ComposeJob"
+          "ComposePs","ComposeLogs","ComposeExec","ComposeJob",
+          "ListOwnedContainers","ListOwnedNetworks","ListOwnedVolumes"
         ]},
         "directory":{"type":"string"},
         "context":{"type":["string","null"]},
         "endpoint":{"type":["string","null"]},
         "image":{"type":["string","null"]},
         "service":{"type":["string","null"]},
+        "inspectOperationId":{"type":"string","pattern":"^[0-9a-f]{32}$"},
+        "composeLabels":{"type":"boolean"},
         "authorizeRemoval":{"type":"boolean"},
         "compose":{
           "type":["object","null"],"additionalProperties":false,
@@ -59,6 +62,11 @@
           }
         }
       },
+      "allOf":[{
+        "if":{"properties":{"kind":{"enum":["ListOwnedContainers","ListOwnedNetworks","ListOwnedVolumes"]}}},
+        "then":{"required":["inspectOperationId"]},
+        "else":{"not":{"anyOf":[{"required":["inspectOperationId"]},{"required":["composeLabels"]}]}}
+      }],
       "if":{"properties":{"kind":{"enum":["ComposeDown","ContainerRemove","NetworkRemove","VolumeRemove"]}}},
       "then":{"required":["authorizeRemoval"],"properties":{"authorizeRemoval":{"const":true}}}
     }

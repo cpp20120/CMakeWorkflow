@@ -12,10 +12,14 @@ internal static class DockerProcessAdapter
     internal static string Identity(string operationId) =>
         "cmwf-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(operationId)))[..32];
 
-    internal static ProcessStartInfo Prepare(ProcessWorkflowNode node, WorkspaceReadPaths paths, string operationId)
+    internal static async Task<ProcessStartInfo> PrepareAsync(ProcessWorkflowNode node, ProcessWorkflowManifest manifest,
+        IReadOnlyDictionary<string, ProcessNodeReport> reports, WorkspaceReadPaths paths, string output,
+        string operationId, CancellationToken cancellationToken)
     {
         DockerExecutionSpec spec = node.Docker!;
         string name = Identity(operationId);
+        string target = await DockerResourceIdentity.ResolveAsync(node, manifest, reports, paths, output, operationId,
+            cancellationToken);
         const string owner = "{{index .Labels \"org.cmakeworkflow.run\"}}";
         string label = "org.cmakeworkflow.run=" + name;
         ProcessStartInfo info = new("docker")
@@ -47,19 +51,27 @@ internal static class DockerProcessAdapter
             ImagePull => ["image", "pull", spec.Image!],
             ImageInspect => ["image", "inspect", "--format", "{{json .Id}}", spec.Image!],
             ContainerCreate => ["container", "create", "--name", name, "--label", label, spec.Image!, .. node.Arguments ?? []],
-            ContainerStart => ["container", "start", name],
-            ContainerStop => ["container", "stop", name],
-            ContainerInspect => ["container", "inspect", "--format", "{{index .Config.Labels \"org.cmakeworkflow.run\"}} {{.State.Status}}", name],
-            ContainerWait => ["container", "wait", name],
-            ContainerRemove => ["container", "rm", name],
-            ContainerLogs => ["container", "logs", name],
-            ContainerExec => ["container", "exec", "--", name, .. node.Arguments!],
-            NetworkCreate => ["network", "create", "--label", label, name],
-            NetworkInspect => ["network", "inspect", "--format", owner + " {{.Id}}", name],
-            NetworkRemove => ["network", "rm", name],
+            ContainerStart => ["container", "start", target],
+            ContainerStop => ["container", "stop", target],
+            ContainerInspect => ["container", "inspect", "--format", "{{index .Config.Labels \"org.cmakeworkflow.run\"}} {{.State.Status}}", target],
+            ContainerWait => ["container", "wait", target],
+            ContainerRemove => ["container", "rm", target],
+            ContainerLogs => ["container", "logs", target],
+            ContainerExec => ["container", "exec", "--", target, .. node.Arguments!],
+            NetworkCreate => ["network", "create", "--label", label, target],
+            NetworkInspect => ["network", "inspect", "--format", owner + " {{.Id}}", target],
+            NetworkRemove => ["network", "rm", target],
             VolumeCreate => ["volume", "create", "--label", label, name],
             VolumeInspect => ["volume", "inspect", "--format", owner + " {{.Name}}", name],
             VolumeRemove => ["volume", "rm", name],
+            ListOwnedContainers => ["container", "ls", "--all", "--no-trunc", "--filter",
+                DockerResourceIdentity.InventoryFilter(spec, paths), "--format",
+                """{"id":{{json .ID}},"names":{{json .Names}},"state":{{json .State}}}"""],
+            ListOwnedNetworks => ["network", "ls", "--no-trunc", "--filter",
+                DockerResourceIdentity.InventoryFilter(spec, paths), "--format",
+                """{"id":{{json .ID}},"name":{{json .Name}}}"""],
+            ListOwnedVolumes => ["volume", "ls", "--filter", DockerResourceIdentity.InventoryFilter(spec, paths),
+                "--format", """{"name":{{json .Name}},"driver":{{json .Driver}}}"""],
             ComposeVersion => ["compose", "version", "--short"],
             ComposeConfig or ComposeBuild or ComposePull or ComposeUp or ComposeReady or ComposeStart or ComposeStop or ComposeRestart or ComposeDown or ComposePs or ComposeLogs or ComposeExec or ComposeJob => ComposeAdapter.Command(spec, name, info.WorkingDirectory, paths, node.Arguments),
             Unspecified => throw new InvalidDataException("Missing Docker operation."),

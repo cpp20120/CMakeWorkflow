@@ -350,7 +350,8 @@ internal static class ProcessWorkflowRunner
                 : await AcquireDotNetLeaseAsync(paths, deadline.Token);
 
             ProcessStartInfo info = node.Docker is not null
-                ? DockerProcessAdapter.Prepare(node, paths, persistence?.OperationId ?? output)
+                ? await DockerProcessAdapter.PrepareAsync(node, manifest, reports, paths, output,
+                    persistence?.OperationId ?? output, deadline.Token)
                 : node.DotNet is not null
                 ? await DotNetProcessAdapter.PrepareAsync(node, manifest, reports, paths, output, state.Stdout!,
                     deadline.Token)

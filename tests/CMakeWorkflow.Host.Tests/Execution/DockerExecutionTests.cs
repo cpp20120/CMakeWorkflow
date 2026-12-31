@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using CMakeWorkflow.Contracts.Docker;
@@ -57,11 +58,62 @@ internal static class DockerExecutionTests
         ProcessNodeReport result = new() { Id = "wait", Status = "succeeded" };
         capture.Publish(Stream.Null, new(ContainerWait), result, "test");
         Check(result.Status == "failed");
+        Reject(new DockerWorkflowStep("list") { Docker = new(ListOwnedNetworks) });
+        Reject(new DockerWorkflowStep("foreign")
+        {
+            Docker = new(ContainerCreate) { Image = "busybox", InspectOperationId = new string('a', 32) }
+        });
+        await VerifyIdentityAsync();
         await InterruptedAsync(mixed, hash);
         Console.WriteLine("PASS Docker contracts, ownership, mixed graph, evidence and native round trip");
         if (live)
         {
             await LiveAsync();
+        }
+    }
+
+    private static async Task VerifyIdentityAsync()
+    {
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("cmwf-identity-");
+        try
+        {
+            DockerWorkflowStep create = new("create") { Docker = new(ContainerCreate) { Image = "busybox" } };
+            DockerWorkflowStep start = new("start") { Docker = new(ContainerStart), Dependencies = ["create"] };
+            Reject(create, create with { Id = "other" }, start with { Dependencies = ["create", "other"] });
+            ProcessWorkflowManifest graph = Plan(create, start);
+            WorkspaceReadPaths paths = new(temp.FullName);
+            string id = new('a', 64);
+            const string leaf = "process-artifact-create.log";
+            string file = Path.Combine(temp.FullName, leaf);
+            byte[] bytes = Encoding.ASCII.GetBytes(id + "\n");
+            await File.WriteAllBytesAsync(file, bytes);
+            Dictionary<string, ProcessNodeReport> reports = new(StringComparer.Ordinal)
+            {
+                ["create"] = new()
+                {
+                    Id = "create",
+                    Status = "succeeded",
+                    Stdout = "create.log",
+                    Artifacts = [new("docker.stdout", leaf, Convert.ToHexStringLower(SHA256.HashData(bytes)), bytes.Length)]
+                }
+            };
+            System.Diagnostics.ProcessStartInfo command = await DockerProcessAdapter.PrepareAsync(graph.Nodes[1], graph, reports, paths,
+                temp.FullName, "unit", CancellationToken.None);
+            Check(command.ArgumentList.SequenceEqual(["container", "start", id]));
+            await File.WriteAllTextAsync(file, new string('b', 64) + "\n");
+            try
+            {
+                _ = await DockerProcessAdapter.PrepareAsync(graph.Nodes[1], graph, reports, paths,
+                    temp.FullName, "unit", CancellationToken.None);
+                throw new InvalidOperationException("Replaced Docker identity accepted.");
+            }
+            catch (InvalidDataException)
+            {
+            }
+        }
+        finally
+        {
+            temp.Delete(true);
         }
     }
 
