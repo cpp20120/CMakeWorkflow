@@ -1,3 +1,4 @@
+using CMakeWorkflow.Contracts.Docker;
 using CMakeWorkflow.Contracts.Workflows;
 using System.Text.Json;
 using CMakeWorkflow.Client.Protocol;
@@ -25,6 +26,15 @@ public sealed class WorkflowService(CMakeWorkflowClient client)
         }
 
         return RpcRefusals.TranslateAsync(() => client.Proxy.StageExperimentAsync(request, ct));
+    }
+
+    public Task<PreparedWorkflow> PrepareDockerAsync(DockerWorkflowDefinition workflow,
+        string hostResultsDirectory, string manifestBase = ".", CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(workflow);
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(workflow, DockerWorkflowJson.Default.DockerWorkflowDefinition);
+        string digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+        return PrepareManifestAsync(bytes, digest, hostResultsDirectory, manifestBase, ct);
     }
 
     /// <summary>Delivers a bounded immutable manifest through the connected Host transport.</summary>

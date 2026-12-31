@@ -87,7 +87,12 @@ public static class WorkflowScript
             bool dotnet = document.RootElement.TryGetProperty("nodes", out JsonElement nodes) &&
                           nodes.ValueKind == JsonValueKind.Array && nodes.GetArrayLength() > 0 &&
                           nodes[0].ValueKind == JsonValueKind.Object && nodes[0].TryGetProperty("dotNet", out _);
-            bool valid = dotnet
+            bool docker = nodes.ValueKind == JsonValueKind.Array && nodes.EnumerateArray().Any(node =>
+                node.ValueKind == JsonValueKind.Object && node.TryGetProperty("docker", out JsonElement spec) &&
+                spec.ValueKind == JsonValueKind.Object);
+            bool valid = docker
+                ? process.ToDockerDefinition() is { SchemaVersion: 1, Nodes.Length: > 0 }
+                : dotnet
                 ? process.ToDotNetDefinition() is { SchemaVersion: 1, Nodes.Length: > 0 }
                 : process.ToNodeDefinition() is { SchemaVersion: 1, Nodes.Length: > 0 };
             return valid

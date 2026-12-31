@@ -1,3 +1,5 @@
+using CMakeWorkflow.Contracts.Docker;
+using CMakeWorkflow.Host.Execution;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -28,6 +30,32 @@ internal static partial class ProcessWorkflowCommand
         return stream.ReadByte() != -1
             ? throw new InvalidDataException("Process workflow manifest changed while it was read.")
             : (path, bytes);
+    }
+
+    internal static async Task<int> DockerAsync(string[] args, CancellationToken ct)
+    {
+        if (args is not ["plan" or "run", string root, string source, .. string[] tail])
+        {
+            return await OperationAsync(args, ct);
+        }
+
+        (string path, byte[] bytes) = Read(root, source);
+        _ = JsonSerializer.Deserialize(bytes, DockerWorkflowJson.Default.DockerWorkflowDefinition);
+        ProcessWorkflowManifest manifest = ProcessWorkflowDomain.ReadPlan(bytes, new(Path.GetFullPath(root)));
+        if (!manifest.Nodes.Any(step => step.Docker is not null))
+        {
+            throw new InvalidDataException("Expected a Docker workflow.");
+        }
+
+        if (args[0] == "plan" && tail.Length == 0)
+        {
+            await Console.Out.WriteLineAsync(System.Text.Encoding.UTF8.GetString(bytes));
+            return 0;
+        }
+
+        return args[0] == "run" && tail is [string output, string request, .. string[] options]
+            ? await RunAsync(root, path, bytes, output, request, Jobs(options), ct)
+            : throw new ArgumentException("Expected plan ROOT FILE or run ROOT FILE RESULTS REQUEST.", nameof(args));
     }
 
     internal static int Jobs(string[] options) => options switch

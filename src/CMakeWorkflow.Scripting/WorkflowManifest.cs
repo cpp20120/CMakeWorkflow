@@ -1,3 +1,4 @@
+using CMakeWorkflow.Contracts.Docker;
 using System.Security.Cryptography;
 using System.Text.Json;
 using CMakeWorkflow.Client.Workflows;
@@ -32,6 +33,9 @@ public sealed class WorkflowManifest
 
     public WorkflowDocument ToDefinition() =>
         JsonSerializer.Deserialize(bytes, WorkflowDefinitionJson.Default.WorkflowDocument)!;
+
+    public DockerWorkflowDefinition ToDockerDefinition() =>
+        JsonSerializer.Deserialize(bytes, DockerWorkflowJson.Default.DockerWorkflowDefinition)!;
 
     public NodeWorkflowDefinition ToNodeDefinition() =>
         JsonSerializer.Deserialize(bytes, NodeWorkflowJson.Default.NodeWorkflowDefinition)!;
