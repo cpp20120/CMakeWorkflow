@@ -1,0 +1,52 @@
+# Docker and Compose preview
+
+Use a trusted Host with Docker CLI, Compose v2 and an accessible Engine. Keep credentials in the Host's Docker credential store. The provider never calls login, installs software or starts services. Select a Docker context with `context`, or a local Unix socket or named pipe with `endpoint`. Otherwise Docker uses the Host default. For remote workflows these settings refer to the remote Host. The Host needs the project files.
+
+From the repository root, copy `examples/docker` to a disposable workspace. With the built CLI on PATH run these commands from that copy.
+
+```console
+CMakeWorkflow workflow docker plan . inspect.json
+CMakeWorkflow workflow docker run . inspect.json results-inspect inspect-1
+CMakeWorkflow workflow docker run . live.json results-live live-1
+```
+
+Planning checks graph structure and workspace paths offline. The inspection workflow probes the Engine and plugin and resolves a multi-file project with an environment file and profile. The live example pulls BusyBox if needed and starts a short-lived service, waits for health, executes a check and explicitly tears down. Use distinct results directories and request IDs for separate runs.
+
+## Authoring
+
+```csharp
+using CMakeWorkflow.Contracts.Docker;
+using CMakeWorkflow.Scripting;
+
+var snapshot = Workflow.Define("integration", ".").ComposeDocker([
+    new("plugin") { Docker = new(DockerOperationKind.ComposeVersion) },
+    new("resolve") {
+        Dependencies = ["plugin"],
+        Docker = new(DockerOperationKind.ComposeConfig) { Compose = new() }
+    }
+], "resolve");
+```
+
+Use `snapshot.PrepareAsync` or `WorkflowService.PrepareDockerAsync` with the connected Host. Preparation uses the existing manifest RPC. Start the resulting manifest with the process execution API. Inspect the returned operation ID and History as for Node.js. See [the JSON schema](../../../schemas/docker-workflow-v1.schema.json) for operation names. The Host applies additional operation and dependency checks.
+
+- Use `image` for pull, build, image inspection and container creation. Build uses the selected workspace directory as context. Use a unique tag. Do not include credentials in a reference or arguments.
+- Engine names are generated. One run addresses one container, network and volume per endpoint. Use creation as a prerequisite. Removal requires an intervening inspection, a matching target and `authorizeRemoval: true`. Remove containers only after stopping them. Wait records a failing container status as a node failure.
+- Compose operations take `compose` with ordered `files`, `profiles` and `environmentFiles`. Empty files use discovery in `directory`. Use the same selection throughout. ComposeReady runs up with wait and no recreation. ComposeJob selects a service with exit-code-from. ComposeExec takes a service and a separate argument array. Down requires a matching Up prerequisite and explicit removal authorization. Named volumes and images are retained.
+- Configuration output is limited to 8 MiB and projected to service dependencies. Logs, exec output, build output and diagnostics can contain application secrets. Protect results and History accordingly. Do not print secrets. Avoid fixed container names, shared writable volumes and fixed host ports across runs.
+
+## Interruption and recovery
+
+A failed prerequisite blocks ordinary teardown. On cancellation, timeout, lost daemon connection or Host interruption, preserve the operation ID, logs and target context. Derive the namespace as `cmwf-` plus the first 32 lowercase hexadecimal characters of SHA-256 over the UTF-8 operation ID. Inspect with `docker ps -a --filter label=org.cmakeworkflow.run=NAME` and `docker compose -p NAME ps -a` with the original project files. Check networks and volumes separately. Verify ownership and daemon identity before manual cleanup. Do not replay an uncertain operation.
+
+This preview lacks automatic orphan reconciliation, guaranteed finalizers, daemon-wide resource locks, integrated CMake-domain nodes and a platform capability matrix. See [ADR 0031](../../adr/0031-docker-process-provider.md).
+
+## Local qualification
+
+Run the following from the repository root with .NET 10. The first command requires no Docker installation. The second runs real workloads against the selected daemon and may pull BusyBox. It creates a labeled network and volume, checks their labels, removes them and tests both Compose and Engine containers. The fixtures are also usable individually through the CLI.
+
+```console
+dotnet run -c Release --project tests/CMakeWorkflow.Host.Tests -- --docker-tests
+dotnet run -c Release --project tests/CMakeWorkflow.Host.Tests -- --docker-live
+```
+
+For completed runs use `workflow docker report ROOT OPERATION` and `workflow docker artifacts ROOT OPERATION`. Successful Docker nodes publish stdout as a hashed output. Use `workflow docker cancel ROOT OPERATION` to request cancellation.

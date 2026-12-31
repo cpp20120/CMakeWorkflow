@@ -3496,3 +3496,7 @@ wire protocol; the entry point and command handlers are internal implementation.
 | [CMakeWorkflow.Node.Tooling](../../src/CMakeWorkflow.Node.Tooling) | `NodeToolchainService.ResolveAsync`, `ProvisionAsync` and `VerifyAsync` return `NodeToolchainResolution` or `NodeToolchainInstallation`. `NodeRuntimeDistribution`, `NodeManagerDistribution` and `NodeManagerFlavor` identify admitted distributions. `NodeEnvironmentBinding.CreateStartInfo` creates a direct, isolated invocation using pinned paths. |
 
 See [ADR 0029](../adr/0029-ecosystem-providers.md) for composition, persistence, and compatibility decisions.
+
+## Docker preview
+
+DockerProcessContract validates admission. DockerProcessAdapter, ComposeAdapter and DockerCapture prepare supervised launches and project evidence inside the Host. See [ADR 0031](../adr/0031-docker-process-provider.md).

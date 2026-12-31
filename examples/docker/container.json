@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "domain": "process",
+  "nodes": [
+    {"id":"pull","docker":{"kind":"ImagePull","image":"busybox:1.37"},"timeoutSeconds":120},
+    {"id":"image","dependencies":["pull"],"docker":{"kind":"ImageInspect","image":"busybox:1.37"}},
+    {"id":"create","dependencies":["image"],"docker":{"kind":"ContainerCreate","image":"busybox:1.37"},"arguments":["echo","two words; literal"]},
+    {"id":"start","dependencies":["create"],"docker":{"kind":"ContainerStart"}},
+    {"id":"wait","dependencies":["start"],"docker":{"kind":"ContainerWait"},"timeoutSeconds":30},
+    {"id":"logs","dependencies":["wait"],"docker":{"kind":"ContainerLogs"}},
+    {"id":"verify","dependencies":["logs"],"docker":{"kind":"ContainerInspect"}},
+    {"id":"remove","dependencies":["verify"],"docker":{"kind":"ContainerRemove","authorizeRemoval":true}}
+  ]
+}

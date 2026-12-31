@@ -2159,3 +2159,7 @@ settings, verified outcome projections, external test discovery, attempts and
 coverage, and test comparison. `CMakeWorkflow.Scripting` exposes `Workflow.Node`,
 `Workflow.ComposeNode` and `WorkflowManifest.ToNodeDefinition` for reusable typed
 composition. See the [Node.js workflow reference](../en/toolchains/node-workflows.md).
+
+## Docker preview
+
+`CMakeWorkflow.Contracts.Docker` exposes DockerOperationKind, DockerExecutionSpec, ComposeProject, DockerWorkflowStep, DockerWorkflowDefinition and DockerWorkflowJson. WorkflowService.PrepareDockerAsync stages a graph. Workflow.ComposeDocker and WorkflowManifest.ToDockerDefinition support scripting.

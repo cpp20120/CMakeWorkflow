@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "domain": "process",
+  "nodes": [
+    {"id":"engine","docker":{"kind":"Version"}},
+    {"id":"plugin","docker":{"kind":"ComposeVersion"}},
+    {"id":"graph","dependencies":["plugin"],"docker":{"kind":"ComposeConfig","compose":{
+      "files":["compose.yaml","override.yaml"],"profiles":["test"],"environmentFiles":["sample.env"]
+    }}}
+  ]
+}

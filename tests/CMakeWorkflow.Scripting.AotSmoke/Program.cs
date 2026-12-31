@@ -1,3 +1,4 @@
+using CMakeWorkflow.Contracts.Docker;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -11,6 +12,12 @@ using CMakeWorkflow.Scripting;
 
 Check(!JsonSerializer.IsReflectionEnabledByDefault, "reflection disabled");
 TestComposition();
+WorkflowManifest docker = Workflow.Define("docker", ".").ComposeDocker([
+    new("probe") { Docker = new(DockerOperationKind.Version) },
+    new("unused") { Docker = new(DockerOperationKind.ComposeVersion) },
+    new("config") { Docker = new(DockerOperationKind.ComposeConfig) { Compose = new() }, Dependencies = ["probe"] }
+], "config");
+Check(docker.ToDockerDefinition().Nodes.Length == 2, "Docker dependency closure");
 TestArtifactPrerequisites();
 TestScopes();
 TestFormatGate();

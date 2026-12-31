@@ -47,3 +47,7 @@ separate offline approval for each epoch transition. See the [recovery guide](do
 - [Use the .NET SDK from a separate project](docs/en/sdk/sdk-quickstart.md)
 - [VS Code integration](docs/en/reference/integrations.md#vs-code-extension)
 - [Документация на русском](docs/ru/README.md)
+
+## Docker preview
+
+[Docker and Compose workflows](docs/en/workflows/docker.md) include runnable inspection and service fixtures. Qualification is pending.
