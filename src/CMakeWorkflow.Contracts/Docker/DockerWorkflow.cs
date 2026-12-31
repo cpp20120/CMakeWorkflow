@@ -5,6 +5,13 @@ using CMakeWorkflow.Contracts.Node;
 
 namespace CMakeWorkflow.Contracts.Docker;
 
+public enum DockerBackend
+{
+    Cli, EngineHttp, ComposeWorker
+}
+
+public sealed record DockerCleanupStatus(string NodeId, string State, string? ResourceId, string? Diagnostic);
+
 public enum DockerOperationKind
 {
     Unspecified, Version, ContextInspect, ImageBuild, ImagePull, ImageInspect,
@@ -25,6 +32,15 @@ public sealed record ComposeProject
 
 public sealed record DockerExecutionSpec(DockerOperationKind Kind)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public DockerBackend Backend { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CleanupOnExit { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DaemonId { get; init; }
+
     public string? Context { get; init; }
     public string? Endpoint { get; init; }
     public string? Image { get; init; }
@@ -42,6 +58,9 @@ public sealed record DockerExecutionSpec(DockerOperationKind Kind)
 
 public sealed record DockerWorkflowStep(string Id)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CMakeBuildDirectory { get; init; }
+
     public DockerExecutionSpec? Docker { get; init; }
     public NodeExecutionSpec? Node { get; init; }
     public DotNetExecutionSpec? DotNet { get; init; }

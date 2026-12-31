@@ -536,7 +536,7 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             }
 
             ProcessWorkflowManifest process = ProcessWorkflowDomain.ReadPlan(snapshot, new(workspace));
-            if (request.HistoryDatabase is not null && process.Nodes[0] is { Node: null, DotNet: null, Docker: null })
+            if (request.HistoryDatabase is not null && process.Nodes[0] is { Node: null, DotNet: null, Docker: null, CMakeBuildDirectory: null })
             {
                 throw new InvalidDataException("Process History requires a typed provider workflow.");
             }

@@ -28,6 +28,7 @@ internal static class NativeProcessInput
     private static void WriteNode(Wire.ProcessInputNode.Builder wire, ProcessWorkflowNode node)
     {
         wire.SetId(node.Id);
+        wire.SetCmakeBuildDirectory(node.CMakeBuildDirectory);
         if (node.Docker is { } docker)
         {
             wire.SetDockerSpec(JsonSerializer.Serialize(docker, DockerWorkflowJson.Default.DockerExecutionSpec));
@@ -142,7 +143,8 @@ internal static class NativeProcessInput
             node.HasNode ? NativeNodeOperation.Read(node.Node) : null,
             node.HasDotNet ? NativeDotNetOperation.Read(node.DotNet) : null,
             node.HasDockerSpec ? JsonSerializer.Deserialize(node.DockerSpecUtf8,
-                DockerWorkflowJson.Default.DockerExecutionSpec) ?? throw new InvalidDataException() : null);
+                DockerWorkflowJson.Default.DockerExecutionSpec) ?? throw new InvalidDataException() : null,
+            node.DecodeCmakeBuildDirectory());
     }
 
     private static string RequireText(string? value) =>

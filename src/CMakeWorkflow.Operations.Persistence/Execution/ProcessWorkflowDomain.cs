@@ -89,9 +89,9 @@ internal static class ProcessWorkflowDomain
         {
             if (node is null || ((typed || dotNet || docker) &&
                 Convert.ToInt32(node.Node is not null) + Convert.ToInt32(node.DotNet is not null) +
-                Convert.ToInt32(node.Docker is not null) != 1) ||
+                Convert.ToInt32(node.Docker is not null) + Convert.ToInt32(node.CMakeBuildDirectory is not null) != 1) ||
                 string.IsNullOrWhiteSpace(node.Id) || node.Id.Length > 128 || !ids.Add(node.Id) ||
-                (node.Node is null && node.DotNet is null && node.Docker is null &&
+                (node.Node is null && node.DotNet is null && node.Docker is null && node.CMakeBuildDirectory is null &&
                  (string.IsNullOrWhiteSpace(node.Executable) || node.Executable.Length > 4096)) ||
                 node.Arguments is { Count: > 256 } || node.Dependencies is { Count: > 128 } ||
                 node.Resources is { Count: > 128 } || node.TimeoutSeconds is < 1 or > 86400)
@@ -105,6 +105,19 @@ internal static class ProcessWorkflowDomain
                 node.Environment?.Any(x => string.IsNullOrWhiteSpace(x.Key) || x.Value is null) == true)
             {
                 throw new InvalidDataException("Invalid process node arguments, resources or environment.");
+            }
+
+            if (node.CMakeBuildDirectory is { } build)
+            {
+                if (!docker || node.Executable is not null || node.WorkingDirectory is not null ||
+                    node.Environment is not null || node.Arguments is { Count: > 0 } ||
+                    string.IsNullOrWhiteSpace(build) || Path.IsPathRooted(build) || build.Split('/', '\\').Contains("..") ||
+                    build.Contains(':', StringComparison.Ordinal) || build.Any(char.IsControl))
+                {
+                    throw new InvalidDataException("Expected a workspace-relative configured CMake build directory.");
+                }
+
+                _ = paths?.Require(Path.Combine(paths.WorkspaceDirectory, build));
             }
 
             if (node.Docker is not null)

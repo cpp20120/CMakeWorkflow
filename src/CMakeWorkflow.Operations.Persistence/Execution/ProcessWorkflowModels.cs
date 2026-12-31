@@ -39,7 +39,9 @@ internal sealed record ProcessWorkflowNode(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     DotNetExecutionSpec? DotNet = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    DockerExecutionSpec? Docker = null);
+    DockerExecutionSpec? Docker = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? CMakeBuildDirectory = null);
 
 /// <summary>Mutable checkpoint evidence for one process node.</summary>
 /// <remarks>

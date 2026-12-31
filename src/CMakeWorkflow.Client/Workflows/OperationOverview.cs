@@ -39,6 +39,9 @@ public sealed record OperationOverview(
                 "CMakeWorkflow.Client.Workflows.OperationOverview.Nodes (List<OperationNodeView>) is exposed through CMakeWorkflow.Client.Workflows.OperationService.GetOverviewAsync; retain this Client SDK property signature.")]
     List<OperationNodeView> Nodes)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public System.Collections.Immutable.ImmutableArray<Contracts.Docker.DockerCleanupStatus>? DockerCleanup { get; init; }
+
     public string? SourceSnapshotId { get; init; }
 
     /// <summary>Whether this Host coordinator owns active work for the operation, if observed.</summary>

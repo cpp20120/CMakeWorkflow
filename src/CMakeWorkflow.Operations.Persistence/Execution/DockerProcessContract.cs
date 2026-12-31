@@ -10,6 +10,28 @@ internal static class DockerProcessContract
     {
         DockerExecutionSpec spec = node.Docker!;
         DockerOperationKind kind = spec.Kind;
+        bool http = spec.Backend == DockerBackend.EngineHttp;
+        if (!Enum.IsDefined(spec.Backend) || spec.Backend == DockerBackend.ComposeWorker)
+        {
+            throw new InvalidDataException("Requested Docker backend unavailable. Compose worker v1 is not provisioned.");
+        }
+
+        if (http)
+        {
+            if (spec.Context is not null || !Operand(spec.Endpoint) ||
+                kind is not (DockerOperationKind.Version or ContainerCreate or NetworkCreate or ContainerStart or
+                    ContainerInspect or NetworkInspect or ContainerWait) ||
+                (kind != DockerOperationKind.Version && !Operand(spec.DaemonId)) ||
+                (spec.CleanupOnExit && kind is not (ContainerCreate or NetworkCreate)))
+            {
+                throw new InvalidDataException("Engine HTTP requires a supported operation, explicit endpoint and daemon ID for resource operations.");
+            }
+        }
+        else if (spec.CleanupOnExit || spec.DaemonId is not null)
+        {
+            throw new InvalidDataException("Daemon pinning and automatic cleanup require Engine HTTP.");
+        }
+
         bool inventory = kind is ListOwnedContainers or ListOwnedNetworks or ListOwnedVolumes;
         if (inventory
                 ? !Guid.TryParseExact(spec.InspectOperationId, "N", out Guid prior) ||
@@ -23,7 +45,7 @@ internal static class DockerProcessContract
             !Enum.IsDefined(kind) || kind == Unspecified || !Operand(spec.Directory) ||
             (spec.Context is not null && !Operand(spec.Context)) ||
             (spec.Endpoint is { } endpoint && (spec.Context is not null ||
-                !(endpoint.StartsWith("unix:///", StringComparison.Ordinal) ||
+                !((http && SecureEndpoint(endpoint)) || endpoint.StartsWith("unix:///", StringComparison.Ordinal) ||
                   endpoint.StartsWith("npipe:////./pipe/", StringComparison.Ordinal)) || !Operand(endpoint))) ||
             (kind is ImageBuild or ImagePull or ImageInspect or ContainerCreate
                 ? !Operand(spec.Image) || (spec.Image.Contains('@', StringComparison.Ordinal) && !spec.Image.Contains("@sha256:", StringComparison.Ordinal))
@@ -65,6 +87,10 @@ internal static class DockerProcessContract
             _ = paths?.Require(Path.Combine(paths.WorkspaceDirectory, spec.Directory, directory ? "." : path));
         }
     }
+
+    private static bool SecureEndpoint(string endpoint) =>
+        Uri.TryCreate(endpoint, UriKind.Absolute, out Uri? uri) && uri.Scheme == Uri.UriSchemeHttps &&
+        uri.UserInfo.Length == 0 && uri.AbsolutePath == "/" && uri.Query.Length == 0 && uri.Fragment.Length == 0;
 
     private static bool Operand([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? value) =>
         !string.IsNullOrWhiteSpace(value) && value.Length <= 4096 && value[0] != '-' && !value.Any(char.IsControl);
@@ -115,6 +141,7 @@ internal static class DockerProcessContract
             }
 
             if (dependency.Docker is { } producer && producer.Kind == owner &&
+                producer.Backend == target.Backend && producer.DaemonId == target.DaemonId &&
                 producer.Context == target.Context && producer.Endpoint == target.Endpoint &&
                 producer.Directory == target.Directory && SameProject(producer.Compose, target.Compose))
             {

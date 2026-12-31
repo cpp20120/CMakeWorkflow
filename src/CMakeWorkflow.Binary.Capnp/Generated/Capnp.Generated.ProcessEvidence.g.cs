@@ -696,7 +696,7 @@ public static partial class ProcessInput
 public static partial class ProcessInputNode
 {
     public const ulong SchemaId = 0x992CDDC7241C8E68UL;
-    public static StructLayout Layout => new(1, 10);
+    public static StructLayout Layout => new(1, 11);
     public static Reader ReadRoot(MessageReader message) => new(message.Root.AsStruct());
     public static Builder InitRoot(MessageBuilder message) => new(message.InitRoot(Layout));
     public readonly ref struct ArgumentsListReader
@@ -830,6 +830,9 @@ public static partial class ProcessInputNode
         public bool HasDockerSpec => !(wire.GetPointer(9)).IsNull;
         public ReadOnlySpan<byte> DockerSpecUtf8 => (wire.GetPointer(9)).AsText();
         public string? DecodeDockerSpec() => (wire.GetPointer(9)).DecodeText();
+        public bool HasCmakeBuildDirectory => !(wire.GetPointer(10)).IsNull;
+        public ReadOnlySpan<byte> CmakeBuildDirectoryUtf8 => (wire.GetPointer(10)).AsText();
+        public string? DecodeCmakeBuildDirectory() => (wire.GetPointer(10)).DecodeText();
     }
     public readonly ref struct Builder
     {
@@ -857,6 +860,8 @@ public static partial class ProcessInputNode
         public void ClearDotNet() { wire.GetPointer(8).Clear(); }
         public void SetDockerSpec(string? value) { wire.GetPointer(9).SetText(value); }
         public void ClearDockerSpec() { wire.GetPointer(9).Clear(); }
+        public void SetCmakeBuildDirectory(string? value) { wire.GetPointer(10).SetText(value); }
+        public void ClearCmakeBuildDirectory() { wire.GetPointer(10).Clear(); }
     }
 }
 

@@ -61,6 +61,7 @@ struct ProcessInputNode {
   node @9 :NodeOperation;
   dotNet @10 :DotNetOperation;
   dockerSpec @11 :Text;
+  cmakeBuildDirectory @12 :Text;
 }
 
 struct EnvironmentEntry {
