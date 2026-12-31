@@ -124,7 +124,7 @@ internal static class ProcessWorkflowRunner
         ExecutionResourceCatalog resourceCatalog = new();
         ExecutionPlan<ProcessWorkflowNode> graph = new(manifest.Nodes
             .Where(n => states[n.Id].Status is not ("failed" or "canceled")).Select(n =>
-                new ExecutionNode<ProcessWorkflowNode>(n.Id, n.Dependencies ?? [], n.Exclusive, n)).ToList());
+                new ExecutionNode<ProcessWorkflowNode>(n.Id, n.Dependencies ?? [], n.Exclusive || n.Docker is not null, n)).ToList());
         using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         if (persistence is null)
         {
@@ -349,7 +349,9 @@ internal static class ProcessWorkflowRunner
                 ? null
                 : await AcquireDotNetLeaseAsync(paths, deadline.Token);
 
-            ProcessStartInfo info = node.DotNet is not null
+            ProcessStartInfo info = node.Docker is not null
+                ? DockerProcessAdapter.Prepare(node, paths, persistence?.OperationId ?? output)
+                : node.DotNet is not null
                 ? await DotNetProcessAdapter.PrepareAsync(node, manifest, reports, paths, output, state.Stdout!,
                     deadline.Token)
                 : node.Node is null
@@ -398,7 +400,8 @@ internal static class ProcessWorkflowRunner
 
                 await using NuGetCredentialRedactingStream? protectedOutput = credentials?.Protect(stdout);
                 await using NuGetCredentialRedactingStream? protectedError = credentials?.Protect(stderr);
-                WorkflowProcessBackend.Specification supervised = new(info, protectedOutput ?? (Stream)stdout,
+                using DockerCapture? capture = DockerCapture.For(node.Docker);
+                WorkflowProcessBackend.Specification supervised = new(info, capture ?? protectedOutput ?? (Stream)stdout,
                     protectedError ?? (Stream)stderr,
                     resources => result.ProcessResources = resources, persistence is null ? null : Observe);
                 WorkflowProcessBackend.Outcome execution;
@@ -424,6 +427,13 @@ internal static class ProcessWorkflowRunner
                 result.Status = execution.ExitCode == 0 && execution.StartError is null ? "succeeded" : "failed";
                 result.Error = credentials?.Redact(execution.StartError?.Message) ?? execution.StartError?.Message ??
                     (execution.ExitCode != 0 ? "Process exited with code " + execution.ExitCode : null);
+                capture?.Publish(stdout, node.Docker!, result, persistence?.OperationId ?? output);
+                if (node.Docker is not null && result.Status == "succeeded")
+                {
+                    await stdout.FlushAsync(deadline.Token);
+                    result.Artifacts = [await DockerCapture.PublishEvidenceAsync(paths, output, state.Stdout!,
+                        deadline.Token)];
+                }
             }
 
             if (node.Node is { } provider)

@@ -22,7 +22,8 @@ internal static class NodeHistoryImport
         DateTimeOffset? started = source.Report.Nodes.Min(node => node.StartedAt);
         ParsedRun result = new()
         {
-            Run = new(id, directory, "process", input.Nodes.Any(node => node.DotNet is not null) ? "dotnet" : "nodejs",
+            Run = new(id, directory, "process", input.Nodes.Any(node => node.Docker is not null) ? "docker" :
+                input.Nodes.Any(node => node.DotNet is not null) ? "dotnet" : "nodejs",
                 source.Report.SnapshotSha256, Timestamp(started),
                 Timestamp(source.Report.FinishedAt), source.Report.Status, operationId, source.Revision)
         };
@@ -32,12 +33,12 @@ internal static class NodeHistoryImport
         foreach (ProcessNodeReport node in source.Report.Nodes)
         {
             ProcessWorkflowNode step = steps[node.Id];
-            string kind = step.Node?.Kind.ToString() ?? step.DotNet?.Kind.ToString()
+            string kind = step.Docker?.Kind.ToString() ?? step.Node?.Kind.ToString() ?? step.DotNet?.Kind.ToString()
                 ?? throw new InvalidDataException("Expected a typed provider workflow.");
             result.Nodes.Add(new(id, node.Id, kind, node.Status,
                 (node.FinishedAt - node.StartedAt)?.TotalSeconds,
                 step.Dependencies is { Count: > 0 } ? string.Join(',', step.Dependencies) : null,
-                step.Node?.Project ?? step.DotNet!.Project, null, step.Node?.Entry ?? step.DotNet?.Entry));
+                step.Docker?.Directory ?? step.Node?.Project ?? step.DotNet!.Project, null, step.Node?.Entry ?? step.DotNet?.Entry));
             if (node.Artifacts.IsDefaultOrEmpty)
             {
                 continue;

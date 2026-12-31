@@ -104,7 +104,7 @@ internal static class OperationOverviewReader
                 : new OperationOverview(1, operation, true, verified.Directory, verified.Revision,
                     null, verified.Report.FinishedAt, verified.Report.Error, null, null,
                     [
-                        .. verified.Report.Nodes.Select(n => new OperationNodeView(n.Id, "process", n.Status,
+                        .. verified.Report.Nodes.Select(n => new OperationNodeView(n.Id, declared[n.Id].Docker?.Kind.ToString() ?? "process", n.Status,
                             [.. declared[n.Id].Dependencies ?? []], n.StartedAt, n.FinishedAt,
                             n.ExitCode, n.Error, n.Stdout, n.Stderr))
                     ])

@@ -17,9 +17,9 @@ public enum DockerOperationKind
 
 public sealed record ComposeProject
 {
-    public ImmutableArray<string> Files { get; init; } = [];
-    public ImmutableArray<string> Profiles { get; init; } = [];
-    public ImmutableArray<string> EnvironmentFiles { get; init; } = [];
+    public ImmutableArray<string> Files { get; init => field = value.IsDefault ? [] : value; } = [];
+    public ImmutableArray<string> Profiles { get; init => field = value.IsDefault ? [] : value; } = [];
+    public ImmutableArray<string> EnvironmentFiles { get; init => field = value.IsDefault ? [] : value; } = [];
 }
 
 public sealed record DockerExecutionSpec(DockerOperationKind Kind)
@@ -28,7 +28,7 @@ public sealed record DockerExecutionSpec(DockerOperationKind Kind)
     public string? Endpoint { get; init; }
     public string? Image { get; init; }
     public string? Service { get; init; }
-    public string Directory { get; init; } = ".";
+    public string Directory { get; init => field = value ?? "."; } = ".";
     public ComposeProject? Compose { get; init; }
     public bool AuthorizeRemoval { get; init; }
 }
@@ -38,9 +38,9 @@ public sealed record DockerWorkflowStep(string Id)
     public DockerExecutionSpec? Docker { get; init; }
     public NodeExecutionSpec? Node { get; init; }
     public DotNetExecutionSpec? DotNet { get; init; }
-    public ImmutableArray<string> Arguments { get; init; } = [];
-    public ImmutableArray<string> Dependencies { get; init; } = [];
-    public ImmutableArray<string> Resources { get; init; } = [];
+    public ImmutableArray<string> Arguments { get; init => field = value.IsDefault ? [] : value; } = [];
+    public ImmutableArray<string> Dependencies { get; init => field = value.IsDefault ? [] : value; } = [];
+    public ImmutableArray<string> Resources { get; init => field = value.IsDefault ? [] : value; } = [];
     public bool Exclusive { get; init; }
     public int? TimeoutSeconds { get; init; }
 }

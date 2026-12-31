@@ -536,9 +536,9 @@ public sealed partial class DurableAcceptanceStore : IDisposable
             }
 
             ProcessWorkflowManifest process = ProcessWorkflowDomain.ReadPlan(snapshot, new(workspace));
-            if (request.HistoryDatabase is not null && process.Nodes[0] is { Node: null, DotNet: null })
+            if (request.HistoryDatabase is not null && process.Nodes[0] is { Node: null, DotNet: null, Docker: null })
             {
-                throw new InvalidDataException("Process History requires a typed Node.js or .NET workflow.");
+                throw new InvalidDataException("Process History requires a typed provider workflow.");
             }
 
             processFrame = NativeProcessInput.Encode(process,
