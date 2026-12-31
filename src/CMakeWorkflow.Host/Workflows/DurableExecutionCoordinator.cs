@@ -31,6 +31,8 @@ public sealed class DurableExecutionCoordinator : IDisposable
     private readonly ConcurrentDictionary<string, Task> active = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, CancellationTokenSource> cancellation = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, HostScheduledOperation> scheduled = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte> cleanupRetries = new(StringComparer.Ordinal);
+    private readonly ITimer cleanupTimer;
     private int disposed;
 
     public DurableExecutionCoordinator(CancellationToken shutdown) : this(null, shutdown)
@@ -39,8 +41,10 @@ public sealed class DurableExecutionCoordinator : IDisposable
 
     // The persistent server owns the governor and disposes it only after DrainAsync.
     internal DurableExecutionCoordinator(HostResourceGovernor? governor, CancellationToken shutdown,
-        ILoggerFactory? loggerFactory = null)
+        ILoggerFactory? loggerFactory = null, TimeSpan? cleanupInterval = null)
     {
+        TimeSpan interval = cleanupInterval ?? TimeSpan.FromSeconds(30);
+        cleanupTimer = TimeProvider.System.CreateTimer(_ => RetryCleanup(), null, interval, interval);
         this.shutdown = shutdown;
         this.governor = governor;
         ILoggerFactory logging = loggerFactory ?? NullLoggerFactory.Instance;
@@ -264,6 +268,8 @@ public sealed class DurableExecutionCoordinator : IDisposable
                 }
                 finally
                 {
+                    // Recheck after the execution lease is released even when History is disabled.
+                    _ = cleanupRetries.TryAdd(workspace, 0);
                     if (immutable.HistoryDatabase is not null)
                     {
                         ScheduleHistoryRecovery(workspace, accepted.OperationId);
@@ -416,7 +422,21 @@ public sealed class DurableExecutionCoordinator : IDisposable
         }
     }
 
-    internal void ScheduleHistoryRecovery(string workspace, string? operationId = null)
+    private void RetryCleanup()
+    {
+        foreach (string workspace in cleanupRetries.Keys)
+        {
+            if (cleanupRetries.TryRemove(workspace, out _))
+            {
+                ScheduleRecovery(workspace, null, cleanupOnly: true);
+            }
+        }
+    }
+
+    internal void ScheduleHistoryRecovery(string workspace, string? operationId = null) =>
+        ScheduleRecovery(workspace, operationId, cleanupOnly: false);
+
+    private void ScheduleRecovery(string workspace, string? operationId, bool cleanupOnly)
     {
         if (Volatile.Read(ref disposed) != 0 || shutdown.IsCancellationRequested)
         {
@@ -428,9 +448,19 @@ public sealed class DurableExecutionCoordinator : IDisposable
         string key = operationId is null
             ? "history:recovery:" + Guid.NewGuid().ToString("N")
             : "history:operation:" + workspace + ":" + operationId;
+        if (cleanupOnly)
+        {
+            key = "docker:recovery:" + workspace;
+        }
+
         TaskCompletionSource done = new(TaskCreationOptions.RunContinuationsAsynchronously);
         if (!active.TryAdd(key, done.Task))
         {
+            if (cleanupOnly)
+            {
+                _ = cleanupRetries.TryAdd(workspace, 0);
+            }
+
             return;
         }
 
@@ -441,8 +471,15 @@ public sealed class DurableExecutionCoordinator : IDisposable
                 WorkspaceReadPaths paths = new(workspace);
                 if (operationId is null)
                 {
-                    await DurableHistoryIndexer.RecoverAsync(paths, shutdown);
-                    await DockerMaintenance.RecoverAsync(paths, shutdown);
+                    if (!cleanupOnly)
+                    {
+                        ScheduleRecovery(workspace, null, cleanupOnly: true);
+                        await DurableHistoryIndexer.RecoverAsync(paths, shutdown);
+                    }
+                    else if (await DockerMaintenance.RecoverAsync(paths, shutdown))
+                    {
+                        _ = cleanupRetries.TryAdd(workspace, 0);
+                    }
                 }
                 else
                 {
@@ -458,6 +495,11 @@ public sealed class DurableExecutionCoordinator : IDisposable
                                               or UnauthorizedAccessException
                                               or Microsoft.Data.Sqlite.SqliteException or ApplicationRefusal)
             {
+                if (cleanupOnly)
+                {
+                    _ = cleanupRetries.TryAdd(workspace, 0);
+                }
+
                 HostRuntimeLog.HistoryDeferred(logger, error.GetType().Name);
             }
             finally
@@ -529,5 +571,11 @@ public sealed class DurableExecutionCoordinator : IDisposable
     /// <remarks>
     /// Does not cancel or drain active tasks. The Host owner supplies shutdown cancellation and awaits DrainAsync first.
     /// </remarks>
-    public void Dispose() => Interlocked.Exchange(ref disposed, 1);
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref disposed, 1) == 0)
+        {
+            cleanupTimer.Dispose();
+        }
+    }
 }

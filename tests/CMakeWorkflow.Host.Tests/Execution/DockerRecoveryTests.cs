@@ -102,7 +102,7 @@ internal static class DockerRecoveryTests
 
             int code = await DurableProcessWorkflowExecutor.ExecuteAcceptedAsync(root, operation, request, 1, deadline.Token);
             WorkspaceReadPaths paths = new(root);
-            await DockerMaintenance.RecoverAsync(paths, deadline.Token);
+            Check(!await DockerMaintenance.RecoverAsync(paths, deadline.Token));
             OperationOverview view = await OperationOverviewReader.ReadAsync(paths, operation, deadline.Token);
             Check(code == 0 && view.DockerCleanup is [{ State: "completed", ResourceId: not null }]);
             Check(await engine.InspectAsync(true, DockerProcessAdapter.Identity(operation), deadline.Token) is null);
@@ -245,20 +245,33 @@ internal static class DockerRecoveryTests
         }
 
         File.Delete(socket);
-        await RestartAsync(root);
+        using DurableExecutionCoordinator host = new(null, cancellationToken, cleanupInterval: TimeSpan.FromMilliseconds(250));
+        host.ScheduleHistoryRecovery(root);
+        await host.DrainAsync();
         using (DurableAcceptanceStore offline = new(root, readOnly: true))
         {
             Check(offline.DockerIntents(id, true) is [{ State: "unknown" }]);
         }
 
         _ = File.CreateSymbolicLink(socket, "/var/run/docker.sock");
-        await RestartAsync(root);
+        // No second session or explicit recovery request after reconnect.
+        while (true)
+        {
+            await Task.Delay(100, cancellationToken);
+            using DurableAcceptanceStore probe = new(root, readOnly: true);
+            if (probe.DockerIntents(id, true).Count == 0)
+            {
+                break;
+            }
+        }
+
+        await host.DrainAsync();
         await RestartAsync(root);
         using DurableAcceptanceStore reopened = new(root, readOnly: true);
         Check(reopened.DockerIntents(id, false) is [{ State: "completed" }]);
         Check(await engine.InspectAsync(false, name, cancellationToken) is null);
         Check(reopened.GetFinalization(id) is null);
-        Console.WriteLine("PASS executor crash, lease exclusion, socket outage, reconnect and repeated recovery");
+        Console.WriteLine("PASS executor crash, lease exclusion, socket outage, automatic reconnect and repeated recovery");
     }
 
     private static async Task RestartAsync(string root)

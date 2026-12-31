@@ -9,14 +9,15 @@ namespace CMakeWorkflow.Host.Execution;
 
 internal static class DockerMaintenance
 {
-    // One workspace sweep on Host initialization. The ordinary operation lease excludes live and resumed runs.
-    internal static async Task RecoverAsync(WorkspaceReadPaths paths, CancellationToken cancellationToken)
+    // One workspace sweep on initialization or retry. The ordinary operation lease excludes live and resumed runs.
+    internal static async Task<bool> RecoverAsync(WorkspaceReadPaths paths, CancellationToken cancellationToken)
     {
         if (!File.Exists(WorkflowLedgerPath.Resolve(paths.WorkspaceDirectory)))
         {
-            return;
+            return false;
         }
 
+        using FileStream deployment = WorkspaceDeploymentLease.Open(paths.WorkspaceDirectory, exclusive: false);
         using DurableAcceptanceStore store = new(paths.WorkspaceDirectory);
         foreach (string operation in store.DockerIntents(null, true).Select(item => item.Operation)
                      .Distinct(StringComparer.Ordinal))
@@ -38,6 +39,8 @@ internal static class DockerMaintenance
                 // A contended or unavailable lease cannot authorize any cleanup.
             }
         }
+
+        return store.DockerIntents(null, true).Count != 0;
     }
 
     private static async Task RecoverOperationAsync(string file, DurableAcceptanceStore store, string operation,
