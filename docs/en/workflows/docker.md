@@ -50,3 +50,17 @@ dotnet run -c Release --project tests/CMakeWorkflow.Host.Tests -- --docker-live
 ```
 
 For completed runs use `workflow docker report ROOT OPERATION` and `workflow docker artifacts ROOT OPERATION`. Successful Docker nodes publish stdout as a hashed output. Use `workflow docker cancel ROOT OPERATION` to request cancellation.
+
+## Inventory after a restart
+
+Run the following command against the original workspace. Replace OPERATION with the original operation ID and choose a new results directory and request ID.
+
+```console
+CMakeWorkflow workflow docker inventory . OPERATION results-inventory inventory-1
+```
+
+This submits a separate read-only Docker workflow. The CLI derives context, endpoint and label selectors from the admitted graph. The Host checks the prior dispatch and selectors against its workspace ledger. Each selector produces three outputs listing containers (including stopped ones), networks and volumes. Each stdout artifact contains one JSON object per matching resource. An empty successful output means no matching labels were visible on that endpoint. A failed query leaves state unknown. Verify the daemon behind the context, especially if its configuration changed.
+
+Inventory never repeats a prior command, changes its outcome or deletes resources. It cannot prove a build or exec stopped. It excludes unlabelled objects, external Compose resources and images. For SDK workflows use ListOwnedContainers, ListOwnedNetworks or ListOwnedVolumes with inspectOperationId and the original context or endpoint. Set composeLabels to true for Compose projects.
+
+Engine container and network operations use the full ID from the prerequisite creation artifact. A missing, ambiguous or altered artifact prevents dispatch. Named volumes and Compose operations still rely on names and labels. Keep their daemon and configuration stable until teardown.

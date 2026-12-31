@@ -3500,3 +3500,5 @@ See [ADR 0029](../adr/0029-ecosystem-providers.md) for composition, persistence,
 ## Docker preview
 
 DockerProcessContract validates admission. DockerProcessAdapter, ComposeAdapter and DockerCapture prepare supervised launches and project evidence inside the Host. See [ADR 0031](../adr/0031-docker-process-provider.md).
+
+DockerResourceIdentity verifies creation evidence for container and network consumers and resolves inventory selectors from the prior dispatch ledger.
