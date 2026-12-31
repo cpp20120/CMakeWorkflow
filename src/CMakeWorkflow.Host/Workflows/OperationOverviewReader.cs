@@ -1,4 +1,6 @@
 using CMakeWorkflow.Execution.Persistence;
+using CMakeWorkflow.Contracts.Docker;
+using System.Collections.Immutable;
 using CMakeWorkflow.Core.Authority;
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.CMake.Reporting;
@@ -34,6 +36,7 @@ internal static class OperationOverviewReader
         OperationReference operation;
         bool finalized;
         string? sourceId;
+        ImmutableArray<DockerCleanupStatus>? cleanup = null;
         using (DurableAcceptanceStore store = new(paths.WorkspaceDirectory, readOnly: true))
         {
             AcceptedWorkflow accepted = store.Get(operationId) ?? throw new KeyNotFoundException("Unknown operation.");
@@ -44,6 +47,10 @@ internal static class OperationOverviewReader
                 CanceledBeforeDispatch = accepted.CanceledBeforeDispatch
             };
             sourceId = store.GetSourceSnapshotId(operationId);
+            if (operation.Kind == "process" && store.DockerIntents(operationId, false) is { Count: > 0 } intents)
+            {
+                cleanup = [.. intents.Select(item => new DockerCleanupStatus(item.Node, item.State, item.Resource, item.Diagnostic))];
+            }
             // Get returns acceptance and terminal state in one SQLite statement.
             // A separate finalization read could observe a commit after Get returned.
             finalized = accepted.State is "succeeded" or "failed" or "canceled";
@@ -55,7 +62,8 @@ internal static class OperationOverviewReader
         {
             return new OperationOverview(1, operation, false, null, null, null, null, null, null, null, [])
             {
-                SourceSnapshotId = sourceId
+                SourceSnapshotId = sourceId,
+                DockerCleanup = cleanup
             };
         }
 
@@ -104,12 +112,13 @@ internal static class OperationOverviewReader
                 : new OperationOverview(1, operation, true, verified.Directory, verified.Revision,
                     null, verified.Report.FinishedAt, verified.Report.Error, null, null,
                     [
-                        .. verified.Report.Nodes.Select(n => new OperationNodeView(n.Id, declared[n.Id].Docker?.Kind.ToString() ?? "process", n.Status,
+                        .. verified.Report.Nodes.Select(n => new OperationNodeView(n.Id, declared[n.Id].CMakeBuildDirectory is not null ? "CMakeBuild" : declared[n.Id].Docker?.Kind.ToString() ?? "process", n.Status,
                             [.. declared[n.Id].Dependencies ?? []], n.StartedAt, n.FinishedAt,
                             n.ExitCode, n.Error, n.Stdout, n.Stderr))
                     ])
                 {
-                    SourceSnapshotId = sourceId
+                    SourceSnapshotId = sourceId,
+                    DockerCleanup = cleanup
                 };
         }
 

@@ -33,12 +33,12 @@ internal static class NodeHistoryImport
         foreach (ProcessNodeReport node in source.Report.Nodes)
         {
             ProcessWorkflowNode step = steps[node.Id];
-            string kind = step.Docker?.Kind.ToString() ?? step.Node?.Kind.ToString() ?? step.DotNet?.Kind.ToString()
+            string kind = step.CMakeBuildDirectory is not null ? "CMakeBuild" : step.Docker?.Kind.ToString() ?? step.Node?.Kind.ToString() ?? step.DotNet?.Kind.ToString()
                 ?? throw new InvalidDataException("Expected a typed provider workflow.");
             result.Nodes.Add(new(id, node.Id, kind, node.Status,
                 (node.FinishedAt - node.StartedAt)?.TotalSeconds,
                 step.Dependencies is { Count: > 0 } ? string.Join(',', step.Dependencies) : null,
-                step.Docker?.Directory ?? step.Node?.Project ?? step.DotNet!.Project, null, step.Node?.Entry ?? step.DotNet?.Entry));
+                step.CMakeBuildDirectory ?? step.Docker?.Directory ?? step.Node?.Project ?? step.DotNet!.Project, null, step.Node?.Entry ?? step.DotNet?.Entry));
             if (node.Artifacts.IsDefaultOrEmpty)
             {
                 continue;

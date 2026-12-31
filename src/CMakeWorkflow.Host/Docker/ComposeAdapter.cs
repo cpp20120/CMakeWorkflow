@@ -5,11 +5,17 @@ using static CMakeWorkflow.Contracts.Docker.DockerOperationKind;
 
 namespace CMakeWorkflow.Host.Execution;
 
-internal static class ComposeAdapter
+internal interface IComposeBackend
+{
+    string[] Command(DockerExecutionSpec spec, string projectName, string directory,
+        WorkspaceReadPaths paths, List<string>? arguments);
+}
+
+internal sealed class ComposeAdapter : IComposeBackend
 {
     private static readonly string[] Defaults = ["compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"];
 
-    internal static string[] Command(DockerExecutionSpec spec, string projectName, string directory,
+    public string[] Command(DockerExecutionSpec spec, string projectName, string directory,
         WorkspaceReadPaths paths, List<string>? arguments)
     {
         ComposeProject project = spec.Compose!;

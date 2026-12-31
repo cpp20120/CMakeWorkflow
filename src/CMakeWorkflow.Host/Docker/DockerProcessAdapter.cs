@@ -9,6 +9,8 @@ namespace CMakeWorkflow.Host.Execution;
 
 internal static class DockerProcessAdapter
 {
+    private static readonly ComposeAdapter Compose = new();
+
     internal static string Identity(string operationId) =>
         "cmwf-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(operationId)))[..32];
 
@@ -73,7 +75,7 @@ internal static class DockerProcessAdapter
             ListOwnedVolumes => ["volume", "ls", "--filter", DockerResourceIdentity.InventoryFilter(spec, paths),
                 "--format", """{"name":{{json .Name}},"driver":{{json .Driver}}}"""],
             ComposeVersion => ["compose", "version", "--short"],
-            ComposeConfig or ComposeBuild or ComposePull or ComposeUp or ComposeReady or ComposeStart or ComposeStop or ComposeRestart or ComposeDown or ComposePs or ComposeLogs or ComposeExec or ComposeJob => ComposeAdapter.Command(spec, name, info.WorkingDirectory, paths, node.Arguments),
+            ComposeConfig or ComposeBuild or ComposePull or ComposeUp or ComposeReady or ComposeStart or ComposeStop or ComposeRestart or ComposeDown or ComposePs or ComposeLogs or ComposeExec or ComposeJob => Compose.Command(spec, name, info.WorkingDirectory, paths, node.Arguments),
             Unspecified => throw new InvalidDataException("Missing Docker operation."),
             _ => throw new InvalidDataException("Invalid Docker operation.")
         };

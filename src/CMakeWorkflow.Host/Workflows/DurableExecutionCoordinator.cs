@@ -442,6 +442,7 @@ public sealed class DurableExecutionCoordinator : IDisposable
                 if (operationId is null)
                 {
                     await DurableHistoryIndexer.RecoverAsync(paths, shutdown);
+                    await DockerMaintenance.RecoverAsync(paths, shutdown);
                 }
                 else
                 {

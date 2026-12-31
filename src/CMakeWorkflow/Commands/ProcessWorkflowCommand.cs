@@ -35,6 +35,16 @@ internal static partial class ProcessWorkflowCommand
 
     internal static async Task<int> DockerAsync(string[] args, CancellationToken ct)
     {
+        if (args is ["cleanup-status", string statusRoot, string operation])
+        {
+            await using LocalDeveloperHost host = await LocalDeveloperHost.OpenAsync(statusRoot, ct);
+            OperationOverview view = await host.Client.Operations.GetOverviewAsync(operation, ct);
+            DockerCleanupStatus[] rows = view.DockerCleanup is { } cleanup ? [.. cleanup] : [];
+            await Console.Out.WriteLineAsync(JsonSerializer.Serialize(rows,
+                ProcessWorkflowCliJson.Default.DockerCleanupStatusArray));
+            return rows.All(row => row.State == "completed") ? 0 : 4;
+        }
+
         if (args is ["inventory", string workspace, string prior, string results, string requestId])
         {
             string directory = Path.GetFullPath(workspace);
@@ -212,6 +222,7 @@ internal static partial class ProcessWorkflowCommand
     }
 
     [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]
+    [JsonSerializable(typeof(DockerCleanupStatus[]))]
     [JsonSerializable(typeof(OperationArtifactList))]
     [JsonSerializable(typeof(CancellationReceipt))]
     private sealed partial class ProcessWorkflowCliJson : JsonSerializerContext;

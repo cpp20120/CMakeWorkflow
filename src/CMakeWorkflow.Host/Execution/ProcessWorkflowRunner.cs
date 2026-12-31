@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using CMakeWorkflow.Contracts.Docker;
 using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.Contracts.DotNet;
 using CMakeWorkflow.Core.Execution;
@@ -345,11 +346,26 @@ internal static class ProcessWorkflowRunner
 
         try
         {
+            if (node.Docker?.Backend == DockerBackend.EngineHttp)
+            {
+                await DockerHttpExecution.RunAsync(node, manifest, reports, paths, output, persistence, state, result,
+                    deadline.Token);
+                result.FinishedAt = DateTimeOffset.UtcNow;
+                return result;
+            }
+
             await using FileStream? dotnetLease = node.DotNet is null
                 ? null
                 : await AcquireDotNetLeaseAsync(paths, deadline.Token);
 
-            ProcessStartInfo info = node.Docker is not null
+            ProcessStartInfo info = node.CMakeBuildDirectory is { } build
+                ? new ProcessStartInfo("cmake")
+                {
+                    WorkingDirectory = paths.WorkspaceDirectory,
+                    UseShellExecute = false,
+                    ArgumentList = { "--build", paths.Require(Path.Combine(paths.WorkspaceDirectory, build)) }
+                }
+                : node.Docker is not null
                 ? await DockerProcessAdapter.PrepareAsync(node, manifest, reports, paths, output,
                     persistence?.OperationId ?? output, deadline.Token)
                 : node.DotNet is not null

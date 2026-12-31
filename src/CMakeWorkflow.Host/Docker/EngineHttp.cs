@@ -1,0 +1,226 @@
+using System.IO.Pipes;
+using System.Net;
+using System.Net.Sockets;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using CMakeWorkflow.Contracts.Docker;
+
+namespace CMakeWorkflow.Host.Execution;
+
+internal sealed record EngineContainerRequest(string Image, string[]? Cmd, Dictionary<string, string> Labels);
+internal sealed record EngineNetworkRequest(string Name, Dictionary<string, string> Labels);
+internal sealed record EngineCapabilities(string ID, string ApiVersion);
+internal sealed record EngineObject(string Id, string Name, string? Owner, string? Token, string State);
+
+[JsonSourceGenerationOptions(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(EngineContainerRequest))]
+[JsonSerializable(typeof(EngineNetworkRequest))]
+[JsonSerializable(typeof(EngineCapabilities))]
+internal partial class EngineJson : JsonSerializerContext;
+
+internal interface IDockerEngineBackend : IDisposable
+{
+    Task<EngineCapabilities> ConnectAsync(string? expectedDaemon, CancellationToken cancellationToken);
+    Task<string> CreateAsync(DockerExecutionSpec spec, string name, string token, string[] arguments,
+        CancellationToken cancellationToken);
+    Task<EngineObject?> InspectAsync(bool network, string id, CancellationToken cancellationToken);
+    Task StartAsync(string id, CancellationToken cancellationToken);
+    Task<int> WaitAsync(string id, CancellationToken cancellationToken);
+    Task RemoveAsync(bool network, string id, CancellationToken cancellationToken);
+}
+
+internal sealed class EngineHttp : IDockerEngineBackend
+{
+    private readonly HttpClient client;
+    private string prefix = "";
+    private const string Owner = "org.cmakeworkflow.run";
+    private const string Token = "org.cmakeworkflow.intent";
+
+    internal EngineHttp(string endpoint) : this(CreateClient(endpoint))
+    {
+    }
+
+    internal EngineHttp(HttpClient client)
+    {
+        this.client = client;
+    }
+
+    private static HttpClient CreateClient(string endpoint)
+    {
+        bool remote = endpoint.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+        if (remote && !string.Equals(Environment.GetEnvironmentVariable("CMWF_DOCKER_HTTPS_ENDPOINT"), endpoint,
+                StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("HTTPS Docker endpoint is not configured on this Host.");
+        }
+
+        SocketsHttpHandler? handler = null;
+        try
+        {
+            handler = new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false,
+                UseProxy = false,
+                MaxConnectionsPerServer = 1,
+                ConnectTimeout = TimeSpan.FromSeconds(5)
+            };
+            if (!remote)
+            {
+                handler.ConnectCallback = (_, ct) => OpenStreamAsync(endpoint, ct);
+            }
+
+            HttpClient transport = new(handler, true)
+            {
+                BaseAddress = new(remote ? endpoint : "http://localhost/"),
+                Timeout = Timeout.InfiniteTimeSpan,
+                MaxResponseContentBufferSize = 8 * 1024 * 1024
+            };
+            handler = null;
+            return transport;
+        }
+        finally
+        {
+            handler?.Dispose();
+        }
+    }
+
+    private static async ValueTask<Stream> OpenStreamAsync(string endpoint, CancellationToken cancellationToken)
+    {
+        if (endpoint.StartsWith("unix:///", StringComparison.Ordinal))
+        {
+            Socket? socket = null;
+            try
+            {
+                socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+                await socket.ConnectAsync(new UnixDomainSocketEndPoint(endpoint[7..]), cancellationToken);
+                NetworkStream connection = new(socket, ownsSocket: true);
+                socket = null;
+                return connection;
+            }
+            finally
+            {
+                socket?.Dispose();
+            }
+        }
+
+        const string pipe = "npipe:////./pipe/";
+        if (!OperatingSystem.IsWindows() || !endpoint.StartsWith(pipe, StringComparison.Ordinal) ||
+            endpoint[pipe.Length..].Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('_' or '-' or '.')))
+        {
+            throw new InvalidOperationException("Unsupported Docker endpoint.");
+        }
+
+        NamedPipeClientStream stream = new(".", endpoint[pipe.Length..], PipeDirection.InOut,
+            PipeOptions.Asynchronous, System.Security.Principal.TokenImpersonationLevel.Identification);
+        try
+        {
+            await stream.ConnectAsync(cancellationToken);
+            return stream;
+        }
+        catch
+        {
+            await stream.DisposeAsync();
+            throw;
+        }
+    }
+
+    public async Task<EngineCapabilities> ConnectAsync(string? expectedDaemon, CancellationToken cancellationToken)
+    {
+        JsonElement version = await SendAsync(HttpMethod.Get, "/version", null, cancellationToken);
+        if (!Version.TryParse(version.GetProperty("ApiVersion").GetString(), out Version? maximum) ||
+            maximum.Major != 1 || maximum.Minor < 44 ||
+            !Version.TryParse(version.GetProperty("MinAPIVersion").GetString(), out Version? minimum) ||
+            minimum > new Version(1, 47) || minimum > maximum)
+        {
+            throw new InvalidDataException("Docker Engine has no compatible API in the supported 1.44–1.47 range.");
+        }
+
+        string api = maximum.Minor > 47 ? "1.47" : maximum.ToString(2);
+        prefix = "/v" + api;
+        JsonElement info = await SendAsync(HttpMethod.Get, prefix + "/info", null, cancellationToken);
+        string? actual = info.GetProperty("ID").GetString();
+        return string.IsNullOrWhiteSpace(actual) || (expectedDaemon is not null && actual != expectedDaemon)
+            ? throw new InvalidDataException("Docker daemon identity mismatch.")
+            : new(actual, api);
+    }
+
+    public async Task<string> CreateAsync(DockerExecutionSpec spec, string name, string token, string[] arguments,
+        CancellationToken cancellationToken)
+    {
+        Dictionary<string, string> labels = new(StringComparer.Ordinal) { [Owner] = name, [Token] = token };
+        bool network = spec.Kind == DockerOperationKind.NetworkCreate;
+        using JsonContent content = network
+            ? JsonContent.Create(new EngineNetworkRequest(name, labels), EngineJson.Default.EngineNetworkRequest)
+            : JsonContent.Create(new EngineContainerRequest(spec.Image!, arguments.Length == 0 ? null : arguments,
+                labels), EngineJson.Default.EngineContainerRequest);
+        JsonElement response = await SendAsync(HttpMethod.Post,
+            prefix + (network ? "/networks/create" : "/containers/create?name=" + name), content, cancellationToken);
+        return RequireId(response);
+    }
+
+    private static string RequireId(JsonElement response) =>
+        response.GetProperty("Id").GetString() is { Length: 64 } id && id.All(char.IsAsciiHexDigitLower)
+            ? id
+            : throw new InvalidDataException("Invalid Docker object identity.");
+
+    public async Task<EngineObject?> InspectAsync(bool network, string id, CancellationToken cancellationToken)
+    {
+        string route = network ? "/networks/" + id : "/containers/" + id + "/json";
+        JsonElement item = await SendAsync(HttpMethod.Get, prefix + route, null, cancellationToken, id);
+        if (item.ValueKind == JsonValueKind.Undefined)
+        {
+            return null;
+        }
+
+        JsonElement labels = (network ? item : item.GetProperty("Config")).GetProperty("Labels");
+        string? Label(string key) => labels.ValueKind == JsonValueKind.Object &&
+            labels.TryGetProperty(key, out JsonElement value) ? value.GetString() : null;
+        return new(RequireId(item), item.GetProperty("Name").GetString()!.TrimStart('/'), Label(Owner), Label(Token),
+            network ? "created" : item.GetProperty("State").GetProperty("Status").GetString()!);
+    }
+
+    public async Task StartAsync(string id, CancellationToken cancellationToken) =>
+        _ = await SendAsync(HttpMethod.Post, prefix + "/containers/" + id + "/start", null, cancellationToken);
+
+    public async Task<int> WaitAsync(string id, CancellationToken cancellationToken)
+    {
+        JsonElement response = await SendAsync(HttpMethod.Post, prefix + "/containers/" + id + "/wait", null,
+            cancellationToken);
+        return response.GetProperty("StatusCode").GetInt32();
+    }
+
+    public async Task RemoveAsync(bool network, string id, CancellationToken cancellationToken) =>
+        _ = await SendAsync(HttpMethod.Delete,
+            prefix + (network ? "/networks/" + id : "/containers/" + id + "?force=true"), null, cancellationToken);
+
+    private async Task<JsonElement> SendAsync(HttpMethod method, string route, HttpContent? body,
+        CancellationToken cancellationToken, string? missingId = null)
+    {
+        using HttpRequestMessage request = new(method, new Uri(route, UriKind.Relative)) { Content = body };
+        using HttpResponseMessage response = await client.SendAsync(request, cancellationToken);
+        byte[] bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound && missingId is not null)
+        {
+            using JsonDocument error = JsonDocument.Parse(bytes);
+            string? message = error.RootElement.GetProperty("message").GetString();
+            if (message == "No such container: " + missingId || message == "network " + missingId + " not found" ||
+                message == "No such network: " + missingId)
+            {
+                return default;
+            }
+        }
+
+        _ = response.EnsureSuccessStatusCode();
+        if (bytes.Length == 0)
+        {
+            return default;
+        }
+
+        using JsonDocument document = JsonDocument.Parse(bytes);
+        return document.RootElement.Clone();
+    }
+
+    public void Dispose() => client.Dispose();
+}
