@@ -60,6 +60,7 @@ struct ProcessInputNode {
   timeoutSeconds @8 :UInt32;
   node @9 :NodeOperation;
   dotNet @10 :DotNetOperation;
+  dockerSpec @11 :Text;
 }
 
 struct EnvironmentEntry {

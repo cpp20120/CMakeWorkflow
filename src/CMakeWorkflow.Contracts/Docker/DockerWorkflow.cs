@@ -1,0 +1,58 @@
+using System.Collections.Immutable;
+using System.Text.Json.Serialization;
+using CMakeWorkflow.Contracts.DotNet;
+using CMakeWorkflow.Contracts.Node;
+
+namespace CMakeWorkflow.Contracts.Docker;
+
+public enum DockerOperationKind
+{
+    Unspecified, Version, ContextInspect, ImageBuild, ImagePull, ImageInspect,
+    ContainerCreate, ContainerStart, ContainerStop, ContainerInspect, ContainerWait, ContainerRemove,
+    ContainerLogs, ContainerExec, NetworkCreate, NetworkInspect, NetworkRemove,
+    VolumeCreate, VolumeInspect, VolumeRemove, ComposeVersion, ComposeConfig, ComposeBuild,
+    ComposePull, ComposeUp, ComposeReady, ComposeStart, ComposeStop, ComposeRestart, ComposeDown,
+    ComposePs, ComposeLogs, ComposeExec, ComposeJob
+}
+
+public sealed record ComposeProject
+{
+    public ImmutableArray<string> Files { get; init; } = [];
+    public ImmutableArray<string> Profiles { get; init; } = [];
+    public ImmutableArray<string> EnvironmentFiles { get; init; } = [];
+}
+
+public sealed record DockerExecutionSpec(DockerOperationKind Kind)
+{
+    public string? Context { get; init; }
+    public string? Endpoint { get; init; }
+    public string? Image { get; init; }
+    public string? Service { get; init; }
+    public string Directory { get; init; } = ".";
+    public ComposeProject? Compose { get; init; }
+    public bool AuthorizeRemoval { get; init; }
+}
+
+public sealed record DockerWorkflowStep(string Id)
+{
+    public DockerExecutionSpec? Docker { get; init; }
+    public NodeExecutionSpec? Node { get; init; }
+    public DotNetExecutionSpec? DotNet { get; init; }
+    public ImmutableArray<string> Arguments { get; init; } = [];
+    public ImmutableArray<string> Dependencies { get; init; } = [];
+    public ImmutableArray<string> Resources { get; init; } = [];
+    public bool Exclusive { get; init; }
+    public int? TimeoutSeconds { get; init; }
+}
+
+public sealed record DockerWorkflowDefinition(ImmutableArray<DockerWorkflowStep> Nodes)
+{
+    public int SchemaVersion { get; init; } = 1;
+    public string Domain { get; init; } = "process";
+}
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true,
+    UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true)]
+[JsonSerializable(typeof(DockerWorkflowDefinition))]
+[JsonSerializable(typeof(DockerExecutionSpec))]
+public partial class DockerWorkflowJson : JsonSerializerContext;

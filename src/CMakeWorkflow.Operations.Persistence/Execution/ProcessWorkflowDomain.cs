@@ -78,7 +78,8 @@ internal static class ProcessWorkflowDomain
 
         bool typed = manifest.Nodes.Any(node => node?.Node is not null);
         bool dotNet = manifest.Nodes.Any(node => node?.DotNet is not null);
-        if (typed && dotNet)
+        bool docker = manifest.Nodes.Any(node => node?.Docker is not null);
+        if (!docker && typed && dotNet)
         {
             throw new InvalidDataException("A process workflow cannot mix Node.js and .NET providers.");
         }
@@ -86,10 +87,11 @@ internal static class ProcessWorkflowDomain
         HashSet<string> ids = new(StringComparer.Ordinal);
         foreach (ProcessWorkflowNode node in manifest.Nodes)
         {
-            if (node is null || (typed && node.Node is null) || (!typed && node.Node is not null) ||
-                (dotNet && node.DotNet is null) || (!dotNet && node.DotNet is not null) ||
+            if (node is null || ((typed || dotNet || docker) &&
+                Convert.ToInt32(node.Node is not null) + Convert.ToInt32(node.DotNet is not null) +
+                Convert.ToInt32(node.Docker is not null) != 1) ||
                 string.IsNullOrWhiteSpace(node.Id) || node.Id.Length > 128 || !ids.Add(node.Id) ||
-                (node.Node is null && node.DotNet is null &&
+                (node.Node is null && node.DotNet is null && node.Docker is null &&
                  (string.IsNullOrWhiteSpace(node.Executable) || node.Executable.Length > 4096)) ||
                 node.Arguments is { Count: > 256 } || node.Dependencies is { Count: > 128 } ||
                 node.Resources is { Count: > 128 } || node.TimeoutSeconds is < 1 or > 86400)
@@ -103,6 +105,11 @@ internal static class ProcessWorkflowDomain
                 node.Environment?.Any(x => string.IsNullOrWhiteSpace(x.Key) || x.Value is null) == true)
             {
                 throw new InvalidDataException("Invalid process node arguments, resources or environment.");
+            }
+
+            if (node.Docker is not null)
+            {
+                DockerProcessContract.Validate(node, paths);
             }
 
             if (node.Node is not null)
@@ -130,6 +137,11 @@ internal static class ProcessWorkflowDomain
 
         Dictionary<string, int> visited = new(StringComparer.Ordinal);
         Dictionary<string, ProcessWorkflowNode> table = manifest.Nodes.ToDictionary(x => x.Id, StringComparer.Ordinal);
+        if (docker)
+        {
+            DockerProcessContract.ValidateOwnership(table);
+        }
+
         foreach (ProcessWorkflowNode node in manifest.Nodes.Where(node =>
                      node.DotNet is { } spec && DotNetProcessContract.UsesDependencyEntry(spec)))
         {

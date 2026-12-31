@@ -1,0 +1,123 @@
+using CMakeWorkflow.Contracts.Docker;
+using CMakeWorkflow.Core.Persistence;
+using static CMakeWorkflow.Contracts.Docker.DockerOperationKind;
+
+namespace CMakeWorkflow.Host.Execution;
+
+internal static class DockerProcessContract
+{
+    internal static void Validate(ProcessWorkflowNode node, WorkspaceReadPaths? paths)
+    {
+        DockerExecutionSpec spec = node.Docker!;
+        DockerOperationKind kind = spec.Kind;
+        if (node.Executable is not null || node.WorkingDirectory is not null || node.Environment is not null ||
+            !Enum.IsDefined(kind) || kind == Unspecified || !Operand(spec.Directory) ||
+            (spec.Context is not null && !Operand(spec.Context)) ||
+            (spec.Endpoint is { } endpoint && (spec.Context is not null ||
+                !(endpoint.StartsWith("unix:///", StringComparison.Ordinal) ||
+                  endpoint.StartsWith("npipe:////./pipe/", StringComparison.Ordinal)) || !Operand(endpoint))) ||
+            (kind is ImageBuild or ImagePull or ImageInspect or ContainerCreate
+                ? !Operand(spec.Image) || (spec.Image.Contains('@', StringComparison.Ordinal) && !spec.Image.Contains("@sha256:", StringComparison.Ordinal))
+                : spec.Image is not null) ||
+            (kind is ComposeExec or ComposeJob ? !Operand(spec.Service) : spec.Service is not null) ||
+            (kind is ContainerExec or ComposeExec && node.Arguments is not { Count: > 0 }) ||
+            (node.Arguments is { Count: > 0 } && kind is not (ContainerCreate or ContainerExec or ComposeExec)) ||
+            node.Arguments?.Any(arg => arg.Contains('\0', StringComparison.Ordinal)) == true ||
+            (kind is ContainerRemove or VolumeRemove or NetworkRemove or ComposeDown) != spec.AuthorizeRemoval ||
+            (kind is >= ComposeConfig) != (spec.Compose is not null))
+        {
+            throw new InvalidDataException("Invalid Docker operation, operand or removal authorization.");
+        }
+
+        CheckPath(spec.Directory, true);
+        if (spec.Compose is { } project)
+        {
+            if (project.Files.IsDefault || project.Profiles.IsDefault || project.EnvironmentFiles.IsDefault ||
+                project.Files.Length + project.Profiles.Length + project.EnvironmentFiles.Length > 128 ||
+                project.Profiles.Any(profile => !Operand(profile)))
+            {
+                throw new InvalidDataException("Invalid Compose project selection.");
+            }
+
+            foreach (string file in project.Files.Concat(project.EnvironmentFiles))
+            {
+                CheckPath(file);
+            }
+        }
+
+        void CheckPath(string path, bool directory = false)
+        {
+            if (!Operand(path) || Path.IsPathRooted(path) || path.Split('/', '\\').Contains("..") ||
+                path.Contains(':', StringComparison.Ordinal))
+            {
+                throw new InvalidDataException("Expected a workspace-relative Docker input.");
+            }
+
+            _ = paths?.Require(Path.Combine(paths.WorkspaceDirectory, spec.Directory, directory ? "." : path));
+        }
+    }
+
+    private static bool Operand([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? value) =>
+        !string.IsNullOrWhiteSpace(value) && value.Length <= 4096 && value[0] != '-' && !value.Any(char.IsControl);
+
+    internal static void ValidateOwnership(Dictionary<string, ProcessWorkflowNode> table)
+    {
+        foreach (ProcessWorkflowNode node in table.Values)
+        {
+            if (node.Docker is not { } target)
+            {
+                continue;
+            }
+
+            DockerOperationKind owner = target.Kind switch
+            {
+                ContainerRemove => ContainerInspect,
+                ContainerStart or ContainerStop or ContainerInspect or ContainerWait or ContainerLogs or ContainerExec => ContainerCreate,
+                NetworkInspect => NetworkCreate,
+                NetworkRemove => NetworkInspect,
+                VolumeInspect => VolumeCreate,
+                VolumeRemove => VolumeInspect,
+                ComposeReady or ComposeStart or ComposeStop or ComposeRestart or ComposeDown or ComposePs or ComposeLogs or ComposeExec => ComposeUp,
+                Unspecified or DockerOperationKind.Version or ContextInspect or ImageBuild or ImagePull or ImageInspect or ContainerCreate or NetworkCreate or VolumeCreate or ComposeVersion or ComposeConfig or ComposeBuild or ComposePull or ComposeUp or ComposeJob => Unspecified,
+                _ => throw new InvalidDataException("Unknown Docker operation.")
+            };
+            if (owner == Unspecified)
+            {
+                continue;
+            }
+
+            Stack<string> pending = new(node.Dependencies ?? []);
+            HashSet<string> seen = new(StringComparer.Ordinal);
+            bool found = false;
+            while (pending.TryPop(out string? id))
+            {
+                if (!seen.Add(id) || !table.TryGetValue(id, out ProcessWorkflowNode? dependency))
+                {
+                    continue;
+                }
+
+                if (dependency.Docker is { } producer && producer.Kind == owner &&
+                    producer.Context == target.Context && producer.Endpoint == target.Endpoint &&
+                    producer.Directory == target.Directory && SameProject(producer.Compose, target.Compose))
+                {
+                    found = true;
+                    break;
+                }
+
+                foreach (string parent in dependency.Dependencies ?? [])
+                {
+                    pending.Push(parent);
+                }
+            }
+
+            if (!found)
+            {
+                throw new InvalidDataException($"Docker step requires a matching {owner} dependency.");
+            }
+        }
+    }
+
+    private static bool SameProject(ComposeProject? left, ComposeProject? right) =>
+        left is null ? right is null : right is not null && left.Files.SequenceEqual(right.Files) &&
+        left.Profiles.SequenceEqual(right.Profiles) && left.EnvironmentFiles.SequenceEqual(right.EnvironmentFiles);
+}

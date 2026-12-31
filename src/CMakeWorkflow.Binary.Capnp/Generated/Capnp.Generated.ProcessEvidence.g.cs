@@ -696,7 +696,7 @@ public static partial class ProcessInput
 public static partial class ProcessInputNode
 {
     public const ulong SchemaId = 0x992CDDC7241C8E68UL;
-    public static StructLayout Layout => new(1, 9);
+    public static StructLayout Layout => new(1, 10);
     public static Reader ReadRoot(MessageReader message) => new(message.Root.AsStruct());
     public static Builder InitRoot(MessageBuilder message) => new(message.InitRoot(Layout));
     public readonly ref struct ArgumentsListReader
@@ -827,6 +827,9 @@ public static partial class ProcessInputNode
         public global::Capnp.Generated.ProcessEvidence.NodeOperation.Reader Node => new global::Capnp.Generated.ProcessEvidence.NodeOperation.Reader((wire.GetPointer(7)).AsStruct());
         public bool HasDotNet => !(wire.GetPointer(8)).IsNull;
         public global::Capnp.Generated.ProcessEvidence.DotNetOperation.Reader DotNet => new global::Capnp.Generated.ProcessEvidence.DotNetOperation.Reader((wire.GetPointer(8)).AsStruct());
+        public bool HasDockerSpec => !(wire.GetPointer(9)).IsNull;
+        public ReadOnlySpan<byte> DockerSpecUtf8 => (wire.GetPointer(9)).AsText();
+        public string? DecodeDockerSpec() => (wire.GetPointer(9)).DecodeText();
     }
     public readonly ref struct Builder
     {
@@ -852,6 +855,8 @@ public static partial class ProcessInputNode
         public void ClearNode() { wire.GetPointer(7).Clear(); }
         public global::Capnp.Generated.ProcessEvidence.DotNetOperation.Builder InitDotNet() { return new(wire.GetPointer(8).InitStruct(global::Capnp.Generated.ProcessEvidence.DotNetOperation.Layout)); }
         public void ClearDotNet() { wire.GetPointer(8).Clear(); }
+        public void SetDockerSpec(string? value) { wire.GetPointer(9).SetText(value); }
+        public void ClearDockerSpec() { wire.GetPointer(9).Clear(); }
     }
 }
 

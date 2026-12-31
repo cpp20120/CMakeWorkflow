@@ -1,3 +1,4 @@
+using CMakeWorkflow.Contracts.Docker;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Contracts.Node;
 using CMakeWorkflow.Contracts.DotNet;
@@ -36,7 +37,9 @@ internal sealed record ProcessWorkflowNode(
     int? TimeoutSeconds = null,
     NodeExecutionSpec? Node = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    DotNetExecutionSpec? DotNet = null);
+    DotNetExecutionSpec? DotNet = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    DockerExecutionSpec? Docker = null);
 
 /// <summary>Mutable checkpoint evidence for one process node.</summary>
 /// <remarks>

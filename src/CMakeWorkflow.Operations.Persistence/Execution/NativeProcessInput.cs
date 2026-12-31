@@ -1,3 +1,5 @@
+using CMakeWorkflow.Contracts.Docker;
+using System.Text.Json;
 using Capnp.Managed;
 using CMakeWorkflow.Binary.Capnp;
 using Wire = Capnp.Generated.ProcessEvidence;
@@ -26,6 +28,11 @@ internal static class NativeProcessInput
     private static void WriteNode(Wire.ProcessInputNode.Builder wire, ProcessWorkflowNode node)
     {
         wire.SetId(node.Id);
+        if (node.Docker is { } docker)
+        {
+            wire.SetDockerSpec(JsonSerializer.Serialize(docker, DockerWorkflowJson.Default.DockerExecutionSpec));
+        }
+
         wire.SetExecutable(node.Executable);
         wire.SetDirectory(node.WorkingDirectory);
         wire.SetExclusive(node.Exclusive);
@@ -133,7 +140,9 @@ internal static class NativeProcessInput
             node.DecodeDirectory(), environment, resources, node.Exclusive,
             node.TimeoutSeconds == 0 ? null : checked((int)node.TimeoutSeconds),
             node.HasNode ? NativeNodeOperation.Read(node.Node) : null,
-            node.HasDotNet ? NativeDotNetOperation.Read(node.DotNet) : null);
+            node.HasDotNet ? NativeDotNetOperation.Read(node.DotNet) : null,
+            node.HasDockerSpec ? JsonSerializer.Deserialize(node.DockerSpecUtf8,
+                DockerWorkflowJson.Default.DockerExecutionSpec) ?? throw new InvalidDataException() : null);
     }
 
     private static string RequireText(string? value) =>
