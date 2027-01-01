@@ -40,6 +40,7 @@ internal static class DockerRecoveryTests
         {
         }
 
+        await StreamContractsAsync();
         using FakeEngine engine = new();
         string? status = null;
         void Record(string state, string? resource, string? diagnostic) => status = state;
@@ -73,6 +74,38 @@ internal static class DockerRecoveryTests
         }
     }
 
+    private static async Task StreamContractsAsync()
+    {
+        RegistryBinding auth = new("endpoint", "daemon", "registry.example", "YWJj");
+        Check(EngineHttp.MatchesRegistry(auth, "registry.example/demo", "endpoint", "daemon"));
+        Check(!EngineHttp.MatchesRegistry(auth, "registry.example.invalid/demo", "endpoint", "daemon"));
+        Check(!EngineHttp.MatchesRegistry(auth, "registry.example/demo", "endpoint", "other"));
+        Check(!EngineHttp.MatchesRegistry(auth, "registry.example/demo", "other", "daemon"));
+        try
+        {
+            EngineHttp.ValidateProgress("""{"error":"private test value"}""");
+            throw new InvalidOperationException("Accepted a Docker stream error.");
+        }
+        catch (InvalidDataException error)
+        {
+            Check(!error.Message.Contains("private", StringComparison.Ordinal));
+        }
+
+        using MemoryStream stdout = new();
+        using MemoryStream stderr = new();
+        byte[] frames = [1, 0, 0, 0, 0, 0, 0, 1, 65, 2, 0, 0, 0, 0, 0, 0, 1, 66];
+        await EngineHttp.DemultiplexAsync(frames, stdout, stderr, CancellationToken.None);
+        Check(stdout.ToArray() is [65] && stderr.ToArray() is [66]);
+        try
+        {
+            await EngineHttp.DemultiplexAsync(frames.AsMemory(0, 8), stdout, stderr, CancellationToken.None);
+            throw new InvalidOperationException("Accepted a truncated Docker frame.");
+        }
+        catch (InvalidDataException)
+        {
+        }
+    }
+
     private static async Task LiveAsync()
     {
         const string endpoint = "unix:///var/run/docker.sock";
@@ -98,7 +131,16 @@ internal static class DockerRecoveryTests
         DockerExecutionSpec startContainer = create with { Kind = ContainerStart, CleanupOnExit = false };
         DockerExecutionSpec volume = startContainer with { Kind = VolumeCreate };
         DockerWorkflowDefinition graph = new([
-            new("volume") { Docker = volume },
+            new("pull") { Docker = startContainer with { Kind = ImagePull, Image = "busybox:1.37" } },
+            new("build")
+            {
+                Docker = startContainer with
+                {
+                    Kind = ImageBuild, Directory = "staged", Image = "cmwf-test-" + Guid.NewGuid().ToString("N") + ":fixture"
+                },
+                Dependencies = ["pull"]
+            },
+            new("volume") { Docker = volume, Dependencies = ["build"] },
             new("verify-volume") { Docker = volume with { Kind = VolumeInspect }, Dependencies = ["volume"] },
             new("delete-volume")
             {
@@ -119,12 +161,34 @@ internal static class DockerRecoveryTests
                 Dependencies = ["inspect"]
             },
             new("start") { Docker = startContainer, Dependencies = ["container"] },
-            new("stop") { Docker = startContainer with { Kind = ContainerStop }, Dependencies = ["start"] }
+            new("exec")
+            {
+                Docker = startContainer with { Kind = ContainerExec },
+                Arguments = ["echo", "two words; literal"],
+                Dependencies = ["start"]
+            },
+            new("stop") { Docker = startContainer with { Kind = ContainerStop }, Dependencies = ["exec"] },
+            new("logs") { Docker = startContainer with { Kind = ContainerLogs }, Dependencies = ["stop"] },
+            new("verify") { Docker = startContainer with { Kind = ContainerInspect }, Dependencies = ["logs"] },
+            new("remove")
+            {
+                Docker = startContainer with { Kind = ContainerRemove, AuthorizeRemoval = true },
+                Dependencies = ["verify"]
+            },
+            new("remove-network")
+            {
+                Docker = startContainer with { Kind = NetworkRemove, AuthorizeRemoval = true },
+                Dependencies = ["remove"]
+            }
         ]);
         DirectoryInfo temp = Directory.CreateTempSubdirectory("cmwf-engine-");
         try
         {
             string root = temp.FullName;
+            string context = Directory.CreateDirectory(Path.Combine(root, "staged")).FullName;
+            await File.WriteAllTextAsync(Path.Combine(context, "Dockerfile"), "FROM scratch\nCOPY input /input\n",
+                deadline.Token);
+            await File.WriteAllTextAsync(Path.Combine(context, "input"), "fixture", deadline.Token);
             string manifest = Path.Combine(root, "workflow.json");
             byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(graph, DockerWorkflowJson.Default.DockerWorkflowDefinition);
             await File.WriteAllBytesAsync(manifest, bytes, deadline.Token);
@@ -141,7 +205,15 @@ internal static class DockerRecoveryTests
             WorkspaceReadPaths paths = new(root);
             Check(!await DockerMaintenance.RecoverAsync(paths, deadline.Token));
             OperationOverview view = await OperationOverviewReader.ReadAsync(paths, operation, deadline.Token);
-            Check(code == 0 && view.DockerCleanup is { Length: 2 } cleanup &&
+            if (code != 0)
+            {
+                string report = await File.ReadAllTextAsync(Path.Combine(root, "results", "run.json"), deadline.Token);
+                throw new InvalidOperationException("HTTP graph failed: " + report);
+            }
+
+            Check(Directory.EnumerateFiles(Path.Combine(root, "results"), "process_*.stdout.log")
+                .Any(file => File.ReadAllText(file).Trim() == "two words; literal"));
+            Check(view.DockerCleanup is { Length: 2 } cleanup &&
                   cleanup.All(item => item is { State: "completed", ResourceId: not null }));
             Check(await engine.InspectAsync(true, DockerProcessAdapter.Identity(operation), deadline.Token) is null);
             await CrashAsync(root, engine, caps, deadline.Token);
@@ -171,9 +243,21 @@ internal static class DockerRecoveryTests
             CleanupOnExit = true
         };
         DockerExecutionSpec exec = up with { Kind = ComposeExec, CleanupOnExit = false, Service = "target" };
-        foreach (bool cancel in new[] { false, true })
+        foreach (string key in new[] { "fail-compose", "cancel-compose", "partial-compose" })
         {
-            string key = cancel ? "cancel-compose" : "fail-compose";
+            bool cancel = key == "cancel-compose";
+            bool partial = key == "partial-compose";
+            if (partial)
+            {
+                await File.AppendAllTextAsync(Path.Combine(root, "compose.yaml"), """
+
+                      broken:
+                        image: busybox:1.37
+                        depends_on: [target]
+                        command: ["/missing-cmwf-executable"]
+                    """, cancellationToken);
+            }
+
             DockerWorkflowDefinition graph = new([
                 new("up") { Docker = up, TimeoutSeconds = 30 },
                 new("exec")
@@ -210,13 +294,20 @@ internal static class DockerRecoveryTests
             int code = await run;
             using DurableAcceptanceStore reopened = new(root, readOnly: true);
             DockerIntent item = reopened.DockerIntents(operation, false).Single();
-            Check(code == (cancel ? 130 : 1) && item.State == "completed");
+            Check(code == (cancel ? 130 : 1) && item.State == (partial ? "interrupted" : "completed"));
+            if (partial)
+            {
+                Check(item.Diagnostic == "compose_up_unconfirmed" && item.Resource is null);
+                Check(await DockerMaintenance.RecoverAsync(new(root), cancellationToken));
+                Check(reopened.DockerIntents(operation, true).Single().State == "interrupted");
+            }
+
             string project = ComposeOwnership.Project(item);
             Check((await engine.ProjectIdsAsync(project, false, cancellationToken)).Length == 0);
             Check((await engine.ProjectIdsAsync(project, true, cancellationToken)).Length == 0);
         }
 
-        Console.WriteLine("PASS managed Compose cleanup on failure and cancellation");
+        Console.WriteLine("PASS managed Compose cleanup on failure, cancellation and partial startup");
     }
 
     private static async Task CrashAsync(string root, EngineHttp engine, EngineCapabilities caps,
