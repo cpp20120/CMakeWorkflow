@@ -27,7 +27,7 @@ import (
 	"time"
 )
 
-// A mutually authenticated loopback gateway permits probes and only the single test-owned network mutation.
+// A mutually authenticated loopback gateway permits probes, a busybox pull and one test-owned network mutation.
 func TestRemoteEngine(t *testing.T) {
 	executable := os.Getenv("CMWF_TEST_HOST_EXE")
 	daemon := os.Getenv("CMWF_TEST_DOCKER_ID")
@@ -107,9 +107,21 @@ func TestRemoteEngine(t *testing.T) {
 		}
 		return nil
 	}
+	var pulled bool
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		read := (r.Method == "GET" || r.Method == "HEAD") && (strings.HasSuffix(path, "/info") || strings.HasSuffix(path, "/version") || strings.HasSuffix(path, "/_ping") || strings.HasSuffix(path, "/containers/json"))
+		if r.Method == "POST" && strings.HasSuffix(path, "/images/create") &&
+			(r.URL.Query().Get("fromImage") == "busybox" || r.URL.Query().Get("fromImage") == "docker.io/library/busybox") && r.URL.Query().Get("tag") == "1.37" {
+			mu.Lock()
+			pulled = true
+			mu.Unlock()
+			proxy.ServeHTTP(w, r)
+			return
+		}
+		if r.Method == "GET" && strings.Contains(path, "/images/") && strings.HasSuffix(path, "busybox:1.37/json") {
+			read = true
+		}
 		if r.Method == "POST" && strings.HasSuffix(path, "/networks/create") {
 			body, err := io.ReadAll(io.LimitReader(r.Body, 4097))
 			_ = r.Body.Close()
@@ -135,6 +147,7 @@ func TestRemoteEngine(t *testing.T) {
 		owned := networkID != "" && strings.HasSuffix(path, "/networks/"+networkID) || networkName != "" && strings.HasSuffix(path, "/networks/"+networkName)
 		mu.Unlock()
 		if !read && !((r.Method == "GET" || r.Method == "DELETE") && owned) {
+			t.Logf("gateway blocked %s %s", r.Method, path)
 			http.Error(w, "blocked", 403)
 			return
 		}
@@ -168,6 +181,15 @@ func TestRemoteEngine(t *testing.T) {
 	run("workflow", "init", workspace)
 	write("workspace/probe.json", []byte(fmt.Sprintf(`{"schemaVersion":1,"domain":"process","nodes":[{"id":"probe","docker":{"kind":"Version","backend":"EngineHttp","endpoint":%q,"daemonId":%q}}]}`, server.URL, daemon)))
 	run("workflow", "docker", "run", workspace, filepath.Join(workspace, "probe.json"), filepath.Join(workspace, "results"), "tls-probe")
+	write("workspace/compose.yaml", []byte("services:\n  probe:\n    image: busybox:1.37\n"))
+	write("workspace/pull.json", []byte(fmt.Sprintf(`{"schemaVersion":1,"domain":"process","nodes":[{"id":"pull","docker":{"kind":"ComposePull","compose":{},"endpoint":%q,"daemonId":%q}}]}`, server.URL, daemon)))
+	run("workflow", "docker", "run", workspace, filepath.Join(workspace, "pull.json"), filepath.Join(workspace, "compose-results"), "tls-compose")
+	mu.Lock()
+	observedPull := pulled
+	mu.Unlock()
+	if !observedPull {
+		t.Fatal("Compose did not use the mTLS gateway")
+	}
 	// Use the Host's real durable admission/cleanup path through the same mTLS endpoint.
 	write("workspace/network.json", []byte(fmt.Sprintf(`{"schemaVersion":1,"domain":"process","nodes":[{"id":"create","docker":{"kind":"NetworkCreate","backend":"EngineHttp","endpoint":%q,"daemonId":%q,"cleanupOnExit":true}},{"id":"inspect","dependencies":["create"],"docker":{"kind":"NetworkInspect","backend":"EngineHttp","endpoint":%q,"daemonId":%q}},{"id":"remove","dependencies":["inspect"],"docker":{"kind":"NetworkRemove","backend":"EngineHttp","endpoint":%q,"daemonId":%q,"authorizeRemoval":true}}]}`, server.URL, daemon, server.URL, daemon, server.URL, daemon)))
 	t.Cleanup(func() {

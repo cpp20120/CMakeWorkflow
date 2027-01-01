@@ -132,7 +132,7 @@ CMakeWorkflow workflow docker run . http-container.json results-http http-exampl
 
 ## Local Compose without the SDK worker
 
-Use backend Cli (the default) with the official Docker Compose plugin. The C# adapter supports daemon-pinned ComposeBuild, ComposePull, ComposeUp, ComposeReady, ComposeStart, ComposeStop, ComposeRestart, ComposePs, ComposeLogs, ComposeExec, ComposeDown and ComposeJob on local sockets. Use the same endpoint, daemonId and project selection throughout. Set cleanupOnExit on Up or Job and authorizeRemoval on Down. A failed CLI Job can leave an interrupted intent even when the sweep sees no remaining members. Inspect it before retrying. Remote SDK and CLI authentication are separate paths.
+Use backend Cli (the default) with the official Docker Compose plugin. The C# adapter supports daemon-pinned ComposeBuild, ComposePull, ComposeUp, ComposeReady, ComposeStart, ComposeStop, ComposeRestart, ComposePs, ComposeLogs, ComposeExec, ComposeDown and ComposeJob on local sockets. Use the same endpoint, daemonId and project selection throughout. Set cleanupOnExit on Up or Job and authorizeRemoval on Down. For a nonzero CLI Job result the Host verifies a single exited container of the selected service, its project identity and its exit code before acknowledging creation. The workflow still fails. Missing, ambiguous or mismatched evidence can leave an interrupted intent even after an empty sweep. Inspect it before retrying.
 
 ## Optional official Compose SDK worker
 
@@ -170,8 +170,22 @@ The installer builds from the pinned module graph, emits cmwf-compose-v2 and its
 Choose a remote Host over SSH for workspaces already colocated with Docker. See [remote Docker submission](../host/remote-cli.md#docker-submission-and-reconnect). For a separate daemon configure the following on the trusted Host before starting it.
 
 - CMWF_DOCKER_HTTPS_ENDPOINT is the exact allowed HTTPS origin with an explicit port, for example https://engine.example.org:2376.
-- CMWF_DOCKER_TLS_DIRECTORY is an absolute protected directory containing ca.pem, cert.pem and key.pem. EngineHttp and ComposeWorker use these for mutual TLS. ComposeWorker requires all three for HTTPS. With no TLS directory, EngineHttp uses platform server trust only. Keep keys outside build contexts, projects and History. The private root policy checks hostname and certificate validity without online revocation checks. Rotate certificates and trust roots through the Host operator.
-- CMWF_DOCKER_REMOTE_ROOT is the absolute daemon-side copy of the selected Compose working directory. Stage it independently before using bind mounts. The worker maps each resolved project-local bind source by relative suffix. It refuses out-of-tree sources and remote Compose file secrets/configs. Protect both trees against symlink substitution. Mapping is lexical and does not synchronize files or authorize access outside the operator's trusted daemon. Use Linux paths on both sides.
+- CMWF_DOCKER_TLS_DIRECTORY is an absolute protected directory containing ca.pem, cert.pem and key.pem. EngineHttp, Cli Compose and ComposeWorker use these for mutual TLS. Both Compose adapters require all three for HTTPS. With no TLS directory, EngineHttp uses platform server trust only. Keep keys outside build contexts, projects and History. The private root policy checks hostname and certificate validity without online revocation checks. Rotate certificates and trust roots through the Host operator.
+- CMWF_DOCKER_REMOTE_ROOT is the absolute daemon-side copy of the selected Compose working directory. Stage it independently before using bind mounts. Both Compose adapters map each resolved project-local bind source by relative suffix. They refuse out-of-tree sources and remote Compose file secrets/configs. Protect both trees against symlink substitution. Mapping is lexical and does not synchronize files or authorize access outside the operator's trusted daemon. Use Linux paths on both sides.
+
+For the C# adapter use [remote-cli.json](../../../examples/docker/remote-cli.json) with a Linux Host and Docker Compose v2 plugin. Replace the example origin and daemon ID on every node. The exact origin must have a canonical lowercase hostname and explicit port, with no trailing slash. The Host uses the official config JSON projection, verifies the generated project name, rewrites bind sources and disables automatic source creation. The resolved model is bounded to 8 MiB and supplied on stdin. The Host discards config stderr. The underlying CLI and project are trusted, including interpolation, build inputs, service output and credential helpers. Remote paths are not copied.
+
+### Private Compose registry
+
+A pinned Cli Compose operation normally uses Docker CLI login state. For a dedicated client configuration set these variables on the trusted Host before starting it.
+
+```sh
+export CMWF_COMPOSE_DOCKER_CONFIG=/protected/docker-client
+export CMWF_COMPOSE_ENDPOINT=https://engine.example.org:2376
+export CMWF_COMPOSE_DAEMON_ID=REPLACE_WITH_DAEMON_ID
+```
+
+Use a protected directory outside all workspaces with a config.json created by Docker login or a trusted credential helper. Use a separate Host for unrelated credential scopes. When this directory is configured, a different endpoint or daemon ID rejects pinned Cli Compose operations. Unpinned commands retain normal CLI behavior. The Engine HTTP pull binding is separate. Never place passwords in a workflow or service output.
 
 Repeat the exact endpoint and daemonId on every related service node. Version probes establish identity. A failed operation is never retried automatically. Only authorized cleanup may be retried after reconnect. The supported SSH topology is SSH to the Host with an endpoint reachable there. A raw ssh:// daemon URI is unsupported.
 

@@ -141,6 +141,20 @@ func TestPrivateRegistry(t *testing.T) {
 	if id := docker("image", "inspect", "--format", "{{.Id}}", image); !strings.HasPrefix(id, "sha256:") {
 		t.Fatal("private image identity unavailable")
 	}
+	if err = os.WriteFile(filepath.Join(workspace, "compose.yaml"), []byte("services:\n  probe:\n    image: "+image+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	compose := filepath.Join(workspace, "compose.json")
+	if err = os.WriteFile(compose, []byte(fmt.Sprintf(`{"schemaVersion":1,"domain":"process","nodes":[{"id":"pull","docker":{"kind":"ComposePull","compose":{},"endpoint":"unix:///var/run/docker.sock","daemonId":%q}}]}`, daemon)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DOCKER_CONFIG", filepath.Join(dir, "empty"))
+	t.Setenv("CMWF_COMPOSE_DOCKER_CONFIG", config)
+	t.Setenv("CMWF_COMPOSE_ENDPOINT", "unix:///var/run/docker.sock")
+	t.Setenv("CMWF_COMPOSE_DAEMON_ID", "wrong")
+	host(false, "workflow", "docker", "run", workspace, compose, filepath.Join(workspace, "bad-binding"), "compose-wrong")
+	t.Setenv("CMWF_COMPOSE_DAEMON_ID", daemon)
+	host(true, "workflow", "docker", "run", workspace, compose, filepath.Join(workspace, "compose-result"), "compose-authorized")
 	if err = filepath.WalkDir(workspace, func(path string, d os.DirEntry, e error) error {
 		if e != nil || d.IsDir() {
 			return e
@@ -150,7 +164,7 @@ func TestPrivateRegistry(t *testing.T) {
 			if e != nil {
 				return e
 			}
-			if bytes.Contains(content, []byte(secret)) || bytes.Contains(content, []byte(encoded)) {
+			if bytes.Contains(content, []byte(secret)) || bytes.Contains(content, []byte(encoded)) || bytes.Contains(content, []byte(base64.StdEncoding.EncodeToString([]byte(user+":"+secret)))) {
 				return fmt.Errorf("credential escaped into result")
 			}
 		}

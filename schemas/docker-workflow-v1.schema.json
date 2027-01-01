@@ -68,6 +68,18 @@
         }
       },
       "allOf":[{
+        "if":{"required":["endpoint"],"properties":{"backend":{"const":"Cli"},"endpoint":{"type":"string","pattern":"^https://"}}},
+        "then":{
+          "required":["daemonId","compose"],
+          "properties":{
+            "endpoint":{"pattern":"^https://([a-z0-9.-]+|\\[[0-9a-f:]+\\]):[1-9][0-9]{0,4}$"},
+            "context":{"type":"null"},
+            "kind":{"enum":["ComposeUp","ComposeReady","ComposeStart","ComposeStop","ComposeRestart","ComposePs","ComposeExec","ComposeBuild","ComposePull","ComposeLogs","ComposeDown","ComposeJob"]}
+          },
+          "if":{"properties":{"kind":{"enum":["ComposeUp","ComposeJob"]}}},
+          "then":{"required":["cleanupOnExit"],"properties":{"cleanupOnExit":{"const":true}}}
+        }
+      },{
         "if":{"required":["backend"],"properties":{"backend":{"const":"ComposeWorker"}}},
         "then":{
           "properties":{"context":{"type":"null"},"kind":{"enum":["ComposeVersion","ComposeConfig","ComposeUp","ComposeReady","ComposeStart","ComposeStop","ComposeRestart","ComposePs","ComposeExec","ComposeBuild","ComposePull","ComposeLogs","ComposeDown","ComposeJob"]}},

@@ -19,6 +19,12 @@ import (
 // A fresh SSH.NET connection for each request. The test server accepts only
 // the ephemeral key and only permits the bridge for this private Host.
 func TestSSHReconnect(t *testing.T) {
+	for _, backend := range []string{"Cli", "ComposeWorker"} {
+		t.Run(backend, func(t *testing.T) { sshReconnect(t, backend) })
+	}
+}
+
+func sshReconnect(t *testing.T, backend string) {
 	executable := os.Getenv("CMWF_TEST_HOST_EXE")
 	daemon := os.Getenv("CMWF_TEST_DOCKER_ID")
 	sshd := os.Getenv("CMWF_TEST_SSHD")
@@ -119,8 +125,8 @@ func TestSSHReconnect(t *testing.T) {
 	write(filepath.Join(workspace, "build.yaml"), fmt.Sprintf("services:\n  app:\n    image: %s\n    build: ./staged\n", image))
 	build := filepath.Join(dir, "build.json")
 	write(build, fmt.Sprintf(`{"schemaVersion":1,"domain":"process","nodes":[
-      {"id":"build","docker":{"kind":"ComposeBuild","compose":{"files":["build.yaml"]},"backend":"ComposeWorker","endpoint":"unix:///var/run/docker.sock","daemonId":%q}},
-      {"id":"inspect","dependencies":["build"],"docker":{"kind":"ImageInspect","image":%q,"backend":"EngineHttp","endpoint":"unix:///var/run/docker.sock","daemonId":%q}}]}`, daemon, image, daemon))
+      {"id":"build","docker":{"kind":"ComposeBuild","compose":{"files":["build.yaml"]},"backend":%q,"endpoint":"unix:///var/run/docker.sock","daemonId":%q}},
+      {"id":"inspect","dependencies":["build"],"docker":{"kind":"ImageInspect","image":%q,"backend":"EngineHttp","endpoint":"unix:///var/run/docker.sock","daemonId":%q}}]}`, backend, daemon, image, daemon))
 	remote("docker-start", "--request-id", "ssh-build", "--graph", build, "--results-dir", filepath.Join(workspace, "output-build"))
 	for {
 		var result struct{ State string }
@@ -138,8 +144,8 @@ func TestSSHReconnect(t *testing.T) {
 	write(filepath.Join(workspace, "compose.yaml"), "services:\n  probe:\n    image: busybox:1.37\n    command: [sleep, '180']\n")
 	graph := filepath.Join(dir, "local.json")
 	write(graph, fmt.Sprintf(`{"schemaVersion":1,"domain":"process","nodes":[
- {"id":"up","docker":{"kind":"ComposeUp","compose":{},"backend":"ComposeWorker","endpoint":"unix:///var/run/docker.sock","daemonId":%q,"cleanupOnExit":true}},
- {"id":"exec","dependencies":["up"],"docker":{"kind":"ComposeExec","compose":{},"backend":"ComposeWorker","endpoint":"unix:///var/run/docker.sock","daemonId":%q,"service":"probe"},"arguments":["sleep","60"]}]}`, daemon, daemon))
+ {"id":"up","docker":{"kind":"ComposeUp","compose":{},"backend":%q,"endpoint":"unix:///var/run/docker.sock","daemonId":%q,"cleanupOnExit":true}},
+ {"id":"exec","dependencies":["up"],"docker":{"kind":"ComposeExec","compose":{},"backend":%q,"endpoint":"unix:///var/run/docker.sock","daemonId":%q,"service":"probe"},"arguments":["sleep","60"]}]}`, backend, daemon, backend, daemon))
 	output := filepath.Join(workspace, "results")
 	var receipt struct{ OperationID string }
 	if err = json.Unmarshal(remote("docker-start", "--request-id", "ssh-test", "--graph", graph, "--results-dir", output), &receipt); err != nil || receipt.OperationID == "" {

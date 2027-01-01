@@ -56,7 +56,7 @@ Compose recovery requires an exact project and component name and Compose versio
 
 ## Distribution and remote boundaries
 
-Provisioning runs at release assembly time. An optional Go installer builds for the selected OS and architecture and publishes a no-replacement binary and SHA-256 sidecar next to the Host. SSH.NET includes these assets in the existing approval-bound release plan. The Host validates the digest before admission to the process backend. The distribution directory is a trust boundary. No intent may select an arbitrary executable.
+Provisioning runs at release assembly time. An optional .NET installer builds for the selected OS and architecture and publishes a no-replacement binary and SHA-256 sidecar next to the Host. SSH.NET includes these assets in the existing approval-bound release plan. The Host validates the digest before admission to the process backend. The distribution directory is a trust boundary. No intent may select an arbitrary executable.
 
 SSH carries the existing RPC protocol to a persistent Host. Remote Docker submission stages the typed graph with PrepareDockerAsync and starts the process domain with a stable request ID. Recovery queries Find and operation overview on new connections. The controller's paths never become daemon bind paths. For separate Linux daemons the worker maps project-relative bind sources into a pre-staged directory. The Host and worker independently check the daemon ID. HTTPS is restricted to the configured origin. A private CA and client key pair are Host inputs. Credentials never enter the manifest.
 
@@ -64,6 +64,11 @@ Managed jobs use the official attached Up operation with exit-code-from, the sel
 
 ## CoreCLR migration follow-up
 
-The default C# adapter retains the official Compose CLI for project semantics. Local daemon-pinned build, pull, down and one-shot jobs reuse the Host ownership protocol. Down requires explicit removal authorization, a matching Up ancestor and verified members. Jobs arm a durable cleanup intent before process launch. A failed CLI process cannot establish whether the service ran. Even after an empty sweep its unacknowledged intent stays interrupted. The separate SDK response can acknowledge creation independently of a nonzero service result.
+The default C# adapter retains the official Compose CLI for project semantics. Local daemon-pinned build, pull, down and one-shot jobs reuse the Host ownership protocol. Down requires explicit removal authorization, a matching Up ancestor and verified members. Jobs arm a durable cleanup intent before process launch. A failed CLI process alone cannot establish whether the service ran. The Host can corroborate an exit code by inspecting a single exited service container with matching ownership. Uncorroborated results stay interrupted after an empty sweep. The separate SDK response can acknowledge creation independently of a nonzero service result.
 
 Provisioning is now a .NET file-based tool. Building the optional Compose SDK worker from source still requires Go. The worker protocol and deployment name remain unchanged. See [ADR 0032](0032-coreclr-readytorun.md).
+
+
+On Linux the C# adapter accepts an operator-pinned HTTPS origin and client certificates. The official Compose plugin resolves the model in a supervised read-only step. Rewriting project-local bind sources in that projection keeps daemon paths explicit. A second identity check precedes the requested operation. The neutral process backend pumps the model through stdin alongside stdout and stderr. No resolved config file enters the workspace, ledger or artifact store. A Host-protected Docker client configuration may be scoped to one endpoint and daemon ID.
+
+The SDK worker remains an explicit compatibility provider. CLI process status, service output and SDK v2 replies are distinct contracts. Never switch providers during recovery or replay a failed CLI mutation through the worker.
