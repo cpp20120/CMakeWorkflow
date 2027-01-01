@@ -68,7 +68,7 @@ internal static class P1Campaign
                     "--timeout", "3600", "--output", Path.Combine(output, cell.Name)];
                 if (cell.Mode == "host")
                 {
-                    options.AddRange(["--host", host, "--host-mode", "nativeaot", "--reconnect", "true"]);
+                    options.AddRange(["--host", host, "--host-mode", "readytorun", "--reconnect", "true"]);
                 }
 
                 Options parsed = Options.Parse([.. options]);
