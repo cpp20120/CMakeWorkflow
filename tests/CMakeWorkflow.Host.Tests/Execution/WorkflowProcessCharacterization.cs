@@ -570,12 +570,12 @@ internal static class WorkflowProcessTestWorker
                 await File.AppendAllTextAsync(args[1], "finished\n");
                 return 0;
             case "exit-output":
-                await File.WriteAllTextAsync(args[1],
+                await PublishPidMarkerAsync(args[1],
                     Environment.ProcessId.ToString(System.Globalization.CultureInfo.CurrentCulture));
                 await Console.Out.WriteLineAsync("gated output");
                 return 0;
             case "quiet-pid":
-                await File.WriteAllTextAsync(args[1],
+                await PublishPidMarkerAsync(args[1],
                     Environment.ProcessId.ToString(System.Globalization.CultureInfo.CurrentCulture));
                 return 0;
             case "wait":
@@ -583,7 +583,7 @@ internal static class WorkflowProcessTestWorker
                 await Task.Delay(Timeout.InfiniteTimeSpan);
                 return 0;
             case "wait-pid":
-                await File.WriteAllTextAsync(args[1],
+                await PublishPidMarkerAsync(args[1],
                     Environment.ProcessId.ToString(System.Globalization.CultureInfo.CurrentCulture));
                 await File.WriteAllTextAsync(args[2], "ready");
                 await Task.Delay(Timeout.InfiniteTimeSpan);
@@ -605,7 +605,7 @@ internal static class WorkflowProcessTestWorker
 
                     using Process child = Process.Start(childInfo) ??
                                           throw new UnreachableException("Cannot start worker child.");
-                    await File.WriteAllTextAsync(args[1], Environment.ProcessId + "|" + child.Id);
+                    await PublishPidMarkerAsync(args[1], Environment.ProcessId + "|" + child.Id);
                     await child.WaitForExitAsync();
                     return child.ExitCode;
                 }
@@ -626,7 +626,7 @@ internal static class WorkflowProcessTestWorker
 
                     using Process child = Process.Start(childInfo) ??
                                           throw new UnreachableException("Cannot start worker child.");
-                    await File.WriteAllTextAsync(args[1], Environment.ProcessId + "|" + child.Id);
+                    await PublishPidMarkerAsync(args[1], Environment.ProcessId + "|" + child.Id);
                     while (true)
                     {
                         await Console.Out.WriteLineAsync("stream-output-0123456789");
@@ -636,5 +636,14 @@ internal static class WorkflowProcessTestWorker
             default:
                 throw new ArgumentException("Unknown workflow process worker mode: " + args[0]);
         }
+    }
+
+    private static async Task PublishPidMarkerAsync(string path, string value)
+    {
+        // Readers poll the final path. Publish only after the writer is closed so they
+        // cannot observe a partial PID or collide with the Windows write handle.
+        string temporary = path + ".tmp";
+        await File.WriteAllTextAsync(temporary, value);
+        File.Move(temporary, path, overwrite: true);
     }
 }
