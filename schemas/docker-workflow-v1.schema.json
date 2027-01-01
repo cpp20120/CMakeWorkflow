@@ -70,12 +70,12 @@
       "allOf":[{
         "if":{"required":["backend"],"properties":{"backend":{"const":"ComposeWorker"}}},
         "then":{
-          "properties":{"context":{"type":"null"},"kind":{"enum":["ComposeVersion","ComposeConfig","ComposeUp","ComposeReady","ComposeStart","ComposeStop","ComposeRestart","ComposePs","ComposeExec"]}},
+          "properties":{"context":{"type":"null"},"kind":{"enum":["ComposeVersion","ComposeConfig","ComposeUp","ComposeReady","ComposeStart","ComposeStop","ComposeRestart","ComposePs","ComposeExec","ComposeBuild","ComposePull","ComposeLogs","ComposeDown","ComposeJob"]}},
           "if":{"properties":{"kind":{"enum":["ComposeVersion","ComposeConfig"]}}},
           "then":{"properties":{"endpoint":{"type":"null"},"daemonId":{"type":"null"}}},
           "else":{
             "required":["endpoint","daemonId"],
-            "if":{"properties":{"kind":{"const":"ComposeUp"}}},
+            "if":{"properties":{"kind":{"enum":["ComposeUp","ComposeJob"]}}},
             "then":{"required":["cleanupOnExit"],"properties":{"cleanupOnExit":{"const":true}}}
           }
         }
@@ -93,7 +93,7 @@
         }
       },{
         "if":{"required":["cleanupOnExit"],"properties":{"cleanupOnExit":{"const":true}}},
-        "then":{"required":["daemonId","endpoint"],"properties":{"kind":{"enum":["ContainerCreate","NetworkCreate","ComposeUp"]}}}
+        "then":{"required":["daemonId","endpoint"],"properties":{"kind":{"enum":["ContainerCreate","NetworkCreate","ComposeUp","ComposeJob"]}}}
       },{
         "if":{"properties":{"kind":{"enum":["ListOwnedContainers","ListOwnedNetworks","ListOwnedVolumes"]}}},
         "then":{"required":["inspectOperationId"]},

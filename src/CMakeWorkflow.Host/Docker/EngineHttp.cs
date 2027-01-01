@@ -1,4 +1,5 @@
 using System.IO.Pipes;
+using System.Security.Cryptography.X509Certificates;
 using System.Net;
 using System.Net.Sockets;
 using System.Net.Http.Json;
@@ -38,12 +39,42 @@ internal interface IDockerEngineBackend : IDisposable
 internal sealed partial class EngineHttp : IDockerEngineBackend
 {
     private readonly HttpClient client;
+    private readonly X509Certificate2? identity;
+    private readonly X509Certificate2? authority;
     private string prefix = "";
     private const string Owner = "org.cmakeworkflow.run";
     private const string Token = "org.cmakeworkflow.intent";
 
-    internal EngineHttp(string endpoint) : this(CreateClient(endpoint))
+    internal EngineHttp(string endpoint)
     {
+        if (endpoint.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
+            Environment.GetEnvironmentVariable("CMWF_DOCKER_TLS_DIRECTORY") is { } directory)
+        {
+            if (!Path.IsPathFullyQualified(directory))
+            {
+                throw new InvalidOperationException("Expected absolute Docker TLS directory.");
+            }
+
+            identity = X509Certificate2.CreateFromPemFile(Path.Combine(directory, "cert.pem"),
+                Path.Combine(directory, "key.pem"));
+        }
+
+        try
+        {
+            if (identity is not null)
+            {
+                string tls = Environment.GetEnvironmentVariable("CMWF_DOCKER_TLS_DIRECTORY")!;
+                authority = X509CertificateLoader.LoadCertificateFromFile(Path.Combine(tls, "ca.pem"));
+            }
+
+            client = CreateClient(endpoint, identity, authority);
+        }
+        catch
+        {
+            authority?.Dispose();
+            identity?.Dispose();
+            throw;
+        }
     }
 
     internal EngineHttp(HttpClient client)
@@ -51,7 +82,7 @@ internal sealed partial class EngineHttp : IDockerEngineBackend
         this.client = client;
     }
 
-    private static HttpClient CreateClient(string endpoint)
+    private static HttpClient CreateClient(string endpoint, X509Certificate2? identity, X509Certificate2? authority)
     {
         bool remote = endpoint.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
         if (remote && !string.Equals(Environment.GetEnvironmentVariable("CMWF_DOCKER_HTTPS_ENDPOINT"), endpoint,
@@ -74,6 +105,17 @@ internal sealed partial class EngineHttp : IDockerEngineBackend
             if (!remote)
             {
                 handler.ConnectCallback = (_, ct) => OpenStreamAsync(endpoint, ct);
+            }
+            else if (identity is not null && authority is not null)
+            {
+                handler.SslOptions.ClientCertificates = [identity];
+                handler.SslOptions.CertificateChainPolicy = new()
+                {
+                    TrustMode = X509ChainTrustMode.CustomRootTrust,
+                    CustomTrustStore = { authority },
+                    DisableCertificateDownloads = true,
+                    RevocationMode = X509RevocationMode.NoCheck
+                };
             }
 
             HttpClient transport = new(handler, true)
@@ -291,5 +333,10 @@ internal sealed partial class EngineHttp : IDockerEngineBackend
         return document.RootElement.Clone();
     }
 
-    public void Dispose() => client.Dispose();
+    public void Dispose()
+    {
+        client.Dispose();
+        authority?.Dispose();
+        identity?.Dispose();
+    }
 }

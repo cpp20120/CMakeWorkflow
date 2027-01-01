@@ -6,9 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	dockercli "github.com/docker/cli/cli"
+	"github.com/docker/go-connections/tlsconfig"
 	"io"
+	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -24,6 +28,7 @@ const maxOutput = 5 << 20
 
 type request struct {
 	Protocol                                        int
+	AuthorizeRemoval                                bool
 	SDK, Kind, Project, Endpoint, DaemonID, Service string
 	Files, Profiles, EnvFiles, Arguments            []string
 }
@@ -47,6 +52,41 @@ func (c *capture) Write(p []byte) (int, error) {
 		return 0, io.ErrShortWrite
 	}
 	return c.buf.Write(p)
+}
+
+func (c *capture) Log(name, message string) { _, _ = c.Write([]byte(name + " | " + message + "\n")) }
+func (c *capture) Err(name, message string) { c.Log(name, message) }
+func (c *capture) Status(string, string)    {}
+
+func target(opts *flags.ClientOptions, r request) error {
+	if r.DaemonID == "" {
+		return refused
+	}
+	if strings.HasPrefix(r.Endpoint, "unix:///") || strings.HasPrefix(r.Endpoint, "npipe:////./pipe/") {
+		opts.Hosts = []string{r.Endpoint}
+		return nil
+	}
+	u, err := url.Parse(r.Endpoint)
+	dir := os.Getenv("CMWF_DOCKER_TLS_DIRECTORY")
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Hostname() == "" || u.Port() == "" || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || r.Endpoint != os.Getenv("CMWF_DOCKER_HTTPS_ENDPOINT") || !filepath.IsAbs(dir) {
+		return refused
+	}
+	opts.Hosts = []string{"tcp://" + u.Host}
+	opts.TLS = true
+	opts.TLSVerify = true
+	opts.TLSOptions = &tlsconfig.Options{CAFile: filepath.Join(dir, "ca.pem"), CertFile: filepath.Join(dir, "cert.pem"), KeyFile: filepath.Join(dir, "key.pem")}
+	return nil
+}
+
+func remotePath(dir, source, remote string) (string, error) {
+	if !filepath.IsAbs(source) || !filepath.IsAbs(remote) || filepath.Clean(remote) == "/" {
+		return "", refused
+	}
+	rel, err := filepath.Rel(dir, source)
+	if err != nil || !filepath.IsLocal(rel) {
+		return "", refused
+	}
+	return filepath.Join(remote, rel), nil
 }
 
 func main() {
@@ -90,10 +130,9 @@ func dispatch(ctx context.Context, r request) (response, error) {
 	}
 	opts := flags.NewClientOptions()
 	if r.Kind != "ComposeConfig" {
-		if r.DaemonID == "" || !(strings.HasPrefix(r.Endpoint, "unix:///") || strings.HasPrefix(r.Endpoint, "npipe:////./pipe/")) {
-			return out, refused
+		if err = target(opts, r); err != nil {
+			return out, err
 		}
-		opts.Hosts = []string{r.Endpoint}
 	}
 	if err = cli.Initialize(opts); err != nil {
 		return out, err
@@ -113,9 +152,38 @@ func dispatch(ctx context.Context, r request) (response, error) {
 	if err != nil {
 		return out, err
 	}
-	project, err := svc.LoadProject(ctx, api.ProjectLoadOptions{ProjectName: r.Project, ConfigPaths: r.Files, WorkingDir: dir, EnvFiles: r.EnvFiles, Profiles: r.Profiles, Offline: true})
+	var services []string
+	if r.Kind == "ComposeJob" {
+		if r.Service == "" {
+			return out, refused
+		}
+		services = []string{r.Service}
+	}
+	project, err := svc.LoadProject(ctx, api.ProjectLoadOptions{Services: services, ProjectName: r.Project, ConfigPaths: r.Files, WorkingDir: dir, EnvFiles: r.EnvFiles, Profiles: r.Profiles, Offline: true})
 	if err != nil || project.Name != r.Project {
 		return out, refused
+	}
+	if strings.HasPrefix(r.Endpoint, "https://") {
+		// A remote daemon does not see the Host filesystem. Only pre-staged bind inputs are portable.
+		if len(project.Secrets) > 0 || len(project.Configs) > 0 {
+			return out, refused
+		}
+		for name, service := range project.Services {
+			for i, v := range service.Volumes {
+				if v.Type != "bind" {
+					continue
+				}
+				source, e := remotePath(dir, v.Source, os.Getenv("CMWF_DOCKER_REMOTE_ROOT"))
+				if e != nil {
+					return out, e
+				}
+				service.Volumes[i].Source = source
+				if v.Bind != nil {
+					service.Volumes[i].Bind.CreateHostPath = false
+				}
+			}
+			project.Services[name] = service
+		}
 	}
 	switch r.Kind {
 	case "ComposeConfig":
@@ -128,6 +196,24 @@ func dispatch(ctx context.Context, r request) (response, error) {
 			graph[name] = deps
 		}
 		out.Output, err = json.Marshal(graph)
+	case "ComposeBuild":
+		err = svc.Build(ctx, project, api.BuildOptions{})
+	case "ComposePull":
+		err = svc.Pull(ctx, project, api.PullOptions{})
+	case "ComposeDown":
+		if !r.AuthorizeRemoval {
+			return out, refused
+		}
+		err = svc.Down(ctx, r.Project, api.DownOptions{Project: project})
+	case "ComposeLogs":
+		err = svc.Logs(ctx, r.Project, &captureOut, api.LogOptions{Project: project, Tail: "all"})
+	case "ComposeJob":
+		err = svc.Up(ctx, project, api.UpOptions{Create: api.CreateOptions{Services: services}, Start: api.StartOptions{Project: project, Attach: &captureOut, OnExit: api.CascadeStop, ExitCodeFrom: r.Service, Services: services}})
+		var status dockercli.StatusError
+		if errors.As(err, &status) && status.StatusCode > 0 && status.StatusCode <= 255 {
+			out.ExitCode = status.StatusCode
+			err = nil
+		}
 	case "ComposeUp":
 		err = svc.Up(ctx, project, api.UpOptions{Start: api.StartOptions{Project: project}})
 	case "ComposeStart", "ComposeReady":
@@ -154,14 +240,16 @@ func dispatch(ctx context.Context, r request) (response, error) {
 		if out.ExitCode > 0 && out.ExitCode <= 255 {
 			err = nil
 		}
+	default:
+		return out, refused
+	}
+	if r.Kind == "ComposeExec" || r.Kind == "ComposeLogs" || r.Kind == "ComposeJob" {
 		captureOut.mu.Lock()
 		defer captureOut.mu.Unlock()
 		if captureOut.overflow {
 			return out, io.ErrShortWrite
 		}
 		out.Output = append(out.Output, captureOut.buf.Bytes()...)
-	default:
-		return out, refused
 	}
 	if len(out.Output) > maxOutput {
 		return out, io.ErrShortWrite

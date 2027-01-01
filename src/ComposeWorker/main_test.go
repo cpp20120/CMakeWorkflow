@@ -40,3 +40,15 @@ func TestOutputLimit(t *testing.T) {
 		t.Fatal("missing limit")
 	}
 }
+
+func TestRemotePath(t *testing.T) {
+	got, err := remotePath("/host/app", "/host/app/dist/main.js", "/daemon/app")
+	if err != nil || got != "/daemon/app/dist/main.js" {
+		t.Fatal(got, err)
+	}
+	for _, src := range []string{"../secret", "/host/app2/secret", "/host/app/../secret"} {
+		if _, err = remotePath("/host/app", src, "/daemon/app"); err == nil {
+			t.Fatal(src)
+		}
+	}
+}

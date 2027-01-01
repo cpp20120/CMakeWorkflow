@@ -110,7 +110,7 @@ internal static class DockerRecoveryTests
     {
         const string endpoint = "unix:///var/run/docker.sock";
         using EngineHttp engine = new(endpoint);
-        using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(2));
+        using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(4));
         EngineCapabilities caps = await engine.ConnectAsync(null, deadline.Token);
         try
         {
@@ -323,7 +323,8 @@ internal static class DockerRecoveryTests
         DockerWorkflowDefinition graph = new([
             new("version") { Docker = config with { Kind = ComposeVersion, Compose = null } },
             new("config") { Docker = config, Dependencies = ["version"] },
-            new("up") { Docker = up, Dependencies = ["config"] },
+            new("pull") { Docker = operation with { Kind = ComposePull }, Dependencies = ["config"] },
+            new("up") { Docker = up, Dependencies = ["pull"] },
             new("ready") { Docker = operation with { Kind = ComposeReady }, Dependencies = ["up"] },
             new("ps") { Docker = operation with { Kind = ComposePs }, Dependencies = ["ready"] },
             new("exec")
@@ -334,7 +335,13 @@ internal static class DockerRecoveryTests
             },
             new("restart") { Docker = operation with { Kind = ComposeRestart }, Dependencies = ["exec"] },
             new("stop") { Docker = operation with { Kind = ComposeStop }, Dependencies = ["restart"] },
-            new("start") { Docker = operation with { Kind = ComposeStart }, Dependencies = ["stop"] }
+            new("start") { Docker = operation with { Kind = ComposeStart }, Dependencies = ["stop"] },
+            new("logs") { Docker = operation with { Kind = ComposeLogs }, Dependencies = ["start"] },
+            new("down")
+            {
+                Docker = operation with { Kind = ComposeDown, AuthorizeRemoval = true },
+                Dependencies = ["logs"]
+            }
         ]);
         string manifest = Path.Combine(root, "worker.json");
         string output = Path.Combine(root, "worker-result");
@@ -362,7 +369,33 @@ internal static class DockerRecoveryTests
         Check((await engine.ProjectIdsAsync(project, true, cancellationToken)).Length == 0);
         Check(Directory.EnumerateFiles(output, "process_*.stdout.log")
             .Any(file => File.ReadAllText(file).Trim() == "worker argv; literal"));
-        Console.WriteLine("PASS official Compose v5 worker, pinned daemon, lifecycle, exec and managed cleanup");
+        await File.WriteAllTextAsync(Path.Combine(root, "job.yaml"), """
+            services:
+              probe:
+                image: busybox:1.37
+                command: ["false"]
+            """, cancellationToken);
+        DockerWorkflowDefinition job = new([
+            new("job")
+            {
+                Docker = up with { Kind = ComposeJob, Service = "probe", Compose = new() { Files = ["job.yaml"] } },
+                TimeoutSeconds = 30
+            }
+        ]);
+        string jobFile = Path.Combine(root, "job.json");
+        byte[] jobBytes = JsonSerializer.SerializeToUtf8Bytes(job, DockerWorkflowJson.Default.DockerWorkflowDefinition);
+        await File.WriteAllBytesAsync(jobFile, jobBytes, cancellationToken);
+        DurableImmutableRequest jobRequest = ProcessWorkflowDomain.Admission(new("process", "worker-job", jobFile,
+            ProcessWorkflowRecovery.Hash(jobBytes), 1, Path.Combine(root, "job-output")));
+        string jobId;
+        using (DurableAcceptanceStore store = new(root, false, ProcessCheckpointEvidenceCodec.Instance))
+        {
+            jobId = store.AcceptImmutable(jobRequest).OperationId;
+        }
+
+        Check(await DurableProcessWorkflowExecutor.ExecuteAcceptedAsync(root, jobId, jobRequest, 1, cancellationToken) == 1);
+        Check(reopened.DockerIntents(jobId, false) is [{ State: "completed" }]);
+        Console.WriteLine("PASS official Compose v5 worker, pinned daemon, pull, logs, down and failed job cleanup");
     }
 
     private static async Task CrashAsync(string root, EngineHttp engine, EngineCapabilities caps,

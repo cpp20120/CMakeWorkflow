@@ -28,8 +28,13 @@ internal static class ComposeOwnership
             return volume;
         }
 
+        if (spec.Kind is ComposeBuild or ComposePull)
+        {
+            return DockerProcessAdapter.Identity(operation);
+        }
+
         using DurableAcceptanceStore store = new(paths.WorkspaceDirectory);
-        if (spec.Kind == ComposeUp)
+        if (spec.Kind is ComposeUp or ComposeJob)
         {
             return Project(store.ArmDockerCleanup(operation, node.Id));
         }
@@ -37,9 +42,28 @@ internal static class ComposeOwnership
         string producer = DockerProcessContract.RequireProducer(
             manifest.Nodes.ToDictionary(item => item.Id, StringComparer.Ordinal), node, ComposeUp);
         DockerIntent intent = store.DockerIntents(operation, true).Single(item => item.Node == producer);
-        return intent.State == "running" && intent.Resource == Project(intent)
-            ? intent.Resource
-            : throw new InvalidOperationException("The managed Compose project is no longer active.");
+        string project = Project(intent);
+        if (intent.State != "running" || intent.Resource != project)
+        {
+            throw new InvalidOperationException("The managed Compose project is no longer active.");
+        }
+
+        if (spec.Kind == ComposeDown)
+        {
+            foreach (bool network in new[] { false, true })
+            {
+                foreach (string id in await engine.ProjectIdsAsync(project, network, cancellationToken))
+                {
+                    EngineObject? member = await engine.InspectAsync(network, id, cancellationToken);
+                    if (member is null || !Matches(member, id, project, network))
+                    {
+                        throw new InvalidDataException("Unverified Compose member prevents down.");
+                    }
+                }
+            }
+        }
+
+        return project;
     }
 
     internal static void Acknowledge(ProcessRunPersistence persistence, string node)

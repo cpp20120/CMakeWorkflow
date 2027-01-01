@@ -21,9 +21,9 @@ internal static class DockerProcessContract
             bool offline = kind is ComposeVersion or ComposeConfig;
             if (spec.Context is not null ||
                 (offline ? spec.Endpoint is not null || spec.DaemonId is not null || spec.CleanupOnExit
-                    : !Operand(spec.Endpoint) || !Operand(spec.DaemonId) || spec.CleanupOnExit != (kind == ComposeUp) ||
+                    : !Operand(spec.Endpoint) || !Operand(spec.DaemonId) || spec.CleanupOnExit != (kind is ComposeUp or ComposeJob) ||
                       kind is not (ComposeUp or ComposeReady or ComposeStart or ComposeStop or ComposeRestart or
-                          ComposePs or ComposeExec)))
+                          ComposePs or ComposeExec or ComposeJob or ComposeDown or ComposeBuild or ComposePull or ComposeLogs)))
             {
                 throw new InvalidDataException("Unsupported Compose worker v1 operation or daemon binding.");
             }
@@ -66,7 +66,7 @@ internal static class DockerProcessContract
             !Enum.IsDefined(kind) || kind == Unspecified || !Operand(spec.Directory) ||
             (spec.Context is not null && !Operand(spec.Context)) ||
             (spec.Endpoint is { } endpoint && (spec.Context is not null ||
-                !((http && SecureEndpoint(endpoint)) || endpoint.StartsWith("unix:///", StringComparison.Ordinal) ||
+                !(((http || spec.Backend == DockerBackend.ComposeWorker) && SecureEndpoint(endpoint)) || endpoint.StartsWith("unix:///", StringComparison.Ordinal) ||
                   endpoint.StartsWith("npipe:////./pipe/", StringComparison.Ordinal)) || !Operand(endpoint))) ||
             (kind is ImageBuild or ImagePull or ImageInspect or ContainerCreate
                 ? !Operand(spec.Image) || (spec.Image.Contains('@', StringComparison.Ordinal) && !spec.Image.Contains("@sha256:", StringComparison.Ordinal))
@@ -118,7 +118,7 @@ internal static class DockerProcessContract
 
     internal static void ValidateOwnership(Dictionary<string, ProcessWorkflowNode> table)
     {
-        if (table.Values.Count(step => step.Docker is { Kind: ComposeUp, CleanupOnExit: true }) > 1)
+        if (table.Values.Count(step => step.Docker is { Kind: ComposeUp or ComposeJob, CleanupOnExit: true }) > 1)
         {
             throw new InvalidDataException("Only one automatically managed Compose project is allowed per workflow.");
         }
