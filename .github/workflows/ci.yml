@@ -44,6 +44,8 @@ jobs:
         run: dotnet build CMakeWorkflow.slnx -c Release -p:TreatWarningsAsErrors=true
       - name: Application component graph and lifecycle
         run: dotnet tests/CMakeWorkflow.Framework.Tests/bin/Release/net10.0/CMakeWorkflow.Framework.Tests.dll
+      - name: Binary ServiceHub broker
+        run: dotnet tests/CMakeWorkflow.Framework.ServiceBroker.Tests/bin/Release/net10.0/CMakeWorkflow.Framework.ServiceBroker.Tests.dll
       - name: Developer, hosting and workspace administration assembly boundaries
         run: dotnet run --project tests/CMakeWorkflow.Developer.Boundary.Tests -c Release -p:TreatWarningsAsErrors=true
       - name: Execution evidence and storage assembly boundary

@@ -6,6 +6,7 @@
     </Configurations>
     <Folder Name="/src/">
         <Project Path="src/CMakeWorkflow.Framework/CMakeWorkflow.Framework.csproj"/>
+        <Project Path="src/CMakeWorkflow.Framework.ServiceBroker/CMakeWorkflow.Framework.ServiceBroker.csproj"/>
         <Project Path="src/CMakeWorkflow.PluginSdk/CMakeWorkflow.PluginSdk.csproj"/>
         <Project Path="src/Capnp.Managed/Capnp.Managed.csproj"/>
         <Project Path="src/CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
@@ -55,6 +56,7 @@
         <Project Path="tests/CMakeWorkflow.Scripting.AotSmoke/CMakeWorkflow.Scripting.AotSmoke.csproj"/>
         <Project Path="tests/CMakeWorkflow.Contracts.Tests/CMakeWorkflow.Contracts.Tests.csproj"/>
         <Project Path="tests/CMakeWorkflow.Framework.Tests/CMakeWorkflow.Framework.Tests.csproj"/>
+        <Project Path="tests/CMakeWorkflow.Framework.ServiceBroker.Tests/CMakeWorkflow.Framework.ServiceBroker.Tests.csproj"/>
         <Project Path="tests/CMakeWorkflow.Pipelines.Tests/CMakeWorkflow.Pipelines.Tests.csproj"/>
         <Project Path="tests/CMakeWorkflow.Pipelines.Persistence.Tests/CMakeWorkflow.Pipelines.Persistence.Tests.csproj"/>
         <Project Path="tests/CMakeWorkflow.Pipelines.Coordinator.Tests/CMakeWorkflow.Pipelines.Coordinator.Tests.csproj"/>

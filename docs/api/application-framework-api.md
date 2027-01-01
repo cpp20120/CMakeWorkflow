@@ -22,3 +22,22 @@ Lifecycle is the standard Generic Host contract; the caller owns start, stop and
 - [`PluginModuleSession`](../../src/CMakeWorkflow.Framework/PluginModuleSession.cs): `Task InvokeAsync<T>(string moduleId, Func<T, CancellationToken, Task> invoke, CancellationToken cancellationToken) where T : class`, `ValueTask DisposeAsync()`. Extension types must be interfaces from explicitly shared default-context assemblies. Each invocation owns a standard async DI scope; disposal excludes new invocations, drains existing ones, stops/disposes hosts and module instances in reverse order, and requests collectible unload. The caller must not retain plugin objects or dispose reentrantly inside the invocation. Cancellation is cooperative; no claim of forced termination or a security sandbox.
 
 The explicit dynamic catalog is not an implicit directory scanner or cross-process service registry. Dynamic siblings have separate providers; cross-component calls will use the broker/extension contracts, not root provider mutation. ServiceHub and optional MEF discovery integration remain separate stages.
+
+## Optional Service Broker
+
+Consumers that need versioned local or remote service rentals may reference
+`CMakeWorkflow.Framework.ServiceBroker` (not required by the core framework).
+Compose `BinaryServiceOffer` registrations with explicit versioned Microsoft
+`ServiceRpcDescriptor` and a standard `BrokeredServiceFactory`; the
+`BinaryBroker` owns the ServiceHub registrations. Only MessagePack descriptors
+with a big-endian length header are accepted. Use Microsoft's `ServiceBrokerClient`
+and dispose each rental; the local broker view itself remains composition-owned.
+
+`BinaryBroker.ServeAsync` accepts a caller-authenticated stream and explicitly
+approved service monikers. `BinaryBroker.ConnectAsync` returns the standard
+`RemoteServiceBroker`. Only services opted into external access and approved for
+that connection can be requested. Neither peer can select a different control
+formatter or a remote code-loading path. The caller must implement peer
+authentication and authorization, and await serving tasks during shutdown.
+The broker's disposal revokes local acquisitions and cancels its connections.
+The adapter is separate from the CMakeWorkflow binary IR and existing RPC.

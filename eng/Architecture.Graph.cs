@@ -144,6 +144,7 @@ public sealed class ValidateArchitectureGraph : Task
         }
         forbid("CMakeWorkflow.Framework", graph.Keys.Where(n => n != "CMakeWorkflow.PluginSdk").ToArray());
         forbid("CMakeWorkflow.PluginSdk", graph.Keys.ToArray());
+        forbid("CMakeWorkflow.Framework.ServiceBroker", graph.Keys.ToArray());
         string[] nodeProviders = Names("Node.ProjectModel", "Node.Tooling");
         foreach (string module in graph.Keys.Where(n => n != "CMakeWorkflow" && n != "CMakeWorkflow.Hosting" && n != "CMakeWorkflow.Host" &&
             !nodeProviders.Contains(n, StringComparer.Ordinal)))
