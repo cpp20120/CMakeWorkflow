@@ -13,6 +13,9 @@
         <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.0"/>
     </ItemGroup>
     <Target Name="CopyPluginFixtures" AfterTargets="Build">
+        <Error Condition="!Exists('../fixtures/application-framework/PluginA/bin/$(Configuration)/net10.0/ApplicationFramework.PluginA.dll')" Text="PluginA must be built in $(Configuration)."/>
+        <Error Condition="!Exists('../fixtures/application-framework/PluginB/bin/$(Configuration)/net10.0/ApplicationFramework.PluginB.dll')" Text="PluginB must be built in $(Configuration)."/>
+        <Error Condition="!Exists('../fixtures/application-framework/MefPlugin/bin/$(Configuration)/net10.0/ApplicationFramework.MefPlugin.dll')" Text="MefPlugin must be built in $(Configuration)."/>
         <ItemGroup>
             <_PluginA Include="../fixtures/application-framework/PluginA/bin/$(Configuration)/net10.0/**/*"/>
             <_PluginB Include="../fixtures/application-framework/PluginB/bin/$(Configuration)/net10.0/**/*"/>

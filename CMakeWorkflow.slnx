@@ -70,4 +70,13 @@
         <Project Path="tests/CMakeWorkflow.Sources.Tests/CMakeWorkflow.Sources.Tests.csproj"/>
         <Project Path="tests/CMakeWorkflow.Tooling.Tests/CMakeWorkflow.Tooling.Tests.csproj"/>
     </Folder>
+    <Folder Name="/tests/fixtures/application-framework/">
+        <Project Path="tests/fixtures/application-framework/BrokerContracts/BrokerContracts.csproj"/>
+        <Project Path="tests/fixtures/application-framework/Contracts/Contracts.csproj"/>
+        <Project Path="tests/fixtures/application-framework/PrivateV1/PrivateV1.csproj"/>
+        <Project Path="tests/fixtures/application-framework/PrivateV2/PrivateV2.csproj"/>
+        <Project Path="tests/fixtures/application-framework/PluginA/PluginA.csproj"/>
+        <Project Path="tests/fixtures/application-framework/PluginB/PluginB.csproj"/>
+        <Project Path="tests/fixtures/application-framework/MefPlugin/MefPlugin.csproj"/>
+    </Folder>
 </Solution>

@@ -12,6 +12,7 @@
         <ProjectReference Include="../../src/CMakeWorkflow.Framework.ServiceBroker/CMakeWorkflow.Framework.ServiceBroker.csproj"/>
     </ItemGroup>
     <Target Name="CopyPluginFixture" AfterTargets="Build">
+        <Error Condition="!Exists('../fixtures/application-framework/PluginA/bin/$(Configuration)/net10.0/ApplicationFramework.PluginA.dll')" Text="PluginA must be built in $(Configuration)."/>
         <ItemGroup>
             <_PluginA Include="../fixtures/application-framework/PluginA/bin/$(Configuration)/net10.0/**/*"/>
         </ItemGroup>
