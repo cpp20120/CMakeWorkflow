@@ -60,7 +60,7 @@ jobs:
           go mod verify
           go test -mod=readonly ./...
           publish="$GITHUB_WORKSPACE/src/CMakeWorkflow/bin/Release/net10.0"
-          go run -mod=readonly ./cmd/provision --publish "$publish"
+          dotnet run --file ../../tools/scripts/provision-compose.cs -c Release -- --publish "$publish"
           echo "CMWF_COMPOSE_WORKER=$publish/cmwf-compose-v2" >> "$GITHUB_ENV"
           echo "CMWF_COMPOSE_WORKER_SHA256=$(cat "$publish/cmwf-compose-v2.sha256")" >> "$GITHUB_ENV"
       - run: docker version

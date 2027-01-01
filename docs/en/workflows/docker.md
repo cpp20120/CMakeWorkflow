@@ -154,8 +154,10 @@ Worker v2 is one supervised process per node. Its shared Cap’n Proto request t
 Build the worker once into a fresh publish directory that already contains CMakeWorkflow. From src/ComposeWorker run the following command using a trusted Go toolchain and a reviewed checkout.
 
 ```console
-go run -mod=readonly ./cmd/provision --publish /absolute/release --goos linux --goarch amd64
+dotnet run --file ../../tools/scripts/provision-compose.cs -c Release -- --publish /absolute/release --goos linux --goarch amd64
 ```
+
+To install a prebuilt worker without a Go toolchain, add `--binary /trusted/cmwf-compose-v2 --sha256 EXPECTED_HEX` to the same command. Obtain the digest independently and select the binary matching the target OS and architecture. The installer does not execute or inspect its architecture. Both paths require .NET SDK 10 on the packaging machine.
 
 The installer builds from the pinned module graph, emits cmwf-compose-v2 and its SHA-256 sidecar and refuses to replace files. Use a fresh release for upgrades or after an interrupted install. Keep this directory and its parents protected from workspace writers. The digest checks integrity within a trusted distribution. It does not authenticate a replacement of both files. Existing environment overrides take precedence and must be set as a pair. With neither override, the Host discovers the adjacent worker automatically. SSH.NET provision plan/apply includes both files in the release digest and gives the worker owner execute permission. No remote Go installation is needed.
 
