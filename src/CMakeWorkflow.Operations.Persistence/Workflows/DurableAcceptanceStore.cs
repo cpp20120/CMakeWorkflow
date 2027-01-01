@@ -313,6 +313,50 @@ public sealed partial class DurableAcceptanceStore : IDisposable
         }
     }
 
+    // A Host reconnect may arrive immediately after SIGKILL, before the background
+    // maintenance sweep opens the ledger. A read-only SQLite connection cannot
+    // roll back a hot journal (SQLITE_READONLY_ROLLBACK).
+    internal static void RecoverInterruptedJournal(string workspaceDirectory)
+    {
+        WorkspaceReadPaths paths = new(workspaceDirectory);
+        string database = WorkflowLedgerPath.Resolve(paths.WorkspaceDirectory);
+        if (!File.Exists(database) || !File.Exists(database + "-journal"))
+        {
+            return;
+        }
+
+        _ = paths.Database(database);
+        try
+        {
+            ReadSchema(database, SqliteOpenMode.ReadOnly);
+            return;
+        }
+        catch (SqliteException error) when (error.SqliteExtendedErrorCode == 776) // SQLITE_READONLY_ROLLBACK
+        {
+            // Recover only an existing ledger, under the same deployment fence
+            // as other writers. SQLite performs physical rollback on the read.
+        }
+
+        using FileStream lease = WorkspaceDeploymentLease.Open(paths.WorkspaceDirectory, exclusive: false);
+        _ = paths.Database(database);
+        ReadSchema(database, SqliteOpenMode.ReadWrite);
+
+        static void ReadSchema(string path, SqliteOpenMode mode)
+        {
+            using SqliteConnection probe = new(new SqliteConnectionStringBuilder
+            {
+                DataSource = path,
+                Mode = mode,
+                Pooling = false,
+                DefaultTimeout = 30
+            }.ToString());
+            probe.Open();
+            using SqliteCommand query = probe.CreateCommand();
+            query.CommandText = "SELECT count(*) FROM sqlite_schema;";
+            _ = query.ExecuteScalar();
+        }
+    }
+
     private void MigrateAcceptanceStateConstraint()
     {
         using SqliteCommand inspect = connection.CreateCommand();

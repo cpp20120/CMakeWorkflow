@@ -45,7 +45,7 @@ public sealed partial class DoctorSession(
         GC.SuppressFinalize(this);
     }
 
-    public Task<HostInfo> InitializeAsync(InitializeRequest request, CancellationToken cancellationToken)
+    public async Task<HostInfo> InitializeAsync(InitializeRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
@@ -70,7 +70,11 @@ public sealed partial class DoctorSession(
         }
 
         directory = previous ?? directory;
-        durableExecutions?.ScheduleHistoryRecovery(directory);
+        if (durableExecutions is not null)
+        {
+            await Task.Run(() => durableExecutions.ScheduleHistoryRecovery(directory), cancellationToken);
+        }
+
         string[] capabilities =
         [
             "tooling/doctor", "tooling/progress", "tooling/planFix", "tooling/applyFix", "tooling/fixProgress",
@@ -106,9 +110,9 @@ public sealed partial class DoctorSession(
             capabilities = [.. capabilities, "tooling/linuxManaged"];
         }
 
-        return Task.FromResult(new HostInfo(1, Environment.ProcessId, directory,
+        return new HostInfo(1, Environment.ProcessId, directory,
             capabilities,
-            [.. ToolCatalog.AllProfiles.Select(p => new ToolingProfileView(p.Id, p.Description, p.Tools))]));
+            [.. ToolCatalog.AllProfiles.Select(p => new ToolingProfileView(p.Id, p.Description, p.Tools))]);
     }
 
     public async Task<ToolingPlan> DoctorAsync(DoctorRequest request, CancellationToken cancellationToken)

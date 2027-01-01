@@ -68,6 +68,9 @@ func sshReconnect(t *testing.T, backend string) {
 		cmd.Stderr = os.Stderr
 		output, err := cmd.Output()
 		if err != nil && !(len(args) > 1 && args[1] == "docker-cleanup" && cmd.ProcessState != nil && cmd.ProcessState.ExitCode() == 4) {
+			if len(args) > 1 && args[0] == "remote" {
+				t.Fatalf("%s remote %s: %v", exe, args[1], err)
+			}
 			t.Fatalf("%s %s: %v", exe, args[0], err)
 		}
 		return output

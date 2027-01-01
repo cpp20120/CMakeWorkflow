@@ -2,6 +2,8 @@ using System.Text.Json;
 using System.Diagnostics;
 using CMakeWorkflow.Contracts.Docker;
 using CMakeWorkflow.Core.Persistence;
+using CMakeWorkflow.Execution.Persistence;
+using Microsoft.Data.Sqlite;
 using CMakeWorkflow.Host.Execution;
 using CMakeWorkflow.Host.Workflows;
 using static CMakeWorkflow.Contracts.Docker.DockerOperationKind;
@@ -68,11 +70,130 @@ internal static class DockerRecoveryTests
         await SweepAsync();
         Check(status == "completed" && engine.Removals == 1);
         Console.WriteLine("PASS simulated interrupted creation, ownership mismatch and lost delete response");
-        if (live && OperatingSystem.IsLinux())
+        if (OperatingSystem.IsLinux())
         {
-            await LiveAsync();
+            await HotJournalRecoveryAsync();
+            if (live)
+            {
+                await LiveAsync();
+            }
         }
     }
+
+    internal static async Task CrashLedgerWorkerAsync(string database, string marker)
+    {
+        using SqliteConnection connection = CreateFixtureConnection(database, SqliteOpenMode.ReadWrite);
+        connection.Open();
+        using SqliteCommand command = connection.CreateCommand();
+        // Force a dirty page spill while the durable rollback journal is live.
+        command.CommandText = """
+                              PRAGMA synchronous=FULL;
+                              PRAGMA cache_size=1;
+                              BEGIN IMMEDIATE;
+                              UPDATE crash_fixture SET value=randomblob(1048576);
+                              """;
+        _ = command.ExecuteNonQuery();
+        await File.WriteAllTextAsync(marker + ".tmp", "ready");
+        File.Move(marker + ".tmp", marker);
+        await Task.Delay(Timeout.InfiniteTimeSpan);
+    }
+
+    private static async Task HotJournalRecoveryAsync()
+    {
+        DirectoryInfo directory = Directory.CreateTempSubdirectory("cmwf-hot-ledger-");
+        try
+        {
+            string root = directory.FullName;
+            string identity;
+            using (DurableAcceptanceStore ledger = new(root))
+            {
+                identity = ledger.WorkspaceId;
+            }
+
+            string database = WorkflowLedgerPath.Resolve(root);
+            using (SqliteConnection connection = CreateFixtureConnection(database, SqliteOpenMode.ReadWrite))
+            using (SqliteCommand command = connection.CreateCommand())
+            {
+                connection.Open();
+                command.CommandText = """
+                                      CREATE TABLE crash_fixture(value BLOB NOT NULL);
+                                      INSERT INTO crash_fixture VALUES(zeroblob(1048576));
+                                      """;
+                _ = command.ExecuteNonQuery();
+            }
+
+            string marker = Path.Combine(root, "dirty");
+            ProcessStartInfo info = new("dotnet")
+            {
+                UseShellExecute = false,
+                ArgumentList =
+                {
+                    typeof(DockerRecoveryTests).Assembly.Location, "--docker-ledger-crash-worker", database, marker
+                }
+            };
+            using Process child = Process.Start(info) ?? throw new InvalidOperationException("Cannot start ledger fixture.");
+            using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(15));
+            try
+            {
+                while (!File.Exists(marker))
+                {
+                    Check(!child.HasExited);
+                    await Task.Delay(50, deadline.Token);
+                }
+
+                Check(File.Exists(database + "-journal"));
+            }
+            finally
+            {
+                if (!child.HasExited)
+                {
+                    child.Kill(entireProcessTree: true);
+                }
+
+                await child.WaitForExitAsync(CancellationToken.None);
+            }
+
+            try
+            {
+                using DurableAcceptanceStore reader = new(root, readOnly: true);
+                throw new InvalidOperationException("Hot journal did not require rollback.");
+            }
+            catch (SqliteException error) when (error.SqliteExtendedErrorCode == 776)
+            {
+                // SQL read-only mode cannot physically recover an interrupted writer.
+            }
+
+            DurableAcceptanceStore.RecoverInterruptedJournal(root);
+            Check(!File.Exists(database + "-journal"));
+            using (DurableAcceptanceStore recovered = new(root, readOnly: true))
+            {
+                Check(recovered.WorkspaceId == identity);
+            }
+
+            using (SqliteConnection connection = CreateFixtureConnection(database, SqliteOpenMode.ReadOnly))
+            using (SqliteCommand command = connection.CreateCommand())
+            {
+                connection.Open();
+                command.CommandText = "SELECT value=zeroblob(1048576) FROM crash_fixture;";
+                Check(command.ExecuteScalar() is 1L);
+            }
+
+            DurableAcceptanceStore.RecoverInterruptedJournal(root);
+            Console.WriteLine("PASS hot SQLite rollback before read-only Host inspection");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private static SqliteConnection CreateFixtureConnection(string path, SqliteOpenMode mode) =>
+        new(new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            Mode = mode,
+            Pooling = false
+        }.ToString());
 
     private static async Task StreamContractsAsync()
     {

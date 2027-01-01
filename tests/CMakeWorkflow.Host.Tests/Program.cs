@@ -16,6 +16,12 @@ using CMakeWorkflow.Tooling.Tools;
 using StreamJsonRpc;
 using IHostRpc = CMakeWorkflow.Host.Protocol.IHostRpc;
 
+if (args is ["--docker-ledger-crash-worker", string ledger, string marker])
+{
+    await DockerRecoveryTests.CrashLedgerWorkerAsync(ledger, marker);
+    return;
+}
+
 if (args is ["--docker-tests" or "--docker-live"])
 {
     await DockerExecutionTests.RunAsync(args[0] == "--docker-live");

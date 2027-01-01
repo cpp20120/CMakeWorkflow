@@ -433,8 +433,17 @@ public sealed class DurableExecutionCoordinator : IDisposable
         }
     }
 
-    internal void ScheduleHistoryRecovery(string workspace, string? operationId = null) =>
+    internal void ScheduleHistoryRecovery(string workspace, string? operationId = null)
+    {
+        if (operationId is null)
+        {
+            // Complete physical SQLite rollback before initialize returns. Leave
+            // reconciliation and history indexing to the background sweep.
+            DurableAcceptanceStore.RecoverInterruptedJournal(workspace);
+        }
+
         ScheduleRecovery(workspace, operationId, cleanupOnly: false);
+    }
 
     private void ScheduleRecovery(string workspace, string? operationId, bool cleanupOnly)
     {
