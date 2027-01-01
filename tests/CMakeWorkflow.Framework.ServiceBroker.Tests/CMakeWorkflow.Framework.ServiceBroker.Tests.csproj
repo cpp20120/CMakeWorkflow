@@ -6,6 +6,15 @@
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="../fixtures/application-framework/BrokerContracts/BrokerContracts.csproj"/>
+        <ProjectReference Include="../fixtures/application-framework/Contracts/Contracts.csproj"/>
+        <ProjectReference Include="../fixtures/application-framework/PluginA/PluginA.csproj" ReferenceOutputAssembly="false"/>
+        <ProjectReference Include="../../src/CMakeWorkflow.Framework/CMakeWorkflow.Framework.csproj"/>
         <ProjectReference Include="../../src/CMakeWorkflow.Framework.ServiceBroker/CMakeWorkflow.Framework.ServiceBroker.csproj"/>
     </ItemGroup>
+    <Target Name="CopyPluginFixture" AfterTargets="Build">
+        <ItemGroup>
+            <_PluginA Include="../fixtures/application-framework/PluginA/bin/$(Configuration)/net10.0/**/*"/>
+        </ItemGroup>
+        <Copy SourceFiles="@(_PluginA)" DestinationFiles="@(_PluginA->'$(OutDir)plugins/a/%(RecursiveDir)%(Filename)%(Extension)')"/>
+    </Target>
 </Project>

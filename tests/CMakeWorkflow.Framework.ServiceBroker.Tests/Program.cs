@@ -108,6 +108,7 @@ try
     {
         Console.WriteLine("Disposed broker rejects new local acquisitions");
     }
+    await PluginBrokerIntegrationTests.RunAsync(token);
     Console.WriteLine("Service broker: PASS");
 }
 finally

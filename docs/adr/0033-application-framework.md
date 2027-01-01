@@ -86,3 +86,22 @@ The plugin-private fixture discovers metadata with a lazy MEF export, reads meta
 before creating the export, verifies disposal via the host-owned provider and proves
 that the collectible ALC (including VS-MEF itself) becomes unreachable after shutdown.
 The core and CLI still do not reference the optional MEF adapter.
+
+## Broker and plugin lifetime integration
+
+The representative qualification uses a default-context service facade whose
+versioned RPC contract is declared in a shared contract assembly. ServiceHub's
+standard factory creates the facade lazily; each call borrows the activated
+plugin session's scoped extension via `InvokeAsync<T>`. Only a shared result
+crosses the session and RPC boundaries. The factory and relay never retain
+plugin-private types or service provider instances. The composing application
+owns the session and broker, disposes rentals/connections, revokes broker
+admission, awaits serving tasks, then drains and disposes the session.
+
+The strict test exercises the same service through local ServiceHub rentals
+and real TCP loopback with caller-provided mutually authenticated TLS
+(`SslStream`, short-lived test certificates with exact peer SHA-256 pins).
+Unapproved service versions cannot activate a facade. Both calls dispose
+their scopes and the plugin's ALC is proven collectible after broker shutdown.
+This qualifies real TCP/TLS loopback, not a deployed listener, production
+certificate management, or authentication across independently deployed hosts.

@@ -56,3 +56,21 @@ plugin-private metadata objects outside its context.
 VS-MEF attributed metadata discovery can execute attribute constructors, so this
 API is not used for untrusted or pre-activation path discovery. Only the explicit
 module descriptor and PE identity are read before activation.
+
+### Offering a plugin extension over the broker
+
+Declare the versioned RPC interface and scoped plugin interface in shared
+default-context contract assemblies. Register a default-context service facade
+with the standard ServiceHub factory. Have the facade call
+`PluginModuleSession.InvokeAsync<T>` and copy only values conforming to the
+shared service contract out of that call; never return a plugin object,
+metadata view, provider or private reflection type. This maintains independent
+plugin DI scopes and the broker's version/admission policy.
+
+The composing application owns the activated session and the optional broker.
+Dispose the client rentals, revoke admission/close connections and await the
+serving tasks before disposing the plugin session. The caller authenticates
+external streams before handing them to the broker; the framework does not
+implicitly bind a listener or choose a peer identity. See
+`tests/CMakeWorkflow.Framework.ServiceBroker.Tests/PluginBrokerIntegrationTests.cs`
+for a real local rental and mutually authenticated TCP/TLS loopback example.
