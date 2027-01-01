@@ -67,7 +67,7 @@ shared service contract out of that call; never return a plugin object,
 metadata view, provider or private reflection type. This maintains independent
 plugin DI scopes and the broker's version/admission policy.
 
-The composing application owns the activated session and the optional broker.
+The composing application owns the activated session and registers the optional broker as a standard DI singleton in a static application module.
 Dispose the client rentals, revoke admission/close connections and await the
 serving tasks before disposing the plugin session. The caller authenticates
 external streams before handing them to the broker; the framework does not

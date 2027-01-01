@@ -10,6 +10,8 @@ using ApplicationFramework.BrokerContracts;
 using ApplicationFramework.TestContracts;
 using CMakeWorkflow.PluginSdk;
 using Microsoft.ServiceHub.Framework;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace CMakeWorkflow.Framework.ServiceBroker.Tests;
 
@@ -46,11 +48,16 @@ internal static class PluginBrokerIntegrationTests
         int activations = 0;
         ServiceJsonRpcDescriptor descriptor = new(new ServiceMoniker("test.plugin-version", version),
             ServiceJsonRpcDescriptor.Formatters.MessagePack, ServiceJsonRpcDescriptor.MessageDelimiters.BigEndianInt32LengthHeader);
-        using BinaryBroker broker = new([new(descriptor, (_, _, _, _) =>
+        BinaryServiceOffer offer = new(descriptor, (_, _, _, _) =>
         {
             _ = Interlocked.Increment(ref activations);
             return new ValueTask<object?>(new PluginVersionFacade(session, loadContext => context = new WeakReference(loadContext)));
-        }, AllowExternal: true)], trace);
+        }, AllowExternal: true);
+        HostApplicationBuilder builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
+        _ = ApplicationComposition.Configure(builder, [new BrokerModule(offer, trace)]);
+        using IHost application = builder.Build();
+        await application.StartAsync(cancellationToken);
+        BinaryBroker broker = application.Services.GetRequiredService<BinaryBroker>();
 
         try
         {
@@ -108,6 +115,7 @@ internal static class PluginBrokerIntegrationTests
         finally
         {
             broker.Dispose();
+            await application.StopAsync(CancellationToken.None);
             trace.Close();
         }
     }
@@ -130,6 +138,14 @@ internal static class PluginBrokerIntegrationTests
         {
             throw new UnreachableException(description);
         }
+    }
+
+    private sealed class BrokerModule(BinaryServiceOffer offer, TraceSource trace) : IApplicationModule
+    {
+        public ModuleDescriptor Descriptor { get; } = new("broker", new Version(1, 0), new Version(1, 0), []);
+
+        public void Configure(IHostApplicationBuilder builder) =>
+            _ = builder.Services.AddSingleton(_ => new BinaryBroker([offer], trace));
     }
 
     // Only the default-context facade owns the session reference. No plugin object or Type escapes the scoped call.

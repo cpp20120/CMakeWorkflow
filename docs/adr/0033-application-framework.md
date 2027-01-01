@@ -51,7 +51,7 @@ These are package/API observations, not live broker or MEF unload qualification.
 
 The first dynamic path accepts explicit trusted registrations (descriptor + DLL path), reads assembly identity via the standard `AssemblyName.GetAssemblyName` metadata API, validates with the same `ModuleCatalog`, and defers loading until a selected dependency closure is activated. Each dependency gets a collectible `AssemblyLoadContext`, `AssemblyDependencyResolver`, and independent standard Generic Host. Shared SDK/extension assemblies must be explicitly supplied from the default context and match assembly identity; Microsoft.Extensions contract assemblies are resolved from the default context when shared by the module model. Private dependencies remain resolved through the plugin's own dependency metadata. Existing `IWorkflowPlugin<T>` remains supported through the same load-context implementation with its original model/SDK sharing and the now-public Hosting.Abstractions identity (needed when one assembly exports both authoring and application entries); other Extensions dependencies remain private for legacy authoring. No runtime execution authority is added to authoring plugins.
 
-`IApplicationModule` registration occurs in the private builder before Build; the outer application owns process signals. A session exposes scoped typed callbacks using standard async DI scopes; shutdown excludes new invocations, drains active calls, stops/disposes hosts and modules in reverse closure order, requests collectible unload, and reports cleanup failures. It does not force-unload active code or guarantee that deliberately retained plugin references are collectible. This is explicit trusted path discovery; VS-MEF metadata/catalog discovery and the local/remote ServiceHub adapter remain open stages. Cross-module dependencies currently establish activation/lifecycle order, not a mutable global provider or implicit cross-plugin service visibility.
+`IApplicationModule` registration occurs in the private builder before Build; the outer application owns process signals. A session exposes scoped typed callbacks using standard async DI scopes; shutdown excludes new invocations, drains active calls, stops/disposes hosts and modules in reverse closure order, requests collectible unload, and reports cleanup failures. It does not force-unload active code or guarantee that deliberately retained plugin references are collectible. This is explicit trusted path discovery; the optional VS-MEF and ServiceHub increments build on it below. Cross-module dependencies currently establish activation/lifecycle order, not a mutable global provider or implicit cross-plugin service visibility.
 
 ## Optional binary ServiceHub increment
 
@@ -61,7 +61,7 @@ Service descriptors must explicitly identify a version and select MessagePack pl
 
 Transport authentication and per-peer authorization belong to the caller. There is no network listener, peer-directed activation of DLLs or automatic service discovery. Only explicitly external-enabled registrations that intersect the caller's approved exact monikers are available on a connection; peer-provided credentials are not an authorization source. Intrinsic ServiceHub authorization/manifest services must not be exposed over this path. The local bootstrap denies protected operations. External policy filters the service requests and availability notifications, leaving actual proxy/transport/activation machinery to Microsoft. Host shutdown revokes acquisitions and cancels connection lifetimes; composition owners await their serving tasks and dispose clients/rentals before disposing dependent resources.
 
-This qualifies in-process and paired-duplex-stream behavior under tests, not deployment, TLS/SSH peer authentication, real two-machine networking or arbitrary service contract compatibility. Those require consuming transport integrations. VS-MEF discovery/unload and integration of optional broker services with plugin sessions remain open. No domain RPC, IR, ledger or scheduler protocol was changed.
+This increment qualifies in-process and paired-duplex-stream behavior; the subsequent integration below additionally qualifies authenticated TCP loopback and plugin sessions. Deployment, real two-machine networking and production certificate management still require consuming transport integration. No domain RPC, IR, ledger or scheduler protocol was changed.
 
 ## VS-MEF extension discovery increment
 
@@ -95,7 +95,8 @@ standard factory creates the facade lazily; each call borrows the activated
 plugin session's scoped extension via `InvokeAsync<T>`. Only a shared result
 crosses the session and RPC boundaries. The factory and relay never retain
 plugin-private types or service provider instances. The composing application
-owns the session and broker, disposes rentals/connections, revokes broker
+registers the broker as a standard Generic Host DI singleton through an
+ordinary static application module, owns the session and broker, disposes rentals/connections, revokes broker
 admission, awaits serving tasks, then drains and disposes the session.
 
 The strict test exercises the same service through local ServiceHub rentals
