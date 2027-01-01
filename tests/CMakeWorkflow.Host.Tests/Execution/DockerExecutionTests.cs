@@ -93,8 +93,11 @@ internal static class DockerExecutionTests
 
         DockerExecutionSpec complete = new(ComposeUp)
         {
-            Backend = DockerBackend.ComposeWorker, CleanupOnExit = true, DaemonId = "daemon-test",
-            Endpoint = "unix:///var/run/docker.sock", Directory = "sub",
+            Backend = DockerBackend.ComposeWorker,
+            CleanupOnExit = true,
+            DaemonId = "daemon-test",
+            Endpoint = "unix:///var/run/docker.sock",
+            Directory = "sub",
             Compose = new() { Files = ["a.yaml", "b.yaml"], Profiles = ["p"], EnvironmentFiles = [".env"] }
         };
         ProcessWorkflowManifest typed = Plan(new DockerWorkflowStep("managed") { Docker = complete });
@@ -137,7 +140,10 @@ internal static class DockerExecutionTests
     {
         DockerExecutionSpec exec = new(ComposeExec)
         {
-            Backend = DockerBackend.ComposeWorker, DaemonId = "daemon-test", Endpoint = "unix:///var/run/docker.sock", Service = "api"
+            Backend = DockerBackend.ComposeWorker,
+            DaemonId = "daemon-test",
+            Endpoint = "unix:///var/run/docker.sock",
+            Service = "api"
         };
         string[] files = ["/workspace/compose.yaml", "/workspace/override.yaml"];
         string[] profiles = ["test"];

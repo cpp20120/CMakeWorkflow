@@ -57,7 +57,8 @@ func TestPrivateRegistry(t *testing.T) {
 	}
 	docker := func(args ...string) string {
 		t.Helper()
-		out, e := exec.CommandContext(ctx, "docker", args...).CombinedOutput()
+		// docker run can emit image-pull progress on stderr; only stdout contains the container ID.
+		out, e := exec.CommandContext(ctx, "docker", args...).Output()
 		if e != nil {
 			t.Fatalf("Docker %s failed: %v", args[0], e)
 		} // Never print credentials or daemon response payload.
