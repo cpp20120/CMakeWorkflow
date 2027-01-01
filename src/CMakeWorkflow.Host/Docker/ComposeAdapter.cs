@@ -20,11 +20,7 @@ internal sealed class ComposeAdapter : IComposeBackend
     {
         ComposeProject project = spec.Compose!;
         List<string> options = ["compose", "--ansi", "never", "--project-name", projectName];
-        if (project.Files.IsEmpty && !Defaults
-                .Any(file => File.Exists(paths.Require(Path.Combine(directory, file)))))
-        {
-            throw new InvalidDataException("No Compose file in the selected directory.");
-        }
+        RequireLocalProject(project, directory, paths);
 
         foreach (string file in project.Files)
         {
@@ -61,6 +57,15 @@ internal sealed class ComposeAdapter : IComposeBackend
             _ => throw new InvalidDataException("Unknown Compose operation.")
         };
         return [.. options, .. command];
+    }
+
+    internal static void RequireLocalProject(ComposeProject project, string directory, WorkspaceReadPaths paths)
+    {
+        if (project.Files.IsEmpty && !Defaults
+                .Any(file => File.Exists(paths.Require(Path.Combine(directory, file)))))
+        {
+            throw new InvalidDataException("No Compose file in the selected directory.");
+        }
     }
 
     // Only the dependency graph is evidence. Resolved environment and command values may contain secrets.

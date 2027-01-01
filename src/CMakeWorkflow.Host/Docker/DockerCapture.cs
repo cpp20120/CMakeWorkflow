@@ -10,6 +10,7 @@ namespace CMakeWorkflow.Host.Execution;
 internal sealed class DockerCapture : MemoryStream
 {
     internal static DockerCapture? For(DockerExecutionSpec? spec) =>
+        spec?.Backend == DockerBackend.ComposeWorker ||
         spec?.Kind is ComposeConfig or ContainerWait or ContainerInspect or NetworkInspect or VolumeInspect
             ? new() : null;
 
@@ -42,6 +43,12 @@ internal sealed class DockerCapture : MemoryStream
         }
 
         ReadOnlyMemory<byte> bytes = GetBuffer().AsMemory(0, checked((int)Length));
+        if (spec.Backend == DockerBackend.ComposeWorker)
+        {
+            ComposeWorkerAdapter.Publish(bytes.Span, stdout, spec, result);
+            return;
+        }
+
         if (spec.Kind == ComposeConfig)
         {
             ComposeAdapter.WriteGraph(bytes, stdout);

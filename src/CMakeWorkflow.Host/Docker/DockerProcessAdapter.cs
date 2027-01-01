@@ -19,6 +19,8 @@ internal static class DockerProcessAdapter
         string operationId, CancellationToken cancellationToken)
     {
         DockerExecutionSpec spec = node.Docker!;
+        bool worker = spec.Backend == DockerBackend.ComposeWorker;
+        string executable = worker ? await ComposeWorkerAdapter.ResolveAsync(cancellationToken) : "docker";
         string target = await DockerResourceIdentity.ResolveAsync(node, manifest, reports, paths, output, operationId,
             cancellationToken);
         string name = spec.DaemonId is null
@@ -26,7 +28,7 @@ internal static class DockerProcessAdapter
             : await ComposeOwnership.BindAsync(node, manifest, paths, operationId, target, cancellationToken);
         const string owner = "{{index .Labels \"org.cmakeworkflow.run\"}}";
         string label = "org.cmakeworkflow.run=" + name;
-        ProcessStartInfo info = new("docker")
+        ProcessStartInfo info = new(executable)
         {
             WorkingDirectory = paths.Require(Path.Combine(paths.WorkspaceDirectory, spec.Directory)),
             UseShellExecute = false
@@ -39,6 +41,23 @@ internal static class DockerProcessAdapter
         }
 
         _ = info.Environment.Remove("DOCKER_API_VERSION");
+        if (worker)
+        {
+            _ = info.Environment.Remove("DOCKER_CONTEXT");
+            _ = info.Environment.Remove("DOCKER_HOST");
+            _ = info.Environment.Remove("DOCKER_TLS_VERIFY");
+            _ = info.Environment.Remove("DOCKER_CERT_PATH");
+            _ = info.Environment.Remove("DOCKER_TLS");
+            _ = info.Environment.Remove("PWD");
+            foreach (string value in new ComposeWorkerAdapter().Command(spec, name, info.WorkingDirectory, paths,
+                         node.Arguments))
+            {
+                info.ArgumentList.Add(value);
+            }
+
+            return info;
+        }
+
         if (spec.Context is not null || spec.Endpoint is not null)
         {
             _ = info.Environment.Remove("DOCKER_HOST");

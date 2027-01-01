@@ -47,7 +47,7 @@
           "ComposePs","ComposeLogs","ComposeExec","ComposeJob",
           "ListOwnedContainers","ListOwnedNetworks","ListOwnedVolumes"
         ]},
-        "backend":{"enum":["Cli","EngineHttp"]},
+        "backend":{"enum":["Cli","EngineHttp","ComposeWorker"]},
         "cleanupOnExit":{"type":"boolean"},
         "daemonId":{"type":"string","minLength":1},
         "directory":{"type":"string"},
@@ -68,6 +68,18 @@
         }
       },
       "allOf":[{
+        "if":{"required":["backend"],"properties":{"backend":{"const":"ComposeWorker"}}},
+        "then":{
+          "properties":{"context":{"type":"null"},"kind":{"enum":["ComposeVersion","ComposeConfig","ComposeUp","ComposeReady","ComposeStart","ComposeStop","ComposeRestart","ComposePs","ComposeExec"]}},
+          "if":{"properties":{"kind":{"enum":["ComposeVersion","ComposeConfig"]}}},
+          "then":{"properties":{"endpoint":{"type":"null"},"daemonId":{"type":"null"}}},
+          "else":{
+            "required":["endpoint","daemonId"],
+            "if":{"properties":{"kind":{"const":"ComposeUp"}}},
+            "then":{"required":["cleanupOnExit"],"properties":{"cleanupOnExit":{"const":true}}}
+          }
+        }
+      },{
         "if":{"required":["backend"],"properties":{"backend":{"const":"EngineHttp"}}},
         "then":{
           "required":["endpoint"],

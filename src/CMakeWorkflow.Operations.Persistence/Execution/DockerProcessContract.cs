@@ -11,12 +11,24 @@ internal static class DockerProcessContract
         DockerExecutionSpec spec = node.Docker!;
         DockerOperationKind kind = spec.Kind;
         bool http = spec.Backend == DockerBackend.EngineHttp;
-        if (!Enum.IsDefined(spec.Backend) || spec.Backend == DockerBackend.ComposeWorker)
+        if (!Enum.IsDefined(spec.Backend))
         {
-            throw new InvalidDataException("Requested Docker backend unavailable. Compose worker v1 is not provisioned.");
+            throw new InvalidDataException("Unknown Docker backend.");
         }
 
-        if (http)
+        if (spec.Backend == DockerBackend.ComposeWorker)
+        {
+            bool offline = kind is ComposeVersion or ComposeConfig;
+            if (spec.Context is not null ||
+                (offline ? spec.Endpoint is not null || spec.DaemonId is not null || spec.CleanupOnExit
+                    : !Operand(spec.Endpoint) || !Operand(spec.DaemonId) || spec.CleanupOnExit != (kind == ComposeUp) ||
+                      kind is not (ComposeUp or ComposeReady or ComposeStart or ComposeStop or ComposeRestart or
+                          ComposePs or ComposeExec)))
+            {
+                throw new InvalidDataException("Unsupported Compose worker v1 operation or daemon binding.");
+            }
+        }
+        else if (http)
         {
             if (spec.Context is not null || !Operand(spec.Endpoint) ||
                 kind is not (DockerOperationKind.Version or ContainerCreate or NetworkCreate or ContainerStart or
