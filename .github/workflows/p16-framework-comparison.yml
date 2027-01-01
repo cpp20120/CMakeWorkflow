@@ -50,7 +50,7 @@ jobs:
           for run in baseline:1 candidate:1 candidate:2 baseline:2; do
             variant=${run%:*}
             attempt=${run#*:}
-            dotnet run --file candidate/benchmarks/measure-persistence-startup.cs -c Release -warnaserror -- "$PWD/results/$variant/publish/CMakeWorkflow" --settled | tee "results/$variant/startup-$attempt.txt"
+            dotnet run --file candidate/benchmarks/measure-persistence-startup.cs -c Release -p:TreatWarningsAsErrors=true -- "$PWD/results/$variant/publish/CMakeWorkflow" --settled | tee "results/$variant/startup-$attempt.txt"
           done
       - name: Compare scheduler throughput with identical BenchmarkDotNet schedule workloads
         shell: bash
