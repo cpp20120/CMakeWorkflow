@@ -358,6 +358,9 @@ internal static class ProcessWorkflowRunner
                 ? null
                 : await AcquireDotNetLeaseAsync(paths, deadline.Token);
 
+            DockerLaunch? docker = node.Docker is null ? null :
+                await DockerProcessAdapter.PrepareAsync(node, manifest, reports, paths, output,
+                    persistence?.OperationId ?? output, deadline.Token);
             ProcessStartInfo info = node.CMakeBuildDirectory is { } build
                 ? new ProcessStartInfo("cmake")
                 {
@@ -365,9 +368,8 @@ internal static class ProcessWorkflowRunner
                     UseShellExecute = false,
                     ArgumentList = { "--build", paths.Require(Path.Combine(paths.WorkspaceDirectory, build)) }
                 }
-                : node.Docker is not null
-                ? await DockerProcessAdapter.PrepareAsync(node, manifest, reports, paths, output,
-                    persistence?.OperationId ?? output, deadline.Token)
+                : docker is not null
+                ? docker.Info
                 : node.DotNet is not null
                 ? await DotNetProcessAdapter.PrepareAsync(node, manifest, reports, paths, output, state.Stdout!,
                     deadline.Token)
@@ -420,7 +422,10 @@ internal static class ProcessWorkflowRunner
                 using DockerCapture? capture = DockerCapture.For(node.Docker);
                 WorkflowProcessBackend.Specification supervised = new(info, capture ?? protectedOutput ?? (Stream)stdout,
                     protectedError ?? (Stream)stderr,
-                    resources => result.ProcessResources = resources, persistence is null ? null : Observe);
+                    resources => result.ProcessResources = resources, persistence is null ? null : Observe)
+                {
+                    StandardInput = docker?.Input ?? default
+                };
                 WorkflowProcessBackend.Outcome execution;
                 if (node.DotNet?.Profile == DotNetDiagnosticProfile.Native)
                 {
@@ -445,6 +450,13 @@ internal static class ProcessWorkflowRunner
                 result.Error = credentials?.Redact(execution.StartError?.Message) ?? execution.StartError?.Message ??
                     (execution.ExitCode != 0 ? "Process exited with code " + execution.ExitCode : null);
                 bool responded = result.Status == "succeeded";
+                if (!responded && execution is { StartError: null, ExitCode: int jobExit } && persistence is not null &&
+                    node.Docker is { Backend: DockerBackend.Cli, Kind: DockerOperationKind.ComposeJob, CleanupOnExit: true } job)
+                {
+                    responded = await ComposeOwnership.ConfirmJobAsync(persistence, node.Id, job,
+                        jobExit, deadline.Token);
+                }
+
                 capture?.Publish(stdout, node.Docker!, result, persistence?.OperationId ?? output);
                 if (node.Docker is { Kind: DockerOperationKind.ComposeUp or DockerOperationKind.ComposeJob, CleanupOnExit: true } &&
                     responded && persistence is not null)

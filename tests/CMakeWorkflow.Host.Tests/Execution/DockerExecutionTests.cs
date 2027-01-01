@@ -40,6 +40,10 @@ internal static class DockerExecutionTests
         VerifyBinaryAdmission(mixed, hash, frame);
         VerifyWorkerWire();
         VerifyPinnedCompose();
+        if (OperatingSystem.IsLinux())
+        {
+            VerifyRemoteCompose();
+        }
         Check(DockerProcessAdapter.Identity("one") != DockerProcessAdapter.Identity("two"));
         Reject(down with { Dependencies = [] });
         Reject(up, down with { Dependencies = ["up"], Docker = down.Docker with { AuthorizeRemoval = false } });
@@ -79,6 +83,33 @@ internal static class DockerExecutionTests
         }
     }
 
+    private static void VerifyRemoteCompose()
+    {
+        ReadOnlySpan<byte> model = """
+            {"name":"demo","services":{"db":{"volumes":[{"type":"bind","source":"/local/data","target":"/db"},{"type":"volume","source":"cache","target":"/cache"}]}}}
+            """u8;
+        using JsonDocument mapped = JsonDocument.Parse(ComposeRemote.Map(model, "demo", "/local", "/remote"));
+        JsonElement volumes = mapped.RootElement.GetProperty("services").GetProperty("db").GetProperty("volumes");
+        Check(volumes[0].GetProperty("source").GetString() == "/remote/data");
+        Check(!volumes[0].GetProperty("bind").GetProperty("create_host_path").GetBoolean());
+        Check(volumes[1].GetProperty("source").GetString() == "cache");
+        foreach ((string name, string directory, string? remote) in new (string, string, string?)[]
+                 {
+                     ("other", "/local", "/remote"), ("demo", "/local", null),
+                     ("demo", "/local2", "/remote"), ("demo", "/local", "relative")
+                 })
+        {
+            try
+            {
+                _ = ComposeRemote.Map(model, name, directory, remote);
+                throw new InvalidOperationException("Unsafe remote project was accepted.");
+            }
+            catch (InvalidDataException)
+            {
+            }
+        }
+    }
+
     private static void VerifyPinnedCompose()
     {
         DockerExecutionSpec spec = new(ComposeBuild)
@@ -94,6 +125,16 @@ internal static class DockerExecutionTests
             Dependencies = ["up"]
         };
         _ = Plan(up, down);
+        DockerWorkflowStep remote = new("remote")
+        {
+            Docker = spec with { Kind = ComposePull, Endpoint = "https://engine.test:2376" }
+        };
+        _ = Plan(remote);
+        Reject(remote with { Docker = remote.Docker with { DaemonId = null } });
+        Reject(remote with { Docker = remote.Docker with { Endpoint = "https://engine.test" } });
+        Reject(remote with { Docker = remote.Docker with { Endpoint = "https://user@engine.test:2376" } });
+        Reject(remote with { Docker = remote.Docker with { Endpoint = "http://engine.test:2375" } });
+        Reject(remote with { Docker = remote.Docker with { Endpoint = "https://engine.test:2376/path" } });
         _ = Plan(new DockerWorkflowStep("build") { Docker = spec },
             new DockerWorkflowStep("pull") { Docker = spec with { Kind = ComposePull } });
         Reject(up, down with { Docker = down.Docker with { DaemonId = "another" } });
@@ -243,9 +284,9 @@ internal static class DockerExecutionTests
                     Artifacts = [new("docker.stdout", leaf, Convert.ToHexStringLower(SHA256.HashData(bytes)), bytes.Length)]
                 }
             };
-            System.Diagnostics.ProcessStartInfo command = await DockerProcessAdapter.PrepareAsync(graph.Nodes[1], graph, reports, paths,
+            DockerLaunch command = await DockerProcessAdapter.PrepareAsync(graph.Nodes[1], graph, reports, paths,
                 temp.FullName, "unit", CancellationToken.None);
-            Check(command.ArgumentList.SequenceEqual(["container", "start", id]));
+            Check(command.Info.ArgumentList.SequenceEqual(["container", "start", id]));
             await File.WriteAllTextAsync(file, new string('b', 64) + "\n");
             try
             {

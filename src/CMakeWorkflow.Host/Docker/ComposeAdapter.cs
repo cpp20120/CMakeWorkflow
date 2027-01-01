@@ -37,7 +37,11 @@ internal sealed class ComposeAdapter : IComposeBackend
             options.AddRange(["--profile", profile]);
         }
 
-        string[] command = spec.Kind switch
+        return [.. options, .. Operation(spec, arguments)];
+    }
+
+    internal static string[] Operation(DockerExecutionSpec spec, List<string>? arguments) =>
+        spec.Kind switch
         {
             ComposeConfig => ["config", "--format", "json"],
             ComposeBuild => ["build"],
@@ -56,8 +60,6 @@ internal sealed class ComposeAdapter : IComposeBackend
             Unspecified or DockerOperationKind.Version or ContextInspect or ImageBuild or ImagePull or ImageInspect or ContainerCreate or ContainerStart or ContainerStop or ContainerInspect or ContainerWait or ContainerRemove or ContainerLogs or ContainerExec or NetworkCreate or NetworkInspect or NetworkRemove or VolumeCreate or VolumeInspect or VolumeRemove or ComposeVersion => throw new InvalidDataException("Expected a Compose project operation."),
             _ => throw new InvalidDataException("Unknown Compose operation.")
         };
-        return [.. options, .. command];
-    }
 
     internal static void RequireLocalProject(ComposeProject project, string directory, WorkspaceReadPaths paths)
     {

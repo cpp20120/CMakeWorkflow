@@ -406,8 +406,7 @@ internal static class DockerRecoveryTests
 
         Check(await DurableProcessWorkflowExecutor.ExecuteAcceptedAsync(root, jobId, jobRequest, 1, cancellationToken) == 1);
         DockerIntent jobIntent = reopened.DockerIntents(jobId, false).Single();
-        // CLI failure has no separate acknowledgement of service creation.
-        Check(jobIntent.State == (up.Backend == DockerBackend.Cli ? "interrupted" : "completed"));
+        Check(jobIntent.State == "completed");
         string jobProject = ComposeOwnership.Project(jobIntent);
         Check((await engine.ProjectIdsAsync(jobProject, false, cancellationToken)).Length == 0);
         Check((await engine.ProjectIdsAsync(jobProject, true, cancellationToken)).Length == 0);

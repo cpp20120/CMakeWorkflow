@@ -14,7 +14,7 @@ internal sealed record EngineNetworkRequest(string Name, Dictionary<string, stri
 internal sealed record EngineCapabilities(string ID, string ApiVersion);
 internal sealed record EngineObject(string Id, string Name, string? Owner, string? Token, string State,
     string? Project = null, string? Component = null, string? ComposeVersion = null, string? Replica = null,
-    string? ConfigHash = null);
+    string? ConfigHash = null, int? ExitCode = null);
 
 [JsonSourceGenerationOptions(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(EngineContainerRequest))]
@@ -228,7 +228,9 @@ internal sealed partial class EngineHttp : IDockerEngineBackend
             network ? "created" : item.GetProperty("State").GetProperty("Status").GetString()!,
             Label("com.docker.compose.project"), Label(network ? "com.docker.compose.network" : "com.docker.compose.service"),
             Label("com.docker.compose.version"), Label("com.docker.compose.container-number"),
-            Label("com.docker.compose.config-hash"));
+            Label("com.docker.compose.config-hash"),
+            !network && item.GetProperty("State").TryGetProperty("ExitCode", out JsonElement code)
+                ? code.GetInt32() : null);
     }
 
     internal async Task<string[]> ProjectIdsAsync(string project, bool network, CancellationToken cancellationToken)

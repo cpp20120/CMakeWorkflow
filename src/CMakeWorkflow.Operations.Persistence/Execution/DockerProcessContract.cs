@@ -50,7 +50,7 @@ internal static class DockerProcessContract
             if ((!managedProject && !volume) || !Operand(spec.DaemonId) || !Operand(spec.Endpoint) ||
                 spec.CleanupOnExit != (kind is ComposeUp or ComposeJob))
             {
-                throw new InvalidDataException("Pinned CLI operations require an explicit local endpoint. ComposeUp and ComposeJob require project cleanup.");
+                throw new InvalidDataException("Pinned CLI operations require an explicit endpoint. ComposeUp and ComposeJob require project cleanup.");
             }
         }
 
@@ -67,7 +67,10 @@ internal static class DockerProcessContract
             !Enum.IsDefined(kind) || kind == Unspecified || !Operand(spec.Directory) ||
             (spec.Context is not null && !Operand(spec.Context)) ||
             (spec.Endpoint is { } endpoint && (spec.Context is not null ||
-                !(((http || spec.Backend == DockerBackend.ComposeWorker) && SecureEndpoint(endpoint)) || endpoint.StartsWith("unix:///", StringComparison.Ordinal) ||
+                !(((http || spec.Backend == DockerBackend.ComposeWorker) && SecureEndpoint(endpoint)) ||
+                  (spec.Backend == DockerBackend.Cli && spec.DaemonId is not null &&
+                   kind is >= ComposeBuild and <= ComposeJob && ComposeOrigin(endpoint)) ||
+                  endpoint.StartsWith("unix:///", StringComparison.Ordinal) ||
                   endpoint.StartsWith("npipe:////./pipe/", StringComparison.Ordinal)) || !Operand(endpoint))) ||
             (kind is ImageBuild or ImagePull or ImageInspect or ContainerCreate
                 ? !Operand(spec.Image) || (spec.Image.Contains('@', StringComparison.Ordinal) && !spec.Image.Contains("@sha256:", StringComparison.Ordinal))
@@ -109,6 +112,10 @@ internal static class DockerProcessContract
             _ = paths?.Require(Path.Combine(paths.WorkspaceDirectory, spec.Directory, directory ? "." : path));
         }
     }
+
+    internal static bool ComposeOrigin(string endpoint) =>
+        Uri.TryCreate(endpoint, UriKind.Absolute, out Uri? uri) && uri.Scheme == Uri.UriSchemeHttps && uri.Port > 0 &&
+        endpoint == $"https://{uri.Host}:{uri.Port}";
 
     private static bool SecureEndpoint(string endpoint) =>
         Uri.TryCreate(endpoint, UriKind.Absolute, out Uri? uri) && uri.Scheme == Uri.UriSchemeHttps &&

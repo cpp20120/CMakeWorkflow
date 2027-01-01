@@ -66,6 +66,37 @@ internal static class ComposeOwnership
         return project;
     }
 
+    // A CLI failure alone cannot distinguish a failed job from a failed launch.
+    internal static async Task<bool> ConfirmJobAsync(ProcessRunPersistence persistence, string node,
+        DockerExecutionSpec spec, int exitCode, CancellationToken cancellationToken)
+    {
+        DockerIntent item = persistence.Store.DockerIntents(persistence.OperationId, true).Single(i => i.Node == node);
+        string project = Project(item);
+        using EngineHttp engine = new(spec.Endpoint!);
+        _ = await engine.ConnectAsync(spec.DaemonId, cancellationToken);
+        bool confirmed = false;
+        foreach (string id in await engine.ProjectIdsAsync(project, false, cancellationToken))
+        {
+            EngineObject? member = await engine.InspectAsync(false, id, cancellationToken);
+            if (member is null || !Matches(member, id, project, false))
+            {
+                return false;
+            }
+
+            if (member.Component == spec.Service)
+            {
+                if (confirmed || member.State != "exited" || member.ExitCode != exitCode)
+                {
+                    return false;
+                }
+
+                confirmed = true;
+            }
+        }
+
+        return confirmed;
+    }
+
     internal static void Acknowledge(ProcessRunPersistence persistence, string node)
     {
         DockerIntent item = persistence.Store.DockerIntents(persistence.OperationId, true).Single(i => i.Node == node);

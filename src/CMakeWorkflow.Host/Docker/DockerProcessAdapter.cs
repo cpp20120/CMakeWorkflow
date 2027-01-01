@@ -7,6 +7,8 @@ using static CMakeWorkflow.Contracts.Docker.DockerOperationKind;
 
 namespace CMakeWorkflow.Host.Execution;
 
+internal sealed record DockerLaunch(ProcessStartInfo Info, ReadOnlyMemory<byte> Input = default);
+
 internal static class DockerProcessAdapter
 {
     private static readonly ComposeAdapter Compose = new();
@@ -14,7 +16,7 @@ internal static class DockerProcessAdapter
     internal static string Identity(string operationId) =>
         "cmwf-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(operationId)))[..32];
 
-    internal static async Task<ProcessStartInfo> PrepareAsync(ProcessWorkflowNode node, ProcessWorkflowManifest manifest,
+    internal static async Task<DockerLaunch> PrepareAsync(ProcessWorkflowNode node, ProcessWorkflowManifest manifest,
         IReadOnlyDictionary<string, ProcessNodeReport> reports, WorkspaceReadPaths paths, string output,
         string operationId, CancellationToken cancellationToken)
     {
@@ -55,7 +57,17 @@ internal static class DockerProcessAdapter
                 info.ArgumentList.Add(value);
             }
 
-            return info;
+            return new(info);
+        }
+
+        if (spec.Compose is not null && spec.DaemonId is not null)
+        {
+            ComposeRemote.ConfigureCredentials(info, spec, paths);
+        }
+
+        if (spec.Endpoint?.StartsWith("https://", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            return await ComposeRemote.PrepareAsync(info, spec, name, paths, node.Arguments, cancellationToken);
         }
 
         if (spec.Context is not null || spec.Endpoint is not null)
@@ -105,6 +117,6 @@ internal static class DockerProcessAdapter
             info.ArgumentList.Add(argument);
         }
 
-        return info;
+        return new(info);
     }
 }
