@@ -7,7 +7,7 @@ using CMakeWorkflow.Core.Persistence;
 namespace CMakeWorkflow.Host.Execution;
 
 internal sealed record WorkerRequest(int Protocol, string SDK, string Kind, string Project, string? Endpoint,
-    string? DaemonID, string? Service, string[] Files, string[] Profiles, string[] EnvFiles, string[] Arguments);
+    string? DaemonID, string? Service, string[] Files, string[] Profiles, string[] EnvFiles, string[] Arguments, bool AuthorizeRemoval);
 
 internal sealed record WorkerResponse(int Protocol, string SDK, string Kind, int? ExitCode, byte[] Output);
 
@@ -23,6 +23,17 @@ internal sealed class ComposeWorkerAdapter : IComposeBackend
     {
         string? executable = Environment.GetEnvironmentVariable("CMWF_COMPOSE_WORKER");
         string? digest = Environment.GetEnvironmentVariable("CMWF_COMPOSE_WORKER_SHA256");
+        if (executable is null && digest is null)
+        {
+            executable = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows()
+                ? "cmwf-compose-v1.exe" : "cmwf-compose-v1");
+            string sidecar = executable + ".sha256";
+            if (File.Exists(sidecar) && new FileInfo(sidecar).Length <= 66)
+            {
+                digest = (await File.ReadAllTextAsync(sidecar, cancellationToken)).Trim();
+            }
+        }
+
         if (string.IsNullOrEmpty(executable) || !Path.IsPathFullyQualified(executable) ||
             digest is not { Length: 64 } || !File.Exists(executable))
         {
@@ -47,7 +58,7 @@ internal sealed class ComposeWorkerAdapter : IComposeBackend
         string Resolve(string file) => paths.Require(Path.Combine(directory, file));
         WorkerRequest request = new(1, Sdk, spec.Kind.ToString(), projectName, spec.Endpoint, spec.DaemonId,
             spec.Service, [.. project.Files.Select(Resolve)], [.. project.Profiles],
-            [.. project.EnvironmentFiles.Select(Resolve)], [.. arguments ?? []]);
+            [.. project.EnvironmentFiles.Select(Resolve)], [.. arguments ?? []], spec.AuthorizeRemoval);
         string payload = JsonSerializer.Serialize(request, WorkerJson.Default.WorkerRequest);
         return payload.Length <= 24576
             ? ["--cmwf-compose-v1", payload]
