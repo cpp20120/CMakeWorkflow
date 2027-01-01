@@ -420,6 +420,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Client pack failed: $LASTEXITCODE" }
           dotnet pack src/CMakeWorkflow.Scripting/CMakeWorkflow.Scripting.csproj -c Release -p:Version=$env:SDK_VERSION -p:PackageVersion=$env:SDK_VERSION -p:TreatWarningsAsErrors=true -o out/sdk-packages
           if ($LASTEXITCODE -ne 0) { throw "Scripting pack failed: $LASTEXITCODE" }
+          dotnet pack src/CMakeWorkflow.PluginSdk -c Release -p:Version=$env:SDK_VERSION -p:PackageVersion=$env:SDK_VERSION -p:TreatWarningsAsErrors=true -o out/sdk-packages
+          if ($LASTEXITCODE -ne 0) { throw "Plugin SDK pack failed" }
+      - name: Load trusted IL and ReadyToRun authoring plugins from NuGet
+        shell: pwsh
+        run: |
+          $packages = (Resolve-Path out/sdk-packages).Path
+          foreach ($mode in @("false", "true")) {
+            dotnet publish examples/plugins/ComposePlan -r ${{ matrix.rid }} --no-self-contained -c Release -p:PublishReadyToRun=$mode -p:PluginPackageVersion=$env:SDK_VERSION "-p:RestoreAdditionalProjectSources=$packages" -warnaserror -o "out/plugin-$mode"
+            if ($LASTEXITCODE -ne 0) { throw "Plugin publish failed" }
+            & "out/native/${{ matrix.executable }}" plugin author "out/plugin-$mode/ComposePlan.dll" "out/plan-$mode.json"
+            if ($LASTEXITCODE -ne 0) { throw "Plugin authoring failed" }
+            $plan = Get-Content "out/plan-$mode.json" -Raw | ConvertFrom-Json
+            if ($plan.nodes[1].docker.kind -ne 'ComposeConfig' -or $plan.nodes[1].dependencies[0] -ne 'version') { throw "Invalid authored workflow" }
+          }
       - name: NativeAOT workflow authoring from NuGet
         shell: pwsh
         run: |
@@ -572,7 +586,7 @@ jobs:
             if [[ "$rid" == linux-x64 ]]; then linux_source="$source"; fi
           done
           version="${GITHUB_REF_NAME#v}"
-          for id in CMakeWorkflow.Client CMakeWorkflow.Contracts CMakeWorkflow.Scripting; do
+          for id in CMakeWorkflow.Client CMakeWorkflow.Contracts CMakeWorkflow.Scripting CMakeWorkflow.PluginSdk; do
             package="$linux_source/${id}.${version}.nupkg"
             test -f "$package"
             cp "$package" out/release-assets/

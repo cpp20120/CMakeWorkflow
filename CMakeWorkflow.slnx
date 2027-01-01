@@ -5,6 +5,8 @@
         <Platform Name="x86"/>
     </Configurations>
     <Folder Name="/src/">
+        <Project Path="src/CMakeWorkflow.Framework/CMakeWorkflow.Framework.csproj"/>
+        <Project Path="src/CMakeWorkflow.PluginSdk/CMakeWorkflow.PluginSdk.csproj"/>
         <Project Path="src/Capnp.Managed/Capnp.Managed.csproj"/>
         <Project Path="src/CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
         <Project Path="src/CMakeWorkflow.Storage.Documents/CMakeWorkflow.Storage.Documents.csproj"/>

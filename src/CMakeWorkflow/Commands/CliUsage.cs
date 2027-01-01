@@ -8,6 +8,7 @@ internal static class CliUsage
     {
         Console.Error.WriteLine(
             "Usage: CMakeWorkflow <new|restore|configure|build|test|run|benchmark|profile|pack|doctor|inspect> [--help]\n" +
+            "       CMakeWorkflow plugin author TRUSTED_ASSEMBLY NEW_WORKFLOW_JSON\n" +
             "       CMakeWorkflow kit <list|show|current|use|clear|plan|lock|verify|doctor> [--help]\n" +
             "       CMakeWorkflow format|lint|analyze [--help]\n" +
             "Usage: CMakeWorkflow project new SDK NAME DIRECTORY [--sdk-version VERSION] [--variants] [--environment-lock SHA256]\n" +

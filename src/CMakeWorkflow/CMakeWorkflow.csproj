@@ -15,6 +15,7 @@
         <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     </PropertyGroup>
     <ItemGroup>
+        <ProjectReference Include="../CMakeWorkflow.Framework/CMakeWorkflow.Framework.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Ecosystems/CMakeWorkflow.Ecosystems.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Node.ProjectModel/CMakeWorkflow.Node.ProjectModel.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Node.Tooling/CMakeWorkflow.Node.Tooling.csproj"/>
@@ -24,6 +25,7 @@
     <ItemGroup>
         <Compile Include="Program.cs"/>
         <Compile Include="Commands/CliApplication.cs"/>
+        <Compile Include="Commands/PluginCommand.cs"/>
         <Compile Include="Commands/DeveloperCommand.cs"/>
         <Compile Include="Commands/ClangCommand.cs"/>
         <Compile Include="Commands/KitCommand.cs"/>
