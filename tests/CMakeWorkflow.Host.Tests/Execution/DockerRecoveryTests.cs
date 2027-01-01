@@ -251,9 +251,10 @@ internal static class DockerRecoveryTests
             Endpoint = "unix:///var/run/docker.sock",
             CleanupOnExit = true
         };
+        await LifecycleAsync(root, engine, up, cancellationToken);
         if (Environment.GetEnvironmentVariable("CMWF_COMPOSE_WORKER") is not null)
         {
-            await WorkerAsync(root, engine, up with { Backend = DockerBackend.ComposeWorker }, cancellationToken);
+            await LifecycleAsync(root, engine, up with { Backend = DockerBackend.ComposeWorker }, cancellationToken);
         }
 
         DockerExecutionSpec exec = up with { Kind = ComposeExec, CleanupOnExit = false, Service = "target" };
@@ -324,9 +325,10 @@ internal static class DockerRecoveryTests
         Console.WriteLine("PASS managed Compose cleanup on failure, cancellation and partial startup");
     }
 
-    private static async Task WorkerAsync(string root, EngineHttp engine, DockerExecutionSpec up,
+    private static async Task LifecycleAsync(string root, EngineHttp engine, DockerExecutionSpec up,
         CancellationToken cancellationToken)
     {
+        string prefix = up.Backend.ToString();
         DockerExecutionSpec operation = up with { CleanupOnExit = false };
         DockerExecutionSpec config = operation with { Kind = ComposeConfig, Endpoint = null, DaemonId = null };
         DockerWorkflowDefinition graph = new([
@@ -352,11 +354,11 @@ internal static class DockerRecoveryTests
                 Dependencies = ["logs"]
             }
         ]);
-        string manifest = Path.Combine(root, "worker.json");
-        string output = Path.Combine(root, "worker-result");
+        string manifest = Path.Combine(root, prefix + "-worker.json");
+        string output = Path.Combine(root, prefix + "-worker-result");
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(graph, DockerWorkflowJson.Default.DockerWorkflowDefinition);
         await File.WriteAllBytesAsync(manifest, bytes, cancellationToken);
-        DurableImmutableRequest request = ProcessWorkflowDomain.Admission(new("process", "worker-test", manifest,
+        DurableImmutableRequest request = ProcessWorkflowDomain.Admission(new("process", prefix + "-worker-test", manifest,
             ProcessWorkflowRecovery.Hash(bytes), 1, output));
         string id;
         using (DurableAcceptanceStore store = new(root, false, ProcessCheckpointEvidenceCodec.Instance))
@@ -391,11 +393,11 @@ internal static class DockerRecoveryTests
                 TimeoutSeconds = 30
             }
         ]);
-        string jobFile = Path.Combine(root, "job.json");
+        string jobFile = Path.Combine(root, prefix + "-job.json");
         byte[] jobBytes = JsonSerializer.SerializeToUtf8Bytes(job, DockerWorkflowJson.Default.DockerWorkflowDefinition);
         await File.WriteAllBytesAsync(jobFile, jobBytes, cancellationToken);
-        DurableImmutableRequest jobRequest = ProcessWorkflowDomain.Admission(new("process", "worker-job", jobFile,
-            ProcessWorkflowRecovery.Hash(jobBytes), 1, Path.Combine(root, "job-output")));
+        DurableImmutableRequest jobRequest = ProcessWorkflowDomain.Admission(new("process", prefix + "-worker-job", jobFile,
+            ProcessWorkflowRecovery.Hash(jobBytes), 1, Path.Combine(root, prefix + "-job-output")));
         string jobId;
         using (DurableAcceptanceStore store = new(root, false, ProcessCheckpointEvidenceCodec.Instance))
         {
@@ -403,8 +405,13 @@ internal static class DockerRecoveryTests
         }
 
         Check(await DurableProcessWorkflowExecutor.ExecuteAcceptedAsync(root, jobId, jobRequest, 1, cancellationToken) == 1);
-        Check(reopened.DockerIntents(jobId, false) is [{ State: "completed" }]);
-        Console.WriteLine("PASS official Compose v5 worker, pinned daemon, pull, logs, down and failed job cleanup");
+        DockerIntent jobIntent = reopened.DockerIntents(jobId, false).Single();
+        // CLI failure has no separate acknowledgement of service creation.
+        Check(jobIntent.State == (up.Backend == DockerBackend.Cli ? "interrupted" : "completed"));
+        string jobProject = ComposeOwnership.Project(jobIntent);
+        Check((await engine.ProjectIdsAsync(jobProject, false, cancellationToken)).Length == 0);
+        Check((await engine.ProjectIdsAsync(jobProject, true, cancellationToken)).Length == 0);
+        Console.WriteLine($"PASS {prefix}, pinned daemon, pull, logs, down and failed job cleanup");
     }
 
     private static async Task CrashAsync(string root, EngineHttp engine, EngineCapabilities caps,

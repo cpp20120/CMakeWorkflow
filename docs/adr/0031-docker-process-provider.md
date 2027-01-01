@@ -61,3 +61,9 @@ Provisioning runs at release assembly time. An optional Go installer builds for 
 SSH carries the existing RPC protocol to a persistent Host. Remote Docker submission stages the typed graph with PrepareDockerAsync and starts the process domain with a stable request ID. Recovery queries Find and operation overview on new connections. The controller's paths never become daemon bind paths. For separate Linux daemons the worker maps project-relative bind sources into a pre-staged directory. The Host and worker independently check the daemon ID. HTTPS is restricted to the configured origin. A private CA and client key pair are Host inputs. Credentials never enter the manifest.
 
 Managed jobs use the official attached Up operation with exit-code-from, the selected service and cascade stop. A verified nonzero service exit acknowledges the project while still failing its node. Explicit Down requires removal authorization and exact membership checks. Automatic reconciliation continues to remove only verified individual resources. Build and Pull do not arm cleanup for images.
+
+## CoreCLR migration follow-up
+
+The default C# adapter retains the official Compose CLI for project semantics. Local daemon-pinned build, pull, down and one-shot jobs reuse the Host ownership protocol. Down requires explicit removal authorization, a matching Up ancestor and verified members. Jobs arm a durable cleanup intent before process launch. A failed CLI process cannot establish whether the service ran. Even after an empty sweep its unacknowledged intent stays interrupted. The separate SDK response can acknowledge creation independently of a nonzero service result.
+
+Provisioning is now a .NET file-based tool. Building the optional Compose SDK worker from source still requires Go. The worker protocol and deployment name remain unchanged. See [ADR 0032](0032-coreclr-readytorun.md).

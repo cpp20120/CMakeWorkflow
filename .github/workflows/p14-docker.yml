@@ -6,6 +6,7 @@ on:
       - '**/*Docker*'
       - '**/Docker/**'
       - 'src/ComposeWorker/**'
+      - 'tools/scripts/provision-compose.cs'
       - 'src/CMakeWorkflow/Commands/RemoteCommand.cs'
       - 'src/CMakeWorkflow.Client/Provisioning/SshNetHostProvisioner.cs'
       - 'examples/docker/**'

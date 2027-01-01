@@ -44,12 +44,13 @@ internal static class DockerProcessContract
         else if (spec.CleanupOnExit || spec.DaemonId is not null)
         {
             bool managedProject = kind is ComposeUp or ComposeReady or ComposeStart or ComposeStop or
-                ComposeRestart or ComposePs or ComposeExec or ComposeLogs;
+                ComposeRestart or ComposePs or ComposeExec or ComposeLogs or ComposeBuild or ComposePull or
+                ComposeDown or ComposeJob;
             bool volume = kind is VolumeCreate or VolumeInspect or VolumeRemove;
             if ((!managedProject && !volume) || !Operand(spec.DaemonId) || !Operand(spec.Endpoint) ||
-                spec.CleanupOnExit != (kind == ComposeUp))
+                spec.CleanupOnExit != (kind is ComposeUp or ComposeJob))
             {
-                throw new InvalidDataException("Pinned CLI operations require an explicit local endpoint. Only ComposeUp can arm project cleanup.");
+                throw new InvalidDataException("Pinned CLI operations require an explicit local endpoint. ComposeUp and ComposeJob require project cleanup.");
             }
         }
 

@@ -130,6 +130,10 @@ For a Linux example, copy examples/docker/http-container.json to a workspace, re
 CMakeWorkflow workflow docker run . http-container.json results-http http-example --jobs 1
 ```
 
+## Local Compose without the SDK worker
+
+Use backend Cli (the default) with the official Docker Compose plugin. The C# adapter supports daemon-pinned ComposeBuild, ComposePull, ComposeUp, ComposeReady, ComposeStart, ComposeStop, ComposeRestart, ComposePs, ComposeLogs, ComposeExec, ComposeDown and ComposeJob on local sockets. Use the same endpoint, daemonId and project selection throughout. Set cleanupOnExit on Up or Job and authorizeRemoval on Down. A failed CLI Job can leave an interrupted intent even when the sweep sees no remaining members. Inspect it before retrying. Remote SDK and CLI authentication are separate paths.
+
 ## Optional official Compose SDK worker
 
 The default provider remains Cli. On Linux, build the separate worker from the repository root with Go 1.26.12. The following example sets the environment for a newly started local Host. An existing daemon needs these settings in its own service environment. Store the executable outside any writable project directory.

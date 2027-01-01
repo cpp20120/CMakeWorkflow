@@ -39,6 +39,7 @@ internal static class DockerExecutionTests
         Check(restored.Nodes[2].Docker is { Kind: ComposeDown, AuthorizeRemoval: true });
         VerifyBinaryAdmission(mixed, hash, frame);
         VerifyWorkerWire();
+        VerifyPinnedCompose();
         Check(DockerProcessAdapter.Identity("one") != DockerProcessAdapter.Identity("two"));
         Reject(down with { Dependencies = [] });
         Reject(up, down with { Dependencies = ["up"], Docker = down.Docker with { AuthorizeRemoval = false } });
@@ -76,6 +77,36 @@ internal static class DockerExecutionTests
         {
             await LiveAsync();
         }
+    }
+
+    private static void VerifyPinnedCompose()
+    {
+        DockerExecutionSpec spec = new(ComposeBuild)
+        {
+            Compose = new(),
+            DaemonId = "expected",
+            Endpoint = "unix:///var/run/docker.sock"
+        };
+        DockerWorkflowStep up = new("up") { Docker = spec with { Kind = ComposeUp, CleanupOnExit = true } };
+        DockerWorkflowStep down = new("down")
+        {
+            Docker = spec with { Kind = ComposeDown, AuthorizeRemoval = true },
+            Dependencies = ["up"]
+        };
+        _ = Plan(up, down);
+        _ = Plan(new DockerWorkflowStep("build") { Docker = spec },
+            new DockerWorkflowStep("pull") { Docker = spec with { Kind = ComposePull } });
+        Reject(up, down with { Docker = down.Docker with { DaemonId = "another" } });
+        Reject(up, down with { Docker = down.Docker with { AuthorizeRemoval = false } });
+        Reject(up, down with { Docker = down.Docker with { Backend = DockerBackend.ComposeWorker } });
+        DockerWorkflowStep job = new("job")
+        {
+            Docker = spec with { Kind = ComposeJob, CleanupOnExit = true, Service = "probe" }
+        };
+        _ = Plan(job);
+        Reject(job with { Docker = job.Docker with { CleanupOnExit = false } });
+        Reject(job with { Docker = job.Docker with { Endpoint = null } });
+        Reject(up, job);
     }
 
     private static void VerifyBinaryAdmission(ProcessWorkflowManifest mixed, string hash, byte[] frame)
