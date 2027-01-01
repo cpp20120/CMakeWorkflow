@@ -54,6 +54,7 @@
         <Project Path="tests/CMakeWorkflow.Developer.Boundary.Tests/CMakeWorkflow.Developer.Boundary.Tests.csproj"/>
         <Project Path="tests/CMakeWorkflow.Scripting.AotSmoke/CMakeWorkflow.Scripting.AotSmoke.csproj"/>
         <Project Path="tests/CMakeWorkflow.Contracts.Tests/CMakeWorkflow.Contracts.Tests.csproj"/>
+        <Project Path="tests/CMakeWorkflow.Framework.Tests/CMakeWorkflow.Framework.Tests.csproj"/>
         <Project Path="tests/CMakeWorkflow.Pipelines.Tests/CMakeWorkflow.Pipelines.Tests.csproj"/>
         <Project Path="tests/CMakeWorkflow.Pipelines.Persistence.Tests/CMakeWorkflow.Pipelines.Persistence.Tests.csproj"/>
         <Project Path="tests/CMakeWorkflow.Pipelines.Coordinator.Tests/CMakeWorkflow.Pipelines.Coordinator.Tests.csproj"/>

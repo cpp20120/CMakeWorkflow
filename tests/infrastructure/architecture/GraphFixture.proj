@@ -19,6 +19,13 @@
         <_EcosystemBad Include="@(_NodeModel)" Kind="Reference" SourceProject="@(_Tooling)"/>
         <_EcosystemBad Include="@(_CMakeModel)" Kind="Reference" SourceProject="@(_NodeModel)"/>
         <_EcosystemWithoutTooling Include="@(_EcosystemProjects)" Kind="Project"/>
+        <_Framework Include="$(_Root)/CMakeWorkflow.Framework/CMakeWorkflow.Framework.csproj"/>
+        <_PluginSdk Include="$(_Root)/CMakeWorkflow.PluginSdk/CMakeWorkflow.PluginSdk.csproj"/>
+        <_FrameworkProjects Include="@(_Framework);@(_PluginSdk);$(_Host)"/>
+        <_FrameworkGraph Include="@(_FrameworkProjects)" Kind="Project"/>
+        <_FrameworkGraph Include="@(_PluginSdk)" Kind="Reference" SourceProject="@(_Framework)"/>
+        <_FrameworkBad Include="@(_FrameworkGraph)"/>
+        <_FrameworkBad Include="$(_Host)" Kind="Reference" SourceProject="@(_PluginSdk)"/>
         <_Project Include="$(_Developer);$(_Client);$(_Host)"/>
         <_Graph Include="@(_Project)" Kind="Project"/>
         <_Graph Include="$(_Client)" Kind="Reference" SourceProject="$(_Developer)"/>
@@ -58,7 +65,15 @@
         <ValidateArchitectureGraph Entries="@(_EcosystemWithoutTooling)" ExpectedProjects="@(_EcosystemProjects)">
             <Output TaskParameter="Violations" ItemName="_EcosystemMissingToolingResult"/>
         </ValidateArchitectureGraph>
+        <ValidateArchitectureGraph Entries="@(_FrameworkGraph)" ExpectedProjects="@(_FrameworkProjects)">
+            <Output TaskParameter="Violations" ItemName="_FrameworkGoodResult"/>
+        </ValidateArchitectureGraph>
+        <ValidateArchitectureGraph Entries="@(_FrameworkBad)" ExpectedProjects="@(_FrameworkProjects)">
+            <Output TaskParameter="Violations" ItemName="_FrameworkBadResult"/>
+        </ValidateArchitectureGraph>
         <ItemGroup>
+            <_FrameworkViolation Include="@(_FrameworkBadResult)" Condition="'%(_FrameworkBadResult.Identity)' == 'Forbidden architecture path: CMakeWorkflow.Framework -> CMakeWorkflow.PluginSdk -> CMakeWorkflow.Host'"/>
+            <_PluginSdkViolation Include="@(_FrameworkBadResult)" Condition="'%(_FrameworkBadResult.Identity)' == 'Forbidden architecture path: CMakeWorkflow.PluginSdk -> CMakeWorkflow.Host'"/>
             <_NodeModelViolation Include="@(_EcosystemBadResult)" Condition="'%(_EcosystemBadResult.Identity)' == 'Forbidden architecture path: CMakeWorkflow.Node.ProjectModel -> CMakeWorkflow.CMake.ProjectModel'"/>
             <_SharedToolingViolation Include="@(_EcosystemBadResult)" Condition="'%(_EcosystemBadResult.Identity)' == 'Forbidden architecture path: CMakeWorkflow.Tooling -> CMakeWorkflow.Node.ProjectModel'"/>
             <_CycleMatch Include="@(_CycleResult)" Condition="'%(_CycleResult.Code)' == 'CMWFARCH005'"/>
@@ -73,6 +88,8 @@
         <Error Condition="'@(_EcosystemGoodResult)' != ''" Text="Valid ecosystem boundaries rejected: @(_EcosystemGoodResult)."/>
         <Error Condition="'@(_NodeModelViolation)' == '' or '@(_SharedToolingViolation)' == '' or '@(_EcosystemMissingToolingResult)' == ''"
                Text="Ecosystem boundary fixture did not reject a forbidden dependency or missing shared provisioning."/>
+        <Error Condition="'@(_FrameworkGoodResult)' != '' or '@(_FrameworkViolation)' == '' or '@(_PluginSdkViolation)' == ''"
+               Text="Framework boundary fixture did not enforce domain independence."/>
         <Message Importance="high" Text="Architecture graph fixtures passed (valid, cycle, indirect dependency, dangling endpoint, friend, ecosystem boundaries)."/>
     </Target>
 </Project>
