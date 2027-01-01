@@ -6,7 +6,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace ApplicationFramework.TestPlugin;
 
-public sealed class Component : IApplicationModule, IDisposable
+public sealed class Component : IApplicationModule, IAsyncDisposable
 {
 #if PLUGIN_B
     private const string Id = "b";
@@ -31,7 +31,12 @@ public sealed class Component : IApplicationModule, IDisposable
         _ = builder.Services.AddScoped<IPluginProbe>(_ => new Probe());
     }
 
-    public void Dispose() => ProbeEvents.Record($"module-dispose:{Id}");
+    public ValueTask DisposeAsync()
+    {
+        ProbeEvents.Record($"module-dispose:{Id}");
+        return ProbeEvents.FailModuleDisposing == Id
+            ? ValueTask.FromException(new InvalidOperationException("Injected module disposal failure")) : ValueTask.CompletedTask;
+    }
 
     private sealed class Probe : IPluginProbe, IDisposable
     {
@@ -39,7 +44,7 @@ public sealed class Component : IApplicationModule, IDisposable
         public void Dispose() => ProbeEvents.Record($"scope-dispose:{Id}");
     }
 
-    private sealed class Lifetime : IHostedService, IDisposable
+    private sealed class Lifetime : IHostedService, IAsyncDisposable
     {
         public Task StartAsync(CancellationToken cancellationToken)
         {
@@ -52,10 +57,16 @@ public sealed class Component : IApplicationModule, IDisposable
         public Task StopAsync(CancellationToken cancellationToken)
         {
             ProbeEvents.Record($"stop:{Id}");
-            return Task.CompletedTask;
+            return ProbeEvents.FailStopping == Id
+                ? Task.FromException(new InvalidOperationException("Injected stop failure")) : Task.CompletedTask;
         }
 
-        public void Dispose() => ProbeEvents.Record($"service-dispose:{Id}");
+        public ValueTask DisposeAsync()
+        {
+            ProbeEvents.Record($"service-dispose:{Id}");
+            return ProbeEvents.FailServiceDisposing == Id
+                ? ValueTask.FromException(new InvalidOperationException("Injected hosted service disposal failure")) : ValueTask.CompletedTask;
+        }
     }
 }
 

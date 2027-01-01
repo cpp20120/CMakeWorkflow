@@ -12,6 +12,9 @@ public static class ProbeEvents
     private static readonly ConcurrentQueue<string> Events = new();
 
     public static string? FailStarting { get; set; }
+    public static string? FailStopping { get; set; }
+    public static string? FailServiceDisposing { get; set; }
+    public static string? FailModuleDisposing { get; set; }
 
     public static void Record(string value) => Events.Enqueue(value);
     public static string[] Snapshot() => [.. Events];

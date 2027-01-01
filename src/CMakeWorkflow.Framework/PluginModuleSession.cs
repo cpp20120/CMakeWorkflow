@@ -189,30 +189,41 @@ public sealed class PluginModuleSession : IAsyncDisposable
             instance = null;
             PluginAssemblyContext? loadContext = context;
             context = null;
+            List<Exception> failures = [];
             try
             {
                 if (host is not null)
                 {
-                    try
-                    {
-                        await host.StopAsync(CancellationToken.None).ConfigureAwait(false);
-                    }
-                    finally
-                    {
-                        await DisposeOwnedAsync(host).ConfigureAwait(false);
-                    }
+                    await ObserveCleanupAsync(StopOwnedAsync(host), failures).ConfigureAwait(false);
+                    await ObserveCleanupAsync(DisposeOwnedAsync(host).AsTask(), failures).ConfigureAwait(false);
                 }
+
+                await ObserveCleanupAsync(DisposeOwnedAsync(module).AsTask(), failures).ConfigureAwait(false);
             }
             finally
             {
-                try
-                {
-                    await DisposeOwnedAsync(module).ConfigureAwait(false);
-                }
-                finally
-                {
-                    loadContext?.Unload();
-                }
+                loadContext?.Unload();
+            }
+
+            if (failures.Count > 0)
+            {
+                throw new AggregateException($"Plugin '{Id}' cleanup failed.", failures);
+            }
+        }
+
+        private static async Task StopOwnedAsync(IHost host) =>
+            await host.StopAsync(CancellationToken.None).ConfigureAwait(false);
+
+        private static async Task ObserveCleanupAsync(Task cleanup, List<Exception> failures)
+        {
+            await cleanup.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (cleanup.Exception is { } error)
+            {
+                failures.AddRange(error.InnerExceptions);
+            }
+            else if (cleanup.IsCanceled)
+            {
+                failures.Add(new TaskCanceledException(cleanup));
             }
         }
 

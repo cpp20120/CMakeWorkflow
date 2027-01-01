@@ -71,6 +71,33 @@ internal static class DynamicPluginTests
             ProbeEvents.FailStarting = null;
         }
 
+        ProbeEvents.Clear();
+        ProbeEvents.FailStopping = "b";
+        ProbeEvents.FailServiceDisposing = "b";
+        ProbeEvents.FailModuleDisposing = "b";
+        try
+        {
+            PluginModuleSession session = await catalog.ActivateAsync("b", CancellationToken.None);
+            await session.DisposeAsync();
+            throw new UnreachableException("Cleanup failure was lost");
+        }
+        catch (AggregateException failure)
+        {
+            string[] messages = [.. failure.Flatten().InnerExceptions.Select(error => error.Message)];
+            Check(messages.Contains("Injected stop failure", StringComparer.Ordinal) &&
+                messages.Contains("Injected hosted service disposal failure", StringComparer.Ordinal) &&
+                messages.Contains("Injected module disposal failure", StringComparer.Ordinal), "Simultaneous cleanup failures are all observable");
+            string[] events = ProbeEvents.Snapshot();
+            Check(events.Contains("stop:a", StringComparer.Ordinal) && events.Contains("module-dispose:a", StringComparer.Ordinal),
+                "A failed dependent does not prevent prerequisite shutdown");
+        }
+        finally
+        {
+            ProbeEvents.FailStopping = null;
+            ProbeEvents.FailServiceDisposing = null;
+            ProbeEvents.FailModuleDisposing = null;
+        }
+
         await MefPluginTests.RunAsync();
         Console.WriteLine("Dynamic plugin metadata, lazy activation, dependency isolation, scoped extensions, failure drain, legacy compatibility and collectible unload PASS");
     }
