@@ -1,6 +1,5 @@
-using System.Reflection;
-using System.Runtime.Loader;
 using CMakeWorkflow.PluginSdk;
+using Microsoft.Extensions.Hosting;
 
 namespace CMakeWorkflow.Framework;
 
@@ -11,7 +10,10 @@ public static class PluginLoader
     {
         cancellationToken.ThrowIfCancellationRequested();
         string path = Path.GetFullPath(assemblyPath);
-        PluginContext context = new(path, typeof(T).Assembly);
+        // The same assembly may offer both authoring and application module entries. The SDK now
+        // exposes IHostApplicationBuilder, so that abstraction is also part of shared identity.
+        PluginAssemblyContext context = new(path, [typeof(IWorkflowPlugin<>).Assembly, typeof(T).Assembly,
+            typeof(IHostApplicationBuilder).Assembly], shareExtensions: false);
         try
         {
             Type[] entries = [.. context.LoadFromAssemblyPath(path).GetExportedTypes().Where(type =>
@@ -45,25 +47,4 @@ public static class PluginLoader
         }
     }
 
-    private sealed class PluginContext(string path, Assembly contract) : AssemblyLoadContext(isCollectible: true)
-    {
-        private readonly AssemblyDependencyResolver resolver = new(path);
-
-        protected override Assembly? Load(AssemblyName assemblyName)
-        {
-            foreach (Assembly shared in new[] { typeof(IWorkflowPlugin<>).Assembly, contract })
-            {
-                if (AssemblyName.ReferenceMatchesDefinition(assemblyName, shared.GetName()))
-                {
-                    return assemblyName.FullName == shared.FullName ? shared :
-                        throw new FileLoadException($"Incompatible plugin contract {assemblyName.FullName}.");
-                }
-            }
-
-            return resolver.ResolveAssemblyToPath(assemblyName) is { } file ? LoadFromAssemblyPath(file) : null;
-        }
-
-        protected override nint LoadUnmanagedDll(string unmanagedDllName) =>
-            resolver.ResolveUnmanagedDllToPath(unmanagedDllName) is { } file ? LoadUnmanagedDllFromPath(file) : 0;
-    }
 }

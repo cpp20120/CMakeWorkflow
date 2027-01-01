@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <AssemblyName>ApplicationFramework.PluginA</AssemblyName>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <EnableDynamicLoading>true</EnableDynamicLoading>
+        <DefineConstants>$(DefineConstants);PLUGIN_A</DefineConstants>
+    </PropertyGroup>
+    <ItemGroup>
+        <Compile Include="../Plugin.cs" Link="Plugin.cs"/>
+        <ProjectReference Include="../../../../src/CMakeWorkflow.PluginSdk/CMakeWorkflow.PluginSdk.csproj"/>
+        <ProjectReference Include="../Contracts/Contracts.csproj"/>
+        <ProjectReference Include="../PrivateV1/PrivateV1.csproj"/>
+    </ItemGroup>
+</Project>

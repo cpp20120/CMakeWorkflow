@@ -68,6 +68,7 @@ using (IHost host = failedBuilder.Build())
 Check(failedEvents.Contains("dispose:a", StringComparer.Ordinal), "Disposal after failed startup");
 
 Console.WriteLine("Application component graph and Generic Host lifecycle PASS");
+await DynamicPluginTests.RunAsync();
 
 static HostApplicationBuilder CreateHost()
 {
