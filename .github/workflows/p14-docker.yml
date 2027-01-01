@@ -5,6 +5,7 @@ on:
     paths:
       - '**/*Docker*'
       - '**/Docker/**'
+      - 'src/ComposeWorker/**'
       - 'examples/docker/**'
       - 'examples/scripting/docker/**'
       - 'schemas/docker-workflow-v1.schema.json'
@@ -42,6 +43,19 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: src/ComposeWorker/go.mod
+          cache-dependency-path: src/ComposeWorker/go.sum
+      - name: Verify the official Compose SDK and build the isolated worker
+        working-directory: src/ComposeWorker
+        run: |
+          go mod download
+          go mod verify
+          go test -mod=readonly ./...
+          go build -mod=readonly -trimpath -o "$RUNNER_TEMP/cmwf-compose-v1" .
+          echo "CMWF_COMPOSE_WORKER=$RUNNER_TEMP/cmwf-compose-v1" >> "$GITHUB_ENV"
+          echo "CMWF_COMPOSE_WORKER_SHA256=$(sha256sum "$RUNNER_TEMP/cmwf-compose-v1" | cut -d' ' -f1)" >> "$GITHUB_ENV"
       - run: docker version
       - run: docker compose version
       - run: dotnet run -c Release --project tests/CMakeWorkflow.Host.Tests -- --docker-live

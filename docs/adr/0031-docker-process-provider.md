@@ -38,9 +38,11 @@ Managed Compose uses the committed random token as its project namespace. Recove
 
 ## Compose SDK worker stage
 
-The [official v5 module](https://github.com/docker/compose/blob/051fa5e1c71ba3e3e97d99b890c2620ef40b4f0c/go.mod) requires Go 1.26.11 at the inspected revision. Its [service constructor](https://github.com/docker/compose/blob/051fa5e1c71ba3e3e97d99b890c2620ef40b4f0c/pkg/compose/compose.go) accepts a Docker CLI client and returns api.Compose. Its [API](https://github.com/docker/compose/blob/051fa5e1c71ba3e3e97d99b890c2620ef40b4f0c/pkg/api/api.go) owns project semantics. The worker needs its own pinned module graph, platform artifacts, integrity checks and provisioning. The current build does not provide these. ComposeWorker is reserved and rejected at admission.
+The optional worker pins [Compose SDK v5.8.1](https://github.com/docker/compose/tree/v5.8.1/pkg/api) and its Go module checksums separately from .NET builds. Host deployment supplies an absolute trusted executable path and SHA-256 digest. The binary and parent directories must be protected against replacement. No download occurs on workflow execution.
 
-Proposed protocol v1 uses length-prefixed UTF-8 JSON over worker stdio. A hello exchange negotiates schema, SDK version and operation capabilities. Requests carry operation and node identity, target selection and ordered project inputs. Responses separate progress, diagnostic codes, projected evidence and terminal outcome. Cancellation targets an existing request. Disconnect after dispatch is indeterminate and must never trigger automatic CLI replay. This protocol is a design proposal only.
+Protocol v1 uses a single bounded JSON argument and a JSON response over stdout. The existing supervisor closes stdin and owns the worker lifetime. A dedicated process isolates Go runtime state and makes correlation unambiguous. Both sides check protocol and SDK versions. The Host checks the reply operation and exit status before acknowledging startup. A missing or malformed response cannot authorize replay. SDK output is isolated from the reply stream and graph projection excludes resolved credentials. Host serialization uses a generated JSON context.
+
+Only config and version are offline. Managed operations require a local endpoint, the existing durable cleanup contract and a second daemon ID check inside the worker. Official SDK LoadProject and lifecycle APIs own Compose semantics. A service exit code is returned in the reply. Host cancellation terminates the supervised process and the existing lease-based sweep reconciles remaining resources. This first protocol has no persistent connection, multiplexing or streaming progress. The CLI remains independently selectable.
 
 ## Engine transfers and ownership
 

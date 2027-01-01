@@ -242,6 +242,11 @@ internal static class DockerRecoveryTests
             Endpoint = "unix:///var/run/docker.sock",
             CleanupOnExit = true
         };
+        if (Environment.GetEnvironmentVariable("CMWF_COMPOSE_WORKER") is not null)
+        {
+            await WorkerAsync(root, engine, up with { Backend = DockerBackend.ComposeWorker }, cancellationToken);
+        }
+
         DockerExecutionSpec exec = up with { Kind = ComposeExec, CleanupOnExit = false, Service = "target" };
         foreach (string key in new[] { "fail-compose", "cancel-compose", "partial-compose" })
         {
@@ -308,6 +313,56 @@ internal static class DockerRecoveryTests
         }
 
         Console.WriteLine("PASS managed Compose cleanup on failure, cancellation and partial startup");
+    }
+
+    private static async Task WorkerAsync(string root, EngineHttp engine, DockerExecutionSpec up,
+        CancellationToken cancellationToken)
+    {
+        DockerExecutionSpec operation = up with { CleanupOnExit = false };
+        DockerExecutionSpec config = operation with { Kind = ComposeConfig, Endpoint = null, DaemonId = null };
+        DockerWorkflowDefinition graph = new([
+            new("version") { Docker = config with { Kind = ComposeVersion, Compose = null } },
+            new("config") { Docker = config, Dependencies = ["version"] },
+            new("up") { Docker = up, Dependencies = ["config"] },
+            new("ready") { Docker = operation with { Kind = ComposeReady }, Dependencies = ["up"] },
+            new("ps") { Docker = operation with { Kind = ComposePs }, Dependencies = ["ready"] },
+            new("exec")
+            {
+                Docker = operation with { Kind = ComposeExec, Service = "target" },
+                Arguments = ["echo", "worker argv; literal"],
+                Dependencies = ["ps"]
+            },
+            new("restart") { Docker = operation with { Kind = ComposeRestart }, Dependencies = ["exec"] },
+            new("stop") { Docker = operation with { Kind = ComposeStop }, Dependencies = ["restart"] },
+            new("start") { Docker = operation with { Kind = ComposeStart }, Dependencies = ["stop"] }
+        ]);
+        string manifest = Path.Combine(root, "worker.json");
+        string output = Path.Combine(root, "worker-result");
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(graph, DockerWorkflowJson.Default.DockerWorkflowDefinition);
+        await File.WriteAllBytesAsync(manifest, bytes, cancellationToken);
+        DurableImmutableRequest request = ProcessWorkflowDomain.Admission(new("process", "worker-test", manifest,
+            ProcessWorkflowRecovery.Hash(bytes), 1, output));
+        string id;
+        using (DurableAcceptanceStore store = new(root, false, ProcessCheckpointEvidenceCodec.Instance))
+        {
+            id = store.AcceptImmutable(request).OperationId;
+        }
+
+        int code = await DurableProcessWorkflowExecutor.ExecuteAcceptedAsync(root, id, request, 1, cancellationToken);
+        if (code != 0)
+        {
+            throw new InvalidOperationException(await File.ReadAllTextAsync(Path.Combine(output, "run.json"), cancellationToken));
+        }
+
+        using DurableAcceptanceStore reopened = new(root, readOnly: true);
+        DockerIntent intent = reopened.DockerIntents(id, false).Single();
+        Check(intent.State == "completed");
+        string project = ComposeOwnership.Project(intent);
+        Check((await engine.ProjectIdsAsync(project, false, cancellationToken)).Length == 0);
+        Check((await engine.ProjectIdsAsync(project, true, cancellationToken)).Length == 0);
+        Check(Directory.EnumerateFiles(output, "process_*.stdout.log")
+            .Any(file => File.ReadAllText(file).Trim() == "worker argv; literal"));
+        Console.WriteLine("PASS official Compose v5 worker, pinned daemon, lifecycle, exec and managed cleanup");
     }
 
     private static async Task CrashAsync(string root, EngineHttp engine, EngineCapabilities caps,

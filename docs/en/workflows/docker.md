@@ -129,3 +129,22 @@ For a Linux example, copy examples/docker/http-container.json to a workspace, re
 ```console
 CMakeWorkflow workflow docker run . http-container.json results-http http-example --jobs 1
 ```
+
+## Optional official Compose SDK worker
+
+The default provider remains Cli. On Linux, build the separate worker from the repository root with Go 1.26.12. The following example sets the environment for a newly started local Host. An existing daemon needs these settings in its own service environment. Store the executable outside any writable project directory.
+
+```bash
+worker_dir=$(mktemp -d)
+(cd src/ComposeWorker && go mod download && go mod verify && go test -mod=readonly ./... && go build -mod=readonly -trimpath -o "$worker_dir/cmwf-compose-v1" .)
+export CMWF_COMPOSE_WORKER="$worker_dir/cmwf-compose-v1"
+export CMWF_COMPOSE_WORKER_SHA256=$(sha256sum "$CMWF_COMPOSE_WORKER" | cut -d' ' -f1)
+cd examples/docker
+CMakeWorkflow workflow docker run . worker.json results-worker worker-1 --jobs 1
+```
+
+The example probes the SDK and loads the dependency graph with profile test. It starts no services. Use backend ComposeWorker with ComposeVersion or ComposeConfig without a context, endpoint or daemonId. The worker projects only service names and dependency conditions. Use trusted local projects. The official SDK processes Compose includes and environment files.
+
+For managed runs specify the same local endpoint, daemonId and compose selection on every service operation. Set cleanupOnExit on ComposeUp. ComposeReady starts and waits for the existing project. ComposeStart, ComposeStop, ComposeRestart, ComposePs and ComposeExec require the managed ComposeUp ancestor. The Host reconciles standard container and network members on exit. Explicit down, job, logs, build and pull still need Cli. Choose the same backend throughout the lifecycle.
+
+Worker v1 is one supervised process per node. The JSON request travels in a single argument with a 24 KiB cap. Never include secrets in arguments. Captured exec stdout is limited to 5 MiB. SDK diagnostics and service stderr are discarded. Protocol rejection exits 64 or 65, SDK or target failure exits 70. There is no automatic switch to CLI on failure. As with all managed Compose runs, cancellation can leave interrupted state requiring inspection.

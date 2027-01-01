@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "domain": "process",
+  "nodes": [
+    {"id":"sdk","docker":{"backend":"ComposeWorker","kind":"ComposeVersion"}},
+    {"id":"graph","dependencies":["sdk"],"docker":{"backend":"ComposeWorker","kind":"ComposeConfig","compose":{"files":["compose.yaml"],"profiles":["test"]}}}
+  ]
+}
