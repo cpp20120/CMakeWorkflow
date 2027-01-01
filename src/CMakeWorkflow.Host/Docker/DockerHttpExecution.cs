@@ -51,19 +51,38 @@ internal static class DockerHttpExecution
                 }
 
                 break;
+            case (VolumeCreate, DockerBackend.EngineHttp):
+                await engine.CreateVolumeAsync(target, name, cancellationToken);
+                text = target;
+                break;
+            case (VolumeInspect, DockerBackend.EngineHttp):
+                await engine.VerifyVolumeAsync(target, name, cancellationToken);
+                text = name + " " + target;
+                break;
+            case (VolumeRemove, DockerBackend.EngineHttp):
+                await engine.DeleteVolumeAsync(target, name, cancellationToken);
+                text = target;
+                break;
+            case (ContainerRemove, DockerBackend.EngineHttp):
+            case (NetworkRemove, DockerBackend.EngineHttp):
             case (NetworkInspect, DockerBackend.EngineHttp):
             case (ContainerInspect, DockerBackend.EngineHttp):
             case (ContainerStart, DockerBackend.EngineHttp):
             case (ContainerStop, DockerBackend.EngineHttp):
             case (ContainerWait, DockerBackend.EngineHttp):
-                EngineObject? found = await engine.InspectAsync(spec.Kind == NetworkInspect, target, cancellationToken);
+                bool network = spec.Kind is NetworkInspect or NetworkRemove;
+                EngineObject? found = await engine.InspectAsync(network, target, cancellationToken);
                 if (found is null || found.Id != target || found.Name != name || found.Owner != name)
                 {
                     throw new InvalidDataException("Docker object identity mismatch.");
                 }
 
                 text = found.Id + " " + found.State;
-                if (spec.Kind == ContainerStart)
+                if (spec.Kind is ContainerRemove or NetworkRemove)
+                {
+                    await engine.DeleteStoppedAsync(network, target, cancellationToken);
+                }
+                else if (spec.Kind == ContainerStart)
                 {
                     await engine.StartAsync(target, cancellationToken);
                 }

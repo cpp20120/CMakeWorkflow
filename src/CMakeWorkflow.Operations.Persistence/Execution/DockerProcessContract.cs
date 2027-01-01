@@ -20,7 +20,8 @@ internal static class DockerProcessContract
         {
             if (spec.Context is not null || !Operand(spec.Endpoint) ||
                 kind is not (DockerOperationKind.Version or ContainerCreate or NetworkCreate or ContainerStart or
-                    ContainerInspect or NetworkInspect or ContainerWait or ContainerStop or ImageInspect) ||
+                    ContainerInspect or NetworkInspect or ContainerWait or ContainerStop or ImageInspect or
+                    VolumeCreate or VolumeInspect or VolumeRemove or ContainerRemove or NetworkRemove) ||
                 (kind != DockerOperationKind.Version && !Operand(spec.DaemonId)) ||
                 (spec.CleanupOnExit && kind is not (ContainerCreate or NetworkCreate)))
             {
@@ -157,7 +158,7 @@ internal static class DockerProcessContract
                 producer.Context == target.Context && producer.Endpoint == target.Endpoint &&
                 producer.Directory == target.Directory && SameProject(producer.Compose, target.Compose))
             {
-                if (match is not null && owner is ContainerCreate or NetworkCreate)
+                if (match is not null && owner is ContainerCreate or NetworkCreate or VolumeCreate)
                 {
                     throw new InvalidDataException($"Ambiguous Docker {owner} dependencies.");
                 }

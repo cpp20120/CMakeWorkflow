@@ -12,7 +12,7 @@ internal static class ComposeOwnership
         : throw new InvalidDataException("Invalid Compose ownership token.");
 
     internal static async Task<string> BindAsync(ProcessWorkflowNode node, ProcessWorkflowManifest manifest,
-        WorkspaceReadPaths paths, string operation, CancellationToken cancellationToken)
+        WorkspaceReadPaths paths, string operation, string target, CancellationToken cancellationToken)
     {
         DockerExecutionSpec spec = node.Docker!;
         using EngineHttp engine = new(spec.Endpoint!);
@@ -20,9 +20,9 @@ internal static class ComposeOwnership
         if (spec.Kind is VolumeCreate or VolumeInspect or VolumeRemove)
         {
             string volume = DockerProcessAdapter.Identity(operation);
-            if (spec.Kind == VolumeRemove)
+            if (spec.Kind is VolumeInspect or VolumeRemove)
             {
-                await engine.VerifyVolumeAsync(volume, cancellationToken);
+                await engine.VerifyVolumeAsync(target, volume, cancellationToken);
             }
 
             return volume;
@@ -48,6 +48,17 @@ internal static class ComposeOwnership
         persistence.Store.RecordDockerState(item, "running", Project(item));
     }
 
+    internal static bool Matches(EngineObject resource, string id, string project, bool network)
+    {
+        bool named = network
+            ? resource.Name == project + "_" + resource.Component
+            : resource.Replica is { Length: > 0 } replica && replica.All(char.IsAsciiDigit) &&
+              resource.Name == project + "-" + resource.Component + "-" + replica &&
+              resource.ConfigHash is { Length: 64 } hash && hash.All(char.IsAsciiHexDigitLower);
+        return named && resource.Id == id && resource.Project == project &&
+               !string.IsNullOrEmpty(resource.Component) && !string.IsNullOrEmpty(resource.ComposeVersion);
+    }
+
     // Never rerun up/down or interpret changed project files. External resources and volumes are retained.
     internal static async Task CleanupAsync(EngineHttp engine, DurableAcceptanceStore store, DockerIntent item,
         DockerExecutionSpec spec, CancellationToken cancellationToken)
@@ -66,8 +77,7 @@ internal static class ComposeOwnership
                     continue;
                 }
 
-                if (resource.Id != id || resource.Project != project || string.IsNullOrEmpty(resource.Component) ||
-                    !resource.Name.StartsWith(project + (network ? "_" : "-"), StringComparison.Ordinal))
+                if (!Matches(resource, id, project, network))
                 {
                     unresolved = true;
                     continue;

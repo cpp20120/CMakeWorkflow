@@ -12,7 +12,8 @@ internal sealed record EngineContainerRequest(string Image, string[]? Cmd, Dicti
 internal sealed record EngineNetworkRequest(string Name, Dictionary<string, string> Labels);
 internal sealed record EngineCapabilities(string ID, string ApiVersion);
 internal sealed record EngineObject(string Id, string Name, string? Owner, string? Token, string State,
-    string? Project = null, string? Component = null);
+    string? Project = null, string? Component = null, string? ComposeVersion = null, string? Replica = null,
+    string? ConfigHash = null);
 
 [JsonSourceGenerationOptions(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(EngineContainerRequest))]
@@ -183,7 +184,9 @@ internal sealed class EngineHttp : IDockerEngineBackend
             labels.TryGetProperty(key, out JsonElement value) ? value.GetString() : null;
         return new(RequireId(item), item.GetProperty("Name").GetString()!.TrimStart('/'), Label(Owner), Label(Token),
             network ? "created" : item.GetProperty("State").GetProperty("Status").GetString()!,
-            Label("com.docker.compose.project"), Label(network ? "com.docker.compose.network" : "com.docker.compose.service"));
+            Label("com.docker.compose.project"), Label(network ? "com.docker.compose.network" : "com.docker.compose.service"),
+            Label("com.docker.compose.version"), Label("com.docker.compose.container-number"),
+            Label("com.docker.compose.config-hash"));
     }
 
     internal async Task<string[]> ProjectIdsAsync(string project, bool network, CancellationToken cancellationToken)
@@ -194,15 +197,40 @@ internal sealed class EngineHttp : IDockerEngineBackend
         return [.. list.EnumerateArray().Select(RequireId)];
     }
 
-    internal async Task VerifyVolumeAsync(string name, CancellationToken cancellationToken)
+    internal async Task CreateVolumeAsync(string name, string owner, CancellationToken cancellationToken)
+    {
+        EngineNetworkRequest volume = new(name, new(StringComparer.Ordinal) { [Owner] = owner, [Token] = name });
+        using JsonContent content = JsonContent.Create(volume, EngineJson.Default.EngineNetworkRequest);
+        JsonElement created = await SendAsync(HttpMethod.Post, prefix + "/volumes/create", content, cancellationToken);
+        RequireVolume(created, name, owner);
+    }
+
+    internal async Task VerifyVolumeAsync(string name, string owner, CancellationToken cancellationToken)
     {
         JsonElement volume = await SendAsync(HttpMethod.Get, prefix + "/volumes/" + name, null, cancellationToken);
-        if (volume.GetProperty("Name").GetString() != name ||
-            volume.GetProperty("Labels").GetProperty(Owner).GetString() != name)
+        RequireVolume(volume, name, owner);
+    }
+
+    internal static void RequireVolume(JsonElement volume, string name, string owner)
+    {
+        if (volume.GetProperty("Name").GetString() != name || volume.GetProperty("Driver").GetString() != "local" ||
+            volume.GetProperty("Scope").GetString() != "local" ||
+            volume.GetProperty("Labels").GetProperty(Owner).GetString() != owner ||
+            volume.GetProperty("Labels").GetProperty(Token).GetString() != name)
         {
             throw new InvalidDataException("Docker volume identity mismatch.");
         }
     }
+
+    internal async Task DeleteVolumeAsync(string name, string owner, CancellationToken cancellationToken)
+    {
+        await VerifyVolumeAsync(name, owner, cancellationToken);
+        _ = await SendAsync(HttpMethod.Delete, prefix + "/volumes/" + name, null, cancellationToken);
+    }
+
+    internal async Task DeleteStoppedAsync(bool network, string id, CancellationToken cancellationToken) =>
+        _ = await SendAsync(HttpMethod.Delete, prefix + (network ? "/networks/" : "/containers/") + id,
+            null, cancellationToken);
 
     public async Task<string> InspectImageAsync(string image, CancellationToken cancellationToken)
     {

@@ -15,12 +15,19 @@ internal static class DockerResourceIdentity
         string operationId, CancellationToken cancellationToken)
     {
         DockerOperationKind kind = node.Docker!.Kind;
-        if (kind is not ((>= ContainerStart and <= ContainerExec) or NetworkInspect or NetworkRemove))
+        if (kind == VolumeCreate)
+        {
+            return Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+        }
+
+        if (kind is not (VolumeInspect or VolumeRemove or (>= ContainerStart and <= ContainerExec) or NetworkInspect or NetworkRemove))
         {
             return DockerProcessAdapter.Identity(operationId);
         }
 
-        DockerOperationKind producer = kind is NetworkInspect or NetworkRemove ? NetworkCreate : ContainerCreate;
+        DockerOperationKind producer = kind is VolumeInspect or VolumeRemove
+            ? VolumeCreate
+            : kind is NetworkInspect or NetworkRemove ? NetworkCreate : ContainerCreate;
         string parent = DockerProcessContract.RequireProducer(
             manifest.Nodes.ToDictionary(item => item.Id, StringComparer.Ordinal), node, producer);
         if (!reports.TryGetValue(parent, out ProcessNodeReport? report) || report.Status != "succeeded" ||

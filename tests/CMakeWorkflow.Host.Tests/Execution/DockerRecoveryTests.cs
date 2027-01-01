@@ -21,6 +21,25 @@ internal static class DockerRecoveryTests
             DaemonId = "expected",
             CleanupOnExit = true
         };
+        EngineObject member = new(new string('b', 64), name + "-db-1", null, null,
+            "running", name, "db", "2.40", "1", new string('c', 64));
+        Check(ComposeOwnership.Matches(member, member.Id, name, false));
+        Check(!ComposeOwnership.Matches(member with { Component = "other" }, member.Id, name, false));
+        Check(!ComposeOwnership.Matches(member with { ConfigHash = null }, member.Id, name, false));
+        Check(!ComposeOwnership.Matches(member with { Name = name + "_foreign" }, member.Id, name, true));
+        using JsonDocument volume = JsonDocument.Parse("""
+            {"Name":"v","Scope":"local","Driver":"local",
+             "Labels":{"org.cmakeworkflow.run":"run","org.cmakeworkflow.intent":"replaced"}}
+            """);
+        try
+        {
+            EngineHttp.RequireVolume(volume.RootElement, "v", "run");
+            throw new InvalidOperationException("Volume substitution was accepted.");
+        }
+        catch (InvalidDataException)
+        {
+        }
+
         using FakeEngine engine = new();
         string? status = null;
         void Record(string state, string? resource, string? diagnostic) => status = state;
@@ -77,8 +96,16 @@ internal static class DockerRecoveryTests
             CleanupOnExit = true
         };
         DockerExecutionSpec startContainer = create with { Kind = ContainerStart, CleanupOnExit = false };
+        DockerExecutionSpec volume = startContainer with { Kind = VolumeCreate };
         DockerWorkflowDefinition graph = new([
-            new("image") { Docker = create with { Kind = ImageInspect, CleanupOnExit = false, Image = "busybox:1.37" } },
+            new("volume") { Docker = volume },
+            new("verify-volume") { Docker = volume with { Kind = VolumeInspect }, Dependencies = ["volume"] },
+            new("delete-volume")
+            {
+                Docker = volume with { Kind = VolumeRemove, AuthorizeRemoval = true },
+                Dependencies = ["verify-volume"]
+            },
+            new("image") { Docker = create with { Kind = ImageInspect, CleanupOnExit = false, Image = "busybox:1.37" }, Dependencies = ["delete-volume"] },
             new("create") { Docker = create, Dependencies = ["image"] },
             new("inspect")
             {

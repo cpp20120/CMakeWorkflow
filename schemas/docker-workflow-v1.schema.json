@@ -72,7 +72,7 @@
         "then":{
           "required":["endpoint"],
           "properties":{
-            "kind":{"enum":["Version","ImageInspect","ContainerCreate","ContainerStart","ContainerStop","ContainerInspect","ContainerWait","NetworkCreate","NetworkInspect"]},
+            "kind":{"enum":["Version","ImageInspect","ContainerCreate","ContainerStart","ContainerStop","ContainerInspect","ContainerWait","NetworkCreate","NetworkInspect","NetworkRemove","ContainerRemove","VolumeCreate","VolumeInspect","VolumeRemove"]},
             "endpoint":{"type":"string","pattern":"^(unix:///|npipe:////[.]/pipe/|https://)"},
             "context":{"type":"null"}
           },

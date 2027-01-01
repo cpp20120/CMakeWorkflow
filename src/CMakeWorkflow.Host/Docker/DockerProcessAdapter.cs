@@ -19,11 +19,11 @@ internal static class DockerProcessAdapter
         string operationId, CancellationToken cancellationToken)
     {
         DockerExecutionSpec spec = node.Docker!;
-        string name = spec.DaemonId is null
-            ? Identity(operationId)
-            : await ComposeOwnership.BindAsync(node, manifest, paths, operationId, cancellationToken);
         string target = await DockerResourceIdentity.ResolveAsync(node, manifest, reports, paths, output, operationId,
             cancellationToken);
+        string name = spec.DaemonId is null
+            ? Identity(operationId)
+            : await ComposeOwnership.BindAsync(node, manifest, paths, operationId, target, cancellationToken);
         const string owner = "{{index .Labels \"org.cmakeworkflow.run\"}}";
         string label = "org.cmakeworkflow.run=" + name;
         ProcessStartInfo info = new("docker")
@@ -65,9 +65,9 @@ internal static class DockerProcessAdapter
             NetworkCreate => ["network", "create", "--label", label, target],
             NetworkInspect => ["network", "inspect", "--format", owner + " {{.Id}}", target],
             NetworkRemove => ["network", "rm", target],
-            VolumeCreate => ["volume", "create", "--label", label, name],
-            VolumeInspect => ["volume", "inspect", "--format", owner + " {{.Name}}", name],
-            VolumeRemove => ["volume", "rm", name],
+            VolumeCreate => ["volume", "create", "--label", label, "--label", "org.cmakeworkflow.intent=" + target, target],
+            VolumeInspect => ["volume", "inspect", "--format", "{{if eq (index .Labels \"org.cmakeworkflow.intent\") .Name}}" + owner + " {{.Name}}{{end}}", target],
+            VolumeRemove => ["volume", "rm", target],
             ListOwnedContainers => ["container", "ls", "--all", "--no-trunc", "--filter",
                 DockerResourceIdentity.InventoryFilter(spec, paths), "--format",
                 """{"id":{{json .ID}},"names":{{json .Names}},"state":{{json .State}}}"""],
