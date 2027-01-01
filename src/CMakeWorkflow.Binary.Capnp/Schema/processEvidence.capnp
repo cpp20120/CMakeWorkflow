@@ -60,8 +60,33 @@ struct ProcessInputNode {
   timeoutSeconds @8 :UInt32;
   node @9 :NodeOperation;
   dotNet @10 :DotNetOperation;
+  # Legacy P14 draft inputs only; no new admission writes this field.
   dockerSpec @11 :Text;
   cmakeBuildDirectory @12 :Text;
+  docker @13 :DockerOperation;
+}
+
+# Typed provider payload. Keep field numbers independent of JSON names.
+struct DockerOperation {
+  kind @0 :UInt16;
+  backend @1 :UInt16;
+  cleanupOnExit @2 :Bool;
+  daemonId @3 :Text;
+  context @4 :Text;
+  endpoint @5 :Text;
+  image @6 :Text;
+  service @7 :Text;
+  directory @8 :Text;
+  compose @9 :ComposeProject;
+  inspectOperationId @10 :Text;
+  composeLabels @11 :Bool;
+  authorizeRemoval @12 :Bool;
+}
+
+struct ComposeProject {
+  files @0 :List(Text);
+  profiles @1 :List(Text);
+  environmentFiles @2 :List(Text);
 }
 
 struct EnvironmentEntry {

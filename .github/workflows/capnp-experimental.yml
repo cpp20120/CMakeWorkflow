@@ -122,6 +122,9 @@ jobs:
             src/CMakeWorkflow.Binary.Capnp/Schema/processEvidence.capnp > "$ref/process-evidence.request"
           (cd src/CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/process-evidence.request")
           capnp compile --src-prefix=src/CMakeWorkflow.Binary.Capnp/Schema -o- \
+            src/CMakeWorkflow.Binary.Capnp/Schema/composeWorker.capnp > "$ref/compose-worker.request"
+          (cd src/CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/compose-worker.request")
+          capnp compile --src-prefix=src/CMakeWorkflow.Binary.Capnp/Schema -o- \
             src/CMakeWorkflow.Binary.Capnp/Schema/experimentController.capnp > "$ref/experiment-controller.request"
           (cd src/CMakeWorkflow.Binary.Capnp/Generated && "$plugin" --check < "$ref/experiment-controller.request")
           capnp compile --src-prefix=src/CMakeWorkflow.Binary.Capnp/Schema -o- \

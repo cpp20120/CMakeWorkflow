@@ -27,7 +27,7 @@ var snapshot = Workflow.Define("integration", ".").ComposeDocker([
 ], "resolve");
 ```
 
-Use `snapshot.PrepareAsync` or `WorkflowService.PrepareDockerAsync` with the connected Host. Preparation uses the existing manifest RPC. Start the resulting manifest with the process execution API. Inspect the returned operation ID and History as for Node.js. See [the JSON schema](../../../schemas/docker-workflow-v1.schema.json) for operation names. The Host applies additional operation and dependency checks.
+Use `snapshot.PrepareAsync` or `WorkflowService.PrepareDockerAsync` with the connected Host. Typed Docker preparation uses `workflow/prepareDocker` and stages a canonical `.capnp` process source; use the returned manifest SHA-256 (the optional JSON export has a different digest). Start the resulting manifest with the process execution API. Inspect the returned operation ID and History as for Node.js. The explicit JSON-file authoring/import/export format remains supported; `script compose-binary` produces a binary Docker source accepted by `workflow docker plan/run`. See [the JSON schema](../../../schemas/docker-workflow-v1.schema.json) for operation names. The Host applies additional operation and dependency checks.
 
 - Use `image` for pull, build, image inspection and container creation. Build uses the selected workspace directory as context. Use a unique tag. Do not include credentials in a reference or arguments.
 - Engine names are generated. One run addresses one container, network and volume per endpoint. Use creation as a prerequisite. Removal requires an intervening inspection, a matching target and `authorizeRemoval: true`. Remove containers only after stopping them. Wait records a failing container status as a node failure.
@@ -136,8 +136,8 @@ The default provider remains Cli. On Linux, build the separate worker from the r
 
 ```bash
 worker_dir=$(mktemp -d)
-(cd src/ComposeWorker && go mod download && go mod verify && go test -mod=readonly ./... && go build -mod=readonly -trimpath -o "$worker_dir/cmwf-compose-v1" .)
-export CMWF_COMPOSE_WORKER="$worker_dir/cmwf-compose-v1"
+(cd src/ComposeWorker && go mod download && go mod verify && go test -mod=readonly ./... && go build -mod=readonly -trimpath -o "$worker_dir/cmwf-compose-v2" .)
+export CMWF_COMPOSE_WORKER="$worker_dir/cmwf-compose-v2"
 export CMWF_COMPOSE_WORKER_SHA256=$(sha256sum "$CMWF_COMPOSE_WORKER" | cut -d' ' -f1)
 cd examples/docker
 CMakeWorkflow workflow docker run . worker.json results-worker worker-1 --jobs 1
@@ -147,7 +147,7 @@ The example probes the SDK and loads the dependency graph with profile test. It 
 
 For managed runs specify the same endpoint, daemonId and compose selection on every service operation. Set cleanupOnExit on ComposeUp. ComposeReady starts and waits for the existing project. ComposeStart, ComposeStop, ComposeRestart, ComposePs and ComposeExec require the managed ComposeUp ancestor. The Host reconciles standard container and network members on exit. ComposeLogs and ComposeDown also require that ancestor. Down requires authorizeRemoval and checks managed project members before calling the SDK. It preserves volumes. A standalone ComposeJob requires service and cleanupOnExit. It propagates the selected service exit code. Choose at most one managed Up or Job per graph. ComposeBuild and ComposePull are independent pinned image operations. Use explicit image tags for builds consumed by another project because managed project IDs are random. Choose the same backend throughout the lifecycle.
 
-Worker v1 is one supervised process per node. The JSON request travels in a single argument with a 24 KiB cap. Never include secrets in arguments. Captured exec, job and log output is limited to 5 MiB. SDK diagnostics and service stderr are discarded. Protocol rejection exits 64 or 65, SDK or target failure exits 70. There is no automatic switch to CLI on failure. As with all managed Compose runs, cancellation can leave interrupted state requiring inspection.
+Worker v2 is one supervised process per node. Its shared Cap’n Proto request travels as base64 in a single argument with a 24 KiB encoded cap; stdout is a raw framed Cap’n Proto reply with bounded opaque output. Never include secrets in arguments. Captured exec, job and log output is limited to 5 MiB. SDK diagnostics and service stderr are discarded. Protocol rejection exits 64 or 65, SDK or target failure exits 70. There is no automatic switch to CLI or protocol v1 on failure. As with all managed Compose runs, cancellation can leave interrupted state requiring inspection.
 
 ### Provisioning a Host release
 
@@ -157,7 +157,7 @@ Build the worker once into a fresh publish directory that already contains CMake
 go run -mod=readonly ./cmd/provision --publish /absolute/release --goos linux --goarch amd64
 ```
 
-The installer builds from the pinned module graph, emits cmwf-compose-v1 and its SHA-256 sidecar and refuses to replace files. Use a fresh release for upgrades or after an interrupted install. Keep this directory and its parents protected from workspace writers. The digest checks integrity within a trusted distribution. It does not authenticate a replacement of both files. Existing environment overrides take precedence and must be set as a pair. With neither override, the Host discovers the adjacent worker automatically. SSH.NET provision plan/apply includes both files in the release digest and gives the worker owner execute permission. No remote Go installation is needed.
+The installer builds from the pinned module graph, emits cmwf-compose-v2 and its SHA-256 sidecar and refuses to replace files. Use a fresh release for upgrades or after an interrupted install. Keep this directory and its parents protected from workspace writers. The digest checks integrity within a trusted distribution. It does not authenticate a replacement of both files. Existing environment overrides take precedence and must be set as a pair. With neither override, the Host discovers the adjacent worker automatically. SSH.NET provision plan/apply includes both files in the release digest and gives the worker owner execute permission. No remote Go installation is needed.
 
 ### Remote Docker
 
@@ -168,3 +168,19 @@ Choose a remote Host over SSH for workspaces already colocated with Docker. See 
 - CMWF_DOCKER_REMOTE_ROOT is the absolute daemon-side copy of the selected Compose working directory. Stage it independently before using bind mounts. The worker maps each resolved project-local bind source by relative suffix. It refuses out-of-tree sources and remote Compose file secrets/configs. Protect both trees against symlink substitution. Mapping is lexical and does not synchronize files or authorize access outside the operator's trusted daemon. Use Linux paths on both sides.
 
 Repeat the exact endpoint and daemonId on every related service node. Version probes establish identity. A failed operation is never retried automatically. Only authorized cleanup may be retried after reconnect. The supported SSH topology is SSH to the Host with an endpoint reachable there. A raw ssh:// daemon URI is unsupported.
+
+### Binary qualification
+
+New Docker process admissions use `ProcessInput` v2 with typed provider fields instead of embedded JSON.
+The binary worker uses `composeWorker.capnp`; its Go binding is generated using the pinned `capnpc-go`
+module and the same schema with Go package/import annotations added only for that generator. The
+managed generator remains pinned to Cap’n Proto 1.2.0. Shared request/reply fixtures exercise the
+managed and Go readers; normal live daemon tests exercise the real round trip.
+
+The isolated hosted Linux qualification optionally stops and starts `docker.service` and
+`docker.socket` to verify daemon restart and pinned-identity cleanup. It is not safe to enable
+`CMWF_TEST_DOCKER_RESTART` on a shared or local Docker host. The loopback mTLS test additionally
+creates, inspects and removes one owned network. The private-registry fixture uses an isolated
+registry, ephemeral credential, wrong-daemon refusal and verifies successful authenticated
+pull without credential bytes escaping into results. These are CI acceptance scenarios,
+not evidence of a separate-machine deployment until the appropriate live run succeeds.

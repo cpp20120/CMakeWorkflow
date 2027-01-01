@@ -40,7 +40,7 @@ func install(dir, target, arch string) error {
 		return err
 	}
 	defer os.RemoveAll(staging)
-	name := "cmwf-compose-v1" + ext
+	name := "cmwf-compose-v2" + ext
 	file := filepath.Join(staging, name)
 	build := exec.Command("go", "build", "-mod=readonly", "-trimpath", "-o", file, ".")
 	build.Env = append(os.Environ(), "GOOS="+target, "GOARCH="+arch, "CGO_ENABLED=0", "GOWORK=off", "GOFLAGS=")

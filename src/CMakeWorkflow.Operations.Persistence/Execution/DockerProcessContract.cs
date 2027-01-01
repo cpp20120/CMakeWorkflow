@@ -25,7 +25,7 @@ internal static class DockerProcessContract
                       kind is not (ComposeUp or ComposeReady or ComposeStart or ComposeStop or ComposeRestart or
                           ComposePs or ComposeExec or ComposeJob or ComposeDown or ComposeBuild or ComposePull or ComposeLogs)))
             {
-                throw new InvalidDataException("Unsupported Compose worker v1 operation or daemon binding.");
+                throw new InvalidDataException("Unsupported Compose worker operation or daemon binding.");
             }
         }
         else if (http)

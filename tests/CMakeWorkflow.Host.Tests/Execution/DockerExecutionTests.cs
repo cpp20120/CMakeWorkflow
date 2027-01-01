@@ -1,3 +1,7 @@
+using Capnp.Managed;
+using CMakeWorkflow.Binary.Capnp;
+using Wire = Capnp.Generated.ProcessEvidence;
+using WorkerWire = Capnp.Generated.ComposeWorker;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -33,6 +37,8 @@ internal static class DockerExecutionTests
         byte[] frame = NativeProcessInput.Encode(mixed, hash);
         ProcessWorkflowManifest restored = NativeProcessInput.Decode(frame, hash);
         Check(restored.Nodes[2].Docker is { Kind: ComposeDown, AuthorizeRemoval: true });
+        VerifyBinaryAdmission(mixed, hash, frame);
+        VerifyWorkerWire();
         Check(DockerProcessAdapter.Identity("one") != DockerProcessAdapter.Identity("two"));
         Reject(down with { Dependencies = [] });
         Reject(up, down with { Dependencies = ["up"], Docker = down.Docker with { AuthorizeRemoval = false } });
@@ -69,6 +75,109 @@ internal static class DockerExecutionTests
         if (live)
         {
             await LiveAsync();
+        }
+    }
+
+    private static void VerifyBinaryAdmission(ProcessWorkflowManifest mixed, string hash, byte[] frame)
+    {
+        Wire.ProcessInput.Reader wire = Wire.ProcessInput.ReadRoot(FrameCodec.Read(frame));
+        Check(wire.Version == 2 && wire.Nodes[0].HasDocker && !wire.Nodes[0].HasDockerSpec &&
+              wire.Nodes[2].Docker.AuthorizeRemoval);
+        Check(frame.AsSpan().IndexOf("\"kind\""u8) < 0);
+        byte[] source = NativeProcessInput.EncodeDockerSubmission(mixed);
+        Check(ProcessWorkflowDomain.ParsePlan(source).Nodes[2].Docker is { Kind: ComposeDown, AuthorizeRemoval: true });
+        Check(source.AsSpan().SequenceEqual(NativeProcessInput.EncodeDockerSubmission(ProcessWorkflowDomain.ParsePlan(source))));
+        RejectFrame(source, hash); // A source is not an authoritative admission.
+        RejectFrame(frame, new string('b', 64));
+        RejectFrame([.. frame, 0], hash);
+
+        DockerExecutionSpec complete = new(ComposeUp)
+        {
+            Backend = DockerBackend.ComposeWorker, CleanupOnExit = true, DaemonId = "daemon-test",
+            Endpoint = "unix:///var/run/docker.sock", Directory = "sub",
+            Compose = new() { Files = ["a.yaml", "b.yaml"], Profiles = ["p"], EnvironmentFiles = [".env"] }
+        };
+        ProcessWorkflowManifest typed = Plan(new DockerWorkflowStep("managed") { Docker = complete });
+        DockerExecutionSpec decoded = NativeProcessInput.Decode(NativeProcessInput.Encode(typed, hash), hash).Nodes[0].Docker!;
+        ComposeProject expectedProject = complete.Compose!;
+        Check(decoded.Kind == complete.Kind && decoded.Backend == complete.Backend && decoded.CleanupOnExit &&
+              decoded.DaemonId == complete.DaemonId && decoded.Endpoint == complete.Endpoint && decoded.Directory == "sub" &&
+              decoded.Compose is { } project && project.Files.SequenceEqual(expectedProject.Files) &&
+              project.Profiles.SequenceEqual(expectedProject.Profiles) && project.EnvironmentFiles.SequenceEqual(expectedProject.EnvironmentFiles));
+
+        // The v1 draft already admitted Docker frames containing an exact JSON payload. Preserve their read authority,
+        // never generate this field for a new operation. Re-encoding from the recovered typed plan uses v2.
+        DockerExecutionSpec legacy = new(ComposeUp) { Compose = new() };
+        MessageBuilder old = new();
+        Wire.ProcessInput.Builder root = Wire.ProcessInput.InitRoot(old);
+        root.SetVersion(1);
+        root.SetSourceSha256(hash);
+        Wire.ProcessInputNode.Builder node = root.InitNodes(1)[0];
+        node.SetId("legacy");
+        node.SetDockerSpec(JsonSerializer.Serialize(legacy, DockerWorkflowJson.Default.DockerExecutionSpec));
+        byte[] historical = CapnpWire.Frame(CapnpWire.Canonicalize(old.CopySegment()));
+        ProcessWorkflowManifest recovered = NativeProcessInput.Decode(historical, hash);
+        Check(recovered.Nodes[0].Docker is { Kind: ComposeUp, Compose: not null });
+        Check(Wire.ProcessInput.ReadRoot(FrameCodec.Read(NativeProcessInput.Encode(recovered, hash))).Version == 2);
+    }
+
+    private static void RejectFrame(byte[] frame, string hash)
+    {
+        try
+        {
+            _ = NativeProcessInput.Decode(frame, hash);
+            throw new InvalidOperationException("Invalid Docker binary frame was accepted.");
+        }
+        catch (InvalidDataException)
+        {
+        }
+    }
+
+    private static void VerifyWorkerWire()
+    {
+        DockerExecutionSpec exec = new(ComposeExec)
+        {
+            Backend = DockerBackend.ComposeWorker, DaemonId = "daemon-test", Endpoint = "unix:///var/run/docker.sock", Service = "api"
+        };
+        string[] files = ["/workspace/compose.yaml", "/workspace/override.yaml"];
+        string[] profiles = ["test"];
+        string[] environment = ["/workspace/.env"];
+        string[] arguments = ["echo", "two words; literal", "", "Привет"];
+        byte[] request = ComposeWorkerAdapter.EncodeRequest(exec, "cmwf-wire", files, profiles, environment, arguments);
+        byte[] reference = Convert.FromHexString(File.ReadAllText("tests/fixtures/docker-wire/request-v2.hex").Trim());
+        foreach (byte[] bytes in new[] { request, reference })
+        {
+            WorkerWire.WorkerRequest.Reader wire = WorkerWire.WorkerRequest.ReadRoot(FrameCodec.Read(bytes));
+            Check(wire.Protocol == 2 && wire.DecodeSdk() == "5.8.1" && wire.Kind == (ushort)ComposeExec &&
+                  wire.DecodeProject() == "cmwf-wire" && wire.DecodeEndpoint() == exec.Endpoint &&
+                  wire.DecodeDaemonId() == exec.DaemonId && wire.DecodeService() == exec.Service && !wire.AuthorizeRemoval);
+            Check(wire.Files.Count == 2 && wire.Files.Decode(0) == files[0] && wire.Files.Decode(1) == files[1] &&
+                  wire.Profiles.Decode(0) == profiles[0] && wire.EnvironmentFiles.Decode(0) == environment[0] &&
+                  wire.Arguments.Count == 4 && wire.Arguments.Decode(1) == arguments[1] &&
+                  wire.Arguments.Decode(2) == arguments[2] && wire.Arguments.Decode(3) == arguments[3]);
+        }
+
+        byte[] reply = Convert.FromHexString(File.ReadAllText("tests/fixtures/docker-wire/response-v2.hex").Trim());
+        using MemoryStream output = new();
+        ProcessNodeReport result = new() { Id = "worker", Status = "succeeded" };
+        ComposeWorkerAdapter.Publish(reply, output, exec, result);
+        Check(result.Status == "failed" && result.ExitCode == 23 && output.ToArray().AsSpan().SequenceEqual("worker result\0"u8));
+        try
+        {
+            ComposeWorkerAdapter.Publish(reply, Stream.Null, exec with { Kind = ComposeLogs }, new() { Id = "wrong" });
+            throw new InvalidOperationException("Worker reply with another operation was accepted.");
+        }
+        catch (InvalidDataException)
+        {
+        }
+
+        try
+        {
+            ComposeWorkerAdapter.Publish([.. reply, 0], Stream.Null, exec, new() { Id = "trailing" });
+            throw new InvalidOperationException("Worker reply with trailing data was accepted.");
+        }
+        catch (InvalidDataException)
+        {
         }
     }
 

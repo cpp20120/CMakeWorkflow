@@ -90,11 +90,11 @@ func remotePath(dir, source, remote string) (string, error) {
 }
 
 func main() {
-	if len(os.Args) != 3 || os.Args[1] != "--cmwf-compose-v1" || len(os.Args[2]) > 24576 {
+	if len(os.Args) != 3 || os.Args[1] != "--cmwf-compose-v2" || len(os.Args[2]) > maxArgument {
 		os.Exit(64)
 	}
-	var r request
-	if json.Unmarshal([]byte(os.Args[2]), &r) != nil || r.Protocol != 1 || r.SDK != sdk {
+	r, err := readRequest(os.Args[2])
+	if err != nil {
 		os.Exit(65)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -103,7 +103,7 @@ func main() {
 	if err != nil {
 		os.Exit(70)
 	}
-	if json.NewEncoder(os.Stdout).Encode(result) != nil {
+	if writeResponse(os.Stdout, result) != nil {
 		os.Exit(74)
 	}
 }
@@ -111,7 +111,7 @@ func main() {
 var refused = errors.New("invalid request or target")
 
 func dispatch(ctx context.Context, r request) (response, error) {
-	out := response{Protocol: 1, SDK: sdk, Kind: r.Kind, Output: []byte{}}
+	out := response{Protocol: protocol, SDK: sdk, Kind: r.Kind, Output: []byte{}}
 	if r.Kind == "ComposeVersion" {
 		out.Output = []byte(sdk + "\n")
 		return out, nil

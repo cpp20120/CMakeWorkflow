@@ -35,7 +35,7 @@ public sealed partial class Workflow
         DockerWorkflowDefinition graph = new([.. declared.Where(step => included.Contains(step.Id))]);
         return graph.Nodes.Any(step => step.Docker is not null)
             ? new(Name, JsonSerializer.SerializeToUtf8Bytes(graph, DockerWorkflowJson.Default.DockerWorkflowDefinition),
-                "process")
+                "process", graph)
             : throw new ArgumentException("Select at least one Docker step.", nameof(steps));
     }
 }

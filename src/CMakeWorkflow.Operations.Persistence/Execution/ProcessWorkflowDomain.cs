@@ -1,6 +1,7 @@
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Contracts.DotNet;
+using CMakeWorkflow.Contracts.Docker;
 using CMakeWorkflow.Contracts.Node;
 using CMakeWorkflow.Host.History;
 using System.Security.Cryptography;
@@ -62,10 +63,31 @@ internal static class ProcessWorkflowDomain
 
     internal static ProcessWorkflowManifest ParsePlan(byte[] snapshot)
     {
-        return snapshot.Length > 2 * 1024 * 1024
-            ? throw new InvalidDataException("Process manifest exceeds 2 MiB.")
+        if (snapshot.Length is < 1 or > 2 * 1024 * 1024)
+        {
+            throw new InvalidDataException("Process manifest is outside the supported size range.");
+        }
+
+        // The native Docker source is an unpacked, canonical single-segment frame (first byte zero).
+        // JSON remains a supported explicit authoring/import format; the durable input is always binary.
+        return snapshot[0] == 0
+            ? NativeProcessInput.DecodeDockerSubmission(snapshot)
             : JsonSerializer.Deserialize(snapshot, ProcessWorkflowJson.Default.ProcessWorkflowManifest)
               ?? throw new InvalidDataException("Invalid process execution manifest.");
+    }
+
+    internal static ProcessWorkflowManifest FromDockerDefinition(DockerWorkflowDefinition graph)
+    {
+        if (graph.Nodes.IsDefaultOrEmpty || graph.Nodes.Length > 128 || graph.Nodes.Any(node => node is null) ||
+            !graph.Nodes.Any(node => node.Docker is not null))
+        {
+            throw new InvalidDataException("Expected a bounded typed Docker graph.");
+        }
+
+        return new(graph.SchemaVersion, graph.Domain, [.. graph.Nodes.Select(node =>
+            new ProcessWorkflowNode(node.Id, null, [.. node.Arguments], [.. node.Dependencies],
+                Resources: [.. node.Resources], Exclusive: node.Exclusive, TimeoutSeconds: node.TimeoutSeconds,
+                Node: node.Node, DotNet: node.DotNet, Docker: node.Docker, CMakeBuildDirectory: node.CMakeBuildDirectory))]);
     }
 
     internal static ProcessWorkflowManifest ValidatePlan(ProcessWorkflowManifest manifest, WorkspaceReadPaths? paths)

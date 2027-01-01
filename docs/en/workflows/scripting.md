@@ -136,7 +136,9 @@ the complete resulting graph. Compose and save only handle authoring data. User 
    Preparation verifies up to 1 MiB of manifest bytes and atomically publishes the content-addressed filename in an
    existing workspace directory. Existing identical content is reused. An interrupted RPC can be retried with the
    same bytes. On Unix the workspace and selected base must share a filesystem that supports hard links.
-   The Host advertises this additive operation as `workflow/prepareManifest`. For older Hosts, stage the file
+   For a typed Docker graph, `PrepareAsync` uses `workflow/prepareDocker` and the receipt binds a canonical binary
+   source. `Sha256`, `SaveAsync` and `CopyBytes` still describe the explicitly exported JSON authoring document.
+   The Host advertises the generic additive operation as `workflow/prepareManifest`. For older Hosts, stage the file
    explicitly and use `AtHost` with absolute Host paths.
 3. Call `client.Workflows.PreflightAsync` to review the typed plan and diagnostics. Optional node selection and
    History policy are on the existing request. Preflight reserves no execution resources.

@@ -154,7 +154,7 @@ public static class SshNetHostProvisioner
 
                         string remoteFile = staging + "/" + file.RelativePath;
                         sftp.UploadFile(source, remoteFile, canOverride: false);
-                        if (file.RelativePath == "cmwf-compose-v1")
+                        if (file.RelativePath is "cmwf-compose-v1" or "cmwf-compose-v2")
                         {
                             Renci.SshNet.Sftp.SftpFileAttributes permissions = sftp.GetAttributes(remoteFile);
                             permissions.OwnerCanExecute = true;

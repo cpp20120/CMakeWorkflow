@@ -10,28 +10,54 @@ internal static class NativeProcessInput
 {
     private static readonly MessageLimits Limits = CapnpWire.Limits with { MaxTextBytes = 2 * 1024 * 1024 };
 
-    internal static byte[] Encode(ProcessWorkflowManifest manifest, string sourceSha)
+    internal static byte[] Encode(ProcessWorkflowManifest manifest, string sourceSha) =>
+        EncodeCore(manifest, sourceSha, false);
+
+    // A staged source cannot contain its own hash. Admission binds the source SHA into a new frame.
+    internal static byte[] EncodeDockerSubmission(ProcessWorkflowManifest manifest) =>
+        manifest.Nodes.Any(node => node.Docker is not null)
+            ? Encode(manifest, string.Empty)
+            : throw new InvalidDataException("Expected a Docker process manifest.");
+
+    internal static ProcessWorkflowManifest DecodeDockerSubmission(byte[] frame)
+    {
+        ProcessWorkflowManifest manifest = Decode(frame, string.Empty);
+        return manifest.Nodes.Any(node => node.Docker is not null) &&
+               frame.AsSpan().SequenceEqual(EncodeDockerSubmission(manifest))
+            ? manifest
+            : throw new InvalidDataException("Expected a typed Docker submission frame.");
+    }
+
+    private static byte[] EncodeCore(ProcessWorkflowManifest manifest, string sourceSha, bool legacyDocker)
     {
         MessageBuilder message = new(Limits);
         Wire.ProcessInput.Builder root = Wire.ProcessInput.InitRoot(message);
-        root.SetVersion(1);
+        root.SetVersion(!legacyDocker && manifest.Nodes.Any(node => node.Docker is not null) ? (ushort)2 : (ushort)1);
         root.SetSourceSha256(sourceSha);
         Wire.ProcessInput.NodesListBuilder nodes = root.InitNodes(manifest.Nodes.Count);
         for (int i = 0; i < nodes.Count; i++)
         {
-            WriteNode(nodes[i], manifest.Nodes[i]);
+            WriteNode(nodes[i], manifest.Nodes[i], legacyDocker);
         }
 
         return CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
     }
 
-    private static void WriteNode(Wire.ProcessInputNode.Builder wire, ProcessWorkflowNode node)
+    private static void WriteNode(Wire.ProcessInputNode.Builder wire, ProcessWorkflowNode node, bool legacyDocker)
     {
         wire.SetId(node.Id);
         wire.SetCmakeBuildDirectory(node.CMakeBuildDirectory);
         if (node.Docker is { } docker)
         {
-            wire.SetDockerSpec(JsonSerializer.Serialize(docker, DockerWorkflowJson.Default.DockerExecutionSpec));
+            if (legacyDocker)
+            {
+                // Re-encode a historical draft v1 frame only to verify its exact canonical bytes.
+                wire.SetDockerSpec(JsonSerializer.Serialize(docker, DockerWorkflowJson.Default.DockerExecutionSpec));
+            }
+            else
+            {
+                NativeDockerOperation.Write(wire.InitDocker(), docker);
+            }
         }
 
         wire.SetExecutable(node.Executable);
@@ -90,7 +116,7 @@ internal static class NativeProcessInput
     internal static ProcessWorkflowManifest Decode(byte[] frame, string sourceSha)
     {
         Wire.ProcessInput.Reader root = Wire.ProcessInput.ReadRoot(FrameCodec.Read(frame, Limits));
-        if (root.Version != 1 || root.Nodes.Count is < 1 or > 128 ||
+        if (root.Version is not (1 or 2) || root.Nodes.Count is < 1 or > 128 ||
             !string.Equals(root.DecodeSourceSha256(), sourceSha, StringComparison.Ordinal))
         {
             throw new InvalidDataException("Native process input does not match its admission.");
@@ -99,11 +125,16 @@ internal static class NativeProcessInput
         List<ProcessWorkflowNode> nodes = [];
         foreach (Wire.ProcessInputNode.Reader node in root.Nodes)
         {
+            if ((root.Version == 1 && node.HasDocker) || (root.Version == 2 && node.HasDockerSpec))
+            {
+                throw new InvalidDataException("Native Docker field does not match process input version.");
+            }
+
             nodes.Add(ReadNode(node));
         }
 
         ProcessWorkflowManifest manifest = new(1, "process", nodes);
-        return frame.AsSpan().SequenceEqual(Encode(manifest, sourceSha))
+        return frame.AsSpan().SequenceEqual(EncodeCore(manifest, sourceSha, root.Version == 1))
             ? manifest
             : throw new InvalidDataException("Noncanonical native process input.");
     }
@@ -142,8 +173,9 @@ internal static class NativeProcessInput
             node.TimeoutSeconds == 0 ? null : checked((int)node.TimeoutSeconds),
             node.HasNode ? NativeNodeOperation.Read(node.Node) : null,
             node.HasDotNet ? NativeDotNetOperation.Read(node.DotNet) : null,
-            node.HasDockerSpec ? JsonSerializer.Deserialize(node.DockerSpecUtf8,
-                DockerWorkflowJson.Default.DockerExecutionSpec) ?? throw new InvalidDataException() : null,
+            node.HasDocker ? NativeDockerOperation.Read(node.Docker) : node.HasDockerSpec
+                ? JsonSerializer.Deserialize(node.DockerSpecUtf8, DockerWorkflowJson.Default.DockerExecutionSpec)
+                  ?? throw new InvalidDataException("Invalid historical Docker provider payload.") : null,
             node.DecodeCmakeBuildDirectory());
     }
 

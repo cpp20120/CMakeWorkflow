@@ -4,6 +4,7 @@ using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.Client.Workflows;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Developer;
+using CMakeWorkflow.Host.Execution;
 using BinaryWorkflowSubmission = CMakeWorkflow.Host.Workflows.BinaryWorkflowSubmission;
 using CMakeWorkflow.Scripting;
 using StreamJsonRpc;
@@ -74,7 +75,10 @@ internal static class ScriptCommand
             if (action == "compose-binary")
             {
                 string frame = Path.Combine(directory, "workflow.capnp");
-                string sha = await WorkflowCliCommand.PublishBinaryFrameAsync(composed.ToDefinition(), frame, ct);
+                string sha = composed.Domain == "process"
+                    ? await WorkflowCliCommand.PublishBinaryFrameAsync(NativeProcessInput.EncodeDockerSubmission(
+                        ProcessWorkflowDomain.ValidatePlan(ProcessWorkflowDomain.FromDockerDefinition(composed.ToDockerDefinition()), null)), frame, ct)
+                    : await WorkflowCliCommand.PublishBinaryFrameAsync(composed.ToDefinition(), frame, ct);
                 Console.WriteLine($"SHA-256 {sha}  {frame}");
             }
             else

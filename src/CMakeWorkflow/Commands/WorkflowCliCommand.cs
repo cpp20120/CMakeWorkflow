@@ -97,7 +97,11 @@ internal static class WorkflowCliCommand
         CancellationToken ct)
     {
         byte[] segment = CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(workflow));
-        byte[] bytes = CapnpWire.Frame(segment);
+        return await PublishBinaryFrameAsync(CapnpWire.Frame(segment), frame, ct);
+    }
+
+    internal static async Task<string> PublishBinaryFrameAsync(byte[] bytes, string frame, CancellationToken ct)
+    {
         string destination = Path.GetFullPath(frame);
         string stage = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try

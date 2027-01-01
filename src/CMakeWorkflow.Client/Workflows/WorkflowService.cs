@@ -1,6 +1,6 @@
+using System.Text.Json;
 using CMakeWorkflow.Contracts.Docker;
 using CMakeWorkflow.Contracts.Workflows;
-using System.Text.Json;
 using CMakeWorkflow.Client.Protocol;
 using CMakeWorkflow.Client.Recipes;
 
@@ -28,13 +28,21 @@ public sealed class WorkflowService(CMakeWorkflowClient client)
         return RpcRefusals.TranslateAsync(() => client.Proxy.StageExperimentAsync(request, ct));
     }
 
-    public Task<PreparedWorkflow> PrepareDockerAsync(DockerWorkflowDefinition workflow,
+    /// <summary>Stages a typed Docker graph as the Host's canonical binary process input.</summary>
+    public async Task<PreparedWorkflow> PrepareDockerAsync(DockerWorkflowDefinition workflow,
         string hostResultsDirectory, string manifestBase = ".", CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(workflow);
-        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(workflow, DockerWorkflowJson.Default.DockerWorkflowDefinition);
-        string digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
-        return PrepareManifestAsync(bytes, digest, hostResultsDirectory, manifestBase, ct);
+        ArgumentException.ThrowIfNullOrWhiteSpace(hostResultsDirectory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(manifestBase);
+        client.RequireCapability("workflow/prepareDocker");
+        WorkflowManifestPreparationReceipt receipt = await RpcRefusals.TranslateAsync(() =>
+            client.Proxy.PrepareDockerAsync(new(manifestBase, hostResultsDirectory, workflow), ct));
+        return receipt is { SchemaVersion: 1, ManifestSha256.Length: 64 } &&
+               receipt.ManifestSha256.All(Uri.IsHexDigit) && !string.IsNullOrWhiteSpace(receipt.Manifest) &&
+               !string.IsNullOrWhiteSpace(receipt.ResultsDirectory)
+            ? new(receipt.SchemaVersion, receipt.Manifest, receipt.ManifestSha256, receipt.ResultsDirectory)
+            : throw new InvalidDataException("Invalid Host Docker preparation receipt.");
     }
 
     /// <summary>Delivers a bounded immutable manifest through the connected Host transport.</summary>

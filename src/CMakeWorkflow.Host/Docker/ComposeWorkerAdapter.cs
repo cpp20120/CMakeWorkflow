@@ -1,19 +1,11 @@
 using System.Security.Cryptography;
-using System.Text.Json;
-using System.Text.Json.Serialization;
+using Capnp.Managed;
+using CMakeWorkflow.Binary.Capnp;
+using Wire = Capnp.Generated.ComposeWorker;
 using CMakeWorkflow.Contracts.Docker;
 using CMakeWorkflow.Core.Persistence;
 
 namespace CMakeWorkflow.Host.Execution;
-
-internal sealed record WorkerRequest(int Protocol, string SDK, string Kind, string Project, string? Endpoint,
-    string? DaemonID, string? Service, string[] Files, string[] Profiles, string[] EnvFiles, string[] Arguments, bool AuthorizeRemoval);
-
-internal sealed record WorkerResponse(int Protocol, string SDK, string Kind, int? ExitCode, byte[] Output);
-
-[JsonSerializable(typeof(WorkerRequest))]
-[JsonSerializable(typeof(WorkerResponse))]
-internal sealed partial class WorkerJson : JsonSerializerContext;
 
 internal sealed class ComposeWorkerAdapter : IComposeBackend
 {
@@ -26,7 +18,7 @@ internal sealed class ComposeWorkerAdapter : IComposeBackend
         if (executable is null && digest is null)
         {
             executable = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows()
-                ? "cmwf-compose-v1.exe" : "cmwf-compose-v1");
+                ? "cmwf-compose-v2.exe" : "cmwf-compose-v2");
             string sidecar = executable + ".sha256";
             if (File.Exists(sidecar) && new FileInfo(sidecar).Length <= 66)
             {
@@ -56,23 +48,62 @@ internal sealed class ComposeWorkerAdapter : IComposeBackend
         }
 
         string Resolve(string file) => paths.Require(Path.Combine(directory, file));
-        WorkerRequest request = new(1, Sdk, spec.Kind.ToString(), projectName, spec.Endpoint, spec.DaemonId,
-            spec.Service, [.. project.Files.Select(Resolve)], [.. project.Profiles],
-            [.. project.EnvironmentFiles.Select(Resolve)], [.. arguments ?? []], spec.AuthorizeRemoval);
-        string payload = JsonSerializer.Serialize(request, WorkerJson.Default.WorkerRequest);
+        byte[] frame = EncodeRequest(spec, projectName, [.. project.Files.Select(Resolve)], [.. project.Profiles],
+            [.. project.EnvironmentFiles.Select(Resolve)], [.. arguments ?? []]);
+        string payload = Convert.ToBase64String(frame);
         return payload.Length <= 24576
-            ? ["--cmwf-compose-v1", payload]
-            : throw new InvalidDataException("Compose worker request exceeds 24 KiB.");
+            ? ["--cmwf-compose-v2", payload]
+            : throw new InvalidDataException("Compose worker request exceeds 24 KiB encoded arguments.");
+    }
+
+    internal static byte[] EncodeRequest(DockerExecutionSpec spec, string projectName, string[] files, string[] profiles,
+        string[] envFiles, string[] arguments)
+    {
+        MessageBuilder message = new(CapnpWire.Limits);
+        Wire.WorkerRequest.Builder request = Wire.WorkerRequest.InitRoot(message);
+        request.SetProtocol(2);
+        request.SetSdk(Sdk);
+        request.SetKind(checked((ushort)spec.Kind));
+        request.SetProject(projectName);
+        request.SetEndpoint(spec.Endpoint);
+        request.SetDaemonId(spec.DaemonId);
+        request.SetService(spec.Service);
+        request.SetAuthorizeRemoval(spec.AuthorizeRemoval);
+        Wire.WorkerRequest.FilesListBuilder wireFiles = request.InitFiles(files.Length);
+        for (int i = 0; i < wireFiles.Count; i++)
+        {
+            wireFiles.Set(i, files[i]);
+        }
+
+        Wire.WorkerRequest.ProfilesListBuilder wireProfiles = request.InitProfiles(profiles.Length);
+        for (int i = 0; i < wireProfiles.Count; i++)
+        {
+            wireProfiles.Set(i, profiles[i]);
+        }
+
+        Wire.WorkerRequest.EnvironmentFilesListBuilder wireEnvironment = request.InitEnvironmentFiles(envFiles.Length);
+        for (int i = 0; i < wireEnvironment.Count; i++)
+        {
+            wireEnvironment.Set(i, envFiles[i]);
+        }
+
+        Wire.WorkerRequest.ArgumentsListBuilder wireArguments = request.InitArguments(arguments.Length);
+        for (int i = 0; i < wireArguments.Count; i++)
+        {
+            wireArguments.Set(i, arguments[i]);
+        }
+
+        return CapnpWire.Frame(CapnpWire.Canonicalize(message.CopySegment()));
     }
 
     internal static void Publish(ReadOnlySpan<byte> bytes, Stream stdout, DockerExecutionSpec spec,
         ProcessNodeReport result)
     {
-        WorkerResponse? reply = JsonSerializer.Deserialize(bytes, WorkerJson.Default.WorkerResponse);
-        if (reply is not { Protocol: 1, SDK: Sdk, ExitCode: >= 0 and <= 255, Output: not null } ||
-            reply.Kind != spec.Kind.ToString())
+        Wire.WorkerResponse.Reader reply = Wire.WorkerResponse.ReadRoot(FrameCodec.Read(bytes, CapnpWire.Limits));
+        if (reply.Protocol != 2 || reply.DecodeSdk() != Sdk || reply.ExitCode > 255 ||
+            reply.Kind != (ushort)spec.Kind || !reply.HasOutput || reply.Output.Length > 5 * 1024 * 1024)
         {
-            throw new InvalidDataException("Incompatible Compose worker v1 response.");
+            throw new InvalidDataException("Incompatible Compose worker v2 response.");
         }
 
         stdout.Write(reply.Output);

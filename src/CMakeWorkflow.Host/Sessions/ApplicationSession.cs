@@ -33,7 +33,7 @@ public sealed partial class DoctorSession
     private static readonly string[] ReadCapabilities =
     [
         "context/inspect", "target/resolve", "workflow/plan", "workflow/preflight", "workflow/prepareManifest",
-        "workflow/prepareBinaryManifest", "workflow/nativePreparation-v1", "runs/get",
+        "workflow/prepareBinaryManifest", "workflow/prepareDocker", "workflow/nativePreparation-v1", "runs/get",
         "profile/prepare", "profileReplay/prepare", "benchmark/prepare", "profileRecipe/prepare", "testMatrix/prepare",
         "buildMatrix/prepare",
         "benchmarkMatrix/prepare", "profile/analyze", "profile/renderHistorical", "operations/find", "operations/get",

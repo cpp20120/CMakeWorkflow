@@ -9,6 +9,9 @@ on:
       - 'src/CMakeWorkflow/Commands/RemoteCommand.cs'
       - 'src/CMakeWorkflow.Client/Provisioning/SshNetHostProvisioner.cs'
       - 'examples/docker/**'
+      - 'tests/fixtures/docker-wire/**'
+      - 'src/CMakeWorkflow.Binary.Capnp/Schema/composeWorker.capnp'
+      - 'src/CMakeWorkflow.Binary.Capnp/Schema/processEvidence.capnp'
       - 'examples/scripting/docker/**'
       - 'schemas/docker-workflow-v1.schema.json'
       - '.github/workflows/p14-docker.yml'
@@ -39,7 +42,7 @@ jobs:
       - run: dotnet build src/CMakeWorkflow -c Release -warnaserror
   daemon:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -58,12 +61,15 @@ jobs:
           go test -mod=readonly ./...
           publish="$GITHUB_WORKSPACE/src/CMakeWorkflow/bin/Release/net10.0"
           go run -mod=readonly ./cmd/provision --publish "$publish"
-          echo "CMWF_COMPOSE_WORKER=$publish/cmwf-compose-v1" >> "$GITHUB_ENV"
-          echo "CMWF_COMPOSE_WORKER_SHA256=$(cat "$publish/cmwf-compose-v1.sha256")" >> "$GITHUB_ENV"
+          echo "CMWF_COMPOSE_WORKER=$publish/cmwf-compose-v2" >> "$GITHUB_ENV"
+          echo "CMWF_COMPOSE_WORKER_SHA256=$(cat "$publish/cmwf-compose-v2.sha256")" >> "$GITHUB_ENV"
       - run: docker version
       - run: docker compose version
-      - run: dotnet run -c Release --project tests/CMakeWorkflow.Host.Tests -- --docker-live
-      - name: SSH reconnect, abrupt Host restart and mutual TLS against the Linux daemon
+      - name: Real daemon lifecycle including interrupted ownership and daemon restart
+        env:
+          CMWF_TEST_DOCKER_RESTART: '1'
+        run: dotnet run -c Release --project tests/CMakeWorkflow.Host.Tests -- --docker-live
+      - name: SSH reconnect, abrupt Host restart, mutual TLS and private registry against the Linux daemon
         working-directory: src/ComposeWorker
         run: |
           unset CMWF_COMPOSE_WORKER CMWF_COMPOSE_WORKER_SHA256
@@ -72,7 +78,7 @@ jobs:
           export CMWF_TEST_SSHD=/usr/sbin/sshd
           test -x "$CMWF_TEST_SSHD"
           test -n "$CMWF_TEST_DOCKER_ID"
-          go test -count=1 -mod=readonly -v -run 'TestSSHReconnect|TestRemoteEngine' .
+          go test -count=1 -mod=readonly -v -run 'TestSSHReconnect|TestRemoteEngine|TestPrivateRegistry' .
       - run: dotnet publish tests/CMakeWorkflow.Scripting.AotSmoke -r linux-x64 -c Release -warnaserror -o out/p14
       - run: out/p14/CMakeWorkflow.Scripting.AotSmoke --self-test
   mixed:

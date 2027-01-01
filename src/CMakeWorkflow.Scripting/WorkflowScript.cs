@@ -90,9 +90,15 @@ public static class WorkflowScript
             bool docker = nodes.ValueKind == JsonValueKind.Array && nodes.EnumerateArray().Any(node =>
                 node.ValueKind == JsonValueKind.Object && node.TryGetProperty("docker", out JsonElement spec) &&
                 spec.ValueKind == JsonValueKind.Object);
-            bool valid = docker
-                ? process.ToDockerDefinition() is { SchemaVersion: 1, Nodes.Length: > 0 }
-                : dotnet
+            if (docker)
+            {
+                CMakeWorkflow.Contracts.Docker.DockerWorkflowDefinition graph = process.ToDockerDefinition();
+                return graph is { SchemaVersion: 1, Nodes.Length: > 0 }
+                    ? new("script", export.ManifestBytes, "process", graph)
+                    : throw new InvalidDataException("The response does not contain a typed Docker workflow.");
+            }
+
+            bool valid = dotnet
                 ? process.ToDotNetDefinition() is { SchemaVersion: 1, Nodes.Length: > 0 }
                 : process.ToNodeDefinition() is { SchemaVersion: 1, Nodes.Length: > 0 };
             return valid

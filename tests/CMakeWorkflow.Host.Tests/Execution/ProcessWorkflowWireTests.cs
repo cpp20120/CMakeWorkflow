@@ -1,3 +1,4 @@
+using CMakeWorkflow.Contracts.Docker;
 using CMakeWorkflow.Execution.Persistence;
 using CMakeWorkflow.Contracts.DotNet;
 using System.Security.Cryptography;
@@ -151,6 +152,19 @@ internal static class ProcessWorkflowWireTests
         // Use the public SDK rather than only the raw Host RPC proxy.
         await using (CMakeWorkflowClient sdk = await CMakeWorkflowClient.ConnectAsync(new(endpoint, workspace), ct))
         {
+            DockerWorkflowDefinition docker = new([new DockerWorkflowStep("version")
+            {
+                Docker = new(DockerOperationKind.Version)
+            }]);
+            PreparedWorkflow binaryDocker = await sdk.Workflows.PrepareDockerAsync(docker, "docker-results", ct: ct);
+            byte[] binarySource = await File.ReadAllBytesAsync(binaryDocker.Manifest, ct);
+            Check(Path.GetExtension(binaryDocker.Manifest) == ".capnp" && binarySource[0] == 0 &&
+                  binaryDocker.ManifestSha256 == Convert.ToHexStringLower(SHA256.HashData(binarySource)) &&
+                  NativeProcessInput.DecodeDockerSubmission(binarySource).Nodes.Single().Docker is { Kind: DockerOperationKind.Version },
+                "Typed Docker RPC did not stage its canonical binary source.");
+            Check(await sdk.Workflows.PrepareDockerAsync(docker, "docker-results", ct: ct) == binaryDocker &&
+                  !Directory.Exists(binaryDocker.ResultsDirectory), "Typed Docker preparation was not idempotent and read-only.");
+
             byte[] projectBytes = await File.ReadAllBytesAsync(projectPath, ct);
             string projectHash = Convert.ToHexString(SHA256.HashData(projectBytes));
             DotNetWorkflowDefinition dotnetDefinition = new([

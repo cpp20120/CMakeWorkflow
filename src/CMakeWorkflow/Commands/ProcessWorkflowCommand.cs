@@ -62,7 +62,10 @@ internal static partial class ProcessWorkflowCommand
         }
 
         (string path, byte[] bytes) = Read(root, source);
-        _ = JsonSerializer.Deserialize(bytes, DockerWorkflowJson.Default.DockerWorkflowDefinition);
+        if (bytes[0] != 0)
+        {
+            _ = JsonSerializer.Deserialize(bytes, DockerWorkflowJson.Default.DockerWorkflowDefinition);
+        }
         ProcessWorkflowManifest manifest = ProcessWorkflowDomain.ReadPlan(bytes, new(Path.GetFullPath(root)));
         if (!manifest.Nodes.Any(step => step.Docker is not null))
         {
@@ -71,7 +74,9 @@ internal static partial class ProcessWorkflowCommand
 
         if (args[0] == "plan" && tail.Length == 0)
         {
-            await Console.Out.WriteLineAsync(System.Text.Encoding.UTF8.GetString(bytes));
+            await Console.Out.WriteLineAsync(bytes[0] == 0
+                ? JsonSerializer.Serialize(manifest, ProcessWorkflowJson.Default.ProcessWorkflowManifest)
+                : System.Text.Encoding.UTF8.GetString(bytes));
             return 0;
         }
 

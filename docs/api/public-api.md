@@ -2162,7 +2162,7 @@ composition. See the [Node.js workflow reference](../en/toolchains/node-workflow
 
 ## Docker preview
 
-`CMakeWorkflow.Contracts.Docker` exposes DockerOperationKind, DockerExecutionSpec, ComposeProject, DockerWorkflowStep, DockerWorkflowDefinition and DockerWorkflowJson. WorkflowService.PrepareDockerAsync stages a graph. Workflow.ComposeDocker and WorkflowManifest.ToDockerDefinition support scripting.
+`CMakeWorkflow.Contracts.Docker` exposes DockerOperationKind, DockerExecutionSpec, ComposeProject, DockerWorkflowStep, DockerWorkflowDefinition, DockerWorkflowPreparation and DockerWorkflowJson (explicit JSON file interoperability). WorkflowService.PrepareDockerAsync stages a canonical binary graph through the additive `workflow/prepareDocker` typed RPC. Its receipt contains the binary source SHA-256, not the JSON export hash. Workflow.ComposeDocker and WorkflowManifest.ToDockerDefinition support scripting.
 
 DockerExecutionSpec.InspectOperationId and ComposeLabels select a prior dispatch for ListOwnedContainers, ListOwnedNetworks and ListOwnedVolumes. See [restart inventory](../en/workflows/docker.md#inventory-after-a-restart).
 

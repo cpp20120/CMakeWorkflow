@@ -110,7 +110,8 @@ internal static class DockerRecoveryTests
     {
         const string endpoint = "unix:///var/run/docker.sock";
         using EngineHttp engine = new(endpoint);
-        using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(4));
+        using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(
+            Environment.GetEnvironmentVariable("CMWF_TEST_DOCKER_RESTART") == "1" ? 8 : 4));
         EngineCapabilities caps = await engine.ConnectAsync(null, deadline.Token);
         try
         {
@@ -216,7 +217,15 @@ internal static class DockerRecoveryTests
             Check(view.DockerCleanup is { Length: 2 } cleanup &&
                   cleanup.All(item => item is { State: "completed", ResourceId: not null }));
             Check(await engine.InspectAsync(true, DockerProcessAdapter.Identity(operation), deadline.Token) is null);
-            await CrashAsync(root, engine, caps, deadline.Token);
+            await CrashAsync(root, engine, caps, false, deadline.Token);
+            if (Environment.GetEnvironmentVariable("CMWF_TEST_DOCKER_RESTART") == "1")
+            {
+                // Only on a dedicated GitHub-hosted CI VM, never on a developer/production daemon.
+                Check(Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" &&
+                      Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted");
+                await CrashAsync(root, engine, caps, true, deadline.Token);
+            }
+
             await ComposeFailureAsync(root, engine, caps, deadline.Token);
             Console.WriteLine("PASS live HTTP daemon pinning, native execution, network cleanup and restart sweep");
         }
@@ -399,9 +408,10 @@ internal static class DockerRecoveryTests
     }
 
     private static async Task CrashAsync(string root, EngineHttp engine, EngineCapabilities caps,
-        CancellationToken cancellationToken)
+        bool restartDaemon, CancellationToken cancellationToken)
     {
-        string socket = Path.Combine(root, "test.sock");
+        string scenario = restartDaemon ? "daemon-restart" : "crash";
+        string socket = Path.Combine(root, scenario + ".sock");
         _ = File.CreateSymbolicLink(socket, "/var/run/docker.sock");
         DockerExecutionSpec create = new(ContainerCreate)
         {
@@ -417,11 +427,11 @@ internal static class DockerRecoveryTests
             new("start") { Docker = start, Dependencies = ["create"] },
             new("wait") { Docker = start with { Kind = ContainerWait }, Dependencies = ["start"] }
         ]);
-        string manifest = Path.Combine(root, "crash.json");
-        string output = Path.Combine(root, "crash");
+        string manifest = Path.Combine(root, scenario + ".json");
+        string output = Path.Combine(root, scenario);
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(graph, DockerWorkflowJson.Default.DockerWorkflowDefinition);
         await File.WriteAllBytesAsync(manifest, bytes, cancellationToken);
-        DurableImmutableRequest request = ProcessWorkflowDomain.Admission(new("process", "http-crash", manifest,
+        DurableImmutableRequest request = ProcessWorkflowDomain.Admission(new("process", "http-" + scenario, manifest,
             ProcessWorkflowRecovery.Hash(bytes), 1, output));
         string id;
         using (DurableAcceptanceStore store = new(root, false, ProcessCheckpointEvidenceCodec.Instance))
@@ -461,16 +471,42 @@ internal static class DockerRecoveryTests
             await child.WaitForExitAsync(CancellationToken.None);
         }
 
-        File.Delete(socket);
         using DurableExecutionCoordinator host = new(null, cancellationToken, cleanupInterval: TimeSpan.FromMilliseconds(250));
-        host.ScheduleHistoryRecovery(root);
-        await host.DrainAsync();
-        using (DurableAcceptanceStore offline = new(root, readOnly: true))
+        try
         {
+            if (restartDaemon)
+            {
+                await DockerServiceAsync("stop", cancellationToken);
+            }
+            else
+            {
+                File.Delete(socket);
+            }
+
+            host.ScheduleHistoryRecovery(root);
+            await host.DrainAsync();
+            using DurableAcceptanceStore offline = new(root, readOnly: true);
             Check(offline.DockerIntents(id, true) is [{ State: "unknown" }]);
         }
+        finally
+        {
+            if (restartDaemon)
+            {
+                // Independent bounded start even on failed assertions or test cancellation.
+                using CancellationTokenSource recovery = new(TimeSpan.FromMinutes(1));
+                await DockerServiceAsync("start", recovery.Token);
+            }
+            else if (new FileInfo(socket).LinkTarget is null)
+            {
+                _ = File.CreateSymbolicLink(socket, "/var/run/docker.sock");
+            }
+        }
 
-        _ = File.CreateSymbolicLink(socket, "/var/run/docker.sock");
+        if (restartDaemon)
+        {
+            Check((await engine.ConnectAsync(caps.ID, cancellationToken)).ID == caps.ID);
+        }
+
         // No second session or explicit recovery request after reconnect.
         while (true)
         {
@@ -488,7 +524,33 @@ internal static class DockerRecoveryTests
         Check(reopened.DockerIntents(id, false) is [{ State: "completed" }]);
         Check(await engine.InspectAsync(false, name, cancellationToken) is null);
         Check(reopened.GetFinalization(id) is null);
-        Console.WriteLine("PASS executor crash, lease exclusion, socket outage, automatic reconnect and repeated recovery");
+        Console.WriteLine(restartDaemon
+            ? "PASS real Docker daemon restart, pinned identity and repeated recovery"
+            : "PASS executor crash, lease exclusion, socket outage, automatic reconnect and repeated recovery");
+    }
+
+    private static async Task DockerServiceAsync(string action, CancellationToken cancellationToken)
+    {
+        Check(action is "start" or "stop");
+        ProcessStartInfo info = new("sudo")
+        {
+            UseShellExecute = false,
+            ArgumentList = { "--non-interactive", "systemctl", action, "docker.service", "docker.socket" }
+        };
+        using Process child = Process.Start(info) ?? throw new InvalidOperationException("Cannot control isolated Docker service.");
+        try
+        {
+            await child.WaitForExitAsync(cancellationToken);
+            Check(child.ExitCode == 0);
+        }
+        finally
+        {
+            if (!child.HasExited)
+            {
+                child.Kill(entireProcessTree: true);
+                await child.WaitForExitAsync(CancellationToken.None);
+            }
+        }
     }
 
     private static async Task RestartAsync(string root)

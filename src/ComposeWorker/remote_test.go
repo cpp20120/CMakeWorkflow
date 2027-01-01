@@ -1,14 +1,17 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"math/big"
 	"net"
 	"net/http"
@@ -19,11 +22,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
-// A short-lived mutually authenticated loopback gateway only permits read-only Docker requests.
+// A mutually authenticated loopback gateway permits probes and only the single test-owned network mutation.
 func TestRemoteEngine(t *testing.T) {
 	executable := os.Getenv("CMWF_TEST_HOST_EXE")
 	daemon := os.Getenv("CMWF_TEST_DOCKER_ID")
@@ -83,8 +87,54 @@ func TestRemoteEngine(t *testing.T) {
 	defer transport.CloseIdleConnections()
 	proxy := httputil.NewSingleHostReverseProxy(&url.URL{Scheme: "http", Host: "localhost"})
 	proxy.Transport = transport
+	var mu sync.Mutex
+	var networkName, networkID string
+	proxy.ModifyResponse = func(response *http.Response) error {
+		if response.Request.Method == "POST" && strings.HasSuffix(response.Request.URL.Path, "/networks/create") && response.StatusCode == http.StatusCreated {
+			body, err := io.ReadAll(io.LimitReader(response.Body, 4097))
+			_ = response.Body.Close()
+			if err != nil || len(body) > 4096 {
+				return fmt.Errorf("invalid network create response")
+			}
+			var created struct{ Id string }
+			if err = json.Unmarshal(body, &created); err != nil || len(created.Id) != 64 {
+				return fmt.Errorf("invalid network identity")
+			}
+			mu.Lock()
+			networkID = created.Id
+			mu.Unlock()
+			response.Body = io.NopCloser(bytes.NewReader(body))
+		}
+		return nil
+	}
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if (r.Method != "GET" && r.Method != "HEAD") || !(strings.HasSuffix(r.URL.Path, "/info") || strings.HasSuffix(r.URL.Path, "/version") || strings.HasSuffix(r.URL.Path, "/_ping") || strings.HasSuffix(r.URL.Path, "/containers/json")) {
+		path := r.URL.Path
+		read := (r.Method == "GET" || r.Method == "HEAD") && (strings.HasSuffix(path, "/info") || strings.HasSuffix(path, "/version") || strings.HasSuffix(path, "/_ping") || strings.HasSuffix(path, "/containers/json"))
+		if r.Method == "POST" && strings.HasSuffix(path, "/networks/create") {
+			body, err := io.ReadAll(io.LimitReader(r.Body, 4097))
+			_ = r.Body.Close()
+			var requested struct {
+				Name   string
+				Labels map[string]string
+			}
+			mu.Lock()
+			valid := err == nil && len(body) <= 4096 && json.Unmarshal(body, &requested) == nil &&
+				networkName == "" && strings.HasPrefix(requested.Name, "cmwf-") && len(requested.Name) == 37 &&
+				requested.Labels["org.cmakeworkflow.run"] == requested.Name && len(requested.Labels["org.cmakeworkflow.intent"]) > 0
+			if valid {
+				networkName = requested.Name
+			}
+			mu.Unlock()
+			if valid {
+				r.Body = io.NopCloser(bytes.NewReader(body))
+				proxy.ServeHTTP(w, r)
+				return
+			}
+		}
+		mu.Lock()
+		owned := networkID != "" && strings.HasSuffix(path, "/networks/"+networkID) || networkName != "" && strings.HasSuffix(path, "/networks/"+networkName)
+		mu.Unlock()
+		if !read && !((r.Method == "GET" || r.Method == "DELETE") && owned) {
 			http.Error(w, "blocked", 403)
 			return
 		}
@@ -97,7 +147,7 @@ func TestRemoteEngine(t *testing.T) {
 	t.Setenv("CMWF_DOCKER_HTTPS_ENDPOINT", server.URL)
 	write("compose.yaml", []byte("services:\n  probe:\n    image: busybox:1.37\n"))
 	probe := request{Endpoint: server.URL, DaemonID: daemon, Project: "cmwf-tls-probe", Kind: "ComposePs"}
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	if _, err := dispatch(ctx, probe); err != nil {
 		t.Fatal(err)
@@ -118,4 +168,26 @@ func TestRemoteEngine(t *testing.T) {
 	run("workflow", "init", workspace)
 	write("workspace/probe.json", []byte(fmt.Sprintf(`{"schemaVersion":1,"domain":"process","nodes":[{"id":"probe","docker":{"kind":"Version","backend":"EngineHttp","endpoint":%q,"daemonId":%q}}]}`, server.URL, daemon)))
 	run("workflow", "docker", "run", workspace, filepath.Join(workspace, "probe.json"), filepath.Join(workspace, "results"), "tls-probe")
+	// Use the Host's real durable admission/cleanup path through the same mTLS endpoint.
+	write("workspace/network.json", []byte(fmt.Sprintf(`{"schemaVersion":1,"domain":"process","nodes":[{"id":"create","docker":{"kind":"NetworkCreate","backend":"EngineHttp","endpoint":%q,"daemonId":%q,"cleanupOnExit":true}},{"id":"inspect","dependencies":["create"],"docker":{"kind":"NetworkInspect","backend":"EngineHttp","endpoint":%q,"daemonId":%q}},{"id":"remove","dependencies":["inspect"],"docker":{"kind":"NetworkRemove","backend":"EngineHttp","endpoint":%q,"daemonId":%q,"authorizeRemoval":true}}]}`, server.URL, daemon, server.URL, daemon, server.URL, daemon)))
+	t.Cleanup(func() {
+		mu.Lock()
+		id := networkID
+		mu.Unlock()
+		if id != "" {
+			// Independently remove only the exact network created by this gateway on failure.
+			_ = exec.Command("docker", "network", "rm", id).Run()
+		}
+	})
+	run("workflow", "docker", "run", workspace, filepath.Join(workspace, "network.json"), filepath.Join(workspace, "network-results"), "tls-network")
+	mu.Lock()
+	id := networkID
+	mu.Unlock()
+	if id == "" {
+		t.Fatal("no network was created through mTLS")
+	}
+	remaining, err := exec.CommandContext(ctx, "docker", "network", "ls", "--no-trunc", "--filter", "id="+id, "--format", "{{.ID}}").Output()
+	if err != nil || len(bytes.TrimSpace(remaining)) != 0 {
+		t.Fatal("could not establish owned network teardown", err)
+	}
 }
