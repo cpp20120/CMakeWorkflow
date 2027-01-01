@@ -7,6 +7,8 @@ on:
     paths:
       - '.github/workflows/p16-framework-comparison.yml'
       - 'src/CMakeWorkflow.Framework/**'
+      - 'src/CMakeWorkflow.Framework.Mef/**'
+      - 'src/CMakeWorkflow.Framework.ServiceBroker/**'
       - 'src/CMakeWorkflow.PluginSdk/**'
       - 'src/CMakeWorkflow.Hosting/**'
 
@@ -31,7 +33,19 @@ jobs:
           path: baseline
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '10.0.405'
+      - name: Pin identical SDK selection for both checkouts
+        shell: bash
+        run: |
+          # The comparison workspace is the parent of both checkouts. Without
+          # a global.json there, dotnet invoked with a project path selects 11.x
+          # installed on the runner rather than the repository's .NET 10 SDK.
+          printf '%s\n' '{"sdk":{"version":"10.0.405","rollForward":"disable","allowPrerelease":false}}' > global.json
+          for variant in baseline candidate; do
+            cp global.json "$variant/global.json"
+            (cd "$variant" && test "$(dotnet --version)" = '10.0.405')
+          done
+          test "$(dotnet --version)" = '10.0.405'
       - name: Record environment
         shell: bash
         run: |
