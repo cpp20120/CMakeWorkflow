@@ -21,7 +21,8 @@ internal static class DockerProcessContract
             if (spec.Context is not null || !Operand(spec.Endpoint) ||
                 kind is not (DockerOperationKind.Version or ContainerCreate or NetworkCreate or ContainerStart or
                     ContainerInspect or NetworkInspect or ContainerWait or ContainerStop or ImageInspect or
-                    VolumeCreate or VolumeInspect or VolumeRemove or ContainerRemove or NetworkRemove) ||
+                    VolumeCreate or VolumeInspect or VolumeRemove or ContainerRemove or NetworkRemove or
+                    ContainerLogs or ContainerExec or ImagePull or ImageBuild) ||
                 (kind != DockerOperationKind.Version && !Operand(spec.DaemonId)) ||
                 (spec.CleanupOnExit && kind is not (ContainerCreate or NetworkCreate)))
             {

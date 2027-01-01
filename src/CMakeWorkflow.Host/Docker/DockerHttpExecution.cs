@@ -26,14 +26,26 @@ internal static class DockerHttpExecution
         await using FileStream stderr = new(paths.Require(Path.Combine(output, reserved.Stderr!)),
             FileMode.CreateNew, FileAccess.Write, FileShare.Read);
         EngineCapabilities caps = await engine.ConnectAsync(spec.DaemonId, cancellationToken);
-        string text;
+        string? text;
         int exit = 0;
         switch ((spec.Kind, spec.Backend))
         {
             case (DockerOperationKind.Version, DockerBackend.EngineHttp):
                 text = JsonSerializer.Serialize(caps, EngineJson.Default.EngineCapabilities);
                 break;
+            case (ImageBuild, DockerBackend.EngineHttp):
+            case (ImagePull, DockerBackend.EngineHttp):
             case (ImageInspect, DockerBackend.EngineHttp):
+                if (spec.Kind == ImageBuild)
+                {
+                    byte[] context = await EngineHttp.ArchiveAsync(paths, spec.Directory, cancellationToken);
+                    await engine.BuildAsync(spec.Image!, name, context, cancellationToken);
+                }
+                else if (spec.Kind == ImagePull)
+                {
+                    await engine.PullAsync(spec.Image!, spec.Endpoint!, caps.ID, cancellationToken);
+                }
+
                 text = JsonSerializer.Serialize(await engine.InspectImageAsync(spec.Image!, cancellationToken),
                     EngineJson.Default.String);
                 break;
@@ -63,6 +75,8 @@ internal static class DockerHttpExecution
                 await engine.DeleteVolumeAsync(target, name, cancellationToken);
                 text = target;
                 break;
+            case (ContainerLogs, DockerBackend.EngineHttp):
+            case (ContainerExec, DockerBackend.EngineHttp):
             case (ContainerRemove, DockerBackend.EngineHttp):
             case (NetworkRemove, DockerBackend.EngineHttp):
             case (NetworkInspect, DockerBackend.EngineHttp):
@@ -78,7 +92,17 @@ internal static class DockerHttpExecution
                 }
 
                 text = found.Id + " " + found.State;
-                if (spec.Kind is ContainerRemove or NetworkRemove)
+                if (spec.Kind == ContainerExec)
+                {
+                    exit = await engine.ExecuteAsync(target, [.. node.Arguments!], stdout, stderr, cancellationToken);
+                    text = null;
+                }
+                else if (spec.Kind == ContainerLogs)
+                {
+                    await engine.LogsAsync(target, stdout, stderr, cancellationToken);
+                    text = null;
+                }
+                else if (spec.Kind is ContainerRemove or NetworkRemove)
                 {
                     await engine.DeleteStoppedAsync(network, target, cancellationToken);
                 }
@@ -101,11 +125,15 @@ internal static class DockerHttpExecution
                 throw new InvalidOperationException("Unsupported Docker HTTP operation.");
         }
 
-        await stdout.WriteAsync(Encoding.UTF8.GetBytes(text + "\n"), cancellationToken);
+        if (text is not null)
+        {
+            await stdout.WriteAsync(Encoding.UTF8.GetBytes(text + "\n"), cancellationToken);
+        }
+
         await stdout.FlushAsync(cancellationToken);
         result.Artifacts = [await DockerCapture.PublishEvidenceAsync(paths, output, reserved.Stdout!, cancellationToken)];
         result.Status = exit == 0 ? "succeeded" : "failed";
-        result.Error = exit == 0 ? null : "Container exited with code " + text;
+        result.Error = exit == 0 ? null : "Container exited with code " + exit.ToString(CultureInfo.InvariantCulture);
         result.ExitCode = exit;
     }
 }

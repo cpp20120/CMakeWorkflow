@@ -35,7 +35,7 @@ internal interface IDockerEngineBackend : IDisposable
     Task RemoveAsync(bool network, string id, CancellationToken cancellationToken);
 }
 
-internal sealed class EngineHttp : IDockerEngineBackend
+internal sealed partial class EngineHttp : IDockerEngineBackend
 {
     private readonly HttpClient client;
     private string prefix = "";
