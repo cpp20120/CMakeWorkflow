@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CMakeWorkflow Docker process graph",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "domain", "nodes"],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "domain": {"const": "process"},
+    "nodes": {
+      "type": "array", "minItems": 1, "maxItems": 128,
+      "contains": {"required":["docker"], "properties":{"docker":{"type":"object"}}},
+      "items": {
+        "type":"object", "required":["id"], "additionalProperties":false,
+        "properties":{
+          "id":{"type":"string","minLength":1,"maxLength":128},
+          "dependencies":{"$ref":"#/$defs/list"},
+          "resources":{"$ref":"#/$defs/list"},
+          "arguments":{"$ref":"#/$defs/list"},
+          "timeoutSeconds":{"type":["integer","null"],"minimum":1,"maximum":86400},
+          "exclusive":{"type":"boolean"},
+          "cMakeBuildDirectory":{"type":"string","minLength":1},
+          "docker":{"anyOf":[{"$ref":"#/$defs/docker"},{"type":"null"}]},
+          "node":{"type":["object","null"]},
+          "dotNet":{"type":["object","null"]}
+        },
+        "oneOf":[
+          {"required":["cMakeBuildDirectory"]},
+          {"required":["docker"],"properties":{"docker":{"type":"object"}}},
+          {"required":["node"],"properties":{"node":{"type":"object"}}},
+          {"required":["dotNet"],"properties":{"dotNet":{"type":"object"}}}
+        ]
+      }
+    }
+  },
+  "$defs":{
+    "list":{"type":"array","items":{"type":"string"}},
+    "docker":{
+      "type":"object","required":["kind"],"additionalProperties":false,
+      "properties":{
+        "kind":{"enum":[
+          "Version","ContextInspect","ImageBuild","ImagePull","ImageInspect",
+          "ContainerCreate","ContainerStart","ContainerStop","ContainerInspect","ContainerWait",
+          "ContainerRemove","ContainerLogs","ContainerExec","NetworkCreate","NetworkInspect","NetworkRemove",
+          "VolumeCreate","VolumeInspect","VolumeRemove","ComposeVersion","ComposeConfig","ComposeBuild",
+          "ComposePull","ComposeUp","ComposeReady","ComposeStart","ComposeStop","ComposeRestart","ComposeDown",
+          "ComposePs","ComposeLogs","ComposeExec","ComposeJob",
+          "ListOwnedContainers","ListOwnedNetworks","ListOwnedVolumes"
+        ]},
+        "backend":{"enum":["Cli","EngineHttp","ComposeWorker"]},
+        "cleanupOnExit":{"type":"boolean"},
+        "daemonId":{"type":"string","minLength":1},
+        "directory":{"type":"string"},
+        "context":{"type":["string","null"]},
+        "endpoint":{"type":["string","null"]},
+        "image":{"type":["string","null"]},
+        "service":{"type":["string","null"]},
+        "inspectOperationId":{"type":"string","pattern":"^[0-9a-f]{32}$"},
+        "composeLabels":{"type":"boolean"},
+        "authorizeRemoval":{"type":"boolean"},
+        "compose":{
+          "type":["object","null"],"additionalProperties":false,
+          "properties":{
+            "files":{"$ref":"#/$defs/list"},
+            "profiles":{"$ref":"#/$defs/list"},
+            "environmentFiles":{"$ref":"#/$defs/list"}
+          }
+        }
+      },
+      "allOf":[{
+        "if":{"required":["endpoint"],"properties":{"backend":{"const":"Cli"},"endpoint":{"type":"string","pattern":"^https://"}}},
+        "then":{
+          "required":["daemonId","compose"],
+          "properties":{
+            "endpoint":{"pattern":"^https://([a-z0-9.-]+|\\[[0-9a-f:]+\\]):[1-9][0-9]{0,4}$"},
+            "context":{"type":"null"},
+            "kind":{"enum":["ComposeUp","ComposeReady","ComposeStart","ComposeStop","ComposeRestart","ComposePs","ComposeExec","ComposeBuild","ComposePull","ComposeLogs","ComposeDown","ComposeJob"]}
+          },
+          "if":{"properties":{"kind":{"enum":["ComposeUp","ComposeJob"]}}},
+          "then":{"required":["cleanupOnExit"],"properties":{"cleanupOnExit":{"const":true}}}
+        }
+      },{
+        "if":{"required":["backend"],"properties":{"backend":{"const":"ComposeWorker"}}},
+        "then":{
+          "properties":{"context":{"type":"null"},"kind":{"enum":["ComposeVersion","ComposeConfig","ComposeUp","ComposeReady","ComposeStart","ComposeStop","ComposeRestart","ComposePs","ComposeExec","ComposeBuild","ComposePull","ComposeLogs","ComposeDown","ComposeJob"]}},
+          "if":{"properties":{"kind":{"enum":["ComposeVersion","ComposeConfig"]}}},
+          "then":{"properties":{"endpoint":{"type":"null"},"daemonId":{"type":"null"}}},
+          "else":{
+            "required":["endpoint","daemonId"],
+            "if":{"properties":{"kind":{"enum":["ComposeUp","ComposeJob"]}}},
+            "then":{"required":["cleanupOnExit"],"properties":{"cleanupOnExit":{"const":true}}}
+          }
+        }
+      },{
+        "if":{"required":["backend"],"properties":{"backend":{"const":"EngineHttp"}}},
+        "then":{
+          "required":["endpoint"],
+          "properties":{
+            "kind":{"enum":["Version","ImageBuild","ImagePull","ImageInspect","ContainerLogs","ContainerExec","ContainerCreate","ContainerStart","ContainerStop","ContainerInspect","ContainerWait","NetworkCreate","NetworkInspect","NetworkRemove","ContainerRemove","VolumeCreate","VolumeInspect","VolumeRemove"]},
+            "endpoint":{"type":"string","pattern":"^(unix:///|npipe:////[.]/pipe/|https://)"},
+            "context":{"type":"null"}
+          },
+          "if":{"properties":{"kind":{"const":"Version"}}},
+          "else":{"required":["daemonId"]}
+        }
+      },{
+        "if":{"required":["cleanupOnExit"],"properties":{"cleanupOnExit":{"const":true}}},
+        "then":{"required":["daemonId","endpoint"],"properties":{"kind":{"enum":["ContainerCreate","NetworkCreate","ComposeUp","ComposeJob"]}}}
+      },{
+        "if":{"properties":{"kind":{"enum":["ListOwnedContainers","ListOwnedNetworks","ListOwnedVolumes"]}}},
+        "then":{"required":["inspectOperationId"]},
+        "else":{"not":{"anyOf":[{"required":["inspectOperationId"]},{"required":["composeLabels"]}]}}
+      }],
+      "if":{"properties":{"kind":{"enum":["ComposeDown","ContainerRemove","NetworkRemove","VolumeRemove"]}}},
+      "then":{"required":["authorizeRemoval"],"properties":{"authorizeRemoval":{"const":true}}}
+    }
+  }
+}

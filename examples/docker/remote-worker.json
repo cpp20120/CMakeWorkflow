@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "domain": "process",
+  "nodes": [
+    {"id":"up","docker":{"backend":"ComposeWorker","kind":"ComposeUp","compose":{"files":["compose.yaml"]},"endpoint":"unix:///var/run/docker.sock","daemonId":"REPLACE_WITH_DAEMON_ID","cleanupOnExit":true}},
+    {"id":"ready","dependencies":["up"],"docker":{"backend":"ComposeWorker","kind":"ComposeReady","compose":{"files":["compose.yaml"]},"endpoint":"unix:///var/run/docker.sock","daemonId":"REPLACE_WITH_DAEMON_ID"},"timeoutSeconds":45},
+    {"id":"check","dependencies":["ready"],"docker":{"backend":"ComposeWorker","kind":"ComposeExec","service":"foundation","compose":{"files":["compose.yaml"]},"endpoint":"unix:///var/run/docker.sock","daemonId":"REPLACE_WITH_DAEMON_ID"},"arguments":["echo","remote execution"]},
+    {"id":"logs","dependencies":["check"],"docker":{"backend":"ComposeWorker","kind":"ComposeLogs","compose":{"files":["compose.yaml"]},"endpoint":"unix:///var/run/docker.sock","daemonId":"REPLACE_WITH_DAEMON_ID"}}
+  ]
+}

@@ -2159,3 +2159,17 @@ settings, verified outcome projections, external test discovery, attempts and
 coverage, and test comparison. `CMakeWorkflow.Scripting` exposes `Workflow.Node`,
 `Workflow.ComposeNode` and `WorkflowManifest.ToNodeDefinition` for reusable typed
 composition. See the [Node.js workflow reference](../en/toolchains/node-workflows.md).
+
+## Docker preview
+
+`CMakeWorkflow.Contracts.Docker` exposes DockerOperationKind, DockerExecutionSpec, ComposeProject, DockerWorkflowStep, DockerWorkflowDefinition, DockerWorkflowPreparation and DockerWorkflowJson (explicit JSON file interoperability). WorkflowService.PrepareDockerAsync stages a canonical binary graph through the additive `workflow/prepareDocker` typed RPC. Its receipt contains the binary source SHA-256, not the JSON export hash. Workflow.ComposeDocker and WorkflowManifest.ToDockerDefinition support scripting.
+
+DockerExecutionSpec.InspectOperationId and ComposeLabels select a prior dispatch for ListOwnedContainers, ListOwnedNetworks and ListOwnedVolumes. See [restart inventory](../en/workflows/docker.md#inventory-after-a-restart).
+
+P14 also adds DockerBackend, DockerExecutionSpec.Backend, DaemonId and CleanupOnExit. DockerWorkflowStep.CMakeBuildDirectory builds an existing configured tree. OperationOverview.DockerCleanup carries optional DockerCleanupStatus snapshots through operations/overview. ResourceId identifies the full Engine ID or the managed Compose namespace. A null collection means no recorded cleanup intent.
+
+EngineHttp accepts ImageBuild, ImagePull, ImageInspect, container lifecycle operations including logs and exec, and network and volume create/inspect/remove. The existing AuthorizeRemoval flag and matching inspection dependency are required for explicit removal. CleanupOnExit excludes volumes. See [HTTP build and registry restrictions](../en/workflows/docker.md#http-image-and-container-operations).
+
+DockerBackend.ComposeWorker opts into the [Compose SDK worker](../en/workflows/docker.md#optional-official-compose-sdk-worker). Version and project config need no daemon binding. Managed service operations require a pinned daemon and cleanup on ComposeUp or ComposeJob. Unsupported choices fail admission.
+
+The remote CLI adds docker-start and docker-cleanup on the existing OpenSSH, SSH.NET and local Host transports. C# callers use PrepareDockerAsync, Executions.StartAsync with domain process and Operations.GetOverviewAsync. The worker supports ComposeJob with service and CleanupOnExit, ComposeDown with AuthorizeRemoval, ComposeLogs and pinned build/pull. See [remote submission](../en/host/remote-cli.md#docker-submission-and-reconnect).

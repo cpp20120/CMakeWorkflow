@@ -1,3 +1,6 @@
+using CMakeWorkflow.Contracts.Docker;
+using CMakeWorkflow.Host.Execution;
+using DurableAcceptanceStore = CMakeWorkflow.Host.Workflows.DurableAcceptanceStore;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -30,6 +33,94 @@ internal static partial class ProcessWorkflowCommand
             : (path, bytes);
     }
 
+    internal static async Task<int> DockerAsync(string[] args, CancellationToken ct)
+    {
+        if (args is ["cleanup-status", string statusRoot, string operation])
+        {
+            await using LocalDeveloperHost host = await LocalDeveloperHost.OpenAsync(statusRoot, ct);
+            OperationOverview view = await host.Client.Operations.GetOverviewAsync(operation, ct);
+            DockerCleanupStatus[] rows = view.DockerCleanup is { } cleanup ? [.. cleanup] : [];
+            await Console.Out.WriteLineAsync(JsonSerializer.Serialize(rows,
+                ProcessWorkflowCliJson.Default.DockerCleanupStatusArray));
+            return rows.All(row => row.State == "completed") ? 0 : 4;
+        }
+
+        if (args is ["inventory", string workspace, string prior, string results, string requestId])
+        {
+            string directory = Path.GetFullPath(workspace);
+            DockerWorkflowDefinition graph = Inventory(directory, prior);
+            await using LocalDeveloperHost host = await LocalDeveloperHost.OpenAsync(directory, ct);
+            PreparedWorkflow prepared = await host.Client.Workflows.PrepareDockerAsync(graph,
+                Path.GetFullPath(results), ct: ct);
+            return await ExecuteAsync(host, prepared.Manifest, prepared.ManifestSha256, prepared.ResultsDirectory,
+                requestId, 1, ct);
+        }
+
+        if (args is not ["plan" or "run", string root, string source, .. string[] tail])
+        {
+            return await OperationAsync(args, ct);
+        }
+
+        (string path, byte[] bytes) = Read(root, source);
+        if (bytes[0] != 0)
+        {
+            _ = JsonSerializer.Deserialize(bytes, DockerWorkflowJson.Default.DockerWorkflowDefinition);
+        }
+        ProcessWorkflowManifest manifest = ProcessWorkflowDomain.ReadPlan(bytes, new(Path.GetFullPath(root)));
+        if (!manifest.Nodes.Any(step => step.Docker is not null))
+        {
+            throw new InvalidDataException("Expected a Docker workflow.");
+        }
+
+        if (args[0] == "plan" && tail.Length == 0)
+        {
+            await Console.Out.WriteLineAsync(bytes[0] == 0
+                ? JsonSerializer.Serialize(manifest, ProcessWorkflowJson.Default.ProcessWorkflowManifest)
+                : System.Text.Encoding.UTF8.GetString(bytes));
+            return 0;
+        }
+
+        return args[0] == "run" && tail is [string output, string request, .. string[] options]
+            ? await RunAsync(root, path, bytes, output, request, Jobs(options), ct)
+            : throw new ArgumentException("Expected plan ROOT FILE or run ROOT FILE RESULTS REQUEST.", nameof(args));
+    }
+
+    private static DockerWorkflowDefinition Inventory(string directory, string prior)
+    {
+        using DurableAcceptanceStore store = new(directory, readOnly: true);
+        if (store.GetDispatchCheckpoint(prior) is null || store.GetDomainKind(prior) != "process")
+        {
+            throw new InvalidDataException("Expected a dispatched process operation.");
+        }
+
+        List<DockerWorkflowStep> steps = [];
+        DockerOperationKind[] kinds = [DockerOperationKind.ListOwnedContainers, DockerOperationKind.ListOwnedNetworks,
+            DockerOperationKind.ListOwnedVolumes];
+        foreach ((string? context, string? endpoint, bool compose) in store.ReadProcessPlan(prior).Nodes.Select(node => node.Docker)
+                     .OfType<DockerExecutionSpec>().Where(spec => spec.InspectOperationId is null)
+                     .Select(spec => (spec.Context, spec.Endpoint, Compose: spec.Compose is not null)).Distinct())
+        {
+            foreach (DockerOperationKind kind in kinds)
+            {
+                steps.Add(new("inventory-" + steps.Count.ToString(CultureInfo.InvariantCulture))
+                {
+                    Docker = new(kind)
+                    {
+                        InspectOperationId = prior,
+                        Context = context,
+                        Endpoint = endpoint,
+                        ComposeLabels = compose
+                    },
+                    TimeoutSeconds = 30
+                });
+            }
+        }
+
+        return steps.Count is > 0 and <= 128
+            ? new([.. steps])
+            : throw new InvalidDataException("Expected between one and 42 Docker targets.");
+    }
+
     internal static int Jobs(string[] options) => options switch
     {
         ["--jobs", string count] => int.Parse(count, NumberStyles.None, CultureInfo.InvariantCulture),
@@ -45,6 +136,12 @@ internal static partial class ProcessWorkflowCommand
         BinaryWorkflowSubmission.InitializeWorkspace(root);
         await using LocalDeveloperHost host = await LocalDeveloperHost.OpenAsync(root, cancellationToken);
         string hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
+        return await ExecuteAsync(host, manifest, hash, output, requestId, jobs, cancellationToken);
+    }
+
+    private static async Task<int> ExecuteAsync(LocalDeveloperHost host, string manifest, string hash, string output,
+        string requestId, int jobs, CancellationToken cancellationToken)
+    {
         WorkflowOperation operation = await host.Client.Executions.StartAsync(
             new("process", requestId, manifest, hash, jobs, output)
             {
@@ -130,6 +227,7 @@ internal static partial class ProcessWorkflowCommand
     }
 
     [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]
+    [JsonSerializable(typeof(DockerCleanupStatus[]))]
     [JsonSerializable(typeof(OperationArtifactList))]
     [JsonSerializable(typeof(CancellationReceipt))]
     private sealed partial class ProcessWorkflowCliJson : JsonSerializerContext;

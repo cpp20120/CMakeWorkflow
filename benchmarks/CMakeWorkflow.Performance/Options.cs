@@ -91,7 +91,7 @@ internal sealed record Options(string Profile, string Mode, string Output, Workl
             (profile == "profiling" && mode is not ("engine" or "process" or "host")) ||
             (profile == "stress" && mode is not ("engine" or "all")) ||
             (mode == "process" && worker is null) || (mode == "host" && host is null) ||
-            ((host is not null || mode == "ssh") && hostMode is not ("jit" or "nativeaot")) ||
+            ((host is not null || mode == "ssh") && hostMode is not ("jit" or "nativeaot" or "readytorun")) ||
             (mode == "ssh" && (ssh is null || remoteBuild is null || !remoteBuild.StartsWith('/') ||
                 !ssh.Workspace.StartsWith('/') || restart || rss != 0 || clients != 1)) ||
             ((mode is "host" or "ssh" || (mode == "all" && host is not null)) && (workload.DurationMs != 0 || workload.PayloadBytes != 0 ||

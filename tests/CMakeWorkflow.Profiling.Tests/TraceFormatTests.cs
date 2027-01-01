@@ -280,9 +280,27 @@ internal static class TraceFormatTests
     {
         string standaloneDirectory = Directory.CreateDirectory(Path.Combine(root, "no-decoder")).FullName;
         string standalone = Path.Combine(standaloneDirectory, Path.GetFileName(cli));
-        File.Copy(cli, standalone);
-        string sqlite = OperatingSystem.IsWindows() ? "e_sqlite3.dll" : "libe_sqlite3.so";
-        File.Copy(Path.Combine(Path.GetDirectoryName(cli)!, sqlite), Path.Combine(standaloneDirectory, sqlite));
+        string bundle = Path.GetDirectoryName(cli)!;
+        const string decoderDirectory = "perf-toolkit-reader";
+        Require(Directory.Exists(Path.Combine(bundle, decoderDirectory)), "Original bundle has no CTF decoder directory.");
+        // Preserve the entire runnable publish layout (including CoreCLR, R2R
+        // assemblies and native dependencies); remove only the optional decoder.
+        foreach (string file in Directory.EnumerateFiles(bundle, "*", SearchOption.AllDirectories))
+        {
+            ct.ThrowIfCancellationRequested();
+            string relative = Path.GetRelativePath(bundle, file);
+            if (relative.StartsWith(decoderDirectory + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string destination = Path.Combine(standaloneDirectory, relative);
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Copy(file, destination);
+        }
+
+        Require(!Directory.Exists(Path.Combine(standaloneDirectory, decoderDirectory)),
+            "No-decoder isolation retained the decoder.");
         if (OperatingSystem.IsLinux())
         {
             File.SetUnixFileMode(standalone, UnixFileMode.UserRead | UnixFileMode.UserExecute);

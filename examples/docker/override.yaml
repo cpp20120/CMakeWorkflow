@@ -1,0 +1,4 @@
+services:
+  checks:
+    environment:
+      SAMPLE: ${SAMPLE:?missing sample}

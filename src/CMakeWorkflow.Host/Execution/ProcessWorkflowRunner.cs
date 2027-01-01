@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using CMakeWorkflow.Contracts.Docker;
 using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.Contracts.DotNet;
 using CMakeWorkflow.Core.Execution;
@@ -124,7 +125,7 @@ internal static class ProcessWorkflowRunner
         ExecutionResourceCatalog resourceCatalog = new();
         ExecutionPlan<ProcessWorkflowNode> graph = new(manifest.Nodes
             .Where(n => states[n.Id].Status is not ("failed" or "canceled")).Select(n =>
-                new ExecutionNode<ProcessWorkflowNode>(n.Id, n.Dependencies ?? [], n.Exclusive, n)).ToList());
+                new ExecutionNode<ProcessWorkflowNode>(n.Id, n.Dependencies ?? [], n.Exclusive || n.Docker is not null, n)).ToList());
         using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         if (persistence is null)
         {
@@ -345,11 +346,31 @@ internal static class ProcessWorkflowRunner
 
         try
         {
+            if (node.Docker?.Backend == DockerBackend.EngineHttp)
+            {
+                await DockerHttpExecution.RunAsync(node, manifest, reports, paths, output, persistence, state, result,
+                    deadline.Token);
+                result.FinishedAt = DateTimeOffset.UtcNow;
+                return result;
+            }
+
             await using FileStream? dotnetLease = node.DotNet is null
                 ? null
                 : await AcquireDotNetLeaseAsync(paths, deadline.Token);
 
-            ProcessStartInfo info = node.DotNet is not null
+            DockerLaunch? docker = node.Docker is null ? null :
+                await DockerProcessAdapter.PrepareAsync(node, manifest, reports, paths, output,
+                    persistence?.OperationId ?? output, deadline.Token);
+            ProcessStartInfo info = node.CMakeBuildDirectory is { } build
+                ? new ProcessStartInfo("cmake")
+                {
+                    WorkingDirectory = paths.WorkspaceDirectory,
+                    UseShellExecute = false,
+                    ArgumentList = { "--build", paths.Require(Path.Combine(paths.WorkspaceDirectory, build)) }
+                }
+                : docker is not null
+                ? docker.Info
+                : node.DotNet is not null
                 ? await DotNetProcessAdapter.PrepareAsync(node, manifest, reports, paths, output, state.Stdout!,
                     deadline.Token)
                 : node.Node is null
@@ -398,9 +419,13 @@ internal static class ProcessWorkflowRunner
 
                 await using NuGetCredentialRedactingStream? protectedOutput = credentials?.Protect(stdout);
                 await using NuGetCredentialRedactingStream? protectedError = credentials?.Protect(stderr);
-                WorkflowProcessBackend.Specification supervised = new(info, protectedOutput ?? (Stream)stdout,
+                using DockerCapture? capture = DockerCapture.For(node.Docker);
+                WorkflowProcessBackend.Specification supervised = new(info, capture ?? protectedOutput ?? (Stream)stdout,
                     protectedError ?? (Stream)stderr,
-                    resources => result.ProcessResources = resources, persistence is null ? null : Observe);
+                    resources => result.ProcessResources = resources, persistence is null ? null : Observe)
+                {
+                    StandardInput = docker?.Input ?? default
+                };
                 WorkflowProcessBackend.Outcome execution;
                 if (node.DotNet?.Profile == DotNetDiagnosticProfile.Native)
                 {
@@ -424,6 +449,27 @@ internal static class ProcessWorkflowRunner
                 result.Status = execution.ExitCode == 0 && execution.StartError is null ? "succeeded" : "failed";
                 result.Error = credentials?.Redact(execution.StartError?.Message) ?? execution.StartError?.Message ??
                     (execution.ExitCode != 0 ? "Process exited with code " + execution.ExitCode : null);
+                bool responded = result.Status == "succeeded";
+                if (!responded && execution is { StartError: null, ExitCode: int jobExit } && persistence is not null &&
+                    node.Docker is { Backend: DockerBackend.Cli, Kind: DockerOperationKind.ComposeJob, CleanupOnExit: true } job)
+                {
+                    responded = await ComposeOwnership.ConfirmJobAsync(persistence, node.Id, job,
+                        jobExit, deadline.Token);
+                }
+
+                capture?.Publish(stdout, node.Docker!, result, persistence?.OperationId ?? output);
+                if (node.Docker is { Kind: DockerOperationKind.ComposeUp or DockerOperationKind.ComposeJob, CleanupOnExit: true } &&
+                    responded && persistence is not null)
+                {
+                    ComposeOwnership.Acknowledge(persistence, node.Id);
+                }
+
+                if (node.Docker is not null && result.Status == "succeeded")
+                {
+                    await stdout.FlushAsync(deadline.Token);
+                    result.Artifacts = [await DockerCapture.PublishEvidenceAsync(paths, output, state.Stdout!,
+                        deadline.Token)];
+                }
             }
 
             if (node.Node is { } provider)

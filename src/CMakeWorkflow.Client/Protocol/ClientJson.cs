@@ -1,3 +1,4 @@
+using CMakeWorkflow.Contracts.Docker;
 using CMakeWorkflow.Contracts.Node;
 using CMakeWorkflow.Contracts.DotNet;
 using CMakeWorkflow.Contracts.Workspaces;
@@ -33,6 +34,7 @@ namespace CMakeWorkflow.Client.Protocol;
 [JsonSerializable(typeof(WorkspaceLifecycleReceiptView))]
 [JsonSerializable(typeof(WorkspaceRestoreResumeRequest))]
 [JsonSerializable(typeof(WorkspaceOperationRequest))]
+[JsonSerializable(typeof(DockerWorkflowPreparation))]
 [JsonSerializable(typeof(WorkflowManifestPreparation))]
 [JsonSerializable(typeof(WorkflowManifestPreparationReceipt))]
 [JsonSerializable(typeof(ExperimentStageRequest))]

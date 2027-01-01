@@ -21,6 +21,7 @@ internal static class WorkflowCliCommand
     {
         ["reconcile", .. string[] tail] => WorkflowReconcileCommand.ExecuteAsync(tail, ct),
         ["node", .. string[] tail] => NodeWorkflowCommand.ExecuteAsync(tail, ct),
+        ["docker", .. string[] tail] => ProcessWorkflowCommand.DockerAsync(tail, ct),
         ["dotnet", .. string[] tail] => DotNetWorkflowCommand.ExecuteAsync(tail, ct),
         ["binary-info", string workspace, string operation] => ReadBinaryAsync(workspace, operation, export: false, ct),
         ["binary-export-json", string workspace, string operation] => ReadBinaryAsync(workspace, operation,
@@ -96,7 +97,11 @@ internal static class WorkflowCliCommand
         CancellationToken ct)
     {
         byte[] segment = CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(workflow));
-        byte[] bytes = CapnpWire.Frame(segment);
+        return await PublishBinaryFrameAsync(CapnpWire.Frame(segment), frame, ct);
+    }
+
+    internal static async Task<string> PublishBinaryFrameAsync(byte[] bytes, string frame, CancellationToken ct)
+    {
         string destination = Path.GetFullPath(frame);
         string stage = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try

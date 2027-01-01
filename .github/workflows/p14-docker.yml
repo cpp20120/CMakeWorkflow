@@ -1,0 +1,122 @@
+name: Docker ecosystem qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feature/coreclr-r2r']
+  pull_request:
+    paths:
+      - '**/*Docker*'
+      - '**/Docker/**'
+      - 'src/ComposeWorker/**'
+      - 'src/CMakeWorkflow.Core/Processes/WorkflowProcessBackend.cs'
+      - 'tools/scripts/provision-compose.cs'
+      - 'src/CMakeWorkflow/Commands/RemoteCommand.cs'
+      - 'src/CMakeWorkflow.Client/Provisioning/SshNetHostProvisioner.cs'
+      - 'examples/docker/**'
+      - 'tests/fixtures/docker-wire/**'
+      - 'src/CMakeWorkflow.Binary.Capnp/Schema/composeWorker.capnp'
+      - 'src/CMakeWorkflow.Binary.Capnp/Schema/processEvidence.capnp'
+      - 'examples/scripting/docker/**'
+      - 'schemas/docker-workflow-v1.schema.json'
+      - '.github/workflows/p14-docker.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Resolve macOS temporary directory for native persistence tests
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          physical_tmp="$(cd -P -- "${TMPDIR:-/tmp}" && pwd -P)"
+          printf 'TMPDIR=%s/\n' "${physical_tmp%/}" >> "$GITHUB_ENV"
+      - run: dotnet build tests/CMakeWorkflow.Host.Tests -c Release -warnaserror
+      - run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --workflow-process-backend-tests
+      - run: dotnet run --no-build -c Release --project tests/CMakeWorkflow.Host.Tests -- --docker-tests
+      - run: dotnet run --no-build -c Release --project tests/CMakeWorkflow.Host.Tests -- --node-execution-tests
+      - run: dotnet build src/CMakeWorkflow -c Release -warnaserror
+  managed-compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: docker version
+      - run: docker compose version
+      - name: Run the C# provider without provisioning the SDK worker
+        run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --docker-live
+      - name: Publish the self-contained Host without the SDK worker
+        run: dotnet publish src/CMakeWorkflow -r linux-x64 -c Release -warnaserror -o out/managed
+      - run: dotnet run --file tools/scripts/verify-production.cs -c Release -- out/managed
+      - run: out/managed/CMakeWorkflow workflow docker plan examples/docker examples/docker/remote-cli.json
+  daemon:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: src/ComposeWorker/go.mod
+          cache-dependency-path: src/ComposeWorker/go.sum
+      - run: dotnet build src/CMakeWorkflow -c Release -warnaserror
+      - name: Verify and provision the official Compose SDK alongside the Host
+        working-directory: src/ComposeWorker
+        run: |
+          go mod download
+          go mod verify
+          go test -mod=readonly ./...
+          publish="$GITHUB_WORKSPACE/src/CMakeWorkflow/bin/Release/net10.0"
+          dotnet run --file ../../tools/scripts/provision-compose.cs -c Release -- --publish "$publish"
+          echo "CMWF_COMPOSE_WORKER=$publish/cmwf-compose-v2" >> "$GITHUB_ENV"
+          echo "CMWF_COMPOSE_WORKER_SHA256=$(cat "$publish/cmwf-compose-v2.sha256")" >> "$GITHUB_ENV"
+      - run: docker version
+      - run: docker compose version
+      - name: Real daemon lifecycle including interrupted ownership and daemon restart
+        env:
+          CMWF_TEST_DOCKER_RESTART: '1'
+        run: dotnet run -c Release --project tests/CMakeWorkflow.Host.Tests -- --docker-live
+      - name: SSH reconnect, abrupt Host restart, mutual TLS and private registry against the Linux daemon
+        working-directory: src/ComposeWorker
+        run: |
+          unset CMWF_COMPOSE_WORKER CMWF_COMPOSE_WORKER_SHA256
+          export CMWF_TEST_HOST_EXE="$GITHUB_WORKSPACE/src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow"
+          export CMWF_TEST_DOCKER_ID="$(docker info --format '{{.ID}}')"
+          export CMWF_TEST_SSHD=/usr/sbin/sshd
+          test -x "$CMWF_TEST_SSHD"
+          test -n "$CMWF_TEST_DOCKER_ID"
+          go test -count=1 -mod=readonly -v -run 'TestSSHReconnect|TestRemoteEngine|TestPrivateRegistry' .
+      - run: dotnet publish tests/CMakeWorkflow.Scripting.AotSmoke -r linux-x64 -c Release -warnaserror -o out/p14
+      - run: out/p14/CMakeWorkflow.Scripting.AotSmoke --self-test
+  mixed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CMAKEWORKFLOW_TOOL_STORE: ${{ github.workspace }}/out/p14-tools
+      CMAKEWORKFLOW_ARTIFACT_CAS: ${{ github.workspace }}/out/p14-cas
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build src/CMakeWorkflow -c Release -warnaserror
+      - run: mkdir -p out/p14-tools out/p14-cas
+      - run: cmake -S examples/docker/mixed/native -B examples/docker/mixed/build -G Ninja
+      - run: dotnet run --file examples/scripting/docker/mixed.cs -c Release -- examples/docker/mixed --provision
+      - name: Run three build providers and the Compose integration gate
+        working-directory: examples/docker/mixed
+        run: dotnet ../../../src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll workflow docker run . mixed.json results mixed-ci --jobs 3

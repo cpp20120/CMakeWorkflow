@@ -152,7 +152,14 @@ public static class SshNetHostProvisioner
                             }
                         }
 
-                        sftp.UploadFile(source, staging + "/" + file.RelativePath, canOverride: false);
+                        string remoteFile = staging + "/" + file.RelativePath;
+                        sftp.UploadFile(source, remoteFile, canOverride: false);
+                        if (file.RelativePath is "cmwf-compose-v1" or "cmwf-compose-v2")
+                        {
+                            Renci.SshNet.Sftp.SftpFileAttributes permissions = sftp.GetAttributes(remoteFile);
+                            permissions.OwnerCanExecute = true;
+                            sftp.SetAttributes(remoteFile, permissions);
+                        }
                     }
 
                     using MemoryStream manifest = new(Encoding.UTF8.GetBytes(Manifest(plan.Files)));

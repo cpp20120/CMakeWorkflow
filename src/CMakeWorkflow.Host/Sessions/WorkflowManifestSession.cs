@@ -41,9 +41,9 @@ public sealed partial class DoctorSession
                 {
                     await DotNetProcessAdapter.VerifyInputsAsync(dotNet, paths, token);
                 }
-                else
+                else if (step.Docker is null && step.CMakeBuildDirectory is null)
                 {
-                    throw new InvalidDataException("Process manifest preparation accepts typed Node.js or .NET steps.");
+                    throw new InvalidDataException("Process manifest preparation requires typed provider steps.");
                 }
             }
         }

@@ -8,8 +8,7 @@ CMake project. You do **not** have to integrate CMakeWorkflow into your own CMak
 ## Prerequisites
 
 - .NET **10 SDK**, CMake **3.26+**, Ninja and a C++ compiler.
-- Run the commands below from the repository root. Substitute a platform-appropriate executable when publishing
-  NativeAOT.
+- Run the commands below from the repository root. See [production publishing](../adr/0032-coreclr-readytorun.md) for self-contained bundles.
 
 ## Build and plan
 

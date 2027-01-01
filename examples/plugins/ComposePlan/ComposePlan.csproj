@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <EnableDynamicLoading>true</EnableDynamicLoading>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(PluginPackageVersion)' == ''">
+        <ProjectReference Include="../../../src/CMakeWorkflow.PluginSdk/CMakeWorkflow.PluginSdk.csproj"/>
+        <ProjectReference Include="../../../src/CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+    </ItemGroup>
+    <ItemGroup Condition="'$(PluginPackageVersion)' != ''">
+        <PackageReference Include="CMakeWorkflow.PluginSdk" Version="$(PluginPackageVersion)"/>
+        <PackageReference Include="CMakeWorkflow.Contracts" Version="$(PluginPackageVersion)"/>
+    </ItemGroup>
+</Project>

@@ -3496,3 +3496,17 @@ wire protocol; the entry point and command handlers are internal implementation.
 | [CMakeWorkflow.Node.Tooling](../../src/CMakeWorkflow.Node.Tooling) | `NodeToolchainService.ResolveAsync`, `ProvisionAsync` and `VerifyAsync` return `NodeToolchainResolution` or `NodeToolchainInstallation`. `NodeRuntimeDistribution`, `NodeManagerDistribution` and `NodeManagerFlavor` identify admitted distributions. `NodeEnvironmentBinding.CreateStartInfo` creates a direct, isolated invocation using pinned paths. |
 
 See [ADR 0029](../adr/0029-ecosystem-providers.md) for composition, persistence, and compatibility decisions.
+
+## Docker preview
+
+DockerProcessContract validates admission. DockerProcessAdapter, ComposeAdapter and DockerCapture prepare supervised launches and project evidence inside the Host. See [ADR 0031](../adr/0031-docker-process-provider.md).
+
+DockerResourceIdentity verifies creation evidence for container and network consumers and resolves inventory selectors from the prior dispatch ledger.
+
+EngineHttp implements IDockerEngineBackend. DockerHttpExecution runs after process dispatch authorization. ComposeAdapter implements IComposeBackend for the official CLI. DockerMaintenance and ComposeOwnership observe resources and reconcile explicit intents using the existing operation lease. DurableAcceptanceStore.Docker stores and conditionally updates those intents.
+
+EngineHttp also implements IEngineImages and IEngineStreams. Build uses a bounded staged archive and pull uses an optional Host registry binding. Both return evidence via ImageInspect. DockerResourceIdentity resolves volume creation output through the same digest and workspace checks as container and network IDs. ComposeOwnership.Matches restricts automatic cleanup to standard Compose member names and labels.
+
+NativeDockerOperation encodes typed Cap’n Proto ProcessInput v2; NativeProcessInput retains read-only legacy v1 verification. DockerManifestSession stages a canonical binary source for typed SDK preparation. ComposeWorkerAdapter implements IComposeBackend for one-shot Cap’n Proto protocol v2. The Host checks the configured executable digest and DockerCapture validates the typed response before ComposeOwnership acknowledges startup. src/ComposeWorker is a separately built Go module and uses the official Compose project loader.
+
+The Compose SDK worker accepts build, pull, logs, service job and explicitly authorized down. Job and up use the same durable intent table. SSH.NET provisioning includes the optional worker in the approved release. RemoteCommand stages a typed local graph via WorkflowService.PrepareDockerAsync and reads cleanup through the existing operation overview. EngineHttp supports a Host-configured private root and mutual TLS identity.

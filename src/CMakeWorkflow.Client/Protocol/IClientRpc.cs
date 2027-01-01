@@ -1,3 +1,4 @@
+using CMakeWorkflow.Contracts.Docker;
 using CMakeWorkflow.Contracts.Node;
 using CMakeWorkflow.Contracts.DotNet;
 using CMakeWorkflow.Contracts.Workflows;
@@ -176,6 +177,10 @@ internal partial interface IClientRpc
 
     [JsonRpcMethod("workflow/prepareBinaryManifest")]
     Task<WorkflowManifestPreparationReceipt?> PrepareBinaryManifestAsync(WorkflowManifestPreparation request,
+        CancellationToken ct);
+
+    [JsonRpcMethod("workflow/prepareDocker")]
+    Task<WorkflowManifestPreparationReceipt> PrepareDockerAsync(DockerWorkflowPreparation request,
         CancellationToken ct);
 
     [JsonRpcMethod("workflow/prepareManifest")]

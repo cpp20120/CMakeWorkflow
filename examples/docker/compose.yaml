@@ -1,0 +1,16 @@
+services:
+  foundation:
+    image: busybox:1.37
+    command: ["sleep", "180"]
+    healthcheck:
+      test: ["CMD", "true"]
+      interval: 1s
+      timeout: 1s
+      retries: 10
+  checks:
+    profiles: [test]
+    image: busybox:1.37
+    depends_on:
+      foundation:
+        condition: service_healthy
+    command: ["true"]

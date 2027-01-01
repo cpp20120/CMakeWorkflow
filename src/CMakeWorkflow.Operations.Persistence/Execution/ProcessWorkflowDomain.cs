@@ -1,6 +1,7 @@
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Contracts.DotNet;
+using CMakeWorkflow.Contracts.Docker;
 using CMakeWorkflow.Contracts.Node;
 using CMakeWorkflow.Host.History;
 using System.Security.Cryptography;
@@ -62,10 +63,28 @@ internal static class ProcessWorkflowDomain
 
     internal static ProcessWorkflowManifest ParsePlan(byte[] snapshot)
     {
-        return snapshot.Length > 2 * 1024 * 1024
-            ? throw new InvalidDataException("Process manifest exceeds 2 MiB.")
+        if (snapshot.Length is < 1 or > 2 * 1024 * 1024)
+        {
+            throw new InvalidDataException("Process manifest is outside the supported size range.");
+        }
+
+        // The native Docker source is an unpacked, canonical single-segment frame (first byte zero).
+        // JSON remains a supported explicit authoring/import format; the durable input is always binary.
+        return snapshot[0] == 0
+            ? NativeProcessInput.DecodeDockerSubmission(snapshot)
             : JsonSerializer.Deserialize(snapshot, ProcessWorkflowJson.Default.ProcessWorkflowManifest)
               ?? throw new InvalidDataException("Invalid process execution manifest.");
+    }
+
+    internal static ProcessWorkflowManifest FromDockerDefinition(DockerWorkflowDefinition graph)
+    {
+        return graph.Nodes.IsDefaultOrEmpty || graph.Nodes.Length > 128 || graph.Nodes.Any(node => node is null) ||
+               !graph.Nodes.Any(node => node.Docker is not null)
+            ? throw new InvalidDataException("Expected a bounded typed Docker graph.")
+            : new(graph.SchemaVersion, graph.Domain, [.. graph.Nodes.Select(node =>
+                new ProcessWorkflowNode(node.Id, null, [.. node.Arguments], [.. node.Dependencies],
+                    Resources: [.. node.Resources], Exclusive: node.Exclusive, TimeoutSeconds: node.TimeoutSeconds,
+                    Node: node.Node, DotNet: node.DotNet, Docker: node.Docker, CMakeBuildDirectory: node.CMakeBuildDirectory))]);
     }
 
     internal static ProcessWorkflowManifest ValidatePlan(ProcessWorkflowManifest manifest, WorkspaceReadPaths? paths)
@@ -78,7 +97,8 @@ internal static class ProcessWorkflowDomain
 
         bool typed = manifest.Nodes.Any(node => node?.Node is not null);
         bool dotNet = manifest.Nodes.Any(node => node?.DotNet is not null);
-        if (typed && dotNet)
+        bool docker = manifest.Nodes.Any(node => node?.Docker is not null);
+        if (!docker && typed && dotNet)
         {
             throw new InvalidDataException("A process workflow cannot mix Node.js and .NET providers.");
         }
@@ -86,10 +106,11 @@ internal static class ProcessWorkflowDomain
         HashSet<string> ids = new(StringComparer.Ordinal);
         foreach (ProcessWorkflowNode node in manifest.Nodes)
         {
-            if (node is null || (typed && node.Node is null) || (!typed && node.Node is not null) ||
-                (dotNet && node.DotNet is null) || (!dotNet && node.DotNet is not null) ||
+            if (node is null || ((typed || dotNet || docker) &&
+                Convert.ToInt32(node.Node is not null) + Convert.ToInt32(node.DotNet is not null) +
+                Convert.ToInt32(node.Docker is not null) + Convert.ToInt32(node.CMakeBuildDirectory is not null) != 1) ||
                 string.IsNullOrWhiteSpace(node.Id) || node.Id.Length > 128 || !ids.Add(node.Id) ||
-                (node.Node is null && node.DotNet is null &&
+                (node.Node is null && node.DotNet is null && node.Docker is null && node.CMakeBuildDirectory is null &&
                  (string.IsNullOrWhiteSpace(node.Executable) || node.Executable.Length > 4096)) ||
                 node.Arguments is { Count: > 256 } || node.Dependencies is { Count: > 128 } ||
                 node.Resources is { Count: > 128 } || node.TimeoutSeconds is < 1 or > 86400)
@@ -103,6 +124,24 @@ internal static class ProcessWorkflowDomain
                 node.Environment?.Any(x => string.IsNullOrWhiteSpace(x.Key) || x.Value is null) == true)
             {
                 throw new InvalidDataException("Invalid process node arguments, resources or environment.");
+            }
+
+            if (node.CMakeBuildDirectory is { } build)
+            {
+                if (!docker || node.Executable is not null || node.WorkingDirectory is not null ||
+                    node.Environment is not null || node.Arguments is { Count: > 0 } ||
+                    string.IsNullOrWhiteSpace(build) || Path.IsPathRooted(build) || build.Split('/', '\\').Contains("..") ||
+                    build.Contains(':', StringComparison.Ordinal) || build.Any(char.IsControl))
+                {
+                    throw new InvalidDataException("Expected a workspace-relative configured CMake build directory.");
+                }
+
+                _ = paths?.Require(Path.Combine(paths.WorkspaceDirectory, build));
+            }
+
+            if (node.Docker is not null)
+            {
+                DockerProcessContract.Validate(node, paths);
             }
 
             if (node.Node is not null)
@@ -130,6 +169,11 @@ internal static class ProcessWorkflowDomain
 
         Dictionary<string, int> visited = new(StringComparer.Ordinal);
         Dictionary<string, ProcessWorkflowNode> table = manifest.Nodes.ToDictionary(x => x.Id, StringComparer.Ordinal);
+        if (docker)
+        {
+            DockerProcessContract.ValidateOwnership(table);
+        }
+
         foreach (ProcessWorkflowNode node in manifest.Nodes.Where(node =>
                      node.DotNet is { } spec && DotNetProcessContract.UsesDependencyEntry(spec)))
         {

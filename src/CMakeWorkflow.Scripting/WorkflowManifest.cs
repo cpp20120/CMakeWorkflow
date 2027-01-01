@@ -1,3 +1,4 @@
+using CMakeWorkflow.Contracts.Docker;
 using System.Security.Cryptography;
 using System.Text.Json;
 using CMakeWorkflow.Client.Workflows;
@@ -11,12 +12,15 @@ namespace CMakeWorkflow.Scripting;
 public sealed class WorkflowManifest
 {
     private readonly byte[] bytes;
+    private readonly DockerWorkflowDefinition? docker;
 
-    internal WorkflowManifest(string name, byte[] bytes, string domain = "cmake")
+    internal WorkflowManifest(string name, byte[] bytes, string domain = "cmake",
+        DockerWorkflowDefinition? docker = null)
     {
         Name = name;
         Domain = domain;
         this.bytes = bytes;
+        this.docker = docker;
         Sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
     }
 
@@ -32,6 +36,9 @@ public sealed class WorkflowManifest
 
     public WorkflowDocument ToDefinition() =>
         JsonSerializer.Deserialize(bytes, WorkflowDefinitionJson.Default.WorkflowDocument)!;
+
+    public DockerWorkflowDefinition ToDockerDefinition() =>
+        docker ?? JsonSerializer.Deserialize(bytes, DockerWorkflowJson.Default.DockerWorkflowDefinition)!;
 
     public NodeWorkflowDefinition ToNodeDefinition() =>
         JsonSerializer.Deserialize(bytes, NodeWorkflowJson.Default.NodeWorkflowDefinition)!;
@@ -95,16 +102,21 @@ public sealed class WorkflowManifest
             : throw new InvalidDataException("The existing workflow manifest differs from the authored bytes.");
     }
 
-    /// <summary>Publishes these exact bytes in an existing directory on the connected Host.</summary>
+    /// <summary>Stages the workflow in an existing directory on the connected Host.</summary>
+    /// <remarks>Docker authoring exports remain JSON for interchange. Docker preparation returns the SHA-256
+    /// of the Host's canonical binary source, not the optional JSON export digest.</remarks>
     public Task<PreparedWorkflow> PrepareAsync(WorkflowService workflows, string hostResultsDirectory,
         string manifestBase = ".", CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(workflows);
-        return workflows.PrepareManifestAsync(bytes, Sha256, hostResultsDirectory, manifestBase, ct);
+        return docker is null
+            ? workflows.PrepareManifestAsync(bytes, Sha256, hostResultsDirectory, manifestBase, ct)
+            : workflows.PrepareDockerAsync(docker, hostResultsDirectory, manifestBase, ct);
     }
 
-    /// <summary>Creates a preflight request for explicitly staged Host-side paths.</summary>
-    /// <remarks>The Host validates paths and bytes. No controller path translation or file transfer is implied.</remarks>
+    /// <summary>Creates a preflight request for explicitly staged authored bytes on the Host.</summary>
+    /// <remarks>The Host validates paths and bytes. No controller path translation or file transfer is implied.
+    /// For prepared binary Docker sources, use the SHA-256 from the preparation receipt with the process execution API.</remarks>
     public WorkflowPreflightOptions AtHost(string hostManifest, string hostResultsDirectory, int jobs = 1)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hostManifest);

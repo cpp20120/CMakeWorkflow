@@ -13,6 +13,7 @@ internal static class CliApplication
 {
     internal static Task<int> ExecuteAsync(string[] args, CancellationToken ct) => args switch
     {
+        ["plugin", "author", string assembly, string output] => PluginCommand.AuthorAsync(assembly, output, ct),
         ["kit", .. string[] tail] => KitCommand.ExecuteAsync(tail, ct),
         ["format" or "lint" or "analyze", .. string[] tail] => ClangCommand.ExecuteAsync(args[0], tail, ct),
         ["project", .. string[] tail] => ProjectSdkCommand.ExecuteAsync(tail, ct),

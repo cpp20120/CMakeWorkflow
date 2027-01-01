@@ -50,7 +50,7 @@ dotnet run --project tests/CMakeWorkflow.Tooling.Tests -c Release --no-build -- 
 dotnet run --project tests/CMakeWorkflow.Tooling.Tests -c Release --no-build
 ```
 
-On each target machine, install the .NET 10 SDK, its NativeAOT prerequisites, CMake, Ninja, and a C compiler. Publish for that machine's RID and run the mixed Workspace smoke and optional live provisioning. These examples use Linux x64. Substitute `linux-arm64`, `osx-x64`, `osx-arm64`, `win-x64`, or `win-arm64` and use `CMakeWorkflow.exe` on Windows.
+On each target machine, install the .NET 10 SDK, CMake, Ninja, and a C compiler. Publish for that machine's RID and run the mixed Workspace smoke and optional live provisioning. These examples use Linux x64. Substitute `linux-arm64`, `osx-x64`, `osx-arm64`, `win-x64`, or `win-arm64` and use `CMakeWorkflow.exe` on Windows.
 
 ```sh
 dotnet publish src/CMakeWorkflow -c Release -r linux-x64 -o out/node-qualification -p:TreatWarningsAsErrors=true

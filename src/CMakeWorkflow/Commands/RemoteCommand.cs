@@ -1,3 +1,4 @@
+using CMakeWorkflow.Contracts.Docker;
 using CMakeWorkflow.Contracts.History;
 using System.Globalization;
 using System.Text.Json;
@@ -36,6 +37,8 @@ internal static class RemoteCommand
                                   Commands:
                                     provision plan|apply  (SSH.NET user-scoped Host installation; see remote provision help)
                                     start     --request-id ID --manifest REMOTE_FILE --manifest-sha256 SHA256 --results-dir REMOTE_DIR [--jobs N] [--only NODE]... [--history-db REMOTE_FILE | --history-default | --no-history]
+                                    docker-start --request-id ID --graph LOCAL_JSON --results-dir REMOTE_DIR [--manifest-base REMOTE_RELATIVE_DIR] [--jobs N]
+                                    docker-cleanup --operation ID
                                     start-binary --request-id ID --frame LOCAL_FILE --results-dir REMOTE_DIR [--manifest-base REMOTE_DIR] [--source-snapshot ID] [--jobs N] [--only NODE]... [--history-db REMOTE_FILE | --history-default | --no-history]
                                     find      --request-id ID
                                     status    --operation ID
@@ -53,7 +56,7 @@ internal static class RemoteCommand
                                   Default transport: OpenSSH, --destination USER@HOST [--ssh-executable PATH]
                                   SSH.NET transport: --transport sshnet --host HOST --user USER --key-file LOCAL_PRIVATE_KEY
                                     --host-key-sha256 SHA256:PIN [--port 22] (no ssh-agent or ~/.ssh/config)
-                                  All paths except --output, --store, --key-file and --frame refer to the REMOTE filesystem.
+                                  All paths except --output, --store, --key-file, --graph and --frame refer to the REMOTE filesystem.
                                   The Host must already be running.
                                   On a lost start response use 'find' with the SAME request ID; do not silently start again.
                                   No command reconnects or retries a failed RPC automatically.
@@ -75,7 +78,7 @@ internal static class RemoteCommand
         string action = args[0] is "script"
             ? throw new ArgumentException($"Unknown remote command 'script'.\n{Usage}")
             : args[0];
-        bool isStart = action is "start" or "start-binary";
+        bool isStart = action is "start" or "start-binary" or "docker-start";
         (string[] options, HistoryPolicy? historyPolicy) = isStart
             ? CliHistory.Parse(args[1..])
             : (args[1..], null);
@@ -115,6 +118,44 @@ internal static class RemoteCommand
                         HistoryPolicy = historyPolicy
                     }, ct);
                     Print(new RemoteStartReceipt(operation.OperationId, Require(values, "--request-id")),
+                        RemoteCliJson.Default.RemoteStartReceipt);
+                    return 0;
+                }
+            case "docker-cleanup":
+                {
+                    OperationOverview view = await client.Operations.GetOverviewAsync(Require(values, "--operation"), ct);
+                    DockerCleanupStatus[] rows = view.DockerCleanup is { } cleanup ? [.. cleanup] : [];
+                    Print(rows, RemoteCliJson.Default.DockerCleanupStatusArray);
+                    return rows.All(row => row.State == "completed") ? 0 : 4;
+                }
+            case "docker-start":
+                {
+                    string requestId = Require(values, "--request-id");
+                    await using FileStream graph = File.OpenRead(Require(values, "--graph"));
+                    if (graph.Length is < 1 or > Contracts.Workflows.WorkflowManifestPreparation.MaximumBytes)
+                    {
+                        throw new InvalidDataException("Expected a bounded Docker graph.");
+                    }
+
+                    byte[] bytes = new byte[(int)graph.Length];
+                    await graph.ReadExactlyAsync(bytes, ct);
+                    DockerWorkflowDefinition workflow = JsonSerializer.Deserialize(bytes,
+                        DockerWorkflowJson.Default.DockerWorkflowDefinition) ??
+                        throw new InvalidDataException("Missing Docker workflow.");
+                    if (workflow.Nodes.IsDefaultOrEmpty || !workflow.Nodes.Any(step => step.Docker is not null))
+                    {
+                        throw new InvalidDataException("Expected a Docker node.");
+                    }
+
+                    PreparedWorkflow prepared = await client.Workflows.PrepareDockerAsync(workflow,
+                        Require(values, "--results-dir"), values.GetValueOrDefault("--manifest-base", "."), ct);
+                    WorkflowOperation operation = await client.Executions.StartAsync(new("process", requestId,
+                        prepared.Manifest, prepared.ManifestSha256, (int)Number(values, "--jobs", 1, 1, 4096),
+                        prepared.ResultsDirectory)
+                    {
+                        HistoryPolicy = historyPolicy ?? new(HistoryPolicyMode.Default)
+                    }, ct);
+                    Print(new RemoteStartReceipt(operation.OperationId, requestId),
                         RemoteCliJson.Default.RemoteStartReceipt);
                     return 0;
                 }
@@ -237,7 +278,7 @@ internal static class RemoteCommand
 
     internal static (Dictionary<string, string> Options, List<string> Only) Parse(string action, string[] args)
     {
-        if (action is not ("start" or "start-binary" or "find" or "status" or "inspect" or "events" or "report"
+        if (action is not ("docker-start" or "docker-cleanup" or "start" or "start-binary" or "find" or "status" or "inspect" or "events" or "report"
             or "artifacts" or "download" or "stash" or "cancel" or "history-status" or "history-retry" or "script"))
         {
             throw new ArgumentException($"Unknown remote command '{action}'.\n{Usage}");
@@ -280,6 +321,8 @@ internal static class RemoteCommand
         string[] actionFlags = action switch
         {
             "start" => ["--request-id", "--manifest", "--manifest-sha256", "--results-dir", "--jobs"],
+            "docker-start" => ["--request-id", "--graph", "--manifest-base", "--results-dir", "--jobs"],
+            "docker-cleanup" => ["--operation"],
             "start-binary" =>
                 ["--request-id", "--frame", "--manifest-base", "--results-dir", "--jobs", "--source-snapshot"],
             "script" => ["--request-id", "--manifest-base", "--results-dir", "--jobs", "--timeout-seconds"],
@@ -363,6 +406,12 @@ internal static class RemoteCommand
 
                 _ = Number(values, "--jobs", 1, 1, 4096);
                 break;
+            case "docker-start":
+                _ = Require(values, "--graph");
+                _ = Require(values, "--request-id");
+                _ = Require(values, "--results-dir");
+                _ = Number(values, "--jobs", 1, 1, 4096);
+                break;
             case "start-binary":
                 _ = Require(values, "--request-id");
                 _ = Require(values, "--frame");
@@ -439,6 +488,7 @@ internal sealed record RemoteDownloadReceipt(
     string Sha256);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = true)]
+[JsonSerializable(typeof(DockerCleanupStatus[]))]
 [JsonSerializable(typeof(HistoryIndexStatus))]
 [JsonSerializable(typeof(OperationSnapshot))]
 [JsonSerializable(typeof(RecoverySnapshot))]

@@ -4,11 +4,18 @@
         <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
-        <PublishAot>true</PublishAot>
+        <PublishAot>false</PublishAot>
+        <PublishTrimmed>false</PublishTrimmed>
+        <PublishSingleFile>false</PublishSingleFile>
+        <TieredCompilation>true</TieredCompilation>
+        <TieredPGO>true</TieredPGO>
+        <SelfContained Condition="'$(RuntimeIdentifier)' != ''">true</SelfContained>
+        <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != '' and '$(PublishAot)' != 'true'">true</PublishReadyToRun>
         <InvariantGlobalization>true</InvariantGlobalization>
         <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     </PropertyGroup>
     <ItemGroup>
+        <ProjectReference Include="../CMakeWorkflow.Framework/CMakeWorkflow.Framework.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Ecosystems/CMakeWorkflow.Ecosystems.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Node.ProjectModel/CMakeWorkflow.Node.ProjectModel.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Node.Tooling/CMakeWorkflow.Node.Tooling.csproj"/>
@@ -18,6 +25,7 @@
     <ItemGroup>
         <Compile Include="Program.cs"/>
         <Compile Include="Commands/CliApplication.cs"/>
+        <Compile Include="Commands/PluginCommand.cs"/>
         <Compile Include="Commands/DeveloperCommand.cs"/>
         <Compile Include="Commands/ClangCommand.cs"/>
         <Compile Include="Commands/KitCommand.cs"/>
@@ -77,7 +85,7 @@
         <None Include="../../docs/legal/licenses/*.txt" CopyToPublishDirectory="PreserveNewest" TargetPath="licenses/%(Filename)%(Extension)"/>
         <None Include="../../docs/legal/prng-notices.md" CopyToPublishDirectory="PreserveNewest" TargetPath="prng-notices.md"/>
     </ItemGroup>
-    <!-- TraceEvent's ETL indexing uses reflection. Publish the decoder separately from the NativeAOT CLI. -->
+    <!-- TraceEvent's ETL indexing uses reflection. Publish the decoder separately from the main CLI. -->
     <Target Name="PublishEtwStackReader" AfterTargets="Publish"
             Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win-'))">
         <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)/../CMakeWorkflow.EtwStackReader/CMakeWorkflow.EtwStackReader.csproj&quot; -c $(Configuration) -r $(RuntimeIdentifier) --self-contained -p:TreatWarningsAsErrors=true -o &quot;$(PublishDir)/etw-stack-reader&quot;"/>

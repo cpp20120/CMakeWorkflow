@@ -1,0 +1,5 @@
+<Project>
+  <Target Name="Build">
+    <WriteLinesToFile File="managed.txt" Lines="MSBuild $(MSBuildVersion)" Overwrite="true" />
+  </Target>
+</Project>

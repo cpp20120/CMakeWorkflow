@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "domain": "process",
+  "nodes": [
+    {"id":"volume","docker":{"kind":"VolumeCreate"}},
+    {"id":"verify-volume","dependencies":["volume"],"docker":{"kind":"VolumeInspect"}},
+    {"id":"remove-volume","dependencies":["verify-volume"],"docker":{"kind":"VolumeRemove","authorizeRemoval":true}},
+    {"id":"network","dependencies":["remove-volume"],"docker":{"kind":"NetworkCreate"}},
+    {"id":"verify-network","dependencies":["network"],"docker":{"kind":"NetworkInspect"}},
+    {"id":"remove-network","dependencies":["verify-network"],"docker":{"kind":"NetworkRemove","authorizeRemoval":true}}
+  ]
+}

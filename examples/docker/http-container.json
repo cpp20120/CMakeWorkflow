@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "domain": "process",
+  "nodes": [
+    {
+      "id": "pull",
+      "docker": {
+        "kind": "ImagePull",
+        "image": "busybox:1.37",
+        "backend": "EngineHttp",
+        "endpoint": "unix:///var/run/docker.sock",
+        "daemonId": "REPLACE_WITH_DAEMON_ID"
+      },
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "image",
+      "dependencies": [
+        "pull"
+      ],
+      "docker": {
+        "kind": "ImageInspect",
+        "image": "busybox:1.37",
+        "backend": "EngineHttp",
+        "endpoint": "unix:///var/run/docker.sock",
+        "daemonId": "REPLACE_WITH_DAEMON_ID"
+      }
+    },
+    {
+      "id": "create",
+      "dependencies": [
+        "image"
+      ],
+      "docker": {
+        "kind": "ContainerCreate",
+        "image": "busybox:1.37",
+        "backend": "EngineHttp",
+        "endpoint": "unix:///var/run/docker.sock",
+        "daemonId": "REPLACE_WITH_DAEMON_ID"
+      },
+      "arguments": [
+        "echo",
+        "two words; literal"
+      ]
+    },
+    {
+      "id": "start",
+      "dependencies": [
+        "create"
+      ],
+      "docker": {
+        "kind": "ContainerStart",
+        "backend": "EngineHttp",
+        "endpoint": "unix:///var/run/docker.sock",
+        "daemonId": "REPLACE_WITH_DAEMON_ID"
+      }
+    },
+    {
+      "id": "wait",
+      "dependencies": [
+        "start"
+      ],
+      "docker": {
+        "kind": "ContainerWait",
+        "backend": "EngineHttp",
+        "endpoint": "unix:///var/run/docker.sock",
+        "daemonId": "REPLACE_WITH_DAEMON_ID"
+      },
+      "timeoutSeconds": 30
+    },
+    {
+      "id": "logs",
+      "dependencies": [
+        "wait"
+      ],
+      "docker": {
+        "kind": "ContainerLogs",
+        "backend": "EngineHttp",
+        "endpoint": "unix:///var/run/docker.sock",
+        "daemonId": "REPLACE_WITH_DAEMON_ID"
+      }
+    },
+    {
+      "id": "verify",
+      "dependencies": [
+        "logs"
+      ],
+      "docker": {
+        "kind": "ContainerInspect",
+        "backend": "EngineHttp",
+        "endpoint": "unix:///var/run/docker.sock",
+        "daemonId": "REPLACE_WITH_DAEMON_ID"
+      }
+    },
+    {
+      "id": "remove",
+      "dependencies": [
+        "verify"
+      ],
+      "docker": {
+        "kind": "ContainerRemove",
+        "authorizeRemoval": true,
+        "backend": "EngineHttp",
+        "endpoint": "unix:///var/run/docker.sock",
+        "daemonId": "REPLACE_WITH_DAEMON_ID"
+      }
+    }
+  ]
+}

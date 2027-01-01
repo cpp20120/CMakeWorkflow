@@ -22,7 +22,7 @@ jobs:
           for event in sched_switch sched_wakeup sched_wakeup_new; do
             test -r "/sys/kernel/tracing/events/sched/$event/format"
           done
-      - name: Publish the NativeAOT CLI and build replay fixtures
+      - name: Publish the CoreCLR R2R CLI and build replay fixtures
         run: |
           dotnet publish src/CMakeWorkflow -c Release -r linux-x64 -warnaserror -o out/p11/cli
           dotnet build tests/CMakeWorkflow.Profiling.Tests -c Release -warnaserror

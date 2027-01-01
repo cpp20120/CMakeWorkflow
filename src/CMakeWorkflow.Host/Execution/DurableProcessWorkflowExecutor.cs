@@ -83,6 +83,11 @@ internal static class DurableProcessWorkflowExecutor
                 return Task.CompletedTask;
             }, cancellationToken: cancellationToken,
             persistence: store.UsesNativeProcessCheckpoints ? new(store, operationId) : null);
+        if (plan.Nodes.Any(node => node.Docker is { CleanupOnExit: true }))
+        {
+            await DockerMaintenance.ReconcileAsync(store, operationId, CancellationToken.None);
+        }
+
         if (code is 0 or 1 or 130)
         {
             await RecoveryFaults.HitAsync("process-before-finalization", null, CancellationToken.None);
@@ -152,6 +157,11 @@ internal static class DurableProcessWorkflowExecutor
                 return Task.CompletedTask;
             }, cancellationToken: cancellationToken,
             persistence: store.UsesNativeProcessCheckpoints ? new(store, operationId) : null);
+        if (plan.Nodes.Any(node => node.Docker is { CleanupOnExit: true }))
+        {
+            await DockerMaintenance.ReconcileAsync(store, operationId, CancellationToken.None);
+        }
+
         if ((exitCode is 0 or 1 or 130) && store.GetDispatchCheckpoint(operationId) is not null)
         {
             await RecoveryFaults.HitAsync("process-before-finalization", null, CancellationToken.None);

@@ -4,9 +4,11 @@ using System.Text.Json;
 
 if (args.Length is < 1 or > 2)
 {
-    throw new ArgumentException("Supply the Linux NativeAOT CLI path and, optionally, the configured CMake build tree.");
+    throw new ArgumentException("Supply the Linux published CLI path and, optionally, the configured CMake build tree or --settled.");
 }
 
+bool settled = args is [_, "--settled"];
+int windowMilliseconds = settled ? 1000 : 250;
 string executable = Path.GetFullPath(args[0]);
 List<double> cli = [], host = [], idleCpu = [];
 List<long> idleRss = [];
@@ -63,10 +65,10 @@ for (int i = 0; i < 9; i++)
             host.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
         }
 
-        await Task.Delay(50);
+        await Task.Delay(settled ? 2000 : 50);
         server.Refresh();
         double before = server.TotalProcessorTime.TotalMilliseconds;
-        await Task.Delay(250);
+        await Task.Delay(windowMilliseconds);
         server.Refresh();
         if (sample)
         {
@@ -89,11 +91,11 @@ for (int i = 0; i < 9; i++)
 }
 
 Console.WriteLine(FormattableString.Invariant(
-    $"cli_catalog_ms={Median(cli):F3} host_endpoint_ms={Median(host):F3} host_idle_rss_bytes={Median(idleRss)} idle_250ms_cpu_ms={Median(idleCpu):F3}"));
+    $"cli_catalog_ms={Median(cli):F3} host_endpoint_ms={Median(host):F3} host_idle_rss_bytes={Median(idleRss)} idle_{windowMilliseconds}ms_cpu_ms={Median(idleCpu):F3}"));
 long distribution = Directory.EnumerateFiles(Path.GetDirectoryName(executable)!, "*", SearchOption.AllDirectories)
     .Sum(file => new FileInfo(file).Length);
 Console.WriteLine($"distribution_bytes={distribution} executable_bytes={new FileInfo(executable).Length} host_threads={Median(idleThreads)} host_fds={Median(idleFileDescriptors)}");
-if (args.Length == 2)
+if (args.Length == 2 && !settled)
 {
     await MeasureMatrixAsync(Path.GetFullPath(args[1]));
 }

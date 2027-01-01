@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "domain": "process",
+  "nodes": [
+    {"id":"up","docker":{"kind":"ComposeUp","compose":{}},"timeoutSeconds":120},
+    {"id":"healthy","dependencies":["up"],"docker":{"kind":"ComposeReady","compose":{}},"timeoutSeconds":45},
+    {"id":"test","dependencies":["healthy"],"docker":{"kind":"ComposeExec","compose":{},"service":"foundation"},"arguments":["true"]},
+    {"id":"down","dependencies":["test"],"docker":{"kind":"ComposeDown","compose":{},"authorizeRemoval":true}}
+  ]
+}
