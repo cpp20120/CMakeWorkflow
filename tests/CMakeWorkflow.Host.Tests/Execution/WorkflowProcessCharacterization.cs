@@ -450,6 +450,14 @@ internal static class WorkflowProcessTestWorker
 
         switch (args[0])
         {
+            case "echo-input":
+                await using (Stream input = Console.OpenStandardInput())
+                await using (Stream output = Console.OpenStandardOutput())
+                {
+                    await input.CopyToAsync(output);
+                }
+
+                return 0;
             case "resource-burn":
                 {
                     byte[] resident = new byte[32 * 1024 * 1024];

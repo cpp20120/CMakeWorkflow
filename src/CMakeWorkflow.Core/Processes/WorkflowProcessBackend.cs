@@ -26,7 +26,10 @@ internal static class WorkflowProcessBackend
         Stream StandardOutput,
         Stream StandardError,
         Action<ProcessResourceUsage?>? ResourcesCompleted = null,
-        Action<LifecycleObservation>? Observe = null);
+        Action<LifecycleObservation>? Observe = null)
+    {
+        internal ReadOnlyMemory<byte> StandardInput { get; init; }
+    }
 
     internal enum LifecycleStage
     {
@@ -119,7 +122,6 @@ internal static class WorkflowProcessBackend
             }
 
             resourceTask = resources.ObserveAsync(resourceStop.Token);
-            process.StandardInput.Close();
 
 #pragma warning disable CA2000 // These handles transfer into the monitored cleanup path, which stops workers and aggregates disposal failures.
             CancellationTokenSource heartbeatCancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -176,7 +178,8 @@ internal static class WorkflowProcessBackend
             stderrCopy.Task = PumpAsync(process.StandardError.BaseStream,
                 specification.StandardError, stderrCopy,
                 () => Volatile.Read(ref cleanupStarted) != 0, stopToken: pumpCancellation.Token);
-            Task copyJoin = Task.WhenAll(stdoutCopy.Task!, stderrCopy.Task!);
+            Task input = WriteInputAsync(process, specification.StandardInput, pumpCancellation.Token);
+            Task copyJoin = Task.WhenAll(stdoutCopy.Task!, stderrCopy.Task!, input);
             copiesTask = copyJoin;
             durationEligible = true;
             Task processExit = process.WaitForExitAsync(operationWaitCancellation.Token);
@@ -184,7 +187,8 @@ internal static class WorkflowProcessBackend
             bool processExited = false;
             bool stdoutDone = false;
             bool stderrDone = false;
-            while (!processExited || !stdoutDone || !stderrDone)
+            bool inputDone = false;
+            while (!processExited || !stdoutDone || !stderrDone || !inputDone)
             {
                 List<Task> waiters = new(4);
                 if (!processExited)
@@ -200,6 +204,11 @@ internal static class WorkflowProcessBackend
                 if (!stderrDone)
                 {
                     waiters.Add(stderrCopy.Task!);
+                }
+
+                if (!inputDone)
+                {
+                    waiters.Add(input);
                 }
 
                 Task completed;
@@ -221,6 +230,11 @@ internal static class WorkflowProcessBackend
                     processExited = true;
                     specification.Observe?.Invoke(new(LifecycleStage.CompletionObserved, ExitCode: process.ExitCode));
                     completionObserved = true;
+                }
+                else if (!inputDone && ReferenceEquals(completed, input))
+                {
+                    await input;
+                    inputDone = true;
                 }
                 else if (!stdoutDone && ReferenceEquals(completed, stdoutCopy.Task))
                 {
@@ -382,9 +396,7 @@ internal static class WorkflowProcessBackend
 #pragma warning disable CA1031 // This failure boundary records or aggregates the primary and cleanup failures before returning a domain result.
             catch
             {
-                // WhenAll is derived only from the two pumps already classified
-                // above. Await it to observe its exception without reporting the
-                // same member failures a second time.
+                // Observe the aggregate after handling individual stream failures.
             }
 #pragma warning restore CA1031
         }
@@ -679,6 +691,22 @@ internal static class WorkflowProcessBackend
             failures.Add(error);
         }
 #pragma warning restore CA1031
+    }
+
+    private static async Task WriteInputAsync(Process process, ReadOnlyMemory<byte> input,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (!input.IsEmpty)
+            {
+                await process.StandardInput.BaseStream.WriteAsync(input, cancellationToken);
+            }
+        }
+        finally
+        {
+            process.StandardInput.Close();
+        }
     }
 
     private static void TryCloseStandardOutput(Process process, List<Exception> failures)

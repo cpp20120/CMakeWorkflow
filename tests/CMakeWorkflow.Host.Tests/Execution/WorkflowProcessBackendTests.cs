@@ -128,6 +128,21 @@ internal static class WorkflowProcessBackendTests
             throw new UnreachableException("Linux resource observations lost descendant attribution.");
         }
 
+        startInfo.ArgumentList.Clear();
+        startInfo.ArgumentList.Add(typeof(WorkflowProcessBackendTests).Assembly.Location);
+        startInfo.ArgumentList.Add("--workflow-process-worker");
+        startInfo.ArgumentList.Add("echo-input");
+        byte[] payload = new byte[512 * 1024];
+        System.Security.Cryptography.RandomNumberGenerator.Fill(payload);
+        await using MemoryStream echoed = new();
+        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(30));
+        WorkflowProcessBackend.Outcome echo = await WorkflowProcessBackend.RunAsync(
+            new(startInfo, echoed, Stream.Null) { StandardInput = payload }, null, _ => { }, deadline.Token);
+        if (echo.ExitCode != 0 || !echoed.ToArray().AsSpan().SequenceEqual(payload))
+        {
+            throw new UnreachableException("Supervised stdin round trip failed.");
+        }
+
         Console.WriteLine("Neutral workflow process backend direct checks passed.");
     }
 
