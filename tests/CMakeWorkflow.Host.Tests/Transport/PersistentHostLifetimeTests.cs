@@ -32,7 +32,8 @@ internal static class PersistentHostLifetimeTests
         System.Reflection.Assembly composition = typeof(HostCommand).Assembly;
         if (composition != typeof(Developer.LocalDeveloperHost).Assembly || composition == runtime ||
             runtime.GetReferencedAssemblies().Any(reference => reference.Name is
-                "CMakeWorkflow.Hosting" or "Microsoft.Extensions.Hosting" or
+                "CMakeWorkflow.Hosting" or "CMakeWorkflow.Framework" or "CMakeWorkflow.PluginSdk" or
+                "Microsoft.Extensions.Hosting" or
                 "Microsoft.Extensions.Hosting.Abstractions" or "Microsoft.Extensions.Hosting.WindowsServices" or
                 "Microsoft.Extensions.Logging" or "Microsoft.Extensions.Logging.Console" or
                 "Microsoft.Extensions.Configuration" or "Microsoft.Extensions.Configuration.Abstractions"))

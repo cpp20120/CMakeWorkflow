@@ -9,6 +9,8 @@
         <InternalsVisibleTo Include="CMakeWorkflow.Host.Tests"/>
         <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.0"/>
         <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.0"/>
+        <ProjectReference Include="../CMakeWorkflow.Framework/CMakeWorkflow.Framework.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.PluginSdk/CMakeWorkflow.PluginSdk.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Client/CMakeWorkflow.Client.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
