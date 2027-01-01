@@ -1,8 +1,7 @@
 # Remote CLI (Stage E)
 
 The `remote` commands are a **single-connection frontend** to the existing
-`CMakeWorkflow.Client` SDK. They never start an SSH daemon, create a Host, upload
-manifests or retry a lost RPC. A **persistent** Linux Host must already be
+`CMakeWorkflow.Client` SDK. They never start an SSH daemon, create a Host or retry a lost RPC. The docker-start and start-binary commands stage local input through the Host RPC. A **persistent** Linux Host must already be
 running and its Unix socket must be accessible to the SSH user.
 
 All arguments are explicit, and output is JSON. The SSH destination is a host
@@ -60,3 +59,17 @@ password or private key is read from workflow JSON.
 
 For fetching a pinned Git revision, staging its source and running a single
 configure/build/CTest/benchmark workflow remotely, see [Git experiments](../workflows/experiments.md).
+
+## Docker submission and reconnect
+
+Initialize the workspace on the remote Host and place examples/docker/compose.yaml there. [Provision the worker](../workflows/docker.md#provisioning-a-host-release) on the Host. Copy examples/docker/remote-worker.json to the controller and replace every REPLACE_WITH_DAEMON_ID with the Engine ID observed from the Host. The example uses its local Unix socket. Use a trusted project and a unique request ID. The following Bash example uses an existing OpenSSH alias with a pinned host key.
+
+```bash
+connection=(--destination devbox --endpoint /home/me/.cmwf/host.sock --workspace /home/me/project)
+CMakeWorkflow remote docker-start "${connection[@]}" --request-id integration-101 \
+  --graph ./remote-worker.json --results-dir /home/me/project/run-101
+CMakeWorkflow remote find "${connection[@]}" --request-id integration-101
+CMakeWorkflow remote docker-cleanup "${connection[@]}" --operation OPERATION_ID
+```
+
+Only --graph refers to a local workflow file. The Host stages a typed process manifest, not the Compose files, Dockerfiles, source tree, credentials or bind data. --manifest-base selects an existing Host workspace-relative base. Use the same connection flags for SSH.NET as for remote start. Each command opens its own connection. After a lost reply use find with the original ID. Never submit the graph again just because a reply is missing. Inspect recovery before cancellation and supply the observed revision. Cleanup status uses the operation overview and returns exit 4 when any intent remains pending. An empty list means no registered intent. Reconnecting initializes workspace recovery without replaying workload mutations.

@@ -6,6 +6,8 @@ on:
       - '**/*Docker*'
       - '**/Docker/**'
       - 'src/ComposeWorker/**'
+      - 'src/CMakeWorkflow/Commands/RemoteCommand.cs'
+      - 'src/CMakeWorkflow.Client/Provisioning/SshNetHostProvisioner.cs'
       - 'examples/docker/**'
       - 'examples/scripting/docker/**'
       - 'schemas/docker-workflow-v1.schema.json'
@@ -47,18 +49,30 @@ jobs:
         with:
           go-version-file: src/ComposeWorker/go.mod
           cache-dependency-path: src/ComposeWorker/go.sum
-      - name: Verify the official Compose SDK and build the isolated worker
+      - run: dotnet build src/CMakeWorkflow -c Release -warnaserror
+      - name: Verify and provision the official Compose SDK alongside the Host
         working-directory: src/ComposeWorker
         run: |
           go mod download
           go mod verify
           go test -mod=readonly ./...
-          go build -mod=readonly -trimpath -o "$RUNNER_TEMP/cmwf-compose-v1" .
-          echo "CMWF_COMPOSE_WORKER=$RUNNER_TEMP/cmwf-compose-v1" >> "$GITHUB_ENV"
-          echo "CMWF_COMPOSE_WORKER_SHA256=$(sha256sum "$RUNNER_TEMP/cmwf-compose-v1" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          publish="$GITHUB_WORKSPACE/src/CMakeWorkflow/bin/Release/net10.0"
+          go run -mod=readonly ./cmd/provision --publish "$publish"
+          echo "CMWF_COMPOSE_WORKER=$publish/cmwf-compose-v1" >> "$GITHUB_ENV"
+          echo "CMWF_COMPOSE_WORKER_SHA256=$(cat "$publish/cmwf-compose-v1.sha256")" >> "$GITHUB_ENV"
       - run: docker version
       - run: docker compose version
       - run: dotnet run -c Release --project tests/CMakeWorkflow.Host.Tests -- --docker-live
+      - name: SSH reconnect, abrupt Host restart and mutual TLS against the Linux daemon
+        working-directory: src/ComposeWorker
+        run: |
+          unset CMWF_COMPOSE_WORKER CMWF_COMPOSE_WORKER_SHA256
+          export CMWF_TEST_HOST_EXE="$GITHUB_WORKSPACE/src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow"
+          export CMWF_TEST_DOCKER_ID="$(docker info --format '{{.ID}}')"
+          export CMWF_TEST_SSHD=/usr/sbin/sshd
+          test -x "$CMWF_TEST_SSHD"
+          test -n "$CMWF_TEST_DOCKER_ID"
+          go test -count=1 -mod=readonly -v -run 'TestSSHReconnect|TestRemoteEngine' .
       - run: dotnet publish tests/CMakeWorkflow.Scripting.AotSmoke -r linux-x64 -c Release -warnaserror -o out/p14
       - run: out/p14/CMakeWorkflow.Scripting.AotSmoke --self-test
   mixed:

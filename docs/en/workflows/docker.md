@@ -145,6 +145,26 @@ CMakeWorkflow workflow docker run . worker.json results-worker worker-1 --jobs 1
 
 The example probes the SDK and loads the dependency graph with profile test. It starts no services. Use backend ComposeWorker with ComposeVersion or ComposeConfig without a context, endpoint or daemonId. The worker projects only service names and dependency conditions. Use trusted local projects. The official SDK processes Compose includes and environment files.
 
-For managed runs specify the same local endpoint, daemonId and compose selection on every service operation. Set cleanupOnExit on ComposeUp. ComposeReady starts and waits for the existing project. ComposeStart, ComposeStop, ComposeRestart, ComposePs and ComposeExec require the managed ComposeUp ancestor. The Host reconciles standard container and network members on exit. Explicit down, job, logs, build and pull still need Cli. Choose the same backend throughout the lifecycle.
+For managed runs specify the same endpoint, daemonId and compose selection on every service operation. Set cleanupOnExit on ComposeUp. ComposeReady starts and waits for the existing project. ComposeStart, ComposeStop, ComposeRestart, ComposePs and ComposeExec require the managed ComposeUp ancestor. The Host reconciles standard container and network members on exit. ComposeLogs and ComposeDown also require that ancestor. Down requires authorizeRemoval and checks managed project members before calling the SDK. It preserves volumes. A standalone ComposeJob requires service and cleanupOnExit. It propagates the selected service exit code. Choose at most one managed Up or Job per graph. ComposeBuild and ComposePull are independent pinned image operations. Use explicit image tags for builds consumed by another project because managed project IDs are random. Choose the same backend throughout the lifecycle.
 
-Worker v1 is one supervised process per node. The JSON request travels in a single argument with a 24 KiB cap. Never include secrets in arguments. Captured exec stdout is limited to 5 MiB. SDK diagnostics and service stderr are discarded. Protocol rejection exits 64 or 65, SDK or target failure exits 70. There is no automatic switch to CLI on failure. As with all managed Compose runs, cancellation can leave interrupted state requiring inspection.
+Worker v1 is one supervised process per node. The JSON request travels in a single argument with a 24 KiB cap. Never include secrets in arguments. Captured exec, job and log output is limited to 5 MiB. SDK diagnostics and service stderr are discarded. Protocol rejection exits 64 or 65, SDK or target failure exits 70. There is no automatic switch to CLI on failure. As with all managed Compose runs, cancellation can leave interrupted state requiring inspection.
+
+### Provisioning a Host release
+
+Build the worker once into a fresh publish directory that already contains CMakeWorkflow. From src/ComposeWorker run the following command using a trusted Go toolchain and a reviewed checkout.
+
+```console
+go run -mod=readonly ./cmd/provision --publish /absolute/release --goos linux --goarch amd64
+```
+
+The installer builds from the pinned module graph, emits cmwf-compose-v1 and its SHA-256 sidecar and refuses to replace files. Use a fresh release for upgrades or after an interrupted install. Keep this directory and its parents protected from workspace writers. The digest checks integrity within a trusted distribution. It does not authenticate a replacement of both files. Existing environment overrides take precedence and must be set as a pair. With neither override, the Host discovers the adjacent worker automatically. SSH.NET provision plan/apply includes both files in the release digest and gives the worker owner execute permission. No remote Go installation is needed.
+
+### Remote Docker
+
+Choose a remote Host over SSH for workspaces already colocated with Docker. See [remote Docker submission](../host/remote-cli.md#docker-submission-and-reconnect). For a separate daemon configure the following on the trusted Host before starting it.
+
+- CMWF_DOCKER_HTTPS_ENDPOINT is the exact allowed HTTPS origin with an explicit port, for example https://engine.example.org:2376.
+- CMWF_DOCKER_TLS_DIRECTORY is an absolute protected directory containing ca.pem, cert.pem and key.pem. EngineHttp and ComposeWorker use these for mutual TLS. ComposeWorker requires all three for HTTPS. With no TLS directory, EngineHttp uses platform server trust only. Keep keys outside build contexts, projects and History. The private root policy checks hostname and certificate validity without online revocation checks. Rotate certificates and trust roots through the Host operator.
+- CMWF_DOCKER_REMOTE_ROOT is the absolute daemon-side copy of the selected Compose working directory. Stage it independently before using bind mounts. The worker maps each resolved project-local bind source by relative suffix. It refuses out-of-tree sources and remote Compose file secrets/configs. Protect both trees against symlink substitution. Mapping is lexical and does not synchronize files or authorize access outside the operator's trusted daemon. Use Linux paths on both sides.
+
+Repeat the exact endpoint and daemonId on every related service node. Version probes establish identity. A failed operation is never retried automatically. Only authorized cleanup may be retried after reconnect. The supported SSH topology is SSH to the Host with an endpoint reachable there. A raw ssh:// daemon URI is unsupported.

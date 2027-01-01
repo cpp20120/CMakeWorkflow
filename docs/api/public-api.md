@@ -2170,4 +2170,6 @@ P14 also adds DockerBackend, DockerExecutionSpec.Backend, DaemonId and CleanupOn
 
 EngineHttp accepts ImageBuild, ImagePull, ImageInspect, container lifecycle operations including logs and exec, and network and volume create/inspect/remove. The existing AuthorizeRemoval flag and matching inspection dependency are required for explicit removal. CleanupOnExit excludes volumes. See [HTTP build and registry restrictions](../en/workflows/docker.md#http-image-and-container-operations).
 
-DockerBackend.ComposeWorker opts into the [Compose SDK worker](../en/workflows/docker.md#optional-official-compose-sdk-worker). Version and project config need no daemon binding. Managed service operations require a pinned local daemon and cleanup on ComposeUp. Unsupported choices fail admission.
+DockerBackend.ComposeWorker opts into the [Compose SDK worker](../en/workflows/docker.md#optional-official-compose-sdk-worker). Version and project config need no daemon binding. Managed service operations require a pinned daemon and cleanup on ComposeUp or ComposeJob. Unsupported choices fail admission.
+
+The remote CLI adds docker-start and docker-cleanup on the existing OpenSSH, SSH.NET and local Host transports. C# callers use PrepareDockerAsync, Executions.StartAsync with domain process and Operations.GetOverviewAsync. The worker supports ComposeJob with service and CleanupOnExit, ComposeDown with AuthorizeRemoval, ComposeLogs and pinned build/pull. See [remote submission](../en/host/remote-cli.md#docker-submission-and-reconnect).
