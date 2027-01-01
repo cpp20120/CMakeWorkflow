@@ -42,7 +42,7 @@ jobs:
           dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll
           --incremental-checkpoint-tests
 
-      - name: Publish production NativeAOT CLI and Host
+      - name: Publish production CoreCLR R2R CLI and Host
         run: >
           dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj
           -c Release -r linux-x64 -o out/native

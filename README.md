@@ -8,6 +8,8 @@ It provides explicit DAG planning, durable operation tracking, crash recovery, p
 
 CMake and Ninja manage native builds. CMakeWorkflow coordinates the operations around them.
 
+[Production publishing with CoreCLR and ReadyToRun](docs/adr/0032-coreclr-readytorun.md)
+
 ## Build from source
 
 ```sh

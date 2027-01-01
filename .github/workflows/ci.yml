@@ -268,14 +268,16 @@ jobs:
             throw 'Unexpected Windows host setting in plan'
           }
           Write-Host 'Windows env plan JSON smoke passed (read-only).'
-      - name: Publish NativeAOT CLI and Host
+      - name: Publish CoreCLR R2R CLI and Host
         shell: pwsh
         run: dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r ${{ matrix.rid }} -o out/native -p:Version=$env:SDK_VERSION -p:TreatWarningsAsErrors=true
+      - name: Verify published runtime and ReadyToRun headers
+        run: dotnet run --file tools/scripts/verify-production.cs -c Release -p:TreatWarningsAsErrors=true -- out/native
       - name: Publish isolated Linux perf and CTF worker
         if: runner.os == 'Linux'
         run: dotnet publish src/CMakeWorkflow.PerfToolkitReader -c Release -r ${{ matrix.rid }} --self-contained -o out/native/perf-toolkit-reader -warnaserror
       - *install_perf_replay
-      - name: NativeAOT CLI binary perf and legacy evidence acceptance
+      - name: CoreCLR R2R CLI binary perf and legacy evidence acceptance
         if: runner.os == 'Linux'
         run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --perf-toolkit-native-test out/native/${{ matrix.executable }} tests/fixtures/profile-microsoft/cpu-fp.perf.data
       - name: Install pinned Perfetto Trace Processor
@@ -287,58 +289,58 @@ jobs:
           curl --fail --location --retry 3 https://commondatastorage.googleapis.com/perfetto-luci-artifacts/v51.2/linux-amd64/trace_processor_shell --output "$binary"
           printf '%s  %s\n' 9e70b7c057d906b25a44b42638f1ed87bc38ee11610e199375ec10b0fedcc7ff "$binary" | sha256sum --check
           chmod u+x "$binary"
-      - name: NativeAOT CTF, Perfetto and normalized History acceptance
+      - name: CoreCLR R2R CTF, Perfetto and normalized History acceptance
         if: runner.os == 'Linux'
         run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --trace-format-test out/native/${{ matrix.executable }} tests/fixtures/profile-formats
-      - name: Persistent daemon external NativeAOT acceptance
+      - name: Persistent daemon external CoreCLR R2R acceptance
         run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --host-daemon-acceptance out/native/${{ matrix.executable }}
-      - name: NativeAOT fuzz campaign, corpus merge and History
+      - name: CoreCLR R2R fuzz campaign, corpus merge and History
         if: runner.os == 'Linux'
         run: dotnet tests/CMakeWorkflow.Campaigns.Tests/bin/Release/net10.0/CMakeWorkflow.Campaigns.Tests.dll --native-fuzz-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
-      - name: NativeAOT historical schedule storage migration
+      - name: CoreCLR R2R historical schedule storage migration
         run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --native-schedule-migration-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
-      - name: NativeAOT pipeline storage migration and commit interruption
+      - name: CoreCLR R2R pipeline storage migration and commit interruption
         run: dotnet tests/CMakeWorkflow.Pipelines.Persistence.Tests/bin/Release/net10.0/CMakeWorkflow.Pipelines.Persistence.Tests.dll --pipeline-native-migration-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
-      - name: NativeAOT workflow archive, CAS collection and interrupted receipt import
+      - name: CoreCLR R2R workflow archive, CAS collection and interrupted receipt import
         run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --workflow-archive-tests out/native/${{ matrix.executable }} --fault-cli out/recovery-cli/${{ matrix.executable }}
-      - name: NativeAOT binary workflow admission and interrupted Host recovery
+      - name: CoreCLR R2R binary workflow admission and interrupted Host recovery
         if: runner.os == 'Linux' || runner.os == 'Windows'
         run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --binary-workflow-wire-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
-      - name: NativeAOT standalone authority and historical report compatibility
+      - name: CoreCLR R2R standalone authority and historical report compatibility
         if: runner.os == 'Linux'
         run: dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll out/native/CMakeWorkflow --artifacts
-      - name: NativeAOT Workspace reference and retention inspection
+      - name: CoreCLR R2R Workspace reference and retention inspection
         if: runner.os == 'Linux'
         run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --workspace-graph-cli-tests out/native/${{ matrix.executable }}
-      - name: NativeAOT Workspace retention authority and interrupted mutations
+      - name: CoreCLR R2R Workspace retention authority and interrupted mutations
         run: >-
           dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build --
           --workspace-retention-cli-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
-      - name: NativeAOT Workspace collection planning and reviewed receipt recovery
+      - name: CoreCLR R2R Workspace collection planning and reviewed receipt recovery
         run: >-
           dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build --
           --workspace-collection-cli-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
-      - name: NativeAOT Workspace collection execution and interruption recovery
+      - name: CoreCLR R2R Workspace collection execution and interruption recovery
         run: >-
           dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build --
           --workspace-collection-execution-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
-      - name: NativeAOT Workspace archive, restoration and retirement
+      - name: CoreCLR R2R Workspace archive, restoration and retirement
         run: >-
           dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build --
           --workspace-lifecycle-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
-      - name: NativeAOT campaign recovery and uncertain retention
+      - name: CoreCLR R2R campaign recovery and uncertain retention
         if: runner.os == 'Linux'
         run: >-
           dotnet tests/CMakeWorkflow.Campaigns.Tests/bin/Release/net10.0/CMakeWorkflow.Campaigns.Tests.dll
           --campaign-recovery-tests "$PWD/out/native/${{ matrix.executable }}" "$PWD/out/recovery-cli/${{ matrix.executable }}"
-      - name: NativeAOT Workspace adoption and commit interruption
+      - name: CoreCLR R2R Workspace adoption and commit interruption
         if: runner.os == 'Linux'
         run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --workspace-adoption-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
-      - name: NativeAOT offline storage backup and restore
+      - name: CoreCLR R2R offline storage backup and restore
         run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --deployment-lifecycle-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.executable }}
-      - name: NativeAOT mixed Workspace discovery and toolchain planning
+      - name: CoreCLR R2R mixed Workspace discovery and toolchain planning
         run: dotnet tests/CMakeWorkflow.IntegrationTests/bin/Release/net10.0/CMakeWorkflow.IntegrationTests.dll out/native/${{ matrix.executable }} --node-foundation
-      - name: NativeAOT toolchain catalog
+      - name: CoreCLR R2R toolchain catalog
         shell: pwsh
         run: |
           $catalog = & out/native/${{ matrix.executable }} tooling catalog | ConvertFrom-Json
@@ -352,24 +354,24 @@ jobs:
               throw "Installed Windows toolchain discovery failed"
             }
           }
-      - name: NativeAOT Project SDK P0 and P1
+      - name: CoreCLR R2R Project SDK P0 and P1
         if: runner.os != 'Windows'
         shell: bash
         run: |
           bash tests/infrastructure/project-sdk/run-tests.sh "$PWD/out/native/${{ matrix.executable }}"
           bash tests/infrastructure/project-sdk/run-p1-tests.sh "$PWD/out/native/${{ matrix.executable }}"
-      - name: NativeAOT toolchain resolution without provisioning
+      - name: CoreCLR R2R toolchain resolution without provisioning
         if: runner.os == 'Linux'
         shell: bash
         run: bash tests/infrastructure/toolchain-p2/run-tests.sh "$PWD/out/native/${{ matrix.executable }}"
-      - name: NativeAOT Project SDK P3 configuration and matrix
+      - name: CoreCLR R2R Project SDK P3 configuration and matrix
         if: runner.os != 'Windows'
         shell: bash
         run: |
           options=()
           if [[ "$RUNNER_OS" == Linux ]]; then options+=(--sanitizers); fi
           bash tests/infrastructure/configuration/run-tests.sh "$PWD/out/native/${{ matrix.executable }}" "${options[@]}"
-      - name: NativeAOT Runtime and Interop SDK integration
+      - name: CoreCLR R2R Runtime and Interop SDK integration
         if: runner.os != 'Windows'
         shell: bash
         run: bash tests/infrastructure/sdk-ecosystem/run-tests.sh "$PWD/out/native/${{ matrix.executable }}" core
@@ -467,15 +469,15 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: out/sdk-aot/${{ matrix.consumer }} --experiment-planner
-      - name: NativeAOT Host IPC smoke
+      - name: CoreCLR R2R Host IPC smoke
         shell: pwsh
         run: ./tools/scripts/ci-native-smoke.ps1 -Cli out/native/${{ matrix.executable }} -Consumer out/sdk-aot/${{ matrix.consumer }}
-      - name: Publish isolated NativeAOT RPC cancellation test Host
+      - name: Publish isolated CoreCLR R2R RPC cancellation test Host
         run: dotnet publish src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -r ${{ matrix.rid }} -p:RpcCancellationTesting=true -p:TreatWarningsAsErrors=true --artifacts-path out/rpc-test-artifacts -o out/rpc-test-native
-      - name: NativeAOT in-flight request cancellation
+      - name: CoreCLR R2R in-flight request cancellation
         shell: pwsh
         run: ./tools/scripts/ci-native-smoke.ps1 -Cli out/rpc-test-native/${{ matrix.executable }} -Consumer out/sdk-aot/${{ matrix.consumer }} -InFlight -LogDirectory out/smoke-logs/inflight
-      - name: NativeAOT smoke
+      - name: CoreCLR R2R smoke
         shell: bash
         env:
           CLI: out/native/${{ matrix.executable }}

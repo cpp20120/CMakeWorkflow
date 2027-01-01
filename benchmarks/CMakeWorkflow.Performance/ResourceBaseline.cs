@@ -45,7 +45,7 @@ internal static partial class ResourceBaseline
         string scratch = Directory.CreateDirectory(Path.Combine(destination, "scratch")).FullName;
         string setup = Path.Combine(scratch, "fixture");
         IReadOnlyList<(string Name, string Path)> variants =
-            [("framework-dependent", Path.GetFullPath(framework)), ("nativeaot", Path.GetFullPath(native))];
+            [("framework-dependent", Path.GetFullPath(framework)), ("readytorun", Path.GetFullPath(native))];
         object provenance = await Measurement.ProvenanceAsync(
             Options.Parse(["--iterations", "7", "--warmup", "2"]), ct);
         await Campaign.WriteJsonAsync(Path.Combine(destination, "provenance.json"), new
@@ -92,9 +92,9 @@ internal static partial class ResourceBaseline
                 await DurableAsync(variants, destination, args[0] == "soak", deadline);
                 break;
             case "churn":
-                await Campaign.RunAsync(Options.Parse(["--mode", "host", "--host-mode", "nativeaot", "--host",
+                await Campaign.RunAsync(Options.Parse(["--mode", "host", "--host-mode", "readytorun", "--host",
                     variants[1].Path, "--nodes", "64", "--clients", "4", "--operations", "8",
-                    "--iterations", "1", "--churn", "true", "--output", Path.Combine(destination, "nativeaot-64")]), deadline);
+                    "--iterations", "1", "--churn", "true", "--output", Path.Combine(destination, "readytorun-64")]), deadline);
                 break;
             default:
                 throw new InvalidOperationException("Unknown baseline section.");
@@ -134,7 +134,7 @@ internal static partial class ResourceBaseline
     {
         foreach ((string runtime, string cli) in variants)
         {
-            if (soak && runtime != "nativeaot")
+            if (soak && runtime != "readytorun")
             {
                 continue;
             }
@@ -143,7 +143,7 @@ internal static partial class ResourceBaseline
             {
                 string[] options =
                 [
-                    "--mode", "host", "--host-mode", runtime == "nativeaot" ? "nativeaot" : "jit", "--host", cli,
+                    "--mode", "host", "--host-mode", runtime == "framework-dependent" ? "jit" : runtime, "--host", cli,
                     "--nodes", nodes.ToString(CultureInfo.InvariantCulture), "--iterations", soak ? "1" : "3",
                     "--warmup", soak ? "0" : "1", "--clients", soak ? "4" : "1", "--operations", soak ? "1000" : "1",
                     "--cache", "warm", "--reconnect", "true", "--output",

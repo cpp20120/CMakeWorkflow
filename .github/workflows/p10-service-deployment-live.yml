@@ -55,11 +55,11 @@ jobs:
           printf 'CMWF_SERVICE_ENDPOINT=%s/.cmw/rpc.sock\n' "$HOME" >> "$GITHUB_ENV"
       - name: Build strict acceptance harness
         run: dotnet build tests/CMakeWorkflow.Host.Tests -c Release -warnaserror -o out/service-harness
-      - name: Publish strict NativeAOT executable (Linux)
+      - name: Publish strict CoreCLR R2R executable (Linux)
         if: runner.os == 'Linux'
         run: dotnet publish src/CMakeWorkflow -c Release -r ${{ matrix.rid }} -o out/service-v1 -warnaserror -p:TreatWarningsAsErrors=true
       # Same .NET 10 dsymutil boundary as P13: use embedded symbols for live qualification, not release packaging.
-      - name: Publish strict NativeAOT executable (macOS)
+      - name: Publish strict CoreCLR R2R executable (macOS)
         if: runner.os == 'macOS'
         run: dotnet publish src/CMakeWorkflow -c Release -r ${{ matrix.rid }} -o out/service-v1 -warnaserror -p:TreatWarningsAsErrors=true -p:StripSymbols=false
       - name: Qualify distinct versioned bundles

@@ -4,7 +4,7 @@ using System.Text.Json;
 
 if (args.Length is < 1 or > 2)
 {
-    throw new ArgumentException("Supply the Linux NativeAOT CLI path and, optionally, the configured CMake build tree.");
+    throw new ArgumentException("Supply the Linux published CLI path and, optionally, the configured CMake build tree.");
 }
 
 string executable = Path.GetFullPath(args[0]);
