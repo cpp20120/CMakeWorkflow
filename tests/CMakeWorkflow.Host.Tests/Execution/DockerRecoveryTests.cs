@@ -83,7 +83,7 @@ internal static class DockerRecoveryTests
     internal static async Task CrashLedgerWorkerAsync(string database, string marker)
     {
         using SqliteConnection connection = CreateFixtureConnection(database, SqliteOpenMode.ReadWrite);
-        connection.Open();
+        await connection.OpenAsync(CancellationToken.None);
         using SqliteCommand command = connection.CreateCommand();
         // Force a dirty page spill while the durable rollback journal is live.
         command.CommandText = """
@@ -92,7 +92,7 @@ internal static class DockerRecoveryTests
                               BEGIN IMMEDIATE;
                               UPDATE crash_fixture SET value=randomblob(1048576);
                               """;
-        _ = command.ExecuteNonQuery();
+        _ = await command.ExecuteNonQueryAsync(CancellationToken.None);
         await File.WriteAllTextAsync(marker + ".tmp", "ready");
         File.Move(marker + ".tmp", marker);
         await Task.Delay(Timeout.InfiniteTimeSpan);
@@ -114,12 +114,12 @@ internal static class DockerRecoveryTests
             using (SqliteConnection connection = CreateFixtureConnection(database, SqliteOpenMode.ReadWrite))
             using (SqliteCommand command = connection.CreateCommand())
             {
-                connection.Open();
+                await connection.OpenAsync(CancellationToken.None);
                 command.CommandText = """
                                       CREATE TABLE crash_fixture(value BLOB NOT NULL);
                                       INSERT INTO crash_fixture VALUES(zeroblob(1048576));
                                       """;
-                _ = command.ExecuteNonQuery();
+                _ = await command.ExecuteNonQueryAsync(CancellationToken.None);
             }
 
             string marker = Path.Combine(root, "dirty");
@@ -173,9 +173,9 @@ internal static class DockerRecoveryTests
             using (SqliteConnection connection = CreateFixtureConnection(database, SqliteOpenMode.ReadOnly))
             using (SqliteCommand command = connection.CreateCommand())
             {
-                connection.Open();
+                await connection.OpenAsync(CancellationToken.None);
                 command.CommandText = "SELECT value=zeroblob(1048576) FROM crash_fixture;";
-                Check(command.ExecuteScalar() is 1L);
+                Check(await command.ExecuteScalarAsync(CancellationToken.None) is 1L);
             }
 
             DurableAcceptanceStore.RecoverInterruptedJournal(root);
