@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <AssemblyName>ApplicationFramework.MefPlugin</AssemblyName>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <EnableDynamicLoading>true</EnableDynamicLoading>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../../../../src/CMakeWorkflow.PluginSdk/CMakeWorkflow.PluginSdk.csproj"/>
+        <ProjectReference Include="../../../../src/CMakeWorkflow.Framework.Mef/CMakeWorkflow.Framework.Mef.csproj"/>
+        <ProjectReference Include="../Contracts/Contracts.csproj"/>
+    </ItemGroup>
+</Project>

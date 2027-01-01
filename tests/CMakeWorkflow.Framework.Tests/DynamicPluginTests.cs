@@ -71,6 +71,7 @@ internal static class DynamicPluginTests
             ProbeEvents.FailStarting = null;
         }
 
+        await MefPluginTests.RunAsync();
         Console.WriteLine("Dynamic plugin metadata, lazy activation, dependency isolation, scoped extensions, failure drain, legacy compatibility and collectible unload PASS");
     }
 

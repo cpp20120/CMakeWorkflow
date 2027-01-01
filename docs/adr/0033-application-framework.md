@@ -62,3 +62,27 @@ Service descriptors must explicitly identify a version and select MessagePack pl
 Transport authentication and per-peer authorization belong to the caller. There is no network listener, peer-directed activation of DLLs or automatic service discovery. Only explicitly external-enabled registrations that intersect the caller's approved exact monikers are available on a connection; peer-provided credentials are not an authorization source. Intrinsic ServiceHub authorization/manifest services must not be exposed over this path. The local bootstrap denies protected operations. External policy filters the service requests and availability notifications, leaving actual proxy/transport/activation machinery to Microsoft. Host shutdown revokes acquisitions and cancels connection lifetimes; composition owners await their serving tasks and dispose clients/rentals before disposing dependent resources.
 
 This qualifies in-process and paired-duplex-stream behavior under tests, not deployment, TLS/SSH peer authentication, real two-machine networking or arbitrary service contract compatibility. Those require consuming transport integrations. VS-MEF discovery/unload and integration of optional broker services with plugin sessions remain open. No domain RPC, IR, ledger or scheduler protocol was changed.
+
+## VS-MEF extension discovery increment
+
+The optional `Framework.Mef` adapter uses VS-MEF 18.9.99 `AttributedPartDiscovery`,
+`ComposableCatalog`, `CompositionConfiguration.ThrowOnErrors` and the real
+`ExportProvider` factory. Its resolver is bound to the owning assembly load context;
+it does not use a process-global MEF resolver. The resulting provider, metadata and
+exports belong to the plugin lifetime. Consumers compose and dispose that provider
+inside their existing Generic Host/DI lifetime, rather than maintaining a second
+global component registry.
+
+There is an important distinction between **pre-activation module discovery** and
+**attributed extension discovery**. The pinned
+[VS-MEF discovery source](https://github.com/microsoft/vs-mef/blob/05ae063c9757839541726cb861abb6e8485baef1/src/Microsoft.VisualStudio.Composition/Configuration/AttributedPartDiscovery.cs)
+reads attribute instances and metadata properties; custom attributes can execute code.
+Consequently VS-MEF is used only inside an explicitly activated trusted module.
+Pre-activation discovery continues to use trusted descriptor inputs and PE assembly
+identity without loading/initializing plugin code. No user-supplied arbitrary DLL
+is scanned in the process-wide default context.
+
+The plugin-private fixture discovers metadata with a lazy MEF export, reads metadata
+before creating the export, verifies disposal via the host-owned provider and proves
+that the collectible ALC (including VS-MEF itself) becomes unreachable after shutdown.
+The core and CLI still do not reference the optional MEF adapter.

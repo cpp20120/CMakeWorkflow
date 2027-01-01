@@ -41,3 +41,18 @@ formatter or a remote code-loading path. The caller must implement peer
 authentication and authorization, and await serving tasks during shutdown.
 The broker's disposal revokes local acquisitions and cancels its connections.
 The adapter is separate from the CMakeWorkflow binary IR and existing RPC.
+
+## Optional attributed extension discovery
+
+A trusted, explicitly activated module can reference
+`CMakeWorkflow.Framework.Mef` and use
+`MefExtensionCatalog.CreateAsync(ownAssembly, cancellationToken)` to obtain the
+standard VS-MEF `ExportProvider`. It validates discovery/composition errors and
+uses the module's assembly load context to resolve its private dependencies.
+Use standard lazy exports and metadata views; the module's own DI/host lifetime
+must dispose the provider, release all export references, and avoid returning
+plugin-private metadata objects outside its context.
+
+VS-MEF attributed metadata discovery can execute attribute constructors, so this
+API is not used for untrusted or pre-activation path discovery. Only the explicit
+module descriptor and PE identity are read before activation.

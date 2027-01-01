@@ -9,14 +9,17 @@
         <ProjectReference Include="../fixtures/application-framework/Contracts/Contracts.csproj"/>
         <ProjectReference Include="../fixtures/application-framework/PluginA/PluginA.csproj" ReferenceOutputAssembly="false"/>
         <ProjectReference Include="../fixtures/application-framework/PluginB/PluginB.csproj" ReferenceOutputAssembly="false"/>
+        <ProjectReference Include="../fixtures/application-framework/MefPlugin/MefPlugin.csproj" ReferenceOutputAssembly="false"/>
         <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.0"/>
     </ItemGroup>
     <Target Name="CopyPluginFixtures" AfterTargets="Build">
         <ItemGroup>
             <_PluginA Include="../fixtures/application-framework/PluginA/bin/$(Configuration)/net10.0/**/*"/>
             <_PluginB Include="../fixtures/application-framework/PluginB/bin/$(Configuration)/net10.0/**/*"/>
+            <_MefPlugin Include="../fixtures/application-framework/MefPlugin/bin/$(Configuration)/net10.0/**/*"/>
         </ItemGroup>
         <Copy SourceFiles="@(_PluginA)" DestinationFiles="@(_PluginA->'$(OutDir)plugins/a/%(RecursiveDir)%(Filename)%(Extension)')"/>
         <Copy SourceFiles="@(_PluginB)" DestinationFiles="@(_PluginB->'$(OutDir)plugins/b/%(RecursiveDir)%(Filename)%(Extension)')"/>
+        <Copy SourceFiles="@(_MefPlugin)" DestinationFiles="@(_MefPlugin->'$(OutDir)plugins/mef/%(RecursiveDir)%(Filename)%(Extension)')"/>
     </Target>
 </Project>

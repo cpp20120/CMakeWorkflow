@@ -6,6 +6,11 @@
         <_ArchitecturePolicySourceRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../src'))</_ArchitecturePolicySourceRoot>
     </PropertyGroup>
     <Choose>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Framework.Mef'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+        </When>
         <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Framework.ServiceBroker'">
             <PropertyGroup>
                 <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>

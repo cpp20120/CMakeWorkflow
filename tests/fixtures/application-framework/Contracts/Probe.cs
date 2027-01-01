@@ -17,3 +17,13 @@ public static class ProbeEvents
     public static string[] Snapshot() => [.. Events];
     public static void Clear() => Events.Clear();
 }
+
+public interface IMefProbe
+{
+    Task<int> ReadAsync(CancellationToken cancellationToken);
+}
+
+public interface IMefValue
+{
+    int Value { get; }
+}
