@@ -3504,3 +3504,5 @@ DockerProcessContract validates admission. DockerProcessAdapter, ComposeAdapter 
 DockerResourceIdentity verifies creation evidence for container and network consumers and resolves inventory selectors from the prior dispatch ledger.
 
 EngineHttp implements IDockerEngineBackend. DockerHttpExecution runs after process dispatch authorization. ComposeAdapter implements IComposeBackend for the official CLI. DockerMaintenance and ComposeOwnership observe resources and reconcile explicit intents using the existing operation lease. DurableAcceptanceStore.Docker stores and conditionally updates those intents.
+
+EngineHttp also implements IEngineImages and IEngineStreams. Build uses a bounded staged archive and pull uses an optional Host registry binding. Both return evidence via ImageInspect. DockerResourceIdentity resolves volume creation output through the same digest and workspace checks as container and network IDs. ComposeOwnership.Matches restricts automatic cleanup to standard Compose member names and labels.

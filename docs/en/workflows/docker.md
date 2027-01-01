@@ -73,7 +73,7 @@ Run the Linux probe in a fresh copy of the examples directory.
 CMakeWorkflow workflow docker run . http.json probe-results probe-1
 ```
 
-Read ID and ApiVersion from the probe stdout. Use the actual ID in each resource step. The EngineHttp subset includes Version, ImageInspect, NetworkCreate, NetworkInspect, ContainerCreate, ContainerStart, ContainerStop, ContainerInspect and ContainerWait. Images must already exist for HTTP creation. Use the CLI backend for pull, build, credential helper support and other commands. Context names are CLI-only.
+Read ID and ApiVersion from the probe stdout. Use the actual ID in each resource step. EngineHttp supports Version, image build/pull/inspect, container create/start/stop/inspect/wait/exec/logs/remove, and network and volume create/inspect/remove. Create needs a local image. Add a prerequisite pull or build if necessary. Use the CLI backend for pull, build, credential helper support and other commands. Context names are CLI-only.
 
 ```json
 {
@@ -113,3 +113,19 @@ CMakeWorkflow workflow docker run WORKSPACE WORKSPACE/mixed.json WORKSPACE/resul
 ```
 
 The example builds a native executable, writes a version marker from an MSBuild target and generates a JS bundle. Compose mounts the outputs read-only. A health check gates an exec that measures all three files. The graph collects logs and tears down the project. Use a fresh copy for each run because existing declared artifacts are rejected.
+
+## HTTP image and container operations
+
+Use the same explicit endpoint and daemonId on related steps. For ImageBuild, set directory to a dedicated workspace subdirectory with a Dockerfile and staged regular files. Every included file goes to the daemon. Exclude credentials before staging. The in-memory tar is limited to 4096 entries and approximately 32 MiB. Hidden files, links and ignore files are rejected. Use Cli for .dockerignore, file-mode preservation, private build bases or advanced BuildKit options.
+
+For ImagePull, specify a tag or digest. An omitted tag selects latest. For private pulls the Host may set CMWF_DOCKER_PULL_BINDING to an absolute path outside the workspace with a protected JSON file of up to 16 KiB. Its fields are Endpoint, DaemonId, Registry (explicit hostname with optional port), and Auth (Docker's base64url-encoded registry auth JSON). Only exact target matches receive the header. Keep the file accessible only to the trusted Host account. Do not put credentials in the workflow, environment values, build context or logs. For credential helpers use Cli.
+
+ContainerExec takes an argument array. ContainerLogs and ContainerExec capture non-TTY output up to 8 MiB per HTTP response. The stdout artifact preserves raw bytes. Stderr goes to the step error log. A nonzero exec status fails the step. Cancellation stops observation and does not guarantee that the daemon killed the command.
+
+Volume names are random. Read the name from creation evidence. Never substitute a guessed name or a previous run's volume. Explicit deletion requires a successful inspection and authorizeRemoval. Prefer a pinned endpoint. The daemon must be trusted and stable during the check and removal. Automatic cleanup retains volumes.
+
+For a Linux example, copy examples/docker/http-container.json to a workspace, replace REPLACE_WITH_DAEMON_ID in every step with the ID from the Version probe and run the following command from that workspace. This pulls BusyBox, runs echo, reads its logs and explicitly removes the stopped container. The image stays in the daemon cache.
+
+```console
+CMakeWorkflow workflow docker run . http-container.json results-http http-example --jobs 1
+```

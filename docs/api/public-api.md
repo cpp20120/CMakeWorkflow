@@ -2167,3 +2167,5 @@ composition. See the [Node.js workflow reference](../en/toolchains/node-workflow
 DockerExecutionSpec.InspectOperationId and ComposeLabels select a prior dispatch for ListOwnedContainers, ListOwnedNetworks and ListOwnedVolumes. See [restart inventory](../en/workflows/docker.md#inventory-after-a-restart).
 
 P14 also adds DockerBackend, DockerExecutionSpec.Backend, DaemonId and CleanupOnExit. DockerWorkflowStep.CMakeBuildDirectory builds an existing configured tree. OperationOverview.DockerCleanup carries optional DockerCleanupStatus snapshots through operations/overview. ResourceId identifies the full Engine ID or the managed Compose namespace. A null collection means no recorded cleanup intent.
+
+EngineHttp accepts ImageBuild, ImagePull, ImageInspect, container lifecycle operations including logs and exec, and network and volume create/inspect/remove. The existing AuthorizeRemoval flag and matching inspection dependency are required for explicit removal. CleanupOnExit excludes volumes. See [HTTP build and registry restrictions](../en/workflows/docker.md#http-image-and-container-operations).
