@@ -119,8 +119,8 @@ jobs:
     name: Test and publish (${{ matrix.rid }})
     needs: fast-gate
     runs-on: ${{ matrix.os }}
-    # Windows builds multiple independent NativeAOT consumers and a second RPC test Host.
-    timeout-minutes: ${{ matrix.rid == 'win-x64' && 75 || 45 }}
+    # Windows and macOS build multiple independent NativeAOT consumers and a second RPC test Host.
+    timeout-minutes: ${{ (matrix.rid == 'win-x64' || matrix.rid == 'osx-arm64') && 75 || 45 }}
     env:
       SDK_VERSION: 0.0.0-smoke.${{ github.run_id }}.${{ github.run_attempt }}
     strategy:
