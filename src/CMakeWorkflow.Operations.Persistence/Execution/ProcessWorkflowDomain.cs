@@ -78,16 +78,13 @@ internal static class ProcessWorkflowDomain
 
     internal static ProcessWorkflowManifest FromDockerDefinition(DockerWorkflowDefinition graph)
     {
-        if (graph.Nodes.IsDefaultOrEmpty || graph.Nodes.Length > 128 || graph.Nodes.Any(node => node is null) ||
-            !graph.Nodes.Any(node => node.Docker is not null))
-        {
-            throw new InvalidDataException("Expected a bounded typed Docker graph.");
-        }
-
-        return new(graph.SchemaVersion, graph.Domain, [.. graph.Nodes.Select(node =>
-            new ProcessWorkflowNode(node.Id, null, [.. node.Arguments], [.. node.Dependencies],
-                Resources: [.. node.Resources], Exclusive: node.Exclusive, TimeoutSeconds: node.TimeoutSeconds,
-                Node: node.Node, DotNet: node.DotNet, Docker: node.Docker, CMakeBuildDirectory: node.CMakeBuildDirectory))]);
+        return graph.Nodes.IsDefaultOrEmpty || graph.Nodes.Length > 128 || graph.Nodes.Any(node => node is null) ||
+               !graph.Nodes.Any(node => node.Docker is not null)
+            ? throw new InvalidDataException("Expected a bounded typed Docker graph.")
+            : new(graph.SchemaVersion, graph.Domain, [.. graph.Nodes.Select(node =>
+                new ProcessWorkflowNode(node.Id, null, [.. node.Arguments], [.. node.Dependencies],
+                    Resources: [.. node.Resources], Exclusive: node.Exclusive, TimeoutSeconds: node.TimeoutSeconds,
+                    Node: node.Node, DotNet: node.DotNet, Docker: node.Docker, CMakeBuildDirectory: node.CMakeBuildDirectory))]);
     }
 
     internal static ProcessWorkflowManifest ValidatePlan(ProcessWorkflowManifest manifest, WorkspaceReadPaths? paths)

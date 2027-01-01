@@ -46,26 +46,23 @@ internal static class NativeDockerOperation
 
     internal static DockerExecutionSpec Read(Wire.DockerOperation.Reader wire)
     {
-        if (!Enum.IsDefined((DockerOperationKind)wire.Kind) || !Enum.IsDefined((DockerBackend)wire.Backend))
-        {
-            throw new InvalidDataException("Invalid native Docker provider operation or backend.");
-        }
-
-        return new((DockerOperationKind)wire.Kind)
-        {
-            Backend = (DockerBackend)wire.Backend,
-            CleanupOnExit = wire.CleanupOnExit,
-            DaemonId = wire.DecodeDaemonId(),
-            Context = wire.DecodeContext(),
-            Endpoint = wire.DecodeEndpoint(),
-            Image = wire.DecodeImage(),
-            Service = wire.DecodeService(),
-            Directory = Text(wire.DecodeDirectory()),
-            InspectOperationId = wire.DecodeInspectOperationId(),
-            ComposeLabels = wire.ComposeLabels,
-            AuthorizeRemoval = wire.AuthorizeRemoval,
-            Compose = wire.HasCompose ? ReadProject(wire.Compose) : null
-        };
+        return !Enum.IsDefined((DockerOperationKind)wire.Kind) || !Enum.IsDefined((DockerBackend)wire.Backend)
+            ? throw new InvalidDataException("Invalid native Docker provider operation or backend.")
+            : new((DockerOperationKind)wire.Kind)
+            {
+                Backend = (DockerBackend)wire.Backend,
+                CleanupOnExit = wire.CleanupOnExit,
+                DaemonId = wire.DecodeDaemonId(),
+                Context = wire.DecodeContext(),
+                Endpoint = wire.DecodeEndpoint(),
+                Image = wire.DecodeImage(),
+                Service = wire.DecodeService(),
+                Directory = Text(wire.DecodeDirectory()),
+                InspectOperationId = wire.DecodeInspectOperationId(),
+                ComposeLabels = wire.ComposeLabels,
+                AuthorizeRemoval = wire.AuthorizeRemoval,
+                Compose = wire.HasCompose ? ReadProject(wire.Compose) : null
+            };
     }
 
     private static ComposeProject ReadProject(Wire.ComposeProject.Reader project)
