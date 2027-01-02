@@ -7,7 +7,8 @@ if (args.Length is < 1 or > 2)
     throw new ArgumentException("Supply the Linux published CLI path and, optionally, the configured CMake build tree or --settled.");
 }
 
-bool settled = args is [_, "--settled"];
+bool raw = args is [_, "--settled-raw"];
+bool settled = raw || args is [_, "--settled"];
 int windowMilliseconds = settled ? 1000 : 250;
 string executable = Path.GetFullPath(args[0]);
 List<double> cli = [], host = [], idleCpu = [];
@@ -99,6 +100,15 @@ long withoutSymbols = Directory.EnumerateFiles(Path.GetDirectoryName(executable)
                    !string.Equals(Path.GetExtension(file), ".dbg", StringComparison.OrdinalIgnoreCase))
     .Sum(file => new FileInfo(file).Length);
 Console.WriteLine($"distribution_bytes={distribution} distribution_without_symbols_bytes={withoutSymbols} executable_bytes={new FileInfo(executable).Length} host_threads={Median(idleThreads)} host_fds={Median(idleFileDescriptors)}");
+if (raw)
+{
+    Console.WriteLine("sample,cli_ms,host_ready_ms,idle_rss_bytes,idle_cpu_ms,threads,fds");
+    for (int i = 0; i < cli.Count; i++)
+    {
+        Console.WriteLine(FormattableString.Invariant($"{i},{cli[i]:R},{host[i]:R},{idleRss[i]},{idleCpu[i]:R},{idleThreads[i]},{idleFileDescriptors[i]}"));
+    }
+}
+
 if (args.Length == 2 && !settled)
 {
     await MeasureMatrixAsync(Path.GetFullPath(args[1]));

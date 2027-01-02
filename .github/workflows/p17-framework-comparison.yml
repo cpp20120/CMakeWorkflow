@@ -1,0 +1,96 @@
+name: P17 framework comparison
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: p17-comparison-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-comparison:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/checkout@v4
+        with:
+          ref: 11094f8b2ca0e71ed3635dc60af1e32c1246a821
+          path: baseline
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.405'
+      - name: Pin identical SDK selection for both checkouts
+        shell: bash
+        run: |
+          # The comparison workspace is the parent of both checkouts. Without
+          # a global.json there, dotnet invoked with a project path selects 11.x
+          # installed on the runner rather than the repository's .NET 10 SDK.
+          printf '%s\n' '{"sdk":{"version":"10.0.405","rollForward":"disable","allowPrerelease":false}}' > global.json
+          for variant in baseline candidate; do
+            cp global.json "$variant/global.json"
+            (cd "$variant" && test "$(dotnet --version)" = '10.0.405')
+          done
+          test "$(dotnet --version)" = '10.0.405'
+      - name: Record environment
+        shell: bash
+        run: |
+          mkdir -p results
+          { dotnet --info; lscpu; uname -a; git -C baseline rev-parse HEAD; git -C candidate rev-parse HEAD; } > results/environment.txt
+      - name: Publish both clean R2R bundles and build existing benchmark harnesses
+        shell: bash
+        run: |
+          for variant in baseline candidate; do
+            dotnet publish "$variant/src/CMakeWorkflow" -c Release -r linux-x64 -warnaserror -o "$PWD/results/$variant/publish"
+            dotnet build "$variant/benchmarks/CMakeWorkflow.Performance" -c Release -warnaserror
+          done
+      - name: Compare startup and settled resources in ABBA order
+        shell: bash
+        run: |
+          for run in baseline:1 candidate:1 candidate:2 baseline:2; do
+            variant=${run%:*}
+            attempt=${run#*:}
+            dotnet run --file candidate/benchmarks/measure-persistence-startup.cs -c Release -p:TreatWarningsAsErrors=true -- "$PWD/results/$variant/publish/CMakeWorkflow" --settled-raw | tee "results/$variant/startup-$attempt.txt"
+          done
+      - name: Compare scheduler/storage latency with identical BenchmarkDotNet workloads
+        shell: bash
+        run: |
+          for variant in baseline candidate; do
+            (cd "$variant" && dotnet run --project benchmarks/CMakeWorkflow.Performance -c Release --no-build -- --bdn --filter '*EngineBenchmarks.Schedule*' '*StorageBenchmarks*') | tee "results/$variant/scheduler-storage.log"
+            cp -a "$variant/out/performance/bdn" "results/$variant/bdn"
+          done
+      - name: Compare shared plugin and broker operations with identical harness
+        shell: bash
+        run: |
+          # Copy only the measurement harness into baseline; runtime/library sources remain at the exact main SHA.
+          cp candidate/benchmarks/p17-framework-overhead.cs baseline/benchmarks/p17-framework-overhead.cs
+          for variant in baseline candidate; do
+            dotnet build "$variant/tests/fixtures/application-framework/PluginA" -c Release -warnaserror
+          done
+          for run in baseline:1 candidate:1 candidate:2 baseline:2; do
+            variant=${run%:*}
+            attempt=${run#*:}
+            (cd "$variant" && dotnet run --file benchmarks/p17-framework-overhead.cs -c Release -p:TreatWarningsAsErrors=true -- "$PWD/tests/fixtures/application-framework/PluginA/bin/Release/net10.0/ApplicationFramework.PluginA.dll") | tee "results/$variant/framework-overhead-$attempt.csv"
+          done
+          (cd candidate && dotnet run --file benchmarks/p17-framework-overhead.cs -c Release -p:TreatWarningsAsErrors=true -p:DefineConstants=P17 -- "$PWD/tests/fixtures/application-framework/PluginA/bin/Release/net10.0/ApplicationFramework.PluginA.dll" --metadata) | tee results/candidate/metadata-discovery.csv
+      - name: Paired CLI compatibility against both published bundles
+        shell: bash
+        run: dotnet run --file candidate/tests/infrastructure/p17-cli-compatibility.cs -c Release -p:TreatWarningsAsErrors=true -- "$PWD/results/baseline/publish/CMakeWorkflow.dll" "$PWD/results/candidate/publish/CMakeWorkflow.dll" | tee results/cli-compatibility.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p17-framework-comparison-${{ github.sha }}
+          path: |
+            results/environment.txt
+            results/*/startup-*.txt
+            results/*/scheduler-storage.log
+            results/*/*.csv
+            results/cli-compatibility.txt
+            results/*/bdn/**
+            !results/*/bdn/**/bin/**
+            !results/*/bdn/**/obj/**
