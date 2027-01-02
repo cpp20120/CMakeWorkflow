@@ -19,6 +19,12 @@ static void Check(bool condition, string name)
     }
 }
 
+if (args is ["--toolchain-provider-tests"])
+{
+    await ToolchainProviderCatalogTests.RunAsync();
+    return 0;
+}
+
 if (args is ["--node-foundation"])
 {
     await NodeFoundationTests.RunAsync(CancellationToken.None);

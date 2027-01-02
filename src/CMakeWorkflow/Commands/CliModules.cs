@@ -36,7 +36,7 @@ internal sealed class ToolingCliModule() : CliModule("cmwf.cli.tooling", Tooling
 {
     protected override void Register(IServiceCollection services)
     {
-        _ = services.AddSingleton<IWorkflowToolchainProvider, WorkflowToolchainProvider>();
+        _ = services.AddSingleton<IWorkflowToolchainProvider>(scope => new WorkflowToolchainProvider(scope.GetServices<IWorkflowToolchainProfileProvider>()));
         services.AddRoute("kit", KitCommand.ExecuteAsync);
         services.AddRoute("env", EnvironmentCommand.ExecuteAsync);
         services.AddRoute("tooling", ToolingCommand.ExecuteAsync);

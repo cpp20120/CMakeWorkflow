@@ -67,6 +67,8 @@ jobs:
       # Use a project-level RID to resolve native dependencies for the regression runner.
       - name: Build Host regression runner for ${{ matrix.rid }}
         run: dotnet build tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} -p:TreatWarningsAsErrors=true
+      - name: Registered toolchain provider and immutable lock policy
+        run: dotnet tests/CMakeWorkflow.Tooling.Tests/bin/Release/net10.0/CMakeWorkflow.Tooling.Tests.dll --toolchain-provider-tests
       - name: Registered profiling backend and native evidence
         run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --profile-provider-tests
       - name: Shared Host component composition and DI ownership

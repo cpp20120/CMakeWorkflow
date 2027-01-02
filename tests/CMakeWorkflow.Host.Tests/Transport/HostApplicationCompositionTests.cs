@@ -1,4 +1,6 @@
 using CMakeWorkflow.Framework;
+using CMakeWorkflow.CMake.Toolchains;
+using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.DotNet.ProjectModel;
 using CMakeWorkflow.DotNet.Tooling;
 using CMakeWorkflow.Host.Sessions;
@@ -85,6 +87,13 @@ internal static class HostApplicationCompositionTests
             additionalModules: [extension]).Build();
         HostWorkflowServices services = host.Services.GetRequiredService<HostWorkflowServices>();
         Check(extension.Created == 0, "profile provider not activated when composing or resolving Host runtime services");
+        WorkflowToolchainBinding binding = new(EnvironmentProfileId: "extension.scope-probe");
+        WorkflowToolchainRuntime inspection = await services.InspectionToolchains.ResolveAsync(binding, CancellationToken.None);
+        WorkflowToolchainRuntime sourceBound = await services.ToolchainFor("source", Path.GetTempPath())
+            .ResolveAsync(binding, CancellationToken.None);
+        Check(extension.ToolchainResolutions == 2 && inspection.EnvironmentProfileId == binding.EnvironmentProfileId &&
+              sourceBound.EnvironmentProfileId == binding.EnvironmentProfileId,
+            "same registered external resolver used in inspection and source-bound workflow factory");
         await using HostProfileLease lease = await services.ProfileForAsync(nativeEvidence: true, nativeAnalysis: false,
             CancellationToken.None);
         Check(extension.Created == 1 && extension.Disposed == 0 && lease.Executor.Supports("profile"),
@@ -99,13 +108,31 @@ internal static class HostApplicationCompositionTests
             [new(HostWorkflowServiceModule.Metadata.Id, HostWorkflowServiceModule.Metadata.Version)]);
         internal int Created { get; private set; }
         internal int Disposed { get; private set; }
+        internal int ToolchainResolutions { get; private set; }
 
-        public void Configure(IHostApplicationBuilder builder) =>
+        public void Configure(IHostApplicationBuilder builder)
+        {
             _ = builder.Services.AddScoped<IProfilerBackend>(_ =>
             {
                 Created++;
                 return new ProbeBackend(this);
             });
+            _ = builder.Services.AddSingleton<IWorkflowToolchainProfileProvider>(_ => new ProbeToolchain(this));
+        }
+
+        private sealed class ProbeToolchain(ScopeProbeModule owner) : IWorkflowToolchainProfileProvider
+        {
+            public string ProfileId => "extension.scope-probe";
+
+            public Task<WorkflowToolchainRuntime> ResolveAsync(WorkflowToolchainBinding binding, CancellationToken ct)
+            {
+                ct.ThrowIfCancellationRequested();
+                owner.ToolchainResolutions++;
+                return Task.FromResult(new WorkflowToolchainRuntime(Path.Combine(Path.GetTempPath(), "probe-cmake"), null,
+                    Path.Combine(Path.GetTempPath(), "probe-cxx"), null, binding.EnvironmentProfileId, binding.Generator,
+                    "test-fingerprint", new Dictionary<string, string>()));
+            }
+        }
 
         private sealed class ProbeBackend(ScopeProbeModule owner) : IProfilerBackend, IAsyncDisposable
         {

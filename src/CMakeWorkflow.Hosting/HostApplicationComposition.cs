@@ -143,8 +143,13 @@ internal sealed class HostWorkflowServiceModule : IApplicationModule
     public void Configure(IHostApplicationBuilder builder)
     {
         _ = builder.Services.AddSingleton<IProfileProcess, ProfileProcess>();
-        _ = builder.Services.AddSingleton<IWorkflowToolchainProvider, WorkflowToolchainProvider>();
-        _ = builder.Services.AddSingleton<Func<string?, string?, IWorkflowToolchainProvider>>(_ => HostWorkflowServices.CreateBoundToolchain);
+        _ = builder.Services.AddSingleton<IWorkflowToolchainProvider>(services =>
+            new WorkflowToolchainProvider(services.GetServices<IWorkflowToolchainProfileProvider>()));
+        _ = builder.Services.AddSingleton<Func<string?, string?, IWorkflowToolchainProvider>>(services =>
+        {
+            IWorkflowToolchainProfileProvider[] extensions = [.. services.GetServices<IWorkflowToolchainProfileProvider>()];
+            return (sourceId, sourceRoot) => HostWorkflowServices.CreateBoundToolchain(sourceId, sourceRoot, extensions);
+        });
         _ = builder.Services.AddSingleton(services =>
         {
             IServiceScopeFactory scopes = services.GetRequiredService<IServiceScopeFactory>();

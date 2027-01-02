@@ -53,4 +53,8 @@ internal sealed class HostWorkflowServices(Func<string?, string?, IWorkflowToolc
     // Source identity and root are operation inputs, not root services.
     internal static IWorkflowToolchainProvider CreateBoundToolchain(string? sourceId, string? sourceRoot) =>
         new WorkflowToolchainProvider(sourceId, sourceRoot);
+
+    internal static IWorkflowToolchainProvider CreateBoundToolchain(string? sourceId, string? sourceRoot,
+        IEnumerable<IWorkflowToolchainProfileProvider> extensions) =>
+        new WorkflowToolchainProvider(sourceId, sourceRoot, extensions);
 }
