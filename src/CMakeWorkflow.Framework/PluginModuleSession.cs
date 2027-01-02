@@ -55,7 +55,18 @@ public sealed class PluginModuleSession : IAsyncDisposable
     }
 
     /// <summary>Borrow a registered extension through a default-context, explicitly shared interface and an owned DI scope.</summary>
-    public async Task InvokeAsync<T>(string moduleId, Func<T, CancellationToken, Task> invoke,
+    public Task InvokeAsync<T>(string moduleId, Func<T, CancellationToken, Task> invoke,
+        CancellationToken cancellationToken) where T : class => InvokeCoreAsync(moduleId, null, invoke, cancellationToken);
+
+    /// <summary>Borrow a keyed Microsoft DI extension from an owned plugin scope.</summary>
+    public Task InvokeKeyedAsync<T>(string moduleId, string key, Func<T, CancellationToken, Task> invoke,
+        CancellationToken cancellationToken) where T : class
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        return InvokeCoreAsync(moduleId, key, invoke, cancellationToken);
+    }
+
+    private async Task InvokeCoreAsync<T>(string moduleId, string? key, Func<T, CancellationToken, Task> invoke,
         CancellationToken cancellationToken) where T : class
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(moduleId);
@@ -78,7 +89,8 @@ public sealed class PluginModuleSession : IAsyncDisposable
         try
         {
             await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
-            await invoke(scope.ServiceProvider.GetRequiredService<T>(), cancellationToken).ConfigureAwait(false);
+            T extension = key is null ? scope.ServiceProvider.GetRequiredService<T>() : scope.ServiceProvider.GetRequiredKeyedService<T>(key);
+            await invoke(extension, cancellationToken).ConfigureAwait(false);
         }
         finally
         {

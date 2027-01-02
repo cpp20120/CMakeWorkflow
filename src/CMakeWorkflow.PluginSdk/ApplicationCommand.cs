@@ -26,3 +26,18 @@ public interface IApplicationCommand<in TRequest, TResult>
     ApplicationCommandDescriptor Descriptor { get; }
     Task<TResult> ExecuteAsync(TRequest request, CancellationToken cancellationToken);
 }
+
+/// <summary>Presentation-neutral token input for an application CLI extension.</summary>
+public sealed class TextCommandRequest
+{
+    public TextCommandRequest(IEnumerable<string> arguments)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        Arguments = Array.AsReadOnly(arguments.ToArray());
+    }
+
+    public System.Collections.ObjectModel.ReadOnlyCollection<string> Arguments { get; }
+}
+
+/// <summary>Result data rather than a console dependency. The host chooses how to present it.</summary>
+public sealed record TextCommandResult(int ExitCode, string Output, string Diagnostic = "");

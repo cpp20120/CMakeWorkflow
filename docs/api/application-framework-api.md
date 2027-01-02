@@ -74,3 +74,28 @@ external streams before handing them to the broker; the framework does not
 implicitly bind a listener or choose a peer identity. See
 `tests/CMakeWorkflow.Framework.ServiceBroker.Tests/PluginBrokerIntegrationTests.cs`
 for a real local rental and mutually authenticated TCP/TLS loopback example.
+
+## P17 preview: metadata and typed commands
+
+`PluginModuleCatalog.DiscoverAssemblies(assemblyPaths, sharedContracts)` reads the
+standard `AssemblyMetadata` keys from the PE, without executing assembly code:
+`cmwf.module.id`, `cmwf.module.version`, `cmwf.module.contract` and optional
+`cmwf.module.requires.<id>` (minimum compatible version). Supply only explicitly
+trusted deployment files. Unmarked dependencies are ignored. Activation still
+checks the actual exported module's identity/descriptor; this is not authentication.
+
+An `IApplicationCommand<TRequest,TResult>` exposes a versioned descriptor and
+async execution, independently of parser or UI. Command extensions can register
+`IApplicationCommand<TextCommandRequest, TextCommandResult>` using standard DI
+`AddKeyedScoped` with the command ID as key. The host checks ID and minimum version
+before invocation. Example ([package-only plugin](../../examples/plugins/ManagedCommands)):
+
+```text
+CMakeWorkflow plugin discover path/to/ManagedCommands.dll
+CMakeWorkflow plugin invoke sample.commands sample.join 1.0 --assembly path/to/ManagedCommands.dll -- hello world
+```
+
+Multiple explicit `--assembly` paths can supply prerequisite modules. `--` passes
+opaque token arguments to the command. The new route uses scoped keyed service
+acquisition in its own collectible Generic Host session, never mutates the built
+application root, and preserves the legacy `plugin author` entry point.

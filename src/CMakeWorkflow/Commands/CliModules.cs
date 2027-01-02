@@ -192,6 +192,8 @@ internal sealed class ScriptingCliModule() : CliModule("cmwf.cli.scripting", "cm
         services.AddRoute("script", ScriptCommand.ExecuteAsync);
         _ = services.AddScoped<IApplicationCommand<PluginAuthorArguments, PluginAuthorResult>>(_ => new PluginCommand());
         services.AddTypedRoute<PluginAuthorArguments, PluginAuthorResult>("plugin author", TypedCliCommands.AuthorAsync);
+        services.AddRoute("plugin discover", PluginExtensionCommand.DiscoverAsync);
+        services.AddRoute("plugin invoke", PluginExtensionCommand.InvokeAsync);
     }
 }
 

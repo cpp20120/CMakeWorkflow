@@ -450,6 +450,27 @@ jobs:
             $plan = Get-Content "out/plan-$mode.json" -Raw | ConvertFrom-Json
             if ($plan.nodes[1].docker.kind -ne 'ComposeConfig' -or $plan.nodes[1].dependencies[0] -ne 'version') { throw "Invalid authored workflow" }
           }
+      - name: Discover and invoke external managed commands from packaged SDK
+        shell: pwsh
+        run: |
+          $packages = (Resolve-Path out/sdk-packages).Path
+          $external = Join-Path ([System.IO.Path]::GetTempPath()) ("cmwf-managed-plugin-" + [Guid]::NewGuid().ToString("N"))
+          try {
+            Copy-Item examples/plugins/ManagedCommands $external -Recurse
+            dotnet publish "$external/ManagedCommands.csproj" -r ${{ matrix.rid }} --no-self-contained -c Release "-p:FrameworkPackageVersion=$env:SDK_VERSION" "-p:RestoreAdditionalProjectSources=$packages" -warnaserror -o "$external/published"
+            if ($LASTEXITCODE -ne 0) { throw "External managed command publish failed" }
+            $plugin = "$external/published/ManagedCommands.dll"
+            $modules = & "out/native/${{ matrix.executable }}" plugin discover $plugin
+            if ($LASTEXITCODE -ne 0 -or $modules -ne "sample.commands`t1.0`t1.0") { throw "Invalid metadata discovery: $modules" }
+            $joined = & "out/native/${{ matrix.executable }}" plugin invoke sample.commands sample.join 1.0 --assembly $plugin -- one '@literal' '--help'
+            if ($LASTEXITCODE -ne 0 -or $joined -ne 'one|@literal|--help') { throw "Keyed command binding changed: $joined" }
+            $count = & "out/native/${{ matrix.executable }}" plugin invoke sample.commands sample.count 1.0 --assembly $plugin -- one two
+            if ($LASTEXITCODE -ne 0 -or $count -ne '2') { throw "Second keyed command selection failed: $count" }
+            & "out/native/${{ matrix.executable }}" plugin invoke sample.commands sample.join 2.0 --assembly $plugin
+            if ($LASTEXITCODE -eq 0) { throw "Incompatible version admitted" }
+          } finally {
+            Remove-Item $external -Recurse -Force -ErrorAction SilentlyContinue
+          }
       - name: NativeAOT workflow authoring from NuGet
         shell: pwsh
         run: |

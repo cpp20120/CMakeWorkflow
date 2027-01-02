@@ -28,6 +28,22 @@ internal static class DynamicPluginTests
         ProbeEvents.Clear();
         RefusedDiscovery([pluginB], "Missing metadata dependency");
         RefusedDiscovery([pluginA, pluginA], "Duplicate metadata identity");
+        TextCommandResult commandResult = await PluginCommandInvocation.InvokeAsync(discovered, "b", "fixture.command", v1,
+            new TextCommandRequest(["one", "@literal", "--"]), CancellationToken.None);
+        Check(commandResult == new TextCommandResult(7, "one|@literal|--") && ProbeEvents.Snapshot().Contains("command-dispose:b", StringComparer.Ordinal),
+            "Keyed typed command returns presentation data, preserves raw arguments and disposes scope");
+        try
+        {
+            _ = await PluginCommandInvocation.InvokeAsync(discovered, "b", "fixture.command", new Version(2, 0),
+                new TextCommandRequest([]), CancellationToken.None);
+            throw new UnreachableException("Incompatible command version admitted");
+        }
+        catch (InvalidOperationException failure) when (failure.Message.Contains("Incompatible command", StringComparison.Ordinal))
+        {
+            Check(ProbeEvents.Snapshot().Contains("command-dispose:b", StringComparer.Ordinal), "Rejected version drains scoped command");
+        }
+
+        ProbeEvents.Clear();
 
         using (CancellationTokenSource canceled = new())
         {

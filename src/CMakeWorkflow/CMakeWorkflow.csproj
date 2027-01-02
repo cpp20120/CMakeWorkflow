@@ -29,6 +29,7 @@
         <Compile Include="Commands/CliCommandCatalog.cs"/>
         <Compile Include="Commands/CliModules.cs"/>
         <Compile Include="Commands/TypedCliCommands.cs"/>
+        <Compile Include="Commands/PluginExtensionCommand.cs"/>
         <Compile Include="Commands/PluginCommand.cs"/>
         <Compile Include="Commands/DeveloperCommand.cs"/>
         <Compile Include="Commands/ClangCommand.cs"/>
