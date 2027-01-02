@@ -43,7 +43,7 @@ jobs:
       - name: Build solution with analyzers
         run: dotnet build CMakeWorkflow.slnx -c Release -p:TreatWarningsAsErrors=true
       - name: SDK-first parity inventory integrity
-        run: dotnet run --file tools/scripts/p18-verify-parity-inventory.cs -c Release -p:TreatWarningsAsErrors=true -- docs/adr/p18-inventory
+        run: dotnet run --file tools/scripts/p18-verify-parity-inventory.cs -c Release -p:TreatWarningsAsErrors=true -- docs/adr/p18-inventory --require-audit
       - name: Application component graph and lifecycle
         run: dotnet tests/CMakeWorkflow.Framework.Tests/bin/Release/net10.0/CMakeWorkflow.Framework.Tests.dll
       - name: Binary ServiceHub broker

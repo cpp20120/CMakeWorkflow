@@ -2,14 +2,15 @@ using System.Globalization;
 
 // Engineering-only gate over the frozen P17 source-route manifest and the
 // reviewed P18 capability matrix. Never infer parity from source literals.
-if (args is not ([string] or [string, "--require-parity"]))
+if (args is not ([string] or [string, "--require-audit" or "--require-parity"]))
 {
-    Console.Error.WriteLine("Usage: p18-verify-parity-inventory INVENTORY_DIR [--require-parity]");
+    Console.Error.WriteLine("Usage: p18-verify-parity-inventory INVENTORY_DIR [--require-audit|--require-parity]");
     return 2;
 }
 
 string directory = Path.GetFullPath(args[0]);
-bool requireParity = args.Length == 2;
+bool requireAudit = args.Length == 2;
+bool requireParity = args is [_, "--require-parity"];
 string[][] routeRows = Read("registered-routes.tsv",
     ["route", "file", "line", "module", "registration", "binding"]);
 string[][] coverageRows = Read("route-coverage.tsv",
@@ -76,12 +77,50 @@ foreach ((string route, string[] row) in coverage)
     }
 }
 
+if (requireAudit)
+{
+    string[][] candidateRows = Read("cli-source-candidates.tsv", ["file", "classification", "lines", "sha256"]);
+    string[][] dispositionRows = Read("candidate-disposition.tsv", ["file", "disposition", "reason"]);
+    Dictionary<string, string[]> dispositions = Unique(dispositionRows, 0, "source disposition");
+    if (!candidateRows.Select(row => row[0]).ToHashSet(StringComparer.Ordinal).SetEquals(dispositions.Keys))
+    {
+        throw new InvalidDataException("Every conservative source candidate must receive an explicit disposition.");
+    }
+
+    string grammar = File.ReadAllText(Path.Combine(directory, "capabilities.tsv")) +
+                     File.ReadAllText(Path.Combine(directory, "shared-grammar.tsv"));
+    string[][] optionRows = Read("cli-grammar-evidence.tsv", ["file", "line", "member", "kind", "literal"]);
+    List<string> missingOptions = [];
+    foreach (string[] option in optionRows)
+    {
+        if (option[3] != "option-candidate" || !IsOption(option[4]) ||
+            dispositions[option[0]][1] is not ("cli-primary" or "cli-secondary" or "essential-entrypoint-and-dispatch"))
+        {
+            continue;
+        }
+
+        if (!ContainsOption(grammar, option[4]) && !missingOptions.Contains(option[4], StringComparer.Ordinal))
+        {
+            missingOptions.Add(option[4]);
+        }
+    }
+
+    if (missingOptions.Count != 0)
+    {
+        throw new InvalidDataException("Unreconciled source option spellings: " + string.Join(", ", missingOptions));
+    }
+
+    // These are syntax evidence and file disposition gates, not a proof
+    // of semantic completeness or SDK equivalence by themselves.
+    Console.WriteLine("All conservative source candidates classified; option literal spelling reconciliation PASS.");
+}
+
 int pendingCapabilities = capabilities.Values.Count(row => row[11] != "QUALIFIED");
 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
     $"Inventory integrity PASS: {routes.Count} registered routes, {routes.Count - pendingRoutes} semantically reviewed, {capabilities.Count} capability rows, {pendingCapabilities} pending parity."));
-if (requireParity && (pendingRoutes != 0 || pendingCapabilities != 0))
+if ((requireAudit && pendingRoutes != 0) || (requireParity && pendingCapabilities != 0))
 {
-    Console.Error.WriteLine("P19 retirement is blocked: unresolved route review or capability parity.");
+    Console.Error.WriteLine("Required audit/parity gate blocked: unresolved route review or capability parity.");
     return 1;
 }
 
@@ -108,4 +147,25 @@ static Dictionary<string, string[]> Unique(string[][] rows, int key, string kind
     }
 
     return result;
+}
+
+
+static bool IsOption(string literal) => literal.Length > 2 && literal.StartsWith("--", StringComparison.Ordinal) &&
+    char.IsAsciiLetter(literal[2]) && literal.AsSpan(3).ToArray().All(character => char.IsAsciiLetterOrDigit(character) || character == '-');
+
+static bool ContainsOption(string source, string option)
+{
+    int position = 0;
+    while ((position = source.IndexOf(option, position, StringComparison.Ordinal)) >= 0)
+    {
+        int end = position + option.Length;
+        if (end == source.Length || (!char.IsAsciiLetterOrDigit(source[end]) && source[end] != '-'))
+        {
+            return true;
+        }
+
+        position = end;
+    }
+
+    return false;
 }

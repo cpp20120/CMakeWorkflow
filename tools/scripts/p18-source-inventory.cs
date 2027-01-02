@@ -177,12 +177,81 @@ foreach (string path in tracked)
     }
 }
 
+// Supplemental read-only source evidence for baseline CLI consumers. A
+// prefix match identifies a test/infrastructure reference, not proof that
+// the scenario covers every option, asserts behavior, or even invokes CLI.
+List<string> consumers = ["route\tfile\tline\tevidence_kind\tcontext"];
+string[] prefixes = [.. routes.Skip(1).Select(row => row.Split('\t')[0])
+    .OrderByDescending(route => route.Count(character => character == ' ')).ThenBy(route => route, StringComparer.Ordinal)];
+foreach (string path in tracked.Where(path => path.StartsWith("tests/", StringComparison.Ordinal) ||
+             path.StartsWith(".github/", StringComparison.Ordinal) || path.StartsWith("examples/", StringComparison.Ordinal) ||
+             path.StartsWith("tools/", StringComparison.Ordinal) || path.StartsWith("benchmarks/", StringComparison.Ordinal)))
+{
+    if (path.StartsWith("tools/scripts/p18-", StringComparison.Ordinal))
+    {
+        continue;
+    }
+
+    string absolute = Path.Combine(root, path);
+    if (path.EndsWith(".cs", StringComparison.Ordinal))
+    {
+        CompilationUnitSyntax syntax = CSharpSyntaxTree.ParseText(File.ReadAllText(absolute),
+            new CSharpParseOptions(LanguageVersion.Preview), path).GetCompilationUnitRoot();
+        foreach (SyntaxNode array in syntax.DescendantNodes().Where(node =>
+                     node is CollectionExpressionSyntax or InitializerExpressionSyntax))
+        {
+            IEnumerable<ExpressionSyntax> expressions = array switch
+            {
+                CollectionExpressionSyntax collection => collection.Elements.OfType<ExpressionElementSyntax>()
+                    .Select(element => element.Expression),
+                InitializerExpressionSyntax initializer => initializer.Expressions,
+                _ => []
+            };
+            string[] leading = [.. expressions.TakeWhile(expression =>
+                    expression is LiteralExpressionSyntax literal && literal.IsKind(SyntaxKind.StringLiteralExpression))
+                .OfType<LiteralExpressionSyntax>().Select(literal => literal.Token.ValueText)];
+            string? matched = prefixes.FirstOrDefault(prefix =>
+                leading.AsSpan().StartsWith(prefix.Split(' ')));
+            if (matched is not null)
+            {
+                consumers.Add(Row(matched, path, Line(array), "literal-argv-candidate", ContainingMember(array)));
+            }
+        }
+    }
+    else if (Path.GetExtension(path) is ".sh" or ".ps1" or ".py" or ".yml" or ".yaml" or ".cmake" or ".md" ||
+             Path.GetFileName(path) == "CMakeLists.txt")
+    {
+        int lineNumber = 0;
+        foreach (string line in File.ReadLines(absolute))
+        {
+            lineNumber++;
+            if (!line.Contains("cmakeworkflow", StringComparison.OrdinalIgnoreCase) &&
+                !line.Contains("Cli", StringComparison.OrdinalIgnoreCase) &&
+                !line.Contains("matrix.executable", StringComparison.Ordinal) &&
+                !line.Contains("out/native", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string? matched = prefixes.FirstOrDefault(prefix =>
+                line.Contains(" " + prefix + " ", StringComparison.Ordinal) ||
+                line.TrimEnd().EndsWith(" " + prefix, StringComparison.Ordinal));
+            if (matched is not null)
+            {
+                consumers.Add(Row(matched, path, lineNumber.ToString(CultureInfo.InvariantCulture),
+                    "text-call-candidate", line.Trim()[..Math.Min(line.Trim().Length, 200)]));
+            }
+        }
+    }
+}
+
 Write("projects.tsv", projects);
 Write("cli-source-candidates.tsv", files);
 Write("cli-grammar-evidence.tsv", grammar);
 Write("registered-routes.tsv", routes);
+Write("test-and-consumer-evidence.tsv", consumers);
 Write("public-source-declarations.tsv", api);
-Console.WriteLine($"P18 baseline: {routes.Count - 1} registered routes, {projects.Count - 1} project/reference rows, {files.Count - 1} source candidates, {grammar.Count - 1} grammar evidence rows, {api.Count - 1} source declarations.");
+Console.WriteLine($"P18 baseline: {routes.Count - 1} registered routes, {projects.Count - 1} project/reference rows, {files.Count - 1} source candidates, {grammar.Count - 1} grammar evidence rows, {api.Count - 1} source declarations, {consumers.Count - 1} test/consumer references.");
 return 0;
 
 void Write(string name, List<string> rows) =>
