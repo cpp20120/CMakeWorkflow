@@ -376,7 +376,7 @@ internal static class ProcessWorkflowRunner
             if (node.DotNet is not null)
             {
                 NuGetRestoreHostCredentials.StripInheritedCredentials(info);
-                await DotNetProcessAdapter.VerifySdkResolutionAsync(node, info, deadline.Token);
+                await DotNetProcessAdapter.VerifySdkResolutionAsync(node, info, launch.DotNetTools!, deadline.Token);
             }
 
             ProcessArtifactEvidence? prerequisites = node.DotNet is { NativeAot: true } publish
@@ -520,13 +520,13 @@ internal static class ProcessWorkflowRunner
                 }
 
                 if (await DotNetDiagnosticArtifacts.CollectBinlogAsync(dotnetProvider, paths, output, state.Stdout!,
-                        result.Status == "succeeded", result.Artifacts, deadline.Token) is { } binlog)
+                        result.Status == "succeeded", result.Artifacts, launch.DotNetTools!, deadline.Token) is { } binlog)
                 {
                     result.Artifacts = result.Artifacts.Add(binlog);
                 }
 
                 if (await DotNetDiagnosticArtifacts.CollectEventPipeAsync(dotnetProvider, paths, output, state.Stdout!,
-                        result.Artifacts, deadline.Token) is { } eventPipe)
+                        result.Artifacts, launch.DotNetTools!, deadline.Token) is { } eventPipe)
                 {
                     result.Artifacts = result.Artifacts.Add(eventPipe);
                 }

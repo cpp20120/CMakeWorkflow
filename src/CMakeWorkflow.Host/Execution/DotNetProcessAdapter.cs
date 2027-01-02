@@ -45,11 +45,11 @@ internal static class DotNetProcessAdapter
     internal static async Task<ProcessStartInfo> PrepareAsync(ProcessWorkflowNode step,
         ProcessWorkflowManifest manifest,
         IReadOnlyDictionary<string, ProcessNodeReport> reports, WorkspaceReadPaths paths,
-        string output, string log, CancellationToken ct, DotNetToolchainService? toolchains = null)
+        string output, string log, DotNetToolchainService toolchains, CancellationToken ct)
     {
         DotNetExecutionSpec spec = step.DotNet!;
         await VerifyInputsAsync(spec, paths, ct);
-        DotNetToolchainInstallation tools = await (toolchains ?? new DotNetToolchainService()).VerifyAsync(spec.ToolchainLock, ct);
+        DotNetToolchainInstallation tools = await toolchains.VerifyAsync(spec.ToolchainLock, ct);
         bool fileRestore = spec.Kind == DotNetOperationKind.Restore &&
                            Path.GetExtension(spec.Project).Equals(".cs", StringComparison.OrdinalIgnoreCase);
         bool toolRestore = DotNetProcessContract.IsLocalToolRestore(spec);
@@ -491,19 +491,19 @@ internal static class DotNetProcessAdapter
     }
 
     internal static async Task VerifySdkResolutionAsync(ProcessWorkflowNode step, ProcessStartInfo launch,
-        CancellationToken ct)
+        DotNetToolchainService toolchains, CancellationToken ct)
     {
         if (step.DotNet!.Kind == DotNetOperationKind.ExecuteNative ||
             DotNetProcessContract.IsExternalTest(step.DotNet) ||
             (step.DotNet.Kind == DotNetOperationKind.ExecuteAssembly &&
-             (await new DotNetToolchainService().VerifyAsync(step.DotNet.ToolchainLock, ct))
+             (await toolchains.VerifyAsync(step.DotNet.ToolchainLock, ct))
              .RuntimeDotNetExecutable is not null))
         {
             return;
         }
 
         DotNetToolchainInstallation tools =
-            await new DotNetToolchainService().VerifyAsync(step.DotNet.ToolchainLock, ct);
+            await toolchains.VerifyAsync(step.DotNet.ToolchainLock, ct);
         DotNetSdkSelection selected =
             await DotNetSdkResolver.ResolveAsync(tools.DotNetExecutable, launch.WorkingDirectory, ct);
         if (!selected.Ready || !string.Equals(selected.Version, tools.SdkVersion, StringComparison.Ordinal))

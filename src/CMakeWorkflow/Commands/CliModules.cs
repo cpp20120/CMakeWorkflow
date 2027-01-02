@@ -105,7 +105,8 @@ internal sealed class DotNetCliModule() : CliModule("cmwf.cli.dotnet", "cmwf.cli
         _ = services.AddSingleton<IEcosystemProvider>(scope => scope.GetRequiredService<DotNetEcosystemProvider>());
         _ = services.AddScoped(scope => new DotNetWorkspaceCommand(scope.GetRequiredService<DotNetEcosystemProvider>(), scope.GetRequiredService<Func<string?, DotNetToolchainService>>()));
         services.AddRoute("tooling dotnet", (scope, args, ct) => scope.GetRequiredService<DotNetWorkspaceCommand>().ToolingAsync(args, ct));
-        services.AddRoute("workflow dotnet", DotNetWorkflowCommand.ExecuteAsync);
+        services.AddRoute("workflow dotnet", (scope, args, ct) => DotNetWorkflowCommand.ExecuteAsync(args,
+            scope.GetRequiredService<Func<string?, DotNetToolchainService>>(), ct));
     }
 }
 

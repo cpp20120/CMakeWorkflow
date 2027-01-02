@@ -17,13 +17,13 @@ internal static class NodeProcessAdapter
         ["npm-shrinkwrap.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock"];
 
     internal static async Task<ProcessStartInfo> PrepareAsync(ProcessWorkflowNode step, WorkspaceReadPaths paths,
-        string output, string log, CancellationToken cancellationToken, NodeToolchainService? toolchains = null)
+        string output, string log, NodeToolchainService toolchains, CancellationToken cancellationToken)
     {
         NodeExecutionSpec node = step.Node!;
         string directory = paths.Require(Path.Combine(paths.WorkspaceDirectory, node.Project));
         await VerifyInputsAsync(node, directory, paths, cancellationToken);
         NodeToolchainInstallation tools =
-            await (toolchains ?? new NodeToolchainService()).VerifyAsync(node.ToolchainLock, cancellationToken);
+            await toolchains.VerifyAsync(node.ToolchainLock, cancellationToken);
         string installationRoot = FindInstallationRoot(directory, paths, tools.PackageManager.Flavor);
         if (node.Kind == NodeOperationKind.Restore && !paths.Contains(installationRoot))
         {

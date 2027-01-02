@@ -13,7 +13,7 @@ internal sealed record ProcessLaunchContext(ProcessWorkflowNode Node, ProcessWor
     IReadOnlyDictionary<string, ProcessNodeReport> Reports, WorkspaceReadPaths Paths, string Output,
     string Log, string OperationId);
 
-internal sealed record PreparedProcessLaunch(ProcessStartInfo Info, ReadOnlyMemory<byte> Input = default);
+internal sealed record PreparedProcessLaunch(ProcessStartInfo Info, ReadOnlyMemory<byte> Input = default, DotNetToolchainService? DotNetTools = null);
 
 internal sealed record ProcessLaunchProvider(string Id, Func<ProcessWorkflowNode, bool> Supports,
     Func<ProcessLaunchContext, CancellationToken, Task<PreparedProcessLaunch>>? Prepare)
@@ -41,12 +41,17 @@ internal sealed record ProcessLaunchProvider(string Id, Func<ProcessWorkflowNode
         });
 
     internal static ProcessLaunchProvider DotNet(Func<string?, DotNetToolchainService> tools) => new("dotnet",
-        node => node.DotNet is not null, async (context, ct) => new(await DotNetProcessAdapter.PrepareAsync(context.Node,
-            context.Manifest, context.Reports, context.Paths, context.Output, context.Log, ct, tools(null))));
+        node => node.DotNet is not null, async (context, ct) =>
+        {
+            DotNetToolchainService toolchain = tools(null);
+            ProcessStartInfo launch = await DotNetProcessAdapter.PrepareAsync(context.Node, context.Manifest, context.Reports,
+                context.Paths, context.Output, context.Log, toolchain, ct);
+            return new(launch, DotNetTools: toolchain);
+        });
 
     internal static ProcessLaunchProvider Node(Func<string?, NodeToolchainService> tools) => new("node",
         node => node.Node is not null, async (context, ct) => new(await NodeProcessAdapter.PrepareAsync(context.Node,
-            context.Paths, context.Output, context.Log, ct, tools(null))));
+            context.Paths, context.Output, context.Log, tools(null), ct)));
 
     internal static ProcessLaunchProvider Literal { get; } = new("literal", node => node.Executable is not null &&
         node.CMakeBuildDirectory is null && node.Docker is null && node.DotNet is null && node.Node is null,
