@@ -1,0 +1,870 @@
+file	line	containing_type	kind	source_header
+src/CMakeWorkflow.Client/CMakeWorkflowClient.cs	29	-	ClassDeclaration	public sealed partial class CMakeWorkflowClient : IAsyncDisposable
+src/CMakeWorkflow.Client/CMakeWorkflowClient.cs	64	CMakeWorkflowClient	PropertyDeclaration	public HostIdentity Host { get; }
+src/CMakeWorkflow.Client/CMakeWorkflowClient.cs	67	CMakeWorkflowClient	PropertyDeclaration	public WorkflowService Workflows { get; }
+src/CMakeWorkflow.Client/CMakeWorkflowClient.cs	69	CMakeWorkflowClient	PropertyDeclaration	public ExperimentService Experiments { get; }
+src/CMakeWorkflow.Client/CMakeWorkflowClient.cs	72	CMakeWorkflowClient	PropertyDeclaration	public ExecutionService Executions { get; }
+src/CMakeWorkflow.Client/CMakeWorkflowClient.cs	75	CMakeWorkflowClient	PropertyDeclaration	public OperationService Operations { get; }
+src/CMakeWorkflow.Client/CMakeWorkflowClient.cs	78	CMakeWorkflowClient	PropertyDeclaration	public ProfileService Profiles { get; }
+src/CMakeWorkflow.Client/CMakeWorkflowClient.cs	81	CMakeWorkflowClient	PropertyDeclaration	public BenchmarkService Benchmarks { get; }
+src/CMakeWorkflow.Client/CMakeWorkflowClient.cs	84	CMakeWorkflowClient	PropertyDeclaration	public RecipeService Recipes { get; }
+src/CMakeWorkflow.Client/CMakeWorkflowClient.cs	87	CMakeWorkflowClient	PropertyDeclaration	public TargetService Targets { get; }
+src/CMakeWorkflow.Client/CMakeWorkflowClient.cs	90	CMakeWorkflowClient	PropertyDeclaration	public CampaignService Campaigns { get; }
+src/CMakeWorkflow.Client/CMakeWorkflowClient.cs	93	CMakeWorkflowClient	PropertyDeclaration	public HistoryService History { get; }
+src/CMakeWorkflow.Client/CMakeWorkflowClient.cs	96	CMakeWorkflowClient	PropertyDeclaration	public ToolchainService Toolchains { get; }
+src/CMakeWorkflow.Client/CMakeWorkflowClient.cs	99	CMakeWorkflowClient	PropertyDeclaration	public HostProvisioningService Provisioning { get; }
+src/CMakeWorkflow.Client/CMakeWorkflowClient.cs	101	CMakeWorkflowClient	PropertyDeclaration	public WorkspaceService Workspaces { get; }
+src/CMakeWorkflow.Client/CMakeWorkflowClient.cs	111	CMakeWorkflowClient	MethodDeclaration	public static async Task<CMakeWorkflowClient> ConnectAsync(ClientOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/CMakeWorkflowClient.cs	136	CMakeWorkflowClient	MethodDeclaration	public static async Task<CMakeWorkflowClient> LaunchAsync(LaunchOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/CMakeWorkflowClient.cs	421	CMakeWorkflowClient	MethodDeclaration	public async ValueTask DisposeAsync()
+src/CMakeWorkflow.Client/Campaigns/CampaignService.cs	11	-	ClassDeclaration	public sealed class CampaignService(CMakeWorkflowClient client)
+src/CMakeWorkflow.Client/Campaigns/CampaignService.cs	14	CampaignService	MethodDeclaration	public Task<CampaignRecoveryStatus> InspectAsync(CampaignRecoveryRequest request, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Campaigns/CampaignService.cs	21	CampaignService	MethodDeclaration	public Task<CampaignRecoveryStatus> ResumeAsync(CampaignRecoveryRequest request, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Campaigns/CampaignService.cs	32	CampaignService	MethodDeclaration	public Task<CampaignResult> MutationAsync(MutationCampaignOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Campaigns/CampaignService.cs	43	CampaignService	MethodDeclaration	public Task<CampaignResult> WeakMemoryAsync(WeakMemoryCampaignOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Campaigns/CampaignService.cs	54	CampaignService	MethodDeclaration	public Task<CampaignResult> FuzzSeedAsync(FuzzSeedCampaignOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Campaigns/CampaignService.cs	65	CampaignService	MethodDeclaration	public Task<CampaignResult> FuzzRunAsync(FuzzRunCampaignOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Campaigns/CampaignService.cs	76	CampaignService	MethodDeclaration	public Task<CampaignResult> FuzzTriageAsync(FuzzTriageCampaignOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Campaigns/CampaignService.cs	87	CampaignService	MethodDeclaration	public Task<CampaignResult> FuzzMergeAsync(FuzzMergeCampaignOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/DotNet/DotNetInputTrees.cs	7	-	ClassDeclaration	public static class DotNetInputTrees
+src/CMakeWorkflow.Client/DotNet/DotNetInputTrees.cs	13	DotNetInputTrees	MethodDeclaration	public static async Task<NodeExecutionInput> CaptureAsync(string workspace, string directory, CancellationToken cancellationToken = default)
+src/CMakeWorkflow.Client/Experiments/ExperimentPlan.cs	10	-	RecordDeclaration	public sealed record ExperimentHost( string Destination, string Workspace, string Endpoint, string Executable = "cmakeworkflow", string? Username = null, string? KeyFile = null, string? HostKeySha256 = null, int Port = 22)
+src/CMakeWorkflow.Client/Experiments/ExperimentPlan.cs	51	ExperimentHost	MethodDeclaration	public async Task<CMakeWorkflowClient> ConnectAsync(CancellationToken ct = default)
+src/CMakeWorkflow.Client/Experiments/ExperimentPlanOptions.cs	7	-	RecordDeclaration	public sealed record ExperimentPlanOptions(string Repository, string Revision, ExperimentHost Host)
+src/CMakeWorkflow.Client/Experiments/ExperimentPlanOptions.cs	9	ExperimentPlanOptions	PropertyDeclaration	public string? ConfigurePreset { get; init; }
+src/CMakeWorkflow.Client/Experiments/ExperimentPlanOptions.cs	10	ExperimentPlanOptions	PropertyDeclaration	public string? Configuration { get; init; }
+src/CMakeWorkflow.Client/Experiments/ExperimentPlanOptions.cs	11	ExperimentPlanOptions	PropertyDeclaration	public IReadOnlyList<string> BuildTargets { get; init; }
+src/CMakeWorkflow.Client/Experiments/ExperimentPlanOptions.cs	12	ExperimentPlanOptions	PropertyDeclaration	public string? BenchmarkTarget { get; init; }
+src/CMakeWorkflow.Client/Experiments/ExperimentPlanOptions.cs	13	ExperimentPlanOptions	PropertyDeclaration	public int Repeats { get; init; }
+src/CMakeWorkflow.Client/Experiments/ExperimentPlanOptions.cs	14	ExperimentPlanOptions	PropertyDeclaration	public IReadOnlyList<string> BenchmarkArguments { get; init; }
+src/CMakeWorkflow.Client/Experiments/ExperimentPlanOptions.cs	15	ExperimentPlanOptions	PropertyDeclaration	public bool Profile { get; init; }
+src/CMakeWorkflow.Client/Experiments/ExperimentPlanOptions.cs	16	ExperimentPlanOptions	PropertyDeclaration	public bool Vcpkg { get; init; }
+src/CMakeWorkflow.Client/Experiments/ExperimentPlanOptions.cs	17	ExperimentPlanOptions	PropertyDeclaration	public ExperimentPlacement? Placement { get; init; }
+src/CMakeWorkflow.Client/Experiments/ExperimentPlanner.cs	12	-	ClassDeclaration	public static class ExperimentPlanner
+src/CMakeWorkflow.Client/Experiments/ExperimentPlanner.cs	16	ExperimentPlanner	MethodDeclaration	public static Task<PreparedExperimentPlan> CreateAsync(ExperimentPlanOptions options, string storeDirectory, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Experiments/ExperimentService.cs	11	-	ClassDeclaration	public sealed class ExperimentService(CMakeWorkflowClient client)
+src/CMakeWorkflow.Client/Experiments/ExperimentService.cs	14	ExperimentService	MethodDeclaration	public Task<ExperimentHostResources> InspectResourcesAsync(bool managedClang = false, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Experiments/ExperimentService.cs	22	ExperimentService	MethodDeclaration	public async Task VerifyPlacementAsync(ExperimentPlacement placement, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Experiments/ExperimentService.cs	47	ExperimentService	MethodDeclaration	public static async Task<PreparedExperimentPlan> ReadPlanAsync(string planPath, string approvedId, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Experiments/ExperimentService.cs	57	ExperimentService	MethodDeclaration	public async Task<ExperimentDependencyResult> PrepareDependenciesAsync(PreparedExperimentPlan plan, string? approvalSha256 = null, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Experiments/ExperimentService.cs	77	ExperimentService	MethodDeclaration	public async Task VerifyDependenciesAsync(PreparedExperimentPlan plan, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Experiments/ExperimentService.cs	111	ExperimentService	MethodDeclaration	public async Task<WorkflowOperation> StartApprovedAsync(PreparedExperimentPlan plan, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Experiments/ExperimentService.cs	148	ExperimentService	MethodDeclaration	public async Task<WorkflowOperation> FindAsync(PreparedExperimentPlan plan, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Experiments/ExperimentService.cs	168	ExperimentService	MethodDeclaration	public async Task<ExperimentStageReceipt> StageAsync(ExperimentStageRequest request, string archivePath, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Experiments/PreparedExperimentPlan.cs	6	-	ClassDeclaration	public sealed class PreparedExperimentPlan
+src/CMakeWorkflow.Client/Experiments/PreparedExperimentPlan.cs	30	PreparedExperimentPlan	PropertyDeclaration	public string Id
+src/CMakeWorkflow.Client/Experiments/PreparedExperimentPlan.cs	31	PreparedExperimentPlan	PropertyDeclaration	public string Repository { get; }
+src/CMakeWorkflow.Client/Experiments/PreparedExperimentPlan.cs	32	PreparedExperimentPlan	PropertyDeclaration	public string RequestedRef { get; }
+src/CMakeWorkflow.Client/Experiments/PreparedExperimentPlan.cs	33	PreparedExperimentPlan	PropertyDeclaration	public ExperimentHost Host { get; }
+src/CMakeWorkflow.Client/Experiments/PreparedExperimentPlan.cs	34	PreparedExperimentPlan	PropertyDeclaration	public string PlanPath { get; }
+src/CMakeWorkflow.Client/Experiments/PreparedExperimentPlan.cs	35	PreparedExperimentPlan	PropertyDeclaration	public string Manifest
+src/CMakeWorkflow.Client/Experiments/PreparedExperimentPlan.cs	36	PreparedExperimentPlan	PropertyDeclaration	public int SourceFileCount
+src/CMakeWorkflow.Client/Experiments/PreparedExperimentPlan.cs	37	PreparedExperimentPlan	PropertyDeclaration	public string Commit { get; }
+src/CMakeWorkflow.Client/Experiments/PreparedExperimentPlan.cs	38	PreparedExperimentPlan	PropertyDeclaration	public string Workspace
+src/CMakeWorkflow.Client/Experiments/PreparedExperimentPlan.cs	39	PreparedExperimentPlan	PropertyDeclaration	public string ArchivePath { get; }
+src/CMakeWorkflow.Client/Experiments/PreparedExperimentPlan.cs	40	PreparedExperimentPlan	PropertyDeclaration	public string SourceSnapshotId
+src/CMakeWorkflow.Client/Experiments/PreparedExperimentPlan.cs	41	PreparedExperimentPlan	PropertyDeclaration	public string ManifestSha256
+src/CMakeWorkflow.Client/Experiments/PreparedExperimentPlan.cs	42	PreparedExperimentPlan	PropertyDeclaration	public string RequestId
+src/CMakeWorkflow.Client/Experiments/PreparedExperimentPlan.cs	43	PreparedExperimentPlan	PropertyDeclaration	public ExperimentPlacement? Placement { get; }
+src/CMakeWorkflow.Client/Experiments/PreparedExperimentPlan.cs	44	PreparedExperimentPlan	PropertyDeclaration	public string? DependencyPlanSha256 { get; }
+src/CMakeWorkflow.Client/Experiments/PreparedExperimentPlan.cs	45	PreparedExperimentPlan	PropertyDeclaration	public bool BinaryWorkflow
+src/CMakeWorkflow.Client/History/HistoryReadModels.cs	64	-	RecordDeclaration	public sealed record HistoryMeasurement( string RunId, string? NodeId, string Metric, string Unit, double Value, string? Variant, string? Scenario, string Source, string Method, int SampleIndex, string? Workload, string? Environment)
+src/CMakeWorkflow.Client/History/HistoryReadModels.cs	79	HistoryMeasurement	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Direction { get; init; }
+src/CMakeWorkflow.Client/History/HistoryReadModels.cs	83	HistoryMeasurement	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public BenchmarkTrial? BenchmarkTrial { get; init; }
+src/CMakeWorkflow.Client/History/HistoryReadModels.cs	98	-	RecordDeclaration	[method: SuppressMessage("Design", "CA1002", Justification = "Client SDK constructor CMakeWorkflow.Client.History.HistoryRun(BuildEnvironments) participates in CMakeWorkflow.Client.History.HistoryService.RunsAsync; retain these concrete collection parameter types.")] public sealed record HistoryRun( string Id, string Directory, string Format, string? Workflow, string? ManifestHash, string? StartedAt, string? FinishedAt, string Status, string? Revision, string SourceHash, bool SourceAvailable = true, string? HostId = null, string? EnvironmentFingerprint = null, HistoryHostEnvironment? Environment = null, [property: SuppressMessage("Design", "CA1002", Justification = "CMakeWorkflow.Client.History.HistoryRun.BuildEnvironments (List<HistoryBuildEnvironment>?) is exposed through CMakeWorkflow.Client.History.HistoryService.RunsAsync; retain this Client SDK property signature.")] List<HistoryBuildEnvironment>? BuildEnvironments = null)
+src/CMakeWorkflow.Client/History/HistoryReadModels.cs	123	HistoryRun	PropertyDeclaration	public string? SourceSnapshotId { get; init; }
+src/CMakeWorkflow.Client/History/HistoryReadModels.cs	134	-	RecordDeclaration	public sealed record HistoryDifference( string Metric, string Unit, string? Variant, string? Scenario, string Method, string Status, string? Reason, HistoryStats? Baseline, HistoryStats? Candidate, double? AbsoluteChange, double? PercentChange)
+src/CMakeWorkflow.Client/History/HistoryReadModels.cs	147	HistoryDifference	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? BaselineRunId { get; init; }
+src/CMakeWorkflow.Client/History/HistoryReadModels.cs	150	HistoryDifference	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CandidateRunId { get; init; }
+src/CMakeWorkflow.Client/History/HistoryReadModels.cs	153	HistoryDifference	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? BaselineVariant { get; init; }
+src/CMakeWorkflow.Client/History/HistoryReadModels.cs	156	HistoryDifference	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CandidateVariant { get; init; }
+src/CMakeWorkflow.Client/History/HistoryReadModels.cs	159	HistoryDifference	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? BaselineEnvironment { get; init; }
+src/CMakeWorkflow.Client/History/HistoryReadModels.cs	162	HistoryDifference	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CandidateEnvironment { get; init; }
+src/CMakeWorkflow.Client/History/HistoryReadModels.cs	165	HistoryDifference	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? RunsSucceeded { get; init; }
+src/CMakeWorkflow.Client/History/HistoryReadQueries.cs	30	-	RecordDeclaration	public sealed record HistoryMetricsQuery( string DatabasePath, string? RunId = null, string? Metric = null, string? Variant = null, string? Scenario = null)
+src/CMakeWorkflow.Client/History/HistoryReadQueries.cs	37	HistoryMetricsQuery	PropertyDeclaration	public string? Environment { get; init; }
+src/CMakeWorkflow.Client/History/HistoryReadQueries.cs	40	-	RecordDeclaration	public sealed record HistoryCompareQuery(string DatabasePath, string BaselineRunId, string CandidateRunId)
+src/CMakeWorkflow.Client/History/HistoryReadQueries.cs	42	HistoryCompareQuery	PropertyDeclaration	public HistoryComparisonSelection? Selection { get; init; }
+src/CMakeWorkflow.Client/History/HistoryService.cs	12	-	ClassDeclaration	public sealed class HistoryService(CMakeWorkflowClient client)
+src/CMakeWorkflow.Client/History/HistoryService.cs	15	HistoryService	MethodDeclaration	public Task<HistoryIndexStatus> GetIndexStatusAsync(string operationId, CancellationToken ct = default)
+src/CMakeWorkflow.Client/History/HistoryService.cs	22	HistoryService	MethodDeclaration	public Task<HistoryIndexStatus> RetryIndexAsync(string operationId, CancellationToken ct = default)
+src/CMakeWorkflow.Client/History/HistoryService.cs	29	HistoryService	MethodDeclaration	public async Task<HistoryIndexStatus> WaitForIndexAsync(string operationId, TimeSpan? pollInterval = null, CancellationToken ct = default)
+src/CMakeWorkflow.Client/History/HistoryService.cs	48	HistoryService	MethodDeclaration	public Task<OperationHistoryRuns> GetOperationRunsAsync(string operationId, CancellationToken ct = default)
+src/CMakeWorkflow.Client/History/HistoryService.cs	57	HistoryService	MethodDeclaration	public async Task<IReadOnlyList<HistoryMeasurement>> QueryOperationAsync(string operationId, string? metric = null, string? variant = null, string? scenario = null, string? environment = null, CancellationToken ct = default)
+src/CMakeWorkflow.Client/History/HistoryService.cs	86	HistoryService	MethodDeclaration	public Task<ImportHistoryResult> ImportAsync(ImportHistoryOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/History/HistoryService.cs	96	HistoryService	MethodDeclaration	public Task<List<HistoryRun>> RunsAsync(HistoryRunsQuery query, CancellationToken ct = default)
+src/CMakeWorkflow.Client/History/HistoryService.cs	104	HistoryService	MethodDeclaration	public Task<HistoryRunPage> RunsPageAsync(HistoryRunsPageQuery query, CancellationToken ct = default)
+src/CMakeWorkflow.Client/History/HistoryService.cs	112	HistoryService	MethodDeclaration	public async IAsyncEnumerable<HistoryRunPage> EnumerateRunPagesAsync(HistoryRunsPageQuery query, int maxPages, [EnumeratorCancellation] CancellationToken ct = default)
+src/CMakeWorkflow.Client/History/HistoryService.cs	139	HistoryService	MethodDeclaration	public Task<HistoryDetail> ShowAsync(HistoryShowQuery query, CancellationToken ct = default)
+src/CMakeWorkflow.Client/History/HistoryService.cs	150	HistoryService	MethodDeclaration	public Task<List<HistoryMeasurement>> MetricsAsync(HistoryMetricsQuery query, CancellationToken ct = default)
+src/CMakeWorkflow.Client/History/HistoryService.cs	162	HistoryService	MethodDeclaration	public Task<List<HistoryMeasurement>> QueryAsync(HistoryMetricsQuery query, CancellationToken ct = default)
+src/CMakeWorkflow.Client/History/HistoryService.cs	174	HistoryService	MethodDeclaration	public Task<List<HistoryDifference>> CompareAsync(HistoryCompareQuery query, CancellationToken ct = default)
+src/CMakeWorkflow.Client/History/HistoryService.cs	190	HistoryService	MethodDeclaration	public Task<HistoryDetectionReport> DetectAsync(HistoryDetectQuery query, CancellationToken ct = default)
+src/CMakeWorkflow.Client/History/PerformanceAnalysis.cs	23	-	ClassDeclaration	public static class PerformanceAnalysis
+src/CMakeWorkflow.Client/History/PerformanceAnalysis.cs	26	PerformanceAnalysis	MethodDeclaration	public static IReadOnlyList<MeasurementSummary> Summarize(this IEnumerable<HistoryMeasurement> measurements)
+src/CMakeWorkflow.Client/History/PerformanceAnalysis.cs	50	-	EnumDeclaration	public enum MetricDirection
+src/CMakeWorkflow.Client/History/PerformanceAnalysis.cs	52	MetricDirection	EnumMemberDeclaration	LowerIsBetter
+src/CMakeWorkflow.Client/History/PerformanceAnalysis.cs	53	MetricDirection	EnumMemberDeclaration	HigherIsBetter
+src/CMakeWorkflow.Client/History/PerformanceAnalysis.cs	56	-	EnumDeclaration	public enum RegressionThresholdUnit
+src/CMakeWorkflow.Client/History/PerformanceAnalysis.cs	58	RegressionThresholdUnit	EnumMemberDeclaration	RelativePercent
+src/CMakeWorkflow.Client/History/PerformanceAnalysis.cs	59	RegressionThresholdUnit	EnumMemberDeclaration	Absolute
+src/CMakeWorkflow.Client/History/PerformanceAnalysis.cs	62	-	EnumDeclaration	public enum RegressionOutcome
+src/CMakeWorkflow.Client/History/PerformanceAnalysis.cs	64	RegressionOutcome	EnumMemberDeclaration	Passed
+src/CMakeWorkflow.Client/History/PerformanceAnalysis.cs	65	RegressionOutcome	EnumMemberDeclaration	Failed
+src/CMakeWorkflow.Client/History/PerformanceAnalysis.cs	66	RegressionOutcome	EnumMemberDeclaration	Inconclusive
+src/CMakeWorkflow.Client/History/PerformanceAnalysis.cs	70	-	RecordDeclaration	public sealed record RegressionPolicy( MetricDirection Direction, double MaximumRegression, RegressionThresholdUnit Unit = RegressionThresholdUnit.RelativePercent, int MinimumSamples = 5)
+src/CMakeWorkflow.Client/History/PerformanceAnalysis.cs	76	RegressionPolicy	PropertyDeclaration	public bool AllowIntentionalBuildDifferences { get; init; }
+src/CMakeWorkflow.Client/History/PerformanceAnalysis.cs	77	RegressionPolicy	PropertyDeclaration	public bool RequireStatisticalEvidenceToFail { get; init; }
+src/CMakeWorkflow.Client/History/PerformanceAnalysis.cs	86	-	ClassDeclaration	public static class RegressionGate
+src/CMakeWorkflow.Client/History/PerformanceAnalysis.cs	91	RegressionGate	MethodDeclaration	public static RegressionDecision Evaluate(HistoryDifference? comparison, RegressionPolicy policy, HistoryDetectionReport? detection = null)
+src/CMakeWorkflow.Client/History/PerformanceAnalysis.cs	155	RegressionGate	MethodDeclaration	public static RegressionOutcome Aggregate(IEnumerable<RegressionDecision> decisions)
+src/CMakeWorkflow.Client/HostDaemonClient.cs	5	-	ClassDeclaration	public sealed partial class CMakeWorkflowClient
+src/CMakeWorkflow.Client/HostDaemonClient.cs	8	CMakeWorkflowClient	MethodDeclaration	public async Task<HostDaemonStatus> GetHostStatusAsync(CancellationToken ct = default)
+src/CMakeWorkflow.Client/Profiling/PrepareReplayProfileOptions.cs	6	-	RecordDeclaration	public sealed record PrepareReplayProfileOptions( string RequestId, string ResultsDirectory, string BaselineDirectory, string CandidateDirectory, string NodeId, string? CaseName = null, int HarnessIndex = 0, string Backend = "auto", double TimeoutSeconds = 300)
+src/CMakeWorkflow.Client/Profiling/PrepareReplayProfileOptions.cs	18	PrepareReplayProfileOptions	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Native { get; init; }
+src/CMakeWorkflow.Client/Profiling/ProfileService.cs	11	-	ClassDeclaration	public sealed class ProfileService(CMakeWorkflowClient client)
+src/CMakeWorkflow.Client/Profiling/ProfileService.cs	18	ProfileService	MethodDeclaration	public Task<PreparedWorkflow> PrepareAsync(PrepareProfileOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Profiling/ProfileService.cs	28	ProfileService	MethodDeclaration	public Task<AnalyzedProfile> AnalyzeAsync(AnalyzeProfileOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Profiling/ProfileService.cs	36	ProfileService	MethodDeclaration	public Task<RenderedHistoricalProfile> RenderHistoricalAsync(RenderHistoricalProfileOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Profiling/ProfileService.cs	51	ProfileService	MethodDeclaration	public Task<PreparedWorkflow> PrepareReplayAsync(PrepareReplayProfileOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Profiling/ProfileService.cs	69	ProfileService	MethodDeclaration	public Task<ReplayProfileResult> ReplayAsync(ReplayProfileOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Protocol/RpcRefusals.cs	8	-	ClassDeclaration	[SuppressMessage("Design", "CA1032", Justification = "CMakeWorkflowRpcRefusalException carries the Host refusal Code and inner RPC failure for client decisions; generic constructors cannot supply that evidence.")] public sealed class CMakeWorkflowRpcRefusalException(string code, string message, Exception inner) : Exception(message, inner)
+src/CMakeWorkflow.Client/Protocol/RpcRefusals.cs	14	CMakeWorkflowRpcRefusalException	PropertyDeclaration	public string Code { get; }
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	8	-	EnumDeclaration	[JsonConverter(typeof(JsonStringEnumConverter<HostToolPlatform>))] public enum HostToolPlatform
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	11	HostToolPlatform	EnumMemberDeclaration	Linux
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	12	HostToolPlatform	EnumMemberDeclaration	MacOS
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	13	HostToolPlatform	EnumMemberDeclaration	Windows
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	16	-	EnumDeclaration	[JsonConverter(typeof(JsonStringEnumConverter<HostPackageManagerKind>))] public enum HostPackageManagerKind
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	19	HostPackageManagerKind	EnumMemberDeclaration	Auto
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	20	HostPackageManagerKind	EnumMemberDeclaration	None
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	21	HostPackageManagerKind	EnumMemberDeclaration	Apt
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	22	HostPackageManagerKind	EnumMemberDeclaration	Pacman
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	23	HostPackageManagerKind	EnumMemberDeclaration	Dnf
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	24	HostPackageManagerKind	EnumMemberDeclaration	Brew
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	25	HostPackageManagerKind	EnumMemberDeclaration	Winget
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	28	-	EnumDeclaration	[JsonConverter(typeof(JsonStringEnumConverter<HostToolResolutionPolicy>))] public enum HostToolResolutionPolicy
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	31	HostToolResolutionPolicy	EnumMemberDeclaration	AllowSystem
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	32	HostToolResolutionPolicy	EnumMemberDeclaration	ManagedOnly
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	44	-	RecordDeclaration	public sealed record HostDoctorOptions( string OperationId, #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract. string[] Profiles #pragma warning restore CA1819 , string? InstallDirectory = null)
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	52	HostDoctorOptions	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public HostToolResolutionPolicy? ResolutionPolicy { get; init; }
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	56	-	RecordDeclaration	public sealed record HostPlanFixOptions( #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract. string[] Profiles #pragma warning restore CA1819 , string? InstallDirectory = null, HostPackageManagerKind PackageManager = HostPackageManagerKind.Auto, bool AllowFallback = true, string? RunDirectory = null, HostVisualStudioSetupOptions? VisualStudio = null)
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	67	HostPlanFixOptions	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public HostToolResolutionPolicy? ResolutionPolicy { get; init; }
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	73	-	RecordDeclaration	public sealed record HostToolStatus( string Id, string DisplayName, bool Installed, string? Command, string? Version, string? MinimumVersion, string? Diagnostic)
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	82	HostToolStatus	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Resolution { get; init; }
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	85	HostToolStatus	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Origin { get; init; }
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	88	HostToolStatus	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Sha256 { get; init; }
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	91	HostToolStatus	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? SystemResolution { get; init; }
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	94	HostToolStatus	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? SystemVersion { get; init; }
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	98	-	RecordDeclaration	public sealed record HostToolingStep( string Tool, string Method, string? Executable, #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract. string[] Arguments #pragma warning restore CA1819 , string? Source, string? Diagnostic)
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	109	HostToolingStep	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public HostManagedToolRelease? Release { get; init; }
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	113	-	RecordDeclaration	[method: SuppressMessage("Design", "CA1002", Justification = "Client SDK constructor CMakeWorkflow.Client.Provisioning.HostToolingPlan(Tools, Steps) participates in CMakeWorkflow.Client.Provisioning.HostProvisioningService.DoctorAsync; retain these concrete collection parameter types.")] public sealed record HostToolingPlan( int SchemaVersion, HostToolPlatform Platform, #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract. string[] Profiles #pragma warning restore CA1819 , string InstallDirectory, HostPackageManagerKind PackageManager, bool Ready, [property: SuppressMessage("Design", "CA1002", Justification = "CMakeWorkflow.Client.Provisioning.HostToolingPlan.Tools (List<HostToolStatus>) is exposed through CMakeWorkflow.Client.Provisioning.HostProvisioningService.DoctorAsync; retain this Client SDK property signature.")] List<HostToolStatus> Tools, [property: SuppressMessage("Design", "CA1002", Justification = "CMakeWorkflow.Client.Provisioning.HostToolingPlan.Steps (List<HostToolingStep>) is exposed through CMakeWorkflow.Client.Provisioning.HostProvisioningService.DoctorAsync; retain this Client SDK property signature.")] List<HostToolingStep> Steps)
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningModels.cs	138	HostToolingPlan	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public HostToolResolutionPolicy? ResolutionPolicy { get; init; }
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningService.cs	6	-	ClassDeclaration	public sealed class HostProvisioningService(CMakeWorkflowClient client)
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningService.cs	9	HostProvisioningService	MethodDeclaration	public Task<HostToolingPlan> DoctorAsync(HostDoctorOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningService.cs	25	HostProvisioningService	MethodDeclaration	public Task<HostFixPlan> PlanFixAsync(HostPlanFixOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Provisioning/HostProvisioningService.cs	47	HostProvisioningService	MethodDeclaration	public Task<HostFixResult> ApplyFixAsync(HostApplyFixOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Provisioning/SshNetHostProvisioner.cs	16	-	ClassDeclaration	public static class SshNetHostProvisioner
+src/CMakeWorkflow.Client/Provisioning/SshNetHostProvisioner.cs	28	SshNetHostProvisioner	MethodDeclaration	public static SshNetProvisionPlan Plan(SshNetProvisionOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Provisioning/SshNetHostProvisioner.cs	70	SshNetHostProvisioner	MethodDeclaration	public static SshNetProvisionReceipt Apply(SshNetProvisionOptions options, string approvedSha256, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Provisioning/SshNetProvisionOptions.cs	4	-	RecordDeclaration	public sealed record SshNetProvisionOptions( string Host, string Username, string PrivateKeyPath, string HostKeySha256, string Workspace, string PublishDirectory, string InstallRoot, string RuntimeIdentifier)
+src/CMakeWorkflow.Client/Provisioning/SshNetProvisionOptions.cs	14	SshNetProvisionOptions	PropertyDeclaration	public int Port { get; init; }
+src/CMakeWorkflow.Client/Provisioning/SshNetProvisionOptions.cs	15	SshNetProvisionOptions	PropertyDeclaration	public TimeSpan ConnectionTimeout { get; init; }
+src/CMakeWorkflow.Client/Recipes/BenchmarkService.cs	4	-	ClassDeclaration	public sealed class BenchmarkService(CMakeWorkflowClient client)
+src/CMakeWorkflow.Client/Recipes/BenchmarkService.cs	13	BenchmarkService	MethodDeclaration	public Task<PreparedBenchmark> PrepareAsync(PrepareBenchmarkOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Recipes/RecipeService.cs	10	-	ClassDeclaration	public sealed class RecipeService(CMakeWorkflowClient client)
+src/CMakeWorkflow.Client/Recipes/RecipeService.cs	20	RecipeService	MethodDeclaration	public Task<PreparedRecipe> PrepareProfileAsync(PrepareProfileRecipeOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Recipes/RecipeService.cs	34	RecipeService	MethodDeclaration	public Task<PreparedRecipe> PrepareTestMatrixAsync(PrepareTestMatrixOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Recipes/RecipeService.cs	48	RecipeService	MethodDeclaration	public Task<PreparedRecipe> PrepareBuildMatrixAsync(PrepareBuildMatrixOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Recipes/RecipeService.cs	63	RecipeService	MethodDeclaration	public Task<PreparedRecipe> PrepareBenchmarkMatrixAsync(PrepareBenchmarkMatrixOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Toolchains/ToolchainService.cs	8	-	ClassDeclaration	public sealed class ToolchainService(CMakeWorkflowClient client)
+src/CMakeWorkflow.Client/Toolchains/ToolchainService.cs	11	ToolchainService	MethodDeclaration	public Task<ToolchainInventory> DiscoverAsync(CancellationToken ct = default)
+src/CMakeWorkflow.Client/Toolchains/ToolchainService.cs	18	ToolchainService	MethodDeclaration	public Task<ToolchainResolution> ResolveAsync(ToolchainSelection selection, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Toolchains/ToolchainService.cs	25	ToolchainService	MethodDeclaration	public Task<DeveloperEnvironmentSnapshot> InspectEnvironmentAsync(DeveloperEnvironmentRequest request, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Transport/CMakeWorkflowClient.Ssh.cs	8	-	ClassDeclaration	public sealed partial class CMakeWorkflowClient
+src/CMakeWorkflow.Client/Transport/CMakeWorkflowClient.Ssh.cs	18	CMakeWorkflowClient	MethodDeclaration	public static async Task<CMakeWorkflowClient> ConnectSshAsync(SshHostOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Transport/CMakeWorkflowClient.Ssh.cs	60	CMakeWorkflowClient	PropertyDeclaration	public string SshDiagnostics
+src/CMakeWorkflow.Client/Transport/CMakeWorkflowClient.SshNet.cs	6	-	ClassDeclaration	public sealed partial class CMakeWorkflowClient
+src/CMakeWorkflow.Client/Transport/CMakeWorkflowClient.SshNet.cs	16	CMakeWorkflowClient	MethodDeclaration	public static async Task<CMakeWorkflowClient> ConnectSshNetAsync( SshNetHostOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Transport/CMakeWorkflowClient.SshNetLaunch.cs	6	-	ClassDeclaration	public sealed partial class CMakeWorkflowClient
+src/CMakeWorkflow.Client/Transport/CMakeWorkflowClient.SshNetLaunch.cs	17	CMakeWorkflowClient	MethodDeclaration	public static async Task<CMakeWorkflowClient> LaunchSshNetAsync( SshNetLaunchOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Transport/SshConnectionException.cs	6	-	ClassDeclaration	[SuppressMessage("Design", "CA1032", Justification = "SshConnectionException carries captured Diagnostics, ExitCode and the inner transport failure; generic constructors cannot supply that SSH failure evidence.")] public sealed class SshConnectionException(string message, string diagnostics, int? exitCode, Exception inner) : IOException(message, inner)
+src/CMakeWorkflow.Client/Transport/SshConnectionException.cs	12	SshConnectionException	PropertyDeclaration	public string Diagnostics { get; }
+src/CMakeWorkflow.Client/Transport/SshConnectionException.cs	13	SshConnectionException	PropertyDeclaration	public int? ExitCode { get; }
+src/CMakeWorkflow.Client/Transport/SshHostOptions.cs	5	-	RecordDeclaration	public sealed record SshHostOptions(string Destination, string Endpoint, string Workspace)
+src/CMakeWorkflow.Client/Transport/SshHostOptions.cs	7	SshHostOptions	PropertyDeclaration	public string RemoteExecutable { get; init; }
+src/CMakeWorkflow.Client/Transport/SshHostOptions.cs	8	SshHostOptions	PropertyDeclaration	public string SshExecutable { get; init; }
+src/CMakeWorkflow.Client/Transport/SshHostOptions.cs	11	SshHostOptions	PropertyDeclaration	public TimeSpan ConnectionTimeout { get; init; }
+src/CMakeWorkflow.Client/Transport/SshNetHostOptions.cs	7	-	RecordDeclaration	public sealed record SshNetHostOptions( string Host, string Username, string PrivateKeyPath, string HostKeySha256, string Endpoint, string Workspace)
+src/CMakeWorkflow.Client/Transport/SshNetHostOptions.cs	15	SshNetHostOptions	PropertyDeclaration	public int Port { get; init; }
+src/CMakeWorkflow.Client/Transport/SshNetHostOptions.cs	16	SshNetHostOptions	PropertyDeclaration	public string RemoteExecutable { get; init; }
+src/CMakeWorkflow.Client/Transport/SshNetHostOptions.cs	17	SshNetHostOptions	PropertyDeclaration	public TimeSpan ConnectionTimeout { get; init; }
+src/CMakeWorkflow.Client/Transport/SshNetLaunchOptions.cs	8	-	RecordDeclaration	public sealed record SshNetLaunchOptions( string Host, string Username, string PrivateKeyPath, string HostKeySha256, string Workspace)
+src/CMakeWorkflow.Client/Transport/SshNetLaunchOptions.cs	15	SshNetLaunchOptions	PropertyDeclaration	public int Port { get; init; }
+src/CMakeWorkflow.Client/Transport/SshNetLaunchOptions.cs	16	SshNetLaunchOptions	PropertyDeclaration	public string RemoteExecutable { get; init; }
+src/CMakeWorkflow.Client/Transport/SshNetLaunchOptions.cs	17	SshNetLaunchOptions	PropertyDeclaration	public TimeSpan ConnectionTimeout { get; init; }
+src/CMakeWorkflow.Client/Workflows/ExecutionService.cs	10	-	ClassDeclaration	public sealed class ExecutionService(CMakeWorkflowClient client)
+src/CMakeWorkflow.Client/Workflows/ExecutionService.cs	13	ExecutionService	MethodDeclaration	public Task<NodeProjectInspection> InspectNodeProjectsAsync(NodeProjectQuery query, CancellationToken cancellationToken = default)
+src/CMakeWorkflow.Client/Workflows/ExecutionService.cs	22	ExecutionService	MethodDeclaration	public Task<DotNetProjectInspection> InspectDotNetProjectsAsync(DotNetProjectQuery query, CancellationToken cancellationToken = default)
+src/CMakeWorkflow.Client/Workflows/ExecutionService.cs	34	ExecutionService	MethodDeclaration	public Task<JsonElement> GetReportAsync(string operationId, CancellationToken cancellationToken = default)
+src/CMakeWorkflow.Client/Workflows/ExecutionService.cs	42	ExecutionService	MethodDeclaration	public async Task<NodeWorkflowOutcome> GetNodeReportAsync(string operationId, CancellationToken cancellationToken = default)
+src/CMakeWorkflow.Client/Workflows/ExecutionService.cs	51	ExecutionService	MethodDeclaration	public Task<WorkflowOperation> StartNodeAsync(PreparedWorkflow workflow, string clientRequestId, int jobs = 1, HistoryPolicy? historyPolicy = null, CancellationToken cancellationToken = default)
+src/CMakeWorkflow.Client/Workflows/ExecutionService.cs	71	ExecutionService	MethodDeclaration	public async Task<WorkflowOperation> StartAsync(ExecutionStartOptions options, CancellationToken cancellationToken = default)
+src/CMakeWorkflow.Client/Workflows/ExecutionStartOptions.cs	18	-	RecordDeclaration	public sealed record ExecutionStartOptions( string Domain, string ClientRequestId, string Manifest, string ManifestSha256, int Jobs, string ResultsDirectory)
+src/CMakeWorkflow.Client/Workflows/ExecutionStartOptions.cs	26	ExecutionStartOptions	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<string>? Only { get; init; }
+src/CMakeWorkflow.Client/Workflows/ExecutionStartOptions.cs	29	ExecutionStartOptions	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public HistoryPolicy? HistoryPolicy { get; init; }
+src/CMakeWorkflow.Client/Workflows/ExecutionStartOptions.cs	33	ExecutionStartOptions	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? SourceSnapshotId { get; init; }
+src/CMakeWorkflow.Client/Workflows/OperationArtifactContracts.cs	51	-	RecordDeclaration	[method: SuppressMessage("Design", "CA1002", Justification = "Client SDK constructor CMakeWorkflow.Client.Workflows.OperationArtifactList(Artifacts) participates in CMakeWorkflow.Client.Workflows.WorkflowOperation.ListArtifactsAsync; retain these concrete collection parameter types.")] public sealed record OperationArtifactList( string OperationId, string ReportSha256, [property: SuppressMessage("Design", "CA1002", Justification = "CMakeWorkflow.Client.Workflows.OperationArtifactList.Artifacts (List<OperationArtifactInfo>) is exposed through CMakeWorkflow.Client.Workflows.WorkflowOperation.ListArtifactsAsync; retain this Client SDK property signature.")] List<OperationArtifactInfo> Artifacts)
+src/CMakeWorkflow.Client/Workflows/OperationArtifactContracts.cs	64	OperationArtifactList	PropertyDeclaration	[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? NativeReportDocumentId { get; init; }
+src/CMakeWorkflow.Client/Workflows/OperationArtifactContracts.cs	68	OperationArtifactList	PropertyDeclaration	[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? NativeReportBlobId { get; init; }
+src/CMakeWorkflow.Client/Workflows/OperationArtifactContracts.cs	73	OperationArtifactList	PropertyDeclaration	[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public int? NextCandidateOffset { get; init; }
+src/CMakeWorkflow.Client/Workflows/OperationOverview.cs	21	-	RecordDeclaration	[method: SuppressMessage("Design", "CA1002", Justification = "Client SDK constructor CMakeWorkflow.Client.Workflows.OperationOverview(Nodes) participates in CMakeWorkflow.Client.Workflows.OperationService.GetOverviewAsync; retain these concrete collection parameter types.")] public sealed record OperationOverview( int SchemaVersion, OperationSnapshot Operation, bool IsFinalized, string? RunDirectory, string? ReportSha256, DateTimeOffset? StartedAt, DateTimeOffset? FinishedAt, string? Error, string? HostId, string? EnvironmentFingerprint, [property: SuppressMessage("Design", "CA1002", Justification = "CMakeWorkflow.Client.Workflows.OperationOverview.Nodes (List<OperationNodeView>) is exposed through CMakeWorkflow.Client.Workflows.OperationService.GetOverviewAsync; retain this Client SDK property signature.")] List<OperationNodeView> Nodes)
+src/CMakeWorkflow.Client/Workflows/OperationOverview.cs	42	OperationOverview	PropertyDeclaration	[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public System.Collections.Immutable.ImmutableArray<Contracts.Docker.DockerCleanupStatus>? DockerCleanup { get; init; }
+src/CMakeWorkflow.Client/Workflows/OperationOverview.cs	45	OperationOverview	PropertyDeclaration	public string? SourceSnapshotId { get; init; }
+src/CMakeWorkflow.Client/Workflows/OperationOverview.cs	49	OperationOverview	PropertyDeclaration	[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public bool? IsScheduledOnHost { get; init; }
+src/CMakeWorkflow.Client/Workflows/OperationService.cs	7	-	ClassDeclaration	public sealed class OperationService(CMakeWorkflowClient client)
+src/CMakeWorkflow.Client/Workflows/OperationService.cs	13	OperationService	MethodDeclaration	public Task<OperationPage> ListAsync(OperationQuery? query = null, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/OperationService.cs	21	OperationService	MethodDeclaration	public WorkflowOperation GetHandle(string operationId)
+src/CMakeWorkflow.Client/Workflows/OperationService.cs	24	OperationService	MethodDeclaration	public Task<OperationOverview> GetOverviewAsync(string operationId, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/OperationService.cs	34	OperationService	MethodDeclaration	public Task<OperationSnapshot> GetAsync(string operationId, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/OperationService.cs	42	OperationService	MethodDeclaration	public Task<OperationSnapshot> FindAsync(string clientRequestId, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/OperationSnapshot.cs	15	-	RecordDeclaration	public sealed record OperationSnapshot( string WorkspaceId, string OperationId, string ClientRequestId, string Kind, string State, string ManifestSha256, string ManifestBaseDirectory)
+src/CMakeWorkflow.Client/Workflows/OperationSnapshot.cs	25	OperationSnapshot	PropertyDeclaration	public bool CanceledBeforeDispatch { get; init; }
+src/CMakeWorkflow.Client/Workflows/OperationSnapshot.cs	28	OperationSnapshot	PropertyDeclaration	public bool? IsScheduledOnHost { get; init; }
+src/CMakeWorkflow.Client/Workflows/PrepareTargetOptions.cs	6	-	RecordDeclaration	public sealed record PrepareTargetOptions( string RequestId, string ResultsDirectory, string Action, string BuildDirectory, string? Target = null, string? SecondTarget = null, string? Configuration = null, #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract. string[]? Arguments = null #pragma warning restore CA1819 , #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract. string[]? SecondArguments = null #pragma warning restore CA1819 , WorkflowToolchainBinding? Toolchain = null)
+src/CMakeWorkflow.Client/Workflows/PrepareTargetOptions.cs	25	PrepareTargetOptions	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Native { get; init; }
+src/CMakeWorkflow.Client/Workflows/RecoverySnapshot.cs	17	-	RecordDeclaration	public sealed record RecoverySnapshot( string OperationId, string AcceptanceState, string? TerminalState, bool CancellationRequested, string? RunDirectory, string? CheckpointSha256, string? Decision, long Revision, string? Note)
+src/CMakeWorkflow.Client/Workflows/RecoverySnapshot.cs	29	RecoverySnapshot	PropertyDeclaration	public string? DispatchReceiptSha256 { get; init; }
+src/CMakeWorkflow.Client/Workflows/StartWorkflowOptions.cs	15	-	RecordDeclaration	public sealed record StartWorkflowOptions( string ClientRequestId, string Manifest, string ManifestSha256, int Jobs, string ResultsDirectory)
+src/CMakeWorkflow.Client/Workflows/StartWorkflowOptions.cs	23	StartWorkflowOptions	PropertyDeclaration	public IReadOnlyList<string>? Only { get; init; }
+src/CMakeWorkflow.Client/Workflows/StartWorkflowOptions.cs	25	StartWorkflowOptions	PropertyDeclaration	public HistoryPolicy? HistoryPolicy { get; init; }
+src/CMakeWorkflow.Client/Workflows/StartWorkflowOptions.cs	28	StartWorkflowOptions	PropertyDeclaration	public string? SourceSnapshotId { get; init; }
+src/CMakeWorkflow.Client/Workflows/TargetService.cs	6	-	ClassDeclaration	public sealed class TargetService(CMakeWorkflowClient client)
+src/CMakeWorkflow.Client/Workflows/TargetService.cs	9	TargetService	MethodDeclaration	public Task<BuildContextObservation> InspectContextAsync(string buildDirectory, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/TargetService.cs	16	TargetService	MethodDeclaration	public Task<TargetResolution> ResolveAsync(string buildDirectory, string target, string? configuration = null, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/TargetService.cs	31	TargetService	MethodDeclaration	public Task<PreparedWorkflow> PrepareAsync(PrepareTargetOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs	11	-	ClassDeclaration	public sealed class WorkflowOperation(CMakeWorkflowClient client, string operationId)
+src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs	14	WorkflowOperation	PropertyDeclaration	public string OperationId { get; }
+src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs	17	WorkflowOperation	MethodDeclaration	public Task<Contracts.History.HistoryIndexStatus> WaitForHistoryAsync(TimeSpan? pollInterval = null, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs	21	WorkflowOperation	MethodDeclaration	public Task<IReadOnlyList<History.HistoryMeasurement>> GetMeasurementsAsync( string? metric = null, string? variant = null, string? scenario = null, string? environment = null, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs	27	WorkflowOperation	MethodDeclaration	public Task<OperationSnapshot> GetSnapshotAsync(CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs	31	WorkflowOperation	MethodDeclaration	public Task<OperationOverview> GetOverviewAsync(CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs	36	WorkflowOperation	MethodDeclaration	public Task<OperationReportSnapshot> GetReportAsync(CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs	43	WorkflowOperation	MethodDeclaration	public Task<OperationArtifactList> ListArtifactsAsync(CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs	51	WorkflowOperation	MethodDeclaration	public Task<OperationArtifactList> ListArtifactPageAsync(int candidateOffset = 0, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs	67	WorkflowOperation	MethodDeclaration	public Task<OperationArtifactChunk> ReadArtifactChunkAsync(OperationArtifactInfo artifact, long offset, int count = 64 * 1024, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs	87	WorkflowOperation	MethodDeclaration	public Task<string> DownloadArtifactAsync(OperationArtifactInfo artifact, string destinationPath, IProgress<long>? progress = null, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs	104	WorkflowOperation	MethodDeclaration	public Task<CancellationReceipt> RequestCancellationAsync(long expectedRevision, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs	111	WorkflowOperation	MethodDeclaration	public Task<RecoverySnapshot> InspectRecoveryAsync(CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs	125	WorkflowOperation	MethodDeclaration	public Task<RecoverySnapshot> ReconcileAsync(long revision, string decision, string note, bool confirmedQuiescent, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs	131	WorkflowOperation	MethodDeclaration	public Task<RecoverySnapshot> ReconcileBinaryRetryAsync(long revision, string nodeId, string checkpointSha256, string note, bool confirmedQuiescent, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs	152	WorkflowOperation	MethodDeclaration	public Task<RecoverySnapshot> AdmitResumeAsync(long revision, bool confirmedQuiescent, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs	168	WorkflowOperation	MethodDeclaration	public Task<RecoverySnapshot> ExecuteResumeAsync(long revision, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs	179	WorkflowOperation	MethodDeclaration	public Task<EventPage> ReadEventsAsync(long afterSequence = 0, int limit = 100, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs	191	WorkflowOperation	MethodDeclaration	public async IAsyncEnumerable<JsonElement> WatchEventsAsync(long afterSequence = 0, TimeSpan? pollInterval = null, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowOperation.cs	269	WorkflowOperation	MethodDeclaration	public async Task<OperationSnapshot> WaitForCompletionAsync(TimeSpan? pollInterval = null, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs	15	-	RecordDeclaration	public sealed record WorkflowPreflightOptions( string Manifest, string ManifestSha256, int Jobs, string ResultsDirectory)
+src/CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs	22	WorkflowPreflightOptions	PropertyDeclaration	public IReadOnlyList<string>? Only { get; init; }
+src/CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs	24	WorkflowPreflightOptions	PropertyDeclaration	public HistoryPolicy? HistoryPolicy { get; init; }
+src/CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs	83	-	RecordDeclaration	[method: SuppressMessage("Design", "CA1002", Justification = "Client SDK constructor CMakeWorkflow.Client.Workflows.WorkflowPreflightResult(Nodes) participates in CMakeWorkflow.Client.Workflows.WorkflowService.PreflightAsync; retain these concrete collection parameter types.")] public sealed record WorkflowPreflightResult( int SchemaVersion, string Manifest, string ManifestSha256, int Jobs, string ResultsDirectory, bool Valid, [property: SuppressMessage("Design", "CA1002", Justification = "CMakeWorkflow.Client.Workflows.WorkflowPreflightResult.Nodes (List<WorkflowPreflightNode>) is exposed through CMakeWorkflow.Client.Workflows.WorkflowService.PreflightAsync; retain this Client SDK property signature.")] List<WorkflowPreflightNode> Nodes)
+src/CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs	101	WorkflowPreflightResult	PropertyDeclaration	public IReadOnlyList<string>? Only { get; init; }
+src/CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs	103	WorkflowPreflightResult	PropertyDeclaration	public HistoryPolicy? HistoryPolicy { get; init; }
+src/CMakeWorkflow.Client/Workflows/WorkflowPreflight.cs	106	WorkflowPreflightResult	MethodDeclaration	public StartWorkflowOptions CreateStartOptions(string clientRequestId)
+src/CMakeWorkflow.Client/Workflows/WorkflowService.cs	14	-	ClassDeclaration	public sealed class WorkflowService(CMakeWorkflowClient client)
+src/CMakeWorkflow.Client/Workflows/WorkflowService.cs	18	WorkflowService	MethodDeclaration	public Task<ExperimentStageReceipt> StageExperimentAsync(ExperimentStageRequest request, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowService.cs	32	WorkflowService	MethodDeclaration	public async Task<PreparedWorkflow> PrepareDockerAsync(DockerWorkflowDefinition workflow, string hostResultsDirectory, string manifestBase = ".", CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowService.cs	51	WorkflowService	MethodDeclaration	public async Task<PreparedWorkflow> PrepareManifestAsync(ReadOnlyMemory<byte> manifest, string sha256, string hostResultsDirectory, string manifestBase = ".", CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowService.cs	80	WorkflowService	MethodDeclaration	public async Task<PreparedWorkflow> PrepareBinaryManifestAsync(ReadOnlyMemory<byte> frame, string hostResultsDirectory, string manifestBase = ".", CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowService.cs	116	WorkflowService	MethodDeclaration	public async Task<WorkflowOperation> StartAsync(StartWorkflowOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowService.cs	144	WorkflowService	MethodDeclaration	public Task<WorkflowPreflightResult> PreflightAsync(WorkflowPreflightOptions options, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowService.cs	167	WorkflowService	MethodDeclaration	public Task<WorkflowPreflightResult> PreflightAsync(PreparedRecipe prepared, int jobs, string resultsDirectory, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowService.cs	179	WorkflowService	MethodDeclaration	public Task<WorkflowPreflightResult> PreflightAsync(PreparedBenchmark prepared, int jobs, string resultsDirectory, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowService.cs	191	WorkflowService	MethodDeclaration	public Task<WorkflowPreflightResult> PreflightAsync(PreparedWorkflow prepared, int jobs, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workflows/WorkflowService.cs	204	WorkflowService	MethodDeclaration	public Task<JsonElement> PlanAsync(string manifest, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workspaces/WorkspaceService.cs	6	-	ClassDeclaration	public sealed class WorkspaceService
+src/CMakeWorkflow.Client/Workspaces/WorkspaceService.cs	15	WorkspaceService	MethodDeclaration	public Task<WorkspaceListView> ListAsync(CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workspaces/WorkspaceService.cs	21	WorkspaceService	MethodDeclaration	public Task<WorkspaceStateView> InspectAsync(WorkspaceIdRequest request, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workspaces/WorkspaceService.cs	27	WorkspaceService	MethodDeclaration	public Task<WorkspaceCapabilityView> CapabilitiesAsync(WorkspaceIdRequest request, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workspaces/WorkspaceService.cs	33	WorkspaceService	MethodDeclaration	public Task<WorkspaceLifecyclePlanView> PlanArchiveAsync(WorkspaceArchivePlanRequest request, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workspaces/WorkspaceService.cs	40	WorkspaceService	MethodDeclaration	public Task<WorkspaceLifecyclePlanView> PlanTransitionAsync(WorkspaceTransitionPlanRequest request, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workspaces/WorkspaceService.cs	47	WorkspaceService	MethodDeclaration	public Task<WorkspaceArchiveVerificationView> VerifyArchiveAsync(WorkspaceArchiveVerifyRequest request, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workspaces/WorkspaceService.cs	54	WorkspaceService	MethodDeclaration	public Task<WorkspaceLifecycleReceiptView> ApplyAsync(WorkspaceLifecycleApplyRequest request, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workspaces/WorkspaceService.cs	61	WorkspaceService	MethodDeclaration	public Task<WorkspaceLifecycleReceiptView> ResumeRestoreAsync(WorkspaceRestoreResumeRequest request, CancellationToken ct = default)
+src/CMakeWorkflow.Client/Workspaces/WorkspaceService.cs	68	WorkspaceService	MethodDeclaration	public Task<WorkspaceLifecycleReceiptView> ReceiptAsync(WorkspaceOperationRequest request, CancellationToken ct = default)
+src/CMakeWorkflow.Contracts/Builders/BuildNodeRef.cs	6	-	RecordStructDeclaration	public readonly record struct BuildNodeRef(string Id)
+src/CMakeWorkflow.Contracts/Builders/BuildNodeRef.cs	8	BuildNodeRef	ConversionOperatorDeclaration	[SuppressMessage("Usage", "CA2225", Justification = "Contracts SDK conversion BuildNodeRef -> WorkflowNodeRef supplies WorkflowNodeBuilder.DependsOn(params WorkflowNodeRef[]); callers in other languages can construct WorkflowNodeRef(value.Id).")] public static implicit operator WorkflowNodeRef(BuildNodeRef value)
+src/CMakeWorkflow.Contracts/Builders/WorkflowBuilder.cs	9	-	ClassDeclaration	public sealed class WorkflowBuilder
+src/CMakeWorkflow.Contracts/Builders/WorkflowBuilder.cs	18	WorkflowBuilder	MethodDeclaration	public static WorkflowBuilder Create()
+src/CMakeWorkflow.Contracts/Builders/WorkflowBuilder.cs	24	WorkflowBuilder	MethodDeclaration	public WorkflowBuilder Context(string name, Action<WorkflowContextBuilder> configure)
+src/CMakeWorkflow.Contracts/Builders/WorkflowBuilder.cs	48	WorkflowBuilder	MethodDeclaration	public WorkflowNodeRef Inspect(string id, string context, Action<WorkflowNodeBuilder>? configure = null)
+src/CMakeWorkflow.Contracts/Builders/WorkflowBuilder.cs	55	WorkflowBuilder	MethodDeclaration	public WorkflowNodeRef Configure(string id, string context, Action<WorkflowNodeBuilder>? configure = null)
+src/CMakeWorkflow.Contracts/Builders/WorkflowBuilder.cs	62	WorkflowBuilder	MethodDeclaration	public BuildNodeRef BuildTarget(string id, string context, string target, Action<WorkflowNodeBuilder>? configure = null)
+src/CMakeWorkflow.Contracts/Builders/WorkflowBuilder.cs	74	WorkflowBuilder	MethodDeclaration	public WorkflowNodeRef Invoke(string id, string context, string target, Action<WorkflowNodeBuilder>? configure = null)
+src/CMakeWorkflow.Contracts/Builders/WorkflowBuilder.cs	85	WorkflowBuilder	MethodDeclaration	public WorkflowNodeRef Run(string id, BuildNodeRef from, Action<WorkflowNodeBuilder>? configure = null)
+src/CMakeWorkflow.Contracts/Builders/WorkflowBuilder.cs	93	WorkflowBuilder	MethodDeclaration	public WorkflowNodeRef Profile(string id, BuildNodeRef from, Action<WorkflowNodeBuilder>? configure = null)
+src/CMakeWorkflow.Contracts/Builders/WorkflowBuilder.cs	101	WorkflowBuilder	MethodDeclaration	public WorkflowNodeRef CTest(string id, string context, BuildNodeRef afterBuild, Action<WorkflowNodeBuilder>? configure = null)
+src/CMakeWorkflow.Contracts/Builders/WorkflowBuilder.cs	113	WorkflowBuilder	MethodDeclaration	public WorkflowDocument ToDocument()
+src/CMakeWorkflow.Contracts/Builders/WorkflowContextBuilder.cs	10	-	ClassDeclaration	public sealed class WorkflowContextBuilder(WorkflowContext context)
+src/CMakeWorkflow.Contracts/Builders/WorkflowContextBuilder.cs	13	WorkflowContextBuilder	MethodDeclaration	public WorkflowContextBuilder BuildDirectory(string path)
+src/CMakeWorkflow.Contracts/Builders/WorkflowContextBuilder.cs	20	WorkflowContextBuilder	MethodDeclaration	public WorkflowContextBuilder SourceDirectory(string path)
+src/CMakeWorkflow.Contracts/Builders/WorkflowContextBuilder.cs	27	WorkflowContextBuilder	MethodDeclaration	public WorkflowContextBuilder Configuration(string name)
+src/CMakeWorkflow.Contracts/Builders/WorkflowContextBuilder.cs	34	WorkflowContextBuilder	MethodDeclaration	public WorkflowContextBuilder ConfigurePreset(string name)
+src/CMakeWorkflow.Contracts/Builders/WorkflowContextBuilder.cs	41	WorkflowContextBuilder	MethodDeclaration	public WorkflowContextBuilder Generator(string name)
+src/CMakeWorkflow.Contracts/Builders/WorkflowContextBuilder.cs	48	WorkflowContextBuilder	MethodDeclaration	public WorkflowContextBuilder AdoptExisting()
+src/CMakeWorkflow.Contracts/Builders/WorkflowContextBuilder.cs	55	WorkflowContextBuilder	MethodDeclaration	public WorkflowContextBuilder Managed()
+src/CMakeWorkflow.Contracts/Builders/WorkflowContextBuilder.cs	62	WorkflowContextBuilder	MethodDeclaration	public WorkflowContextBuilder Observe()
+src/CMakeWorkflow.Contracts/Builders/WorkflowContextBuilder.cs	69	WorkflowContextBuilder	MethodDeclaration	public WorkflowContextBuilder AllowUnverified()
+src/CMakeWorkflow.Contracts/Builders/WorkflowContextBuilder.cs	76	WorkflowContextBuilder	MethodDeclaration	public WorkflowContextBuilder Toolchain(WorkflowToolchainBinding binding)
+src/CMakeWorkflow.Contracts/Builders/WorkflowNodeBuilder.cs	10	-	ClassDeclaration	public sealed class WorkflowNodeBuilder(WorkflowNode node, WorkflowBuilder owner)
+src/CMakeWorkflow.Contracts/Builders/WorkflowNodeBuilder.cs	13	WorkflowNodeBuilder	MethodDeclaration	public WorkflowNodeBuilder DependsOn(params WorkflowNodeRef[] prerequisites)
+src/CMakeWorkflow.Contracts/Builders/WorkflowNodeBuilder.cs	29	WorkflowNodeBuilder	MethodDeclaration	public WorkflowNodeBuilder Arguments(params string[] values)
+src/CMakeWorkflow.Contracts/Builders/WorkflowNodeBuilder.cs	37	WorkflowNodeBuilder	MethodDeclaration	public WorkflowNodeBuilder Timeout(TimeSpan value)
+src/CMakeWorkflow.Contracts/Builders/WorkflowNodeBuilder.cs	49	WorkflowNodeBuilder	MethodDeclaration	public WorkflowNodeBuilder Resource(string name)
+src/CMakeWorkflow.Contracts/Builders/WorkflowNodeBuilder.cs	56	WorkflowNodeBuilder	MethodDeclaration	public WorkflowNodeBuilder Exclusive()
+src/CMakeWorkflow.Contracts/Builders/WorkflowNodeBuilder.cs	63	WorkflowNodeBuilder	MethodDeclaration	public WorkflowNodeBuilder WorkingDirectory(string path)
+src/CMakeWorkflow.Contracts/Builders/WorkflowNodeBuilder.cs	70	WorkflowNodeBuilder	MethodDeclaration	public WorkflowNodeBuilder Environment(string name, string value)
+src/CMakeWorkflow.Contracts/Builders/WorkflowNodeBuilder.cs	77	WorkflowNodeBuilder	MethodDeclaration	public WorkflowNodeBuilder Option(string name, string value)
+src/CMakeWorkflow.Contracts/Builders/WorkflowNodeBuilder.cs	84	WorkflowNodeBuilder	MethodDeclaration	public WorkflowNodeBuilder HarnessDirectory(string path)
+src/CMakeWorkflow.Contracts/Builders/WorkflowNodeBuilder.cs	91	WorkflowNodeBuilder	MethodDeclaration	public WorkflowNodeBuilder TestRegex(string regex)
+src/CMakeWorkflow.Contracts/Builders/WorkflowNodeBuilder.cs	98	WorkflowNodeBuilder	MethodDeclaration	public WorkflowNodeBuilder LabelRegex(string regex)
+src/CMakeWorkflow.Contracts/Builders/WorkflowNodeBuilder.cs	105	WorkflowNodeBuilder	MethodDeclaration	public WorkflowNodeBuilder RequireCpuSet(string cpuSet)
+src/CMakeWorkflow.Contracts/Builders/WorkflowNodeBuilder.cs	112	WorkflowNodeBuilder	MethodDeclaration	public WorkflowNodeBuilder RequireProfiler(string backend, string mode, string? eventSource = null)
+src/CMakeWorkflow.Contracts/Builders/WorkflowNodeBuilder.cs	120	WorkflowNodeBuilder	MethodDeclaration	public WorkflowNodeBuilder Input(string path, string? sha256 = null, bool snapshot = false)
+src/CMakeWorkflow.Contracts/Builders/WorkflowNodeBuilder.cs	127	WorkflowNodeBuilder	MethodDeclaration	public WorkflowNodeBuilder InputFrom(WorkflowNodeRef producer, string artifact, string? path = null)
+src/CMakeWorkflow.Contracts/Builders/WorkflowNodeBuilder.cs	135	WorkflowNodeBuilder	MethodDeclaration	public WorkflowNodeBuilder Output(string name, string path, string root = "manifest", bool fresh = false)
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	8	-	EnumDeclaration	public enum DockerBackend
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	10	DockerBackend	EnumMemberDeclaration	Cli
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	10	DockerBackend	EnumMemberDeclaration	EngineHttp
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	10	DockerBackend	EnumMemberDeclaration	ComposeWorker
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	15	-	EnumDeclaration	public enum DockerOperationKind
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	17	DockerOperationKind	EnumMemberDeclaration	Unspecified
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	17	DockerOperationKind	EnumMemberDeclaration	Version
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	17	DockerOperationKind	EnumMemberDeclaration	ContextInspect
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	17	DockerOperationKind	EnumMemberDeclaration	ImageBuild
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	17	DockerOperationKind	EnumMemberDeclaration	ImagePull
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	17	DockerOperationKind	EnumMemberDeclaration	ImageInspect
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	18	DockerOperationKind	EnumMemberDeclaration	ContainerCreate
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	18	DockerOperationKind	EnumMemberDeclaration	ContainerStart
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	18	DockerOperationKind	EnumMemberDeclaration	ContainerStop
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	18	DockerOperationKind	EnumMemberDeclaration	ContainerInspect
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	18	DockerOperationKind	EnumMemberDeclaration	ContainerWait
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	18	DockerOperationKind	EnumMemberDeclaration	ContainerRemove
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	19	DockerOperationKind	EnumMemberDeclaration	ContainerLogs
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	19	DockerOperationKind	EnumMemberDeclaration	ContainerExec
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	19	DockerOperationKind	EnumMemberDeclaration	NetworkCreate
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	19	DockerOperationKind	EnumMemberDeclaration	NetworkInspect
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	19	DockerOperationKind	EnumMemberDeclaration	NetworkRemove
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	20	DockerOperationKind	EnumMemberDeclaration	VolumeCreate
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	20	DockerOperationKind	EnumMemberDeclaration	VolumeInspect
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	20	DockerOperationKind	EnumMemberDeclaration	VolumeRemove
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	20	DockerOperationKind	EnumMemberDeclaration	ComposeVersion
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	20	DockerOperationKind	EnumMemberDeclaration	ComposeConfig
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	20	DockerOperationKind	EnumMemberDeclaration	ComposeBuild
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	21	DockerOperationKind	EnumMemberDeclaration	ComposePull
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	21	DockerOperationKind	EnumMemberDeclaration	ComposeUp
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	21	DockerOperationKind	EnumMemberDeclaration	ComposeReady
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	21	DockerOperationKind	EnumMemberDeclaration	ComposeStart
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	21	DockerOperationKind	EnumMemberDeclaration	ComposeStop
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	21	DockerOperationKind	EnumMemberDeclaration	ComposeRestart
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	21	DockerOperationKind	EnumMemberDeclaration	ComposeDown
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	22	DockerOperationKind	EnumMemberDeclaration	ComposePs
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	22	DockerOperationKind	EnumMemberDeclaration	ComposeLogs
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	22	DockerOperationKind	EnumMemberDeclaration	ComposeExec
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	22	DockerOperationKind	EnumMemberDeclaration	ComposeJob
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	23	DockerOperationKind	EnumMemberDeclaration	ListOwnedContainers
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	23	DockerOperationKind	EnumMemberDeclaration	ListOwnedNetworks
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	23	DockerOperationKind	EnumMemberDeclaration	ListOwnedVolumes
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	26	-	RecordDeclaration	public sealed record ComposeProject
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	28	ComposeProject	PropertyDeclaration	public ImmutableArray<string> Files { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	29	ComposeProject	PropertyDeclaration	public ImmutableArray<string> Profiles { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	30	ComposeProject	PropertyDeclaration	public ImmutableArray<string> EnvironmentFiles { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	33	-	RecordDeclaration	public sealed record DockerExecutionSpec(DockerOperationKind Kind)
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	35	DockerExecutionSpec	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public DockerBackend Backend { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	38	DockerExecutionSpec	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool CleanupOnExit { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	41	DockerExecutionSpec	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? DaemonId { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	44	DockerExecutionSpec	PropertyDeclaration	public string? Context { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	45	DockerExecutionSpec	PropertyDeclaration	public string? Endpoint { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	46	DockerExecutionSpec	PropertyDeclaration	public string? Image { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	47	DockerExecutionSpec	PropertyDeclaration	public string? Service { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	48	DockerExecutionSpec	PropertyDeclaration	public string Directory { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	49	DockerExecutionSpec	PropertyDeclaration	public ComposeProject? Compose { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	50	DockerExecutionSpec	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? InspectOperationId { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	53	DockerExecutionSpec	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool ComposeLabels { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	56	DockerExecutionSpec	PropertyDeclaration	public bool AuthorizeRemoval { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	59	-	RecordDeclaration	public sealed record DockerWorkflowStep(string Id)
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	61	DockerWorkflowStep	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CMakeBuildDirectory { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	64	DockerWorkflowStep	PropertyDeclaration	public DockerExecutionSpec? Docker { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	65	DockerWorkflowStep	PropertyDeclaration	public NodeExecutionSpec? Node { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	66	DockerWorkflowStep	PropertyDeclaration	public DotNetExecutionSpec? DotNet { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	67	DockerWorkflowStep	PropertyDeclaration	public ImmutableArray<string> Arguments { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	68	DockerWorkflowStep	PropertyDeclaration	public ImmutableArray<string> Dependencies { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	69	DockerWorkflowStep	PropertyDeclaration	public ImmutableArray<string> Resources { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	70	DockerWorkflowStep	PropertyDeclaration	public bool Exclusive { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	71	DockerWorkflowStep	PropertyDeclaration	public int? TimeoutSeconds { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	74	-	RecordDeclaration	public sealed record DockerWorkflowDefinition(ImmutableArray<DockerWorkflowStep> Nodes)
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	76	DockerWorkflowDefinition	PropertyDeclaration	public int SchemaVersion { get; init; }
+src/CMakeWorkflow.Contracts/Docker/DockerWorkflow.cs	77	DockerWorkflowDefinition	PropertyDeclaration	public string Domain { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetBinlogInspection.cs	6	-	RecordDeclaration	public sealed record DotNetBinlogInspection( int SchemaVersion, long SourceBytes, ImmutableArray<DotNetBinlogEvent> Events)
+src/CMakeWorkflow.Contracts/DotNet/DotNetBinlogInspection.cs	12	DotNetBinlogInspection	PropertyDeclaration	public string? SourceSha256 { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetBinlogInspection.cs	15	-	RecordDeclaration	public sealed record DotNetBinlogEvent( string Kind, DateTime Timestamp, int? NodeId, int? ProjectContextId, int? TargetId, int? TaskId, string Message, bool Diagnostic)
+src/CMakeWorkflow.Contracts/DotNet/DotNetBinlogInspection.cs	25	DotNetBinlogEvent	PropertyDeclaration	public int? SubmissionId { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetBinlogInspection.cs	26	DotNetBinlogEvent	PropertyDeclaration	public int? ProjectInstanceId { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetBinlogInspection.cs	27	DotNetBinlogEvent	PropertyDeclaration	public int? ParentProjectContextId { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetBinlogInspection.cs	28	DotNetBinlogEvent	PropertyDeclaration	public string? ProjectFile { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetBinlogInspection.cs	29	DotNetBinlogEvent	PropertyDeclaration	public string? TargetName { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetBinlogInspection.cs	30	DotNetBinlogEvent	PropertyDeclaration	public string? TaskName { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetBinlogInspection.cs	31	DotNetBinlogEvent	PropertyDeclaration	public bool? Succeeded { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetBinlogInspection.cs	32	DotNetBinlogEvent	PropertyDeclaration	public string? DiagnosticCode { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetBinlogInspection.cs	33	DotNetBinlogEvent	PropertyDeclaration	public int? DiagnosticLine { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetBinlogInspection.cs	34	DotNetBinlogEvent	PropertyDeclaration	public int? DiagnosticColumn { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetBinlogInspection.cs	35	DotNetBinlogEvent	PropertyDeclaration	public bool CompilerInvocationObserved { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetBinlogInspection.cs	36	DotNetBinlogEvent	PropertyDeclaration	public string? TargetSkipReason { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetBinlogInspection.cs	37	DotNetBinlogEvent	PropertyDeclaration	public ImmutableSortedDictionary<string, string>? EvaluatedProperties { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetBinlogRetention.cs	4	-	EnumDeclaration	public enum DotNetBinlogRetention
+src/CMakeWorkflow.Contracts/DotNet/DotNetBinlogRetention.cs	7	DotNetBinlogRetention	EnumMemberDeclaration	SanitizedEvidence
+src/CMakeWorkflow.Contracts/DotNet/DotNetBinlogRetention.cs	10	DotNetBinlogRetention	EnumMemberDeclaration	LocalOnly
+src/CMakeWorkflow.Contracts/DotNet/DotNetBinlogRetention.cs	13	DotNetBinlogRetention	EnumMemberDeclaration	PublishRaw
+src/CMakeWorkflow.Contracts/DotNet/DotNetDiagnosticProfile.cs	3	-	EnumDeclaration	public enum DotNetDiagnosticProfile
+src/CMakeWorkflow.Contracts/DotNet/DotNetDiagnosticProfile.cs	5	DotNetDiagnosticProfile	EnumMemberDeclaration	None
+src/CMakeWorkflow.Contracts/DotNet/DotNetDiagnosticProfile.cs	6	DotNetDiagnosticProfile	EnumMemberDeclaration	Native
+src/CMakeWorkflow.Contracts/DotNet/DotNetDiagnosticProfile.cs	7	DotNetDiagnosticProfile	EnumMemberDeclaration	EventPipe
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	8	-	RecordDeclaration	public sealed record DotNetExecutionSpec(string Project, string ToolchainLock, DotNetOperationKind Kind)
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	10	DotNetExecutionSpec	PropertyDeclaration	public string? Configuration { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	11	DotNetExecutionSpec	PropertyDeclaration	public string? Platform { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	12	DotNetExecutionSpec	PropertyDeclaration	public string? Framework { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	13	DotNetExecutionSpec	PropertyDeclaration	public string? RuntimeIdentifier { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	14	DotNetExecutionSpec	PropertyDeclaration	public bool? SelfContained { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	15	DotNetExecutionSpec	PropertyDeclaration	public bool NativeAot { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	16	DotNetExecutionSpec	PropertyDeclaration	public bool Trimmed { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	17	DotNetExecutionSpec	PropertyDeclaration	public bool ReadyToRun { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	18	DotNetExecutionSpec	PropertyDeclaration	public bool SingleFile { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	19	DotNetExecutionSpec	PropertyDeclaration	public bool NoRestore { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	20	DotNetExecutionSpec	PropertyDeclaration	public bool NoBuild { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	21	DotNetExecutionSpec	PropertyDeclaration	public bool LockedRestore { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	22	DotNetExecutionSpec	PropertyDeclaration	public bool ForceEvaluate { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	23	DotNetExecutionSpec	PropertyDeclaration	public bool StaticGraphRestore { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	24	DotNetExecutionSpec	PropertyDeclaration	public bool Offline { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	25	DotNetExecutionSpec	PropertyDeclaration	public int? MaxCpuCount { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	26	DotNetExecutionSpec	PropertyDeclaration	public string? Entry { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	27	DotNetExecutionSpec	PropertyDeclaration	public string? OutputDirectory { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	28	DotNetExecutionSpec	PropertyDeclaration	public string? NuGetConfig { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	31	DotNetExecutionSpec	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public ImmutableArray<DotNetNuGetCredentialReference> RestoreCredentials { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	34	DotNetExecutionSpec	PropertyDeclaration	public ImmutableArray<string> PackageSources { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	35	DotNetExecutionSpec	PropertyDeclaration	public ImmutableSortedDictionary<string, string>? GlobalProperties { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	36	DotNetExecutionSpec	PropertyDeclaration	public ImmutableArray<string> Targets { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	37	DotNetExecutionSpec	PropertyDeclaration	public ImmutableArray<NodeExecutionInput> Inputs { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	38	DotNetExecutionSpec	PropertyDeclaration	public ImmutableArray<NodeExecutionArtifact> Artifacts { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	39	DotNetExecutionSpec	PropertyDeclaration	public DotNetTestRunner TestRunner { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	40	DotNetExecutionSpec	PropertyDeclaration	public string? TestFilter { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	41	DotNetExecutionSpec	PropertyDeclaration	public bool ListTests { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	42	DotNetExecutionSpec	PropertyDeclaration	public string? Binlog { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	45	DotNetExecutionSpec	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public DotNetBinlogRetention BinlogRetention { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	48	DotNetExecutionSpec	PropertyDeclaration	public DotNetDiagnosticProfile Profile { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetExecutionSpec.cs	49	DotNetExecutionSpec	PropertyDeclaration	public bool Cache { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetMsBuildWorkerContracts.cs	5	-	RecordDeclaration	public sealed record DotNetMsBuildWorkerRequest( ImmutableArray<string> EntryProjects, ImmutableDictionary<string, string> GlobalProperties, string WorkspaceRoot)
+src/CMakeWorkflow.Contracts/DotNet/DotNetMsBuildWorkerContracts.cs	10	DotNetMsBuildWorkerRequest	PropertyDeclaration	public ImmutableArray<string> SolutionPaths { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetMsBuildWorkerContracts.cs	13	-	RecordDeclaration	public sealed record DotNetMsBuildWorkerResponse( ImmutableArray<DotNetProjectSummary> Projects, ImmutableArray<DotNetProjectGraphEdge> Edges, ImmutableArray<DotNetProjectDiagnostic> Diagnostics)
+src/CMakeWorkflow.Contracts/DotNet/DotNetMsBuildWorkerContracts.cs	18	DotNetMsBuildWorkerResponse	PropertyDeclaration	public ImmutableArray<DotNetSolutionProject> SolutionProjects { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetMsBuildWorkerContracts.cs	19	DotNetMsBuildWorkerResponse	PropertyDeclaration	public bool EvaluationCompleted { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetOperationKind.cs	3	-	EnumDeclaration	public enum DotNetOperationKind
+src/CMakeWorkflow.Contracts/DotNet/DotNetOperationKind.cs	5	DotNetOperationKind	EnumMemberDeclaration	Unspecified
+src/CMakeWorkflow.Contracts/DotNet/DotNetOperationKind.cs	6	DotNetOperationKind	EnumMemberDeclaration	Restore
+src/CMakeWorkflow.Contracts/DotNet/DotNetOperationKind.cs	7	DotNetOperationKind	EnumMemberDeclaration	Build
+src/CMakeWorkflow.Contracts/DotNet/DotNetOperationKind.cs	8	DotNetOperationKind	EnumMemberDeclaration	Rebuild
+src/CMakeWorkflow.Contracts/DotNet/DotNetOperationKind.cs	9	DotNetOperationKind	EnumMemberDeclaration	Clean
+src/CMakeWorkflow.Contracts/DotNet/DotNetOperationKind.cs	10	DotNetOperationKind	EnumMemberDeclaration	Test
+src/CMakeWorkflow.Contracts/DotNet/DotNetOperationKind.cs	11	DotNetOperationKind	EnumMemberDeclaration	Run
+src/CMakeWorkflow.Contracts/DotNet/DotNetOperationKind.cs	12	DotNetOperationKind	EnumMemberDeclaration	ExecuteAssembly
+src/CMakeWorkflow.Contracts/DotNet/DotNetOperationKind.cs	13	DotNetOperationKind	EnumMemberDeclaration	Publish
+src/CMakeWorkflow.Contracts/DotNet/DotNetOperationKind.cs	14	DotNetOperationKind	EnumMemberDeclaration	Pack
+src/CMakeWorkflow.Contracts/DotNet/DotNetOperationKind.cs	15	DotNetOperationKind	EnumMemberDeclaration	FormatVerify
+src/CMakeWorkflow.Contracts/DotNet/DotNetOperationKind.cs	16	DotNetOperationKind	EnumMemberDeclaration	MsBuild
+src/CMakeWorkflow.Contracts/DotNet/DotNetOperationKind.cs	17	DotNetOperationKind	EnumMemberDeclaration	RunFile
+src/CMakeWorkflow.Contracts/DotNet/DotNetOperationKind.cs	18	DotNetOperationKind	EnumMemberDeclaration	Tool
+src/CMakeWorkflow.Contracts/DotNet/DotNetOperationKind.cs	19	DotNetOperationKind	EnumMemberDeclaration	ExecuteNative
+src/CMakeWorkflow.Contracts/DotNet/DotNetProjectInspection.cs	7	-	RecordDeclaration	public sealed record DotNetProjectInspection( int SchemaVersion, Guid Workspace, ImmutableArray<DotNetProjectSummary> Projects, ImmutableArray<DotNetProjectDiagnostic> Diagnostics, bool EvaluationAuthorized, bool EvaluationCompleted, ImmutableArray<DotNetProjectGraphEdge> GraphEdges = default)
+src/CMakeWorkflow.Contracts/DotNet/DotNetProjectInspection.cs	16	DotNetProjectInspection	PropertyDeclaration	public ImmutableArray<string> WorkspaceConfigurationFiles { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetProjectInspection.cs	17	DotNetProjectInspection	PropertyDeclaration	public ImmutableArray<DotNetSolutionProject> SolutionProjects { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetProjectInspection.cs	43	-	RecordDeclaration	public sealed record DotNetSolutionProject( string SolutionFile, string ProjectFile, [property: JsonConverter(typeof(DotNetProjectPropertiesJsonConverter))] ImmutableDictionary<string, string> ConfigurationMappings)
+src/CMakeWorkflow.Contracts/DotNet/DotNetProjectInspection.cs	49	DotNetSolutionProject	PropertyDeclaration	public ImmutableArray<string> ExcludedBuildConfigurations { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetProjectInspection.cs	55	-	ClassDeclaration	public sealed class DotNetProjectPropertiesJsonConverter : JsonConverter<ImmutableDictionary<string, string>>
+src/CMakeWorkflow.Contracts/DotNet/DotNetProjectInspection.cs	57	DotNetProjectPropertiesJsonConverter	MethodDeclaration	public override ImmutableDictionary<string, string> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+src/CMakeWorkflow.Contracts/DotNet/DotNetProjectInspection.cs	83	DotNetProjectPropertiesJsonConverter	MethodDeclaration	public override void Write(Utf8JsonWriter writer, ImmutableDictionary<string, string> value, JsonSerializerOptions options)
+src/CMakeWorkflow.Contracts/DotNet/DotNetProjectQuery.cs	4	-	RecordDeclaration	public sealed record DotNetProjectQuery( string? Project = null, string? ToolchainLock = null, bool AuthorizeEvaluation = false)
+src/CMakeWorkflow.Contracts/DotNet/DotNetProjectQuery.cs	9	DotNetProjectQuery	PropertyDeclaration	public string? Configuration { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetProjectQuery.cs	10	DotNetProjectQuery	PropertyDeclaration	public string? Platform { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetProjectQuery.cs	11	DotNetProjectQuery	PropertyDeclaration	public string? TargetFramework { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetProjectQuery.cs	12	DotNetProjectQuery	PropertyDeclaration	public string? RuntimeIdentifier { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetProjectQuery.cs	13	DotNetProjectQuery	PropertyDeclaration	public IReadOnlyDictionary<string, string> GlobalProperties { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetTestRunner.cs	3	-	EnumDeclaration	public enum DotNetTestRunner
+src/CMakeWorkflow.Contracts/DotNet/DotNetTestRunner.cs	5	DotNetTestRunner	EnumMemberDeclaration	Auto
+src/CMakeWorkflow.Contracts/DotNet/DotNetTestRunner.cs	6	DotNetTestRunner	EnumMemberDeclaration	VSTest
+src/CMakeWorkflow.Contracts/DotNet/DotNetTestRunner.cs	7	DotNetTestRunner	EnumMemberDeclaration	MicrosoftTestingPlatform
+src/CMakeWorkflow.Contracts/DotNet/DotNetTestRunner.cs	8	DotNetTestRunner	EnumMemberDeclaration	External
+src/CMakeWorkflow.Contracts/DotNet/DotNetWorkflowDefinition.cs	5	-	RecordDeclaration	public sealed record DotNetWorkflowDefinition(ImmutableArray<DotNetWorkflowStep> Nodes)
+src/CMakeWorkflow.Contracts/DotNet/DotNetWorkflowDefinition.cs	7	DotNetWorkflowDefinition	PropertyDeclaration	public int SchemaVersion { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetWorkflowDefinition.cs	8	DotNetWorkflowDefinition	PropertyDeclaration	public string Domain { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetWorkflowStep.cs	5	-	RecordDeclaration	public sealed record DotNetWorkflowStep(string Id, DotNetExecutionSpec DotNet)
+src/CMakeWorkflow.Contracts/DotNet/DotNetWorkflowStep.cs	7	DotNetWorkflowStep	PropertyDeclaration	public ImmutableArray<string> Arguments { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetWorkflowStep.cs	8	DotNetWorkflowStep	PropertyDeclaration	public ImmutableArray<string> Dependencies { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetWorkflowStep.cs	9	DotNetWorkflowStep	PropertyDeclaration	public ImmutableSortedDictionary<string, string>? Environment { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetWorkflowStep.cs	10	DotNetWorkflowStep	PropertyDeclaration	public ImmutableArray<string> Resources { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetWorkflowStep.cs	11	DotNetWorkflowStep	PropertyDeclaration	public bool Exclusive { get; init; }
+src/CMakeWorkflow.Contracts/DotNet/DotNetWorkflowStep.cs	12	DotNetWorkflowStep	PropertyDeclaration	public int? TimeoutSeconds { get; init; }
+src/CMakeWorkflow.Contracts/History/HistoryComparisonSelection.cs	5	-	RecordDeclaration	public sealed record HistoryComparisonSelection(string Metric)
+src/CMakeWorkflow.Contracts/History/HistoryComparisonSelection.cs	7	HistoryComparisonSelection	PropertyDeclaration	public string? BaselineVariant { get; init; }
+src/CMakeWorkflow.Contracts/History/HistoryComparisonSelection.cs	8	HistoryComparisonSelection	PropertyDeclaration	public string? CandidateVariant { get; init; }
+src/CMakeWorkflow.Contracts/History/HistoryComparisonSelection.cs	9	HistoryComparisonSelection	PropertyDeclaration	public string? Scenario { get; init; }
+src/CMakeWorkflow.Contracts/History/HistoryComparisonSelection.cs	10	HistoryComparisonSelection	PropertyDeclaration	public string? BaselineEnvironment { get; init; }
+src/CMakeWorkflow.Contracts/History/HistoryComparisonSelection.cs	11	HistoryComparisonSelection	PropertyDeclaration	public string? CandidateEnvironment { get; init; }
+src/CMakeWorkflow.Contracts/History/HistoryComparisonSelection.cs	12	HistoryComparisonSelection	PropertyDeclaration	public bool AllowDifferentBuildEnvironments { get; init; }
+src/CMakeWorkflow.Contracts/History/HistoryIndexStatus.cs	13	-	EnumDeclaration	[JsonConverter(typeof(JsonStringEnumConverter<HistoryIndexState>))] public enum HistoryIndexState
+src/CMakeWorkflow.Contracts/History/HistoryIndexStatus.cs	16	HistoryIndexState	EnumMemberDeclaration	[JsonStringEnumMemberName("disabled")] Disabled
+src/CMakeWorkflow.Contracts/History/HistoryIndexStatus.cs	18	HistoryIndexState	EnumMemberDeclaration	[JsonStringEnumMemberName("awaitingFinalization")] AwaitingFinalization
+src/CMakeWorkflow.Contracts/History/HistoryIndexStatus.cs	20	HistoryIndexState	EnumMemberDeclaration	[JsonStringEnumMemberName("pending")] Pending
+src/CMakeWorkflow.Contracts/History/HistoryIndexStatus.cs	21	HistoryIndexState	EnumMemberDeclaration	[JsonStringEnumMemberName("indexing")] Indexing
+src/CMakeWorkflow.Contracts/History/HistoryIndexStatus.cs	22	HistoryIndexState	EnumMemberDeclaration	[JsonStringEnumMemberName("indexed")] Indexed
+src/CMakeWorkflow.Contracts/History/HistoryIndexStatus.cs	23	HistoryIndexState	EnumMemberDeclaration	[JsonStringEnumMemberName("failed")] Failed
+src/CMakeWorkflow.Contracts/History/HistoryPolicy.cs	8	-	EnumDeclaration	[JsonConverter(typeof(JsonStringEnumConverter<HistoryPolicyMode>))] public enum HistoryPolicyMode
+src/CMakeWorkflow.Contracts/History/HistoryPolicy.cs	11	HistoryPolicyMode	EnumMemberDeclaration	None
+src/CMakeWorkflow.Contracts/History/HistoryPolicy.cs	12	HistoryPolicyMode	EnumMemberDeclaration	Disabled
+src/CMakeWorkflow.Contracts/History/HistoryPolicy.cs	13	HistoryPolicyMode	EnumMemberDeclaration	Default
+src/CMakeWorkflow.Contracts/History/HistoryPolicy.cs	14	HistoryPolicyMode	EnumMemberDeclaration	ExplicitDatabase
+src/CMakeWorkflow.Contracts/History/HistorySampleSummary.cs	4	-	RecordDeclaration	public sealed record HistorySampleSummary( int Count, double Median, double Min, double Max, double Mean, double StandardDeviation)
+src/CMakeWorkflow.Contracts/History/HistorySampleSummary.cs	13	HistorySampleSummary	MethodDeclaration	public static HistorySampleSummary? Calculate(IEnumerable<double> samples)
+src/CMakeWorkflow.Contracts/Kits/EngineeringKit.cs	6	-	EnumDeclaration	public enum KitProvider
+src/CMakeWorkflow.Contracts/Kits/EngineeringKit.cs	8	KitProvider	EnumMemberDeclaration	ManagedClang
+src/CMakeWorkflow.Contracts/Kits/EngineeringKit.cs	9	KitProvider	EnumMemberDeclaration	AmbientGcc
+src/CMakeWorkflow.Contracts/Kits/EngineeringKit.cs	10	KitProvider	EnumMemberDeclaration	AmbientClang
+src/CMakeWorkflow.Contracts/Kits/EngineeringKit.cs	11	KitProvider	EnumMemberDeclaration	Msvc
+src/CMakeWorkflow.Contracts/Kits/EngineeringKit.cs	12	KitProvider	EnumMemberDeclaration	AppleClang
+src/CMakeWorkflow.Contracts/Kits/EngineeringKit.cs	20	-	RecordDeclaration	public sealed record EngineeringKitDefinition( int SchemaVersion, string Id, string DisplayName, string Backend, KitProvider Provider, KitPlatform ExecutionHost, KitPlatform Target, [property: System.Text.Json.Serialization.JsonPropertyName("cmake")] KitCMakeSettings CMake)
+src/CMakeWorkflow.Contracts/Kits/EngineeringKit.cs	31	EngineeringKitDefinition	PropertyDeclaration	public IReadOnlyList<KitComponent> Components { get; init; }
+src/CMakeWorkflow.Contracts/Node/NodeDiagnosticProfile.cs	3	-	EnumDeclaration	public enum NodeDiagnosticProfile
+src/CMakeWorkflow.Contracts/Node/NodeDiagnosticProfile.cs	5	NodeDiagnosticProfile	EnumMemberDeclaration	None
+src/CMakeWorkflow.Contracts/Node/NodeDiagnosticProfile.cs	6	NodeDiagnosticProfile	EnumMemberDeclaration	Cpu
+src/CMakeWorkflow.Contracts/Node/NodeDiagnosticProfile.cs	7	NodeDiagnosticProfile	EnumMemberDeclaration	Heap
+src/CMakeWorkflow.Contracts/Node/NodeExecutionSpec.cs	6	-	RecordDeclaration	public sealed record NodeExecutionSpec(string Project, string ToolchainLock, NodeOperationKind Kind)
+src/CMakeWorkflow.Contracts/Node/NodeExecutionSpec.cs	8	NodeExecutionSpec	PropertyDeclaration	public string? Entry { get; init; }
+src/CMakeWorkflow.Contracts/Node/NodeExecutionSpec.cs	9	NodeExecutionSpec	PropertyDeclaration	public NodeLifecyclePolicy Lifecycle { get; init; }
+src/CMakeWorkflow.Contracts/Node/NodeExecutionSpec.cs	10	NodeExecutionSpec	PropertyDeclaration	public NodeNetworkPolicy Network { get; init; }
+src/CMakeWorkflow.Contracts/Node/NodeExecutionSpec.cs	11	NodeExecutionSpec	PropertyDeclaration	public NodeDiagnosticProfile Profile { get; init; }
+src/CMakeWorkflow.Contracts/Node/NodeExecutionSpec.cs	12	NodeExecutionSpec	PropertyDeclaration	public ImmutableArray<NodeExecutionInput> Inputs { get; init; }
+src/CMakeWorkflow.Contracts/Node/NodeExecutionSpec.cs	13	NodeExecutionSpec	PropertyDeclaration	public ImmutableArray<NodeExecutionArtifact> Artifacts { get; init; }
+src/CMakeWorkflow.Contracts/Node/NodeExecutionSpec.cs	14	NodeExecutionSpec	PropertyDeclaration	public bool Cache { get; init; }
+src/CMakeWorkflow.Contracts/Node/NodeExecutionSpec.cs	15	NodeExecutionSpec	PropertyDeclaration	public bool AuthorizePublication { get; init; }
+src/CMakeWorkflow.Contracts/Node/NodeExecutionSpec.cs	16	NodeExecutionSpec	PropertyDeclaration	public string? Registry { get; init; }
+src/CMakeWorkflow.Contracts/Node/NodeExecutionSpec.cs	17	NodeExecutionSpec	PropertyDeclaration	public VsCodeExecutionSpec? VsCode { get; init; }
+src/CMakeWorkflow.Contracts/Node/NodeLifecyclePolicy.cs	3	-	EnumDeclaration	public enum NodeLifecyclePolicy
+src/CMakeWorkflow.Contracts/Node/NodeLifecyclePolicy.cs	5	NodeLifecyclePolicy	EnumMemberDeclaration	Disabled
+src/CMakeWorkflow.Contracts/Node/NodeLifecyclePolicy.cs	6	NodeLifecyclePolicy	EnumMemberDeclaration	Allow
+src/CMakeWorkflow.Contracts/Node/NodeNetworkPolicy.cs	3	-	EnumDeclaration	public enum NodeNetworkPolicy
+src/CMakeWorkflow.Contracts/Node/NodeNetworkPolicy.cs	5	NodeNetworkPolicy	EnumMemberDeclaration	Offline
+src/CMakeWorkflow.Contracts/Node/NodeNetworkPolicy.cs	6	NodeNetworkPolicy	EnumMemberDeclaration	AllowRegistry
+src/CMakeWorkflow.Contracts/Node/NodeOperationKind.cs	3	-	EnumDeclaration	public enum NodeOperationKind
+src/CMakeWorkflow.Contracts/Node/NodeOperationKind.cs	5	NodeOperationKind	EnumMemberDeclaration	Unspecified
+src/CMakeWorkflow.Contracts/Node/NodeOperationKind.cs	6	NodeOperationKind	EnumMemberDeclaration	Restore
+src/CMakeWorkflow.Contracts/Node/NodeOperationKind.cs	7	NodeOperationKind	EnumMemberDeclaration	Script
+src/CMakeWorkflow.Contracts/Node/NodeOperationKind.cs	8	NodeOperationKind	EnumMemberDeclaration	EntryPoint
+src/CMakeWorkflow.Contracts/Node/NodeOperationKind.cs	9	NodeOperationKind	EnumMemberDeclaration	Compile
+src/CMakeWorkflow.Contracts/Node/NodeOperationKind.cs	10	NodeOperationKind	EnumMemberDeclaration	TypeCheck
+src/CMakeWorkflow.Contracts/Node/NodeOperationKind.cs	11	NodeOperationKind	EnumMemberDeclaration	Lint
+src/CMakeWorkflow.Contracts/Node/NodeOperationKind.cs	12	NodeOperationKind	EnumMemberDeclaration	FormatCheck
+src/CMakeWorkflow.Contracts/Node/NodeOperationKind.cs	13	NodeOperationKind	EnumMemberDeclaration	Build
+src/CMakeWorkflow.Contracts/Node/NodeOperationKind.cs	14	NodeOperationKind	EnumMemberDeclaration	Test
+src/CMakeWorkflow.Contracts/Node/NodeOperationKind.cs	15	NodeOperationKind	EnumMemberDeclaration	Package
+src/CMakeWorkflow.Contracts/Node/NodeOperationKind.cs	16	NodeOperationKind	EnumMemberDeclaration	PublishPlan
+src/CMakeWorkflow.Contracts/Node/NodeOperationKind.cs	17	NodeOperationKind	EnumMemberDeclaration	Publish
+src/CMakeWorkflow.Contracts/Node/NodeOperationKind.cs	18	NodeOperationKind	EnumMemberDeclaration	ViteBuild
+src/CMakeWorkflow.Contracts/Node/NodeOperationKind.cs	19	NodeOperationKind	EnumMemberDeclaration	LocalTool
+src/CMakeWorkflow.Contracts/Node/NodeOperationKind.cs	20	NodeOperationKind	EnumMemberDeclaration	ExternalTest
+src/CMakeWorkflow.Contracts/Node/NodeOperationKind.cs	21	NodeOperationKind	EnumMemberDeclaration	Vsix
+src/CMakeWorkflow.Contracts/Node/NodeOperationKind.cs	22	NodeOperationKind	EnumMemberDeclaration	ExtensionTest
+src/CMakeWorkflow.Contracts/Node/NodeOperationKind.cs	23	NodeOperationKind	EnumMemberDeclaration	VsCodeCli
+src/CMakeWorkflow.Contracts/Node/NodeTestCase.cs	6	-	RecordDeclaration	public sealed record NodeTestCase( string Id, string Suite, string Name, NodeTestOutcome Outcome, int Attempt = 1, double? DurationSeconds = null, string? Message = null, string? Source = null, int? Line = null)
+src/CMakeWorkflow.Contracts/Node/NodeTestCase.cs	17	NodeTestCase	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? AssertionCount { get; init; }
+src/CMakeWorkflow.Contracts/Node/NodeTestCase.cs	20	NodeTestCase	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<string>? Attachments { get; init; }
+src/CMakeWorkflow.Contracts/Node/NodeTestComparison.cs	6	-	ClassDeclaration	public static class NodeTestComparison
+src/CMakeWorkflow.Contracts/Node/NodeTestComparison.cs	8	NodeTestComparison	MethodDeclaration	public static ImmutableArray<NodeTestChange> Compare(NodeTestEvidence before, NodeTestEvidence after)
+src/CMakeWorkflow.Contracts/Node/NodeTestComparison.cs	23	NodeTestComparison	MethodDeclaration	public static ImmutableArray<string> FailedCases(NodeTestEvidence evidence)
+src/CMakeWorkflow.Contracts/Node/NodeTestOutcome.cs	3	-	EnumDeclaration	public enum NodeTestOutcome
+src/CMakeWorkflow.Contracts/Node/NodeTestOutcome.cs	5	NodeTestOutcome	EnumMemberDeclaration	Passed
+src/CMakeWorkflow.Contracts/Node/NodeTestOutcome.cs	6	NodeTestOutcome	EnumMemberDeclaration	Failed
+src/CMakeWorkflow.Contracts/Node/NodeTestOutcome.cs	7	NodeTestOutcome	EnumMemberDeclaration	Skipped
+src/CMakeWorkflow.Contracts/Node/NodeTestOutcome.cs	8	NodeTestOutcome	EnumMemberDeclaration	Disabled
+src/CMakeWorkflow.Contracts/Node/NodeTestOutcome.cs	9	NodeTestOutcome	EnumMemberDeclaration	TimedOut
+src/CMakeWorkflow.Contracts/Node/NodeTestOutcome.cs	10	NodeTestOutcome	EnumMemberDeclaration	Canceled
+src/CMakeWorkflow.Contracts/Node/NodeTestOutcome.cs	11	NodeTestOutcome	EnumMemberDeclaration	Crashed
+src/CMakeWorkflow.Contracts/Node/NodeTestOutcome.cs	12	NodeTestOutcome	EnumMemberDeclaration	InfrastructureFailure
+src/CMakeWorkflow.Contracts/Node/NodeTestReportFormat.cs	3	-	EnumDeclaration	public enum NodeTestReportFormat
+src/CMakeWorkflow.Contracts/Node/NodeTestReportFormat.cs	5	NodeTestReportFormat	EnumMemberDeclaration	Structured
+src/CMakeWorkflow.Contracts/Node/NodeTestReportFormat.cs	6	NodeTestReportFormat	EnumMemberDeclaration	JUnit
+src/CMakeWorkflow.Contracts/Node/NodeTestReportFormat.cs	7	NodeTestReportFormat	EnumMemberDeclaration	NodeTap
+src/CMakeWorkflow.Contracts/Node/NodeTestReportFormat.cs	8	NodeTestReportFormat	EnumMemberDeclaration	JestJson
+src/CMakeWorkflow.Contracts/Node/NodeTestReportFormat.cs	9	NodeTestReportFormat	EnumMemberDeclaration	PlaywrightJson
+src/CMakeWorkflow.Contracts/Node/NodeTestReportFormat.cs	10	NodeTestReportFormat	EnumMemberDeclaration	Lcov
+src/CMakeWorkflow.Contracts/Node/NodeTestReportFormat.cs	11	NodeTestReportFormat	EnumMemberDeclaration	Discovery
+src/CMakeWorkflow.Contracts/Node/NodeTestReportFormat.cs	12	NodeTestReportFormat	EnumMemberDeclaration	Istanbul
+src/CMakeWorkflow.Contracts/Node/NodeTestReportFormat.cs	13	NodeTestReportFormat	EnumMemberDeclaration	Trx
+src/CMakeWorkflow.Contracts/Node/NodeTestReportFormat.cs	14	NodeTestReportFormat	EnumMemberDeclaration	Cobertura
+src/CMakeWorkflow.Contracts/Node/NodeTestReportFormat.cs	15	NodeTestReportFormat	EnumMemberDeclaration	OpenCover
+src/CMakeWorkflow.Contracts/Node/NodeWorkflowDefinition.cs	5	-	RecordDeclaration	public sealed record NodeWorkflowDefinition(ImmutableArray<NodeWorkflowStep> Nodes)
+src/CMakeWorkflow.Contracts/Node/NodeWorkflowDefinition.cs	7	NodeWorkflowDefinition	PropertyDeclaration	public int SchemaVersion { get; init; }
+src/CMakeWorkflow.Contracts/Node/NodeWorkflowDefinition.cs	8	NodeWorkflowDefinition	PropertyDeclaration	public string Domain { get; init; }
+src/CMakeWorkflow.Contracts/Node/NodeWorkflowStep.cs	6	-	RecordDeclaration	public sealed record NodeWorkflowStep(string Id, NodeExecutionSpec Node)
+src/CMakeWorkflow.Contracts/Node/NodeWorkflowStep.cs	8	NodeWorkflowStep	PropertyDeclaration	public ImmutableArray<string> Arguments { get; init; }
+src/CMakeWorkflow.Contracts/Node/NodeWorkflowStep.cs	9	NodeWorkflowStep	PropertyDeclaration	public ImmutableArray<string> Dependencies { get; init; }
+src/CMakeWorkflow.Contracts/Node/NodeWorkflowStep.cs	10	NodeWorkflowStep	PropertyDeclaration	public ImmutableSortedDictionary<string, string>? Environment { get; init; }
+src/CMakeWorkflow.Contracts/Node/NodeWorkflowStep.cs	11	NodeWorkflowStep	PropertyDeclaration	public ImmutableArray<string> Resources { get; init; }
+src/CMakeWorkflow.Contracts/Node/NodeWorkflowStep.cs	12	NodeWorkflowStep	PropertyDeclaration	public bool Exclusive { get; init; }
+src/CMakeWorkflow.Contracts/Node/NodeWorkflowStep.cs	13	NodeWorkflowStep	PropertyDeclaration	public int? TimeoutSeconds { get; init; }
+src/CMakeWorkflow.Contracts/Node/VsCodeDisplayPolicy.cs	3	-	EnumDeclaration	public enum VsCodeDisplayPolicy
+src/CMakeWorkflow.Contracts/Node/VsCodeDisplayPolicy.cs	5	VsCodeDisplayPolicy	EnumMemberDeclaration	Desktop
+src/CMakeWorkflow.Contracts/Node/VsCodeDisplayPolicy.cs	6	VsCodeDisplayPolicy	EnumMemberDeclaration	HeadlessXvfb
+src/CMakeWorkflow.Contracts/Recipes/BenchmarkAxisV1.cs	13	-	RecordDeclaration	[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] public sealed record BenchmarkAxisV1( [property: JsonRequired] string Name, [property: JsonRequired] string Flag, #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract. [property: JsonRequired] string[] Values #pragma warning restore CA1819 )
+src/CMakeWorkflow.Contracts/Recipes/BenchmarkAxisV1.cs	23	BenchmarkAxisV1	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Role { get; init; }
+src/CMakeWorkflow.Contracts/Recipes/BenchmarkMatrixRecipeV1.cs	21	-	RecordDeclaration	[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] public sealed record BenchmarkMatrixRecipeV1( [property: JsonRequired] string Kind, [property: JsonRequired] int SchemaVersion, #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract. [property: JsonRequired] BuildVariantV1[] Variants #pragma warning restore CA1819 , [property: JsonRequired] string Target, [property: JsonRequired] int Repeats, [property: JsonRequired] double TimeoutSeconds, #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract. [property: JsonRequired] string[] FixedArguments #pragma warning restore CA1819 , #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract. [property: JsonRequired] BenchmarkAxisV1[] Axes #pragma warning restore CA1819 , [property: JsonRequired] string ExecutionOrder)
+src/CMakeWorkflow.Contracts/Recipes/BenchmarkMatrixRecipeV1.cs	43	BenchmarkMatrixRecipeV1	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public BenchmarkMetrics? Metrics { get; init; }
+src/CMakeWorkflow.Contracts/Recipes/BenchmarkRecipeV1.cs	21	-	RecordDeclaration	[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] public sealed record BenchmarkRecipeV1( [property: JsonRequired] string Kind, [property: JsonRequired] int SchemaVersion, [property: JsonRequired] string BuildDirectory, [property: JsonRequired] string Target, string? Configuration, [property: JsonRequired] int Repeats, [property: JsonRequired] double TimeoutSeconds, #pragma warning disable CA1819 // Preserve this existing array-valued SDK/DTO property and its serialization contract. [property: JsonRequired] string[] Arguments #pragma warning restore CA1819 )
+src/CMakeWorkflow.Contracts/Recipes/BenchmarkRecipeV1.cs	36	BenchmarkRecipeV1	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public BenchmarkMetrics? Metrics { get; init; }
+src/CMakeWorkflow.Contracts/Recipes/BenchmarkRecipeV1.cs	40	BenchmarkRecipeV1	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CompilerCacheProfile { get; init; }
+src/CMakeWorkflow.Contracts/Recipes/BenchmarkRecipeV1.cs	44	BenchmarkRecipeV1	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? SourceDirectory { get; init; }
+src/CMakeWorkflow.Contracts/Recipes/BenchmarkRecipeV1.cs	48	BenchmarkRecipeV1	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ConfigurePreset { get; init; }
+src/CMakeWorkflow.Contracts/Recipes/BuildVariantV1.cs	13	-	RecordDeclaration	[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] public sealed record BuildVariantV1( [property: JsonRequired] string Name, [property: JsonRequired] string BuildDirectory, string? Configuration = null)
+src/CMakeWorkflow.Contracts/Recipes/BuildVariantV1.cs	20	BuildVariantV1	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CompilerCacheProfile { get; init; }
+src/CMakeWorkflow.Contracts/Workflows/CampaignRecovery.cs	3	-	EnumDeclaration	public enum CampaignRecoveryState
+src/CMakeWorkflow.Contracts/Workflows/CampaignRecovery.cs	5	CampaignRecoveryState	EnumMemberDeclaration	Admitted
+src/CMakeWorkflow.Contracts/Workflows/CampaignRecovery.cs	6	CampaignRecoveryState	EnumMemberDeclaration	UnknownExternalOutcome
+src/CMakeWorkflow.Contracts/Workflows/CampaignRecovery.cs	7	CampaignRecoveryState	EnumMemberDeclaration	CommittedOutcome
+src/CMakeWorkflow.Contracts/Workflows/CampaignRecovery.cs	8	CampaignRecoveryState	EnumMemberDeclaration	PartialDomainEvidence
+src/CMakeWorkflow.Contracts/Workflows/CampaignRecovery.cs	9	CampaignRecoveryState	EnumMemberDeclaration	PublishedResult
+src/CMakeWorkflow.Contracts/Workflows/CampaignRecovery.cs	10	CampaignRecoveryState	EnumMemberDeclaration	Terminal
+src/CMakeWorkflow.Contracts/Workflows/CampaignRecovery.cs	11	CampaignRecoveryState	EnumMemberDeclaration	InvalidEvidence
+src/CMakeWorkflow.Contracts/Workflows/CampaignRecovery.cs	14	-	EnumDeclaration	public enum CampaignRecoveryAction
+src/CMakeWorkflow.Contracts/Workflows/CampaignRecovery.cs	16	CampaignRecoveryAction	EnumMemberDeclaration	VerifyAndContinue
+src/CMakeWorkflow.Contracts/Workflows/CampaignRecovery.cs	17	CampaignRecoveryAction	EnumMemberDeclaration	PreserveForReconciliation
+src/CMakeWorkflow.Contracts/Workflows/CampaignRecovery.cs	18	CampaignRecoveryAction	EnumMemberDeclaration	PublishCompletion
+src/CMakeWorkflow.Contracts/Workflows/CampaignRecovery.cs	19	CampaignRecoveryAction	EnumMemberDeclaration	RestoreProjection
+src/CMakeWorkflow.Contracts/Workflows/CampaignRecovery.cs	20	CampaignRecoveryAction	EnumMemberDeclaration	RepairEvidence
+src/CMakeWorkflow.Contracts/Workflows/ExperimentDependencies.cs	6	-	RecordDeclaration	public sealed record ExperimentDependencyRequest( string ExperimentId, string Commit, string SourceSnapshotId, string ManifestSha256, string PlanSha256, string? ApprovalSha256, bool VerifyInstalled)
+src/CMakeWorkflow.Contracts/Workflows/ExperimentDependencies.cs	15	ExperimentDependencyRequest	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Binary { get; init; }
+src/CMakeWorkflow.Contracts/Workflows/ExperimentDependencies.cs	20	-	RecordDeclaration	public sealed record ExperimentDependencyResult(string PlanSha256, string Plan, string? InstalledTreeSha256)
+src/CMakeWorkflow.Contracts/Workflows/ExperimentDependencies.cs	22	ExperimentDependencyResult	PropertyDeclaration	public string? DownloadTreeSha256 { get; init; }
+src/CMakeWorkflow.Contracts/Workflows/ExperimentDependencies.cs	24	ExperimentDependencyResult	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ReadOnlyMemory<byte>? BinaryPlan { get; init; }
+src/CMakeWorkflow.Contracts/Workflows/ExperimentDependencies.cs	27	ExperimentDependencyResult	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ReceiptIdentity { get; init; }
+src/CMakeWorkflow.Contracts/Workflows/ExperimentStage.cs	9	-	RecordDeclaration	public sealed record ExperimentStageRequest( string ExperimentId, string SourceSnapshotId, string ManifestSha256, string Manifest, IReadOnlyList<ExperimentSourceFile> Files)
+src/CMakeWorkflow.Contracts/Workflows/ExperimentStage.cs	16	ExperimentStageRequest	PropertyDeclaration	public ExperimentSourceBundle? Bundle { get; init; }
+src/CMakeWorkflow.Contracts/Workflows/ExperimentStage.cs	18	ExperimentStageRequest	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ReadOnlyMemory<byte>? BinaryManifest { get; init; }
+src/CMakeWorkflow.Contracts/Workflows/ExperimentStage.cs	21	ExperimentStageRequest	FieldDeclaration	public const int MaximumSourceBytes = 8 * 1024 * 1024;
+src/CMakeWorkflow.Contracts/Workflows/ExperimentStage.cs	22	ExperimentStageRequest	FieldDeclaration	public const int MaximumFiles = 2048;
+src/CMakeWorkflow.Contracts/Workflows/ExperimentStage.cs	23	ExperimentStageRequest	FieldDeclaration	public const int MaximumManifestCharacters = 262144;
+src/CMakeWorkflow.Contracts/Workflows/ExperimentStage.cs	30	-	RecordDeclaration	public sealed record ExperimentSourceBundle(string Sha256, long Size, int FileCount)
+src/CMakeWorkflow.Contracts/Workflows/ExperimentStage.cs	32	ExperimentSourceBundle	FieldDeclaration	public const int MaximumFiles = 16384;
+src/CMakeWorkflow.Contracts/Workflows/ExperimentStage.cs	33	ExperimentSourceBundle	FieldDeclaration	public const long MaximumSourceBytes = 512L * 1024 * 1024;
+src/CMakeWorkflow.Contracts/Workflows/ExperimentStage.cs	34	ExperimentSourceBundle	FieldDeclaration	public const long MaximumArchiveBytes = MaximumSourceBytes + (40L * 1024 * 1024);
+src/CMakeWorkflow.Contracts/Workflows/ExperimentStage.cs	36	ExperimentSourceBundle	FieldDeclaration	public const int MaximumFileBytes = 128 * 1024 * 1024;
+src/CMakeWorkflow.Contracts/Workflows/ExperimentStage.cs	39	ExperimentSourceBundle	FieldDeclaration	public const int RegularFile = unchecked((int)0x81A40000);
+src/CMakeWorkflow.Contracts/Workflows/ExperimentStage.cs	40	ExperimentSourceBundle	FieldDeclaration	public const int ExecutableFile = unchecked((int)0x81ED0000);
+src/CMakeWorkflow.Contracts/Workflows/ExperimentStage.cs	41	ExperimentSourceBundle	FieldDeclaration	public const int ChunkBytes = 512 * 1024;
+src/CMakeWorkflow.Contracts/Workflows/FormatLanguage.cs	4	-	EnumDeclaration	[Flags] public enum FormatLanguage
+src/CMakeWorkflow.Contracts/Workflows/FormatLanguage.cs	7	FormatLanguage	EnumMemberDeclaration	Cpp = 1
+src/CMakeWorkflow.Contracts/Workflows/FormatLanguage.cs	8	FormatLanguage	EnumMemberDeclaration	CMake = 2
+src/CMakeWorkflow.Contracts/Workflows/FormatLanguage.cs	9	FormatLanguage	EnumMemberDeclaration	All = Cpp | CMake
+src/CMakeWorkflow.Contracts/Workflows/FormatReport.cs	5	-	EnumDeclaration	public enum FormatStatus
+src/CMakeWorkflow.Contracts/Workflows/FormatReport.cs	7	FormatStatus	EnumMemberDeclaration	Clean
+src/CMakeWorkflow.Contracts/Workflows/FormatReport.cs	8	FormatStatus	EnumMemberDeclaration	FormattingRequired
+src/CMakeWorkflow.Contracts/Workflows/FormatReport.cs	9	FormatStatus	EnumMemberDeclaration	Formatted
+src/CMakeWorkflow.Contracts/Workflows/FormatReport.cs	10	FormatStatus	EnumMemberDeclaration	Failed
+src/CMakeWorkflow.Contracts/Workflows/FormatReport.cs	11	FormatStatus	EnumMemberDeclaration	Cancelled
+src/CMakeWorkflow.Contracts/Workflows/FormatReport.cs	12	FormatStatus	EnumMemberDeclaration	Skipped
+src/CMakeWorkflow.Contracts/Workflows/FormatReport.cs	13	FormatStatus	EnumMemberDeclaration	Unprocessed
+src/CMakeWorkflow.Contracts/Workflows/FormatReport.cs	32	-	RecordDeclaration	public sealed record FormatResult( FormatStatus Status, IReadOnlyList<FormatFile> Files, IReadOnlyList<FormatInvocation> Invocations)
+src/CMakeWorkflow.Contracts/Workflows/FormatReport.cs	37	FormatResult	PropertyDeclaration	public IReadOnlyList<FormatToolIdentity> Tools { get; init; }
+src/CMakeWorkflow.Contracts/Workflows/FormatReport.cs	39	FormatResult	PropertyDeclaration	public int ExitCode
+src/CMakeWorkflow.Contracts/Workflows/WorkflowArtifactInput.cs	8	-	ClassDeclaration	public sealed class WorkflowArtifactInput
+src/CMakeWorkflow.Contracts/Workflows/WorkflowArtifactInput.cs	11	WorkflowArtifactInput	PropertyDeclaration	public string? Path { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowArtifactInput.cs	14	WorkflowArtifactInput	PropertyDeclaration	public string? Sha256 { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowArtifactInput.cs	17	WorkflowArtifactInput	PropertyDeclaration	public string? From { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowArtifactInput.cs	20	WorkflowArtifactInput	PropertyDeclaration	public string? Artifact { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowArtifactInput.cs	23	WorkflowArtifactInput	PropertyDeclaration	public bool Snapshot { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowArtifactOutput.cs	8	-	ClassDeclaration	public sealed class WorkflowArtifactOutput
+src/CMakeWorkflow.Contracts/Workflows/WorkflowArtifactOutput.cs	11	WorkflowArtifactOutput	PropertyDeclaration	public string Name { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowArtifactOutput.cs	14	WorkflowArtifactOutput	PropertyDeclaration	public string Path { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowArtifactOutput.cs	18	WorkflowArtifactOutput	PropertyDeclaration	public string Root { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowArtifactOutput.cs	21	WorkflowArtifactOutput	PropertyDeclaration	public bool Fresh { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowContext.cs	11	-	ClassDeclaration	public sealed class WorkflowContext
+src/CMakeWorkflow.Contracts/Workflows/WorkflowContext.cs	14	WorkflowContext	PropertyDeclaration	public string BuildDirectory { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowContext.cs	17	WorkflowContext	PropertyDeclaration	public string? Configuration { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowContext.cs	20	WorkflowContext	PropertyDeclaration	public string? ConfigurePreset { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowContext.cs	23	WorkflowContext	PropertyDeclaration	public string? SourceDirectory { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowContext.cs	26	WorkflowContext	PropertyDeclaration	public string? Mode { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowContext.cs	30	WorkflowContext	PropertyDeclaration	public string? Generator { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowContext.cs	34	WorkflowContext	PropertyDeclaration	public string ProvenancePolicy { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowContext.cs	38	WorkflowContext	PropertyDeclaration	public WorkflowToolchainBinding? Toolchain { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowContext.cs	41	WorkflowContext	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CompilerCacheProfile { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowContext.cs	45	WorkflowContext	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public WorkflowVariantBinding? BuildVariant { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowDocument.cs	11	-	ClassDeclaration	public sealed class WorkflowDocument
+src/CMakeWorkflow.Contracts/Workflows/WorkflowDocument.cs	14	WorkflowDocument	PropertyDeclaration	public int SchemaVersion { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowDocument.cs	17	WorkflowDocument	PropertyDeclaration	[SuppressMessage("Usage", "CA2227", Justification = "Contracts SDK authoring member CMakeWorkflow.Contracts.Workflows.WorkflowDocument.Contexts supports whole-collection assignment in WorkflowDocument/WorkflowNode object initializers; retain its public setter.")] public Dictionary<string, WorkflowContext> Contexts { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowDocument.cs	23	WorkflowDocument	PropertyDeclaration	[SuppressMessage("Design", "CA1002", Justification = "Contracts SDK authoring member CMakeWorkflow.Contracts.Workflows.WorkflowDocument.Nodes exposes List<WorkflowNode>; retain its concrete CLR property type for workflow builders and direct DTO construction.")] [SuppressMessage("Usage", "CA2227", Justification = "Contracts SDK authoring member CMakeWorkflow.Contracts.Workflows.WorkflowDocument.Nodes supports whole-collection assignment in WorkflowDocument/WorkflowNode object initializers; retain its public setter.")] public List<WorkflowNode> Nodes { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowExecutionConstraints.cs	8	-	ClassDeclaration	public sealed class WorkflowExecutionConstraints
+src/CMakeWorkflow.Contracts/Workflows/WorkflowExecutionConstraints.cs	11	WorkflowExecutionConstraints	PropertyDeclaration	public string? CpuSet { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowExecutionConstraints.cs	14	WorkflowExecutionConstraints	PropertyDeclaration	public WorkflowProfilerRequirement? Profiler { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowManifestPreparation.cs	8	-	RecordDeclaration	public sealed record WorkflowManifestPreparation( string ManifestBase, string ResultsDirectory, string Sha256, ReadOnlyMemory<byte> ManifestBytes)
+src/CMakeWorkflow.Contracts/Workflows/WorkflowManifestPreparation.cs	14	WorkflowManifestPreparation	FieldDeclaration	public const int MaximumBytes = 1024 * 1024;
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	14	-	ClassDeclaration	public sealed class WorkflowNode
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	17	WorkflowNode	PropertyDeclaration	public string Id { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	20	WorkflowNode	PropertyDeclaration	public string Kind { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	23	WorkflowNode	PropertyDeclaration	public string? Context { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	26	WorkflowNode	PropertyDeclaration	public string? Target { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	29	WorkflowNode	PropertyDeclaration	public string? From { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	32	WorkflowNode	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? SnapshotExecutable { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	36	WorkflowNode	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? SnapshotSha256 { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	40	WorkflowNode	PropertyDeclaration	[SuppressMessage("Design", "CA1002", Justification = "Contracts SDK authoring member CMakeWorkflow.Contracts.Workflows.WorkflowNode.DependsOn exposes List<string>; retain its concrete CLR property type for workflow builders and direct DTO construction.")] [SuppressMessage("Usage", "CA2227", Justification = "Contracts SDK authoring member CMakeWorkflow.Contracts.Workflows.WorkflowNode.DependsOn supports whole-collection assignment in WorkflowDocument/WorkflowNode object initializers; retain its public setter.")] public List<string> DependsOn { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	49	WorkflowNode	PropertyDeclaration	[SuppressMessage("Design", "CA1002", Justification = "Contracts SDK authoring member CMakeWorkflow.Contracts.Workflows.WorkflowNode.Arguments exposes List<string>; retain its concrete CLR property type for workflow builders and direct DTO construction.")] [SuppressMessage("Usage", "CA2227", Justification = "Contracts SDK authoring member CMakeWorkflow.Contracts.Workflows.WorkflowNode.Arguments supports whole-collection assignment in WorkflowDocument/WorkflowNode object initializers; retain its public setter.")] public List<string> Arguments { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	58	WorkflowNode	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public BenchmarkMetrics? Metrics { get; init; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	62	WorkflowNode	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public BenchmarkTrial? BenchmarkTrial { get; init; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	66	WorkflowNode	PropertyDeclaration	public string? WorkingDirectory { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	69	WorkflowNode	PropertyDeclaration	[SuppressMessage("Usage", "CA2227", Justification = "Contracts SDK authoring member CMakeWorkflow.Contracts.Workflows.WorkflowNode.Environment supports whole-collection assignment in WorkflowDocument/WorkflowNode object initializers; retain its public setter.")] public Dictionary<string, string> Environment { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	75	WorkflowNode	PropertyDeclaration	[SuppressMessage("Usage", "CA2227", Justification = "Contracts SDK authoring member CMakeWorkflow.Contracts.Workflows.WorkflowNode.Options supports whole-collection assignment in WorkflowDocument/WorkflowNode object initializers; retain its public setter.")] public Dictionary<string, string> Options { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	82	WorkflowNode	PropertyDeclaration	public string? HarnessDirectory { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	85	WorkflowNode	PropertyDeclaration	public string? TestRegex { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	88	WorkflowNode	PropertyDeclaration	public string? LabelRegex { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	91	WorkflowNode	PropertyDeclaration	[SuppressMessage("Design", "CA1002", Justification = "Contracts SDK authoring member CMakeWorkflow.Contracts.Workflows.WorkflowNode.Resources exposes List<string>; retain its concrete CLR property type for workflow builders and direct DTO construction.")] [SuppressMessage("Usage", "CA2227", Justification = "Contracts SDK authoring member CMakeWorkflow.Contracts.Workflows.WorkflowNode.Resources supports whole-collection assignment in WorkflowDocument/WorkflowNode object initializers; retain its public setter.")] public List<string> Resources { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	100	WorkflowNode	PropertyDeclaration	public bool Exclusive { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	103	WorkflowNode	PropertyDeclaration	public double? TimeoutSeconds { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	107	WorkflowNode	PropertyDeclaration	[SuppressMessage("Design", "CA1002", Justification = "Contracts SDK authoring member CMakeWorkflow.Contracts.Workflows.WorkflowNode.Inputs exposes List<WorkflowArtifactInput>; retain its concrete CLR property type for workflow builders and direct DTO construction.")] [SuppressMessage("Usage", "CA2227", Justification = "Contracts SDK authoring member CMakeWorkflow.Contracts.Workflows.WorkflowNode.Inputs supports whole-collection assignment in WorkflowDocument/WorkflowNode object initializers; retain its public setter.")] public List<WorkflowArtifactInput> Inputs { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	116	WorkflowNode	PropertyDeclaration	[SuppressMessage("Design", "CA1002", Justification = "Contracts SDK authoring member CMakeWorkflow.Contracts.Workflows.WorkflowNode.Outputs exposes List<WorkflowArtifactOutput>; retain its concrete CLR property type for workflow builders and direct DTO construction.")] [SuppressMessage("Usage", "CA2227", Justification = "Contracts SDK authoring member CMakeWorkflow.Contracts.Workflows.WorkflowNode.Outputs supports whole-collection assignment in WorkflowDocument/WorkflowNode object initializers; retain its public setter.")] public List<WorkflowArtifactOutput> Outputs { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	125	WorkflowNode	PropertyDeclaration	public WorkflowExecutionConstraints? Constraints { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowNode.cs	128	WorkflowNode	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool ActionCache { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowProfilerRequirement.cs	8	-	ClassDeclaration	public sealed class WorkflowProfilerRequirement
+src/CMakeWorkflow.Contracts/Workflows/WorkflowProfilerRequirement.cs	11	WorkflowProfilerRequirement	PropertyDeclaration	public string Backend { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowProfilerRequirement.cs	14	WorkflowProfilerRequirement	PropertyDeclaration	public string Mode { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowProfilerRequirement.cs	17	WorkflowProfilerRequirement	PropertyDeclaration	public string? EventSource { get; set; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowToolchainBinding.cs	20	-	RecordDeclaration	public sealed record WorkflowToolchainBinding( [property: JsonPropertyName("cmakeCandidateId")] string? CMakeCandidateId = null, string? NinjaCandidateId = null, string? CompilerCandidateId = null, string? SdkCandidateId = null, string? EnvironmentProfileId = null, string Generator = "Ninja", string HostArchitecture = "x64", string TargetArchitecture = "x64")
+src/CMakeWorkflow.Contracts/Workflows/WorkflowToolchainBinding.cs	31	WorkflowToolchainBinding	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? EnvironmentLockSha256 { get; init; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowToolchainBinding.cs	34	WorkflowToolchainBinding	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? VcpkgProjectSha256 { get; init; }
+src/CMakeWorkflow.Contracts/Workflows/WorkflowVariantBinding.cs	8	-	RecordDeclaration	public sealed record WorkflowVariantBinding(string Id, string LockSha256)
+src/CMakeWorkflow.Contracts/Workflows/WorkflowVariantBinding.cs	10	WorkflowVariantBinding	PropertyDeclaration	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? KitLockSha256 { get; init; }
+src/CMakeWorkflow.Contracts/Workspaces/WorkspaceAdministrationContracts.cs	45	-	EnumDeclaration	public enum WorkspaceLifecycleAction
+src/CMakeWorkflow.Contracts/Workspaces/WorkspaceAdministrationContracts.cs	47	WorkspaceLifecycleAction	EnumMemberDeclaration	None
+src/CMakeWorkflow.Contracts/Workspaces/WorkspaceAdministrationContracts.cs	48	WorkspaceLifecycleAction	EnumMemberDeclaration	Archive
+src/CMakeWorkflow.Contracts/Workspaces/WorkspaceAdministrationContracts.cs	49	WorkspaceLifecycleAction	EnumMemberDeclaration	Restore
+src/CMakeWorkflow.Contracts/Workspaces/WorkspaceAdministrationContracts.cs	50	WorkspaceLifecycleAction	EnumMemberDeclaration	Retirement
+src/CMakeWorkflow.Framework.Mef/MefExtensionCatalog.cs	9	-	ClassDeclaration	public static class MefExtensionCatalog
+src/CMakeWorkflow.Framework.Mef/MefExtensionCatalog.cs	13	MefExtensionCatalog	MethodDeclaration	public static async Task<ExportProvider> CreateAsync(Assembly assembly, CancellationToken cancellationToken = default)
+src/CMakeWorkflow.Framework.ServiceBroker/BinaryBroker.cs	17	-	ClassDeclaration	public sealed class BinaryBroker : IDisposable
+src/CMakeWorkflow.Framework.ServiceBroker/BinaryBroker.cs	28	BinaryBroker	ConstructorDeclaration	public BinaryBroker(IEnumerable<BinaryServiceOffer> offers, TraceSource traceSource)
+src/CMakeWorkflow.Framework.ServiceBroker/BinaryBroker.cs	67	BinaryBroker	PropertyDeclaration	public IServiceBroker Local { get; }
+src/CMakeWorkflow.Framework.ServiceBroker/BinaryBroker.cs	80	BinaryBroker	PropertyDeclaration	public static ServiceJsonRpcPolyTypeDescriptor ControlDescriptor { get; }
+src/CMakeWorkflow.Framework.ServiceBroker/BinaryBroker.cs	84	BinaryBroker	MethodDeclaration	public async Task ServeAsync(Stream authenticatedStream, IEnumerable<ServiceMoniker> approvedServices, CancellationToken cancellationToken = default)
+src/CMakeWorkflow.Framework.ServiceBroker/BinaryBroker.cs	103	BinaryBroker	MethodDeclaration	public static async Task<RemoteServiceBroker> ConnectAsync(Stream authenticatedStream, CancellationToken cancellationToken = default)
+src/CMakeWorkflow.Framework.ServiceBroker/BinaryBroker.cs	122	BinaryBroker	MethodDeclaration	public void Dispose()
+src/CMakeWorkflow.Framework.ServiceBroker/ComponentCatalogContract.cs	12	-	InterfaceDeclaration	public interface IComponentCatalogService
+src/CMakeWorkflow.Framework.ServiceBroker/ComponentCatalogContract.cs	14	IComponentCatalogService	MethodDeclaration	Task<ComponentCatalogEntry[]> ReadAsync(CancellationToken cancellationToken);
+src/CMakeWorkflow.Framework.ServiceBroker/ComponentCatalogContract.cs	17	-	ClassDeclaration	public static class ComponentCatalogServiceContract
+src/CMakeWorkflow.Framework.ServiceBroker/ComponentCatalogContract.cs	19	ComponentCatalogServiceContract	PropertyDeclaration	public static ServiceJsonRpcDescriptor Descriptor { get; }
+src/CMakeWorkflow.Framework.ServiceBroker/PinnedBrokerTransport.cs	11	-	ClassDeclaration	public static class PinnedBrokerTransport
+src/CMakeWorkflow.Framework.ServiceBroker/PinnedBrokerTransport.cs	13	PinnedBrokerTransport	MethodDeclaration	public static async Task<SslStream> ConnectAsync(Stream transport, string targetHost, X509Certificate2 certificate, string expectedServerSha256, CancellationToken cancellationToken)
+src/CMakeWorkflow.Framework.ServiceBroker/PinnedBrokerTransport.cs	39	PinnedBrokerTransport	MethodDeclaration	public static async Task<SslStream> AcceptAsync(Stream transport, X509Certificate2 certificate, string expectedClientSha256, CancellationToken cancellationToken)
+src/CMakeWorkflow.Framework/ApplicationComposition.cs	8	-	ClassDeclaration	public static class ApplicationComposition
+src/CMakeWorkflow.Framework/ApplicationComposition.cs	11	ApplicationComposition	MethodDeclaration	public static ModuleCatalog Configure(IHostApplicationBuilder builder, IEnumerable<IApplicationModule> modules)
+src/CMakeWorkflow.Framework/ModuleCatalog.cs	7	-	ClassDeclaration	public sealed class ModuleCatalog
+src/CMakeWorkflow.Framework/ModuleCatalog.cs	9	ModuleCatalog	PropertyDeclaration	public static Version ContractVersion { get; }
+src/CMakeWorkflow.Framework/ModuleCatalog.cs	16	ModuleCatalog	PropertyDeclaration	public ReadOnlyCollection<ModuleDescriptor> Ordered { get; }
+src/CMakeWorkflow.Framework/ModuleCatalog.cs	18	ModuleCatalog	MethodDeclaration	public static ModuleCatalog Create(IEnumerable<ModuleDescriptor> descriptors)
+src/CMakeWorkflow.Framework/PluginCommandInvocation.cs	6	-	ClassDeclaration	public static class PluginCommandInvocation
+src/CMakeWorkflow.Framework/PluginCommandInvocation.cs	8	PluginCommandInvocation	MethodDeclaration	public static async Task<TextCommandResult> InvokeAsync(PluginModuleCatalog catalog, string moduleId, string commandId, Version minimumVersion, TextCommandRequest request, CancellationToken cancellationToken)
+src/CMakeWorkflow.Framework/PluginLoader.cs	7	-	ClassDeclaration	public static class PluginLoader
+src/CMakeWorkflow.Framework/PluginLoader.cs	9	PluginLoader	MethodDeclaration	public static async Task<T> CreateAsync<T>(string assemblyPath, CancellationToken cancellationToken)
+src/CMakeWorkflow.Framework/PluginModuleCatalog.cs	8	-	ClassDeclaration	public sealed class PluginModuleRegistration
+src/CMakeWorkflow.Framework/PluginModuleCatalog.cs	10	PluginModuleRegistration	ConstructorDeclaration	public PluginModuleRegistration(ModuleDescriptor descriptor, string assemblyPath)
+src/CMakeWorkflow.Framework/PluginModuleCatalog.cs	18	PluginModuleRegistration	PropertyDeclaration	public ModuleDescriptor Descriptor { get; }
+src/CMakeWorkflow.Framework/PluginModuleCatalog.cs	19	PluginModuleRegistration	PropertyDeclaration	public string AssemblyPath { get; }
+src/CMakeWorkflow.Framework/PluginModuleCatalog.cs	24	-	ClassDeclaration	public sealed class PluginModuleCatalog
+src/CMakeWorkflow.Framework/PluginModuleCatalog.cs	39	PluginModuleCatalog	PropertyDeclaration	public ModuleCatalog Graph { get; }
+src/CMakeWorkflow.Framework/PluginModuleCatalog.cs	43	PluginModuleCatalog	MethodDeclaration	public static PluginModuleCatalog DiscoverAssemblies(IEnumerable<string> assemblyPaths, IEnumerable<Assembly> sharedContracts)
+src/CMakeWorkflow.Framework/PluginModuleCatalog.cs	54	PluginModuleCatalog	MethodDeclaration	public static PluginModuleCatalog Discover(IEnumerable<PluginModuleRegistration> registrations, IEnumerable<Assembly> sharedContracts)
+src/CMakeWorkflow.Framework/PluginModuleCatalog.cs	75	PluginModuleCatalog	MethodDeclaration	public Task<PluginModuleSession> ActivateAsync(string moduleId, CancellationToken cancellationToken)
+src/CMakeWorkflow.Framework/PluginModuleSession.cs	11	-	ClassDeclaration	public sealed class PluginModuleSession : IAsyncDisposable
+src/CMakeWorkflow.Framework/PluginModuleSession.cs	63	PluginModuleSession	MethodDeclaration	public Task InvokeAsync<T>(string moduleId, Func<T, CancellationToken, Task> invoke, CancellationToken cancellationToken) where T : class
+src/CMakeWorkflow.Framework/PluginModuleSession.cs	67	PluginModuleSession	MethodDeclaration	public Task InvokeKeyedAsync<T>(string moduleId, string key, Func<T, CancellationToken, Task> invoke, CancellationToken cancellationToken) where T : class
+src/CMakeWorkflow.Framework/PluginModuleSession.cs	119	PluginModuleSession	MethodDeclaration	public ValueTask DisposeAsync()
+src/CMakeWorkflow.PluginSdk/ApplicationCommand.cs	4	-	RecordDeclaration	public sealed record ApplicationCommandDescriptor
+src/CMakeWorkflow.PluginSdk/ApplicationCommand.cs	6	ApplicationCommandDescriptor	ConstructorDeclaration	public ApplicationCommandDescriptor(string id, Version version, string description)
+src/CMakeWorkflow.PluginSdk/ApplicationCommand.cs	16	ApplicationCommandDescriptor	PropertyDeclaration	public string Id { get; }
+src/CMakeWorkflow.PluginSdk/ApplicationCommand.cs	17	ApplicationCommandDescriptor	PropertyDeclaration	public Version Version { get; }
+src/CMakeWorkflow.PluginSdk/ApplicationCommand.cs	18	ApplicationCommandDescriptor	PropertyDeclaration	public string Description { get; }
+src/CMakeWorkflow.PluginSdk/ApplicationCommand.cs	24	-	InterfaceDeclaration	public interface IApplicationCommand<in TRequest, TResult>
+src/CMakeWorkflow.PluginSdk/ApplicationCommand.cs	26	IApplicationCommand	PropertyDeclaration	ApplicationCommandDescriptor Descriptor { get; }
+src/CMakeWorkflow.PluginSdk/ApplicationCommand.cs	27	IApplicationCommand	MethodDeclaration	Task<TResult> ExecuteAsync(TRequest request, CancellationToken cancellationToken);
+src/CMakeWorkflow.PluginSdk/ApplicationCommand.cs	31	-	ClassDeclaration	public sealed class TextCommandRequest
+src/CMakeWorkflow.PluginSdk/ApplicationCommand.cs	33	TextCommandRequest	ConstructorDeclaration	public TextCommandRequest(IEnumerable<string> arguments)
+src/CMakeWorkflow.PluginSdk/ApplicationCommand.cs	39	TextCommandRequest	PropertyDeclaration	public System.Collections.ObjectModel.ReadOnlyCollection<string> Arguments { get; }
+src/CMakeWorkflow.PluginSdk/ApplicationModule.cs	6	-	InterfaceDeclaration	public interface IApplicationModule
+src/CMakeWorkflow.PluginSdk/ApplicationModule.cs	8	IApplicationModule	PropertyDeclaration	ModuleDescriptor Descriptor { get; }
+src/CMakeWorkflow.PluginSdk/ApplicationModule.cs	11	IApplicationModule	MethodDeclaration	void Configure(IHostApplicationBuilder builder);
+src/CMakeWorkflow.PluginSdk/IWorkflowPlugin.cs	4	-	InterfaceDeclaration	public interface IWorkflowPlugin<T>
+src/CMakeWorkflow.PluginSdk/IWorkflowPlugin.cs	6	IWorkflowPlugin	MethodDeclaration	ValueTask<T> CreateAsync(CancellationToken cancellationToken);
+src/CMakeWorkflow.PluginSdk/ModuleDescriptor.cs	6	-	ClassDeclaration	public sealed class ModuleDependency
+src/CMakeWorkflow.PluginSdk/ModuleDescriptor.cs	8	ModuleDependency	ConstructorDeclaration	public ModuleDependency(string id, Version minimumVersion)
+src/CMakeWorkflow.PluginSdk/ModuleDescriptor.cs	16	ModuleDependency	PropertyDeclaration	public string Id { get; }
+src/CMakeWorkflow.PluginSdk/ModuleDescriptor.cs	18	ModuleDependency	PropertyDeclaration	public Version MinimumVersion { get; }
+src/CMakeWorkflow.PluginSdk/ModuleDescriptor.cs	22	-	ClassDeclaration	public sealed class ModuleDescriptor
+src/CMakeWorkflow.PluginSdk/ModuleDescriptor.cs	24	ModuleDescriptor	ConstructorDeclaration	public ModuleDescriptor(string id, Version version, Version requiredContractVersion, IEnumerable<ModuleDependency> dependencies)
+src/CMakeWorkflow.PluginSdk/ModuleDescriptor.cs	37	ModuleDescriptor	PropertyDeclaration	public string Id { get; }
+src/CMakeWorkflow.PluginSdk/ModuleDescriptor.cs	39	ModuleDescriptor	PropertyDeclaration	public Version Version { get; }
+src/CMakeWorkflow.PluginSdk/ModuleDescriptor.cs	41	ModuleDescriptor	PropertyDeclaration	public Version RequiredContractVersion { get; }
+src/CMakeWorkflow.PluginSdk/ModuleDescriptor.cs	43	ModuleDescriptor	PropertyDeclaration	public ReadOnlyCollection<ModuleDependency> Dependencies { get; }
+src/CMakeWorkflow.Scripting/DotNetOperationRef.cs	6	-	ClassDeclaration	public sealed class DotNetOperationRef : NodeRef
+src/CMakeWorkflow.Scripting/DotNetOperationRef.cs	14	DotNetOperationRef	PropertyDeclaration	public DotNetWorkflowStep Step { get; }
+src/CMakeWorkflow.Scripting/NodeOperationRef.cs	6	-	ClassDeclaration	public sealed class NodeOperationRef : NodeRef
+src/CMakeWorkflow.Scripting/NodeOperationRef.cs	14	NodeOperationRef	PropertyDeclaration	public NodeWorkflowStep Step { get; }
+src/CMakeWorkflow.Scripting/Workflow.Docker.cs	6	-	ClassDeclaration	public sealed partial class Workflow
+src/CMakeWorkflow.Scripting/Workflow.Docker.cs	9	Workflow	MethodDeclaration	public WorkflowManifest ComposeDocker(IEnumerable<DockerWorkflowStep> steps, params string[] roots)
+src/CMakeWorkflow.Scripting/Workflow.Node.cs	6	-	ClassDeclaration	public sealed partial class Workflow
+src/CMakeWorkflow.Scripting/Workflow.Node.cs	9	Workflow	MethodDeclaration	public NodeOperationRef Node(NodeWorkflowStep step, IEnumerable<NodeOperationRef>? after = null)
+src/CMakeWorkflow.Scripting/Workflow.Node.cs	24	Workflow	MethodDeclaration	public WorkflowManifest ComposeNode(IEnumerable<NodeOperationRef> roots)
+src/CMakeWorkflow.Scripting/Workflow.cs	8	-	ClassDeclaration	public sealed partial class Workflow
+src/CMakeWorkflow.Scripting/Workflow.cs	17	Workflow	PropertyDeclaration	public string Name { get; }
+src/CMakeWorkflow.Scripting/Workflow.cs	20	Workflow	MethodDeclaration	public DotNetOperationRef DotNet(DotNetWorkflowStep step, IEnumerable<DotNetOperationRef>? after = null)
+src/CMakeWorkflow.Scripting/Workflow.cs	35	Workflow	MethodDeclaration	public WorkflowManifest ComposeDotNet(IEnumerable<DotNetOperationRef> roots)
+src/CMakeWorkflow.Scripting/Workflow.cs	46	Workflow	MethodDeclaration	public static Workflow Define(string name, string? sourceDirectory = null)
+src/CMakeWorkflow.Scripting/Workflow.cs	53	Workflow	MethodDeclaration	public WorkflowScope Scope(string instance)
+src/CMakeWorkflow.Scripting/Workflow.cs	55	Workflow	MethodDeclaration	public ContextRef Context(string id, string buildDirectory, Action<WorkflowContext>? options = null)
+src/CMakeWorkflow.Scripting/Workflow.cs	65	Workflow	MethodDeclaration	public NodeRef Inspect(string id, ContextRef context, IEnumerable<NodeRef>? after = null, Action<WorkflowNode>? options = null)
+src/CMakeWorkflow.Scripting/Workflow.cs	70	Workflow	MethodDeclaration	public NodeRef FormatCheck(string id, ContextRef context, FormatLanguage language = FormatLanguage.All, IEnumerable<NodeRef>? after = null, bool managedOnly = false)
+src/CMakeWorkflow.Scripting/Workflow.cs	91	Workflow	MethodDeclaration	public NodeRef Configure(string id, ContextRef context, IEnumerable<NodeRef>? after = null, Action<WorkflowNode>? options = null)
+src/CMakeWorkflow.Scripting/Workflow.cs	95	Workflow	MethodDeclaration	public TargetBuildRef Build(string id, ContextRef context, string target, IEnumerable<NodeRef>? after = null, Action<WorkflowNode>? options = null)
+src/CMakeWorkflow.Scripting/Workflow.cs	105	Workflow	MethodDeclaration	public NodeRef Invoke(string id, ContextRef context, string target, IEnumerable<NodeRef>? after = null, Action<WorkflowNode>? options = null)
+src/CMakeWorkflow.Scripting/Workflow.cs	113	Workflow	MethodDeclaration	public NodeRef CTest(string id, ContextRef context, IEnumerable<NodeRef>? after = null, Action<WorkflowNode>? options = null)
+src/CMakeWorkflow.Scripting/Workflow.cs	117	Workflow	MethodDeclaration	public NodeRef Run(string id, TargetBuildRef from, IEnumerable<NodeRef>? after = null, Action<WorkflowNode>? options = null, BenchmarkMetrics? metrics = null, BenchmarkTrial? trial = null)
+src/CMakeWorkflow.Scripting/Workflow.cs	131	Workflow	MethodDeclaration	public NodeRef Profile(string id, TargetBuildRef from, IEnumerable<NodeRef>? after = null, Action<WorkflowNode>? options = null)
+src/CMakeWorkflow.Scripting/Workflow.cs	138	Workflow	MethodDeclaration	public NodeRef ProfileSnapshot(string id, string executable, string sha256, IEnumerable<NodeRef>? after = null, Action<WorkflowNode>? options = null)
+src/CMakeWorkflow.Scripting/Workflow.cs	144	Workflow	MethodDeclaration	public WorkflowManifest Compose(IEnumerable<NodeRef> roots)
+src/CMakeWorkflow.Scripting/WorkflowBenchmarks.cs	7	-	ClassDeclaration	public static class WorkflowBenchmarks
+src/CMakeWorkflow.Scripting/WorkflowBenchmarks.cs	11	WorkflowBenchmarks	MethodDeclaration	public static IReadOnlyList<NodeRef> Benchmark(this Workflow workflow, TargetBuildRef build, string variant, int repeats, BenchmarkTrial trial, BenchmarkMetrics? metrics = null, Action<WorkflowNode>? options = null)
+src/CMakeWorkflow.Scripting/WorkflowManifest.cs	12	-	ClassDeclaration	public sealed class WorkflowManifest
+src/CMakeWorkflow.Scripting/WorkflowManifest.cs	28	WorkflowManifest	PropertyDeclaration	public string Name { get; }
+src/CMakeWorkflow.Scripting/WorkflowManifest.cs	30	WorkflowManifest	PropertyDeclaration	public string Domain { get; }
+src/CMakeWorkflow.Scripting/WorkflowManifest.cs	32	WorkflowManifest	PropertyDeclaration	public string Sha256 { get; }
+src/CMakeWorkflow.Scripting/WorkflowManifest.cs	33	WorkflowManifest	PropertyDeclaration	public string FileName
+src/CMakeWorkflow.Scripting/WorkflowManifest.cs	35	WorkflowManifest	MethodDeclaration	public byte[] CopyBytes()
+src/CMakeWorkflow.Scripting/WorkflowManifest.cs	37	WorkflowManifest	MethodDeclaration	public WorkflowDocument ToDefinition()
+src/CMakeWorkflow.Scripting/WorkflowManifest.cs	40	WorkflowManifest	MethodDeclaration	public DockerWorkflowDefinition ToDockerDefinition()
+src/CMakeWorkflow.Scripting/WorkflowManifest.cs	43	WorkflowManifest	MethodDeclaration	public NodeWorkflowDefinition ToNodeDefinition()
+src/CMakeWorkflow.Scripting/WorkflowManifest.cs	46	WorkflowManifest	MethodDeclaration	public DotNetWorkflowDefinition ToDotNetDefinition()
+src/CMakeWorkflow.Scripting/WorkflowManifest.cs	54	WorkflowManifest	MethodDeclaration	public async Task<string> SaveAsync(string absoluteDirectory, CancellationToken ct = default)
+src/CMakeWorkflow.Scripting/WorkflowManifest.cs	108	WorkflowManifest	MethodDeclaration	public Task<PreparedWorkflow> PrepareAsync(WorkflowService workflows, string hostResultsDirectory, string manifestBase = ".", CancellationToken ct = default)
+src/CMakeWorkflow.Scripting/WorkflowManifest.cs	120	WorkflowManifest	MethodDeclaration	public WorkflowPreflightOptions AtHost(string hostManifest, string hostResultsDirectory, int jobs = 1)
+src/CMakeWorkflow.Scripting/WorkflowReferences.cs	6	-	ClassDeclaration	public sealed class ContextRef
+src/CMakeWorkflow.Scripting/WorkflowReferences.cs	15	ContextRef	PropertyDeclaration	public string Id { get; }
+src/CMakeWorkflow.Scripting/WorkflowReferences.cs	19	-	ClassDeclaration	public class NodeRef
+src/CMakeWorkflow.Scripting/WorkflowReferences.cs	30	NodeRef	PropertyDeclaration	public string Id { get; }
+src/CMakeWorkflow.Scripting/WorkflowReferences.cs	34	-	ClassDeclaration	public sealed class TargetBuildRef : NodeRef
+src/CMakeWorkflow.Scripting/WorkflowScope.cs	5	-	ClassDeclaration	public sealed class WorkflowScope
+src/CMakeWorkflow.Scripting/WorkflowScope.cs	14	WorkflowScope	PropertyDeclaration	public Workflow Workflow { get; }
+src/CMakeWorkflow.Scripting/WorkflowScope.cs	17	WorkflowScope	PropertyDeclaration	public string InstanceId { get; }
+src/CMakeWorkflow.Scripting/WorkflowScope.cs	20	WorkflowScope	MethodDeclaration	public string Id(string localId)
+src/CMakeWorkflow.Scripting/WorkflowScope.cs	23	WorkflowScope	MethodDeclaration	public WorkflowScope Scope(string instance)
+src/CMakeWorkflow.Scripting/WorkflowScript.cs	9	-	ClassDeclaration	public static class WorkflowScript
+src/CMakeWorkflow.Scripting/WorkflowScript.cs	17	WorkflowScript	MethodDeclaration	public static async Task<int> ExportAsync(WorkflowManifest manifest, CancellationToken ct = default)

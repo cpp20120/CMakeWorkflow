@@ -68,12 +68,10 @@ internal static class WorkspaceGraphCommand
             throw new ArgumentException("Graph verification requires --offline.");
         }
 
-        WorkspaceGraphInspectionResult inspected = await WorkspaceGraphInspection.InspectAsync(catalog,
-            new(WorkspaceIdentity.Parse(workspace)),
-            root, options.Offline, options.Budget with { DirectReferences = direct }, ct);
-        WorkspaceGraphScope scope = inspected.Scope;
-        WorkspaceGraphProjection projection = new(1, scope.Workspace, scope.Root, root ?? scope.Root, scope.Bindings,
-            inspected.Graph);
+        WorkspaceGraphObservation inspected = await new LocalWorkspaceAdministration(catalog).InspectGraphScopeAsync(
+            new(WorkspaceIdentity.Parse(workspace)), options.Offline, options.Budget with { DirectReferences = direct }, root, ct);
+        WorkspaceGraphProjection projection = new(1, inspected.Workspace, inspected.WorkspaceRoot, inspected.InspectionRoot,
+            inspected.StorageUsage, inspected.Graph);
         Console.WriteLine(JsonSerializer.Serialize(projection, WorkspaceGraphJson.Default.WorkspaceGraphProjection));
         return verify && !inspected.Graph.Complete ? 1 : 0;
     }
@@ -89,20 +87,12 @@ internal static class WorkspaceGraphCommand
             throw new ArgumentException("Verification, explanation and generation matching require --offline.");
         }
 
-        WorkspaceGraphInspectionResult inspected = await WorkspaceGraphInspection.InspectInventoryAsync(catalog,
-            [new(WorkspaceIdentity.Parse(workspace)), .. options.Workspaces], options.Offline, options.Budget, ct);
-        ResourceGraphResult graph = inspected.Graph;
-        bool stale = options.ExpectedGeneration is { } expected && graph.Generation?.Sha256 != expected;
-        ResourceGraphResult analysisGraph = stale
-            ? graph with
-            {
-                Generation = null,
-                Complete = false,
-                Diagnostics = graph.Diagnostics.Add(new(GraphProblem.InconsistentSnapshot,
-                    "Expected observation generation is stale or unavailable."))
-            }
-            : graph;
-        RetentionAnalysisResult analysis = RetentionReachability.Analyze(analysisGraph, resource, ct: ct);
+        WorkspaceRetentionAnalysis observed = await new LocalWorkspaceAdministration(catalog).AnalyzeRetentionAsync(
+            [new(WorkspaceIdentity.Parse(workspace)), .. options.Workspaces], options.Offline, options.Budget,
+            resource, options.ExpectedGeneration, ct);
+        ResourceGraphResult graph = observed.Observation;
+        bool stale = observed.GenerationMismatch;
+        RetentionAnalysisResult analysis = observed.Analysis;
         if (command is not ("inspect" or "verify"))
         {
             analysis = analysis with { Resources = [] };
@@ -129,28 +119,16 @@ internal static class WorkspaceGraphCommand
             throw new ArgumentException("Matching an observation generation requires --offline.");
         }
 
-        WorkspaceGraphInspectionResult inspected = await WorkspaceGraphInspection.InspectInventoryAsync(catalog,
-            [new(WorkspaceIdentity.Parse(workspace)), .. options.Workspaces], options.Offline, options.Budget, ct);
-        ResourceGraphResult graph = inspected.Graph;
-        bool stale = options.ExpectedGeneration is { } expected && graph.Generation?.Sha256 != expected;
-        if (stale)
-        {
-            graph = graph with
-            {
-                Complete = false,
-                Generation = null,
-                Diagnostics = graph.Diagnostics.Add(new(GraphProblem.InconsistentSnapshot,
-                    "Expected observation generation is stale or unavailable."))
-            };
-        }
-
-        RetentionEvaluation evaluation = RetentionPolicyEvaluator.Evaluate(graph, inspected.Retention,
-            TimeProvider.System.GetUtcNow(), resource, ct);
+        WorkspaceRetentionEvaluation observed = await new LocalWorkspaceAdministration(catalog).EvaluateRetentionAsync(
+            [new(WorkspaceIdentity.Parse(workspace)), .. options.Workspaces], options.Offline, options.Budget,
+            resource, options.ExpectedGeneration, ct: ct);
+        ResourceGraphResult graph = observed.Observation;
+        RetentionEvaluation evaluation = observed.Evaluation;
         WorkspaceRetentionEvaluationProjection projection = new(1, graph.Scope!, graph.Consistency, graph.Providers,
             graph.Roots, evaluation);
         Console.WriteLine(JsonSerializer.Serialize(projection,
             WorkspaceGraphJson.Default.WorkspaceRetentionEvaluationProjection));
-        return stale ? 1 : 0;
+        return observed.GenerationMismatch ? 1 : 0;
     }
 
     private sealed record GraphOptions(

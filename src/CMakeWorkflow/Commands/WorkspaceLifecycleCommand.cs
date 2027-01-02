@@ -18,7 +18,7 @@ internal static class WorkspaceLifecycleCommand
         ["archive", "capabilities", string id] => Task.FromResult(Capabilities(catalog, Id(id))),
         ["archive", "plan", string id, string archive, string plan, "--operation", string operation, "--offline"] =>
             PlanArchiveAsync(catalog, Id(id), archive, plan, WorkspaceIdentity.Parse(operation), ct),
-        ["archive", "verify", string archive, "--archive-sha", string sha] => VerifyAsync(archive, sha, ct),
+        ["archive", "verify", string archive, "--archive-sha", string sha] => VerifyAsync(catalog, archive, sha, ct),
         [
                 "restore", "plan", string archive, string plan, "--archive-sha", string sha, "--operation",
                 string operation, "--offline"
@@ -46,30 +46,35 @@ internal static class WorkspaceLifecycleCommand
     }
 
     private static int Capabilities(WorkspaceCatalog catalog, WorkspaceId id) =>
-        Write(WorkspaceLifecycleService.Capabilities(catalog, id),
+        Write(new LocalWorkspaceAdministration(catalog).GetLifecycleCapabilities(id),
             WorkspaceLifecycleJson.Default.LifecycleCapabilities);
 
     private static async Task<int> PlanArchiveAsync(WorkspaceCatalog catalog, WorkspaceId id, string archive,
         string plan, Guid operation, CancellationToken ct) =>
-        Write(await WorkspaceLifecycleService.PlanArchiveAsync(catalog, id, archive, plan, operation, ct),
+        Write(await new LocalWorkspaceAdministration(catalog).PlanArchiveOfflineAsync(id, archive, plan, operation, ct),
             WorkspaceLifecycleJson.Default.LifecyclePlanProjection);
 
     private static async Task<int> PlanTransitionAsync(WorkspaceCatalog catalog, WorkspaceLifecycleKind kind,
         string archive, string sha, string plan, Guid operation, CancellationToken ct) =>
-        Write(await WorkspaceLifecycleService.PlanTransitionAsync(catalog, kind, archive, sha, plan, operation, ct),
-            WorkspaceLifecycleJson.Default.LifecyclePlanProjection);
+        Write(await (kind switch
+        {
+            WorkspaceLifecycleKind.Restore => new LocalWorkspaceAdministration(catalog).PlanRestoreOfflineAsync(archive, sha, plan, operation, ct),
+            WorkspaceLifecycleKind.Retirement => new LocalWorkspaceAdministration(catalog).PlanRetirementOfflineAsync(archive, sha, plan, operation, ct),
+            WorkspaceLifecycleKind.None or WorkspaceLifecycleKind.Archive => throw new ArgumentOutOfRangeException(nameof(kind)),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        }), WorkspaceLifecycleJson.Default.LifecyclePlanProjection);
 
     private static async Task<int> ApplyFileAsync(WorkspaceCatalog catalog, WorkspaceLifecycleKind kind, string plan,
         string sha, Guid operation, CancellationToken ct) =>
-        Write(await WorkspaceLifecycleService.ApplyFileAsync(catalog, kind, plan, sha, operation, ct),
+        Write(await new LocalWorkspaceAdministration(catalog).ApplyLifecycleOfflineAsync(kind, plan, sha, operation, ct),
             WorkspaceLifecycleJson.Default.WorkspaceLifecycleReceipt);
 
     private static async Task<int> ResumeAsync(WorkspaceCatalog catalog, Guid operation, CancellationToken ct) =>
-        Write(await WorkspaceLifecycleService.ResumeAsync(catalog, operation, ct),
+        Write(await new LocalWorkspaceAdministration(catalog).ResumeRestoreOfflineAsync(operation, ct),
             WorkspaceLifecycleJson.Default.WorkspaceLifecycleReceipt);
 
-    private static async Task<int> VerifyAsync(string path, string sha, CancellationToken ct) =>
-        Write(await WorkspaceLifecycleService.VerifyAsync(path, sha, ct),
+    private static async Task<int> VerifyAsync(WorkspaceCatalog catalog, string path, string sha, CancellationToken ct) =>
+        Write(await new LocalWorkspaceAdministration(catalog).VerifyArchiveAsync(path, sha, ct),
             WorkspaceLifecycleJson.Default.LifecycleArchiveVerification);
 
     private static WorkspaceId Id(string id) => new(WorkspaceIdentity.Parse(id));

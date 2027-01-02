@@ -1,0 +1,903 @@
+route	file	line	evidence_kind	context
+run	.github/workflows/capnp-experimental.yml	75	text-call-candidate	run: dotnet run -c Release -p:TreatWarningsAsErrors=true --project tests/CMakeWorkflow.Binary.Capnp.Tests
+run	.github/workflows/capnp-experimental.yml	79	text-call-candidate	run: dotnet run -c Release -p:TreatWarningsAsErrors=true --project tests/CMakeWorkflow.Storage.Documents.Tests
+run	.github/workflows/capnp-experimental.yml	97	text-call-candidate	dotnet run -c Release --no-build --project tests/CMakeWorkflow.Binary.Capnp.Tests -- \\
+run	.github/workflows/capnp-experimental.yml	99	text-call-candidate	dotnet run -c Release --no-build --project tests/CMakeWorkflow.Storage.Documents.Tests -- \\
+build	.github/workflows/ci.yml	44	text-call-candidate	run: dotnet build CMakeWorkflow.slnx -c Release -p:TreatWarningsAsErrors=true
+run	.github/workflows/ci.yml	52	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Developer.Boundary.Tests -c Release -p:TreatWarningsAsErrors=true
+run	.github/workflows/ci.yml	54	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Storage.Documents.Tests -c Release -p:TreatWarningsAsErrors=true -- --execution-boundary-tests
+run	.github/workflows/ci.yml	56	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Storage.Documents.Tests -c Release -p:TreatWarningsAsErrors=true -- --workspace-catalog-tests
+run	.github/workflows/ci.yml	58	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Storage.Documents.Tests -c Release -p:TreatWarningsAsErrors=true -- --workspace-graph-tests
+run	.github/workflows/ci.yml	60	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Storage.Documents.Tests -c Release -p:TreatWarningsAsErrors=true -- --workspace-retention-tests
+run	.github/workflows/ci.yml	62	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Storage.Documents.Tests -c Release -p:TreatWarningsAsErrors=true -- --workspace-retention-authority-tests
+run	.github/workflows/ci.yml	64	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Storage.Documents.Tests -c Release -p:TreatWarningsAsErrors=true -- --workspace-collection-tests
+run	.github/workflows/ci.yml	66	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Storage.Documents.Tests -c Release -p:TreatWarningsAsErrors=true -- --workspace-collection-execution-model
+build	.github/workflows/ci.yml	68	text-call-candidate	run: dotnet build benchmarks/CMakeWorkflow.Performance -c Release -p:TreatWarningsAsErrors=true
+build	.github/workflows/ci.yml	71	text-call-candidate	run: dotnet build tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} -p:TreatWarningsAsErrors=true
+build	.github/workflows/ci.yml	86	text-call-candidate	run: dotnet build src/CMakeWorkflow.EtwStackReader -c Release -r ${{ matrix.rid }} -p:TreatWarningsAsErrors=true
+build	.github/workflows/ci.yml	89	text-call-candidate	run: dotnet build src/CMakeWorkflow.EtwStackReader -c Release -r ${{ matrix.rid }} -p:EnableMicrosoftTraceProcessing=true -p:TreatWarningsAsErrors=true
+build	.github/workflows/ci.yml	96	text-call-candidate	run: dotnet build src/CMakeWorkflow.PerfToolkitReader -c Release -p:TreatWarningsAsErrors=true
+run	.github/workflows/ci.yml	116	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --dispatch-binding-boundary-tests
+run	.github/workflows/ci.yml	118	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --incremental-checkpoint-tests
+run	.github/workflows/ci.yml	120	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --execution-engine-tests
+run	.github/workflows/ci.yml	124	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --workflow-dag-tests
+build	.github/workflows/ci.yml	181	text-call-candidate	run: dotnet build CMakeWorkflow.slnx -c Release -p:TreatWarningsAsErrors=true
+restore	.github/workflows/ci.yml	234	text-call-candidate	dotnet restore tests/CMakeWorkflow.Sources.Tests/CMakeWorkflow.Sources.Tests.csproj -r ${{ matrix.rid }}
+build	.github/workflows/ci.yml	236	text-call-candidate	dotnet build tests/CMakeWorkflow.Sources.Tests/CMakeWorkflow.Sources.Tests.csproj -c Release -r ${{ matrix.rid }} --no-restore -p:TreatWarningsAsErrors=true
+run	.github/workflows/ci.yml	238	text-call-candidate	dotnet run --project tests/CMakeWorkflow.Sources.Tests/CMakeWorkflow.Sources.Tests.csproj -c Release -r ${{ matrix.rid }} --no-build -- self-test
+restore	.github/workflows/ci.yml	243	text-call-candidate	dotnet restore tests/CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj -r ${{ matrix.rid }}
+build	.github/workflows/ci.yml	245	text-call-candidate	dotnet build tests/CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj -c Release -r ${{ matrix.rid }} --no-restore -p:TreatWarningsAsErrors=true
+run	.github/workflows/ci.yml	247	text-call-candidate	dotnet run --project tests/CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj -c Release -r ${{ matrix.rid }} --no-build -- --source-binding-tests
+host	.github/workflows/ci.yml	265	text-call-candidate	- name: Windows host provisioning CLI plan (read-only)
+env	.github/workflows/ci.yml	277	text-call-candidate	$output = & dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll env plan $requirements --json
+run	.github/workflows/ci.yml	293	text-call-candidate	run: dotnet run --file tools/scripts/verify-production.cs -c Release -p:TreatWarningsAsErrors=true -- out/native
+run	.github/workflows/ci.yml	323	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --workflow-archive-tests out/native/${{ matrix.executable }} --fault-cli out/recovery-cli/${{ mat
+run	.github/workflows/ci.yml	326	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --binary-workflow-wire-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.exec
+run	.github/workflows/ci.yml	332	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --workspace-graph-cli-tests out/native/${{ matrix.executable }}
+run	.github/workflows/ci.yml	335	text-call-candidate	dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build --
+run	.github/workflows/ci.yml	339	text-call-candidate	dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build --
+run	.github/workflows/ci.yml	343	text-call-candidate	dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build --
+run	.github/workflows/ci.yml	347	text-call-candidate	dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build --
+run	.github/workflows/ci.yml	356	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --workspace-adoption-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.execut
+run	.github/workflows/ci.yml	358	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} --no-build -- --deployment-lifecycle-tests out/native/${{ matrix.executable }} out/recovery-cli/${{ matrix.exec
+tooling	.github/workflows/ci.yml	364	text-call-candidate	$catalog = & out/native/${{ matrix.executable }} tooling catalog | ConvertFrom-Json
+tooling	.github/workflows/ci.yml	369	text-call-candidate	$inventory = & out/native/${{ matrix.executable }} tooling installed | ConvertFrom-Json
+pack	.github/workflows/ci.yml	435	text-call-candidate	dotnet pack src/CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj -c Release -p:Version=$env:SDK_VERSION -p:PackageVersion=$env:SDK_VERSION -p:TreatWarningsAsErrors=true -o out/sdk-packages
+pack	.github/workflows/ci.yml	437	text-call-candidate	dotnet pack src/CMakeWorkflow.Client/CMakeWorkflow.Client.csproj -c Release -p:Version=$env:SDK_VERSION -p:PackageVersion=$env:SDK_VERSION -p:TreatWarningsAsErrors=true -o out/sdk-packages
+pack	.github/workflows/ci.yml	438	text-call-candidate	if ($LASTEXITCODE -ne 0) { throw "Client pack failed: $LASTEXITCODE" }
+pack	.github/workflows/ci.yml	439	text-call-candidate	dotnet pack src/CMakeWorkflow.Scripting/CMakeWorkflow.Scripting.csproj -c Release -p:Version=$env:SDK_VERSION -p:PackageVersion=$env:SDK_VERSION -p:TreatWarningsAsErrors=true -o out/sdk-packages
+pack	.github/workflows/ci.yml	441	text-call-candidate	dotnet pack src/CMakeWorkflow.PluginSdk -c Release -p:Version=$env:SDK_VERSION -p:PackageVersion=$env:SDK_VERSION -p:TreatWarningsAsErrors=true -o out/sdk-packages
+pack	.github/workflows/ci.yml	444	text-call-candidate	dotnet pack "src/CMakeWorkflow.$package" -c Release -p:Version=$env:SDK_VERSION -p:PackageVersion=$env:SDK_VERSION -p:TreatWarningsAsErrors=true -o out/sdk-packages
+plugin author	.github/workflows/ci.yml	454	text-call-candidate	& "out/native/${{ matrix.executable }}" plugin author "out/plugin-$mode/ComposePlan.dll" "out/plan-$mode.json"
+plugin discover	.github/workflows/ci.yml	469	text-call-candidate	$modules = & "out/native/${{ matrix.executable }}" plugin discover $plugin
+plugin invoke	.github/workflows/ci.yml	471	text-call-candidate	$joined = & "out/native/${{ matrix.executable }}" plugin invoke sample.commands sample.join 1.0 --assembly $plugin -- one '@literal' '--help'
+plugin invoke	.github/workflows/ci.yml	473	text-call-candidate	$count = & "out/native/${{ matrix.executable }}" plugin invoke sample.commands sample.count 1.0 --assembly $plugin -- one two
+plugin invoke	.github/workflows/ci.yml	475	text-call-candidate	$refused = & "out/native/${{ matrix.executable }}" plugin invoke sample.commands sample.join 2.0 --assembly $plugin 2>&1
+plugin invoke	.github/workflows/ci.yml	481	text-call-candidate	$count = & "out/native/${{ matrix.executable }}" plugin invoke sample.commands sample.count 1.0 --assembly $plugin -- one two
+framework components	.github/workflows/ci.yml	509	text-call-candidate	$local = & "out/native/${{ matrix.executable }}" framework components
+framework components	.github/workflows/ci.yml	511	text-call-candidate	$ipc = & "out/native/${{ matrix.executable }}" framework components --ipc
+workflow	.github/workflows/ci.yml	548	text-call-candidate	- name: File-based workflow CLI and external fragment package
+workflow	.github/workflows/ci.yml	579	text-call-candidate	"$CLI" workflow plan examples/hello/workflow.json
+run	.github/workflows/ci.yml	582	text-call-candidate	"$CLI" workflow run examples/hello/workflow.json --results-dir out/history-auto-smoke --history-db out/history-auto-smoke/history.sqlite
+benchmark	.github/workflows/ci.yml	583	text-call-candidate	"$CLI" workflow generate benchmark --build-dir out/hello --target hello --config Debug --repeats 1 --timeout-seconds 30 --output out/benchmark-smoke/workflow.json
+workflow	.github/workflows/ci.yml	584	text-call-candidate	"$CLI" workflow plan out/benchmark-smoke/workflow.json
+tooling	.github/workflows/ci.yml	585	text-call-candidate	"$CLI" tooling list --json
+tooling	.github/workflows/ci.yml	586	text-call-candidate	"$CLI" tooling plan cmake --pm none --json
+history	.github/workflows/ci.yml	589	text-call-candidate	"$CLI" history import out/history-smoke/run --db out/history-smoke/history.sqlite
+history	.github/workflows/ci.yml	590	text-call-candidate	"$CLI" history runs --db out/history-smoke/history.sqlite --json
+workflow	.github/workflows/ci.yml	591	text-call-candidate	"$CLI" workflow generate test-matrix --build-dir out/hello --target hello --label smoke --output out/benchmark-smoke/test-matrix.json
+workflow	.github/workflows/ci.yml	592	text-call-candidate	"$CLI" workflow plan out/benchmark-smoke/test-matrix.json
+workflow	.github/workflows/ci.yml	593	text-call-candidate	"$CLI" workflow generate build-matrix --variant main=out/hello --target hello --output out/benchmark-smoke/build-matrix.json
+workflow	.github/workflows/ci.yml	594	text-call-candidate	"$CLI" workflow plan out/benchmark-smoke/build-matrix.json
+history	.github/workflows/ci.yml	595	text-call-candidate	"$CLI" history runs --db out/history-auto-smoke/history.sqlite --json > out/smoke-logs/native-history.json
+build	.github/workflows/incremental-dispatch.yml	37	text-call-candidate	dotnet build tests/CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj
+build	.github/workflows/p10-service-deployment-live.yml	62	text-call-candidate	run: dotnet build tests/CMakeWorkflow.Host.Tests -c Release -warnaserror -o out/service-harness
+host	.github/workflows/p10-service-deployment-live.yml	77	text-call-candidate	"$GITHUB_WORKSPACE/out/service-v1/CMakeWorkflow" host service plan --executable "$GITHUB_WORKSPACE/out/service-v1/CMakeWorkflow" --cpu-budget 4 --build-parallelism 2 --queue-permits 8
+host	.github/workflows/p10-service-deployment-live.yml	78	text-call-candidate	"$GITHUB_WORKSPACE/out/service-v1/CMakeWorkflow" host service install --executable "$GITHUB_WORKSPACE/out/service-v1/CMakeWorkflow" --cpu-budget 4 --build-parallelism 2 --queue-permits 8 --yes
+host	.github/workflows/p10-service-deployment-live.yml	83	text-call-candidate	run: '"$GITHUB_WORKSPACE/out/service-v1/CMakeWorkflow" host service upgrade --executable "$GITHUB_WORKSPACE/out/service-v2/CMakeWorkflow" --cpu-budget 4 --build-parallelism 2 --queue-permits 8 --yes'
+host	.github/workflows/p10-service-deployment-live.yml	89	text-call-candidate	run: '"$GITHUB_WORKSPACE/out/service-v1/CMakeWorkflow" host service uninstall --yes'
+build	.github/workflows/p11-linux-live.yml	25	text-call-candidate	- name: Publish the CoreCLR R2R CLI and build replay fixtures
+build	.github/workflows/p11-linux-live.yml	28	text-call-candidate	dotnet build tests/CMakeWorkflow.Profiling.Tests -c Release -warnaserror
+build	.github/workflows/p11-linux-trace-formats-live.yml	48	text-call-candidate	run: dotnet build tests/CMakeWorkflow.Profiling.Tests -c Release -warnaserror
+run	.github/workflows/p11-windows-etw-live.yml	17	text-call-candidate	- run: dotnet run --project tests/CMakeWorkflow.Profiling.Tests -c Release -p:TreatWarningsAsErrors=true -- --p11-qualification-tests
+build	.github/workflows/p11-windows-etw-live.yml	56	text-call-candidate	dotnet build tests/CMakeWorkflow.Host.Tests -c Release -warnaserror
+build	.github/workflows/p11-windows-etw-live.yml	58	text-call-candidate	dotnet build tests/CMakeWorkflow.Profiling.Tests -c Release -warnaserror
+build	.github/workflows/p13-dotnet-live.yml	49	text-call-candidate	run: dotnet build tests/CMakeWorkflow.IntegrationTests -c Release -warnaserror -o out/p13-harness
+run	.github/workflows/p13-dotnet-live.yml	53	text-call-candidate	dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release
+build	.github/workflows/p14-docker.yml	46	text-call-candidate	- run: dotnet build tests/CMakeWorkflow.Host.Tests -c Release -warnaserror
+run	.github/workflows/p14-docker.yml	48	text-call-candidate	- run: dotnet run --no-build -c Release --project tests/CMakeWorkflow.Host.Tests -- --docker-tests
+run	.github/workflows/p14-docker.yml	49	text-call-candidate	- run: dotnet run --no-build -c Release --project tests/CMakeWorkflow.Host.Tests -- --node-execution-tests
+build	.github/workflows/p14-docker.yml	50	text-call-candidate	- run: dotnet build src/CMakeWorkflow -c Release -warnaserror
+run	.github/workflows/p14-docker.yml	62	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --docker-live
+workflow docker	.github/workflows/p14-docker.yml	66	text-call-candidate	- run: out/managed/CMakeWorkflow workflow docker plan examples/docker examples/docker/remote-cli.json
+build	.github/workflows/p14-docker.yml	79	text-call-candidate	- run: dotnet build src/CMakeWorkflow -c Release -warnaserror
+run	.github/workflows/p14-docker.yml	95	text-call-candidate	run: dotnet run -c Release --project tests/CMakeWorkflow.Host.Tests -- --docker-live
+build	.github/workflows/p14-docker.yml	119	text-call-candidate	- run: dotnet build src/CMakeWorkflow -c Release -warnaserror
+workflow docker	.github/workflows/p14-docker.yml	125	text-call-candidate	run: dotnet ../../../src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll workflow docker run . mixed.json results mixed-ci --jobs 3
+build	.github/workflows/p14-docker.yml	138	text-call-candidate	- run: dotnet build src/CMakeWorkflow -c Release -warnaserror
+pack	.github/workflows/p14-docker.yml	148	text-call-candidate	dotnet pack "src/CMakeWorkflow.$package" -c Release --no-build -p:PackageVersion=0.17.0-preview.local3 -warnaserror -o out/p17-feed
+plugin compose-binary	.github/workflows/p14-docker.yml	160	text-call-candidate	dotnet "$cli" plugin compose-binary sample.mixed sample.mixed.compose 1.0 "$root/external.capnp" --assembly "$PWD/out/mixed-external-provider/MixedWorkflowProvider.dll" -- "$root" "$node" "$sdk"
+workflow docker	.github/workflows/p14-docker.yml	162	text-call-candidate	dotnet "$cli" workflow docker run "$root" "$root/external.capnp" "$root/results-external" mixed-external-ci --jobs 3 | tee out/p17-external-report.json
+build	.github/workflows/p16-framework-comparison.yml	61	text-call-candidate	dotnet build "$variant/benchmarks/CMakeWorkflow.Performance" -c Release -warnaserror
+run	.github/workflows/p16-framework-comparison.yml	69	text-call-candidate	dotnet run --file candidate/benchmarks/measure-persistence-startup.cs -c Release -p:TreatWarningsAsErrors=true -- "$PWD/results/$variant/publish/CMakeWorkflow" --settled | tee "results/$variant/startu
+run	.github/workflows/p16-framework-comparison.yml	75	text-call-candidate	(cd "$variant" && dotnet run --project benchmarks/CMakeWorkflow.Performance -c Release --no-build -- --bdn --filter '*EngineBenchmarks.Schedule*') | tee "results/$variant/scheduler.log"
+build	.github/workflows/p17-framework-comparison.yml	52	text-call-candidate	dotnet build "$variant/benchmarks/CMakeWorkflow.Performance" -c Release -warnaserror
+run	.github/workflows/p17-framework-comparison.yml	60	text-call-candidate	dotnet run --file candidate/benchmarks/measure-persistence-startup.cs -c Release -p:TreatWarningsAsErrors=true -- "$PWD/results/$variant/publish/CMakeWorkflow" --settled-raw | tee "results/$variant/st
+run	.github/workflows/p17-framework-comparison.yml	77	text-call-candidate	(cd "$variant" && dotnet run --project benchmarks/CMakeWorkflow.Performance -c Release --no-build -- --bdn --filter '*EngineBenchmarks.Schedule*' '*StorageBenchmarks*') | tee "results/$variant/schedul
+run	.github/workflows/p17-framework-comparison.yml	103	text-call-candidate	run: dotnet run --file candidate/tests/infrastructure/p17-cli-compatibility.cs -c Release -p:TreatWarningsAsErrors=true -- "$PWD/results/baseline/publish/CMakeWorkflow.dll" "$PWD/results/candidate/pub
+target	.github/workflows/p4e-live-profilers.yml	26	text-call-candidate	- name: Build native CLI and capture target
+run	.github/workflows/p4e-live-profilers.yml	38	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --live-native-profiler-tests out/p4e-profiler/cli/CMakeWorkflow.exe out/p4e-profiler/target/Release
+run	.github/workflows/p4e-live-profilers.yml	47	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --live-traceprocessing-tests out/p4e-profiler/cli/CMakeWorkflow.exe out/p4e-profiler/target/Release
+run	.github/workflows/p4e-live-profilers.yml	50	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --live-traceprocessing-scheduler-tests out/p4e-profiler/cli/CMakeWorkflow.exe out/p4e-profiler/targ
+target	.github/workflows/p4e-live-profilers.yml	69	text-call-candidate	- name: Build native CLI and capture target
+run	.github/workflows/p4e-live-profilers.yml	76	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -p:TreatWarningsAsErrors=true -- --live-native-profiler-tests out/p4e-profiler/cli/CMakeWorkflow out/p4e-profiler/target/profile-tar
+build	.github/workflows/performance-baseline.yml	30	text-call-candidate	dotnet build CMakeWorkflow.slnx -c Release -warnaserror
+build	.github/workflows/performance-baseline.yml	31	text-call-candidate	dotnet build benchmarks/CMakeWorkflow.Performance -c Release -warnaserror
+host	.github/workflows/performance-baseline.yml	49	text-call-candidate	for phase in cli real host scheduler profiling durable; do
+run	.github/workflows/provisioning.yml	44	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Tooling.Tests -c Release -p:TreatWarningsAsErrors=true
+run	.github/workflows/provisioning.yml	50	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Host.Tests -c Release -r linux-x64 -p:TreatWarningsAsErrors=true -- --managed-provisioning-fault-tests out/provisioning/native/CMakeWorkflow out/provision
+run	.github/workflows/provisioning.yml	76	text-call-candidate	run: dotnet run --project tests/CMakeWorkflow.Tooling.Tests -c Release -p:TreatWarningsAsErrors=true -- --live-native ${{ matrix.rid }} --install-managed
+build	.github/workflows/sdk-ecosystem.yml	41	text-call-candidate	run: dotnet build src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -p:TreatWarningsAsErrors=true
+build	.github/workflows/windows-etw.yml	53	text-call-candidate	run: dotnet build CMakeWorkflow.slnx -c Release --nologo
+env	.github/workflows/windows-etw.yml	68	text-call-candidate	$output = @(& dotnet src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll env probe-etw user --json)
+tooling	benchmarks/CMakeWorkflow.Performance/HostCampaign.cs	27	literal-argv-candidate	HostCampaign.RunAsync
+host	benchmarks/CMakeWorkflow.Performance/HostCampaign.cs	528	literal-argv-candidate	HostCampaign.StartHost
+host	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.Host.cs	40	literal-argv-candidate	ResourceBaseline.HostAsync
+workspace	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.Host.cs	85	literal-argv-candidate	ResourceBaseline.HostAsync
+host	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.Host.cs	106	literal-argv-candidate	ResourceBaseline.HostAsync
+workspace	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.Host.cs	144	literal-argv-candidate	ResourceBaseline.HostAsync
+host	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.Host.cs	227	literal-argv-candidate	ResourceBaseline.StdioAsync
+profile	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.Profiling.cs	96	literal-argv-candidate	ResourceBaseline.ProfilingAsync
+history	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.Profiling.cs	98	literal-argv-candidate	ResourceBaseline.ProfilingAsync
+workflow	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.Real.cs	36	literal-argv-candidate	ResourceBaseline.RealAsync
+configure	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.Real.cs	41	literal-argv-candidate	ResourceBaseline.RealAsync
+workflow	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.Real.cs	65	literal-argv-candidate	ResourceBaseline.RealAsync
+workflow	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.Real.cs	67	literal-argv-candidate	ResourceBaseline.RealAsync
+target	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.Real.cs	69	literal-argv-candidate	ResourceBaseline.RealAsync
+workflow	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.Real.cs	71	literal-argv-candidate	ResourceBaseline.RealAsync
+target	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.Real.cs	73	literal-argv-candidate	ResourceBaseline.RealAsync
+target	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.Real.cs	100	literal-argv-candidate	ResourceBaseline.RealAsync
+workspace	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.cs	166	literal-argv-candidate	ResourceBaseline.CliAsync
+env	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.cs	171	literal-argv-candidate	ResourceBaseline.CliAsync
+workspace	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.cs	172	literal-argv-candidate	ResourceBaseline.CliAsync
+workflow	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.cs	173	literal-argv-candidate	ResourceBaseline.CliAsync
+history	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.cs	174	literal-argv-candidate	ResourceBaseline.CliAsync
+workflow	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.cs	175	literal-argv-candidate	ResourceBaseline.CliAsync
+workflow	benchmarks/CMakeWorkflow.Performance/ResourceBaseline.cs	223	literal-argv-candidate	ResourceBaseline.PrepareFixtureAsync
+tooling	benchmarks/measure-persistence-startup.cs	21	literal-argv-candidate	.
+host	benchmarks/measure-persistence-startup.cs	38	literal-argv-candidate	.
+workflow	benchmarks/measure-persistence-startup.cs	130	literal-argv-candidate	.
+benchmark	benchmarks/run-p1-campaign.sh	2	text-call-candidate	# Run from the repository root with a Release benchmark runner and published CLI.
+host	benchmarks/run-p1-campaign.sh	20	text-call-candidate	dotnet "$runner" --mode host --host-mode nativeaot --host "$cli" --nodes "$nodes" \\
+host	benchmarks/run-p1-campaign.sh	27	text-call-candidate	dotnet "$runner" --mode host --host-mode nativeaot --host "$cli" --nodes 1 \\
+workflow	examples/README.md	22	text-call-candidate	CMakeWorkflow workflow plan examples/hello/workflows/test-matrix.json
+run	examples/README.md	23	text-call-candidate	CMakeWorkflow workflow run examples/hello/workflows/test-matrix.json --jobs 2 --results-dir out/workflow-examples/test-matrix --no-history
+run	examples/README.md	32	text-call-candidate	CMakeWorkflow workflow run examples/hello/workflows/artifact-handoff.json --results-dir out/workflow-examples/artifact-handoff --no-history
+run	examples/README.md	49	text-call-candidate	CMakeWorkflow workflow run examples/history-compare/workflows/inspect.json --results-dir out/workflow-examples/inspect --no-history
+run	examples/README.md	50	text-call-candidate	CMakeWorkflow workflow run examples/history-compare/workflows/benchmark.json --results-dir out/workflow-examples/benchmark --history-db out/history-compare/quick-history.sqlite
+history	examples/README.md	51	text-call-candidate	CMakeWorkflow history runs --db out/history-compare/quick-history.sqlite
+run	examples/README.md	64	text-call-candidate	CMakeWorkflow workflow run examples/hello/workflows/reproducible-run.json --results-dir out/workflow-examples/pinned --no-history
+run	examples/README.md	72	text-call-candidate	CMakeWorkflow workflow run examples/hello/workflows/reproducible-run.json --results-dir out/workflow-examples/tampered --no-history
+run	examples/README.md	81	text-call-candidate	CMakeWorkflow workflow run examples/hello/workflows/shared-resource.json --jobs 3 --results-dir out/workflow-examples/shared-resource --no-history
+run	examples/README.md	94	text-call-candidate	CMakeWorkflow workflow run examples/history-compare/workflows/profile-and-time.json --results-dir out/workflow-examples/profile --no-history
+run	examples/hello/workflows/run-recovery-demo.sh	18	text-call-candidate	"${cli[@]}" workflow run examples/hello/workflows/recover-interrupted.json \\
+workflow	examples/hello/workflows/run-recovery-demo.sh	49	text-call-candidate	"${cli[@]}" workflow resume "$run_dir" || resume_status=$?
+workflow	examples/hello/workflows/run-recovery-demo.sh	56	text-call-candidate	"${cli[@]}" workflow report "$run_dir"
+build	examples/history-compare/CMakeLists.txt	4	text-call-candidate	# Publish the target metadata CMakeWorkflow reads when adopting this build tree.
+build	examples/plugins/ComposePlan/README.md	3	text-call-candidate	From the repository root, build the example and explicitly load it in the local CLI.
+plugin author	examples/plugins/ComposePlan/README.md	7	text-call-candidate	dotnet run --project src/CMakeWorkflow -c Release -- plugin author examples/plugins/ComposePlan/bin/Release/net10.0/ComposePlan.dll plan.json
+workflow docker	examples/plugins/ComposePlan/README.md	8	text-call-candidate	dotnet run --project src/CMakeWorkflow -c Release -- workflow docker plan . plan.json
+run	examples/plugins/ComposePlan/README.md	13	text-call-candidate	Only load code you trust. Plugins run with the CLI user's full permissions. Each invocation uses a collectible AssemblyLoadContext with a private dependency resolver and shares the SDK and workflow mo
+workflow	examples/plugins/ComposePlan/README.md	15	text-call-candidate	Implement one exported concrete class with a public parameterless constructor implementing IWorkflowPlugin<DockerWorkflowDefinition>. Return a typed workflow, observe cancellation and release resource
+pack	examples/scripting/dagflow/README.md	46	text-call-candidate	dotnet pack "src/CMakeWorkflow.$package/CMakeWorkflow.$package.csproj" \\
+script	examples/scripting/dagflow/README.md	65	text-call-candidate	CMakeWorkflow script compose "$script" --output-dir "$DAGFLOW/workflows" -- validation-fuzz-layers
+workflow	examples/scripting/dagflow/README.md	69	text-call-candidate	CMakeWorkflow workflow plan "$manifest"
+run	examples/scripting/dagflow/README.md	70	text-call-candidate	CMakeWorkflow workflow run "$manifest" --results-dir "$DAGFLOW/out/workflow-runs/csharp-tests"
+mutation	examples/scripting/dagflow/workflow.cs	441	literal-argv-candidate	.
+mutation	examples/scripting/dagflow/workflow.cs	446	literal-argv-candidate	.
+weak-memory	examples/scripting/dagflow/workflow.cs	451	literal-argv-candidate	.
+build	examples/scripting/dotnet/README.md	17	text-call-candidate	dotnet build src/CMakeWorkflow/CMakeWorkflow.csproj -c Release -warnaserror
+workspace	examples/scripting/dotnet/README.md	21	text-call-candidate	WORKSPACE_JSON=$("${CLI[@]}" workspace create dotnet-console --tenant 00000000-0000-0000-0000-000000000101 --owner 00000000-0000-0000-0000-000000000102 --operation 00000000-0000-0000-0000-000000000103
+tooling dotnet	examples/scripting/dotnet/README.md	23	text-call-candidate	PLAN=$("${CLI[@]}" tooling dotnet plan "$WORKSPACE_ID" "$FIXTURE_ROOT" console/Hello.csproj --sdk-version 10.0.405 --json)
+tooling dotnet	examples/scripting/dotnet/README.md	25	text-call-candidate	SETUP=$("${CLI[@]}" tooling dotnet setup "$WORKSPACE_ID" "$FIXTURE_ROOT" console/Hello.csproj --sdk-version 10.0.405 --yes --selection-sha "$SELECTION" --json)
+tooling dotnet	examples/scripting/dotnet/README.md	27	text-call-candidate	"${CLI[@]}" tooling dotnet verify "$WORKSPACE_ID" --lock "$DOTNET_LOCK" --offline --json
+script	examples/scripting/dotnet/README.md	28	text-call-candidate	MANIFEST=$("${CLI[@]}" script compose examples/scripting/dotnet/workflow.cs --output-dir "$FIXTURE_ROOT" -- console "$FIXTURE_ROOT" "$DOTNET_LOCK" | sed -n 's/^SHA-256 [0-9a-f]*  //p')
+workflow dotnet	examples/scripting/dotnet/README.md	29	text-call-candidate	"${CLI[@]}" workflow dotnet plan "$FIXTURE_ROOT" "$MANIFEST"
+workflow dotnet	examples/scripting/dotnet/README.md	30	text-call-candidate	"${CLI[@]}" workflow dotnet run "$FIXTURE_ROOT" "$MANIFEST" "$FIXTURE_ROOT/results" console-acceptance --jobs 2
+build	examples/scripting/dotnet/README.md	42	text-call-candidate	| `solution` | `solution/CMakeWorkflow.Fixture.slnx` | Solution build and project reference |
+build	examples/scripting/dotnet/README.md	54	text-call-candidate	Use a complete bootstrap CLI deployment and a separate clean checkout. Compose from the bootstrap checkout so compiling the C# authoring script does not create build outputs in the target checkout.
+workspace	examples/scripting/dotnet/README.md	61	text-call-candidate	SELFHOST_JSON=$("${CLI[@]}" workspace create cmwf-selfhost --tenant 00000000-0000-0000-0000-000000000201 --owner 00000000-0000-0000-0000-000000000202 --operation 00000000-0000-0000-0000-000000000203 -
+tooling dotnet	examples/scripting/dotnet/README.md	63	text-call-candidate	SELFHOST_PLAN=$("${CLI[@]}" tooling dotnet plan "$SELFHOST_ID" "$TARGET" CMakeWorkflow.slnx --sdk-version 10.0.405 --json)
+tooling dotnet	examples/scripting/dotnet/README.md	65	text-call-candidate	SELFHOST_SETUP=$("${CLI[@]}" tooling dotnet setup "$SELFHOST_ID" "$TARGET" CMakeWorkflow.slnx --sdk-version 10.0.405 --yes --selection-sha "$SELFHOST_SELECTION" --json)
+script	examples/scripting/dotnet/README.md	71	text-call-candidate	SELFHOST_MANIFEST=$("${CLI[@]}" script compose "$BOOTSTRAP_ROOT/examples/scripting/dotnet/workflow.cs" --output-dir "$TARGET/.cmakeworkflow/selfhost" -- selfhost "$TARGET" "$SELFHOST_LOCK" | sed -n 's
+workflow dotnet	examples/scripting/dotnet/README.md	72	text-call-candidate	"${CLI[@]}" workflow dotnet plan "$TARGET" "$SELFHOST_MANIFEST"
+workflow dotnet	examples/scripting/dotnet/README.md	73	text-call-candidate	"${CLI[@]}" workflow dotnet run "$TARGET" "$SELFHOST_MANIFEST" "$TARGET/.cmakeworkflow/selfhost/results" selfhost-acceptance --jobs 2
+history	examples/scripting/dotnet/README.md	74	text-call-candidate	"${CLI[@]}" history runs --db "$TARGET/.cmakeworkflow/history.sqlite" --json
+workflow dotnet	examples/scripting/dotnet/workflow.cs	129	literal-argv-candidate	.
+run	examples/scripting/node/README.md	17	text-call-candidate	CMakeWorkflow script run examples/scripting/node/workflow.cs --approve --workspace "$ROOT" --request-id "example-$SCENARIO" -- "$SCENARIO" "$ROOT" "$NODE_LOCK"
+run	examples/scripting/node/workflow.cs	80	literal-argv-candidate	.
+build	tests/CMakeWorkflow.Binary.Capnp.AotSmoke/Program.cs	11	literal-argv-candidate	.
+build	tests/CMakeWorkflow.Binary.Capnp.Tests/Program.cs	239	literal-argv-candidate	.
+dagflow	tests/CMakeWorkflow.Campaigns.Tests/CampaignRecoveryTests.cs	118	literal-argv-candidate	CampaignRecoveryTests.RunAsync
+dagflow	tests/CMakeWorkflow.Campaigns.Tests/CampaignRecoveryTests.cs	157	literal-argv-candidate	CampaignRecoveryTests.RunAsync
+dagflow	tests/CMakeWorkflow.Campaigns.Tests/CampaignRecoveryTests.cs	193	literal-argv-candidate	CampaignRecoveryTests.RunAsync
+dagflow	tests/CMakeWorkflow.Campaigns.Tests/CampaignRecoveryTests.cs	207	literal-argv-candidate	CampaignRecoveryTests.RunAsync
+dagflow	tests/CMakeWorkflow.Campaigns.Tests/CampaignRecoveryTests.cs	220	literal-argv-candidate	CampaignRecoveryTests.RunAsync
+dagflow	tests/CMakeWorkflow.Campaigns.Tests/CampaignRecoveryTests.cs	227	literal-argv-candidate	CampaignRecoveryTests.RunAsync
+workspace	tests/CMakeWorkflow.Campaigns.Tests/CampaignRecoveryTests.cs	263	literal-argv-candidate	CampaignRecoveryTests.VerifyInterruptedRetentionAsync
+dagflow	tests/CMakeWorkflow.Campaigns.Tests/FuzzCorpusCasTests.cs	109	literal-argv-candidate	FuzzCorpusCasTests.ExerciseAsync
+dagflow	tests/CMakeWorkflow.Campaigns.Tests/FuzzCorpusCasTests.cs	110	literal-argv-candidate	FuzzCorpusCasTests.ExerciseAsync
+history	tests/CMakeWorkflow.Campaigns.Tests/FuzzCorpusCasTests.cs	114	literal-argv-candidate	FuzzCorpusCasTests.ExerciseAsync
+history	tests/CMakeWorkflow.Campaigns.Tests/FuzzCorpusCasTests.cs	197	literal-argv-candidate	FuzzCorpusCasTests.ExerciseAsync
+cas	tests/CMakeWorkflow.Campaigns.Tests/FuzzCorpusCasTests.cs	268	literal-argv-candidate	FuzzCorpusCasTests.VerifyCollectionAsync
+dagflow	tests/CMakeWorkflow.Campaigns.Tests/FuzzStorageTests.cs	62	literal-argv-candidate	FuzzStorageTests.VerifyHistoricalMigrationAsync
+dagflow	tests/CMakeWorkflow.Campaigns.Tests/FuzzStorageTests.cs	63	literal-argv-candidate	FuzzStorageTests.VerifyHistoricalMigrationAsync
+context inspect	tests/CMakeWorkflow.Campaigns.Tests/FuzzStorageTests.cs	164	literal-argv-candidate	FuzzStorageTests.RunProductionAsync
+dagflow	tests/CMakeWorkflow.Campaigns.Tests/FuzzStorageTests.cs	165	literal-argv-candidate	FuzzStorageTests.RunProductionAsync
+cas	tests/CMakeWorkflow.Campaigns.Tests/FuzzStorageTests.cs	187	literal-argv-candidate	FuzzStorageTests.RunProductionAsync
+dagflow	tests/CMakeWorkflow.Campaigns.Tests/FuzzStorageTests.cs	190	literal-argv-candidate	FuzzStorageTests.RunProductionAsync
+dagflow	tests/CMakeWorkflow.Campaigns.Tests/FuzzStorageTests.cs	191	literal-argv-candidate	FuzzStorageTests.RunProductionAsync
+history	tests/CMakeWorkflow.Campaigns.Tests/FuzzStorageTests.cs	193	literal-argv-candidate	FuzzStorageTests.RunProductionAsync
+history	tests/CMakeWorkflow.Campaigns.Tests/FuzzStorageTests.cs	194	literal-argv-candidate	FuzzStorageTests.RunProductionAsync
+dagflow	tests/CMakeWorkflow.Campaigns.Tests/FuzzStorageTests.cs	203	literal-argv-candidate	FuzzStorageTests.RunProductionAsync
+dagflow	tests/CMakeWorkflow.Campaigns.Tests/FuzzStorageTests.cs	214	literal-argv-candidate	FuzzStorageTests.RunProductionAsync
+dagflow	tests/CMakeWorkflow.Campaigns.Tests/FuzzStorageTests.cs	271	literal-argv-candidate	FuzzStorageTests.FaultRecoveryAsync
+dagflow	tests/CMakeWorkflow.Campaigns.Tests/FuzzStorageTests.cs	281	literal-argv-candidate	FuzzStorageTests.FaultRecoveryAsync
+dagflow	tests/CMakeWorkflow.Campaigns.Tests/FuzzStorageTests.cs	295	literal-argv-candidate	FuzzStorageTests.FaultRecoveryAsync
+dagflow	tests/CMakeWorkflow.Campaigns.Tests/FuzzStorageTests.cs	369	literal-argv-candidate	FuzzStorageTests.ExternalBackendRecoveryAsync
+dagflow	tests/CMakeWorkflow.Campaigns.Tests/FuzzStorageTests.cs	389	literal-argv-candidate	FuzzStorageTests.ExternalBackendRecoveryAsync
+pack	tests/CMakeWorkflow.Client.AotSmoke/README.md	36	text-call-candidate	dotnet pack src/CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj -c Release \\
+pack	tests/CMakeWorkflow.Client.AotSmoke/README.md	38	text-call-candidate	dotnet pack src/CMakeWorkflow.Client/CMakeWorkflow.Client.csproj -c Release \\
+host	tests/CMakeWorkflow.Client.AotSmoke/README.md	67	text-call-candidate	out/native/CMakeWorkflow host serve --endpoint "$smoke_dir/rpc.sock" \\
+build	tests/CMakeWorkflow.Host.Tests/Application/BenchmarkRecipeTests.cs	46	literal-argv-candidate	BenchmarkRecipeTests.Run
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryActionCacheTests.cs	34	literal-argv-candidate	BinaryWorkflowWireTests.VerifyActionCacheAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/BinaryActionCacheTests.cs	71	literal-argv-candidate	BinaryWorkflowWireTests.VerifyActionCacheAsync
+configure	tests/CMakeWorkflow.Host.Tests/Durability/BinaryActionCacheTests.cs	89	literal-argv-candidate	BinaryWorkflowWireTests.VerifyActionCacheAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryActionCacheTests.cs	136	literal-argv-candidate	BinaryWorkflowWireTests.VerifyActionCacheAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryActionCacheTests.cs	143	literal-argv-candidate	BinaryWorkflowWireTests.VerifyActionCacheAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryActionCacheTests.cs	178	literal-argv-candidate	BinaryWorkflowWireTests.VerifyActionCacheAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryActionCacheTests.cs	180	literal-argv-candidate	BinaryWorkflowWireTests.VerifyActionCacheAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryActionCacheTests.cs	187	literal-argv-candidate	BinaryWorkflowWireTests.VerifyActionCacheAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryActionCacheTests.cs	234	literal-argv-candidate	BinaryWorkflowWireTests.VerifyActionCacheAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryActionCacheTests.cs	238	literal-argv-candidate	BinaryWorkflowWireTests.VerifyActionCacheAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryActionCacheTests.cs	239	literal-argv-candidate	BinaryWorkflowWireTests.VerifyActionCacheAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryActionCacheTests.cs	242	literal-argv-candidate	BinaryWorkflowWireTests.VerifyActionCacheAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryActionCacheTests.cs	243	literal-argv-candidate	BinaryWorkflowWireTests.VerifyActionCacheAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	126	literal-argv-candidate	BinaryWorkflowWireTests.RunAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	180	literal-argv-candidate	BinaryWorkflowWireTests.RunAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	189	literal-argv-candidate	BinaryWorkflowWireTests.RunAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	209	literal-argv-candidate	BinaryWorkflowWireTests.RunAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	337	literal-argv-candidate	BinaryWorkflowWireTests.RunAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	338	literal-argv-candidate	BinaryWorkflowWireTests.RunAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	339	literal-argv-candidate	BinaryWorkflowWireTests.RunAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	421	literal-argv-candidate	BinaryWorkflowWireTests.VerifyIndexedArtifactsAsync
+remote	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	423	literal-argv-candidate	BinaryWorkflowWireTests.VerifyIndexedArtifactsAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	454	literal-argv-candidate	BinaryWorkflowWireTests.VerifyIndexedArtifactsAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	455	literal-argv-candidate	BinaryWorkflowWireTests.VerifyIndexedArtifactsAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	457	literal-argv-candidate	BinaryWorkflowWireTests.VerifyIndexedArtifactsAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	459	literal-argv-candidate	BinaryWorkflowWireTests.VerifyIndexedArtifactsAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	460	literal-argv-candidate	BinaryWorkflowWireTests.VerifyIndexedArtifactsAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	471	literal-argv-candidate	BinaryWorkflowWireTests.VerifyIndexedArtifactsAsync
+workspace	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	475	literal-argv-candidate	BinaryWorkflowWireTests.VerifyIndexedArtifactsAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	521	literal-argv-candidate	BinaryWorkflowWireTests.VerifyPreviousWorkspaceAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	522	literal-argv-candidate	BinaryWorkflowWireTests.VerifyPreviousWorkspaceAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	532	literal-argv-candidate	BinaryWorkflowWireTests.VerifyPreviousWorkspaceAsync
+configure	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	623	literal-argv-candidate	BinaryWorkflowWireTests.ExecuteAllKindsAsync
+inspect	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	628	literal-argv-candidate	BinaryWorkflowWireTests.ExecuteAllKindsAsync
+build	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	630	literal-argv-candidate	BinaryWorkflowWireTests.ExecuteAllKindsAsync
+build	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	633	literal-argv-candidate	BinaryWorkflowWireTests.ExecuteAllKindsAsync
+test	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	635	literal-argv-candidate	BinaryWorkflowWireTests.ExecuteAllKindsAsync
+run	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	638	literal-argv-candidate	BinaryWorkflowWireTests.ExecuteAllKindsAsync
+profile	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	644	literal-argv-candidate	BinaryWorkflowWireTests.ExecuteAllKindsAsync
+host	tests/CMakeWorkflow.Host.Tests/Durability/BinaryWorkflowWireTests.cs	1099	literal-argv-candidate	BinaryWorkflowWireTests.Peer.StartAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	53	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	95	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	139	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	145	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	151	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	209	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	211	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	222	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	223	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	226	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	250	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	252	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	256	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	278	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	280	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	282	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	285	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	303	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	338	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	350	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	352	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	359	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	453	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	458	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	479	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	497	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	503	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	509	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	518	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	520	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	534	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	539	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	541	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	553	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/DeploymentLifecycleTests.cs	560	literal-argv-candidate	BinaryWorkflowWireTests.VerifyDeploymentLifecycleAsync
+configure	tests/CMakeWorkflow.Host.Tests/Durability/DispatchBindingBoundaryTests.cs	68	literal-argv-candidate	DispatchBindingBoundaryTests.Run
+build	tests/CMakeWorkflow.Host.Tests/Durability/DispatchBindingBoundaryTests.cs	73	literal-argv-candidate	DispatchBindingBoundaryTests.Run
+profile	tests/CMakeWorkflow.Host.Tests/Durability/EtwSchedulerComparison.cs	136	literal-argv-candidate	EtwSchedulerComparison.MeasureAsync
+tooling	tests/CMakeWorkflow.Host.Tests/Durability/ManagedProvisioningFaultTests.cs	25	literal-argv-candidate	ManagedProvisioningFaultTests.RunAsync
+tooling	tests/CMakeWorkflow.Host.Tests/Durability/ManagedProvisioningFaultTests.cs	34	literal-argv-candidate	ManagedProvisioningFaultTests.RunAsync
+tooling	tests/CMakeWorkflow.Host.Tests/Durability/ManagedProvisioningFaultTests.cs	37	literal-argv-candidate	ManagedProvisioningFaultTests.RunAsync
+tooling	tests/CMakeWorkflow.Host.Tests/Durability/ManagedProvisioningFaultTests.cs	57	literal-argv-candidate	ManagedProvisioningFaultTests.RunAsync
+tooling	tests/CMakeWorkflow.Host.Tests/Durability/ManagedProvisioningFaultTests.cs	62	literal-argv-candidate	ManagedProvisioningFaultTests.RunAsync
+tooling	tests/CMakeWorkflow.Host.Tests/Durability/ManagedProvisioningFaultTests.cs	68	literal-argv-candidate	ManagedProvisioningFaultTests.RunAsync
+tooling	tests/CMakeWorkflow.Host.Tests/Durability/ManagedProvisioningFaultTests.cs	77	literal-argv-candidate	ManagedProvisioningFaultTests.RunAsync
+tooling	tests/CMakeWorkflow.Host.Tests/Durability/ManagedProvisioningFaultTests.cs	82	literal-argv-candidate	ManagedProvisioningFaultTests.RunAsync
+tooling	tests/CMakeWorkflow.Host.Tests/Durability/ManagedProvisioningFaultTests.cs	134	literal-argv-candidate	ManagedProvisioningFaultTests.PrepareStoreAsync
+tooling	tests/CMakeWorkflow.Host.Tests/Durability/ManagedProvisioningFaultTests.cs	136	literal-argv-candidate	ManagedProvisioningFaultTests.PrepareStoreAsync
+tooling provision	tests/CMakeWorkflow.Host.Tests/Durability/ManagedProvisioningFaultTests.cs	150	literal-argv-candidate	ManagedProvisioningFaultTests.VerifyTypedPlanAsync
+tooling provision	tests/CMakeWorkflow.Host.Tests/Durability/ManagedProvisioningFaultTests.cs	154	literal-argv-candidate	ManagedProvisioningFaultTests.VerifyTypedPlanAsync
+tooling provision	tests/CMakeWorkflow.Host.Tests/Durability/ManagedProvisioningFaultTests.cs	161	literal-argv-candidate	ManagedProvisioningFaultTests.VerifyTypedPlanAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/NativeExecutionReportTests.cs	103	literal-argv-candidate	BinaryWorkflowWireTests.VerifyNativeReportsAsync
+cas	tests/CMakeWorkflow.Host.Tests/Durability/NativeExecutionReportTests.cs	132	literal-argv-candidate	BinaryWorkflowWireTests.VerifyNativeReportsAsync
+remote	tests/CMakeWorkflow.Host.Tests/Durability/NativeExecutionReportTests.cs	133	literal-argv-candidate	BinaryWorkflowWireTests.VerifyNativeReportsAsync
+script	tests/CMakeWorkflow.Host.Tests/Durability/NativeScriptRecoveryTests.cs	37	literal-argv-candidate	BinaryWorkflowWireTests.VerifyScriptRecoveryAsync
+configure	tests/CMakeWorkflow.Host.Tests/Durability/OperationPersistenceBoundaryTests.cs	20	literal-argv-candidate	OperationPersistenceBoundaryTests.Run
+cas	tests/CMakeWorkflow.Host.Tests/Durability/WorkflowArchiveTests.cs	121	literal-argv-candidate	WorkflowArchiveTests.CheckReceiptImportAsync
+workspace	tests/CMakeWorkflow.Host.Tests/Durability/WorkspaceAdoptionTests.cs	84	literal-argv-candidate	BinaryWorkflowWireTests.VerifyWorkspaceAdoptionAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/WorkspaceAdoptionTests.cs	87	literal-argv-candidate	BinaryWorkflowWireTests.VerifyWorkspaceAdoptionAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/WorkspaceAdoptionTests.cs	110	literal-argv-candidate	BinaryWorkflowWireTests.VerifyWorkspaceAdoptionAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/WorkspaceAdoptionTests.cs	119	literal-argv-candidate	BinaryWorkflowWireTests.VerifyWorkspaceAdoptionAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/WorkspaceAdoptionTests.cs	122	literal-argv-candidate	BinaryWorkflowWireTests.VerifyWorkspaceAdoptionAsync
+workspace	tests/CMakeWorkflow.Host.Tests/Durability/WorkspaceAdoptionTests.cs	189	literal-argv-candidate	BinaryWorkflowWireTests.VerifyWorkspaceAdoptionAsync
+workspace	tests/CMakeWorkflow.Host.Tests/Durability/WorkspaceAdoptionTests.cs	190	literal-argv-candidate	BinaryWorkflowWireTests.VerifyWorkspaceAdoptionAsync
+workspace	tests/CMakeWorkflow.Host.Tests/Durability/WorkspaceCollectionCliTests.cs	56	literal-argv-candidate	BinaryWorkflowWireTests.VerifyCollectionPlanningAsync
+workspace	tests/CMakeWorkflow.Host.Tests/Durability/WorkspaceCollectionExecutionCliTests.cs	231	literal-argv-candidate	BinaryWorkflowWireTests.VerifyCollectionExecutionAsync
+tooling	tests/CMakeWorkflow.Host.Tests/Durability/WorkspaceGraphCliTests.cs	296	literal-argv-candidate	BinaryWorkflowWireTests.VerifyWorkspaceGraphAsync
+workspace	tests/CMakeWorkflow.Host.Tests/Durability/WorkspaceGraphCliTests.cs	331	literal-argv-candidate	BinaryWorkflowWireTests.VerifyWorkspaceGraphAsync
+workspace	tests/CMakeWorkflow.Host.Tests/Durability/WorkspaceLifecycleCliTests.cs	71	literal-argv-candidate	BinaryWorkflowWireTests.VerifyWorkspaceLifecycleAsync
+restore	tests/CMakeWorkflow.Host.Tests/Durability/WorkspaceLifecycleCliTests.cs	134	literal-argv-candidate	BinaryWorkflowWireTests.VerifyWorkspaceLifecycleAsync
+restore	tests/CMakeWorkflow.Host.Tests/Durability/WorkspaceLifecycleCliTests.cs	158	literal-argv-candidate	BinaryWorkflowWireTests.VerifyWorkspaceLifecycleAsync
+workflow	tests/CMakeWorkflow.Host.Tests/Durability/WorkspaceLifecycleCliTests.cs	334	literal-argv-candidate	BinaryWorkflowWireTests.VerifyAdoptedLifecycleAsync
+workspace	tests/CMakeWorkflow.Host.Tests/Durability/WorkspaceLifecycleCliTests.cs	401	literal-argv-candidate	BinaryWorkflowWireTests.VerifyAdoptedLifecycleAsync
+workspace	tests/CMakeWorkflow.Host.Tests/Durability/WorkspaceRetentionCliTests.cs	48	literal-argv-candidate	BinaryWorkflowWireTests.VerifyRetentionAuthorityAsync
+mutation	tests/CMakeWorkflow.Host.Tests/Durability/WorkspaceRetentionCliTests.cs	114	literal-argv-candidate	BinaryWorkflowWireTests.VerifyRetentionAuthorityAsync
+test	tests/CMakeWorkflow.Host.Tests/Execution/DockerExecutionTests.cs	34	literal-argv-candidate	DockerExecutionTests.RunAsync
+test	tests/CMakeWorkflow.Host.Tests/Execution/DockerExecutionTests.cs	221	literal-argv-candidate	DockerExecutionTests.VerifyWorkerWire
+inspect	tests/CMakeWorkflow.Host.Tests/Execution/DockerExecutionTests.cs	351	literal-argv-candidate	DockerExecutionTests.LiveAsync
+build	tests/CMakeWorkflow.Host.Tests/Execution/DockerRecoveryTests.cs	265	literal-argv-candidate	DockerRecoveryTests.LiveAsync
+inspect	tests/CMakeWorkflow.Host.Tests/Execution/DockerRecoveryTests.cs	283	literal-argv-candidate	DockerRecoveryTests.LiveAsync
+build	tests/CMakeWorkflow.Host.Tests/Execution/NodeExecutionTests.cs	311	literal-argv-candidate	NodeExecutionTests.DotNetGraphPreservesTypedOperation
+restore	tests/CMakeWorkflow.Host.Tests/Execution/NodeExecutionTests.cs	354	literal-argv-candidate	NodeExecutionTests.NativeGraphPreservesOperationAndPolicies
+restore	tests/CMakeWorkflow.Host.Tests/Execution/NodeExecutionTests.cs	366	literal-argv-candidate	NodeExecutionTests.NativeGraphPreservesOperationAndPolicies
+build	tests/CMakeWorkflow.Host.Tests/Execution/WorkflowRunnerDomainCharacterizationTests.cs	83	literal-argv-candidate	WorkflowRunnerDomainCharacterizationTests.RunAsync
+build	tests/CMakeWorkflow.Host.Tests/Execution/WorkflowRunnerDomainCharacterizationTests.cs	97	literal-argv-candidate	WorkflowRunnerDomainCharacterizationTests.RunAsync
+build	tests/CMakeWorkflow.Host.Tests/Execution/WorkflowRunnerDomainCharacterizationTests.cs	175	literal-argv-candidate	WorkflowRunnerDomainCharacterizationTests.AssertFinalProjection
+build	tests/CMakeWorkflow.Host.Tests/Execution/WorkflowRunnerDomainCharacterizationTests.cs	304	literal-argv-candidate	WorkflowRunnerDomainCharacterizationTests.CharacterizeMissingToolAsync
+run	tests/CMakeWorkflow.Host.Tests/Planning/WorkflowDagTests.cs	118	literal-argv-candidate	WorkflowDagTests.ImplicitEdges
+build	tests/CMakeWorkflow.Host.Tests/Planning/WorkflowDagTests.cs	119	literal-argv-candidate	WorkflowDagTests.ImplicitEdges
+build	tests/CMakeWorkflow.Host.Tests/Planning/WorkflowDagTests.cs	120	literal-argv-candidate	WorkflowDagTests.ImplicitEdges
+run	tests/CMakeWorkflow.Host.Tests/Planning/WorkflowDagTests.cs	123	literal-argv-candidate	WorkflowDagTests.ImplicitEdges
+build	tests/CMakeWorkflow.Host.Tests/Planning/WorkflowDagTests.cs	124	literal-argv-candidate	WorkflowDagTests.ImplicitEdges
+doctor	tests/CMakeWorkflow.Host.Tests/Program.cs	960	literal-argv-candidate	.
+doctor	tests/CMakeWorkflow.Host.Tests/Program.cs	964	literal-argv-candidate	.
+doctor	tests/CMakeWorkflow.Host.Tests/Program.cs	969	literal-argv-candidate	.
+host	tests/CMakeWorkflow.Host.Tests/Transport/DaemonAcceptanceTests.cs	59	literal-argv-candidate	DaemonAcceptanceTests.RunServiceManagerAsync
+host	tests/CMakeWorkflow.Host.Tests/Transport/DaemonAcceptanceTests.cs	87	literal-argv-candidate	DaemonAcceptanceTests.RunServiceManagerAsync
+host	tests/CMakeWorkflow.Host.Tests/Transport/DaemonAcceptanceTests.cs	97	literal-argv-candidate	DaemonAcceptanceTests.RunServiceManagerAsync
+host	tests/CMakeWorkflow.Host.Tests/Transport/DaemonAcceptanceTests.cs	172	literal-argv-candidate	DaemonAcceptanceTests.VerifyBuildsAsync
+host	tests/CMakeWorkflow.Host.Tests/Transport/DaemonAcceptanceTests.cs	345	literal-argv-candidate	DaemonAcceptanceTests.StartHost
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	183	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	205	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	222	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	229	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	236	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	239	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	242	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	246	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	251	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	268	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	273	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	276	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	281	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	288	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	295	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	324	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	375	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	394	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	401	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	420	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	431	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	444	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	446	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	463	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	468	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	533	literal-argv-candidate	SshNetLiveLifecycleTests.BinaryExperimentAsync
+experiment	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinaryExperiment.cs	657	literal-argv-candidate	SshNetLiveLifecycleTests.InterruptControllerAfterStageAsync
+configure	tests/CMakeWorkflow.Host.Tests/Transport/SshNetLiveBinarySourceArtifacts.cs	94	literal-argv-candidate	SshNetLiveLifecycleTests.BinarySourceArtifactsAsync
+host	tests/CMakeWorkflow.Host.Tests/Transport/SshTestPeer.cs	16	literal-argv-candidate	SshTestPeer.RunAsync
+workflow	tests/CMakeWorkflow.IntegrationTests/Execution/BoundaryTests.cs	35	literal-argv-candidate	BoundaryTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Execution/BoundaryTests.cs	90	literal-argv-candidate	BoundaryTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Execution/BoundaryTests.cs	100	literal-argv-candidate	BoundaryTests.Run
+build	tests/CMakeWorkflow.IntegrationTests/Execution/BoundaryTests.cs	105	literal-argv-candidate	BoundaryTests.Run
+history	tests/CMakeWorkflow.IntegrationTests/Execution/BoundaryTests.cs	260	literal-argv-candidate	BoundaryTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Execution/CliDispatchTests.cs	12	literal-argv-candidate	CliDispatchTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Execution/CliDispatchTests.cs	12	literal-argv-candidate	CliDispatchTests.Run
+target	tests/CMakeWorkflow.IntegrationTests/Execution/CliDispatchTests.cs	13	literal-argv-candidate	CliDispatchTests.Run
+context inspect	tests/CMakeWorkflow.IntegrationTests/Execution/CliDispatchTests.cs	13	literal-argv-candidate	CliDispatchTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Execution/CliDispatchTests.cs	29	literal-argv-candidate	CliDispatchTests.Run
+profile	tests/CMakeWorkflow.IntegrationTests/Execution/CliDispatchTests.cs	29	literal-argv-candidate	CliDispatchTests.Run
+profile	tests/CMakeWorkflow.IntegrationTests/Execution/CliDispatchTests.cs	29	literal-argv-candidate	CliDispatchTests.Run
+workflow dotnet	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetBuildOutput.cs	13	literal-argv-candidate	DotNetBuildOutput.Resolve
+restore	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetDiagnosticsLiveTests.cs	33	literal-argv-candidate	DotNetDiagnosticsLiveTests.Run
+workflow dotnet	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetDiagnosticsLiveTests.cs	59	literal-argv-candidate	DotNetDiagnosticsLiveTests.Run
+workflow dotnet	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetDiagnosticsLiveTests.cs	117	literal-argv-candidate	DotNetDiagnosticsLiveTests.Run
+workflow dotnet	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetDiagnosticsLiveTests.cs	128	literal-argv-candidate	DotNetDiagnosticsLiveTests.Run
+restore	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetRunnerLiveTests.cs	25	literal-argv-candidate	DotNetRunnerLiveTests.Run
+restore	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetRunnerLiveTests.cs	61	literal-argv-candidate	DotNetRunnerLiveTests.Run
+test	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetRunnerLiveTests.cs	62	literal-argv-candidate	DotNetRunnerLiveTests.Run
+history	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetRunnerLiveTests.cs	82	literal-argv-candidate	DotNetRunnerLiveTests.Run
+history	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetRunnerLiveTests.cs	85	literal-argv-candidate	DotNetRunnerLiveTests.Run
+test	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetRunnerLiveTests.cs	125	literal-argv-candidate	DotNetRunnerLiveTests.Run
+workflow dotnet	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetRunnerLiveTests.cs	167	literal-argv-candidate	DotNetRunnerLiveTests.Run
+workflow dotnet	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetRunnerLiveTests.cs	180	literal-argv-candidate	DotNetRunnerLiveTests.Run
+restore	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetWorkflowAuthoringTests.cs	35	literal-argv-candidate	DotNetWorkflowAuthoringTests.Run
+workspace	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetWorkflowLiveTests.cs	56	literal-argv-candidate	DotNetWorkflowLiveTests.Run
+tooling dotnet	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetWorkflowLiveTests.cs	62	literal-argv-candidate	DotNetWorkflowLiveTests.Run
+tooling dotnet	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetWorkflowLiveTests.cs	66	literal-argv-candidate	DotNetWorkflowLiveTests.Run
+workflow dotnet	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetWorkflowLiveTests.cs	81	literal-argv-candidate	DotNetWorkflowLiveTests.Run
+workflow dotnet	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetWorkflowLiveTests.cs	87	literal-argv-candidate	DotNetWorkflowLiveTests.Run
+workflow dotnet	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetWorkflowLiveTests.cs	102	literal-argv-candidate	DotNetWorkflowLiveTests.Run
+workflow dotnet	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetWorkflowLiveTests.cs	114	literal-argv-candidate	DotNetWorkflowLiveTests.Run
+workflow dotnet	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetWorkflowLiveTests.cs	122	literal-argv-candidate	DotNetWorkflowLiveTests.Run
+history	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetWorkflowLiveTests.cs	129	literal-argv-candidate	DotNetWorkflowLiveTests.Run
+tooling dotnet	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetWorkflowLiveTests.cs	133	literal-argv-candidate	DotNetWorkflowLiveTests.Run
+workflow dotnet	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetWorkflowLiveTests.cs	197	literal-argv-candidate	DotNetWorkflowLiveTests.Run
+workflow dotnet	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetWorkflowLiveTests.cs	461	literal-argv-candidate	DotNetWorkflowLiveTests.Run
+workflow dotnet	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetWorkflowLiveTests.cs	501	literal-argv-candidate	DotNetWorkflowLiveTests.Run
+script	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetWorkflowLiveTests.cs	624	literal-argv-candidate	DotNetWorkflowLiveTests.Run
+workflow dotnet	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetWorkflowLiveTests.cs	634	literal-argv-candidate	DotNetWorkflowLiveTests.Run
+workflow dotnet	tests/CMakeWorkflow.IntegrationTests/Execution/DotNetWorkflowLiveTests.cs	643	literal-argv-candidate	DotNetWorkflowLiveTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Execution/LifecycleTests.cs	15	literal-argv-candidate	LifecycleTests.Rejected
+workflow	tests/CMakeWorkflow.IntegrationTests/Execution/LifecycleTests.cs	18	literal-argv-candidate	LifecycleTests.Rejected
+workflow	tests/CMakeWorkflow.IntegrationTests/Execution/LifecycleTests.cs	33	literal-argv-candidate	LifecycleTests.CancelAfter
+workflow	tests/CMakeWorkflow.IntegrationTests/Execution/LifecycleTests.cs	90	literal-argv-candidate	LifecycleTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Execution/LifecycleTests.cs	99	literal-argv-candidate	LifecycleTests.Run
+workspace	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkflowLiveTests.cs	49	literal-argv-candidate	NodeWorkflowLiveTests.Run
+tooling node	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkflowLiveTests.cs	54	literal-argv-candidate	NodeWorkflowLiveTests.Run
+tooling node	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkflowLiveTests.cs	56	literal-argv-candidate	NodeWorkflowLiveTests.Run
+restore	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkflowLiveTests.cs	64	literal-argv-candidate	NodeWorkflowLiveTests.Run
+build	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkflowLiveTests.cs	65	literal-argv-candidate	NodeWorkflowLiveTests.Run
+test	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkflowLiveTests.cs	66	literal-argv-candidate	NodeWorkflowLiveTests.Run
+workflow node	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkflowLiveTests.cs	69	literal-argv-candidate	NodeWorkflowLiveTests.Run
+history	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkflowLiveTests.cs	83	literal-argv-candidate	NodeWorkflowLiveTests.Run
+run	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkflowLiveTests.cs	96	literal-argv-candidate	NodeWorkflowLiveTests.Run
+run	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkflowLiveTests.cs	127	literal-argv-candidate	NodeWorkflowLiveTests.Run
+run	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkflowLiveTests.cs	133	literal-argv-candidate	NodeWorkflowLiveTests.Run
+workflow node	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkflowLiveTests.cs	190	literal-argv-candidate	NodeWorkflowLiveTests.Run
+workflow node	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkflowLiveTests.cs	223	literal-argv-candidate	NodeWorkflowLiveTests.Run
+workspace	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkspaceTests.cs	35	literal-argv-candidate	NodeWorkspaceTests.Run
+workspace	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkspaceTests.cs	40	literal-argv-candidate	NodeWorkspaceTests.Run
+workspace	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkspaceTests.cs	44	literal-argv-candidate	NodeWorkspaceTests.Run
+tooling	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkspaceTests.cs	57	literal-argv-candidate	NodeWorkspaceTests.Run
+workspace	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkspaceTests.cs	80	literal-argv-candidate	NodeWorkspaceTests.Run
+tooling node	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkspaceTests.cs	91	literal-argv-candidate	NodeWorkspaceTests.Run
+workspace	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkspaceTests.cs	111	literal-argv-candidate	NodeWorkspaceTests.Run
+tooling node	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkspaceTests.cs	128	literal-argv-candidate	NodeWorkspaceTests.Run
+tooling node	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkspaceTests.cs	136	literal-argv-candidate	NodeWorkspaceTests.Run
+tooling node	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkspaceTests.cs	137	literal-argv-candidate	NodeWorkspaceTests.Run
+tooling	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkspaceTests.cs	152	literal-argv-candidate	NodeWorkspaceTests.VerifyManagedCMake
+tooling	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkspaceTests.cs	157	literal-argv-candidate	NodeWorkspaceTests.VerifyManagedCMake
+tooling	tests/CMakeWorkflow.IntegrationTests/Execution/NodeWorkspaceTests.cs	160	literal-argv-candidate	NodeWorkspaceTests.VerifyManagedCMake
+workflow	tests/CMakeWorkflow.IntegrationTests/Execution/RecoveryTests.cs	73	literal-argv-candidate	RecoveryTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Execution/RecoveryTests.cs	160	literal-argv-candidate	RecoveryTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Execution/RecoveryTests.cs	287	literal-argv-candidate	RecoveryTests.Run
+remote	tests/CMakeWorkflow.IntegrationTests/Execution/RemoteCliTests.cs	12	literal-argv-candidate	RemoteCliTests.Run
+remote	tests/CMakeWorkflow.IntegrationTests/Execution/RemoteCliTests.cs	23	literal-argv-candidate	RemoteCliTests.Run
+remote	tests/CMakeWorkflow.IntegrationTests/Execution/RemoteCliTests.cs	25	literal-argv-candidate	RemoteCliTests.Run
+remote	tests/CMakeWorkflow.IntegrationTests/Execution/RemoteCliTests.cs	26	literal-argv-candidate	RemoteCliTests.Run
+remote	tests/CMakeWorkflow.IntegrationTests/Execution/RemoteCliTests.cs	27	literal-argv-candidate	RemoteCliTests.Run
+remote	tests/CMakeWorkflow.IntegrationTests/Execution/RemoteCliTests.cs	31	literal-argv-candidate	RemoteCliTests.Run
+remote	tests/CMakeWorkflow.IntegrationTests/Execution/RemoteCliTests.cs	32	literal-argv-candidate	RemoteCliTests.Run
+remote	tests/CMakeWorkflow.IntegrationTests/Execution/RemoteCliTests.cs	33	literal-argv-candidate	RemoteCliTests.Run
+remote	tests/CMakeWorkflow.IntegrationTests/Execution/RemoteCliTests.cs	34	literal-argv-candidate	RemoteCliTests.Run
+remote	tests/CMakeWorkflow.IntegrationTests/Execution/RemoteCliTests.cs	38	literal-argv-candidate	RemoteCliTests.Run
+remote	tests/CMakeWorkflow.IntegrationTests/Execution/RemoteCliTests.cs	39	literal-argv-candidate	RemoteCliTests.Run
+remote	tests/CMakeWorkflow.IntegrationTests/Execution/RemoteCliTests.cs	40	literal-argv-candidate	RemoteCliTests.Run
+remote	tests/CMakeWorkflow.IntegrationTests/Execution/RemoteCliTests.cs	41	literal-argv-candidate	RemoteCliTests.Run
+remote	tests/CMakeWorkflow.IntegrationTests/Execution/RemoteCliTests.cs	42	literal-argv-candidate	RemoteCliTests.Run
+remote	tests/CMakeWorkflow.IntegrationTests/Execution/RemoteCliTests.cs	44	literal-argv-candidate	RemoteCliTests.Run
+remote	tests/CMakeWorkflow.IntegrationTests/Execution/RemoteCliTests.cs	52	literal-argv-candidate	RemoteCliTests.Run
+remote	tests/CMakeWorkflow.IntegrationTests/Execution/RemoteCliTests.cs	54	literal-argv-candidate	RemoteCliTests.Run
+remote	tests/CMakeWorkflow.IntegrationTests/Execution/RemoteCliTests.cs	56	literal-argv-candidate	RemoteCliTests.Run
+remote	tests/CMakeWorkflow.IntegrationTests/Execution/RemoteCliTests.cs	57	literal-argv-candidate	RemoteCliTests.Run
+remote	tests/CMakeWorkflow.IntegrationTests/Execution/RemoteCliTests.cs	59	literal-argv-candidate	RemoteCliTests.Run
+script	tests/CMakeWorkflow.IntegrationTests/Execution/ScriptCancellationTests.cs	20	literal-argv-candidate	ScriptCancellationTests.RunAsync
+workflow	tests/CMakeWorkflow.IntegrationTests/Execution/WorkflowTests.cs	347	literal-argv-candidate	WorkflowTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Execution/WorkflowTests.cs	362	literal-argv-candidate	WorkflowTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Execution/WorkflowTests.cs	407	literal-argv-candidate	WorkflowTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Protocol/ProtocolTests.cs	39	literal-argv-candidate	ProtocolTests.Run
+context inspect	tests/CMakeWorkflow.IntegrationTests/Protocol/ProtocolTests.cs	42	literal-argv-candidate	ProtocolTests.Run
+target	tests/CMakeWorkflow.IntegrationTests/Protocol/ProtocolTests.cs	45	literal-argv-candidate	ProtocolTests.Run
+tooling	tests/CMakeWorkflow.IntegrationTests/Protocol/ProtocolTests.cs	51	literal-argv-candidate	ProtocolTests.Run
+tooling	tests/CMakeWorkflow.IntegrationTests/Protocol/ProtocolTests.cs	54	literal-argv-candidate	ProtocolTests.Run
+tooling	tests/CMakeWorkflow.IntegrationTests/Protocol/ProtocolTests.cs	61	literal-argv-candidate	ProtocolTests.Run
+tooling	tests/CMakeWorkflow.IntegrationTests/Protocol/ProtocolTests.cs	71	literal-argv-candidate	ProtocolTests.Run
+tooling	tests/CMakeWorkflow.IntegrationTests/Protocol/ProtocolTests.cs	78	literal-argv-candidate	ProtocolTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Protocol/ProtocolTests.cs	100	literal-argv-candidate	ProtocolTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Protocol/ProtocolTests.cs	107	literal-argv-candidate	ProtocolTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Protocol/ProtocolTests.cs	118	literal-argv-candidate	ProtocolTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Protocol/ProtocolTests.cs	129	literal-argv-candidate	ProtocolTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Protocol/ProtocolTests.cs	141	literal-argv-candidate	ProtocolTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Protocol/ProtocolTests.cs	177	literal-argv-candidate	ProtocolTests.Run
+tooling provision	tests/CMakeWorkflow.IntegrationTests/Protocol/ProtocolTests.cs	217	literal-argv-candidate	ProtocolTests.VerifyProvisioningPlan
+tooling provision	tests/CMakeWorkflow.IntegrationTests/Protocol/ProtocolTests.cs	223	literal-argv-candidate	ProtocolTests.VerifyProvisioningPlan
+workflow	tests/CMakeWorkflow.IntegrationTests/Protocol/ProtocolTests.cs	233	literal-argv-candidate	ProtocolTests.Execute
+history	tests/CMakeWorkflow.IntegrationTests/Protocol/ProtocolTests.cs	257	literal-argv-candidate	ProtocolTests.Indexed
+format	tests/CMakeWorkflow.IntegrationTests/Quality/ClangToolTests.cs	25	literal-argv-candidate	ClangToolTests.Run
+format	tests/CMakeWorkflow.IntegrationTests/Quality/ClangToolTests.cs	29	literal-argv-candidate	ClangToolTests.Run
+format	tests/CMakeWorkflow.IntegrationTests/Quality/ClangToolTests.cs	30	literal-argv-candidate	ClangToolTests.Run
+lint	tests/CMakeWorkflow.IntegrationTests/Quality/ClangToolTests.cs	35	literal-argv-candidate	ClangToolTests.Run
+lint	tests/CMakeWorkflow.IntegrationTests/Quality/ClangToolTests.cs	36	literal-argv-candidate	ClangToolTests.Run
+analyze	tests/CMakeWorkflow.IntegrationTests/Quality/ClangToolTests.cs	37	literal-argv-candidate	ClangToolTests.Run
+lint	tests/CMakeWorkflow.IntegrationTests/Quality/ClangToolTests.cs	42	literal-argv-candidate	ClangToolTests.Run
+lint	tests/CMakeWorkflow.IntegrationTests/Quality/ClangToolTests.cs	49	literal-argv-candidate	ClangToolTests.Run
+lint	tests/CMakeWorkflow.IntegrationTests/Quality/ClangToolTests.cs	54	literal-argv-candidate	ClangToolTests.Run
+analyze	tests/CMakeWorkflow.IntegrationTests/Quality/ClangToolTests.cs	61	literal-argv-candidate	ClangToolTests.Run
+format	tests/CMakeWorkflow.IntegrationTests/Quality/FormatBenchmark.cs	49	literal-argv-candidate	FormatBenchmark.Run
+format	tests/CMakeWorkflow.IntegrationTests/Quality/FormatCancellationTests.cs	31	literal-argv-candidate	FormatCancellationTests.CheckCleanupAsync
+workflow	tests/CMakeWorkflow.IntegrationTests/Recipes/BenchmarkRecipeTests.cs	18	literal-argv-candidate	BenchmarkRecipeTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Recipes/BenchmarkRecipeTests.cs	42	literal-argv-candidate	BenchmarkRecipeTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Recipes/BenchmarkRecipeTests.cs	46	literal-argv-candidate	BenchmarkRecipeTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Recipes/BenchmarkRecipeTests.cs	51	literal-argv-candidate	BenchmarkRecipeTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Recipes/BenchmarkRecipeTests.cs	56	literal-argv-candidate	BenchmarkRecipeTests.Run
+workflow	tests/CMakeWorkflow.IntegrationTests/Support/TestHarness.cs	137	literal-argv-candidate	TestHarness.Workflow
+workflow	tests/CMakeWorkflow.IntegrationTests/Support/TestHarness.cs	146	literal-argv-candidate	TestHarness.Plan
+build	tests/CMakeWorkflow.Pipelines.Coordinator.Tests/PipelineChildCoordinatorTests.cs	41	literal-argv-candidate	PipelineChildCoordinatorTests.Document
+build	tests/CMakeWorkflow.Pipelines.GitHub.Tests/GitHubActionsDispatchTests.cs	58	literal-argv-candidate	GitHubActionsDispatchTests.Remote
+pipeline	tests/CMakeWorkflow.Pipelines.Persistence.Tests/PipelineMigrationTests.cs	46	literal-argv-candidate	PipelineMigrationTests.RunAsync
+pipeline	tests/CMakeWorkflow.Pipelines.Persistence.Tests/PipelineMigrationTests.cs	47	literal-argv-candidate	PipelineMigrationTests.RunAsync
+build	tests/CMakeWorkflow.Pipelines.Persistence.Tests/PipelineMigrationTests.cs	276	literal-argv-candidate	PipelineMigrationTests.Document
+profile	tests/CMakeWorkflow.Profiling.Tests/HistoricalProductionTests.cs	70	literal-argv-candidate	HistoricalProductionTests.RunAsync
+profile	tests/CMakeWorkflow.Profiling.Tests/HistoricalProductionTests.cs	190	literal-argv-candidate	HistoricalProductionTests.RunAsync
+dagflow profile	tests/CMakeWorkflow.Profiling.Tests/HistoricalScheduleTests.cs	237	literal-argv-candidate	HistoricalScheduleTests.CheckNativeMigrationAsync
+dagflow profile	tests/CMakeWorkflow.Profiling.Tests/HistoricalScheduleTests.cs	239	literal-argv-candidate	HistoricalScheduleTests.CheckNativeMigrationAsync
+profile	tests/CMakeWorkflow.Profiling.Tests/LinuxPerfLiveTests.cs	32	literal-argv-candidate	LinuxPerfLiveTests.VerifySchedulerAsync
+profile	tests/CMakeWorkflow.Profiling.Tests/LinuxPerfLiveTests.cs	111	literal-argv-candidate	LinuxPerfLiveTests.VerifyOfflineSymbolsAsync
+profile	tests/CMakeWorkflow.Profiling.Tests/MicrosoftTraceAnalysisTests.cs	230	literal-argv-candidate	MicrosoftTraceAnalysisTests.PerfToolkitNativeCliAnalyzesSavedCaptureAsync
+history	tests/CMakeWorkflow.Profiling.Tests/MicrosoftTraceAnalysisTests.cs	265	literal-argv-candidate	MicrosoftTraceAnalysisTests.VerifyNativePerfHistoryAsync
+profile	tests/CMakeWorkflow.Profiling.Tests/P11TraceQualification.cs	336	literal-argv-candidate	P11TraceQualification.VerifyAsync
+profile	tests/CMakeWorkflow.Profiling.Tests/P11TraceQualification.cs	378	literal-argv-candidate	P11TraceQualification.VerifyAsync
+history	tests/CMakeWorkflow.Profiling.Tests/P11TraceQualification.cs	383	literal-argv-candidate	P11TraceQualification.VerifyAsync
+history	tests/CMakeWorkflow.Profiling.Tests/P11TraceQualification.cs	384	literal-argv-candidate	P11TraceQualification.VerifyAsync
+history	tests/CMakeWorkflow.Profiling.Tests/P11TraceQualification.cs	386	literal-argv-candidate	P11TraceQualification.VerifyAsync
+script	tests/CMakeWorkflow.Profiling.Tests/PerfToolkitComparison.cs	69	literal-argv-candidate	PerfToolkitComparison.CheckSwitchParityAsync
+script	tests/CMakeWorkflow.Profiling.Tests/PerfToolkitComparison.cs	188	literal-argv-candidate	PerfToolkitComparison.MeasureLegacyAsync
+script	tests/CMakeWorkflow.Profiling.Tests/PerfToolkitComparison.cs	209	literal-argv-candidate	PerfToolkitComparison.MeasurePerfAsync
+profile	tests/CMakeWorkflow.Profiling.Tests/TraceFormatTests.cs	217	literal-argv-candidate	TraceFormatTests.PerfettoTargetMatchesReferenceAsync
+profile	tests/CMakeWorkflow.Profiling.Tests/TraceFormatTests.cs	235	literal-argv-candidate	TraceFormatTests.PerfettoTargetMatchesReferenceAsync
+profile	tests/CMakeWorkflow.Profiling.Tests/TraceFormatTests.cs	262	literal-argv-candidate	TraceFormatTests.MalformedCtfPreservesInputWithoutPublishingMeasurementsAsync
+profile	tests/CMakeWorkflow.Profiling.Tests/TraceFormatTests.cs	310	literal-argv-candidate	TraceFormatTests.MissingDecoderKeepsVerifiedInputAsync
+profile	tests/CMakeWorkflow.Profiling.Tests/TraceFormatTests.cs	336	literal-argv-candidate	TraceFormatTests.ImportAsync
+history	tests/CMakeWorkflow.Profiling.Tests/TraceFormatTests.cs	343	literal-argv-candidate	TraceFormatTests.ImportHistoryAsync
+history	tests/CMakeWorkflow.Profiling.Tests/TraceFormatTests.cs	345	literal-argv-candidate	TraceFormatTests.ImportHistoryAsync
+history	tests/CMakeWorkflow.Profiling.Tests/TraceFormatTests.cs	347	literal-argv-candidate	TraceFormatTests.ImportHistoryAsync
+configure	tests/CMakeWorkflow.Storage.Documents.Tests/ProductionArchiveCases.cs	37	literal-argv-candidate	ProductionArchiveCases.RunAsync
+configure	tests/CMakeWorkflow.Storage.Documents.Tests/ProductionArchiveCases.cs	134	literal-argv-candidate	ProductionArchiveCases.CompleteFixture
+build	tests/CMakeWorkflow.Storage.Documents.Tests/Program.cs	488	literal-argv-candidate	.
+build	tests/Capnp.Managed.CodeGen.Tests/BuildIntegration.cs	42	literal-argv-candidate	Interop.BuildIntegration
+build	tests/Capnp.Managed.CodeGen.Tests/BuildIntegration.cs	50	literal-argv-candidate	Interop.BuildIntegration
+build	tests/Capnp.Managed.CodeGen.Tests/BuildIntegration.cs	54	literal-argv-candidate	Interop.BuildIntegration
+build	tests/Capnp.Managed.CodeGen.Tests/BuildIntegration.cs	58	literal-argv-candidate	Interop.BuildIntegration
+build	tests/fixtures/boundary/CMakeLists.txt	20	text-call-candidate	COMMAND "${TEST_CLI}" target build --build-dir "${CMAKE_BINARY_DIR}" --target worker)
+run	tests/fixtures/boundary/CMakeLists.txt	23	text-call-candidate	COMMAND "${TEST_CLI}" target run --prepared --build-dir "${CMAKE_BINARY_DIR}"
+run	tests/infrastructure/cmake-format/run-tests.ps1	135	text-call-candidate	$null = & $cliPath workflow run $manifest --results-dir (Join-Path $root 'clean-run') --no-history
+run	tests/infrastructure/cmake-format/run-tests.ps1	139	text-call-candidate	$null = & $cliPath workflow run $manifest --results-dir (Join-Path $root 'blocked-run') --no-history
+remote	tests/infrastructure/cmake-format/ssh-test.sh	44	text-call-candidate	operation=$("$cli" remote start "${connection[@]}" --request-id "format-$expected" --manifest "$project/workflow.json"         --manifest-sha256 "$digest" --results-dir "$workspace/format-$expected" -
+remote	tests/infrastructure/cmake-format/ssh-test.sh	46	text-call-candidate	status=$("$cli" remote status "${connection[@]}" --operation "$operation" | jq -er .state)
+remote	tests/infrastructure/cmake-format/ssh-test.sh	53	text-call-candidate	"$cli" remote report "${connection[@]}" --operation "$operation" >&2
+remote	tests/infrastructure/cmake-format/ssh-test.sh	57	text-call-candidate	"$cli" remote download "${connection[@]}" --operation "$operation" --artifact-id stdout:format         --output "$scratch/format-$expected.json"
+project	tests/infrastructure/configuration/run-tests.sh	26	text-call-candidate	"$cli" project config plan "$@" > "$tmp/plan.json" 2> "$tmp/plan.err"
+project	tests/infrastructure/configuration/run-tests.sh	32	text-call-candidate	"$cli" project config lock "$directory" "$@" --plan-sha "$hash"
+project	tests/infrastructure/configuration/run-tests.sh	33	text-call-candidate	"$cli" project config verify "$directory" "$@"
+project	tests/infrastructure/configuration/run-tests.sh	38	text-call-candidate	"$cli" project config workflow "$directory" "$@" > "$directory/variants.json"
+new	tests/infrastructure/configuration/run-tests.sh	51	text-call-candidate	"$cli" project new library MatrixLib "$library" --variants
+new	tests/infrastructure/configuration/run-tests.sh	52	text-call-candidate	"$cli" project new application VariantApp "$app" --variants
+project	tests/infrastructure/configuration/run-tests.sh	53	text-call-candidate	"$cli" project sdk verify "$library"
+project	tests/infrastructure/configuration/run-tests.sh	54	text-call-candidate	"$cli" project config list "$library" --json | jq -e '.debug.configuration == "Debug" and .release.configuration == "Release"'
+project	tests/infrastructure/configuration/run-tests.sh	86	text-call-candidate	reject stale-configuration-approval "$cli" project config lock "$library" --plan-sha "$hash"
+project	tests/infrastructure/configuration/run-tests.sh	103	text-call-candidate	"$cli" project config workflow "$library" --matrix --variant variant-03 |
+run	tests/infrastructure/configuration/run-tests.sh	105	text-call-candidate	"$cli" workflow run "$library/variants.json" --results-dir "$tmp/matrix-run" --jobs 4 --no-history
+project	tests/infrastructure/configuration/run-tests.sh	113	text-call-candidate	reject configuration-lock-unavailable "$cli" project config verify "$library" --matrix
+workflow	tests/infrastructure/configuration/run-tests.sh	114	text-call-candidate	reject configuration-lock-changed "$cli" workflow plan "$library/variants.json"
+workflow	tests/infrastructure/configuration/run-tests.sh	117	text-call-candidate	reject lock.json "$cli" workflow plan "$library/variants.json"
+run	tests/infrastructure/configuration/run-tests.sh	120	text-call-candidate	reject configuration-input-changed "$cli" workflow run "$library/variants.json" --results-dir "$tmp/stale" --no-history
+project	tests/infrastructure/configuration/run-tests.sh	123	text-call-candidate	reject 'Vendored SDK module differs' "$cli" project config plan "$library" --matrix
+workflow	tests/infrastructure/configuration/run-tests.sh	127	text-call-candidate	reject variant-context-mismatch "$cli" workflow plan "$library/conflict.json"
+project	tests/infrastructure/configuration/run-tests.sh	128	text-call-candidate	reject unsafe-input-path "$cli" project config plan "$library" --overrides ../relocated/override.json
+project	tests/infrastructure/configuration/run-tests.sh	129	text-call-candidate	reject unsafe-input-path "$cli" project config plan "$library" --overrides CON.json
+project	tests/infrastructure/configuration/run-tests.sh	131	text-call-candidate	reject unsafe-input-link "$cli" project config plan "$library" --overrides linked.json
+project	tests/infrastructure/configuration/run-tests.sh	143	text-call-candidate	reject "${entry%%@*}" "$cli" project config plan "$app" --profile release
+project	tests/infrastructure/configuration/run-tests.sh	146	text-call-candidate	reject duplicate-variant "$cli" project config plan "$app" --matrix
+project	tests/infrastructure/configuration/run-tests.sh	148	text-call-candidate	reject empty-configuration-matrix "$cli" project config plan "$app" --matrix
+project	tests/infrastructure/configuration/run-tests.sh	150	text-call-candidate	reject matrix-expansion-limit "$cli" project config plan "$app" --matrix
+run	tests/infrastructure/configuration/run-tests.sh	156	text-call-candidate	"$cli" workflow run "$app/variants.json" --results-dir "$tmp/app-run" --no-history
+run	tests/infrastructure/configuration/run-tests.sh	165	text-call-candidate	"$cli" workflow run "$app/variants.json" --results-dir "$tmp/ipo-run" --no-history
+run	tests/infrastructure/configuration/run-tests.sh	193	text-call-candidate	"$cli" workflow run "$app/variants.json" --results-dir "$tmp/san-run" --no-history
+tooling	tests/infrastructure/configuration/run-tests.sh	204	text-call-candidate	"$cli" tooling verify --environment-lock "$P3_ENV_LOCK"
+new	tests/infrastructure/configuration/run-tests.sh	205	text-call-candidate	"$cli" project new library Pinned "$managed" --environment-lock "$P3_ENV_LOCK" --variants
+run	tests/infrastructure/configuration/run-tests.sh	210	text-call-candidate	"$cli" workflow run "$managed/variants.json" --results-dir "$tmp/managed-run" --no-history
+workflow	tests/infrastructure/configuration/run-tests.sh	216	text-call-candidate	reject variant-context-mismatch "$cli" workflow plan "$managed/wrong-target.json"
+project	tests/infrastructure/configuration/run-tests.sh	221	text-call-candidate	"$cli" project config workflow "$library" --matrix --variant variant-01 > "$library/recovery.json"
+run	tests/infrastructure/configuration/run-tests.sh	223	text-call-candidate	"$recovery_cli" workflow run "$library/recovery.json" --results-dir "$tmp/recovery" --no-history \\
+workflow	tests/infrastructure/configuration/run-tests.sh	237	text-call-candidate	"$recovery_cli" workflow resume "$run_dir" || status=$?
+workflow	tests/infrastructure/configuration/run-tests.sh	239	text-call-candidate	expected=$("$recovery_cli" workflow report "$run_dir" | awk '/^Checkpoint SHA256: / {print $3}')
+workflow	tests/infrastructure/configuration/run-tests.sh	242	text-call-candidate	if "$recovery_cli" workflow report "$run_dir" --json | jq -e '.nodes[] | select(.id == "variant-01-build" and .status == "outcome_unknown")' >/dev/null; then
+workflow	tests/infrastructure/configuration/run-tests.sh	245	text-call-candidate	"$recovery_cli" workflow reconcile "$run_dir" --decision retry --reason "Fixture stopped before dispatch" \\
+workflow	tests/infrastructure/configuration/run-tests.sh	249	text-call-candidate	reject configuration-input-changed "$recovery_cli" workflow resume "$run_dir"
+workflow	tests/infrastructure/configuration/run-tests.sh	251	text-call-candidate	"$recovery_cli" workflow resume "$run_dir"
+new	tests/infrastructure/developer-lifecycle/run-tests.sh	15	text-call-candidate	"$cli" new runtime Runtime "$project" --json > "$fixture/new.json"
+test	tests/infrastructure/developer-lifecycle/run-tests.sh	17	text-call-candidate	"$cli" test --project "$project" --plan --json > "$fixture/plan.json"
+doctor	tests/infrastructure/developer-lifecycle/run-tests.sh	33	text-call-candidate	"$cli" doctor --project "$project" --json > "$fixture/doctor.json"
+restore	tests/infrastructure/developer-lifecycle/run-tests.sh	34	text-call-candidate	"$cli" restore --project "$project"
+build	tests/infrastructure/developer-lifecycle/run-tests.sh	35	text-call-candidate	"$cli" build --project "$project" --no-history
+test	tests/infrastructure/developer-lifecycle/run-tests.sh	36	text-call-candidate	"$cli" test --project "$project" --history-db "$project/out/history.sqlite" --json > "$fixture/test.json"
+benchmark	tests/infrastructure/developer-lifecycle/run-tests.sh	37	text-call-candidate	"$cli" benchmark --project "$project" --no-history --repeats 3
+pack	tests/infrastructure/developer-lifecycle/run-tests.sh	38	text-call-candidate	"$cli" pack --project "$project" --no-history
+new	tests/infrastructure/engineering-kits/campaign-test.sh	7	text-call-candidate	"$cli" new runtime Campaign "$project"
+kit	tests/infrastructure/engineering-kits/campaign-test.sh	9	text-call-candidate	kit_sha=$("$cli" kit plan "$kit" --project "$project" | jq -er .kitLockSha256)
+kit	tests/infrastructure/engineering-kits/campaign-test.sh	10	text-call-candidate	"$cli" kit lock "$kit" --project "$project" --plan-sha "$kit_sha"
+restore	tests/infrastructure/engineering-kits/campaign-test.sh	11	text-call-candidate	config_sha=$("$cli" restore --project "$project" --kit "$kit" --profile release --plan --json | jq -er .configurationLockSha256)
+restore	tests/infrastructure/engineering-kits/campaign-test.sh	12	text-call-candidate	"$cli" restore --project "$project" --kit "$kit" --profile release --configuration-plan-sha "$config_sha"
+tooling	tests/infrastructure/engineering-kits/managed-test.sh	13	text-call-candidate	"$cli" tooling plan "${profiles[@]}" --tool-policy ManagedOnly --json > "$tmp/tools.json" 2> "$tmp/tools.approval"
+setup	tests/infrastructure/engineering-kits/managed-test.sh	15	text-call-candidate	"$cli" tooling setup "${profiles[@]}" --tool-policy ManagedOnly --yes --plan-sha "$approval"
+tooling	tests/infrastructure/engineering-kits/managed-test.sh	18	text-call-candidate	sha=$("$cli" tooling resolve --profile linux-clang --generator "$generator" | jq -er 'select(.ready).environmentSha256')
+tooling	tests/infrastructure/engineering-kits/managed-test.sh	19	text-call-candidate	"$cli" tooling lock --profile linux-clang --generator "$generator" --approve-sha "$sha"
+new	tests/infrastructure/engineering-kits/recovery-test.sh	10	text-call-candidate	"$cli" new runtime KitRecovery "$project"
+kit	tests/infrastructure/engineering-kits/recovery-test.sh	11	text-call-candidate	kit=$("$cli" kit plan linux-gcc --project "$project" | jq -er .kitLockSha256)
+kit	tests/infrastructure/engineering-kits/recovery-test.sh	12	text-call-candidate	"$cli" kit lock linux-gcc --project "$project" --plan-sha "$kit"
+restore	tests/infrastructure/engineering-kits/recovery-test.sh	13	text-call-candidate	configuration=$("$cli" restore --project "$project" --kit linux-gcc --plan --json | jq -er .configurationLockSha256)
+restore	tests/infrastructure/engineering-kits/recovery-test.sh	14	text-call-candidate	"$cli" restore --project "$project" --kit linux-gcc --configuration-plan-sha "$configuration"
+build	tests/infrastructure/engineering-kits/recovery-test.sh	17	text-call-candidate	"$cli" build --project "$project" --kit linux-gcc --no-history > "$tmp/run.log" 2>&1 &
+kit	tests/infrastructure/engineering-kits/recovery-test.sh	34	text-call-candidate	"$cli" kit use linux-system-clang --project "$project"
+new	tests/infrastructure/engineering-kits/run-tests.sh	10	text-call-candidate	"$cli" new runtime KitSample "$project"
+kit	tests/infrastructure/engineering-kits/run-tests.sh	11	text-call-candidate	"$cli" kit list --project "$project" --json | jq -e '.kits | length >= 4'
+kit	tests/infrastructure/engineering-kits/run-tests.sh	12	text-call-candidate	"$cli" kit show linux-gcc --project "$project" | jq -e '.kit.provider == "AmbientGcc"'
+project	tests/infrastructure/engineering-kits/run-tests.sh	13	text-call-candidate	"$cli" project config plan "$project" > "$tmp/v1.json"
+test	tests/infrastructure/engineering-kits/run-tests.sh	14	text-call-candidate	"$cli" test --project "$project" --plan --json > "$tmp/legacy.json"
+kit	tests/infrastructure/engineering-kits/run-tests.sh	19	text-call-candidate	"$cli" kit use "$kit" --project "$project"
+restore	tests/infrastructure/engineering-kits/run-tests.sh	20	text-call-candidate	"$cli" restore --project "$project" --plan --json > "$tmp/restore.json"
+kit	tests/infrastructure/engineering-kits/run-tests.sh	23	text-call-candidate	if "$cli" kit lock "$kit" --project "$project" --plan-sha "$(printf '%064d' 0)"; then exit 1; fi
+kit	tests/infrastructure/engineering-kits/run-tests.sh	24	text-call-candidate	"$cli" kit lock "$kit" --project "$project" --plan-sha "$kit_sha"
+kit	tests/infrastructure/engineering-kits/run-tests.sh	25	text-call-candidate	"$cli" kit verify "$kit" --project "$project" >/dev/null
+restore	tests/infrastructure/engineering-kits/run-tests.sh	26	text-call-candidate	"$cli" restore --project "$project" --plan --json > "$tmp/restore.json"
+restore	tests/infrastructure/engineering-kits/run-tests.sh	28	text-call-candidate	"$cli" restore --project "$project" --configuration-plan-sha "$config_sha"
+test	tests/infrastructure/engineering-kits/run-tests.sh	29	text-call-candidate	"$cli" test --project "$project" --plan --json > "$tmp/$kit.plan.json"
+test	tests/infrastructure/engineering-kits/run-tests.sh	31	text-call-candidate	"$cli" test --project "$project" --kit "$kit" --no-history --json > "$tmp/$kit.test.json"
+benchmark	tests/infrastructure/engineering-kits/run-tests.sh	32	text-call-candidate	"$cli" benchmark --project "$project" --kit "$kit" --repeats 2 --json > "$tmp/$kit.bench.json"
+pack	tests/infrastructure/engineering-kits/run-tests.sh	39	text-call-candidate	"$cli" pack --project "$project" --kit "$kit" --no-history
+benchmark	tests/infrastructure/engineering-kits/run-tests.sh	45	text-call-candidate	"$cli" benchmark --project "$project" --kit-matrix linux-gcc,linux-system-clang --repeats 2 --jobs 2 --plan --json > "$tmp/matrix-plan.json"
+benchmark	tests/infrastructure/engineering-kits/run-tests.sh	47	text-call-candidate	"$cli" benchmark --project "$project" --kit-matrix linux-gcc,linux-system-clang --repeats 2 --jobs 2 --json > "$tmp/matrix.json"
+benchmark	tests/infrastructure/engineering-kits/run-tests.sh	51	text-call-candidate	if "$cli" benchmark --project "$project" --kit-matrix linux-gcc,windows-msvc --plan; then exit 1; fi
+pack	tests/infrastructure/engineering-kits/run-tests.sh	56	text-call-candidate	"$cli" pack --project "$project" --kit linux-gcc --no-history
+kit	tests/infrastructure/engineering-kits/run-tests.sh	58	text-call-candidate	"$cli" kit use linux-gcc --project "$project"
+test	tests/infrastructure/engineering-kits/run-tests.sh	59	text-call-candidate	"$cli" test --project "$project" --plan --json > "$tmp/return.json"
+kit	tests/infrastructure/engineering-kits/run-tests.sh	61	text-call-candidate	"$cli" kit clear --project "$project"
+project	tests/infrastructure/engineering-kits/run-tests.sh	62	text-call-candidate	"$cli" project config plan "$project" > "$tmp/v1-after.json"
+test	tests/infrastructure/engineering-kits/run-tests.sh	64	text-call-candidate	"$cli" test --project "$project" --plan --json > "$tmp/legacy-after.json"
+workflow	tests/infrastructure/engineering-kits/run-tests.sh	71	text-call-candidate	if "$cli" workflow plan "$project/mismatched.json" > "$tmp/mismatched.log" 2>&1; then exit 1; fi
+kit	tests/infrastructure/engineering-kits/run-tests.sh	74	text-call-candidate	"$cli" kit show linux-gcc --project "$project" | jq '{schemaVersion:1,kits:[.kit|.id="custom-gcc"]}' > "$tmp/custom-kit.json"
+kit	tests/infrastructure/engineering-kits/run-tests.sh	76	text-call-candidate	original=$("$cli" kit plan custom-gcc --project "$project" | jq -er .kitLockSha256)
+kit	tests/infrastructure/engineering-kits/run-tests.sh	79	text-call-candidate	test "$original" = "$("$cli" kit plan custom-gcc --project "$project" | jq -er .kitLockSha256)"
+kit	tests/infrastructure/engineering-kits/run-tests.sh	81	text-call-candidate	if "$cli" kit list --project "$project"; then exit 1; fi
+kit	tests/infrastructure/engineering-kits/run-tests.sh	84	text-call-candidate	if "$cli" kit list --project "$project"; then exit 1; fi
+new	tests/infrastructure/engineering-kits/ssh-test.sh	11	text-call-candidate	"$cli" new runtime RemoteKit "$local_project"
+kit	tests/infrastructure/engineering-kits/ssh-test.sh	12	text-call-candidate	kit=$("$cli" kit plan linux-gcc --project "$local_project" | jq -er .kitLockSha256)
+kit	tests/infrastructure/engineering-kits/ssh-test.sh	13	text-call-candidate	"$cli" kit lock linux-gcc --project "$local_project" --plan-sha "$kit"
+restore	tests/infrastructure/engineering-kits/ssh-test.sh	14	text-call-candidate	configuration=$("$cli" restore --project "$local_project" --kit linux-gcc --plan --json | jq -er .configurationLockSha256)
+restore	tests/infrastructure/engineering-kits/ssh-test.sh	15	text-call-candidate	"$cli" restore --project "$local_project" --kit linux-gcc --configuration-plan-sha "$configuration"
+kit	tests/infrastructure/engineering-kits/ssh-test.sh	18	text-call-candidate	docker exec --user cmwf "$container" /opt/cmwf/CMakeWorkflow kit use linux-clang --project "$remote_project"
+new	tests/infrastructure/engineering-kits/vcpkg-test.sh	10	text-call-candidate	"$cli" new runtime WithVcpkg "$project"
+kit	tests/infrastructure/engineering-kits/vcpkg-test.sh	23	text-call-candidate	kit=$("$cli" kit plan linux-clang --project "$project" | jq -er .kitLockSha256)
+kit	tests/infrastructure/engineering-kits/vcpkg-test.sh	24	text-call-candidate	"$cli" kit lock linux-clang --project "$project" --plan-sha "$kit"
+restore	tests/infrastructure/engineering-kits/vcpkg-test.sh	25	text-call-candidate	"$cli" restore --project "$project" --kit linux-clang --plan --json > "$tmp/plan.json"
+restore	tests/infrastructure/engineering-kits/vcpkg-test.sh	29	text-call-candidate	"$cli" restore --project "$project" --kit linux-clang --configuration-plan-sha "$config" --json > "$tmp/unprepared.json" || {
+test	tests/infrastructure/engineering-kits/vcpkg-test.sh	32	text-call-candidate	if "$cli" test --project "$project" --kit linux-clang --no-history > "$tmp/refused.log" 2>&1; then exit 1; fi
+tooling	tests/infrastructure/engineering-kits/vcpkg-test.sh	34	text-call-candidate	"$cli" tooling vcpkg install "$project" --yes --plan-sha "$dependency"
+test	tests/infrastructure/engineering-kits/vcpkg-test.sh	35	text-call-candidate	if ! "$cli" test --project "$project" --kit linux-clang --no-history --json > "$tmp/test.json"; then
+test	tests/infrastructure/engineering-kits/vcpkg-test.sh	49	text-call-candidate	if "$cli" test --project "$project" --kit linux-clang --no-history > "$tmp/tampered.log" 2>&1; then exit 1; fi
+test	tests/infrastructure/engineering-kits/vcpkg-test.sh	53	text-call-candidate	if "$cli" test --project "$project" --kit linux-clang --no-history; then exit 1; fi
+doctor	tests/infrastructure/managed-tooling/run-smoke.sh	36	text-call-candidate	if "$cli" tooling doctor --tool-policy ManagedOnly "${profiles[@]}"; then
+tooling	tests/infrastructure/managed-tooling/run-smoke.sh	40	text-call-candidate	"$cli" tooling plan --tool-policy ManagedOnly "${profiles[@]}" --json > "$root/plan.json" 2> "$root/approval"
+host	tests/infrastructure/managed-tooling/run-smoke.sh	41	text-call-candidate	"$cli" host serve --endpoint "$root/host.sock" > "$root/host.log" 2>&1 &
+host	tests/infrastructure/managed-tooling/run-smoke.sh	47	text-call-candidate	"$cli" host fix --endpoint "$root/host.sock" --workspace "$root" \\
+setup	tests/infrastructure/managed-tooling/run-smoke.sh	54	text-call-candidate	if "$cli" tooling setup --tool-policy ManagedOnly "${profiles[@]}" --yes --plan-sha invalid; then
+host	tests/infrastructure/managed-tooling/run-smoke.sh	59	text-call-candidate	if ! "$cli" host fix --endpoint "$root/host.sock" --workspace "$root" \\
+setup	tests/infrastructure/managed-tooling/run-smoke.sh	65	text-call-candidate	"$cli" tooling setup --tool-policy ManagedOnly "${profiles[@]}" --yes --plan-sha "$approval"
+doctor	tests/infrastructure/managed-tooling/run-smoke.sh	66	text-call-candidate	"$cli" tooling doctor --tool-policy ManagedOnly "${profiles[@]}"
+tooling	tests/infrastructure/managed-tooling/run-smoke.sh	92	text-call-candidate	"$cli" tooling lock --write > "$root/environment.lock.json" 2> "$root/environment.approval"
+test	tests/infrastructure/managed-tooling/run-smoke.sh	94	text-call-candidate	test -f "$CMAKEWORKFLOW_TOOL_STORE/manifests/$environment_lock.capnp"
+test	tests/infrastructure/managed-tooling/run-smoke.sh	95	text-call-candidate	test ! -e "$CMAKEWORKFLOW_TOOL_STORE/manifests/$environment_lock.json"
+tooling	tests/infrastructure/managed-tooling/run-smoke.sh	96	text-call-candidate	"$cli" tooling verify --environment-lock "$environment_lock"
+tooling	tests/infrastructure/managed-tooling/run-smoke.sh	108	text-call-candidate	"$cli" tooling vcpkg plan "$root/source" > "$root/vcpkg-plan.json" 2> "$root/vcpkg-approval"
+tooling	tests/infrastructure/managed-tooling/run-smoke.sh	110	text-call-candidate	if "$cli" tooling vcpkg install "$root/source" --yes --plan-sha invalid; then
+tooling	tests/infrastructure/managed-tooling/run-smoke.sh	114	text-call-candidate	"$cli" tooling vcpkg install "$root/source" --yes --plan-sha "$dependency_plan"
+run	tests/infrastructure/managed-tooling/run-smoke.sh	144	text-call-candidate	"$cli" workflow run "$root/workflow.json" --no-history --results-dir "$root/results"
+run	tests/infrastructure/managed-tooling/run-smoke.sh	169	text-call-candidate	if "$cli" workflow run "$root/workflow.json" --no-history --results-dir "$root/changed-results" > "$root/changed.log" 2>&1; then
+run	tests/infrastructure/managed-tooling/run-smoke.sh	178	text-call-candidate	if "$cli" workflow run "$root/unbound.json" --no-history --results-dir "$root/unbound-results"; then
+plugin author	tests/infrastructure/p17-cli-compatibility.cs	19	literal-argv-candidate	.
+kit	tests/infrastructure/p17-cli-compatibility.cs	19	literal-argv-candidate	.
+format	tests/infrastructure/p17-cli-compatibility.cs	20	literal-argv-candidate	.
+lint	tests/infrastructure/p17-cli-compatibility.cs	20	literal-argv-candidate	.
+analyze	tests/infrastructure/p17-cli-compatibility.cs	20	literal-argv-candidate	.
+project	tests/infrastructure/p17-cli-compatibility.cs	20	literal-argv-candidate	.
+experiment	tests/infrastructure/p17-cli-compatibility.cs	21	literal-argv-candidate	.
+pipeline	tests/infrastructure/p17-cli-compatibility.cs	21	literal-argv-candidate	.
+script	tests/infrastructure/p17-cli-compatibility.cs	21	literal-argv-candidate	.
+remote	tests/infrastructure/p17-cli-compatibility.cs	22	literal-argv-candidate	.
+cas	tests/infrastructure/p17-cli-compatibility.cs	22	literal-argv-candidate	.
+host	tests/infrastructure/p17-cli-compatibility.cs	22	literal-argv-candidate	.
+history	tests/infrastructure/p17-cli-compatibility.cs	22	literal-argv-candidate	.
+env	tests/infrastructure/p17-cli-compatibility.cs	23	literal-argv-candidate	.
+tooling	tests/infrastructure/p17-cli-compatibility.cs	23	literal-argv-candidate	.
+setup	tests/infrastructure/p17-cli-compatibility.cs	23	literal-argv-candidate	.
+tooling node	tests/infrastructure/p17-cli-compatibility.cs	24	literal-argv-candidate	.
+tooling dotnet	tests/infrastructure/p17-cli-compatibility.cs	24	literal-argv-candidate	.
+tooling vscode	tests/infrastructure/p17-cli-compatibility.cs	24	literal-argv-candidate	.
+dagflow profile	tests/infrastructure/p17-cli-compatibility.cs	25	literal-argv-candidate	.
+profile	tests/infrastructure/p17-cli-compatibility.cs	25	literal-argv-candidate	.
+profile	tests/infrastructure/p17-cli-compatibility.cs	25	literal-argv-candidate	.
+profile	tests/infrastructure/p17-cli-compatibility.cs	25	literal-argv-candidate	.
+new	tests/infrastructure/p17-cli-compatibility.cs	26	literal-argv-candidate	.
+restore	tests/infrastructure/p17-cli-compatibility.cs	26	literal-argv-candidate	.
+inspect	tests/infrastructure/p17-cli-compatibility.cs	26	literal-argv-candidate	.
+doctor	tests/infrastructure/p17-cli-compatibility.cs	26	literal-argv-candidate	.
+configure	tests/infrastructure/p17-cli-compatibility.cs	27	literal-argv-candidate	.
+build	tests/infrastructure/p17-cli-compatibility.cs	27	literal-argv-candidate	.
+test	tests/infrastructure/p17-cli-compatibility.cs	27	literal-argv-candidate	.
+run	tests/infrastructure/p17-cli-compatibility.cs	27	literal-argv-candidate	.
+benchmark	tests/infrastructure/p17-cli-compatibility.cs	28	literal-argv-candidate	.
+pack	tests/infrastructure/p17-cli-compatibility.cs	28	literal-argv-candidate	.
+dagflow	tests/infrastructure/p17-cli-compatibility.cs	28	literal-argv-candidate	.
+mutation	tests/infrastructure/p17-cli-compatibility.cs	29	literal-argv-candidate	.
+weak-memory	tests/infrastructure/p17-cli-compatibility.cs	29	literal-argv-candidate	.
+fuzz	tests/infrastructure/p17-cli-compatibility.cs	29	literal-argv-candidate	.
+context inspect	tests/infrastructure/p17-cli-compatibility.cs	30	literal-argv-candidate	.
+context inspect	tests/infrastructure/p17-cli-compatibility.cs	30	literal-argv-candidate	.
+context inspect	tests/infrastructure/p17-cli-compatibility.cs	31	literal-argv-candidate	.
+context inspect	tests/infrastructure/p17-cli-compatibility.cs	31	literal-argv-candidate	.
+context inspect	tests/infrastructure/p17-cli-compatibility.cs	32	literal-argv-candidate	.
+plugin author	tests/infrastructure/p17-cli-compatibility.cs	32	literal-argv-candidate	.
+workspace	tests/infrastructure/p17-cli-compatibility.cs	33	literal-argv-candidate	.
+workflow	tests/infrastructure/p17-cli-compatibility.cs	33	literal-argv-candidate	.
+workflow node	tests/infrastructure/p17-cli-compatibility.cs	34	literal-argv-candidate	.
+workflow docker	tests/infrastructure/p17-cli-compatibility.cs	34	literal-argv-candidate	.
+workflow dotnet	tests/infrastructure/p17-cli-compatibility.cs	35	literal-argv-candidate	.
+target	tests/infrastructure/p17-cli-compatibility.cs	35	literal-argv-candidate	.
+workspace	tests/infrastructure/p17-cli-compatibility.cs	57	literal-argv-candidate	.
+workspace	tests/infrastructure/p17-cli-compatibility.cs	67	literal-argv-candidate	.
+run	tests/infrastructure/profile-live/P11-LINUX-QUALIFICATION.md	36	text-call-candidate	dotnet run --project tests/CMakeWorkflow.Profiling.Tests -c Release -p:TreatWarningsAsErrors=true -- --p11-qualification-tests
+run	tests/infrastructure/progress/run-tests.sh	44	text-call-candidate	"$cli" workflow run "$fixture/workflow.json" \\
+workflow	tests/infrastructure/progress/run-tests.sh	58	text-call-candidate	echo "FAIL: CLI workflow failed. stderr:" >&2
+target	tests/infrastructure/progress/run-tests.sh	71	text-call-candidate	echo "PASS CLI E2E: observed live heartbeat while silent CMake/Ninja target was still running"
+project	tests/infrastructure/project-sdk/run-p1-tests.sh	17	text-call-candidate	"${cli[@]}" project sdk plan "$1" > "$root/plan.json" 2> "$root/plan.err"
+project	tests/infrastructure/project-sdk/run-p1-tests.sh	20	text-call-candidate	"${cli[@]}" project sdk list | grep -q 'Native.Application 1.1.0'
+new	tests/infrastructure/project-sdk/run-p1-tests.sh	21	text-call-candidate	"${cli[@]}" project new application SdkApp "$project"
+project	tests/infrastructure/project-sdk/run-p1-tests.sh	22	text-call-candidate	"${cli[@]}" project sdk verify "$project"
+project	tests/infrastructure/project-sdk/run-p1-tests.sh	33	text-call-candidate	reject "${cli[@]}" project sdk verify "$project"
+project	tests/infrastructure/project-sdk/run-p1-tests.sh	34	text-call-candidate	reject "${cli[@]}" project sdk lock "$project" --plan-sha "$old"
+project	tests/infrastructure/project-sdk/run-p1-tests.sh	39	text-call-candidate	"${cli[@]}" project sdk lock "$project" --plan-sha "$new"
+project	tests/infrastructure/project-sdk/run-p1-tests.sh	40	text-call-candidate	"${cli[@]}" project sdk verify "$project"
+project	tests/infrastructure/project-sdk/run-p1-tests.sh	54	text-call-candidate	"${cli[@]}" project sdk verify "$root/relocated"
+project	tests/infrastructure/project-sdk/run-p1-tests.sh	57	text-call-candidate	reject "${cli[@]}" project sdk verify "$project"
+project	tests/infrastructure/project-sdk/run-p1-tests.sh	61	text-call-candidate	reject "${cli[@]}" project sdk verify "$project"
+project	tests/infrastructure/project-sdk/run-p1-tests.sh	64	text-call-candidate	reject "${cli[@]}" project sdk plan "$project"
+project	tests/infrastructure/project-sdk/run-p1-tests.sh	66	text-call-candidate	reject "${cli[@]}" project sdk plan "$project"
+project	tests/infrastructure/project-sdk/run-p1-tests.sh	69	text-call-candidate	reject "${cli[@]}" project sdk plan "$project"
+project	tests/infrastructure/project-sdk/run-p1-tests.sh	72	text-call-candidate	"${cli[@]}" project sdk verify "$project"
+project	tests/infrastructure/project-sdk/run-p1-tests.sh	75	text-call-candidate	reject "${cli[@]}" project sdk plan "$project"
+project	tests/infrastructure/project-sdk/run-p1-tests.sh	78	text-call-candidate	reject "${cli[@]}" project sdk plan "$project"
+project	tests/infrastructure/project-sdk/run-p1-tests.sh	81	text-call-candidate	reject "${cli[@]}" project sdk plan "$project"
+new	tests/infrastructure/project-sdk/run-p1-tests.sh	83	text-call-candidate	"${cli[@]}" project new library SdkLib "$root/lib"
+project	tests/infrastructure/project-sdk/run-p1-tests.sh	84	text-call-candidate	"${cli[@]}" project sdk verify "$root/lib"
+new	tests/infrastructure/project-sdk/run-tests.sh	11	text-call-candidate	"${cli[@]}" project new library SampleLib "$root/lib" --environment-lock "$lock"
+new	tests/infrastructure/project-sdk/run-tests.sh	13	text-call-candidate	"${cli[@]}" project new application Experimental "$root/app"
+new	tests/infrastructure/project-sdk/run-tests.sh	14	text-call-candidate	if "${cli[@]}" project new application Other "$root/app"; then
+new	tests/infrastructure/project-sdk/run-tests.sh	17	text-call-candidate	if "${cli[@]}" project new library '../escape' "$root/invalid"; then
+run	tests/infrastructure/project-sdk/run-tests.sh	25	text-call-candidate	"${cli[@]}" workflow run "$root/$project/workflow.json" --results-dir "$root/results-$project" --no-history
+workflow	tests/infrastructure/project-sdk/run-tests.sh	28	text-call-candidate	"${cli[@]}" workflow plan "$root/lib/workflow.managed.json" --json
+project	tests/infrastructure/project-sdk/run-tests.sh	29	text-call-candidate	"${cli[@]}" project sdk workflow "$root/lib" > "$root/lib/resolved.json"
+workflow	tests/infrastructure/project-sdk/run-tests.sh	30	text-call-candidate	"${cli[@]}" workflow plan "$root/lib/resolved.json" --json
+tooling	tests/infrastructure/project-sdk/run-tests.sh	48	text-call-candidate	"${cli[@]}" tooling list --json | grep -q '"packaging"'
+pack	tests/infrastructure/scripting/ssh-test.sh	13	text-call-candidate	dotnet pack "src/CMakeWorkflow.$package/CMakeWorkflow.$package.csproj" -c Release \\
+script	tests/infrastructure/scripting/ssh-test.sh	44	text-call-candidate	if "$cli" script plan "$local_source/workflow.cs" "${connection[@]}" "${options[@]}" \\
+script	tests/infrastructure/scripting/ssh-test.sh	53	text-call-candidate	"$cli" script plan "$local_source/workflow.cs" "${connection[@]}" "${options[@]}" \\
+script	tests/infrastructure/scripting/ssh-test.sh	57	text-call-candidate	"$cli" script run-legacy "$local_source/workflow.cs" "${connection[@]}" "${options[@]}" \\
+remote	tests/infrastructure/scripting/ssh-test.sh	61	text-call-candidate	found="$("$cli" remote find "${connection[@]}" --remote-executable "$CMWF_SSHNET_EXE" --request-id script-lost-start)"
+remote	tests/infrastructure/scripting/ssh-test.sh	63	text-call-candidate	"$cli" remote report "${connection[@]}" --remote-executable "$CMWF_SSHNET_EXE" --operation "$recorded" |
+project	tests/infrastructure/sdk-ecosystem/run-tests.sh	23	text-call-candidate	"$cli" project config plan "$project" "$@" > "$project/plan.json" 2> "$root/plan.err"
+project	tests/infrastructure/sdk-ecosystem/run-tests.sh	26	text-call-candidate	"$cli" project config lock "$project" "$@" --plan-sha "$digest"
+project	tests/infrastructure/sdk-ecosystem/run-tests.sh	27	text-call-candidate	"$cli" project config workflow "$project" "$@" > "$project/variants.json"
+run	tests/infrastructure/sdk-ecosystem/run-tests.sh	28	text-call-candidate	"$cli" workflow run "$project/variants.json" --jobs 2 --no-history --results-dir "$project/results"
+project	tests/infrastructure/sdk-ecosystem/run-tests.sh	35	text-call-candidate	"$cli" project sdk list --json | jq -e '
+project	tests/infrastructure/sdk-ecosystem/run-tests.sh	39	text-call-candidate	"$cli" project sdk show Native.Interop --version 1.0.0 --json | jq -e '.languages == ["C","CXX"]'
+new	tests/infrastructure/sdk-ecosystem/run-tests.sh	40	text-call-candidate	reject 'unsupported exact SDK version' "$cli" project new runtime Bad "$root/bad" --sdk-version 9.9.9
+new	tests/infrastructure/sdk-ecosystem/run-tests.sh	41	text-call-candidate	reject 'Unknown or abstract SDK' "$cli" project new Native.Base Bad "$root/bad"
+new	tests/infrastructure/sdk-ecosystem/run-tests.sh	42	text-call-candidate	reject 'unsupported-sdk-provider' "$cli" project new embedded Firmware "$root/embedded" --variants
+new	tests/infrastructure/sdk-ecosystem/run-tests.sh	46	text-call-candidate	"$cli" project new runtime Batch "$runtime" --variants
+project	tests/infrastructure/sdk-ecosystem/run-tests.sh	47	text-call-candidate	"$cli" project sdk verify "$runtime"
+new	tests/infrastructure/sdk-ecosystem/run-tests.sh	48	text-call-candidate	reject 'Project directory must not exist' "$cli" project new runtime Batch "$runtime"
+project	tests/infrastructure/sdk-ecosystem/run-tests.sh	49	text-call-candidate	"$cli" project sdk requirements "$runtime" | jq -e 'any(.requirements[]; .name == "Threads")'
+project	tests/infrastructure/sdk-ecosystem/run-tests.sh	57	text-call-candidate	"$cli" project config verify "$root/relocated" --matrix
+benchmark	tests/infrastructure/sdk-ecosystem/run-tests.sh	80	text-call-candidate	"$cli" workflow generate benchmark --build-dir "$runtime/out/build/release" --target Batch_bench \\
+run	tests/infrastructure/sdk-ecosystem/run-tests.sh	82	text-call-candidate	"$cli" workflow run "$runtime/bench.json" --results-dir "$runtime/measurements"
+run	tests/infrastructure/sdk-ecosystem/run-tests.sh	84	text-call-candidate	"$cli" workflow run "$runtime/bench.json" --results-dir "$runtime/candidate"
+test	tests/infrastructure/sdk-ecosystem/run-tests.sh	85	text-call-candidate	test -s "$CMAKEWORKFLOW_HISTORY_DB"
+history	tests/infrastructure/sdk-ecosystem/run-tests.sh	86	text-call-candidate	"$cli" history runs --status succeeded --limit 2 --json > "$root/bench-history.json"
+history	tests/infrastructure/sdk-ecosystem/run-tests.sh	90	text-call-candidate	"$cli" history compare "$baseline" "$candidate" --json | jq -e 'type == "array" and length > 0'
+project	tests/infrastructure/sdk-ecosystem/run-tests.sh	94	text-call-candidate	reject 'Vendored SDK module differs' "$cli" project sdk verify "$runtime"
+workflow	tests/infrastructure/sdk-ecosystem/run-tests.sh	95	text-call-candidate	reject 'configuration-input-changed' "$cli" workflow plan "$runtime/variants.json"
+new	tests/infrastructure/sdk-ecosystem/run-tests.sh	99	text-call-candidate	"$cli" project new interop Abi "$interop" --variants
+new	tests/infrastructure/sdk-ecosystem/run-tests.sh	113	text-call-candidate	"$cli" project new runtime Managed "$managed" --environment-lock "$P4_ENV_LOCK" --variants
+new	tests/infrastructure/sdk-ecosystem/run-tests.sh	123	text-call-candidate	"$cli" project new qt Panel "$project" --variants
+new	tests/infrastructure/sdk-ecosystem/run-tests.sh	125	text-call-candidate	reject 'unsupported-sdk-environment' "$cli" project new qt Panel "$root/no-managed-qt" \\
+new	tests/infrastructure/sdk-ecosystem/run-tests.sh	139	text-call-candidate	"$cli" project new graphics Compute "$project" --variants
+new	tests/infrastructure/sdk-ecosystem/windows.ps1	8	text-call-candidate	& $cliPath project new runtime WinRuntime $runtime --variants
+new	tests/infrastructure/sdk-ecosystem/windows.ps1	16	text-call-candidate	& $cliPath project new interop WinInterop $interop --sdk-version 1.0.0 --variants
+host	tests/infrastructure/sshnet/entrypoint.sh	24	text-call-candidate	runuser -u cmwf -- /opt/cmwf/CMakeWorkflow host serve \\
+experiment	tests/infrastructure/sshnet/experiment-upstream.sh	9	text-call-candidate	plan=$("$cli" experiment plan --legacy --repo "$repo" --ref "$commit" \\
+experiment	tests/infrastructure/sshnet/experiment-upstream.sh	16	text-call-candidate	if ! "$cli" experiment run --plan "$plan" --approve --wait-seconds 600; then
+experiment	tests/infrastructure/sshnet/experiment-upstream.sh	27	text-call-candidate	"$cli" experiment download "$plan" --artifact "$artifact" --output "$plan_dir/upstream-ctest.stdout"
+experiment	tests/infrastructure/sshnet/experiment-vcpkg-upstream.sh	30	text-call-candidate	plan=$("$cli" experiment plan --legacy --repo "file://$project" --ref "$commit" \\
+experiment	tests/infrastructure/sshnet/experiment-vcpkg-upstream.sh	36	text-call-candidate	"$cli" experiment deps plan "$plan" > "$dir/dependencies.log"
+experiment	tests/infrastructure/sshnet/experiment-vcpkg-upstream.sh	38	text-call-candidate	"$cli" experiment deps apply "$plan" --approve --plan-sha "$sha"
+experiment	tests/infrastructure/sshnet/experiment-vcpkg-upstream.sh	39	text-call-candidate	if ! "$cli" experiment run --plan "$plan" --approve --wait-seconds 120; then
+experiment	tests/infrastructure/sshnet/experiment-vcpkg-upstream.sh	42	text-call-candidate	"$cli" experiment download "$plan" --artifact "stdout:$node" --output "$dir/$node.stdout"
+experiment	tests/infrastructure/sshnet/experiment-vcpkg-upstream.sh	54	text-call-candidate	"$cli" experiment download "$plan" --artifact "$artifact" --output "$dir/benchmark.stdout"
+experiment	tests/infrastructure/sshnet/experiment-vcpkg.sh	36	text-call-candidate	plan=$("$cli" experiment plan --legacy "${args[@]}" | awk '/^Plan ID / {print $3}')
+experiment	tests/infrastructure/sshnet/experiment-vcpkg.sh	40	text-call-candidate	if "$cli" experiment plan --legacy "${args[@]}" >"$dir/baseline.log" 2>&1; then exit 1; fi
+experiment	tests/infrastructure/sshnet/experiment-vcpkg.sh	42	text-call-candidate	"$cli" experiment deps plan "$plan" > "$dir/dependencies.log"
+experiment	tests/infrastructure/sshnet/experiment-vcpkg.sh	45	text-call-candidate	if "$cli" experiment run --plan "$plan" --approve >"$dir/missing.log" 2>&1; then exit 1; fi
+experiment	tests/infrastructure/sshnet/experiment-vcpkg.sh	47	text-call-candidate	if "$cli" experiment deps apply "$plan" --approve --plan-sha "$(printf '%064d' 0)" >"$dir/wrong.log" 2>&1; then exit 1; fi
+experiment	tests/infrastructure/sshnet/experiment-vcpkg.sh	50	text-call-candidate	if "$cli" experiment deps apply "$plan" --approve --plan-sha "$sha" >"$dir/source-changed.log" 2>&1; then exit 1; fi
+experiment	tests/infrastructure/sshnet/experiment-vcpkg.sh	97	text-call-candidate	if "$cli" experiment run --plan "$plan" --approve --wait-seconds 120 >"$dir/lost.log" 2>&1; then exit 1; fi
+experiment	tests/infrastructure/sshnet/experiment-vcpkg.sh	99	text-call-candidate	"$cli" experiment report "$plan" --wait-seconds 120
+experiment	tests/infrastructure/sshnet/experiment-vcpkg.sh	102	text-call-candidate	"$cli" experiment run --plan "$plan" --approve --wait-seconds 120
+experiment	tests/infrastructure/sshnet/experiment-vcpkg.sh	112	text-call-candidate	"$cli" experiment download "$plan" --artifact "$artifact" --output "$dir/benchmark.stdout"
+experiment	tests/infrastructure/sshnet/experiment.sh	23	text-call-candidate	plan=$("$cli" experiment plan --legacy "${plan_args[@]}" --ref main | awk '/^Plan ID / {print $3}')
+experiment	tests/infrastructure/sshnet/experiment.sh	26	text-call-candidate	other=$("$cli" experiment plan --legacy "${plan_args[@]}" --ref "$revision" | awk '/^Plan ID / {print $3}')
+experiment	tests/infrastructure/sshnet/experiment.sh	38	text-call-candidate	if "$cli" experiment plan --legacy "${plan_args[@]}" --ref main >"$plan_dir/unsupported.log" 2>&1; then
+experiment	tests/infrastructure/sshnet/experiment.sh	43	text-call-candidate	if "$cli" experiment run --plan "$plan" >"$plan_dir/unapproved.log" 2>&1; then
+experiment	tests/infrastructure/sshnet/experiment.sh	47	text-call-candidate	"$cli" experiment report "$plan" | grep -F 'pending approval'
+experiment	tests/infrastructure/sshnet/experiment.sh	50	text-call-candidate	if "$cli" experiment run --plan "$plan" --approve >"$plan_dir/tampered.log" 2>&1; then
+experiment	tests/infrastructure/sshnet/experiment.sh	59	text-call-candidate	if "$cli" experiment run --plan "$plan" --approve >"$plan_dir/bad-source.log" 2>&1; then
+experiment	tests/infrastructure/sshnet/experiment.sh	66	text-call-candidate	if timeout 45s "$cli" experiment run --plan "$plan" --approve >"$plan_dir/upload-lost.log" 2>&1; then
+experiment	tests/infrastructure/sshnet/experiment.sh	74	text-call-candidate	if timeout 45s "$cli" experiment run --plan "$plan" --approve >"$plan_dir/lost.log" 2>&1; then
+experiment	tests/infrastructure/sshnet/experiment.sh	84	text-call-candidate	if ! timeout 90s "$cli" experiment report "$plan" --wait-seconds 60; then
+experiment	tests/infrastructure/sshnet/experiment.sh	89	text-call-candidate	"$cli" experiment run --plan "$plan" --approve --wait-seconds 0
+experiment	tests/infrastructure/sshnet/experiment.sh	100	text-call-candidate	"$cli" experiment download "$plan" --artifact "$artifact" --output "$plan_dir/benchmark.stdout"
+remote	tests/infrastructure/sshnet/experiment.sh	106	text-call-candidate	history=$("$cli" remote history-status --transport sshnet --host "$CMWF_SSHNET_HOST" \\
+experiment	tests/infrastructure/sshnet/experiment.sh	126	text-call-candidate	if "$cli" experiment plan --legacy "${pool_args[@]}" --min-cpus 2147483647 > "$plan_dir/pool-insufficient.log" 2>&1; then
+experiment	tests/infrastructure/sshnet/experiment.sh	131	text-call-candidate	candidate=$("$cli" experiment plan --legacy "${pool_args[@]}" --min-cpus 1 2>"$plan_dir/pool-selection.log" | awk '/^Plan ID / {print $3}')
+experiment	tests/infrastructure/sshnet/experiment.sh	137	text-call-candidate	"$cli" experiment run --plan "$plan" --plan "$candidate" --approve --wait-seconds 60
+experiment	tests/infrastructure/sshnet/experiment.sh	139	text-call-candidate	"$cli" experiment compare "$plan" "$candidate" --threshold-percent 30 > "$plan_dir/compare.log" || comparison_status=$?
+host	tests/infrastructure/sshnet/run-tests.sh	38	text-call-candidate	# The Docker image supplies the .NET runtime; the CLI is built on the host and
+build	tests/infrastructure/sshnet/run-tests.sh	47	text-call-candidate	dotnet build tests/CMakeWorkflow.Host.Tests/CMakeWorkflow.Host.Tests.csproj -c Release -m:2 -nr:false
+test	tests/infrastructure/sshnet/run-tests.sh	59	text-call-candidate	if ! docker exec "$container" runuser -u cmwf -- test -x /opt/cmwf/CMakeWorkflow; then
+build	tests/infrastructure/sshnet/run-tests.sh	104	text-call-candidate	dotnet build tests/CMakeWorkflow.Developer.AotSmoke/CMakeWorkflow.Developer.AotSmoke.csproj -c Release -m:2 -nr:false
+build	tests/infrastructure/sshnet/run-tests.sh	175	text-call-candidate	dotnet build tests/CMakeWorkflow.Host.Tests -c Release -r linux-x64 -warnaserror -m:2 -nr:false
+tooling	tests/infrastructure/sshnet/toolchain-v2.sh	10	text-call-candidate	sha=$("${host_cli[@]}" tooling resolve --profile linux-clang | jq -er '.environmentSha256')
+tooling	tests/infrastructure/sshnet/toolchain-v2.sh	11	text-call-candidate	"${host_cli[@]}" tooling lock --profile linux-clang --approve-sha "$sha"
+new	tests/infrastructure/sshnet/toolchain-v2.sh	12	text-call-candidate	"${host_cli[@]}" project new application ManagedV2 "$project" --environment-lock "$sha"
+remote	tests/infrastructure/sshnet/toolchain-v2.sh	15	text-call-candidate	operation=$("$cli" remote start "${remote_options[@]}" --request-id sdk-v2 --manifest "$manifest" \\
+remote	tests/infrastructure/sshnet/toolchain-v2.sh	18	text-call-candidate	state=$("$cli" remote status "${remote_options[@]}" --operation "$operation" | jq -er '.state')
+remote	tests/infrastructure/sshnet/toolchain-v2.sh	26	text-call-candidate	"$cli" remote report "${remote_options[@]}" --operation "$operation" |
+tooling	tests/infrastructure/toolchain-p2/run-tests.sh	14	text-call-candidate	"$cli" tooling catalog >"$root/catalog.json"
+tooling	tests/infrastructure/toolchain-p2/run-tests.sh	16	text-call-candidate	reject "$cli" tooling resolve --profile linux-clang
+tooling	tests/infrastructure/toolchain-p2/run-tests.sh	19	text-call-candidate	reject "$cli" tooling resolve --profile linux-clang --target-arch arm64
+tooling	tests/infrastructure/toolchain-p2/run-tests.sh	21	text-call-candidate	reject "$cli" tooling resolve --profile linux-clang --version ninja=missing
+tooling	tests/infrastructure/toolchain-p2/run-tests.sh	29	text-call-candidate	"$cli" tooling resolve --profile linux-clang >"$root/resolution.json"
+tooling	tests/infrastructure/toolchain-p2/run-tests.sh	33	text-call-candidate	"$cli" tooling lock --profile linux-clang --approve-sha "$sha"
+tooling	tests/infrastructure/toolchain-p2/run-tests.sh	36	text-call-candidate	"$cli" tooling verify --environment-lock "$sha"
+doctor	tests/infrastructure/toolchain-p2/run-tests.sh	37	text-call-candidate	cpack=$("$cli" tooling doctor --profile packaging --tool-policy ManagedOnly --json |
+new	tests/infrastructure/toolchain-p2/run-tests.sh	40	text-call-candidate	"$cli" project new "$type" Sample "$root/$type" --environment-lock "$sha"
+project	tests/infrastructure/toolchain-p2/run-tests.sh	41	text-call-candidate	"$cli" project sdk workflow "$root/$type" >"$root/$type/resolved.json"
+run	tests/infrastructure/toolchain-p2/run-tests.sh	42	text-call-candidate	"$cli" workflow run "$root/$type/resolved.json" --results-dir "$root/results-$type" --no-history
+run	tests/infrastructure/toolchain-p2/run-tests.sh	49	text-call-candidate	reject "$cli" workflow run "$root/$type/wrong-generator.json" --results-dir "$root/wrong-$type" --no-history
+run	tests/infrastructure/toolchain-p2/run-tests.sh	56	text-call-candidate	"$recovery_cli" workflow run "$root/library/resolved.json" --results-dir "$root/recovery" --no-history \\
+workflow	tests/infrastructure/toolchain-p2/run-tests.sh	70	text-call-candidate	"$recovery_cli" workflow resume "$run_dir" || status=$?
+build	tests/infrastructure/toolchain-p2/run-tests.sh	77	text-call-candidate	"$recovery_cli" workflow reconcile "$run_dir" --decision retry --reason 'Fixture stopped before build dispatch' \\
+workflow	tests/infrastructure/toolchain-p2/run-tests.sh	79	text-call-candidate	CMAKEWORKFLOW_TOOL_STORE="$root/missing-store" reject "$recovery_cli" workflow resume "$run_dir"
+workflow	tests/infrastructure/toolchain-p2/run-tests.sh	80	text-call-candidate	"$recovery_cli" workflow resume "$run_dir"
+test	tests/infrastructure/windows-toolchain/Test-CMakeWorkflow-WindowsToolchain.ps1	4	text-call-candidate	End-to-end smoke test for CMakeWorkflow's explicit Windows toolchain binding.
+run	tests/infrastructure/windows-toolchain/Test-CMakeWorkflow-WindowsToolchain.ps1	305	text-call-candidate	& $dotnet $cliDll workflow run $manifestPath --results-dir $resultsDir --json --no-history
+run	tests/infrastructure/windows-toolchain/Test-CMakeWorkflow-WindowsToolchain.ps1	376	text-call-candidate	& $dotnet $cliDll workflow run $alternateManifest --results-dir (Join-Path $workDir 'results-compiler-drift') --json --no-history
+run	tests/infrastructure/windows-toolchain/Test-CMakeWorkflow-WindowsToolchain.ps1	395	text-call-candidate	& $dotnet $cliDll workflow run $driftManifest --results-dir $driftResults --json --no-history
+test	tests/infrastructure/windows-toolchain/windows-test.ps1	4	text-call-candidate	End-to-end smoke test for CMakeWorkflow's explicit Windows toolchain binding.
+run	tests/infrastructure/windows-toolchain/windows-test.ps1	305	text-call-candidate	& $dotnet $cliDll workflow run $manifestPath --results-dir $resultsDir --json --no-history
+run	tests/infrastructure/windows-toolchain/windows-test.ps1	376	text-call-candidate	& $dotnet $cliDll workflow run $alternateManifest --results-dir (Join-Path $workDir 'results-compiler-drift') --json --no-history
+run	tests/infrastructure/windows-toolchain/windows-test.ps1	395	text-call-candidate	& $dotnet $cliDll workflow run $driftManifest --results-dir $driftResults --json --no-history
+build	tools/scripts/provision-compose.cs	81	literal-argv-candidate	.

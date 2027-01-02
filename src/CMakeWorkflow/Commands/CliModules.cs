@@ -1,3 +1,5 @@
+using CMakeWorkflow.Storage.Documents.Workspaces;
+using CMakeWorkflow.Application;
 using CMakeWorkflow.Campaigns;
 using CMakeWorkflow.CMake.Build;
 using CMakeWorkflow.CMake.Toolchains;
@@ -74,12 +76,12 @@ internal sealed class CMakeCliModule() : CliModule("cmwf.cli.cmake", "cmwf.cli.t
     }
 }
 
-internal sealed class WorkflowCliModule() : CliModule("cmwf.cli.workflow", "cmwf.cli.cmake", "cmwf.cli.profile")
+internal sealed class WorkflowCliModule() : CliModule("cmwf.cli.workflow", "cmwf.cli.cmake", "cmwf.cli.profile", "cmwf.application.deployment-storage")
 {
     protected override void Register(IServiceCollection services)
     {
         _ = services.AddScoped(scope => new WorkflowCliCommand(scope.GetRequiredService<IWorkflowOperationExecutor>(),
-            scope.GetRequiredService<IWorkflowToolchainProvider>()));
+            scope.GetRequiredService<IWorkflowToolchainProvider>(), scope.GetRequiredService<IDeploymentStorageAdministration>()));
         services.AddRoute("workflow", (scope, args, ct) => scope.GetRequiredService<WorkflowCliCommand>().ExecuteAsync(args, ct));
     }
 }
@@ -116,13 +118,14 @@ internal sealed class DockerCliModule() : CliModule("cmwf.cli.docker", "cmwf.cli
         services.AddRoute("workflow docker", ProcessWorkflowCommand.DockerAsync);
 }
 
-internal sealed class WorkspaceCliModule() : CliModule("cmwf.cli.workspace", "cmwf.cli.cmake", "cmwf.cli.node", "cmwf.cli.dotnet")
+internal sealed class WorkspaceCliModule() : CliModule("cmwf.cli.workspace", "cmwf.cli.cmake", "cmwf.cli.node", "cmwf.cli.dotnet", "cmwf.application.workspace")
 {
     protected override void Register(IServiceCollection services)
     {
         _ = services.AddSingleton(scope => new EcosystemProviders([.. scope.GetServices<IEcosystemProvider>()]));
         _ = services.AddScoped(scope => new WorkspaceCommand(scope.GetRequiredService<NodeWorkspaceCommand>(),
-            scope.GetRequiredService<DotNetWorkspaceCommand>(), scope.GetRequiredService<EcosystemProviders>()));
+            scope.GetRequiredService<DotNetWorkspaceCommand>(), scope.GetRequiredService<EcosystemProviders>(),
+            scope.GetRequiredService<Func<string?, WorkspaceCatalog>>()));
         services.AddRoute("workspace", (scope, args, ct) => scope.GetRequiredService<WorkspaceCommand>().ExecuteAsync(args, ct));
     }
 }
@@ -173,31 +176,31 @@ internal sealed class HistoryCliModule() : CliModule("cmwf.cli.history")
             : throw new ArgumentException("history --html requires an output path ending in .html.");
 }
 
-internal sealed class PipelineCliModule() : CliModule("cmwf.cli.pipeline")
+internal sealed class PipelineCliModule() : CliModule("cmwf.cli.pipeline", "cmwf.application.pipeline-storage")
 {
     protected override void Register(IServiceCollection services) =>
-        services.AddRoute("pipeline", PipelineStorageCommand.ExecuteAsync);
+        services.AddRoute("pipeline", (scope, args, ct) => PipelineStorageCommand.ExecuteAsync(scope.GetRequiredService<IPipelineStorageAdministration>(), args, ct));
 }
 
-internal sealed class RemoteCliModule() : CliModule("cmwf.cli.remote")
+internal sealed class RemoteCliModule() : CliModule("cmwf.cli.remote", "cmwf.application.artifacts")
 {
     protected override void Register(IServiceCollection services)
     {
-        services.AddRoute("remote", RemoteCommand.ExecuteAsync);
-        services.AddRoute("cas", ArtifactCasCommand.ExecuteAsync);
+        services.AddRoute("remote", (scope, args, ct) => RemoteCommand.ExecuteAsync(scope.GetRequiredService<Func<string, ArtifactCas>>(), args, ct));
+        services.AddRoute("cas", (scope, args, ct) => ArtifactCasCommand.ExecuteAsync(scope.GetRequiredService<Func<string, ArtifactCas>>(), args, ct));
     }
 }
 
-internal sealed class ScriptingCliModule() : CliModule("cmwf.cli.scripting", "cmwf.cli.workflow")
+internal sealed class ScriptingCliModule() : CliModule("cmwf.cli.scripting", "cmwf.cli.workflow", "cmwf.application.plugins", "cmwf.application.scripting")
 {
     protected override void Register(IServiceCollection services)
     {
-        services.AddRoute("script", ScriptCommand.ExecuteAsync);
-        _ = services.AddScoped<IApplicationCommand<PluginAuthorArguments, PluginAuthorResult>>(_ => new PluginCommand());
+        services.AddRoute("script", (scope, args, ct) => new ScriptCommand(scope.GetRequiredService<IWorkflowScriptService>()).ExecuteAsync(args, ct));
+        _ = services.AddScoped<IApplicationCommand<PluginAuthorArguments, PluginAuthorResult>>(scope => new PluginCommand(scope.GetRequiredService<ITrustedPluginService>()));
         services.AddTypedRoute<PluginAuthorArguments, PluginAuthorResult>("plugin author", TypedCliCommands.AuthorAsync);
-        _ = services.AddScoped<IApplicationCommand<PluginDiscoveryArguments, IReadOnlyList<ModuleDescriptor>>>(_ => new PluginDiscoveryOperation());
-        _ = services.AddScoped<IApplicationCommand<PluginInvokeArguments, TextCommandResult>>(_ => new PluginInvokeOperation());
-        _ = services.AddScoped<IApplicationCommand<PluginComposeArguments, string>>(_ => new PluginComposeOperation());
+        _ = services.AddScoped<IApplicationCommand<PluginDiscoveryArguments, IReadOnlyList<ModuleDescriptor>>>(scope => new PluginDiscoveryOperation(scope.GetRequiredService<ITrustedPluginService>()));
+        _ = services.AddScoped<IApplicationCommand<PluginInvokeArguments, TextCommandResult>>(scope => new PluginInvokeOperation(scope.GetRequiredService<ITrustedPluginService>()));
+        _ = services.AddScoped<IApplicationCommand<PluginComposeArguments, string>>(scope => new PluginComposeOperation(scope.GetRequiredService<ITrustedPluginService>()));
         services.AddTypedRoute<PluginDiscoveryArguments, IReadOnlyList<ModuleDescriptor>>("plugin discover", PluginExtensionCommand.DiscoverAsync);
         services.AddTypedRoute<PluginInvokeArguments, TextCommandResult>("plugin invoke", PluginExtensionCommand.InvokeAsync);
         services.AddTypedRoute<PluginComposeArguments, string>("plugin compose-binary", PluginExtensionCommand.ComposeBinaryAsync);

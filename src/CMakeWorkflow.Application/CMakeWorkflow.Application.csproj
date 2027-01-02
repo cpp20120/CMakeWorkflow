@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Description>Managed controller application services for CMakeWorkflow, independent of user CLI routing.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="README.md" Pack="true" PackagePath="/"/>
+    <InternalsVisibleTo Include="CMakeWorkflow"/>
+    <PackageReference Include="Microsoft.Extensions.Hosting"/>
+    <ProjectReference Include="../CMakeWorkflow.Framework/CMakeWorkflow.Framework.csproj"/>
+    <ProjectReference Include="../CMakeWorkflow.Client/CMakeWorkflow.Client.csproj"/>
+    <ProjectReference Include="../CMakeWorkflow.Developer/CMakeWorkflow.Developer.csproj"/>
+    <ProjectReference Include="../CMakeWorkflow.Scripting/CMakeWorkflow.Scripting.csproj"/>
+    <ProjectReference Include="../CMakeWorkflow.PluginSdk/CMakeWorkflow.PluginSdk.csproj"/>
+    <ProjectReference Include="../CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+    <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
+    <ProjectReference Include="../CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
+    <ProjectReference Include="../CMakeWorkflow.Operations.Persistence/CMakeWorkflow.Operations.Persistence.csproj"/>
+    <ProjectReference Include="../CMakeWorkflow.Workspace.Administration/CMakeWorkflow.Workspace.Administration.csproj"/>
+    <ProjectReference Include="../CMakeWorkflow.Storage.Documents/CMakeWorkflow.Storage.Documents.csproj"/>
+  </ItemGroup>
+</Project>

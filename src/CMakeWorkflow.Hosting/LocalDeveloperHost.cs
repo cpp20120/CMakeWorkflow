@@ -114,6 +114,35 @@ public sealed class LocalDeveloperHost : IAsyncDisposable
         }
     }
 
+    /// <summary>Waits for an owned workflow to settle, requesting bounded cleanup if the caller cancels.</summary>
+    /// <remarks>Only call this for an operation submitted under the caller's authority to this owned Host.
+    /// Unlike observing a remote handle, cancellation of the caller requests cancellation of the durable operation.
+    /// An unfinalized operation retains recovery state and is not reported as success.</remarks>
+    public async Task<OperationOverview> ObserveOwnedWorkflowAsync(string operationId, CancellationToken ct = default)
+    {
+        OperationOverview overview;
+        try
+        {
+            overview = await WaitForOperationAsync(operationId, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            using CancellationTokenSource cleanup = new(TimeSpan.FromSeconds(15));
+            WorkflowOperation operation = Client.Operations.GetHandle(operationId);
+            RecoverySnapshot recovery = await operation.InspectRecoveryAsync(cleanup.Token);
+            _ = await operation.RequestCancellationAsync(recovery.Revision, cleanup.Token);
+            _ = await WaitForOperationAsync(operationId, cleanup.Token);
+            throw;
+        }
+
+        if (overview.IsFinalized)
+        {
+            _ = await ObserveHistoryAsync(operationId, TimeSpan.FromSeconds(10), ct);
+        }
+
+        return overview;
+    }
+
     /// <summary>Observes Host indexing until it settles or the requested observation interval elapses.</summary>
     public async Task<HistoryIndexStatus> ObserveHistoryAsync(string operationId, TimeSpan observationInterval,
         CancellationToken ct = default)

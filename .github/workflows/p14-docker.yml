@@ -161,3 +161,96 @@ jobs:
           test "$(od -An -tu1 -N1 "$root/external.capnp" | tr -d ' ')" = 0
           dotnet "$cli" workflow docker run "$root" "$root/external.capnp" "$root/results-external" mixed-external-ci --jobs 3 | tee out/p17-external-report.json
           jq -e '.status == "succeeded" and .recoveryPhase == "finished" and .resumeCount == 0 and ([.nodes[].id] == ["cmake", "managed", "js", "up", "ready", "integration", "collect", "down"]) and all(.nodes[]; .status == "succeeded" and .exitCode == 0) and (.nodes[] | select(.id == "up") | .dependencies == ["cmake", "managed", "js"])' out/p17-external-report.json
+      - name: Qualify typed plugin controller from independent NuGet packages
+        shell: bash
+        run: |
+          version=0.18.0-preview.local8
+          feed="$PWD/out/p18-app-feed"
+          mkdir -p "$feed"
+          while IFS= read -r project; do
+            dotnet pack "$project" -c Release --no-build -m:1 -warnaserror "-p:PackageVersion=$version" -o "$feed" </dev/null
+          done < tools/scripts/p18-application-package-projects.txt
+          external=$(mktemp -d)
+          for example in ManagedCommands ComposePlan MixedWorkflowProvider; do
+            mkdir -p "$external/$example"
+            cp -a "examples/plugins/$example/." "$external/$example/"
+            dotnet publish "$external/$example/$example.csproj" -c Release --no-self-contained -m:1 -warnaserror "-p:FrameworkPackageVersion=$version" "-p:PluginPackageVersion=$version" "-p:RestoreAdditionalProjectSources=$feed" -o "$external/$example/published"
+          done
+          root="$PWD/examples/docker/mixed"
+          node=$(jq -r '.nodes[] | select(.id == "js") | .node.toolchainLock' "$root/mixed.json")
+          sdk=$(jq -r '.nodes[] | select(.id == "managed") | .dotNet.toolchainLock' "$root/mixed.json")
+          cli="$PWD/src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll"
+          dotnet "$cli" plugin author "$external/ComposePlan/published/ComposePlan.dll" "$root/p18-reference.json"
+          mkdir -p "$external/consumer"
+          cp -a examples/sdk/PluginController/. "$external/consumer/"
+          dotnet build "$external/consumer/PluginController.csproj" -c Release -m:1 -warnaserror "-p:ApplicationPackageVersion=$version" --source "$feed" --source https://api.nuget.org/v3/index.json
+          dotnet "$external/consumer/bin/Release/net10.0/PluginController.dll" "$external/ManagedCommands/published/ManagedCommands.dll" "$external/ComposePlan/published/ComposePlan.dll" "$external/MixedWorkflowProvider/published/MixedWorkflowProvider.dll" "$root" "$root/p18-reference.json" "$root/external.capnp" "$node" "$sdk"
+      - name: Qualify typed script controller with real native workflow and durable replay
+        shell: bash
+        run: |
+          version=0.18.0-preview.local8
+          feed="$PWD/out/p18-app-feed"
+          export RestoreAdditionalProjectSources="$feed"
+          external=$(mktemp -d)
+          workspace="$external/workspace"
+          mkdir -p "$workspace" "$external/consumer"
+          cp examples/scripting/native/CMakeLists.txt examples/scripting/native/CMakePresets.json examples/scripting/native/main.cpp "$workspace/"
+          cp -a examples/sdk/ScriptController/. "$external/consumer/"
+          dotnet build "$external/consumer/ScriptController.csproj" -c Release -m:1 -warnaserror "-p:ApplicationPackageVersion=$version" --source "$feed" --source https://api.nuget.org/v3/index.json
+          cli="$PWD/src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll"
+          endpoint="$external/host.sock"
+          dotnet "$cli" host serve --endpoint "$endpoint" > out/p18-script-host.log 2>&1 &
+          host_pid=$!
+          trap 'kill "$host_pid" 2>/dev/null || true; wait "$host_pid" 2>/dev/null || true' EXIT
+          for _ in {1..100}; do
+            [[ -S "$endpoint" ]] && break
+            sleep 0.1
+          done
+          test -S "$endpoint"
+          dotnet "$external/consumer/bin/Release/net10.0/ScriptController.dll" "$workspace" "$version" "$endpoint"
+      - name: Qualify independent offline artifact-store SDK
+        shell: bash
+        run: |
+          version=0.18.0-preview.local8
+          feed="$PWD/out/p18-app-feed"
+          external=$(mktemp -d)
+          cp -a examples/sdk/CasController/. "$external/"
+          dotnet build "$external/CasController.csproj" -c Release -m:1 -warnaserror "-p:ApplicationPackageVersion=$version" --source "$feed" --source https://api.nuget.org/v3/index.json
+          dotnet "$external/bin/Release/net10.0/CasController.dll"
+      - name: Qualify independent offline pipeline migration SDK
+        shell: bash
+        run: |
+          version=0.18.0-preview.local8
+          feed="$PWD/out/p18-app-feed"
+          external=$(mktemp -d)
+          cp -a examples/sdk/PipelineStorageController/. "$external/"
+          dotnet build "$external/PipelineStorageController.csproj" -c Release -m:1 -warnaserror "-p:ApplicationPackageVersion=$version" --source "$feed" --source https://api.nuget.org/v3/index.json
+          dotnet "$external/bin/Release/net10.0/PipelineStorageController.dll"
+      - name: Qualify independent offline workspace lifecycle SDK
+        shell: bash
+        run: |
+          version=0.18.0-preview.local8
+          feed="$PWD/out/p18-app-feed"
+          external=$(mktemp -d)
+          cp -a examples/sdk/WorkspaceLifecycleController/. "$external/"
+          dotnet build "$external/WorkspaceLifecycleController.csproj" -c Release -m:1 -warnaserror "-p:ApplicationPackageVersion=$version" --source "$feed" --source https://api.nuget.org/v3/index.json
+          dotnet "$external/bin/Release/net10.0/WorkspaceLifecycleController.dll"
+
+      - name: Qualify independent offline workspace retention and collection SDK
+        shell: bash
+        run: |
+          version=0.18.0-preview.local8
+          feed="$PWD/out/p18-app-feed"
+          external=$(mktemp -d)
+          cp -a examples/sdk/WorkspaceRetentionController/. "$external/"
+          dotnet build "$external/WorkspaceRetentionController.csproj" -c Release -m:1 -warnaserror "-p:ApplicationPackageVersion=$version" --source "$feed" --source https://api.nuget.org/v3/index.json
+          dotnet "$external/bin/Release/net10.0/WorkspaceRetentionController.dll"
+      - name: Qualify independent offline deployment storage SDK
+        shell: bash
+        run: |
+          version=0.18.0-preview.local8
+          feed="$PWD/out/p18-app-feed"
+          external=$(mktemp -d)
+          cp -a examples/sdk/DeploymentStorageController/. "$external/"
+          dotnet build "$external/DeploymentStorageController.csproj" -c Release -m:1 -warnaserror "-p:ApplicationPackageVersion=$version" --source "$feed" --source https://api.nuget.org/v3/index.json
+          dotnet "$external/bin/Release/net10.0/DeploymentStorageController.dll"

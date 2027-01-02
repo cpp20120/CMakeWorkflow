@@ -7,10 +7,15 @@ using CMakeWorkflow.Storage.Documents.Workspaces.Graph;
 
 namespace CMakeWorkflow.Developer.Workspaces;
 
+/// <summary>Explicit offline workspace archive, restore and retirement administration.</summary>
+/// <remarks>The supplied catalog is the existing workspace authority. The service uses existing lifecycle,
+/// storage ownership and quiescence boundaries; plans never authorize the later apply. Only exact approved
+/// file plans or an already admitted restore can mutate lifecycle state.</remarks>
 internal static class WorkspaceLifecycleService
 {
-    internal static LifecycleCapabilities Capabilities(WorkspaceCatalog catalog, WorkspaceId id)
+    public static LifecycleCapabilities Capabilities(WorkspaceCatalog catalog, WorkspaceId id)
     {
+        ArgumentNullException.ThrowIfNull(catalog);
         WorkspaceGraphScope scope = catalog.ReadGraphScope(id);
         ImmutableArray<LifecycleDomainCapability> domains =
         [
@@ -29,10 +34,11 @@ internal static class WorkspaceLifecycleService
         return new(scope.Workspace, scope.Deployment, domains);
     }
 
-    internal static async Task<LifecyclePlanProjection> PlanArchiveAsync(WorkspaceCatalog catalog, WorkspaceId id,
+    public static async Task<LifecyclePlanProjection> PlanArchiveAsync(WorkspaceCatalog catalog, WorkspaceId id,
         string archivePath, string path, Guid operation,
-        CancellationToken ct)
+        CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(catalog);
         string archive = WorkspaceStorageProbe.Canonical(archivePath);
         return await WorkspaceGraphInspection.WithLifecycleBoundaryAsync(catalog, id, restoring: false, inventory: true,
             async (scope, graph) =>
@@ -46,10 +52,16 @@ internal static class WorkspaceLifecycleService
             }, ct);
     }
 
-    internal static async Task<LifecyclePlanProjection> PlanTransitionAsync(WorkspaceCatalog catalog,
+    public static async Task<LifecyclePlanProjection> PlanTransitionAsync(WorkspaceCatalog catalog,
         WorkspaceLifecycleKind kind, string archivePath, string sha,
-        string path, Guid operation, CancellationToken ct)
+        string path, Guid operation, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(catalog);
+        if (kind is not (WorkspaceLifecycleKind.Restore or WorkspaceLifecycleKind.Retirement))
+        {
+            throw new ArgumentOutOfRangeException(nameof(kind), "Only restore or retirement is a transition plan.");
+        }
+
         string archive = WorkspaceStorageProbe.Canonical(archivePath);
         WorkspaceLifecyclePlan source = await VerifyArchiveAsync(archive, sha, ct);
         return await WorkspaceGraphInspection.WithLifecycleBoundaryAsync(catalog, source.Workspace,
@@ -85,17 +97,19 @@ internal static class WorkspaceLifecycleService
             }, ct);
     }
 
-    internal static async Task<WorkspaceLifecycleReceipt> ApplyFileAsync(WorkspaceCatalog catalog,
+    public static async Task<WorkspaceLifecycleReceipt> ApplyFileAsync(WorkspaceCatalog catalog,
         WorkspaceLifecycleKind kind, string file, string sha, Guid operation,
-        CancellationToken ct)
+        CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(catalog);
         byte[] frame = await ReadFrameAsync(file, sha, ct);
         return await ApplyAsync(catalog, kind, frame, operation, ct);
     }
 
-    internal static async Task<WorkspaceLifecycleReceipt> ResumeAsync(WorkspaceCatalog catalog, Guid operation,
-        CancellationToken ct)
+    public static async Task<WorkspaceLifecycleReceipt> ResumeAsync(WorkspaceCatalog catalog, Guid operation,
+        CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(catalog);
         WorkspaceLifecycleRecord record = catalog.ReadLifecycleOperation(operation, recover: true) ??
                                           throw new KeyNotFoundException("Workspace restore is not admitted.");
         return await ApplyAsync(catalog, WorkspaceLifecycleKind.Restore, record.Frame, operation, ct);
@@ -526,7 +540,7 @@ internal static class WorkspaceLifecycleService
         return absent.ToImmutable();
     }
 
-    internal static async Task<LifecycleArchiveVerification> VerifyAsync(string path, string sha, CancellationToken ct)
+    public static async Task<LifecycleArchiveVerification> VerifyAsync(string path, string sha, CancellationToken ct = default)
     {
         WorkspaceLifecyclePlan archive = await VerifyArchiveAsync(WorkspaceStorageProbe.Canonical(path), sha, ct);
         return new(archive.Operation, archive.Workspace, archive.Revision, sha, archive.Runtime,

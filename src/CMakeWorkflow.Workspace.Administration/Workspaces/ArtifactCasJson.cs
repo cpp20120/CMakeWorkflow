@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace CMakeWorkflow.Developer.Workspaces;
 
-internal sealed record CasArtifact(
+public sealed record CasArtifact(
     string ArtifactId,
     string Role,
     string LogicalPath,
@@ -10,7 +10,7 @@ internal sealed record CasArtifact(
     long Size,
     string MediaType);
 
-internal sealed record CasOperation(
+public sealed record CasOperation(
     int SchemaVersion,
     string WorkspaceId,
     string OperationId,
@@ -32,12 +32,22 @@ internal sealed record CasOperation(
     public long DistinctBytes => Artifacts.DistinctBy(a => a.Digest).Sum(a => a.Size);
 }
 
-internal sealed record CasGcResult(
+public sealed record CasGcResult(
     bool Applied,
     long ReferencedBlobs,
     long CollectableBlobs,
     long CollectableBytes);
 
+/// <summary>Existing action key policies. Import never rekeys entries.</summary>
+public enum CasActionKeyPolicy
+{
+    None = 0,
+    ExistingWorkload = 1,
+    ManifestMappedSource = 2
+}
+
+/// <summary>Verified copy of a finalized artifact, written outside the store.</summary>
+public sealed record CasArtifactDownload(string OperationId, string ArtifactId, string Path, string Sha256, long Size);
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
 [JsonSerializable(typeof(CasOperation))]

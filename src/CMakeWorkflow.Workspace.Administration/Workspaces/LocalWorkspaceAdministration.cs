@@ -11,7 +11,7 @@ namespace CMakeWorkflow.Developer.Workspaces;
 /// Cancellation is cooperative; retain the exact plan, digest and mutation UUID for recovery.
 /// No method implicitly migrates a native execution epoch or retries a destructive mutation.
 /// </remarks>
-public sealed class LocalWorkspaceAdministration
+public sealed partial class LocalWorkspaceAdministration
 {
     public LocalWorkspaceAdministration(string catalogDirectory) : this(new WorkspaceCatalog(catalogDirectory))
     {
@@ -25,6 +25,14 @@ public sealed class LocalWorkspaceAdministration
 
     /// <summary>Typed catalog operations, retention policy, pins, leases and receipts.</summary>
     public WorkspaceCatalog Catalog { get; }
+
+    /// <summary>Probes the existing native storage schema and capabilities without registering it.</summary>
+    public static WorkspaceStorageObservation ProbeStorageOffline(WorkspaceStorageKind kind, string path)
+    {
+        string location = WorkspaceStorageProbe.Canonical(path);
+        (string schema, WorkspaceStorageCapabilities capabilities) = WorkspaceStorageProbe.Observe(kind, location);
+        return new(kind, location, schema, capabilities);
+    }
 
     public async Task<WorkspaceAdoptionPlanReview> PlanAdoptionOfflineAsync(WorkspaceId workspace, string deployment,
         string planPath, Guid operation, CancellationToken ct = default)
@@ -48,7 +56,7 @@ public sealed class LocalWorkspaceAdministration
 
     public async Task<ResourceGraphResult> InspectGraphAsync(WorkspaceId workspace, bool offline,
         ResourceGraphOptions? options = null, ResourceIdentity? root = null, CancellationToken ct = default) =>
-        (await WorkspaceGraphInspection.InspectAsync(Catalog, workspace, root, offline, options ?? new(), ct)).Graph;
+        (await InspectGraphScopeAsync(workspace, offline, options, root, ct)).Graph;
 
     public async Task<WorkspaceInventoryObservation> ObserveInventoryAsync(ImmutableArray<WorkspaceId> workspaces,
         bool offline, ResourceGraphOptions? options = null, CancellationToken ct = default)
@@ -152,6 +160,9 @@ public sealed class LocalWorkspaceAdministration
             : throw new ArgumentOutOfRangeException(nameof(options));
     }
 }
+
+public sealed record WorkspaceStorageObservation(WorkspaceStorageKind Kind, string Location, string Schema,
+    WorkspaceStorageCapabilities Capabilities);
 
 public sealed record WorkspaceInventoryObservation(ResourceGraphResult Graph, WorkspaceRetentionSnapshot? Retention);
 

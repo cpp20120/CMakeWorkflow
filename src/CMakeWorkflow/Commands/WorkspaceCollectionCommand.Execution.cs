@@ -32,11 +32,21 @@ internal static partial class WorkspaceCollectionCommand
     private static async Task<int> ApplyExecutionAsync(WorkspaceCatalog catalog, string path, string sha,
         CollectionExecutionId id,
         Guid? approvalId, CancellationToken ct) =>
-        WriteOutcome(await WorkspaceCollectionService.ApplyExecutionAsync(catalog, path, sha, id, approvalId, ct));
+        WriteOutcome(await new LocalWorkspaceAdministration(catalog).ApplyCollectionOfflineAsync(path, sha, id, approvalId, ct));
 
     private static async Task<int> ResumeExecutionAsync(WorkspaceCatalog catalog, CollectionExecutionId id,
-        string action, CancellationToken ct) =>
-        WriteOutcome(await WorkspaceCollectionService.ResumeExecutionAsync(catalog, id, action, ct));
+        string action, CancellationToken ct)
+    {
+        LocalWorkspaceAdministration service = new(catalog);
+        CollectionExecutionOutcome outcome = await (action switch
+        {
+            "reconcile" => service.ReconcileCollectionOfflineAsync(id, ct),
+            "resume" => service.ResumeCollectionOfflineAsync(id, ct),
+            "abandon" => service.AbandonCollectionOfflineAsync(id, ct),
+            _ => throw new ArgumentException("Unknown collection recovery action.", nameof(action))
+        });
+        return WriteOutcome(outcome);
+    }
 
     private static int WriteOutcome(CollectionExecutionOutcome outcome)
     {

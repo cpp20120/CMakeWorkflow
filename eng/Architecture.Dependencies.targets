@@ -108,11 +108,30 @@
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.CMake.ProjectModel/CMakeWorkflow.CMake.ProjectModel.csproj"/>
             </ItemGroup>
         </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Application'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+            <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Framework/CMakeWorkflow.Framework.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Client/CMakeWorkflow.Client.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Developer/CMakeWorkflow.Developer.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Scripting/CMakeWorkflow.Scripting.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.PluginSdk/CMakeWorkflow.PluginSdk.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Operations.Persistence/CMakeWorkflow.Operations.Persistence.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Workspace.Administration/CMakeWorkflow.Workspace.Administration.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Storage.Documents/CMakeWorkflow.Storage.Documents.csproj"/>
+            </ItemGroup>
+        </When>
         <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow'">
             <PropertyGroup>
                 <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
             </PropertyGroup>
             <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Application/CMakeWorkflow.Application.csproj"/>
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Framework/CMakeWorkflow.Framework.csproj"/>
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Framework.ServiceBroker/CMakeWorkflow.Framework.ServiceBroker.csproj"/>
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.DotNet.ProjectModel/CMakeWorkflow.DotNet.ProjectModel.csproj"/>

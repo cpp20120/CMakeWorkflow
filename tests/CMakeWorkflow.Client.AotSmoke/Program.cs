@@ -22,6 +22,13 @@ if (args is ["--experiment-planner"])
     return 0;
 }
 
+if (args is ["--stdio", string executable, string streamWorkspace])
+{
+    using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(90));
+    await StdioSmoke.RunAsync(executable, Path.GetFullPath(streamWorkspace), deadline.Token);
+    return 0;
+}
+
 bool inFlight = args.Length == 3 && args[2] == "--inflight";
 if (args.Length != 2 && !inFlight)
 {

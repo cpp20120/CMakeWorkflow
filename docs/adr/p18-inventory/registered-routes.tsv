@@ -1,0 +1,50 @@
+route	file	line	module	registration	binding
+kit	src/CMakeWorkflow/Commands/CliModules.cs	42	ToolingCliModule	AddRoute	KitCommand.ExecuteAsync
+env	src/CMakeWorkflow/Commands/CliModules.cs	43	ToolingCliModule	AddRoute	EnvironmentCommand.ExecuteAsync
+tooling	src/CMakeWorkflow/Commands/CliModules.cs	44	ToolingCliModule	AddRoute	(scope, args, ct) => ToolingCommand.ExecuteWithInstallerAsync(args, scope.GetRequiredService<VerifiedCMakeInstaller>, null, null, ct)
+tooling provision	src/CMakeWorkflow/Commands/CliModules.cs	46	ToolingCliModule	AddRoute	(scope, args, ct) => ToolingCommand.ExecuteWithInstallerAsync(["provision", ..args], scope.GetRequiredService<VerifiedCMakeInstaller>, scope.GetServices<IProvisioningProvider>(), scope.GetServices<ProvisioningCandidate>(), ct)
+setup	src/CMakeWorkflow/Commands/CliModules.cs	49	ToolingCliModule	AddRoute	(scope, args, ct) => ToolingCommand.ExecuteWithInstallerAsync(["setup", ..args], scope.GetRequiredService<VerifiedCMakeInstaller>, null, null, ct)
+new	src/CMakeWorkflow/Commands/CliModules.cs	61	CMakeCliModule	AddRoute	(args, ct) => DeveloperCommand.ExecuteAsync(command, args, ct)
+restore	src/CMakeWorkflow/Commands/CliModules.cs	61	CMakeCliModule	AddRoute	(args, ct) => DeveloperCommand.ExecuteAsync(command, args, ct)
+inspect	src/CMakeWorkflow/Commands/CliModules.cs	61	CMakeCliModule	AddRoute	(args, ct) => DeveloperCommand.ExecuteAsync(command, args, ct)
+doctor	src/CMakeWorkflow/Commands/CliModules.cs	61	CMakeCliModule	AddRoute	(args, ct) => DeveloperCommand.ExecuteAsync(command, args, ct)
+configure	src/CMakeWorkflow/Commands/CliModules.cs	61	CMakeCliModule	AddRoute	(args, ct) => DeveloperCommand.ExecuteAsync(command, args, ct)
+build	src/CMakeWorkflow/Commands/CliModules.cs	61	CMakeCliModule	AddRoute	(args, ct) => DeveloperCommand.ExecuteAsync(command, args, ct)
+test	src/CMakeWorkflow/Commands/CliModules.cs	61	CMakeCliModule	AddRoute	(args, ct) => DeveloperCommand.ExecuteAsync(command, args, ct)
+run	src/CMakeWorkflow/Commands/CliModules.cs	61	CMakeCliModule	AddRoute	(args, ct) => DeveloperCommand.ExecuteAsync(command, args, ct)
+benchmark	src/CMakeWorkflow/Commands/CliModules.cs	61	CMakeCliModule	AddRoute	(args, ct) => DeveloperCommand.ExecuteAsync(command, args, ct)
+pack	src/CMakeWorkflow/Commands/CliModules.cs	61	CMakeCliModule	AddRoute	(args, ct) => DeveloperCommand.ExecuteAsync(command, args, ct)
+format	src/CMakeWorkflow/Commands/CliModules.cs	66	CMakeCliModule	AddRoute	(args, ct) => ClangCommand.ExecuteAsync(command, args, ct)
+lint	src/CMakeWorkflow/Commands/CliModules.cs	66	CMakeCliModule	AddRoute	(args, ct) => ClangCommand.ExecuteAsync(command, args, ct)
+analyze	src/CMakeWorkflow/Commands/CliModules.cs	66	CMakeCliModule	AddRoute	(args, ct) => ClangCommand.ExecuteAsync(command, args, ct)
+project	src/CMakeWorkflow/Commands/CliModules.cs	69	CMakeCliModule	AddRoute	(scope, args, ct) => ProjectSdkCommand.ExecuteAsync(args, scope.GetRequiredService<VerifiedCMakeInstaller>, ct)
+target	src/CMakeWorkflow/Commands/CliModules.cs	70	CMakeCliModule	AddRoute	TargetCommand.ExecuteAsync
+context inspect	src/CMakeWorkflow/Commands/CliModules.cs	73	CMakeCliModule	AddTypedRoute	TypedCliCommands.InspectAsync
+workflow	src/CMakeWorkflow/Commands/CliModules.cs	83	WorkflowCliModule	AddRoute	(scope, args, ct) => scope.GetRequiredService<WorkflowCliCommand>().ExecuteAsync(args, ct)
+tooling node	src/CMakeWorkflow/Commands/CliModules.cs	94	NodeCliModule	AddRoute	(scope, args, ct) => scope.GetRequiredService<NodeWorkspaceCommand>().ToolingAsync(args, ct)
+tooling vscode	src/CMakeWorkflow/Commands/CliModules.cs	95	NodeCliModule	AddRoute	NodeWorkflowCommand.VsCodeAsync
+workflow node	src/CMakeWorkflow/Commands/CliModules.cs	96	NodeCliModule	AddRoute	NodeWorkflowCommand.ExecuteAsync
+tooling dotnet	src/CMakeWorkflow/Commands/CliModules.cs	107	DotNetCliModule	AddRoute	(scope, args, ct) => scope.GetRequiredService<DotNetWorkspaceCommand>().ToolingAsync(args, ct)
+workflow dotnet	src/CMakeWorkflow/Commands/CliModules.cs	108	DotNetCliModule	AddRoute	(scope, args, ct) => DotNetWorkflowCommand.ExecuteAsync(args, scope.GetRequiredService<Func<string?, DotNetToolchainService>>(), ct)
+workflow docker	src/CMakeWorkflow/Commands/CliModules.cs	116	DockerCliModule	AddRoute	ProcessWorkflowCommand.DockerAsync
+workspace	src/CMakeWorkflow/Commands/CliModules.cs	126	WorkspaceCliModule	AddRoute	(scope, args, ct) => scope.GetRequiredService<WorkspaceCommand>().ExecuteAsync(args, ct)
+dagflow profile	src/CMakeWorkflow/Commands/CliModules.cs	139	ProfileCliModule	AddRoute	(scope, args, ct) => ProfileCliCommand.ExecuteAsync(args, scope.GetRequiredService<IWorkflowOperationExecutor>(), scope.GetRequiredService<IWorkflowToolchainProvider>(), ct)
+profile	src/CMakeWorkflow/Commands/CliModules.cs	141	ProfileCliModule	AddRoute	(scope, args, ct) => args is [string subcommand, ..] && !subcommand.StartsWith('-') && subcommand != "help" ? ProfileCliCommand.ExecuteAsync(args, scope.GetRequiredService<IWorkflowOperationExecutor>(), scope.GetRequiredService<IWorkflowToolchainProvider>(), ct) : DeveloperCommand.ExecuteAsync("profile", args, ct)
+experiment	src/CMakeWorkflow/Commands/CliModules.cs	153	CampaignCliModule	AddRoute	ExperimentCommand.ExecuteAsync
+dagflow	src/CMakeWorkflow/Commands/CliModules.cs	154	CampaignCliModule	AddRoute	CampaignCommand.ExecuteAsync
+mutation	src/CMakeWorkflow/Commands/CliModules.cs	157	CampaignCliModule	AddRoute	(args, ct) => CampaignCommand.ExecuteAsync([command, ..args], ct)
+weak-memory	src/CMakeWorkflow/Commands/CliModules.cs	157	CampaignCliModule	AddRoute	(args, ct) => CampaignCommand.ExecuteAsync([command, ..args], ct)
+fuzz	src/CMakeWorkflow/Commands/CliModules.cs	157	CampaignCliModule	AddRoute	(args, ct) => CampaignCommand.ExecuteAsync([command, ..args], ct)
+history	src/CMakeWorkflow/Commands/CliModules.cs	165	HistoryCliModule	AddRoute	(args, ct) => args is [..string[] tail, "--html", string output] ? HistoryHtmlAsync(tail, output, ct) : HistoryCommand.ExecuteAsync(args, ct)
+pipeline	src/CMakeWorkflow/Commands/CliModules.cs	179	PipelineCliModule	AddRoute	PipelineStorageCommand.ExecuteAsync
+remote	src/CMakeWorkflow/Commands/CliModules.cs	186	RemoteCliModule	AddRoute	RemoteCommand.ExecuteAsync
+cas	src/CMakeWorkflow/Commands/CliModules.cs	187	RemoteCliModule	AddRoute	ArtifactCasCommand.ExecuteAsync
+script	src/CMakeWorkflow/Commands/CliModules.cs	195	ScriptingCliModule	AddRoute	ScriptCommand.ExecuteAsync
+plugin author	src/CMakeWorkflow/Commands/CliModules.cs	197	ScriptingCliModule	AddTypedRoute	TypedCliCommands.AuthorAsync
+plugin discover	src/CMakeWorkflow/Commands/CliModules.cs	201	ScriptingCliModule	AddTypedRoute	PluginExtensionCommand.DiscoverAsync
+plugin invoke	src/CMakeWorkflow/Commands/CliModules.cs	202	ScriptingCliModule	AddTypedRoute	PluginExtensionCommand.InvokeAsync
+plugin compose-binary	src/CMakeWorkflow/Commands/CliModules.cs	203	ScriptingCliModule	AddTypedRoute	PluginExtensionCommand.ComposeBinaryAsync
+host	src/CMakeWorkflow/Commands/CliModules.cs	216	HostCliModule	AddRoute	ExecuteAsync
+framework components	src/CMakeWorkflow/Commands/ComponentBrokerCommand.cs	31	ComponentBrokerModule	AddTypedRoute	ComponentBrokerCommand.ReadAsync
+framework broker stdio	src/CMakeWorkflow/Commands/ComponentBrokerCommand.cs	32	ComponentBrokerModule	AddRoute	ComponentBrokerCommand.ServeStdioAsync
+framework broker listen	src/CMakeWorkflow/Commands/ComponentBrokerCommand.cs	33	ComponentBrokerModule	AddRoute	ComponentBrokerCommand.ServeTcpAsync

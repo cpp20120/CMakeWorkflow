@@ -1,8 +1,7 @@
+using CMakeWorkflow.Application;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.Contracts.Workflows;
-using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.CMake;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.CMake.Recipes;
@@ -15,7 +14,8 @@ using CMakeWorkflow.Core;
 
 namespace CMakeWorkflow.Commands;
 
-internal sealed class WorkflowCliCommand(IWorkflowOperationExecutor extension, IWorkflowToolchainProvider toolchains)
+internal sealed class WorkflowCliCommand(IWorkflowOperationExecutor extension, IWorkflowToolchainProvider toolchains,
+    IDeploymentStorageAdministration deployment)
 {
     internal Task<int> ExecuteAsync(string[] args, CancellationToken ct) => args switch
     {
@@ -24,7 +24,7 @@ internal sealed class WorkflowCliCommand(IWorkflowOperationExecutor extension, I
         ["binary-export-json", string workspace, string operation] => ReadBinaryAsync(workspace, operation,
             export: true, ct),
         ["init" or "init-binary", string workspace] => InitializeBinaryAsync(workspace),
-        ["storage", .. string[] tail] => WorkflowDeploymentCommand.ExecuteAsync(tail, ct),
+        ["storage", .. string[] tail] => WorkflowDeploymentCommand.ExecuteAsync(deployment, tail, ct),
         ["storage-inspect", string workspace] => InspectStorageAsync(workspace, ct),
         ["pack-binary", string json, string frame] => PackBinaryAsync(json, frame, ct),
         ["run-binary", string workspace, string frame, string sha, string id, string results] =>
@@ -42,9 +42,9 @@ internal sealed class WorkflowCliCommand(IWorkflowOperationExecutor extension, I
         _ => Task.FromResult(CliUsage.Write())
     };
 
-    private static async Task<int> InspectStorageAsync(string workspace, CancellationToken ct)
+    private async Task<int> InspectStorageAsync(string workspace, CancellationToken ct)
     {
-        WorkflowStorageFormats formats = await WorkflowStorageFormats.InspectAsync(Path.GetFullPath(workspace), ct);
+        WorkflowStorageFormats formats = await deployment.InspectStorageAsync(workspace, ct);
         Console.WriteLine(JsonSerializer.Serialize(formats, WorkflowStorageJson.Default.WorkflowStorageFormats));
         return 0;
     }
@@ -69,9 +69,9 @@ internal sealed class WorkflowCliCommand(IWorkflowOperationExecutor extension, I
         return 0;
     }
 
-    private static Task<int> InitializeBinaryAsync(string workspace)
+    private Task<int> InitializeBinaryAsync(string workspace)
     {
-        BinaryWorkflowSubmission.InitializeWorkspace(Path.GetFullPath(workspace));
+        deployment.InitializeNativeWorkspace(workspace);
         return Task.FromResult(0);
     }
 
@@ -91,35 +91,10 @@ internal sealed class WorkflowCliCommand(IWorkflowOperationExecutor extension, I
     }
 
     internal static async Task<string> PublishBinaryFrameAsync(WorkflowDocument workflow, string frame,
-        CancellationToken ct)
-    {
-        byte[] segment = CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(workflow));
-        return await PublishBinaryFrameAsync(CapnpWire.Frame(segment), frame, ct);
-    }
+        CancellationToken ct) => (await WorkflowArtifactWriter.PublishAsync(workflow, frame, ct)).Sha256;
 
-    internal static async Task<string> PublishBinaryFrameAsync(byte[] bytes, string frame, CancellationToken ct)
-    {
-        string destination = Path.GetFullPath(frame);
-        string stage = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            await using (FileStream output = new(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                await output.WriteAsync(bytes, ct);
-                await output.FlushAsync(ct);
-                RandomAccess.FlushToDisk(output.SafeFileHandle);
-            }
-
-            ct.ThrowIfCancellationRequested();
-            DurableByteWriter.PublishNewFile(stage, destination);
-        }
-        finally
-        {
-            File.Delete(stage);
-        }
-
-        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
-    }
+    internal static Task<string> PublishBinaryFrameAsync(byte[] bytes, string frame, CancellationToken ct) =>
+        WorkflowArtifactWriter.PublishFrameAsync(bytes, frame, ct);
 
     private static async Task<int> RunBinaryAsync(string workspace, string frame, string sha, string requestId,
         string results, CancellationToken ct)

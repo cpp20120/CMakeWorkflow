@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
-using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Storage.Documents.Workspaces;
 
 namespace CMakeWorkflow.Commands;
@@ -76,9 +75,9 @@ internal static class WorkspaceRetentionCommand
             ["pin" or "lease", "list", string workspace] => Task.FromResult(ListHolds(catalog, workspace,
                 arguments[0] == "pin", ct)),
             ["pin", "inspect", string workspace, string pin] =>
-                Task.FromResult(InspectHold(catalog.InspectRetentionPin(Workspace(workspace), new(Id(pin))))),
+                Task.FromResult(InspectHold(new LocalWorkspaceAdministration(catalog).GetRetentionPin(Workspace(workspace), new(Id(pin))))),
             ["lease", "inspect", string workspace, string lease] =>
-                Task.FromResult(InspectHold(catalog.InspectRetentionLease(Workspace(workspace), new(Id(lease))))),
+                Task.FromResult(InspectHold(new LocalWorkspaceAdministration(catalog).GetRetentionLease(Workspace(workspace), new(Id(lease))))),
             ["mutation", "inspect", string workspace, string operation] =>
                 Task.FromResult(Write(
                     new(1, catalog.InspectRetentionMutation(Workspace(workspace), Mutation(operation))),
@@ -102,26 +101,14 @@ internal static class WorkspaceRetentionCommand
         PolicySpecification spec =
             JsonSerializer.Deserialize(bytes, WorkspaceRetentionJson.Default.PolicySpecification) ??
             throw new InvalidDataException("Retention policy specification is empty.");
-        byte[] frame =
-            catalog.PlanRetentionPolicy(new(scope, operation, policy, new(expected), spec.Reason, spec.Rules));
-        string path = WorkspaceStorageProbe.Canonical(destination);
-        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            await DurableByteWriter.WriteAsync(temporary, frame, ct);
-            DurableByteWriter.PublishNewFile(temporary, path);
-        }
-        finally
-        {
-            File.Delete(temporary);
-        }
-
-        return Write(new(1, path, WorkspaceIdentity.Digest(frame)), WorkspaceRetentionJson.Default.PlanProjection);
+        RetentionPlanArtifact artifact = await new LocalWorkspaceAdministration(catalog).PlanRetentionPolicyAsync(
+            new(scope, operation, policy, new(expected), spec.Reason, spec.Rules), destination, ct);
+        return Write(new(1, artifact.Path, artifact.Sha256), WorkspaceRetentionJson.Default.PlanProjection);
     }
 
     private static async Task<int>
         ApplyAsync(WorkspaceCatalog catalog, string plan, string sha, CancellationToken ct) =>
-        await ReplyAsync(catalog.ApplyRetentionPolicyAsync(await ReadBoundedAsync(plan, ct), sha, ct));
+        await ReplyAsync(new LocalWorkspaceAdministration(catalog).ApplyRetentionPolicyAsync(plan, sha, ct));
 
     private static async Task<byte[]> ReadBoundedAsync(string path, CancellationToken ct)
     {
@@ -141,35 +128,22 @@ internal static class WorkspaceRetentionCommand
     private static int InspectPolicy(WorkspaceCatalog catalog, string workspace, string policy, string? revision,
         CancellationToken ct)
     {
-        RetentionPolicyId id = new(Id(policy));
-        WorkspaceRetentionSnapshot snapshot = catalog.InspectRetention(Workspace(workspace), ct);
-        long? expected = revision is null ? null : Number(revision);
-        RetentionPolicyVersion version = snapshot.Policies
-                                             .Where(item =>
-                                                 item.Id == id && (expected is null || item.Revision.Value == expected))
-                                             .OrderByDescending(static item => item.Revision.Value).FirstOrDefault() ??
-                                         throw new KeyNotFoundException("Policy revision is absent.");
+        RetentionPolicyVersion version = new LocalWorkspaceAdministration(catalog).GetRetentionPolicy(Workspace(workspace),
+            new(Id(policy)), revision is null ? null : new RetentionPolicyRevision(Number(revision)), ct);
         return Write(new(1, version), WorkspaceRetentionJson.Default.PolicyProjection);
     }
 
     private static int ListHolds(WorkspaceCatalog catalog, string workspace, bool pins, CancellationToken ct)
     {
-        WorkspaceRetentionSnapshot snapshot = catalog.InspectRetention(Workspace(workspace), ct);
-        DateTimeOffset now = TimeProvider.System.GetUtcNow();
-        return Write(
-            new(1, now,
-            [
-                .. (pins ? snapshot.Pins : snapshot.Leases).Select(hold =>
-                    new RetentionLeaseObservation(hold, hold.ExpirationAt(now)))
-            ]),
-            WorkspaceRetentionJson.Default.HoldListProjection);
+        LocalWorkspaceAdministration administration = new(catalog);
+        RetentionHoldInventory inventory = pins
+            ? administration.ListRetentionPins(Workspace(workspace), ct: ct)
+            : administration.ListRetentionLeases(Workspace(workspace), ct: ct);
+        return Write(new(1, inventory.EvaluatedUtc, inventory.Holds), WorkspaceRetentionJson.Default.HoldListProjection);
     }
 
-    private static int InspectHold(RetentionObligation hold)
-    {
-        DateTimeOffset now = TimeProvider.System.GetUtcNow();
-        return Write(new(1, now, new(hold, hold.ExpirationAt(now))), WorkspaceRetentionJson.Default.HoldProjection);
-    }
+    private static int InspectHold(RetentionHoldEvaluation hold) =>
+        Write(new(1, hold.EvaluatedUtc, hold.Hold), WorkspaceRetentionJson.Default.HoldProjection);
 
     private static async Task<int> ReplyAsync(Task<RetentionMutationReceipt> pending)
     {

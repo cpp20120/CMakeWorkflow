@@ -49,7 +49,7 @@ internal static partial class DeploymentMaintenance
         return manifest;
     }
 
-    internal static async Task<string> ApplyAsync(string workspace, string planFile, string approval, string backup,
+    internal static async Task<DeploymentUpgradeResult> ApplyAsync(string workspace, string planFile, string approval, string backup,
         CancellationToken ct)
     {
         workspace = ExistingWorkspace(workspace);
@@ -96,7 +96,7 @@ internal static partial class DeploymentMaintenance
                 _ = await VerifyBackupAsync(backup, approval, ct);
                 await ledger.VerifyDeploymentAsync(ct, plan.ExternalRoots.Count == 0 ? null : plan.Roots.History,
                     plan.ExternalRoots.Count != 0);
-                return "Approved upgrade already committed.";
+                return new(targetEpoch, AlreadyCommitted: true);
             }
         }
 
@@ -123,7 +123,7 @@ internal static partial class DeploymentMaintenance
 
         await upgraded.VerifyDeploymentAsync(ct, current.ExternalRoots.Count == 0 ? null : current.Roots.History,
             current.ExternalRoots.Count != 0);
-        return FormattableString.Invariant($"Approved upgrade committed at epoch {targetEpoch}.");
+        return new(targetEpoch, AlreadyCommitted: false);
     }
 
     internal static async Task<DeploymentManifest> BackupAsync(string workspace, string backup, bool includeExternal,
@@ -146,7 +146,7 @@ internal static partial class DeploymentMaintenance
         return manifest;
     }
 
-    internal static async Task<string> RestoreAsync(string workspace, string backup, string approval,
+    internal static async Task<DeploymentRestoreResult> RestoreAsync(string workspace, string backup, string approval,
         CancellationToken ct)
     {
         workspace = CanonicalPath(workspace);
@@ -156,7 +156,7 @@ internal static partial class DeploymentMaintenance
         if (manifest.ExternalRoots.Count != 0)
         {
             await RestoreExternalAsync(manifest, backup, approval, ct);
-            return "Verified multi-store deployment restored at its original paths.";
+            return DeploymentRestoreResult.MultiStoreRestored;
         }
 
         DeploymentStorageLease.RequireAvailable(workspace);
@@ -165,7 +165,7 @@ internal static partial class DeploymentMaintenance
             using FileStream lease = WorkspaceDeploymentLease.Open(workspace, exclusive: true);
             await RequireInventoryAsync(workspace, manifest, ct);
             ConfirmDirectoryPublication(workspace);
-            return "The original workspace already contains the verified backup.";
+            return DeploymentRestoreResult.AlreadyVerified;
         }
 
         if (Path.Exists(workspace))
@@ -184,7 +184,7 @@ internal static partial class DeploymentMaintenance
             ct.ThrowIfCancellationRequested();
             DurableByteWriter.PublishNewDirectory(restored, workspace);
             await RecoveryFaults.HitAsync("deployment-restore-after-publish", null, ct);
-            return "Verified backup restored at the original workspace path.";
+            return DeploymentRestoreResult.Restored;
         }
         finally
         {

@@ -10,6 +10,7 @@
         <InternalsVisibleTo Include="CMakeWorkflow.Host"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Host.Tests"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Workspace.Administration"/>
+        <InternalsVisibleTo Include="CMakeWorkflow.Application"/>
         <InternalsVisibleTo Include="CMakeWorkflow"/>
         <PackageReference Include="Microsoft.Data.Sqlite.Core"/>
         <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3"/>
