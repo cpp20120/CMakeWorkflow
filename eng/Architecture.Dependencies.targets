@@ -114,6 +114,7 @@
             </PropertyGroup>
             <ItemGroup>
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Framework/CMakeWorkflow.Framework.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Framework.ServiceBroker/CMakeWorkflow.Framework.ServiceBroker.csproj"/>
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.DotNet.ProjectModel/CMakeWorkflow.DotNet.ProjectModel.csproj"/>
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.DotNet.Tooling/CMakeWorkflow.DotNet.Tooling.csproj"/>
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Ecosystems/CMakeWorkflow.Ecosystems.csproj"/>

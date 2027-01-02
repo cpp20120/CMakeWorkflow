@@ -471,6 +471,13 @@ jobs:
           } finally {
             Remove-Item $external -Recurse -Force -ErrorAction SilentlyContinue
           }
+      - name: Real component ServiceHub catalog local and separate process IPC
+        shell: pwsh
+        run: |
+          $local = & "out/native/${{ matrix.executable }}" framework components
+          if ($LASTEXITCODE -ne 0 -or $local.Count -lt 15) { throw "Local component catalog failed" }
+          $ipc = & "out/native/${{ matrix.executable }}" framework components --ipc
+          if ($LASTEXITCODE -ne 0 -or (Compare-Object $local $ipc -SyncWindow 0)) { throw "Broker IPC catalog mismatch" }
       - name: NativeAOT workflow authoring from NuGet
         shell: pwsh
         run: |

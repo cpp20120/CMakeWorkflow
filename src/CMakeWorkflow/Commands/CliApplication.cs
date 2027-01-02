@@ -23,7 +23,7 @@ internal static class CliApplication
             new NodeCliModule(), new DotNetCliModule(), new DockerCliModule(),
             new WorkflowCliModule(), new WorkspaceCliModule(), new ProfileCliModule(),
             new CampaignCliModule(), new HistoryCliModule(), new PipelineCliModule(),
-            new RemoteCliModule(), new ScriptingCliModule(), new HostCliModule()
+            new RemoteCliModule(), new ScriptingCliModule(), new HostCliModule(), new ComponentBrokerModule()
         ];
         _ = ApplicationComposition.Configure(builder, modules);
         return builder;
