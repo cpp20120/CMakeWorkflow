@@ -1,4 +1,5 @@
 using CMakeWorkflow.Framework;
+using CMakeWorkflow.Host.Workflows;
 using CMakeWorkflow.PluginSdk;
 using CMakeWorkflow.Tooling.Tools;
 using Microsoft.Extensions.Configuration;
@@ -23,8 +24,8 @@ internal static class HostApplicationComposition
             Args = []
         });
         IApplicationModule[] modules = transport is null
-            ? [new HostPolicyModule(borrowedLogger), new HostToolingModule()]
-            : [new HostPolicyModule(borrowedLogger), new HostToolingModule(), transport];
+            ? [new HostPolicyModule(borrowedLogger), new HostToolingModule(), new HostOperationModule()]
+            : [new HostPolicyModule(borrowedLogger), new HostToolingModule(), new HostOperationModule(), transport];
         _ = ApplicationComposition.Configure(builder, modules);
         return builder;
     }
@@ -66,5 +67,19 @@ internal sealed class HostToolingModule : IApplicationModule
         _ = builder.Services.AddSingleton<ICMakeInstaller, VerifiedCMakeInstaller>();
         _ = builder.Services.AddSingleton(services =>
             HostServer.CreateToolingFactory(services.GetRequiredService<ICMakeInstaller>()));
+    }
+}
+
+
+internal sealed class HostOperationModule : IApplicationModule
+{
+    internal static ModuleDescriptor Metadata { get; } = new("cmwf.host.operations", new Version(1, 0), new Version(1, 0), []);
+    public ModuleDescriptor Descriptor => Metadata;
+
+    public void Configure(IHostApplicationBuilder builder)
+    {
+        _ = builder.Services.AddSingleton<IHostOperationDomain>(_ => new CMakeOperationDomain());
+        _ = builder.Services.AddSingleton<IHostOperationDomain>(_ => new ProcessOperationDomain());
+        _ = builder.Services.AddSingleton(services => new HostOperationComposition(services.GetServices<IHostOperationDomain>()));
     }
 }

@@ -1,5 +1,6 @@
 using CMakeWorkflow.Framework;
 using CMakeWorkflow.Host.Transport;
+using CMakeWorkflow.Host.Workflows;
 using CMakeWorkflow.Tooling.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -10,7 +11,7 @@ namespace CMakeWorkflow.Host.Tests.Transport;
 
 internal static class HostApplicationCompositionTests
 {
-    internal static void Run()
+    internal static async Task RunAsync()
     {
         using ILoggerFactory borrowed = LoggerFactory.Create(_ => { });
         HttpClient downloads;
@@ -20,7 +21,12 @@ internal static class HostApplicationCompositionTests
             Check(ReferenceEquals(services.GetRequiredService<ILoggerFactory>(), borrowed), "borrowed logger identity");
             ModuleCatalog catalog = services.GetRequiredService<ModuleCatalog>();
             Check(catalog.Ordered.Select(module => module.Id).SequenceEqual(
-                ["cmwf.host.policy", "cmwf.host.tooling"]), "private static composition");
+                ["cmwf.host.operations", "cmwf.host.policy", "cmwf.host.tooling"]), "private static composition");
+            HostOperationComposition operations = services.GetRequiredService<HostOperationComposition>();
+            Check(operations.ResolveRecovery("workflow") is CMakeOperationDomain { ResumeExclusive: false } &&
+                  operations.ResolveRecovery("process") is ProcessOperationDomain { ResumeExclusive: true },
+                "registered durable domains and recovery reservation policy");
+            await VerifyOperationAdmissionAsync(operations);
             Check(!services.GetRequiredService<IHostApplicationLifetime>().ApplicationStarted.IsCancellationRequested,
                 "private composition does not start Generic Host signal/SCM lifetime");
             Check(services.GetRequiredService<IOptions<HostOptions>>().Value.ShutdownTimeout == Timeout.InfiniteTimeSpan,
@@ -48,12 +54,55 @@ internal static class HostApplicationCompositionTests
         using IHost persistent = HostApplicationComposition.CreateBuilder(
             new PersistentHostTransportModule("unused", null, new(1, 1, 0)), borrowed).Build();
         Check(persistent.Services.GetRequiredService<ModuleCatalog>().Ordered.Select(module => module.Id)
-            .SequenceEqual(["cmwf.host.policy", "cmwf.host.tooling", "cmwf.host.transport"]),
+            .SequenceEqual(["cmwf.host.operations", "cmwf.host.policy", "cmwf.host.tooling", "cmwf.host.transport"]),
             "persistent composition has same modules plus transport");
         Check(persistent.Services.GetServices<IHostedService>().OfType<PersistentHostService>().Count() == 1,
             "exactly one persistent transport");
         VerifyConfigurationBoundaries(borrowed);
-        Console.WriteLine("Shared Host policy/tooling composition and DI ownership passed.");
+        await Console.Out.WriteLineAsync("Shared Host policy/tooling/operation composition and DI ownership passed.");
+    }
+
+    private static async Task VerifyOperationAdmissionAsync(HostOperationComposition operations)
+    {
+        try
+        {
+            _ = new HostOperationComposition([new ProcessOperationDomain(), new ProcessOperationDomain()]);
+            throw new InvalidOperationException("Duplicate durable domain accepted.");
+        }
+        catch (ArgumentException)
+        {
+        }
+
+        using DurableExecutionCoordinator coordinator = new(CancellationToken.None);
+        ExecutionStartRequest request = new("unknown", "id", "unused", "unused", 1, "unused");
+        await RejectAsync(() => operations.StartAsync(coordinator, "unused", request, CancellationToken.None),
+            "unknown_execution_domain");
+        await RejectAsync(() => operations.StartAsync(coordinator, "unused",
+            request with { Domain = "process", SourceSnapshotId = "snapshot", Only = ["node"] }, CancellationToken.None),
+            "source_snapshot_unsupported_for_process");
+        await RejectAsync(() => operations.StartAsync(coordinator, "unused",
+            request with { Domain = "process", Only = ["node"] }, CancellationToken.None),
+            "workflow_options_unsupported_for_process");
+        try
+        {
+            _ = operations.ResolveRecovery("unknown");
+            throw new InvalidOperationException("Unknown recovery domain accepted.");
+        }
+        catch (InvalidOperationException error) when (error.Message == "resume_unsupported_for_execution_domain")
+        {
+        }
+    }
+
+    private static async Task RejectAsync(Func<Task> admission, string message)
+    {
+        try
+        {
+            await admission();
+            throw new InvalidOperationException("Invalid admission was accepted: " + message);
+        }
+        catch (InvalidOperationException error) when (error.Message == message)
+        {
+        }
     }
 
     private static void VerifyConfigurationBoundaries(ILoggerFactory borrowed)

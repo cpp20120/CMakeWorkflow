@@ -32,8 +32,9 @@ public static class HostServer
     }
 
     internal static Task RunStdioAsync(Stream input, Stream output, IWorkspaceAdministration? administration,
-        CancellationToken ct, ILoggerFactory? loggerFactory = null, Func<string, ToolingService>? createTooling = null) =>
-        StdioHostServer.RunAsync(input, output, administration, loggerFactory ?? NullLoggerFactory.Instance, createTooling, ct);
+        CancellationToken ct, ILoggerFactory? loggerFactory = null, Func<string, ToolingService>? createTooling = null,
+        HostOperationComposition? operations = null) =>
+        StdioHostServer.RunAsync(input, output, administration, loggerFactory ?? NullLoggerFactory.Instance, createTooling, operations, ct);
 
     /// <summary>Serves a persistent local Host with at most 16 simultaneous clients.</summary>
     /// <remarks>
@@ -56,7 +57,7 @@ public static class HostServer
 
     internal static async Task RunAsync(string endpoint, IWorkspaceAdministration? administration, CancellationToken ct,
         HostResourceOptions? resources = null, ILoggerFactory? loggerFactory = null,
-        Func<string, ToolingService>? createTooling = null)
+        Func<string, ToolingService>? createTooling = null, HostOperationComposition? operations = null)
     {
         ILoggerFactory logging = loggerFactory ?? NullLoggerFactory.Instance;
         ILogger logger = logging.CreateLogger(typeof(HostServer));
@@ -67,7 +68,7 @@ public static class HostServer
         using SemaphoreSlim slots = new(16);
         using FixCoordinator fixes = new();
         using HostResourceGovernor? governor = resources is null ? null : new(resources);
-        using DurableExecutionCoordinator executions = new(governor, ct, logging);
+        using DurableExecutionCoordinator executions = new(governor, ct, logging, operations: operations);
         // Raw HostServer API callers retain a self-contained compatibility path.
         // Application roots instead supply their DI-owned downloader and installer.
         using HttpClient? downloads = createTooling is null ? VerifiedCMakeInstaller.CreateDownloadClient() : null;

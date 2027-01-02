@@ -58,7 +58,8 @@ public static class HostCommand
             using Stream output = Console.OpenStandardOutput();
             await HostServer.RunStdioAsync(input, output, administration, ct,
                 host.Services.GetRequiredService<ILoggerFactory>(),
-                host.Services.GetRequiredService<Func<string, ToolingService>>());
+                host.Services.GetRequiredService<Func<string, ToolingService>>(),
+                host.Services.GetRequiredService<HostOperationComposition>());
             return 0;
         }
 

@@ -31,7 +31,7 @@ public sealed partial class DoctorSession
         }
 
         string output = paths.Require(request.ResultsDirectory);
-        return HostOperationComposition.StartAsync(durableExecutions, paths.WorkspaceDirectory,
+        return durableExecutions.StartAsync(paths.WorkspaceDirectory,
             request with { Manifest = manifest, ResultsDirectory = output }, cancellationToken);
     }
 }

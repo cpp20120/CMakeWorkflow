@@ -48,7 +48,8 @@ internal sealed class PersistentHostTransportModule(string endpoint, IWorkspaceA
 {
     public ModuleDescriptor Descriptor { get; } = new("cmwf.host.transport", new Version(1, 0), new Version(1, 0),
         [new(HostPolicyModule.Metadata.Id, HostPolicyModule.Metadata.Version),
-            new(HostToolingModule.Metadata.Id, HostToolingModule.Metadata.Version)]);
+            new(HostToolingModule.Metadata.Id, HostToolingModule.Metadata.Version),
+            new(HostOperationModule.Metadata.Id, HostOperationModule.Metadata.Version)]);
 
     public void Configure(IHostApplicationBuilder builder)
     {
@@ -68,7 +69,7 @@ internal sealed partial class PersistentHostService(
     IHostApplicationLifetime lifetime,
     ILogger<PersistentHostService> logger,
     ILoggerFactory loggerFactory,
-    Func<string, ToolingService> createTooling) : BackgroundService
+    Func<string, ToolingService> createTooling, HostOperationComposition operations) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -78,7 +79,7 @@ internal sealed partial class PersistentHostService(
         try
         {
             await HostServer.RunAsync(settings.Endpoint, settings.Administration, execution.Token, settings.Resources,
-                loggerFactory, createTooling);
+                loggerFactory, createTooling, operations);
         }
         finally
         {
