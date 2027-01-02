@@ -1,0 +1,193 @@
+using System.Text.Json;
+using CMakeWorkflow.Campaigns;
+using CMakeWorkflow.CMake.Build;
+using CMakeWorkflow.CMake.Serialization;
+using CMakeWorkflow.DotNet.ProjectModel;
+using CMakeWorkflow.Ecosystems;
+using CMakeWorkflow.History;
+using CMakeWorkflow.Host;
+using CMakeWorkflow.Node.ProjectModel;
+using CMakeWorkflow.PluginSdk;
+using CMakeWorkflow.Tooling;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+namespace CMakeWorkflow.Commands;
+
+// Functional capabilities, not one module per project. These static modules
+// register actual command invocations, and the ecosystem providers used by
+// the workspace discovery path. Provider construction is standard DI.
+internal abstract class CliModule(string id, params string[] dependencies) : IApplicationModule
+{
+    public ModuleDescriptor Descriptor { get; } = new(id, new Version(1, 0), new Version(1, 0),
+        [new(CliCommandModule.Metadata.Id, CliCommandModule.Metadata.Version),
+            .. dependencies.Select(dependency => new ModuleDependency(dependency, new Version(1, 0)))]);
+
+    public void Configure(IHostApplicationBuilder builder) => Register(builder.Services);
+    protected abstract void Register(IServiceCollection services);
+}
+
+internal sealed class ToolingCliModule() : CliModule("cmwf.cli.tooling")
+{
+    protected override void Register(IServiceCollection services)
+    {
+        services.AddRoute("kit", KitCommand.ExecuteAsync);
+        services.AddRoute("env", EnvironmentCommand.ExecuteAsync);
+        services.AddRoute("tooling", ToolingCommand.ExecuteAsync);
+        services.AddRoute("setup", (args, ct) => ToolingCommand.ExecuteAsync(["setup", .. args], ct));
+    }
+}
+
+internal sealed class CMakeCliModule() : CliModule("cmwf.cli.cmake", "cmwf.cli.tooling")
+{
+    protected override void Register(IServiceCollection services)
+    {
+        _ = services.AddSingleton<IEcosystemProvider, CMakeEcosystemProvider>();
+        foreach (string command in new[] { "new", "restore", "inspect", "doctor", "configure", "build", "test", "run", "benchmark", "pack" })
+        {
+            services.AddRoute(command, (args, ct) => DeveloperCommand.ExecuteAsync(command, args, ct));
+        }
+
+        foreach (string command in new[] { "format", "lint", "analyze" })
+        {
+            services.AddRoute(command, (args, ct) => ClangCommand.ExecuteAsync(command, args, ct));
+        }
+
+        services.AddRoute("project", ProjectSdkCommand.ExecuteAsync);
+        services.AddRoute("target", TargetCommand.ExecuteAsync);
+        services.AddRoute("context inspect", (args, ct) => args switch
+        {
+            [string directory] => InspectContextAsync(directory, ct),
+            [string directory, "--json"] => InspectContextAsync(directory, ct),
+            _ => Task.FromResult(CliUsage.Write())
+        });
+    }
+
+    private static async Task<int> InspectContextAsync(string directory, CancellationToken ct)
+    {
+        ObservedBuildContext observed =
+            await CMakeInspection.InspectAsync(BuildTreeOwnership.CanonicalPath(directory), ct);
+        Console.WriteLine(JsonSerializer.Serialize(observed, WorkflowJson.Default.ObservedBuildContext));
+        return 0;
+    }
+}
+
+internal sealed class WorkflowCliModule() : CliModule("cmwf.cli.workflow", "cmwf.cli.cmake")
+{
+    protected override void Register(IServiceCollection services) =>
+        services.AddRoute("workflow", WorkflowCliCommand.ExecuteAsync);
+}
+
+internal sealed class NodeCliModule() : CliModule("cmwf.cli.node", "cmwf.cli.tooling", "cmwf.cli.workflow")
+{
+    protected override void Register(IServiceCollection services)
+    {
+        _ = services.AddSingleton<NodeEcosystemProvider>();
+        _ = services.AddSingleton<IEcosystemProvider>(scope => scope.GetRequiredService<NodeEcosystemProvider>());
+        _ = services.AddScoped(scope => new NodeWorkspaceCommand(scope.GetRequiredService<NodeEcosystemProvider>()));
+        services.AddRoute("tooling node", (scope, args, ct) => scope.GetRequiredService<NodeWorkspaceCommand>().ToolingAsync(args, ct));
+        services.AddRoute("tooling vscode", NodeWorkflowCommand.VsCodeAsync);
+        services.AddRoute("workflow node", NodeWorkflowCommand.ExecuteAsync);
+    }
+}
+
+internal sealed class DotNetCliModule() : CliModule("cmwf.cli.dotnet", "cmwf.cli.tooling", "cmwf.cli.workflow")
+{
+    protected override void Register(IServiceCollection services)
+    {
+        _ = services.AddSingleton<DotNetEcosystemProvider>();
+        _ = services.AddSingleton<IEcosystemProvider>(scope => scope.GetRequiredService<DotNetEcosystemProvider>());
+        _ = services.AddScoped(scope => new DotNetWorkspaceCommand(scope.GetRequiredService<DotNetEcosystemProvider>()));
+        services.AddRoute("tooling dotnet", DotNetWorkspaceCommand.ToolingAsync);
+        services.AddRoute("workflow dotnet", DotNetWorkflowCommand.ExecuteAsync);
+    }
+}
+
+internal sealed class DockerCliModule() : CliModule("cmwf.cli.docker", "cmwf.cli.workflow")
+{
+    protected override void Register(IServiceCollection services) =>
+        services.AddRoute("workflow docker", ProcessWorkflowCommand.DockerAsync);
+}
+
+internal sealed class WorkspaceCliModule() : CliModule("cmwf.cli.workspace", "cmwf.cli.cmake", "cmwf.cli.node", "cmwf.cli.dotnet")
+{
+    protected override void Register(IServiceCollection services)
+    {
+        _ = services.AddSingleton(scope => new EcosystemProviders([.. scope.GetServices<IEcosystemProvider>()]));
+        _ = services.AddScoped(scope => new WorkspaceCommand(scope.GetRequiredService<NodeWorkspaceCommand>(),
+            scope.GetRequiredService<DotNetWorkspaceCommand>(), scope.GetRequiredService<EcosystemProviders>()));
+        services.AddRoute("workspace", (scope, args, ct) => scope.GetRequiredService<WorkspaceCommand>().ExecuteAsync(args, ct));
+    }
+}
+
+internal sealed class ProfileCliModule() : CliModule("cmwf.cli.profile", "cmwf.cli.cmake")
+{
+    protected override void Register(IServiceCollection services)
+    {
+        services.AddRoute("dagflow profile", ProfileCliCommand.ExecuteAsync);
+        services.AddRoute("profile", (args, ct) => args is [string subcommand, ..] &&
+            !subcommand.StartsWith('-') && subcommand != "help"
+            ? ProfileCliCommand.ExecuteAsync(args, ct)
+            : DeveloperCommand.ExecuteAsync("profile", args, ct));
+    }
+}
+
+internal sealed class CampaignCliModule() : CliModule("cmwf.cli.campaigns", "cmwf.cli.cmake", "cmwf.cli.profile")
+{
+    protected override void Register(IServiceCollection services)
+    {
+        services.AddRoute("experiment", ExperimentCommand.ExecuteAsync);
+        services.AddRoute("dagflow", CampaignCommand.ExecuteAsync);
+        foreach (string command in new[] { "mutation", "weak-memory", "fuzz" })
+        {
+            services.AddRoute(command, (args, ct) => CampaignCommand.ExecuteAsync([command, .. args], ct));
+        }
+    }
+}
+
+internal sealed class HistoryCliModule() : CliModule("cmwf.cli.history")
+{
+    protected override void Register(IServiceCollection services) =>
+        services.AddRoute("history", (args, ct) => args is [.. string[] tail, "--html", string output]
+            ? HistoryHtmlAsync(tail, output, ct)
+            : HistoryCommand.ExecuteAsync(args, ct));
+
+    private static Task<int> HistoryHtmlAsync(string[] args, string output, CancellationToken ct) =>
+        string.Equals(Path.GetExtension(output), ".html", StringComparison.OrdinalIgnoreCase)
+        && !output.StartsWith("--", StringComparison.Ordinal)
+            ? HistoryCommand.ExecuteAsync(args, data => WorkflowHtmlReport.WriteAsync(output, data, ct), ct)
+            : throw new ArgumentException("history --html requires an output path ending in .html.");
+}
+
+internal sealed class PipelineCliModule() : CliModule("cmwf.cli.pipeline")
+{
+    protected override void Register(IServiceCollection services) =>
+        services.AddRoute("pipeline", PipelineStorageCommand.ExecuteAsync);
+}
+
+internal sealed class RemoteCliModule() : CliModule("cmwf.cli.remote")
+{
+    protected override void Register(IServiceCollection services)
+    {
+        services.AddRoute("remote", RemoteCommand.ExecuteAsync);
+        services.AddRoute("cas", ArtifactCasCommand.ExecuteAsync);
+    }
+}
+
+internal sealed class ScriptingCliModule() : CliModule("cmwf.cli.scripting", "cmwf.cli.workflow")
+{
+    protected override void Register(IServiceCollection services)
+    {
+        services.AddRoute("script", ScriptCommand.ExecuteAsync);
+        services.AddRoute("plugin author", (args, ct) => args is [string assembly, string output]
+            ? PluginCommand.AuthorAsync(assembly, output, ct)
+            : Task.FromResult(CliUsage.Write()));
+    }
+}
+
+internal sealed class HostCliModule() : CliModule("cmwf.cli.host")
+{
+    protected override void Register(IServiceCollection services) =>
+        services.AddRoute("host", (args, ct) => HostCommand.ExecuteAsync(args,
+            args is ["serve", ..] ? WorkspaceAdminRpc.FromEnvironment() : null, ct));
+}

@@ -20,9 +20,6 @@ internal static class WorkflowCliCommand
     internal static Task<int> ExecuteAsync(string[] args, CancellationToken ct) => args switch
     {
         ["reconcile", .. string[] tail] => WorkflowReconcileCommand.ExecuteAsync(tail, ct),
-        ["node", .. string[] tail] => NodeWorkflowCommand.ExecuteAsync(tail, ct),
-        ["docker", .. string[] tail] => ProcessWorkflowCommand.DockerAsync(tail, ct),
-        ["dotnet", .. string[] tail] => DotNetWorkflowCommand.ExecuteAsync(tail, ct),
         ["binary-info", string workspace, string operation] => ReadBinaryAsync(workspace, operation, export: false, ct),
         ["binary-export-json", string workspace, string operation] => ReadBinaryAsync(workspace, operation,
             export: true, ct),

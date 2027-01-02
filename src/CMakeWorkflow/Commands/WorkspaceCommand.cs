@@ -3,13 +3,14 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using CMakeWorkflow.CMake.Recovery;
+using CMakeWorkflow.Ecosystems;
 using CMakeWorkflow.Storage.Documents.Workspaces;
 
 namespace CMakeWorkflow.Commands;
 
-internal static class WorkspaceCommand
+internal sealed class WorkspaceCommand(NodeWorkspaceCommand node, DotNetWorkspaceCommand dotnet, EcosystemProviders providers)
 {
-    internal static Task<int> ExecuteAsync(string[] args, CancellationToken ct)
+    internal Task<int> ExecuteAsync(string[] args, CancellationToken ct)
     {
         string? catalog = null;
         if (args is ["--catalog", string directory, .. string[] rest])
@@ -35,7 +36,7 @@ internal static class WorkspaceCommand
             ["gc", .. string[] collection] => WorkspaceCollectionCommand.ExecuteAsync(authority, collection, ct),
             ["archive" or "restore" or "retirement" or "lifecycle", ..] => WorkspaceLifecycleCommand.ExecuteAsync(
                 authority, args, ct),
-            ["projects", .. string[] projects] => NodeWorkspaceCommand.ProjectsAsync(authority, projects, ct),
+            ["projects", .. string[] projects] => ProjectsAsync(authority, projects, ct),
             ["list"] => Task.FromResult(Write(new WorkspaceListProjection(1, [.. authority.List().Select(Project)]),
                 WorkspaceJson.Default.WorkspaceListProjection)),
             ["inspect", string id] => Task.FromResult(Write(Project(authority.Inspect(Workspace(id))),
@@ -53,6 +54,23 @@ internal static class WorkspaceCommand
             ["adopt", "apply", string plan, "--plan-sha", string approval, "--offline"] => ApplyAsync(authority, plan,
                 approval, ct),
             ["verify", string id] => VerifyAsync(authority, Workspace(id), ct),
+            _ => Task.FromResult(CliUsage.Write())
+        };
+    }
+
+    private Task<int> ProjectsAsync(WorkspaceCatalog catalog, string[] args, CancellationToken ct)
+    {
+        if (args is not [string id, string root, .. string[] tail])
+        {
+            return Task.FromResult(CliUsage.Write());
+        }
+
+        EcosystemWorkspace scope = NodeWorkspaceCommand.Scope(catalog, id, root);
+        return tail switch
+        {
+            [] => Task.FromResult(Write(providers.Discover(scope, ct), WorkspaceDiscoveryJson.Default.EcosystemDiscovery)),
+            ["node", .. string[] options] => node.ProjectsAsync(scope, options, ct),
+            ["dotnet", .. string[] options] => dotnet.ProjectsAsync(catalog, id, scope, options, ct),
             _ => Task.FromResult(CliUsage.Write())
         };
     }
@@ -245,3 +263,8 @@ internal sealed record WorkspaceVerificationProjection(int SchemaVersion, string
 [JsonSerializable(typeof(WorkspaceProbeProjection))]
 [JsonSerializable(typeof(WorkspaceVerificationProjection))]
 internal sealed partial class WorkspaceJson : JsonSerializerContext;
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true,
+    GenerationMode = JsonSourceGenerationMode.Metadata, WriteIndented = true)]
+[JsonSerializable(typeof(EcosystemDiscovery))]
+internal sealed partial class WorkspaceDiscoveryJson : JsonSerializerContext;

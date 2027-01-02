@@ -9,13 +9,12 @@ using CMakeWorkflow.Storage.Documents.Workspaces;
 
 namespace CMakeWorkflow.Commands;
 
-internal static partial class DotNetWorkspaceCommand
+internal sealed partial class DotNetWorkspaceCommand(DotNetEcosystemProvider provider)
 {
-    internal static async Task<int> ProjectsAsync(WorkspaceCatalog catalog, string id, EcosystemWorkspace scope,
+    internal async Task<int> ProjectsAsync(WorkspaceCatalog catalog, string id, EcosystemWorkspace scope,
         string[] args, CancellationToken cancellationToken)
     {
         DotNetProjectQuery query = Query(args);
-        DotNetEcosystemProvider provider = new();
         if (!query.AuthorizeEvaluation)
         {
             return await WriteInspectionAsync(await provider.InspectAsync(scope, query,
