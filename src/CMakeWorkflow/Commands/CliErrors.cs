@@ -1,5 +1,6 @@
 using CMakeWorkflow.Core.Authority;
 using System.ComponentModel;
+using System.Security.Authentication;
 using System.Text.Json;
 using System.Xml;
 using CMakeWorkflow.Client.Protocol;
@@ -15,7 +16,7 @@ internal static class CliErrors
 {
     internal static bool IsExpected(Exception error) => error switch
     {
-        ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException or
+        ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException or AuthenticationException or
             InvalidOperationException or NotSupportedException or TimeoutException or FormatException
             or OverflowException or
             KeyNotFoundException or ApplicationRefusal or JsonException or XmlException or Win32Exception

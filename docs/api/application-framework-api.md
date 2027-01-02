@@ -99,3 +99,20 @@ Multiple explicit `--assembly` paths can supply prerequisite modules. `--` passe
 opaque token arguments to the command. The new route uses scoped keyed service
 acquisition in its own collectible Generic Host session, never mutates the built
 application root, and preserves the legacy `plugin author` entry point.
+
+### Real application component catalog (P17 preview)
+
+`framework components` obtains the actual static application module inventory
+through the versioned binary `IComponentCatalogService`; `framework components
+--ipc` starts a separate local process with inherited pipes, rents the same service,
+closes the peer input and awaits drain. The optional TLS listener is explicit and
+serves a single peer: `framework broker listen IP PORT SERVER_CERT_PEM
+SERVER_KEY_PEM CLIENT_SHA256`. It reports the selected port and accepts only the
+configured client certificate pin. Connect using `framework components --tcp
+HOST PORT CLIENT_CERT_PEM CLIENT_KEY_PEM SERVER_SHA256`. The caller must provision
+and protect certificate/key files and distribute exact SHA256 certificate pins
+out of band. The transport uses OS TLS policy, mutual certificate authentication,
+expiry checks and an explicit peer service allowlist, not the global CA store.
+Rotate/revoke by changing the configured pin and closing existing connections.
+No network listener starts by default, and this read-only broker does not change
+the existing public workflow JSON-RPC endpoint or the binary IR/storage.

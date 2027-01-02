@@ -478,6 +478,10 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $local.Count -lt 15) { throw "Local component catalog failed" }
           $ipc = & "out/native/${{ matrix.executable }}" framework components --ipc
           if ($LASTEXITCODE -ne 0 -or (Compare-Object $local $ipc -SyncWindow 0)) { throw "Broker IPC catalog mismatch" }
+      - name: Real mutually authenticated component broker and denied peer
+        if: runner.os == 'Linux'
+        shell: bash
+        run: python3 tests/infrastructure/p17-broker-tls.py "out/native/${{ matrix.executable }}"
       - name: NativeAOT workflow authoring from NuGet
         shell: pwsh
         run: |
