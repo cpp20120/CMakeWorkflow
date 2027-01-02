@@ -20,7 +20,7 @@ internal static class CliApplication
         });
         IApplicationModule[] modules =
         [
-            new CliCommandModule(), new TrustedPluginModule(), new WorkflowScriptModule(), new ToolingPlatformModule(), new ToolingCliModule(), new CMakeCliModule(),
+            new CliCommandModule(), new TrustedPluginModule(), new WorkflowScriptModule(), new ArtifactStoreModule(), new ToolingPlatformModule(), new ToolingCliModule(), new CMakeCliModule(),
             new NodeCliModule(), new DotNetCliModule(), new DockerCliModule(),
             new WorkflowCliModule(), new WorkspaceCliModule(), new ProfileCliModule(),
             new CampaignCliModule(), new HistoryCliModule(), new PipelineCliModule(),

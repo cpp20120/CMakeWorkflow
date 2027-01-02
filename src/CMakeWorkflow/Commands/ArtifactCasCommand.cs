@@ -1,7 +1,4 @@
 using System.Text.Json;
-using CMakeWorkflow.CMake.Recovery;
-using CMakeWorkflow.Core.Persistence;
-using CMakeWorkflow.Storage.Documents;
 
 namespace CMakeWorkflow.Commands;
 
@@ -21,7 +18,7 @@ internal static class ArtifactCasCommand
                                  Use remote stash --operation OPERATION --store STORE to import finalized artifacts.
                                  """;
 
-    internal static async Task<int> ExecuteAsync(string[] args, CancellationToken ct)
+    internal static async Task<int> ExecuteAsync(Func<string, ArtifactCas> stores, string[] args, CancellationToken ct)
     {
         if (args is [] or ["--help"] or ["help"])
         {
@@ -32,36 +29,33 @@ internal static class ArtifactCasCommand
         switch (args)
         {
             case [string root, "init-indexed"]:
-                _ = await DocumentStore.InitializeIndexedActionsAsync(root, ct);
+                await stores(root).InitializeIndexedAsync(ct);
                 break;
             case [string root, "import-actions", string source, "--key-policy", "1" or "2"]:
-                int count = await new CasActions(new(root), args[4] == "1" ? 1 : 2)
-                    .ImportLegacyAsync(new(source),
-                        () => RecoveryFaults.HitAsync("action-import-before-commit", null, ct), ct);
+                int count = await stores(root).ImportLegacyActionsAsync(source,
+                    args[4] == "1" ? CasActionKeyPolicy.ExistingWorkload : CasActionKeyPolicy.ManifestMappedSource, ct);
                 Console.WriteLine(count.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 break;
             case [string root, "import-receipts", string source]:
-                int receipts = await new ArtifactCas(root).ImportLegacyReceiptsAsync(source,
-                    () => RecoveryFaults.HitAsync("receipt-import-before-commit", null, ct), ct);
+                int receipts = await stores(root).ImportLegacyReceiptsAsync(source, ct);
                 Console.WriteLine(receipts.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 break;
             case [string root, "show", string id]:
-                Print(await new ArtifactCas(root).ShowAsync(id, ct));
+                Print(await stores(root).ShowAsync(id, ct));
                 break;
             case [string root, "pin" or "unpin", string id]:
-                Print(await new ArtifactCas(root).PinAsync(id, args[1] == "pin", ct));
+                Print(await stores(root).PinAsync(id, args[1] == "pin", ct));
                 break;
             case [string root, "fetch", string id, string artifact, string output]:
-                await new ArtifactCas(root).FetchAsync(id, artifact, output, ct);
-                Console.WriteLine(Path.GetFullPath(output));
+                CasArtifactDownload downloaded = await stores(root).FetchAsync(id, artifact, output, ct);
+                Console.WriteLine(downloaded.Path);
                 break;
             case [string root, "drop-action", string action]:
-                await new CasActions(new ArtifactStoreFiles(root)).DropAsync(action, ct);
-                await RecoveryFaults.HitAsync("deployment-action-after-release", null, ct);
+                await stores(root).ReleaseActionAsync(action, ct);
                 break;
             case [string, "gc"] or [string, "gc", "--apply"]:
                 CasGcResult report =
-                    await new ArtifactCas(args[0]).CollectAsync(args.Length == 3, verifyPayloads: false, ct);
+                    await stores(args[0]).CollectAsync(args.Length == 3, verifyPayloads: false, ct);
                 Console.WriteLine(JsonSerializer.Serialize(report, ArtifactCasJson.Default.CasGcResult));
                 break;
             default:

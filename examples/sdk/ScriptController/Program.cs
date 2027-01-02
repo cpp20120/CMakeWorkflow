@@ -2,6 +2,7 @@ using CMakeWorkflow.Application;
 using CMakeWorkflow.Client;
 using CMakeWorkflow.Client.Workflows;
 using CMakeWorkflow.Framework;
+using CMakeWorkflow.Developer.Workspaces;
 using CMakeWorkflow.Scripting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -35,7 +36,7 @@ await File.WriteAllTextAsync(source, $$"""
     """);
 
 HostApplicationBuilder builder = Host.CreateApplicationBuilder();
-_ = ApplicationComposition.Configure(builder, [new WorkflowScriptModule()]);
+_ = ApplicationComposition.Configure(builder, [new WorkflowScriptModule(), new ArtifactStoreModule()]);
 using IHost host = builder.Build();
 await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
 IWorkflowScriptService scripts = scope.ServiceProvider.GetRequiredService<IWorkflowScriptService>();
@@ -93,6 +94,16 @@ if (connection.Length != 0)
     WorkflowOperation operation = await scripts.StartAsync(plan, client, deadline.Token);
     OperationSnapshot terminal = await operation.WaitForCompletionAsync(ct: deadline.Token);
     Check(terminal.State == "succeeded", "Real native DAG succeeded");
+    ArtifactCas store = scope.ServiceProvider.GetRequiredService<Func<string, ArtifactCas>>()(Path.Combine(workspace, "controller-cas"));
+    await store.InitializeIndexedAsync(deadline.Token);
+    CasOperation stashed = await store.ImportAsync(operation, deadline.Token);
+    Check(stashed.OperationId == operation.OperationId && stashed.Pinned && stashed.NativeReportBlobId is not null,
+        "Native operation evidence stashed through connected SDK");
+    CasArtifactDownload downloaded = await store.FetchAsync(operation.OperationId, "report",
+        Path.Combine(workspace, "controller-stashed-report.json"), deadline.Token);
+    Check(downloaded.Sha256 == stashed.ReportDigest &&
+        downloaded.Sha256 == Convert.ToHexStringLower(SHA256.HashData(await File.ReadAllBytesAsync(downloaded.Path, deadline.Token))),
+        "Verified native operation report downloaded from local CAS");
     await session.CloseAsync();
     await using ClientSession reconnected = await ClientSession.ConnectAsync(connection, workspace, deadline.Token);
     WorkflowOperation replay = await scripts.RecoverAsync(plan, reconnected.Client, deadline.Token);

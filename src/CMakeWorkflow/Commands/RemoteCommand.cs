@@ -62,7 +62,7 @@ internal static class RemoteCommand
                                   No command reconnects or retries a failed RPC automatically.
                                   """;
 
-    internal static async Task<int> ExecuteAsync(string[] args, CancellationToken ct)
+    internal static async Task<int> ExecuteAsync(Func<string, ArtifactCas> stores, string[] args, CancellationToken ct)
     {
         if (args.Length > 0 && args[0] == "provision")
         {
@@ -227,7 +227,7 @@ internal static class RemoteCommand
                     return 0;
                 }
             case "stash":
-                ArtifactCasCommand.Print(await new ArtifactCas(Require(values, "--store")).ImportAsync(
+                ArtifactCasCommand.Print(await stores(Require(values, "--store")).ImportAsync(
                     client.Operations.GetHandle(Require(values, "--operation")), ct));
                 return 0;
             case "history-status":

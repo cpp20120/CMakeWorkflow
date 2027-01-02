@@ -106,3 +106,29 @@ with reflection disabled passed direct stdio handshake and operation listing;
 local NativeAOT publish is not qualified because the sandbox cannot establish
 the MSBuild ILLink task-host IPC (MSB4216/MSB4027). Cross-platform actual
 NativeAOT and local persistent-Host/Compose integration remain CI checks.
+
+### P18.2 slice: offline artifact store administration
+
+The existing `CMakeWorkflow.Workspace.Administration.ArtifactCas` implementation
+(namespace `CMakeWorkflow.Developer.Workspaces`) is now a public typed
+offline/controller API. It exposes explicit indexed initialization,
+versioned legacy action/receipt import, finalized SDK operation import, receipt
+lookup, verified download, pin/unpin, action-reference release and preview/apply
+collection. `ArtifactStoreModule` provides the store factory through standard DI;
+the caller chooses an explicit local store root. The CLI and remote stash
+bind and present these same APIs. Existing namespace/deployment leases,
+source-before-destination order, verified hashes, immutable binary receipt,
+SQLite reference transactions, create-new output and fault-injection boundaries
+remain the same. No Host or user CLI is launched by the offline package.
+
+Independent CasController consuming only the packaged Workspace.Administration
+closure passed both key policies; missing and corrupt legacy payload rejection
+without partial receipt commit; concurrent import, retry, immutable legacy
+evidence, no new JSON references, verified fetch, no overwrite, tamper and
+cancellation refusal; pin/unpin, action-root retention, dry-run and exact
+unreachable-blob collection. Independent ScriptController also imported and
+verified an actual finalized native workflow report from a live stdio Host.
+Strict Workspace.Administration/Application/CLI builds, 48/48 architecture gates,
+and 53 exact historical CLI compatibility cases passed locally. Full platform,
+fault-injection and external remote parity evidence remain required before
+marking the matrix rows qualified.

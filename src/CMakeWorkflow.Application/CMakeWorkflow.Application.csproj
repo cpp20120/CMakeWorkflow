@@ -20,5 +20,6 @@
     <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
     <ProjectReference Include="../CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
     <ProjectReference Include="../CMakeWorkflow.Operations.Persistence/CMakeWorkflow.Operations.Persistence.csproj"/>
+    <ProjectReference Include="../CMakeWorkflow.Workspace.Administration/CMakeWorkflow.Workspace.Administration.csproj"/>
   </ItemGroup>
 </Project>

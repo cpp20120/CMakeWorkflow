@@ -22,4 +22,7 @@ src/CMakeWorkflow.Campaigns.Evidence/CMakeWorkflow.Campaigns.Evidence.csproj
 src/CMakeWorkflow.History/CMakeWorkflow.History.csproj
 src/CMakeWorkflow.Sources/CMakeWorkflow.Sources.csproj
 src/CMakeWorkflow.Operations.Persistence/CMakeWorkflow.Operations.Persistence.csproj
+src/CMakeWorkflow.Pipelines/CMakeWorkflow.Pipelines.csproj
+src/CMakeWorkflow.Pipelines.Persistence/CMakeWorkflow.Pipelines.Persistence.csproj
+src/CMakeWorkflow.Workspace.Administration/CMakeWorkflow.Workspace.Administration.csproj
 src/CMakeWorkflow.Application/CMakeWorkflow.Application.csproj

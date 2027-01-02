@@ -3,19 +3,42 @@ using System.Text.Json;
 using System.Security.Cryptography;
 using CMakeWorkflow.Client.Workflows;
 using CMakeWorkflow.CMake.Reporting;
+using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.Storage.Documents;
 
 namespace CMakeWorkflow.Developer.Workspaces;
 
-// The store is owned by one local trust domain. Every command takes the same
-// lease, including blob copies, reference updates and the mark/sweep pass.
-internal sealed class ArtifactCas(string directory)
+/// <summary>Typed local artifact-store administration over the existing CAS and reference index.</summary>
+/// <remarks>The supplied directory belongs to one local trust domain. The caller must have filesystem
+/// authority to the store. Every operation takes the existing namespace and deployment leases,
+/// including blob copies, reference updates and mark/sweep. No Host or user CLI is launched.</remarks>
+public sealed class ArtifactCas(string directory)
 {
     private readonly ArtifactStoreFiles files = new(directory);
 
-    internal async Task<CasOperation> ImportAsync(WorkflowOperation operation, CancellationToken ct)
+    public string StoreDirectory => files.Root;
+
+    /// <summary>Explicitly initializes a fresh indexed CAS; refuses incompatible legacy namespaces.</summary>
+    public async Task InitializeIndexedAsync(CancellationToken ct = default) =>
+        _ = await DocumentStore.InitializeIndexedActionsAsync(files.Root, ct);
+
+    /// <summary>Imports verified legacy action references without changing their key policy.</summary>
+    public Task<int> ImportLegacyActionsAsync(string sourceDirectory, CasActionKeyPolicy keyPolicy, CancellationToken ct = default) =>
+        new CasActions(files, (int)keyPolicy).ImportLegacyAsync(new(sourceDirectory),
+            () => RecoveryFaults.HitAsync("action-import-before-commit", null, ct), ct);
+
+    /// <summary>Releases only the action reference. Physical garbage collection is a separate operation.</summary>
+    public async Task ReleaseActionAsync(string actionDigest, CancellationToken ct = default)
     {
+        await new CasActions(files).DropAsync(actionDigest, ct);
+        await RecoveryFaults.HitAsync("deployment-action-after-release", null, ct);
+    }
+
+    /// <summary>Imports finalized operation artifacts from an explicitly connected SDK handle.</summary>
+    public async Task<CasOperation> ImportAsync(WorkflowOperation operation, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
         OperationSnapshot snapshot = await operation.GetSnapshotAsync(ct);
         OperationArtifactList catalog = await operation.ListArtifactsAsync(ct);
         string id = OperationId(snapshot.OperationId);
@@ -128,15 +151,17 @@ internal sealed class ArtifactCas(string directory)
         }
     }
 
-    internal async Task<CasOperation> ShowAsync(string operation, CancellationToken ct)
+    public async Task<CasOperation> ShowAsync(string operation, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(operation);
         using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(false, ct);
         using CasReferenceIndex? index = await files.HasIndexedActionsAsync(ct) ? new(files) : null;
         return await ReadAsync(OperationId(operation), index, ct);
     }
 
-    internal async Task<CasOperation> PinAsync(string operation, bool pinned, CancellationToken ct)
+    public async Task<CasOperation> PinAsync(string operation, bool pinned, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(operation);
         using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(false, ct);
         using CasReferenceIndex? index = await files.HasIndexedActionsAsync(ct) ? new(files) : null;
         CasOperation current = await ReadAsync(OperationId(operation), index, ct);
@@ -157,17 +182,21 @@ internal sealed class ArtifactCas(string directory)
                     "Import legacy receipts into an indexed CAS before changing pins."), ct);
     }
 
-    internal async Task FetchAsync(string operation, string artifactId, string destination, CancellationToken ct)
+    public async Task<CasArtifactDownload> FetchAsync(string operation, string artifactId, string destination, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(operation);
         using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(false, ct);
         using CasReferenceIndex? index = await files.HasIndexedActionsAsync(ct) ? new(files) : null;
         CasOperation reference = await ReadAsync(OperationId(operation), index, ct);
         CasArtifact entry = reference.Artifacts.SingleOrDefault(a => a.ArtifactId == artifactId)
                             ?? throw new KeyNotFoundException("Unknown artifact for this operation.");
         await files.RestoreAsync(entry.Digest, entry.Size, destination, ct);
+        return new(reference.OperationId, entry.ArtifactId, Path.GetFullPath(destination), entry.Digest, entry.Size);
     }
 
-    internal async Task<CasGcResult> CollectAsync(bool apply, bool verifyPayloads, CancellationToken ct)
+    /// <summary>With apply=false, computes reachability without deleting blobs. With apply=true, revalidates
+    /// and collects under the same lease; a previous preview is not a reservation.</summary>
+    public async Task<CasGcResult> CollectAsync(bool apply = false, bool verifyPayloads = false, CancellationToken ct = default)
     {
         using FileStream? deployment = OpenExecutionDeploymentLease();
         using ArtifactStoreFiles.StoreLease lease = await files.OpenLeaseAsync(false, ct);
@@ -324,7 +353,11 @@ internal sealed class ArtifactCas(string directory)
             : receipt;
     }
 
-    internal async Task<int> ImportLegacyReceiptsAsync(string sourceDirectory, Func<Task> beforeCommit,
+    public Task<int> ImportLegacyReceiptsAsync(string sourceDirectory, CancellationToken ct = default) =>
+        ImportLegacyReceiptsCoreAsync(sourceDirectory,
+            () => RecoveryFaults.HitAsync("receipt-import-before-commit", null, ct), ct);
+
+    private async Task<int> ImportLegacyReceiptsCoreAsync(string sourceDirectory, Func<Task> beforeCommit,
         CancellationToken ct)
     {
         ArtifactCas legacy = new(sourceDirectory);

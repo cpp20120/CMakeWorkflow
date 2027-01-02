@@ -180,12 +180,12 @@ internal sealed class PipelineCliModule() : CliModule("cmwf.cli.pipeline")
         services.AddRoute("pipeline", PipelineStorageCommand.ExecuteAsync);
 }
 
-internal sealed class RemoteCliModule() : CliModule("cmwf.cli.remote")
+internal sealed class RemoteCliModule() : CliModule("cmwf.cli.remote", "cmwf.application.artifacts")
 {
     protected override void Register(IServiceCollection services)
     {
-        services.AddRoute("remote", RemoteCommand.ExecuteAsync);
-        services.AddRoute("cas", ArtifactCasCommand.ExecuteAsync);
+        services.AddRoute("remote", (scope, args, ct) => RemoteCommand.ExecuteAsync(scope.GetRequiredService<Func<string, ArtifactCas>>(), args, ct));
+        services.AddRoute("cas", (scope, args, ct) => ArtifactCasCommand.ExecuteAsync(scope.GetRequiredService<Func<string, ArtifactCas>>(), args, ct));
     }
 }
 
