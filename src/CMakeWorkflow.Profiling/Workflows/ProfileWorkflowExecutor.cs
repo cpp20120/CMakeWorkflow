@@ -5,12 +5,31 @@ using CMakeWorkflow.Profiling.Capture;
 
 namespace CMakeWorkflow.Profiling.Workflows;
 
-public sealed class ProfileWorkflowExecutor(
-    IProfileProcess? process = null,
-    bool recordNativeEvidence = false,
-    bool recordNativeAnalysis = false) : IWorkflowOperationExecutor
+public sealed class ProfileWorkflowExecutor : IWorkflowOperationExecutor
 {
-    private readonly IProfileProcess process = process ?? new ProfileProcess();
+    private readonly ProfileBackendCatalog backends;
+    private readonly bool recordNativeEvidence;
+    private readonly bool recordNativeAnalysis;
+
+    public ProfileWorkflowExecutor(IProfileProcess? process = null, bool recordNativeEvidence = false,
+        bool recordNativeAnalysis = false)
+        : this(ProfileBackendCatalog.CreateDefault(process ?? new ProfileProcess()), recordNativeEvidence, recordNativeAnalysis)
+    {
+    }
+
+    private ProfileWorkflowExecutor(ProfileBackendCatalog backends, bool recordNativeEvidence, bool recordNativeAnalysis)
+    {
+        this.backends = backends;
+        this.recordNativeEvidence = recordNativeEvidence;
+        this.recordNativeAnalysis = recordNativeAnalysis;
+    }
+
+    public static ProfileWorkflowExecutor Create(ProfileBackendCatalog backends, bool recordNativeEvidence = false,
+        bool recordNativeAnalysis = false)
+    {
+        ArgumentNullException.ThrowIfNull(backends);
+        return new(backends, recordNativeEvidence, recordNativeAnalysis);
+    }
 
     public bool Supports(string kind) => kind == "profile";
 
@@ -29,7 +48,7 @@ public sealed class ProfileWorkflowExecutor(
             request.Options.GetValueOrDefault("captureTimeoutSeconds"), out double seconds) && seconds > 0
             ? seconds
             : 300);
-        IProfilerBackend backend = SelectBackend(backendName);
+        IProfilerBackend backend = backends.Resolve(backendName);
         if (!backend.Capabilities.Modes.Contains(mode))
         {
             throw new InvalidOperationException(
@@ -126,16 +145,4 @@ public sealed class ProfileWorkflowExecutor(
         }
     }
 
-    private IProfilerBackend SelectBackend(string name) => name switch
-    {
-        "auto" when OperatingSystem.IsLinux() => new LinuxPerfBackend(process),
-        "auto" when OperatingSystem.IsWindows() => new WindowsEtwBackend(process),
-        "auto" when OperatingSystem.IsMacOS() => new MacInstrumentsBackend(process),
-        "perf" when OperatingSystem.IsLinux() => new LinuxPerfBackend(process),
-        "lttng" when OperatingSystem.IsLinux() => new LttngBackend(process),
-        "perfetto" when OperatingSystem.IsLinux() => new PerfettoBackend(process),
-        "etw" when OperatingSystem.IsWindows() => new WindowsEtwBackend(process),
-        "instruments" when OperatingSystem.IsMacOS() => new MacInstrumentsBackend(process),
-        _ => throw new PlatformNotSupportedException($"Profiling backend '{name}' is not available on this host.")
-    };
 }

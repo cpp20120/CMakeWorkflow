@@ -2,6 +2,10 @@ using System.Text.Json;
 using CMakeWorkflow.Campaigns;
 using CMakeWorkflow.CMake.Build;
 using CMakeWorkflow.CMake.Serialization;
+using CMakeWorkflow.CMake.Toolchains;
+using CMakeWorkflow.Core;
+using CMakeWorkflow.Profiling.Capture;
+using CMakeWorkflow.Profiling.Workflows;
 using CMakeWorkflow.DotNet.ProjectModel;
 using CMakeWorkflow.Ecosystems;
 using CMakeWorkflow.History;
@@ -31,6 +35,7 @@ internal sealed class ToolingCliModule() : CliModule("cmwf.cli.tooling")
 {
     protected override void Register(IServiceCollection services)
     {
+        _ = services.AddSingleton<IWorkflowToolchainProvider, WorkflowToolchainProvider>();
         services.AddRoute("kit", KitCommand.ExecuteAsync);
         services.AddRoute("env", EnvironmentCommand.ExecuteAsync);
         services.AddRoute("tooling", ToolingCommand.ExecuteAsync);
@@ -72,10 +77,14 @@ internal sealed class CMakeCliModule() : CliModule("cmwf.cli.cmake", "cmwf.cli.t
     }
 }
 
-internal sealed class WorkflowCliModule() : CliModule("cmwf.cli.workflow", "cmwf.cli.cmake")
+internal sealed class WorkflowCliModule() : CliModule("cmwf.cli.workflow", "cmwf.cli.cmake", "cmwf.cli.profile")
 {
-    protected override void Register(IServiceCollection services) =>
-        services.AddRoute("workflow", WorkflowCliCommand.ExecuteAsync);
+    protected override void Register(IServiceCollection services)
+    {
+        _ = services.AddScoped(scope => new WorkflowCliCommand(scope.GetRequiredService<IWorkflowOperationExecutor>(),
+            scope.GetRequiredService<IWorkflowToolchainProvider>()));
+        services.AddRoute("workflow", (scope, args, ct) => scope.GetRequiredService<WorkflowCliCommand>().ExecuteAsync(args, ct));
+    }
 }
 
 internal sealed class NodeCliModule() : CliModule("cmwf.cli.node", "cmwf.cli.tooling", "cmwf.cli.workflow")
@@ -124,6 +133,11 @@ internal sealed class ProfileCliModule() : CliModule("cmwf.cli.profile", "cmwf.c
 {
     protected override void Register(IServiceCollection services)
     {
+        _ = services.AddSingleton<IProfileProcess, ProfileProcess>();
+        _ = services.AddScoped(scope => ProfileBackendCatalog.CreateDefault(scope.GetRequiredService<IProfileProcess>(),
+            scope.GetServices<IProfilerBackend>()));
+        _ = services.AddScoped<IWorkflowOperationExecutor>(scope =>
+            ProfileWorkflowExecutor.Create(scope.GetRequiredService<ProfileBackendCatalog>()));
         services.AddRoute("dagflow profile", ProfileCliCommand.ExecuteAsync);
         services.AddRoute("profile", (args, ct) => args is [string subcommand, ..] &&
             !subcommand.StartsWith('-') && subcommand != "help"

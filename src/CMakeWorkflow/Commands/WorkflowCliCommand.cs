@@ -11,13 +11,13 @@ using CMakeWorkflow.CMake.Toolchains;
 using CMakeWorkflow.Host.Workflows;
 using CMakeWorkflow.Storage.Documents;
 using CMakeWorkflow.Profiling.Analysis;
-using CMakeWorkflow.Profiling.Workflows;
+using CMakeWorkflow.Core;
 
 namespace CMakeWorkflow.Commands;
 
-internal static class WorkflowCliCommand
+internal sealed class WorkflowCliCommand(IWorkflowOperationExecutor extension, IWorkflowToolchainProvider toolchains)
 {
-    internal static Task<int> ExecuteAsync(string[] args, CancellationToken ct) => args switch
+    internal Task<int> ExecuteAsync(string[] args, CancellationToken ct) => args switch
     {
         ["reconcile", .. string[] tail] => WorkflowReconcileCommand.ExecuteAsync(tail, ct),
         ["binary-info", string workspace, string operation] => ReadBinaryAsync(workspace, operation, export: false, ct),
@@ -32,7 +32,7 @@ internal static class WorkflowCliCommand
         ["archive", string workspace, string operation, string store] => ArchiveAsync(workspace, operation, store, ct),
         ["generate", .. string[] tail] => WorkflowRecipeGenerateCommand.ExecuteAsync(tail, ct),
         ["plan", .. string[] tail] => WorkflowCommand.ExecuteAsync("plan", tail, ct,
-            new ProfileWorkflowExecutor(), toolchainProvider: new WorkflowToolchainProvider()),
+            extension, toolchainProvider: toolchains),
         ["run", .. string[] tail] => RunAsync(tail, ct),
         ["resume", .. string[] tail] => ResumeAsync(tail, ct),
         ["report", string directory] => WorkflowReportCommand.ExecuteAsync(directory, ct),
@@ -144,7 +144,7 @@ internal static class WorkflowCliCommand
         return 0;
     }
 
-    private static async Task<int> ResumeAsync(string[] args, CancellationToken ct)
+    private async Task<int> ResumeAsync(string[] args, CancellationToken ct)
     {
         if (args.Length != 1)
         {
@@ -163,21 +163,21 @@ internal static class WorkflowCliCommand
         }
 
         return await WorkflowCommand.ExecuteAsync("run", [saved.Workflow, "--resume-dir", directory], ct,
-            new ProfileWorkflowExecutor(), toolchainProvider: new WorkflowToolchainProvider());
+            extension, toolchainProvider: toolchains);
     }
 
-    private static async Task<int> RunAsync(string[] args, CancellationToken ct)
+    private async Task<int> RunAsync(string[] args, CancellationToken ct)
     {
         (string[] commandArgs, HistoryPolicy? historyPolicy) = CliHistory.Parse(args);
         return await CliHistory.RunAndIndexAsync(async onRun =>
         {
             string? runDirectory = null;
-            int code = await WorkflowCommand.ExecuteAsync("run", commandArgs, ct, new ProfileWorkflowExecutor(),
+            int code = await WorkflowCommand.ExecuteAsync("run", commandArgs, ct, extension,
                 directory =>
                 {
                     runDirectory = directory;
                     onRun(directory);
-                }, toolchainProvider: new WorkflowToolchainProvider());
+                }, toolchainProvider: toolchains);
 
             // Analyze captured profile passes before indexing; ordinary workflows never invoke the analyzer.
             if (code == 0 && runDirectory is not null && Directory.EnumerateFiles(runDirectory, "*.results.json").Any())
