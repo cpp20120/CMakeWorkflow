@@ -1,4 +1,7 @@
 using CMakeWorkflow.Framework;
+using CMakeWorkflow.CMake.Toolchains;
+using CMakeWorkflow.Profiling.Capture;
+using CMakeWorkflow.Profiling.Workflows;
 using CMakeWorkflow.Host.Workflows;
 using CMakeWorkflow.PluginSdk;
 using CMakeWorkflow.Tooling.Tools;
@@ -16,7 +19,7 @@ namespace CMakeWorkflow.Host.Transport;
 internal static class HostApplicationComposition
 {
     internal static HostApplicationBuilder CreateBuilder(IApplicationModule? transport = null,
-        ILoggerFactory? borrowedLogger = null)
+        ILoggerFactory? borrowedLogger = null, IEnumerable<IApplicationModule>? additionalModules = null)
     {
         HostApplicationBuilder builder = GenericHost.CreateApplicationBuilder(new HostApplicationBuilderSettings
         {
@@ -24,9 +27,9 @@ internal static class HostApplicationComposition
             Args = []
         });
         IApplicationModule[] modules = transport is null
-            ? [new HostPolicyModule(borrowedLogger), new HostToolingModule(), new HostOperationModule()]
-            : [new HostPolicyModule(borrowedLogger), new HostToolingModule(), new HostOperationModule(), transport];
-        _ = ApplicationComposition.Configure(builder, modules);
+            ? [new HostPolicyModule(borrowedLogger), new HostToolingModule(), new HostWorkflowServiceModule(), new HostOperationModule()]
+            : [new HostPolicyModule(borrowedLogger), new HostToolingModule(), new HostWorkflowServiceModule(), new HostOperationModule(), transport];
+        _ = ApplicationComposition.Configure(builder, additionalModules is null ? modules : [.. modules, .. additionalModules]);
         return builder;
     }
 }
@@ -73,13 +76,63 @@ internal sealed class HostToolingModule : IApplicationModule
 
 internal sealed class HostOperationModule : IApplicationModule
 {
-    internal static ModuleDescriptor Metadata { get; } = new("cmwf.host.operations", new Version(1, 0), new Version(1, 0), []);
+    internal static ModuleDescriptor Metadata { get; } = new("cmwf.host.operations", new Version(1, 0), new Version(1, 0),
+        [new(HostWorkflowServiceModule.Metadata.Id, HostWorkflowServiceModule.Metadata.Version)]);
     public ModuleDescriptor Descriptor => Metadata;
 
     public void Configure(IHostApplicationBuilder builder)
     {
-        _ = builder.Services.AddSingleton<IHostOperationDomain>(_ => new CMakeOperationDomain());
+        _ = builder.Services.AddSingleton<IHostOperationDomain>(services => new CMakeOperationDomain(services.GetRequiredService<HostWorkflowServices>()));
         _ = builder.Services.AddSingleton<IHostOperationDomain>(_ => new ProcessOperationDomain());
-        _ = builder.Services.AddSingleton(services => new HostOperationComposition(services.GetServices<IHostOperationDomain>()));
+        _ = builder.Services.AddSingleton(services => new HostOperationComposition(services.GetServices<IHostOperationDomain>(), services.GetRequiredService<HostWorkflowServices>()));
+    }
+}
+
+
+internal sealed class HostWorkflowServiceModule : IApplicationModule
+{
+    internal static ModuleDescriptor Metadata { get; } = new("cmwf.host.workflow-services", new Version(1, 0), new Version(1, 0),
+        [new(HostToolingModule.Metadata.Id, HostToolingModule.Metadata.Version)]);
+    public ModuleDescriptor Descriptor => Metadata;
+
+    public void Configure(IHostApplicationBuilder builder)
+    {
+        _ = builder.Services.AddSingleton<IProfileProcess, ProfileProcess>();
+        _ = builder.Services.AddSingleton<IWorkflowToolchainProvider, WorkflowToolchainProvider>();
+        _ = builder.Services.AddSingleton<Func<string?, string?, IWorkflowToolchainProvider>>(_ => HostWorkflowServices.CreateBoundToolchain);
+        _ = builder.Services.AddSingleton(services =>
+        {
+            IServiceScopeFactory scopes = services.GetRequiredService<IServiceScopeFactory>();
+            return new HostWorkflowServices(services.GetRequiredService<Func<string?, string?, IWorkflowToolchainProvider>>(),
+                services.GetRequiredService<IWorkflowToolchainProvider>(),
+                (nativeEvidence, nativeAnalysis, ct) => CreateProfileAsync(scopes, nativeEvidence, nativeAnalysis, ct));
+        });
+    }
+
+    private static async ValueTask<HostProfileLease> CreateProfileAsync(IServiceScopeFactory scopes,
+        bool nativeEvidence, bool nativeAnalysis, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        AsyncServiceScope scope = scopes.CreateAsyncScope();
+        try
+        {
+            ProfileBackendCatalog catalog = ProfileBackendCatalog.CreateDefault(
+                scope.ServiceProvider.GetRequiredService<IProfileProcess>(),
+                scope.ServiceProvider.GetServices<IProfilerBackend>());
+            return new HostProfileLease(ProfileWorkflowExecutor.Create(catalog, nativeEvidence, nativeAnalysis), scope);
+        }
+        catch (Exception startupFailure)
+        {
+            try
+            {
+                await scope.DisposeAsync();
+            }
+            catch (Exception cleanupFailure)
+            {
+                throw new AggregateException("Profile provider activation and cleanup failed.", startupFailure, cleanupFailure);
+            }
+
+            throw;
+        }
     }
 }

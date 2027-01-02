@@ -2,6 +2,7 @@ using CMakeWorkflow.Core.Authority;
 using System.Runtime.InteropServices;
 using CMakeWorkflow.CMake.Toolchains;
 using CMakeWorkflow.Contracts.Workflows;
+using CMakeWorkflow.Host.Workflows;
 
 namespace CMakeWorkflow.Host.Sessions;
 
@@ -19,7 +20,7 @@ public sealed partial class DoctorSession
         }
 
         WorkflowToolchainRuntime? runtime = request.ManagedClang
-            ? await new WorkflowToolchainProvider().ResolveAsync(
+            ? await (durableExecutions?.InspectionToolchains ?? HostWorkflowServices.Default.InspectionToolchains).ResolveAsync(
                 new(EnvironmentProfileId: "linux-managed-clang", Generator: "Ninja Multi-Config"), token)
             : null;
         return new ExperimentHostResources(RuntimeInformation.ProcessArchitecture.ToString(),

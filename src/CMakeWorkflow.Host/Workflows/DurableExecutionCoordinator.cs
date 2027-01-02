@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Threading.RateLimiting;
 using CMakeWorkflow.CMake.Recovery;
+using CMakeWorkflow.CMake.Toolchains;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Host.Execution;
@@ -53,6 +54,8 @@ public sealed class DurableExecutionCoordinator : IDisposable
         logger = logging.CreateLogger<DurableExecutionCoordinator>();
         workflowLogger = logging.CreateLogger(typeof(CMake.Execution.WorkflowRunner));
     }
+
+    internal IWorkflowToolchainProvider InspectionToolchains => operations.WorkflowServices.InspectionToolchains;
 
     internal Task<OperationReference> StartAsync(string workspace, ExecutionStartRequest request, CancellationToken ct) =>
         operations.StartAsync(this, workspace, request, ct);
@@ -194,7 +197,7 @@ public sealed class DurableExecutionCoordinator : IDisposable
                 try
                 {
                     _ = await DurableWorkflowExecutor.ExecuteAcceptedAsync(workspace, accepted.OperationId,
-                        request, accepted, null, token, governor?.BuildParallelism, workflowLogger);
+                        request, accepted, null, token, governor?.BuildParallelism, workflowLogger, operations.WorkflowServices);
                 }
                 finally
                 {

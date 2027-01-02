@@ -10,7 +10,6 @@ using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.CMake.Serialization;
 using CMakeWorkflow.CMake.Toolchains;
 using CMakeWorkflow.Contracts.Workflows;
-using CMakeWorkflow.Profiling.Workflows;
 using CMakeWorkflow.Storage.Documents;
 using CMakeWorkflow.Host.Transport;
 
@@ -24,6 +23,16 @@ namespace CMakeWorkflow.Host.Workflows;
 /// </remarks>
 public static class DurableWorkflowExecutor
 {
+    private static ValueTask<HostProfileLease?> CreateProfileLeaseAsync(WorkflowPlan plan,
+        HostWorkflowServices services, bool nativeEvidence, bool nativeAnalysis, CancellationToken ct) =>
+        plan.Nodes.Any(node => node.Definition.Kind is "profile" or "profile_snapshot")
+            ? CreateAsync(services, nativeEvidence, nativeAnalysis, ct)
+            : ValueTask.FromResult<HostProfileLease?>(null);
+
+    private static async ValueTask<HostProfileLease?> CreateAsync(HostWorkflowServices services,
+        bool nativeEvidence, bool nativeAnalysis, CancellationToken ct) =>
+        await services.ProfileForAsync(nativeEvidence, nativeAnalysis, ct);
+
     // Uses the original immutable snapshot and runner checkpoint recovery; a
     // committed attempt is never automatically re-claimed after an exception.
     /// <summary>Validates admitted recovery and permanently claims its attempt before runner mutation.</summary>
@@ -37,8 +46,9 @@ public static class DurableWorkflowExecutor
 
     internal static async Task<int> ExecuteResumedAsync(string workspace, string operationId,
         int? buildParallelism, CancellationToken cancellationToken,
-        Microsoft.Extensions.Logging.ILogger? diagnosticLogger = null)
+        Microsoft.Extensions.Logging.ILogger? diagnosticLogger = null, HostWorkflowServices? workflowServices = null)
     {
+        workflowServices ??= HostWorkflowServices.Default;
         ArgumentNullException.ThrowIfNull(operationId);
         cancellationToken.ThrowIfCancellationRequested();
         WorkspaceReadPaths paths = new(workspace);
@@ -91,7 +101,7 @@ public static class DurableWorkflowExecutor
 
         IReadOnlyDictionary<string, WorkflowToolchainRuntime> toolchains =
             await WorkflowToolchainAdmission.ResolveAsync(plan,
-                new WorkflowToolchainProvider(sourceId,
+                workflowServices.ToolchainFor(sourceId,
                     sourceId is null
                         ? null
                         : WorkflowSourceSnapshotExecution.SourcePath(paths.WorkspaceDirectory, operationId)),
@@ -112,6 +122,9 @@ public static class DurableWorkflowExecutor
                     store.UsesDocumentPlans),
                 cancellationToken);
         using DocumentSession? planLease = storedPlan;
+        await using HostProfileLease? profile = await CreateProfileLeaseAsync(plan, workflowServices,
+            binary is not null && store.UsesNativeWorkflowReports,
+            binary is not null && store.UsesNativeProfileAnalysis, cancellationToken);
         // Permanent claim occurs before any runner mutation or external dispatch.
         _ = store.ClaimResumeAttempt(operationId, output, checkpointHash);
         DurableRunnerDispatchGate gate = new(paths.WorkspaceDirectory, operationId)
@@ -125,9 +138,7 @@ public static class DurableWorkflowExecutor
         bool batchDispatch = binary is not null && store.UsesIncrementalWorkflowCheckpoints;
         (int code, WorkflowReport? terminal) = await WorkflowRunner.RunWithEventJournalAsync(plan, 1, output,
             cancellationToken,
-            extension: new ProfileWorkflowExecutor(
-                recordNativeEvidence: binary is not null && store.UsesNativeWorkflowReports,
-                recordNativeAnalysis: binary is not null && store.UsesNativeProfileAnalysis), resume: true,
+            extension: profile?.Executor, resume: true,
             beforeExternalDispatch: batchDispatch ? null : gate.ConfirmAsync, toolchains: toolchains,
             sourceSnapshotId: sourceId,
             appendEvent: nativeEvents ? item => store.AppendWorkflowEvent(operationId, item) : null,
@@ -136,6 +147,11 @@ public static class DurableWorkflowExecutor
             beforeExternalDispatchBatch: batchDispatch ? gate.ConfirmBatchAsync : null,
             buildParallelism: buildParallelism,
             diagnosticLogger: diagnosticLogger);
+        if (profile is not null)
+        {
+            await profile.DisposeAsync();
+        }
+
         if (code is 0 or 1 or 130)
         {
             await FinalizeAsync(store, accepted, binary, output, code, terminal);
@@ -162,9 +178,10 @@ public static class DurableWorkflowExecutor
     internal static async Task<int> ExecuteAcceptedAsync(string workspace, string operationId,
         WorkflowStartRequest request, AcceptedWorkflow? admitted, Func<string, CancellationToken, Task>? faultBarrier,
         CancellationToken cancellationToken, int? buildParallelism = null,
-        Microsoft.Extensions.Logging.ILogger? diagnosticLogger = null)
+        Microsoft.Extensions.Logging.ILogger? diagnosticLogger = null, HostWorkflowServices? workflowServices = null)
     {
         long phaseStarted = Stopwatch.GetTimestamp();
+        workflowServices ??= HostWorkflowServices.Default;
         ArgumentNullException.ThrowIfNull(operationId);
         (_, string originalManifestPath, _, int jobs, string resultsDirectory) = request;
         cancellationToken.ThrowIfCancellationRequested();
@@ -227,7 +244,7 @@ public static class DurableWorkflowExecutor
 
         IReadOnlyDictionary<string, WorkflowToolchainRuntime> toolchains =
             await WorkflowToolchainAdmission.ResolveAsync(plan,
-                new WorkflowToolchainProvider(sourceId,
+                workflowServices.ToolchainFor(sourceId,
                     sourceId is null
                         ? null
                         : WorkflowSourceSnapshotExecution.SourcePath(paths.WorkspaceDirectory, operationId)),
@@ -238,6 +255,9 @@ public static class DurableWorkflowExecutor
         }
 
         Phase("toolchain_resolution");
+        await using HostProfileLease? profile = await CreateProfileLeaseAsync(plan, workflowServices,
+            binary is not null && store.UsesNativeWorkflowReports,
+            binary is not null && store.UsesNativeProfileAnalysis, cancellationToken);
         // Reserve before authorization so two distinct operations cannot use one
         // results tree, even if the first host dies before its runner starts.
         store.ReserveResultsDirectory(operationId, output);
@@ -267,9 +287,7 @@ public static class DurableWorkflowExecutor
         bool batchDispatch = binary is not null && store.UsesIncrementalWorkflowCheckpoints;
         (int exitCode, WorkflowReport? terminal) = await WorkflowRunner.RunWithEventJournalAsync(plan, jobs, output,
             cancellationToken,
-            extension: new ProfileWorkflowExecutor(
-                recordNativeEvidence: binary is not null && store.UsesNativeWorkflowReports,
-                recordNativeAnalysis: binary is not null && store.UsesNativeProfileAnalysis), toolchains: toolchains,
+            extension: profile?.Executor, toolchains: toolchains,
             sourceSnapshotId: sourceId,
             appendEvent: binary is not null && store.UsesNativeWorkflowEvents
                 ? item => store.AppendWorkflowEvent(operationId, item)
@@ -297,6 +315,11 @@ public static class DurableWorkflowExecutor
         : null, buildParallelism: buildParallelism, diagnosticLogger: diagnosticLogger);
         Phase("runner");
         // No finalization from catch/finally: a crash leaves the outcome unresolved.
+        if (profile is not null)
+        {
+            await profile.DisposeAsync();
+        }
+
         if (exitCode is 0 or 1 or 130)
         {
             await FinalizeAsync(store, existing, binary, output, exitCode, terminal);

@@ -1,4 +1,6 @@
 using CMakeWorkflow.Framework;
+using CMakeWorkflow.PluginSdk;
+using CMakeWorkflow.Profiling.Capture;
 using CMakeWorkflow.Host.Transport;
 using CMakeWorkflow.Host.Workflows;
 using CMakeWorkflow.Tooling.Tools;
@@ -21,7 +23,7 @@ internal static class HostApplicationCompositionTests
             Check(ReferenceEquals(services.GetRequiredService<ILoggerFactory>(), borrowed), "borrowed logger identity");
             ModuleCatalog catalog = services.GetRequiredService<ModuleCatalog>();
             Check(catalog.Ordered.Select(module => module.Id).SequenceEqual(
-                ["cmwf.host.operations", "cmwf.host.policy", "cmwf.host.tooling"]), "private static composition");
+                ["cmwf.host.policy", "cmwf.host.tooling", "cmwf.host.workflow-services", "cmwf.host.operations"]), "private static composition");
             HostOperationComposition operations = services.GetRequiredService<HostOperationComposition>();
             Check(operations.ResolveRecovery("workflow") is CMakeOperationDomain { ResumeExclusive: false } &&
                   operations.ResolveRecovery("process") is ProcessOperationDomain { ResumeExclusive: true },
@@ -54,12 +56,58 @@ internal static class HostApplicationCompositionTests
         using IHost persistent = HostApplicationComposition.CreateBuilder(
             new PersistentHostTransportModule("unused", null, new(1, 1, 0)), borrowed).Build();
         Check(persistent.Services.GetRequiredService<ModuleCatalog>().Ordered.Select(module => module.Id)
-            .SequenceEqual(["cmwf.host.operations", "cmwf.host.policy", "cmwf.host.tooling", "cmwf.host.transport"]),
+            .SequenceEqual(["cmwf.host.policy", "cmwf.host.tooling", "cmwf.host.workflow-services", "cmwf.host.operations", "cmwf.host.transport"]),
             "persistent composition has same modules plus transport");
         Check(persistent.Services.GetServices<IHostedService>().OfType<PersistentHostService>().Count() == 1,
             "exactly one persistent transport");
         VerifyConfigurationBoundaries(borrowed);
+        await VerifyProfileScopeAsync(borrowed);
         await Console.Out.WriteLineAsync("Shared Host policy/tooling/operation composition and DI ownership passed.");
+    }
+
+    private static async Task VerifyProfileScopeAsync(ILoggerFactory borrowed)
+    {
+        ScopeProbeModule extension = new();
+        using IHost host = HostApplicationComposition.CreateBuilder(borrowedLogger: borrowed,
+            additionalModules: [extension]).Build();
+        HostWorkflowServices services = host.Services.GetRequiredService<HostWorkflowServices>();
+        Check(extension.Created == 0, "profile provider not activated when composing or resolving Host runtime services");
+        await using HostProfileLease lease = await services.ProfileForAsync(nativeEvidence: true, nativeAnalysis: false,
+            CancellationToken.None);
+        Check(extension.Created == 1 && extension.Disposed == 0 && lease.Executor.Supports("profile"),
+            "registered scoped backend activated in owned operation scope");
+        await lease.DisposeAsync();
+        Check(extension.Disposed == 1, "profile operation scope disposed exactly once");
+    }
+
+    private sealed class ScopeProbeModule : IApplicationModule
+    {
+        public ModuleDescriptor Descriptor { get; } = new("probe.profile", new Version(1, 0), new Version(1, 0),
+            [new(HostWorkflowServiceModule.Metadata.Id, HostWorkflowServiceModule.Metadata.Version)]);
+        internal int Created { get; private set; }
+        internal int Disposed { get; private set; }
+
+        public void Configure(IHostApplicationBuilder builder) =>
+            _ = builder.Services.AddScoped<IProfilerBackend>(_ =>
+            {
+                Created++;
+                return new ProbeBackend(this);
+            });
+
+        private sealed class ProbeBackend(ScopeProbeModule owner) : IProfilerBackend, IAsyncDisposable
+        {
+            public ProfileCapabilities Capabilities { get; } = new("scope-probe", ["cpu"], "test-event",
+                "test-launch", "test-start", "test-attribution", ["probe"]);
+
+            public Task<ProfileResult> CaptureAsync(ProfileRequest request, CancellationToken cancellationToken) =>
+                throw new InvalidOperationException("Scope ownership fixture must not start a capture.");
+
+            public ValueTask DisposeAsync()
+            {
+                owner.Disposed++;
+                return ValueTask.CompletedTask;
+            }
+        }
     }
 
     private static async Task VerifyOperationAdmissionAsync(HostOperationComposition operations)

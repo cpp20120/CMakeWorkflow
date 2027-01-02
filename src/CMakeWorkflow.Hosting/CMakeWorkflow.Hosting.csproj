@@ -16,5 +16,7 @@
         <ProjectReference Include="../CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Host/CMakeWorkflow.Host.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Tooling/CMakeWorkflow.Tooling.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.CMake.ProjectModel/CMakeWorkflow.CMake.ProjectModel.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Profiling/CMakeWorkflow.Profiling.csproj"/>
     </ItemGroup>
 </Project>
