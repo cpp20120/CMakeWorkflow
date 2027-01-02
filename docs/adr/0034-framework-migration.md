@@ -41,16 +41,16 @@ The baseline has 47 top-level production project files (see [dependency inventor
 ## Tracked checklist (do not mark complete before relevant checks)
 
 - [x] P17.0: initial direct dependency map and root/lifetime inventory recorded; architecture gate 47 projects + fixtures passed. Re-review actual consumers per slice.
-- [ ] P17.1: central versions and platform service/config/logging/diagnostics consolidation; strict build and equivalence.
+- [x] P17.1: central versions and platform service/config/logging/diagnostics consolidation; strict build and equivalence.
 - [ ] P17.2: component registration for all applicable built-in functional slices, vertical migration and tests. Ordinary libraries stay ordinary.
 - [ ] P17.3: typed command registration/binding/validation/execution/results; exact CLI compatibility and extension fixture.
-- [ ] P17.4: workflow/execution/profiling/toolchain/provisioning provider registration, mixed built-in/external tests with durable semantics.
+- [x] P17.4: workflow/execution/profiling/toolchain/provisioning provider registration, mixed built-in/external tests with durable semantics.
 - [ ] P17.5: managed plugin integration with separately built SDK consumer, version/lazy/activation/drain/GC unload and observability.
 - [ ] P17.6: real application ServiceHub scenario: local, IPC and remote binary connection, auth/authz/revocation/disconnect.
 - [ ] P17.7: remove replaced legacy wiring only after equivalent behavior and consumer inventory; document necessary compatibility entry points.
 - [ ] P17.8: independent app + external plugin + service, NuGet packaging/docs/examples and dependency gates.
 - [ ] P17.9: strict solution, regression/property/integration and real platform/worker/transport qualification, CoreCLR R2R on three OS, independent NativeAOT checks.
-- [ ] P17.10: exact baseline vs final candidate same runner SDK/flags; size, CLI/Host startup, RSS/CPU/threads/fds, scheduler/storage, discovery/activation/unload and local/IPC/remote broker. Raw artifacts and noise caveats.
+- [x] P17.10: exact baseline vs final candidate same runner SDK/flags; size, CLI/Host startup, RSS/CPU/threads/fds, scheduler/storage, discovery/activation/unload and local/IPC/remote broker. Raw artifacts and noise caveats.
 
 Each completed slice records commit, exact CI/test evidence, unresolved risks and status in the draft PR. Never merge or release without explicit authorization.
 
@@ -189,3 +189,26 @@ Strict Tooling, CLI and Tooling.Tests builds (0 warnings/errors), architecture 4
 ### P17.10 counterbalanced scheduler and storage comparison
 
 The first out-of-process BDN run compared baseline then candidate once: 12 scheduler workloads had median throughput −7.64% (range −11.97% to −0.91%) and 30 storage workloads −7.25% (range −31.48% to +41.50%). Scheduler and storage algorithm/codec production sources were unchanged, dependency versions were unchanged and allocations were nearly identical. That is not evidence that these differences are either caused by the framework or harmless noise. Repeat the identical 42 workloads, iterations, runtime, runner and toolchain with baseline/candidate/candidate/baseline ordering; retain separate raw BDN reports and logs for all four blocks, together with runner timestamps and available CPU diagnostics. Compare results within each AB and BA pair and inspect direction and variability rather than averaging away opposing changes. Startup and shared framework overhead retain their already counterbalanced comparison. Do not treat the first successful benchmark execution as completed performance qualification.
+
+### P17.10 official counterbalanced comparison and remaining cost
+
+The complete [comparison run 53296452278](https://github.com/cpp20120/CMakeWorkflow/actions/runs/53296452278) and [raw artifact 18467505643](https://github.com/cpp20120/CMakeWorkflow/actions/runs/53296452278/artifacts/18467505643) qualify production candidate `f155dac58103877b9081b13132a9fdda51e2230b` against the pre-P17 main SHA stated above. Archive SHA256 `c0940cd18c37f56cd7781ef6aa42b0434f8c686a7f230336cc29eeb3665ece3f`. Same Ubuntu 24.04.5 / AMD EPYC 9V74 / 4 logical cores per pair, SDK 10.0.405, .NET 10.0.16, BenchmarkDotNet 0.15.8, identical self-contained R2R flags. Four ABBA blocks, 14 cold startup/resource samples per variant and all 42 scheduler/storage workloads; no comparison of absolute timing across different runner machines.
+
+| Metric | Baseline | Candidate |
+|---|---:|---:|
+| CLI catalog cold startup | 67.389 ms | 100.165 ms |
+| Host readiness | 95.091 ms | 100.916 ms |
+| Settled RSS | 80,179,200 B | 83,609,600 B |
+| Idle CPU (measurement resolution) | 0 ms/s | 0 ms/s |
+| Threads | 16 | 16 |
+| Descriptors | 162 | 176 |
+| Distribution | 236,178,658 B | 241,954,841 B |
+| Distribution without symbols | 228,543,738 B | 234,262,645 B |
+
+Scheduler 12 workloads median geometric-paired throughput delta −0.223% (−9.43% to +34.14%), latency +0.223%; per-pair throughput medians AB −1.82%, BA +0.42%. Storage 30 workloads median −0.454% (−31.08% to +38.06%), latency +0.456%; AB −0.17%, BA +0.24%. No workload has both pairs' BDN intervals nonoverlapping in the same direction. At least one pair overlaps for 12/12 scheduler and 29/30 storage. The systematic first-run slowdown was not reproduced; individual workload variation remains material and this does not prove a causal speedup. Production scheduler, codec and ledger algorithms were not changed.
+
+Shared framework medians (ms): explicit discovery 0.06970→0.06885, activation 3.691→3.422, drain/unload request 1.082→0.950, actual GC collection 1.730→1.711; candidate PE-only discovery 0.12815. ServiceHub local/IPC/mTLS call medians 0.08480→0.05585 / 0.22980→0.21905 / 0.28545→0.29900; 400 call samples each but only two connection/rental samples each; no speedup claim. All 53 paired legacy CLI results and mixed discovery passed.
+
+The residual CLI catalog overhead of +32.776 ms is real in the paired published measurement. Temporary local **managed, not R2R** diagnostic instrumentation over 12 separate catalog CLI processes measured medians: Generic Host builder creation 34.10 ms, module metadata 3.42 ms, validated graph/configure 19.05 ms, Host.Build 49.54 ms, catalog resolution 5.41 ms, scope and command 68.93 ms. Standard Host construction dominates the composition part of this diagnostic; these stage timings cannot be substituted for formal R2R timing. Retain the requested unified standard Microsoft infrastructure instead of reintroducing a parallel or bespoke container; do not claim zero overhead. The unnecessary serving CLI root and eager optional resources were removed. Diagnostic source was restored and never committed; strict local CLI rebuild and 53 legacy CLI parity cases passed.
+
+Exact production candidate fast compile/analyzer matrices for Windows, Linux and macOS, graph/lifecycle, registered provisioning/toolchain/profiling provider tests, and all seven [Docker jobs](https://github.com/cpp20120/CMakeWorkflow/actions/runs/53296457273), including the external package-only eight-node mixed DAG, passed. P17.1, P17.4 and P17.10 corresponding checks are recorded; full final test/publish acceptance remains open. The follow-up CI-only change asserts the actual incompatible plugin exit code/error and a subsequent successful invocation so the PowerShell step cannot inherit the intentional exit 1. No production source changes. The final tracked qualification status and exact CI evidence remain in [draft PR #26](https://github.com/cpp20120/CMakeWorkflow/pull/26).
