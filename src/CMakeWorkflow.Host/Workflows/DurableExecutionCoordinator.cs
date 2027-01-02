@@ -57,6 +57,9 @@ public sealed class DurableExecutionCoordinator : IDisposable
 
     internal IWorkflowToolchainProvider InspectionToolchains => operations.WorkflowServices.InspectionToolchains;
 
+    internal ValueTask<HostProfileLease> BeginConnectionProfileAsync(CancellationToken ct) =>
+        operations.WorkflowServices.ProfileForAsync(nativeEvidence: false, nativeAnalysis: false, ct);
+
     internal Task<OperationReference> StartAsync(string workspace, ExecutionStartRequest request, CancellationToken ct) =>
         operations.StartAsync(this, workspace, request, ct);
 

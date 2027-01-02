@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Globalization;
 using CMakeWorkflow.CMake;
+using CMakeWorkflow.CMake.Toolchains;
+using CMakeWorkflow.Core;
 using CMakeWorkflow.CMake.Planning;
 using CMakeWorkflow.Contracts.Recipes;
 using CMakeWorkflow.Contracts.Workflows;
@@ -12,8 +14,11 @@ namespace CMakeWorkflow.Profiling;
 
 public static class ProfileCommand
 {
-    public static async Task<int> ExecuteAsync(string[] args, CancellationToken ct,
-        Action<string>? onRunDirectory = null)
+    public static Task<int> ExecuteAsync(string[] args, CancellationToken ct,
+        Action<string>? onRunDirectory = null) => ExecuteAsync(args, null, null, onRunDirectory, ct);
+
+    public static async Task<int> ExecuteAsync(string[] args, IWorkflowOperationExecutor? extension,
+        IWorkflowToolchainProvider? toolchainProvider, Action<string>? onRunDirectory, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(args);
         if (args.Length == 0)
@@ -277,11 +282,11 @@ public static class ProfileCommand
             JsonSerializer.Serialize(document, CMake.Serialization.WorkflowJson.Default.WorkflowDocument) + "\n", ct);
         string? runDirectory = null;
         int result = await WorkflowCommand.ExecuteAsync("run", [manifest, "--results-dir", output], ct,
-            new ProfileWorkflowExecutor(), directory =>
+            extension ?? new ProfileWorkflowExecutor(), directory =>
             {
                 runDirectory = directory;
                 onRunDirectory?.Invoke(directory);
-            });
+            }, toolchainProvider);
         return result != 0 || runDirectory is null ? result : await ProfileAnalyzer.AnalyzeAsync(runDirectory, ct);
     }
 }

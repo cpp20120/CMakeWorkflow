@@ -136,10 +136,12 @@ internal sealed class ProfileCliModule() : CliModule("cmwf.cli.profile", "cmwf.c
             scope.GetServices<IProfilerBackend>()));
         _ = services.AddScoped<IWorkflowOperationExecutor>(scope =>
             ProfileWorkflowExecutor.Create(scope.GetRequiredService<ProfileBackendCatalog>()));
-        services.AddRoute("dagflow profile", ProfileCliCommand.ExecuteAsync);
-        services.AddRoute("profile", (args, ct) => args is [string subcommand, ..] &&
+        services.AddRoute("dagflow profile", (scope, args, ct) => ProfileCliCommand.ExecuteAsync(args,
+            scope.GetRequiredService<IWorkflowOperationExecutor>(), scope.GetRequiredService<IWorkflowToolchainProvider>(), ct));
+        services.AddRoute("profile", (scope, args, ct) => args is [string subcommand, ..] &&
             !subcommand.StartsWith('-') && subcommand != "help"
-            ? ProfileCliCommand.ExecuteAsync(args, ct)
+            ? ProfileCliCommand.ExecuteAsync(args, scope.GetRequiredService<IWorkflowOperationExecutor>(),
+                scope.GetRequiredService<IWorkflowToolchainProvider>(), ct)
             : DeveloperCommand.ExecuteAsync("profile", args, ct));
     }
 }

@@ -149,6 +149,16 @@ internal static class HostApplicationCompositionTests
             "registered scoped backend activated in owned operation scope");
         await lease.DisposeAsync();
         Check(extension.Disposed == 1, "profile operation scope disposed exactly once");
+
+        using DurableExecutionCoordinator coordinator = new(null, CancellationToken.None,
+            operations: host.Services.GetRequiredService<HostOperationComposition>());
+        await using (HostProfileLease connection = await coordinator.BeginConnectionProfileAsync(CancellationToken.None))
+        {
+            Check(extension.Created == 2 && extension.Disposed == 1 && connection.Executor.Supports("profile"),
+                "connection replay borrows the same registered scoped backend");
+        }
+
+        Check(extension.Disposed == 2, "connection replay scope disposed exactly once");
     }
 
     private sealed class ScopeProbeModule : IApplicationModule
