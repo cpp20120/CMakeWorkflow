@@ -12,6 +12,9 @@
     <InternalsVisibleTo Include="CMakeWorkflow"/>
     <PackageReference Include="Microsoft.Extensions.Hosting"/>
     <ProjectReference Include="../CMakeWorkflow.Framework/CMakeWorkflow.Framework.csproj"/>
+    <ProjectReference Include="../CMakeWorkflow.Client/CMakeWorkflow.Client.csproj"/>
+    <ProjectReference Include="../CMakeWorkflow.Developer/CMakeWorkflow.Developer.csproj"/>
+    <ProjectReference Include="../CMakeWorkflow.Scripting/CMakeWorkflow.Scripting.csproj"/>
     <ProjectReference Include="../CMakeWorkflow.PluginSdk/CMakeWorkflow.PluginSdk.csproj"/>
     <ProjectReference Include="../CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
     <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>

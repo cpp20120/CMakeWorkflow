@@ -189,11 +189,11 @@ internal sealed class RemoteCliModule() : CliModule("cmwf.cli.remote")
     }
 }
 
-internal sealed class ScriptingCliModule() : CliModule("cmwf.cli.scripting", "cmwf.cli.workflow", "cmwf.application.plugins")
+internal sealed class ScriptingCliModule() : CliModule("cmwf.cli.scripting", "cmwf.cli.workflow", "cmwf.application.plugins", "cmwf.application.scripting")
 {
     protected override void Register(IServiceCollection services)
     {
-        services.AddRoute("script", ScriptCommand.ExecuteAsync);
+        services.AddRoute("script", (scope, args, ct) => new ScriptCommand(scope.GetRequiredService<IWorkflowScriptService>()).ExecuteAsync(args, ct));
         _ = services.AddScoped<IApplicationCommand<PluginAuthorArguments, PluginAuthorResult>>(scope => new PluginCommand(scope.GetRequiredService<ITrustedPluginService>()));
         services.AddTypedRoute<PluginAuthorArguments, PluginAuthorResult>("plugin author", TypedCliCommands.AuthorAsync);
         _ = services.AddScoped<IApplicationCommand<PluginDiscoveryArguments, IReadOnlyList<ModuleDescriptor>>>(scope => new PluginDiscoveryOperation(scope.GetRequiredService<ITrustedPluginService>()));

@@ -1,18 +1,15 @@
-using System.Security.Cryptography;
 using System.Text;
-using CMakeWorkflow.Binary.Capnp;
+using CMakeWorkflow.Application;
 using CMakeWorkflow.Client.Workflows;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Developer;
-using CMakeWorkflow.Host.Execution;
-using BinaryWorkflowSubmission = CMakeWorkflow.Host.Workflows.BinaryWorkflowSubmission;
 using CMakeWorkflow.Scripting;
 using StreamJsonRpc;
 using CMakeWorkflowClient = CMakeWorkflow.Client.CMakeWorkflowClient;
 
 namespace CMakeWorkflow.Commands;
 
-internal static class ScriptCommand
+internal sealed class ScriptCommand(IWorkflowScriptService scripts)
 {
     internal const string Usage = """
                                   CMakeWorkflow script compose[-binary] FILE.cs [--output-dir DIR] [--timeout-seconds N] [-- ARGS...]
@@ -27,7 +24,7 @@ internal static class ScriptCommand
                                   These commands execute trusted C# on the controller.
                                   """;
 
-    internal static async Task<int> ExecuteAsync(string[] args, CancellationToken ct)
+    internal async Task<int> ExecuteAsync(string[] args, CancellationToken ct)
     {
         if (args is [] or ["help"] or ["--help"])
         {
@@ -72,19 +69,9 @@ internal static class ScriptCommand
             string directory =
                 Path.GetFullPath(RemoteCommand.Get(values, "--output-dir") ?? Path.GetDirectoryName(path)!);
             WorkflowManifest composed = await ComposeAsync(path, scriptArguments, timeout, ct);
-            if (action == "compose-binary")
-            {
-                string frame = Path.Combine(directory, "workflow.capnp");
-                string sha = composed.Domain == "process"
-                    ? await WorkflowCliCommand.PublishBinaryFrameAsync(NativeProcessInput.EncodeDockerSubmission(
-                        ProcessWorkflowDomain.ValidatePlan(ProcessWorkflowDomain.FromDockerDefinition(composed.ToDockerDefinition()), null)), frame, ct)
-                    : await WorkflowCliCommand.PublishBinaryFrameAsync(composed.ToDefinition(), frame, ct);
-                Console.WriteLine($"SHA-256 {sha}  {frame}");
-            }
-            else
-            {
-                Console.WriteLine($"SHA-256 {composed.Sha256}  {await composed.SaveAsync(directory, ct)}");
-            }
+            AuthoredWorkflowArtifact artifact = await scripts.ExportAsync(composed,
+                new(directory, action == "compose-binary" ? ScriptArtifactFormat.CanonicalBinary : ScriptArtifactFormat.ExternalJson), ct);
+            Console.WriteLine($"SHA-256 {artifact.Sha256}  {artifact.Path}");
 
             return 0;
         }
@@ -105,123 +92,81 @@ internal static class ScriptCommand
         string workspace = ownsHost
             ? Path.GetFullPath(RemoteCommand.Get(values, "--workspace") ?? Path.GetDirectoryName(path)!)
             : values["--workspace"];
-        string requestId = RemoteCommand.Get(values, "--request-id") ?? Guid.NewGuid().ToString("N");
-        if (string.IsNullOrWhiteSpace(requestId) || requestId.Any(char.IsControl))
-        {
-            throw new ArgumentException("Expected a nonempty request ID without control characters.");
-        }
+        string requestId = ScriptExecutionRequest.ResolveRequestId(RemoteCommand.Get(values, "--request-id"));
 
         WorkflowManifest manifest = await ComposeAsync(path, scriptArguments, timeout, ct);
-        if (ownsHost && manifest.Domain == "process" && action is "run" or "run-binary")
+        ScriptExecutionFormat format = action == "run-legacy"
+            ? ScriptExecutionFormat.HistoricalCMakeJson
+            : ScriptExecutionFormat.CanonicalBinary;
+        if (ownsHost && executes)
         {
-            BinaryWorkflowSubmission.InitializeWorkspace(workspace);
+            scripts.InitializeLocalWorkspaceForExecution(manifest, workspace, format);
         }
 
         await using LocalDeveloperHost? owned = ownsHost ? await LocalDeveloperHost.OpenAsync(workspace, ct) : null;
         await using CMakeWorkflowClient? connected = ownsHost ? null : await RemoteCommand.ConnectAsync(values, ct);
         CMakeWorkflowClient client = owned?.Client ?? connected!;
         string manifestBase = RemoteCommand.Get(values, "--manifest-base") ?? ".";
-        string requestDigest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(requestId)));
-        string results = RemoteCommand.Get(values, "--results-dir") ??
-                         (".cmakeworkflow/script-results/" + requestDigest);
-        PreparedWorkflow prepared;
-        Func<Task<WorkflowOperation>> start;
-        ExecutionStartOptions? nativeRequest = null;
+        string results = RemoteCommand.Get(values, "--results-dir") ?? ScriptExecutionRequest.DefaultResultsDirectory(requestId);
+        ScriptPreparationRequest preparation = new(results, manifestBase, jobs, only, history);
+        ScriptExecutionPlan? execution = executes
+            ? await scripts.PrepareExecutionAsync(manifest, client.Workflows, new(requestId, preparation, format), ct)
+            : null;
+        ScriptPreparedWorkflow planned = execution?.Preparation ?? await scripts.PrepareAsync(manifest, client.Workflows, preparation, ct);
+        PreparedWorkflow prepared = planned.Prepared;
         if (manifest.Domain == "process")
         {
-            if (only.Count != 0)
-            {
-                throw new ArgumentException(
-                    "Choose the roots in the typed process workflow composition before staging.");
-            }
-
-            prepared = await manifest.PrepareAsync(client.Workflows, results, manifestBase, ct);
-            if (action == "plan")
+            if (!executes)
             {
                 await Console.Out.WriteLineAsync(Encoding.UTF8.GetString(manifest.CopyBytes()));
                 return 0;
             }
-
-            start = () => client.Executions.StartAsync(new("process", requestId, prepared.Manifest,
-                prepared.ManifestSha256, jobs, prepared.ResultsDirectory)
-            {
-                HistoryPolicy = history
-            }, ct);
-        }
-        else if (action is "run" or "run-binary")
-        {
-            byte[] frame =
-                CapnpWire.Frame(CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(manifest.ToDefinition())));
-            prepared = await client.Workflows.PrepareBinaryManifestAsync(frame, results, manifestBase, ct);
-            Console.WriteLine(
-                $"Manifest {prepared.Manifest}\nSHA-256 {prepared.ManifestSha256}\nResults {prepared.ResultsDirectory}");
-            nativeRequest = new(BinaryWorkflowSubmission.Domain, requestId, prepared.Manifest,
-                prepared.ManifestSha256, jobs, prepared.ResultsDirectory)
-            {
-                Only = only.Count == 0 ? null : only,
-                HistoryPolicy = history
-            };
-            start = () => client.Executions.StartAsync(nativeRequest, ct);
         }
         else
         {
-            prepared = await manifest.PrepareAsync(client.Workflows, results, manifestBase, ct);
-            WorkflowPreflightResult preflight = await client.Workflows.PreflightAsync(
-                new WorkflowPreflightOptions(prepared.Manifest, prepared.ManifestSha256, jobs,
-                    prepared.ResultsDirectory)
-                {
-                    Only = only,
-                    HistoryPolicy = history
-                }, ct);
             Console.WriteLine(
                 $"Manifest {prepared.Manifest}\nSHA-256 {prepared.ManifestSha256}\nResults {prepared.ResultsDirectory}");
-            foreach (WorkflowPreflightNode node in preflight.Nodes)
+            if (planned.Preflight is WorkflowPreflightResult preflight)
             {
-                Console.WriteLine($"{node.Id}: {node.Kind} after [{string.Join(", ", node.Dependencies)}]");
-                foreach (WorkflowPreflightDiagnostic diagnostic in node.Diagnostics)
+                foreach (WorkflowPreflightNode node in preflight.Nodes)
                 {
-                    Console.WriteLine($"  {diagnostic.Severity}: {diagnostic.Message}");
+                    Console.WriteLine($"{node.Id}: {node.Kind} after [{string.Join(", ", node.Dependencies)}]");
+                    foreach (WorkflowPreflightDiagnostic diagnostic in node.Diagnostics)
+                    {
+                        Console.WriteLine($"  {diagnostic.Severity}: {diagnostic.Message}");
+                    }
+                }
+
+                if (!executes || !preflight.Valid)
+                {
+                    return preflight.Valid ? 0 : 1;
                 }
             }
-
-            if (action == "plan" || !preflight.Valid)
-            {
-                return preflight.Valid ? 0 : 1;
-            }
-
-            start = () => client.Workflows.StartAsync(preflight.CreateStartOptions(requestId), ct);
         }
 
+        ScriptExecutionPlan admission = execution ?? throw new InvalidOperationException("Expected script execution plan.");
         await Console.Error.WriteLineAsync($"[CMakeWorkflow] Client request ID: {requestId}");
         await Console.Error.FlushAsync(ct);
         try
         {
-            WorkflowOperation operation = await start();
+            WorkflowOperation operation = await scripts.StartAsync(admission, client, ct);
             return await ObserveAsync(operation, owned, ct);
         }
         catch (ConnectionLostException) when (!ownsHost && !ct.IsCancellationRequested)
         {
             await Console.Error.WriteLineAsync($"[CMakeWorkflow] Reconnecting for request {requestId}.");
             await using CMakeWorkflowClient recovered = await RemoteCommand.ConnectAsync(values, ct);
-            if (nativeRequest is not null)
-            {
-                WorkflowOperation replay = await recovered.Executions.StartAsync(nativeRequest, ct);
-                return await ObserveAsync(replay, null, ct);
-            }
-
-            OperationSnapshot found = await recovered.Operations.FindAsync(requestId, ct);
-            return found.ManifestSha256.Equals(prepared.ManifestSha256, StringComparison.OrdinalIgnoreCase)
-                ? await ObserveAsync(recovered.Operations.GetHandle(found.OperationId), null, ct)
-                : throw new InvalidDataException("The recovered operation has a different manifest digest.");
+            WorkflowOperation recoveredOperation = await scripts.RecoverAsync(admission, recovered, ct);
+            return await ObserveAsync(recoveredOperation, null, ct);
         }
     }
 
-    private static async Task<WorkflowManifest> ComposeAsync(string path, string[] arguments, TimeSpan timeout,
+    private async Task<WorkflowManifest> ComposeAsync(string path, string[] arguments, TimeSpan timeout,
         CancellationToken ct)
     {
         using Stream output = Console.OpenStandardOutput();
         using Stream error = Console.OpenStandardError();
-        return await WorkflowScriptCompiler.ComposeAsync(path, arguments, output, error, timeout, ct);
+        return await scripts.CompileAsync(new(path, arguments, timeout), output, error, ct);
     }
 
     private static async Task<int> ObserveAsync(WorkflowOperation operation, LocalDeveloperHost? owned,
@@ -238,26 +183,7 @@ internal static class ScriptCommand
     private static async Task<string> ObserveOwnedAsync(WorkflowOperation operation, LocalDeveloperHost owned,
         CancellationToken ct)
     {
-        OperationOverview overview;
-        try
-        {
-            overview = await owned.WaitForOperationAsync(operation.OperationId, ct);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            using CancellationTokenSource cleanup = new(TimeSpan.FromSeconds(15));
-            RecoverySnapshot recovery = await operation.InspectRecoveryAsync(cleanup.Token);
-            _ = await operation.RequestCancellationAsync(recovery.Revision, cleanup.Token);
-            _ = await owned.WaitForOperationAsync(operation.OperationId, cleanup.Token);
-            throw;
-        }
-
-        if (!overview.IsFinalized)
-        {
-            return "needs-attention";
-        }
-
-        _ = await owned.ObserveHistoryAsync(operation.OperationId, TimeSpan.FromSeconds(10), ct);
-        return overview.Operation.State;
+        OperationOverview overview = await owned.ObserveOwnedWorkflowAsync(operation.OperationId, ct);
+        return overview.IsFinalized ? overview.Operation.State : "needs-attention";
     }
 }

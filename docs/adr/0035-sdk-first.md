@@ -73,3 +73,36 @@ public release. The binary comparison is against the compatibility binder using
 the same input and destination directory. Existing lifecycle/unload and real mixed
 workflow tests remain in CI. The matrix remains pending until remote qualification
 and each row's full evidence are recorded.
+
+### P18.2 slice: script application service and explicit stream transport
+
+`WorkflowScriptModule` exposes `IWorkflowScriptService`, separating trusted
+file-based compile, explicit output format export, prepare-only preflight, exact
+durable execution preparation, explicit start, and reconnect/recovery. The caller
+owns diagnostic streams and chooses connection lifetime. The existing
+`LocalDeveloperHost.ObserveOwnedWorkflowAsync` now owns the bounded durable
+cancel-and-drain policy for owned local execution; remote handle observation
+remains non-owning. Existing historical CMake JSON ingress is explicit only;
+new native CMake and Docker authoring continues to stage canonical binary
+frames. The CLI only binds connection settings, formats results and selects
+the requested start/observation mode while P18 compatibility remains.
+
+`CMakeWorkflowClient.ConnectStreamsAsync` consumes an already authenticated
+reliable stream pair, transfers stream ownership, honors a local handshake
+deadline and never launches or parses an application CLI. The standard existing
+RPC formatter, capability exchange and durable operations are unchanged.
+The private stdio Host executable is bootstrapped by the independent consumer
+only in the test fixture.
+
+Strict Release builds passed for Client, Application, Hosting and CLI.
+The 25-project preview package closure and independent ScriptController
+passed real CMake configure/build/CTest, canonical frame digest comparison,
+prepare-only no-dispatch, exact durable replay over a newly launched stdio
+Host, script compiler diagnostic/argument behavior, process artifact compile,
+no-overwrite and cancellation. Local CMake 4.1.2/Ninja 1.13.0; the local
+environment disallows Unix-domain sockets, so the real local qualification
+uses its existing stdio RPC transport. The managed package-only AOT smoke
+with reflection disabled passed direct stdio handshake and operation listing;
+local NativeAOT publish is not qualified because the sandbox cannot establish
+the MSBuild ILLink task-host IPC (MSB4216/MSB4027). Cross-platform actual
+NativeAOT and local persistent-Host/Compose integration remain CI checks.

@@ -1,6 +1,7 @@
 src/CMakeWorkflow.PluginSdk/CMakeWorkflow.PluginSdk.csproj
 src/CMakeWorkflow.Framework/CMakeWorkflow.Framework.csproj
 src/CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj
+src/CMakeWorkflow.Client/CMakeWorkflow.Client.csproj
 src/CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj
 src/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj
 src/Capnp.Managed/Capnp.Managed.csproj
@@ -11,6 +12,8 @@ src/CMakeWorkflow.Tooling/CMakeWorkflow.Tooling.csproj
 src/CMakeWorkflow.CMake.ProjectModel/CMakeWorkflow.CMake.ProjectModel.csproj
 src/CMakeWorkflow.CMake.Authoring/CMakeWorkflow.CMake.Authoring.csproj
 src/CMakeWorkflow.CMake.SourceTools/CMakeWorkflow.CMake.SourceTools.csproj
+src/CMakeWorkflow.Scripting/CMakeWorkflow.Scripting.csproj
+src/CMakeWorkflow.Developer/CMakeWorkflow.Developer.csproj
 src/CMakeWorkflow.CMake/CMakeWorkflow.CMake.csproj
 src/CMakeWorkflow.Pipelines.Definition/CMakeWorkflow.Pipelines.Definition.csproj
 src/CMakeWorkflow.Pipelines.Serialization/CMakeWorkflow.Pipelines.Serialization.csproj

@@ -164,7 +164,7 @@ jobs:
       - name: Qualify typed plugin controller from independent NuGet packages
         shell: bash
         run: |
-          version=0.18.0-preview.local1
+          version=0.18.0-preview.local3
           feed="$PWD/out/p18-app-feed"
           mkdir -p "$feed"
           while IFS= read -r project; do
@@ -185,3 +185,26 @@ jobs:
           cp -a examples/sdk/PluginController/. "$external/consumer/"
           dotnet build "$external/consumer/PluginController.csproj" -c Release -m:1 -warnaserror "-p:ApplicationPackageVersion=$version" --source "$feed" --source https://api.nuget.org/v3/index.json
           dotnet "$external/consumer/bin/Release/net10.0/PluginController.dll" "$external/ManagedCommands/published/ManagedCommands.dll" "$external/ComposePlan/published/ComposePlan.dll" "$external/MixedWorkflowProvider/published/MixedWorkflowProvider.dll" "$root" "$root/p18-reference.json" "$root/external.capnp" "$node" "$sdk"
+      - name: Qualify typed script controller with real native workflow and durable replay
+        shell: bash
+        run: |
+          version=0.18.0-preview.local3
+          feed="$PWD/out/p18-app-feed"
+          export RestoreAdditionalProjectSources="$feed"
+          external=$(mktemp -d)
+          workspace="$external/workspace"
+          mkdir -p "$workspace" "$external/consumer"
+          cp examples/scripting/native/CMakeLists.txt examples/scripting/native/CMakePresets.json examples/scripting/native/main.cpp "$workspace/"
+          cp -a examples/sdk/ScriptController/. "$external/consumer/"
+          dotnet build "$external/consumer/ScriptController.csproj" -c Release -m:1 -warnaserror "-p:ApplicationPackageVersion=$version" --source "$feed" --source https://api.nuget.org/v3/index.json
+          cli="$PWD/src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll"
+          endpoint="$external/host.sock"
+          dotnet "$cli" host serve --endpoint "$endpoint" > out/p18-script-host.log 2>&1 &
+          host_pid=$!
+          trap 'kill "$host_pid" 2>/dev/null || true; wait "$host_pid" 2>/dev/null || true' EXIT
+          for _ in {1..100}; do
+            [[ -S "$endpoint" ]] && break
+            sleep 0.1
+          done
+          test -S "$endpoint"
+          dotnet "$external/consumer/bin/Release/net10.0/ScriptController.dll" "$workspace" "$version" "$endpoint"
