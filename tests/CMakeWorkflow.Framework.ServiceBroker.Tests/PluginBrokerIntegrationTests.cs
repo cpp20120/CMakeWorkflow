@@ -69,8 +69,8 @@ internal static class PluginBrokerIntegrationTests
             }
 
             // The caller, not BinaryBroker, authenticates the transport before admission.
-            using X509Certificate2 serverCertificate = CreateCertificate("localhost");
-            using X509Certificate2 clientCertificate = CreateCertificate("plugin-client");
+            using X509Certificate2 serverCertificate = CreateCertificate("localhost", server: true);
+            using X509Certificate2 clientCertificate = CreateCertificate("plugin-client", server: false);
             byte[] expectedServer = serverCertificate.GetCertHash(HashAlgorithmName.SHA256);
             byte[] expectedClient = clientCertificate.GetCertHash(HashAlgorithmName.SHA256);
             using TcpListener listener = new(IPAddress.Loopback, 0);
@@ -82,20 +82,10 @@ internal static class PluginBrokerIntegrationTests
             await connect;
             await using SslStream server = new(accepted.GetStream(), false, (_, cert, _, _) => IsPinned(cert, expectedClient));
             await using SslStream clientStream = new(peer.GetStream(), false, (_, cert, _, _) => IsPinned(cert, expectedServer));
-            Task serverHandshake = server.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
-            {
-                ServerCertificate = serverCertificate,
-                ClientCertificateRequired = true,
-                CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
-            }, cancellationToken);
-            await clientStream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
-            {
-                TargetHost = "localhost",
-                ClientCertificates = [clientCertificate],
-                CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
-            }, cancellationToken);
-            await serverHandshake;
-            Check(server.IsMutuallyAuthenticated && clientStream.IsMutuallyAuthenticated, "Caller authenticated both TLS peers");
+            await AuthenticateBothAsync(server, clientStream, serverCertificate, clientCertificate, cancellationToken);
+            Check(server.IsMutuallyAuthenticated && clientStream.IsMutuallyAuthenticated &&
+                IsPinned(server.RemoteCertificate, expectedClient) && IsPinned(clientStream.RemoteCertificate, expectedServer),
+                "Caller authenticated both TLS peers with exact certificate pins");
 
             Task serving = broker.ServeAsync(server, [descriptor.Moniker], cancellationToken);
             await using (RemoteServiceBroker remote = await BinaryBroker.ConnectAsync(clientStream, cancellationToken))
@@ -120,13 +110,60 @@ internal static class PluginBrokerIntegrationTests
         }
     }
 
-    private static X509Certificate2 CreateCertificate(string name)
+    private static async Task AuthenticateBothAsync(SslStream server, SslStream client,
+        X509Certificate2 serverCertificate, X509Certificate2 clientCertificate, CancellationToken cancellationToken)
+    {
+        using CancellationTokenSource handshake = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Task serverHandshake = server.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+        {
+            ServerCertificate = serverCertificate,
+            ClientCertificateRequired = true,
+            CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
+        }, handshake.Token);
+        Task clientHandshake = client.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+        {
+            TargetHost = "localhost",
+            ClientCertificates = [clientCertificate],
+            CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
+        }, handshake.Token);
+
+        // A Schannel credential error on the server must not be hidden by a client waiting for a handshake frame.
+        Task first = await Task.WhenAny(serverHandshake, clientHandshake);
+        if (!first.IsCompletedSuccessfully)
+        {
+            await handshake.CancelAsync();
+        }
+
+        await Task.WhenAll(serverHandshake, clientHandshake);
+    }
+
+    private static X509Certificate2 CreateCertificate(string name, bool server)
     {
         using RSA rsa = RSA.Create(2048);
         CertificateRequest request = new($"CN={name}", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
-        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
-        return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, true));
+        OidCollection purposes = [new Oid(server ? "1.3.6.1.5.5.7.3.1" : "1.3.6.1.5.5.7.3.2")];
+        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(purposes, true));
+        SubjectAlternativeNameBuilder alternativeName = new();
+        alternativeName.AddDnsName(name);
+        request.CertificateExtensions.Add(alternativeName.Build());
+
+        using X509Certificate2 ephemeral = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1));
+        string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        byte[] pfx = ephemeral.Export(X509ContentType.Pkcs12, password);
+        try
+        {
+            // Schannel needs a usable stored key handle, not the in-memory RSA key
+            // produced by CreateSelfSigned. No PersistKeySet or trust-store installation:
+            // the returned disposable test certificate owns its temporary imported key.
+            return X509CertificateLoader.LoadPkcs12(pfx, password, OperatingSystem.IsWindows()
+                ? X509KeyStorageFlags.UserKeySet : X509KeyStorageFlags.DefaultKeySet);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(pfx);
+        }
     }
 
     private static bool IsPinned(X509Certificate? certificate, byte[] expected) => certificate is not null &&
