@@ -106,3 +106,17 @@ Unapproved service versions cannot activate a facade. Both calls dispose
 their scopes and the plugin's ALC is proven collectible after broker shutdown.
 This qualifies real TCP/TLS loopback, not a deployed listener, production
 certificate management, or authentication across independently deployed hosts.
+
+## Windows listener qualification correction
+
+The published Windows in-flight RPC smoke exposed a pre-existing named-pipe
+accept race: a readiness client can connect and close before the server issues
+`ConnectNamedPipe`. Win32 documents
+[`ERROR_NO_DATA` (232)](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-connectnamedpipe)
+for this state. Treat only that precise HRESULT from the wait as an abandoned
+prospective connection, dispose the unaccepted pipe and retry with a fresh
+instance under the same accept slot. Other errors still propagate and the retry
+honors the Host cancellation token. The regression creates and closes the
+first Windows client before starting its accept, then verifies a new client
+can connect and transfer bytes. This does not change RPC, scheduler or ledger
+contracts; the production comparison is rerun for the corrected tree.

@@ -233,22 +233,40 @@ public static class HostServer
 
     // These factories dispose an unaccepted resource on failure and transfer it only on success.
     // The caller transfers the successful result to ServeAsync, which owns its disposal.
-    private static async Task<NamedPipeServerStream> WaitForClientPipeAsync(string name, CancellationToken ct)
-    {
-        NamedPipeServerStream pipe = new(name, PipeDirection.InOut,
+    private static Task<NamedPipeServerStream> WaitForClientPipeAsync(string name, CancellationToken ct) =>
+        WaitForClientPipeAsync(() => new NamedPipeServerStream(name, PipeDirection.InOut,
             NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-        try
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly), ct);
+
+    // ConnectNamedPipe can report ERROR_NO_DATA (232) if a client connects
+    // and closes before the accept is issued. This is not a listener failure.
+    // Retry with a fresh instance while retaining the pending accept's slot.
+    internal static async Task<NamedPipeServerStream> WaitForClientPipeAsync(
+        Func<NamedPipeServerStream> createPipe, CancellationToken ct)
+    {
+        while (true)
         {
-            await pipe.WaitForConnectionAsync(ct);
-            return pipe;
-        }
-        catch
-        {
-            await pipe.DisposeAsync();
-            throw;
+            ct.ThrowIfCancellationRequested();
+            NamedPipeServerStream pipe = createPipe();
+            try
+            {
+                await pipe.WaitForConnectionAsync(ct);
+                return pipe;
+            }
+            catch (IOException error) when (IsAbandonedPipeClient(error))
+            {
+                await pipe.DisposeAsync();
+            }
+            catch
+            {
+                await pipe.DisposeAsync();
+                throw;
+            }
         }
     }
+
+    internal static bool IsAbandonedPipeClient(IOException error) =>
+        error.HResult == unchecked((int)0x800700E8); // HRESULT_FROM_WIN32(ERROR_NO_DATA)
 
     private static async Task<NetworkStream> AcceptSocketAsync(Socket listener, CancellationToken ct)
     {

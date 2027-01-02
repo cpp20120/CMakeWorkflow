@@ -67,6 +67,8 @@ jobs:
       # Use a project-level RID to resolve native dependencies for the regression runner.
       - name: Build Host regression runner for ${{ matrix.rid }}
         run: dotnet build tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} -p:TreatWarningsAsErrors=true
+      - name: Named pipe accept error classification and early disconnect regression
+        run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --named-pipe-accept-tests
       - name: Build Windows ETW stack reader
         if: runner.os == 'Windows'
         run: dotnet build src/CMakeWorkflow.EtwStackReader -c Release -r ${{ matrix.rid }} -p:TreatWarningsAsErrors=true

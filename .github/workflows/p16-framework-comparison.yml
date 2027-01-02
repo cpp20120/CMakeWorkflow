@@ -11,6 +11,7 @@ on:
       - 'src/CMakeWorkflow.Framework.ServiceBroker/**'
       - 'src/CMakeWorkflow.PluginSdk/**'
       - 'src/CMakeWorkflow.Hosting/**'
+      - 'src/CMakeWorkflow.Host/**'
 
 permissions:
   contents: read
