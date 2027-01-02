@@ -67,6 +67,14 @@ jobs:
       # Use a project-level RID to resolve native dependencies for the regression runner.
       - name: Build Host regression runner for ${{ matrix.rid }}
         run: dotnet build tests/CMakeWorkflow.Host.Tests -c Release -r ${{ matrix.rid }} -p:TreatWarningsAsErrors=true
+      - name: Registered provisioning provider command
+        run: dotnet tests/CMakeWorkflow.Tooling.Tests/bin/Release/net10.0/CMakeWorkflow.Tooling.Tests.dll --provisioning-provider-cli-tests
+      - name: Registered toolchain provider and immutable lock policy
+        run: dotnet tests/CMakeWorkflow.Tooling.Tests/bin/Release/net10.0/CMakeWorkflow.Tooling.Tests.dll --toolchain-provider-tests
+      - name: Registered profiling backend and native evidence
+        run: dotnet tests/CMakeWorkflow.Profiling.Tests/bin/Release/net10.0/CMakeWorkflow.Profiling.Tests.dll --profile-provider-tests
+      - name: Shared Host component composition and DI ownership
+        run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --host-composition-tests
       - name: Named pipe accept error classification and early disconnect regression
         run: dotnet tests/CMakeWorkflow.Host.Tests/bin/Release/net10.0/CMakeWorkflow.Host.Tests.dll --named-pipe-accept-tests
       - name: Process resource sampling and exit ownership
@@ -430,6 +438,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Scripting pack failed: $LASTEXITCODE" }
           dotnet pack src/CMakeWorkflow.PluginSdk -c Release -p:Version=$env:SDK_VERSION -p:PackageVersion=$env:SDK_VERSION -p:TreatWarningsAsErrors=true -o out/sdk-packages
           if ($LASTEXITCODE -ne 0) { throw "Plugin SDK pack failed" }
+          foreach ($package in @("Framework", "Framework.Mef", "Framework.ServiceBroker")) {
+            dotnet pack "src/CMakeWorkflow.$package" -c Release -p:Version=$env:SDK_VERSION -p:PackageVersion=$env:SDK_VERSION -p:TreatWarningsAsErrors=true -o out/sdk-packages
+            if ($LASTEXITCODE -ne 0) { throw "$package preview pack failed" }
+          }
       - name: Load trusted IL and ReadyToRun authoring plugins from NuGet
         shell: pwsh
         run: |
@@ -442,6 +454,64 @@ jobs:
             $plan = Get-Content "out/plan-$mode.json" -Raw | ConvertFrom-Json
             if ($plan.nodes[1].docker.kind -ne 'ComposeConfig' -or $plan.nodes[1].dependencies[0] -ne 'version') { throw "Invalid authored workflow" }
           }
+      - name: Discover and invoke external managed commands from packaged SDK
+        shell: pwsh
+        run: |
+          $packages = (Resolve-Path out/sdk-packages).Path
+          $external = Join-Path ([System.IO.Path]::GetTempPath()) ("cmwf-managed-plugin-" + [Guid]::NewGuid().ToString("N"))
+          try {
+            Copy-Item examples/plugins/ManagedCommands $external -Recurse
+            dotnet publish "$external/ManagedCommands.csproj" -r ${{ matrix.rid }} --no-self-contained -c Release "-p:FrameworkPackageVersion=$env:SDK_VERSION" "-p:RestoreAdditionalProjectSources=$packages" -warnaserror -o "$external/published"
+            if ($LASTEXITCODE -ne 0) { throw "External managed command publish failed" }
+            $plugin = "$external/published/ManagedCommands.dll"
+            $modules = & "out/native/${{ matrix.executable }}" plugin discover $plugin
+            if ($LASTEXITCODE -ne 0 -or $modules -ne "sample.commands`t1.0`t1.0") { throw "Invalid metadata discovery: $modules" }
+            $joined = & "out/native/${{ matrix.executable }}" plugin invoke sample.commands sample.join 1.0 --assembly $plugin -- one '@literal' '--help'
+            if ($LASTEXITCODE -ne 0 -or $joined -ne 'one|@literal|--help') { throw "Keyed command binding changed: $joined" }
+            $count = & "out/native/${{ matrix.executable }}" plugin invoke sample.commands sample.count 1.0 --assembly $plugin -- one two
+            if ($LASTEXITCODE -ne 0 -or $count -ne '2') { throw "Second keyed command selection failed: $count" }
+            $refused = & "out/native/${{ matrix.executable }}" plugin invoke sample.commands sample.join 2.0 --assembly $plugin 2>&1
+            if ($LASTEXITCODE -ne 1 -or -not ($refused -join "`n").Contains("Incompatible command 'sample.join' 1.1; required 2.0.")) {
+              throw "Incompatible version refusal changed: $LASTEXITCODE / $refused"
+            }
+            # The refusal must not poison a subsequent invocation. End with a
+            # checked successful native command so the pwsh step exits zero.
+            $count = & "out/native/${{ matrix.executable }}" plugin invoke sample.commands sample.count 1.0 --assembly $plugin -- one two
+            if ($LASTEXITCODE -ne 0 -or $count -ne '2') { throw "Post-refusal keyed command selection failed: $count" }
+          } finally {
+            Remove-Item $external -Recurse -Force -ErrorAction SilentlyContinue
+          }
+      - name: Independent packaged headless application and externally compiled plugin
+        shell: pwsh
+        run: |
+          $packages = (Resolve-Path out/sdk-packages).Path
+          $external = Join-Path ([System.IO.Path]::GetTempPath()) ("cmwf-headless-" + [Guid]::NewGuid().ToString("N"))
+          New-Item -ItemType Directory -Path $external | Out-Null
+          try {
+            Copy-Item examples/framework/HeadlessApp "$external/app" -Recurse
+            Copy-Item examples/plugins/ManagedCommands "$external/plugin" -Recurse
+            dotnet publish "$external/plugin/ManagedCommands.csproj" -c Release --no-self-contained "-p:FrameworkPackageVersion=$env:SDK_VERSION" "-p:RestoreAdditionalProjectSources=$packages" -warnaserror -o "$external/published"
+            if ($LASTEXITCODE -ne 0) { throw "External plugin publish failed" }
+            dotnet run --project "$external/app/HeadlessApp.csproj" -c Release "-p:FrameworkPackageVersion=$env:SDK_VERSION" "-p:RestoreAdditionalProjectSources=$packages" -p:TreatWarningsAsErrors=true -- "$external/published/ManagedCommands.dll"
+            if ($LASTEXITCODE -ne 0) { throw "Independent headless application failed" }
+            $assets = Get-Content "$external/app/obj/project.assets.json" -Raw | ConvertFrom-Json
+            $cmwfPackages = @($assets.libraries.PSObject.Properties.Name | Where-Object { $_ -like 'CMakeWorkflow.*' } | ForEach-Object { ($_ -split '/')[0] } | Sort-Object -Unique)
+            $allowed = @('CMakeWorkflow.Framework', 'CMakeWorkflow.Framework.Mef', 'CMakeWorkflow.Framework.ServiceBroker', 'CMakeWorkflow.PluginSdk') | Sort-Object
+            if (Compare-Object $allowed $cmwfPackages) { throw "Domain dependency in independent framework packaging: $cmwfPackages" }
+          } finally {
+            Remove-Item $external -Recurse -Force -ErrorAction SilentlyContinue
+          }
+      - name: Real component ServiceHub catalog local and separate process IPC
+        shell: pwsh
+        run: |
+          $local = & "out/native/${{ matrix.executable }}" framework components
+          if ($LASTEXITCODE -ne 0 -or $local.Count -lt 15) { throw "Local component catalog failed" }
+          $ipc = & "out/native/${{ matrix.executable }}" framework components --ipc
+          if ($LASTEXITCODE -ne 0 -or (Compare-Object $local $ipc -SyncWindow 0)) { throw "Broker IPC catalog mismatch" }
+      - name: Real mutually authenticated component broker and denied peer
+        if: runner.os == 'Linux'
+        shell: bash
+        run: python3 tests/infrastructure/p17-broker-tls.py "out/native/${{ matrix.executable }}"
       - name: NativeAOT workflow authoring from NuGet
         shell: pwsh
         run: |

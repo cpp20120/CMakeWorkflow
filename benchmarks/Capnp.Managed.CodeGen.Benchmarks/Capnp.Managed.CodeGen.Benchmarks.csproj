@@ -6,7 +6,7 @@
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="../../src/Capnp.Managed/Capnp.Managed.csproj"/>
-        <PackageReference Include="BenchmarkDotNet" Version="0.15.8"/>
+        <PackageReference Include="BenchmarkDotNet"/>
         <Compile Include="../../tests/Capnp.Managed.CodeGen.Tests/Generated/Capnp.Generated.Common.g.cs" Link="Generated/Common.g.cs"/>
         <Compile Include="../../tests/Capnp.Managed.CodeGen.Tests/Generated/Capnp.Generated.Probe.g.cs" Link="Generated/Probe.g.cs"/>
         <Compile Include="../../tests/Capnp.Managed.CodeGen.Tests/Fixture.cs" Link="Fixture.cs"/>

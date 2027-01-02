@@ -13,6 +13,12 @@ using CMakeWorkflow.Profiling.Replay;
 using CMakeWorkflow.Profiling.Tests;
 using CMakeWorkflow.Profiling.Workflows;
 
+if (args is ["--profile-provider-tests"])
+{
+    await ProfileBackendCatalogTests.RunAsync();
+    return;
+}
+
 if (args is ["--p11-qualification-tests"])
 {
     await P11TraceQualificationTests.RunAsync();

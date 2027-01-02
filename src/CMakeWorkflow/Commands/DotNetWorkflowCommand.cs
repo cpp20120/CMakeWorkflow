@@ -15,7 +15,7 @@ namespace CMakeWorkflow.Commands;
 
 internal static partial class DotNetWorkflowCommand
 {
-    internal static async Task<int> ExecuteAsync(string[] args, CancellationToken cancellationToken)
+    internal static async Task<int> ExecuteAsync(string[] args, Func<string?, DotNetToolchainService> toolchains, CancellationToken cancellationToken)
     {
         if (args is ["inspect", string inspectRoot, .. string[] selection])
         {
@@ -49,7 +49,7 @@ internal static partial class DotNetWorkflowCommand
         {
             ["tests", ..] => await NodeWorkflowCommand.ExecuteAsync(args, cancellationToken),
             ["binlog", string binlogRoot, string binlog, "--lock", string toolchainLock] =>
-                await InspectBinlogAsync(binlogRoot, binlog, toolchainLock, cancellationToken),
+                await InspectBinlogAsync(binlogRoot, binlog, toolchainLock, toolchains(null), cancellationToken),
             ["dependencies", string dependencyRoot, string assets, .. string[] dependencyOptions] =>
                 await InspectDependenciesAsync(dependencyRoot, assets, dependencyOptions, cancellationToken),
             _ => await ProcessWorkflowCommand.OperationAsync(args, cancellationToken)
@@ -68,14 +68,14 @@ internal static partial class DotNetWorkflowCommand
     }
 
     private static async Task<int> InspectBinlogAsync(string root, string binlog, string toolchainLock,
-        CancellationToken cancellationToken)
+        DotNetToolchainService toolchains, CancellationToken cancellationToken)
     {
         WorkspaceReadPaths paths = new(Path.GetFullPath(root));
         _ = paths.Database(WorkflowLedgerPath.Resolve(paths.WorkspaceDirectory));
         using DurableAcceptanceStore store = new(paths.WorkspaceDirectory, readOnly: true);
         EcosystemWorkspace workspace = new(Guid.Parse(store.WorkspaceId), paths.WorkspaceDirectory);
         DotNetToolchainInstallation tools =
-            await new DotNetToolchainService().VerifyAsync(toolchainLock, cancellationToken);
+            await toolchains.VerifyAsync(toolchainLock, cancellationToken);
         DirectoryInfo temporary = Directory.CreateTempSubdirectory("cmwf-binlog-");
         try
         {

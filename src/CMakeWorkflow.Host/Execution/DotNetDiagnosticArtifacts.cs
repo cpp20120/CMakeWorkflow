@@ -38,7 +38,7 @@ internal static class DotNetDiagnosticArtifacts
     internal static async Task<ProcessArtifactEvidence?> CollectBinlogAsync(DotNetExecutionSpec spec,
         WorkspaceReadPaths paths,
         string output, string log, bool succeeded, ImmutableArray<ProcessArtifactEvidence> artifacts,
-        CancellationToken cancellationToken)
+        DotNetToolchainService toolchains, CancellationToken cancellationToken)
     {
         if (spec.Binlog is null)
         {
@@ -59,7 +59,7 @@ internal static class DotNetDiagnosticArtifacts
 
         (EcosystemWorkspace workspace, DotNetToolchainInstallation tools,
                 IReadOnlyDictionary<string, string> environment) =
-            await BindInspectorAsync(spec, paths, output, cancellationToken);
+            await BindInspectorAsync(spec, paths, output, toolchains, cancellationToken);
         DotNetBinlogInspection inspection = await DotNetBinlogInspector.SummarizeAsync(workspace, binlog,
             tools.DotNetExecutable, environment, tools.SdkVersion, cancellationToken);
         if (raw is not null && (inspection.SourceBytes != raw.Length || inspection.SourceSha256 != raw.Sha256))
@@ -75,7 +75,7 @@ internal static class DotNetDiagnosticArtifacts
 
     internal static async Task<ProcessArtifactEvidence?> CollectEventPipeAsync(DotNetExecutionSpec spec,
         WorkspaceReadPaths paths, string output, string log, ImmutableArray<ProcessArtifactEvidence> artifacts,
-        CancellationToken cancellationToken)
+        DotNetToolchainService toolchains, CancellationToken cancellationToken)
     {
         if (spec.Profile != DotNetDiagnosticProfile.EventPipe)
         {
@@ -93,7 +93,7 @@ internal static class DotNetDiagnosticArtifacts
 
         (EcosystemWorkspace workspace, DotNetToolchainInstallation tools,
                 IReadOnlyDictionary<string, string> environment) =
-            await BindInspectorAsync(spec, paths, output, cancellationToken);
+            await BindInspectorAsync(spec, paths, output, toolchains, cancellationToken);
         DotNetEventPipeInspection inspection = await DotNetEventPipeInspector.InspectAsync(workspace,
             paths.Require(Path.Combine(output, raw.Leaf)), tools.DotNetExecutable, environment, cancellationToken);
         if (inspection.SourceBytes != raw.Length || inspection.SourceSha256 != raw.Sha256)
@@ -144,10 +144,10 @@ internal static class DotNetDiagnosticArtifacts
     private static async Task<(EcosystemWorkspace Workspace, DotNetToolchainInstallation Tools,
             IReadOnlyDictionary<string, string> Environment)>
         BindInspectorAsync(DotNetExecutionSpec spec, WorkspaceReadPaths paths, string output,
-            CancellationToken cancellationToken)
+            DotNetToolchainService toolchains, CancellationToken cancellationToken)
     {
         DotNetToolchainInstallation tools =
-            await new DotNetToolchainService().VerifyAsync(spec.ToolchainLock, cancellationToken);
+            await toolchains.VerifyAsync(spec.ToolchainLock, cancellationToken);
         using DurableAcceptanceStore store = new(paths.WorkspaceDirectory, readOnly: true);
         EcosystemWorkspace workspace = new(Guid.Parse(store.WorkspaceId), paths.WorkspaceDirectory);
         string cliHome = paths.Require(Path.Combine(output, "dotnet-cli-home"));

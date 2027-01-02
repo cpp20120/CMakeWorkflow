@@ -20,7 +20,7 @@ internal static class DurableProcessWorkflowExecutor
     /// The runner rechecks exact bytes and claims under the run lease; interrupted attempts cannot be automatically reclaimed.
     /// </remarks>
     internal static async Task<int> ExecuteResumedAsync(string workspace, string operationId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, ProcessLaunchCatalog? launchCatalog = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         WorkspaceReadPaths paths = new(workspace);
@@ -55,6 +55,7 @@ internal static class DurableProcessWorkflowExecutor
         string output = paths.Require(RunDirectory);
         _ = paths.Require(accepted.ManifestBaseDirectory);
         ProcessWorkflowManifest plan = store.ReadProcessPlan(operationId, paths);
+        IReadOnlyDictionary<string, ProcessLaunchProvider> launchPlan = (launchCatalog ?? ProcessLaunchCatalog.Default).Bind(plan);
         byte[] bytes = await store.ReadProcessEvidenceAsync(paths, operationId, output, cancellationToken);
         OperationCheckpointEvidence evidence = store.ProcessEvidenceCodec.ForResume(bytes);
         ProcessOperationReport report = store.ProcessEvidenceCodec.Read(bytes);
@@ -82,7 +83,7 @@ internal static class DurableProcessWorkflowExecutor
                 _ = store.ClaimResumeAttempt(operationId, output, hash);
                 return Task.CompletedTask;
             }, cancellationToken: cancellationToken,
-            persistence: store.UsesNativeProcessCheckpoints ? new(store, operationId) : null);
+            persistence: store.UsesNativeProcessCheckpoints ? new(store, operationId) : null, launchPlan: launchPlan);
         if (plan.Nodes.Any(node => node.Docker is { CleanupOnExit: true }))
         {
             await DockerMaintenance.ReconcileAsync(store, operationId, CancellationToken.None);
@@ -104,7 +105,7 @@ internal static class DurableProcessWorkflowExecutor
     /// The supplied token belongs to Host execution, not the RPC; authorization prevents implicit replay after a crash.
     /// </remarks>
     internal static async Task<int> ExecuteAcceptedAsync(string workspace, string operationId,
-        DurableImmutableRequest request, int jobs, CancellationToken cancellationToken)
+        DurableImmutableRequest request, int jobs, CancellationToken cancellationToken, ProcessLaunchCatalog? launchCatalog = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         WorkspaceReadPaths paths = new(workspace);
@@ -134,6 +135,7 @@ internal static class DurableProcessWorkflowExecutor
         }
 
         ProcessWorkflowManifest plan = store.ReadProcessPlan(operationId, paths);
+        IReadOnlyDictionary<string, ProcessLaunchProvider> launchPlan = (launchCatalog ?? ProcessLaunchCatalog.Default).Bind(plan);
         if (accepted.State != "accepted_not_dispatched")
         {
             return RecoverFinalization(store, operationId, paths, plan, accepted.ManifestSha256);
@@ -156,7 +158,7 @@ internal static class DurableProcessWorkflowExecutor
                 _ = store.ConfirmRunnerCheckpoint(operationId, output);
                 return Task.CompletedTask;
             }, cancellationToken: cancellationToken,
-            persistence: store.UsesNativeProcessCheckpoints ? new(store, operationId) : null);
+            persistence: store.UsesNativeProcessCheckpoints ? new(store, operationId) : null, launchPlan: launchPlan);
         if (plan.Nodes.Any(node => node.Docker is { CleanupOnExit: true }))
         {
             await DockerMaintenance.ReconcileAsync(store, operationId, CancellationToken.None);

@@ -1,6 +1,10 @@
 using CMakeWorkflow.Core.Authority;
+using CMakeWorkflow.Host.Sessions;
 using CMakeWorkflow.Host.Transport;
 using CMakeWorkflow.Host.Workflows;
+using CMakeWorkflow.Tooling.Tools;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace CMakeWorkflow.Host;
@@ -50,10 +54,14 @@ public static class HostCommand
                 throw new ArgumentException("--stdio cannot be combined with --endpoint or persistent resource options.");
             }
 
-            using ILoggerFactory logging = HostLogging.CreateFactory();
+            using IHost host = HostApplicationComposition.CreateBuilder().Build();
             using Stream input = Console.OpenStandardInput();
             using Stream output = Console.OpenStandardOutput();
-            await HostServer.RunStdioAsync(input, output, administration, ct, logging);
+            await HostServer.RunStdioAsync(input, output, administration, ct,
+                host.Services.GetRequiredService<ILoggerFactory>(),
+                host.Services.GetRequiredService<Func<string, ToolingService>>(),
+                host.Services.GetRequiredService<HostOperationComposition>(),
+                host.Services.GetRequiredService<HostEcosystemServices>());
             return 0;
         }
 

@@ -47,7 +47,8 @@ public sealed partial class DoctorSession
             IReadOnlyDictionary<string, WorkflowToolchainRuntime> tools;
             try
             {
-                tools = await WorkflowToolchainAdmission.ResolveAsync(loaded, new WorkflowToolchainProvider(), ct);
+                tools = await WorkflowToolchainAdmission.ResolveAsync(loaded,
+                    durableExecutions?.InspectionToolchains ?? HostWorkflowServices.Default.InspectionToolchains, ct);
             }
             catch (PlatformNotSupportedException error)
             {

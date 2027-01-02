@@ -32,8 +32,9 @@ public static class HostServer
     }
 
     internal static Task RunStdioAsync(Stream input, Stream output, IWorkspaceAdministration? administration,
-        CancellationToken ct, ILoggerFactory? loggerFactory = null) =>
-        StdioHostServer.RunAsync(input, output, administration, loggerFactory ?? NullLoggerFactory.Instance, ct);
+        CancellationToken ct, ILoggerFactory? loggerFactory = null, Func<string, ToolingService>? createTooling = null,
+        HostOperationComposition? operations = null, HostEcosystemServices? ecosystems = null) =>
+        StdioHostServer.RunAsync(input, output, administration, loggerFactory ?? NullLoggerFactory.Instance, createTooling, operations, ecosystems, ct);
 
     /// <summary>Serves a persistent local Host with at most 16 simultaneous clients.</summary>
     /// <remarks>
@@ -55,7 +56,8 @@ public static class HostServer
     }
 
     internal static async Task RunAsync(string endpoint, IWorkspaceAdministration? administration, CancellationToken ct,
-        HostResourceOptions? resources = null, ILoggerFactory? loggerFactory = null)
+        HostResourceOptions? resources = null, ILoggerFactory? loggerFactory = null,
+        Func<string, ToolingService>? createTooling = null, HostOperationComposition? operations = null, HostEcosystemServices? ecosystems = null)
     {
         ILoggerFactory logging = loggerFactory ?? NullLoggerFactory.Instance;
         ILogger logger = logging.CreateLogger(typeof(HostServer));
@@ -66,9 +68,11 @@ public static class HostServer
         using SemaphoreSlim slots = new(16);
         using FixCoordinator fixes = new();
         using HostResourceGovernor? governor = resources is null ? null : new(resources);
-        using DurableExecutionCoordinator executions = new(governor, ct, logging);
-        using HttpClient downloads = VerifiedCMakeInstaller.CreateDownloadClient();
-        VerifiedCMakeInstaller installer = new(downloads);
+        using DurableExecutionCoordinator executions = new(governor, ct, logging, operations: operations);
+        // Raw HostServer API callers retain a self-contained compatibility path.
+        // Application roots instead supply their DI-owned downloader and installer.
+        using HttpClient? downloads = createTooling is null ? VerifiedCMakeInstaller.CreateDownloadClient() : null;
+        Func<string, ToolingService> tooling = createTooling ?? CreateToolingFactory(new VerifiedCMakeInstaller(downloads));
         long next = 0;
 
         async Task ServeAsync(Stream stream, long id)
@@ -81,11 +85,12 @@ public static class HostServer
                 {
                     HostRuntimeLog.ConnectionAccepted(logger, id);
                     using DoctorSession session = new(
-                        workspace => new ToolingService(new SystemToolingRuntime(workspace), installer),
+                        tooling,
                         value => rpc.NotifyAsync("tooling/progress", value), disconnected.Token,
                         fixes, value => rpc.NotifyAsync("tooling/fixProgress", value), durableExecutions: executions)
                     {
-                        WorkspaceAdministration = administration
+                        WorkspaceAdministration = administration,
+                        EcosystemServices = ecosystems
                     };
                     rpc.AddLocalRpcTarget(RpcTargetMetadata.FromShape<Protocol.IHostRpc>(), session, null);
                     rpc.Disconnected += (_, _) => disconnected.Cancel();
@@ -230,6 +235,10 @@ public static class HostServer
             HostRuntimeLog.HostDrained(logger, endpoint);
         }
     }
+
+    // The workspace path is a runtime input, not a root DI service.
+    internal static Func<string, ToolingService> CreateToolingFactory(ICMakeInstaller installer) =>
+        workspace => new ToolingService(new SystemToolingRuntime(workspace), installer);
 
     // These factories dispose an unaccepted resource on failure and transfer it only on success.
     // The caller transfers the successful result to ServeAsync, which owns its disposal.

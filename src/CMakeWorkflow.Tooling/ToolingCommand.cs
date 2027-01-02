@@ -7,7 +7,18 @@ namespace CMakeWorkflow.Tooling;
 
 public static class ToolingCommand
 {
-    public static async Task<int> ExecuteAsync(string[] args, CancellationToken ct)
+    public static Task<int> ExecuteAsync(string[] args, CancellationToken ct) =>
+        ExecuteWithInstallerAsync(args, null, null, null, ct);
+
+    /// <summary>Executes a tooling command with the application's verified installer and trusted provisioning registrations.</summary>
+    public static Task<int> ExecuteAsync(string[] args, VerifiedCMakeInstaller? installer,
+        IEnumerable<IProvisioningProvider>? providers, IEnumerable<ProvisioningCandidate>? candidates, CancellationToken ct) =>
+        ExecuteWithInstallerAsync(args, installer is null ? null : () => installer, providers, candidates, ct);
+
+    // Inventory, environment metadata and argument validation must not activate
+    // the downloader. Borrow the DI-owned installer only on a path that needs it.
+    internal static async Task<int> ExecuteWithInstallerAsync(string[] args, Func<VerifiedCMakeInstaller>? createInstaller,
+        IEnumerable<IProvisioningProvider>? providers, IEnumerable<ProvisioningCandidate>? candidates, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(args);
         try
@@ -24,7 +35,7 @@ public static class ToolingCommand
 
             if (args[0] == "provision")
             {
-                return await ProvisioningCommand.ExecuteAsync(args[1..], ct);
+                return await ProvisioningCommand.ExecuteAsync(args[1..], createInstaller, providers, candidates, ct);
             }
 
             if (args[0] is "catalog" or "installed" or "resolve" or "verify" ||
@@ -155,7 +166,7 @@ public static class ToolingCommand
                 selectedEnvironment = resolved ?? throw new InvalidOperationException(error!.Message);
             }
 
-            ToolingService service = new(new SystemToolingRuntime(), new VerifiedCMakeInstaller())
+            ToolingService service = new(new SystemToolingRuntime(), createInstaller?.Invoke() ?? new VerifiedCMakeInstaller())
             {
                 FindManagedRelease = tool =>
                     selectedEnvironment is null

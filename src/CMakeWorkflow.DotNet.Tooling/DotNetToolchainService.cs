@@ -11,11 +11,18 @@ public sealed class DotNetToolchainService
     private static readonly ProvisioningProviderId Provider = new("dotnet-managed-archive");
     private readonly string store;
     private readonly SystemToolingRuntime runtime = new();
-    private readonly VerifiedCMakeInstaller installer = new();
+    private readonly VerifiedCMakeInstaller installer;
     private readonly ProvisioningHost host;
 
     public DotNetToolchainService(string? managedToolStore = null)
+        : this(managedToolStore, new VerifiedCMakeInstaller())
     {
+    }
+
+    public DotNetToolchainService(string? managedToolStore, VerifiedCMakeInstaller installer)
+    {
+        ArgumentNullException.ThrowIfNull(installer);
+        this.installer = installer;
         store = ProvisioningResources.NormalizeDirectory(managedToolStore ?? ManagedToolStore.GetRoot());
         ManagedToolStore.CheckDirectoryPath(store);
         host = new(runtime.Platform, ManagedComponentCatalog.ArchitectureName(RuntimeInformation.ProcessArchitecture));

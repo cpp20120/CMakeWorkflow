@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using ApplicationFramework.TestContracts;
@@ -7,8 +9,28 @@ using CMakeWorkflow.PluginSdk;
 
 internal static class DynamicPluginTests
 {
+    private static readonly string[] DiagnosticOperations = ["metadata-discovery", "activation", "invocation", "drain-unload"];
     internal static async Task RunAsync()
     {
+        ConcurrentQueue<(string Name, ActivityStatusCode Status)> activities = new();
+        ConcurrentQueue<double> durations = new();
+        using ActivityListener listener = new()
+        {
+            ShouldListenTo = source => source.Name == "CMakeWorkflow.Framework.Plugins",
+            Sample = (ref _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activity => activities.Enqueue((activity.OperationName, activity.Status))
+        };
+        ActivitySource.AddActivityListener(listener);
+        using MeterListener metrics = new();
+        metrics.InstrumentPublished = (instrument, meterListener) =>
+        {
+            if (instrument.Meter.Name == "CMakeWorkflow.Framework.Plugins" && instrument.Name == "plugin.operation.duration")
+            {
+                meterListener.EnableMeasurementEvents(instrument);
+            }
+        };
+        metrics.SetMeasurementEventCallback<double>((_, duration, _, _) => durations.Enqueue(duration));
+        metrics.Start();
         string pluginA = Path.Combine(AppContext.BaseDirectory, "plugins", "a", "ApplicationFramework.PluginA.dll");
         string pluginB = Path.Combine(AppContext.BaseDirectory, "plugins", "b", "ApplicationFramework.PluginB.dll");
         Version v1 = new(1, 0);
@@ -20,6 +42,30 @@ internal static class DynamicPluginTests
         Check(ProbeEvents.Snapshot().Length == 0, "Discovery must not instantiate modules");
         Check(catalog.Graph.Ordered.Select(module => module.Id).SequenceEqual(["a", "b", "unused"]), "Discovery validates dependency order");
         Check(!AssemblyLoadContext.Default.Assemblies.Any(assembly => assembly.GetName().Name is "ApplicationFramework.PluginA" or "ApplicationFramework.PluginB"), "No plugin loaded into default context");
+
+        PluginModuleCatalog discovered = PluginModuleCatalog.DiscoverAssemblies([pluginB, typeof(IPluginProbe).Assembly.Location, pluginA], [typeof(IPluginProbe).Assembly]);
+        Check(discovered.Graph.Ordered.Select(module => module.Id).SequenceEqual(["a", "b"]), "PE discovery ignores unmarked shared dependency and orders metadata graph");
+        Check(ProbeEvents.Snapshot().Length == 0, "PE discovery executes no plugin code");
+        await VerifyUnloadedAsync(await ExerciseAsync(discovered));
+        ProbeEvents.Clear();
+        RefusedDiscovery([pluginB], "Missing metadata dependency");
+        RefusedDiscovery([pluginA, pluginA], "Duplicate metadata identity");
+        TextCommandResult commandResult = await PluginCommandInvocation.InvokeAsync(discovered, "b", "fixture.command", v1,
+            new TextCommandRequest(["one", "@literal", "--"]), CancellationToken.None);
+        Check(commandResult == new TextCommandResult(7, "one|@literal|--") && ProbeEvents.Snapshot().Contains("command-dispose:b", StringComparer.Ordinal),
+            "Keyed typed command returns presentation data, preserves raw arguments and disposes scope");
+        try
+        {
+            _ = await PluginCommandInvocation.InvokeAsync(discovered, "b", "fixture.command", new Version(2, 0),
+                new TextCommandRequest([]), CancellationToken.None);
+            throw new UnreachableException("Incompatible command version admitted");
+        }
+        catch (InvalidOperationException failure) when (failure.Message.Contains("Incompatible command", StringComparison.Ordinal))
+        {
+            Check(ProbeEvents.Snapshot().Contains("command-dispose:b", StringComparer.Ordinal), "Rejected version drains scoped command");
+        }
+
+        ProbeEvents.Clear();
 
         using (CancellationTokenSource canceled = new())
         {
@@ -98,8 +144,48 @@ internal static class DynamicPluginTests
             ProbeEvents.FailModuleDisposing = null;
         }
 
+        ProbeEvents.Clear();
+        ProbeEvents.FailScopeDisposing = "b";
+        try
+        {
+            await using PluginModuleSession session = await catalog.ActivateAsync("b", CancellationToken.None);
+            try
+            {
+                await session.InvokeAsync<IPluginProbe>("b", (_, _) => Task.CompletedTask, CancellationToken.None);
+                throw new UnreachableException("Scope disposal failure was lost");
+            }
+            catch (InvalidOperationException failure) when (failure.Message == "Injected scope disposal failure")
+            {
+                Check(activities.Last(activity => activity.Name == "invocation").Status == ActivityStatusCode.Error,
+                    "Invocation diagnostic includes owned scope disposal failure");
+            }
+        }
+        finally
+        {
+            ProbeEvents.FailScopeDisposing = null;
+        }
+
+        Check(ProbeEvents.Snapshot().Contains("module-dispose:b", StringComparer.Ordinal),
+            "Invocation scope failure still permits session drain and unload request");
         await MefPluginTests.RunAsync();
+        Check(DiagnosticOperations.All(name =>
+            activities.Any(activity => activity.Name == name && activity.Status == ActivityStatusCode.Ok)), "Standard diagnostic activities observe all plugin control-plane operations");
+        Check(activities.Any(activity => activity.Status == ActivityStatusCode.Error) && durations.Count > 10 && durations.All(duration => duration >= 0),
+            "Diagnostic failure outcomes and elapsed metrics observed");
         Console.WriteLine("Dynamic plugin metadata, lazy activation, dependency isolation, scoped extensions, failure drain, legacy compatibility and collectible unload PASS");
+    }
+
+    private static void RefusedDiscovery(string[] paths, string description)
+    {
+        try
+        {
+            _ = PluginModuleCatalog.DiscoverAssemblies(paths, [typeof(IPluginProbe).Assembly]);
+            throw new UnreachableException(description + " was accepted");
+        }
+        catch (InvalidOperationException)
+        {
+            Check(ProbeEvents.Snapshot().Length == 0, description + " must be rejected before activation");
+        }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

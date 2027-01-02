@@ -9,13 +9,12 @@ using CMakeWorkflow.Storage.Documents.Workspaces;
 
 namespace CMakeWorkflow.Commands;
 
-internal static partial class DotNetWorkspaceCommand
+internal sealed partial class DotNetWorkspaceCommand(DotNetEcosystemProvider provider, Func<string?, DotNetToolchainService> toolchains)
 {
-    internal static async Task<int> ProjectsAsync(WorkspaceCatalog catalog, string id, EcosystemWorkspace scope,
+    internal async Task<int> ProjectsAsync(WorkspaceCatalog catalog, string id, EcosystemWorkspace scope,
         string[] args, CancellationToken cancellationToken)
     {
         DotNetProjectQuery query = Query(args);
-        DotNetEcosystemProvider provider = new();
         if (!query.AuthorizeEvaluation)
         {
             return await WriteInspectionAsync(await provider.InspectAsync(scope, query,
@@ -39,7 +38,7 @@ internal static partial class DotNetWorkspaceCommand
         }
     }
 
-    internal static async Task<int> ToolingAsync(string[] args, CancellationToken cancellationToken)
+    internal async Task<int> ToolingAsync(string[] args, CancellationToken cancellationToken)
     {
         string? directory = null;
         if (args is ["--catalog", string catalogPath, .. string[] remainder])
@@ -189,8 +188,8 @@ internal static partial class DotNetWorkspaceCommand
         WriteAsync(result, DotNetWorkspaceCliJson.Default.DotNetProjectInspection,
             result.Diagnostics.Any(diagnostic => diagnostic.IsError) ? 1 : 0);
 
-    private static DotNetToolchainService Toolchain(WorkspaceCatalog catalog, string id, bool writable = false) =>
-        new(NodeWorkspaceCommand.ManagedToolStorePath(catalog, id, writable));
+    private DotNetToolchainService Toolchain(WorkspaceCatalog catalog, string id, bool writable = false) =>
+        toolchains(NodeWorkspaceCommand.ManagedToolStorePath(catalog, id, writable));
 
     private static async Task<int> WriteAsync<T>(T result, JsonTypeInfo<T> type, int exitCode = 0)
     {

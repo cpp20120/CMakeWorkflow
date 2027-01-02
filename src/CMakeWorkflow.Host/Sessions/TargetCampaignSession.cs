@@ -71,11 +71,17 @@ public sealed partial class DoctorSession
         CancellationToken cancellationToken) =>
         ApplicationCallAsync(request, async (paths, ct) =>
         {
-            ProfileReplayOutcome result = await ProfileReplayCommand.ReplayAsync(new ProfileReplayOptions(
-                    paths.Require(request.BaselineDirectory), paths.Require(request.CandidateDirectory),
-                    request.NodeId, request.CaseName, request.HarnessIndex, request.Backend,
-                    paths.Require(request.ResultsDirectory), request.TimeoutSeconds), ct,
-                pathGuard: path => { _ = paths.Require(path); });
+            ProfileReplayOptions options = new(paths.Require(request.BaselineDirectory),
+                paths.Require(request.CandidateDirectory), request.NodeId, request.CaseName,
+                request.HarnessIndex, request.Backend, paths.Require(request.ResultsDirectory), request.TimeoutSeconds);
+            // Compatibility replay is connection-scoped and historically used
+            // projection evidence. Borrow the registered backend scope without
+            // changing the endpoint's lifetime, path authority or evidence mode.
+            await using HostProfileLease profile = await (durableExecutions is null
+                ? HostWorkflowServices.Default.ProfileForAsync(nativeEvidence: false, nativeAnalysis: false, ct)
+                : durableExecutions.BeginConnectionProfileAsync(ct));
+            ProfileReplayOutcome result = await ProfileReplayCommand.ReplayAsync(options, profile.Executor,
+                onRunDirectory: null, pathGuard: path => { _ = paths.Require(path); }, ct);
             return new ProfileReplayResponse(result.SchemaVersion,
                 paths.Require(result.RunDirectory), paths.Require(result.AnalysisFile));
         }, cancellationToken);

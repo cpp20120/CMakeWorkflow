@@ -74,3 +74,68 @@ external streams before handing them to the broker; the framework does not
 implicitly bind a listener or choose a peer identity. See
 `tests/CMakeWorkflow.Framework.ServiceBroker.Tests/PluginBrokerIntegrationTests.cs`
 for a real local rental and mutually authenticated TCP/TLS loopback example.
+
+## P17 preview: metadata and typed commands
+
+`PluginModuleCatalog.DiscoverAssemblies(assemblyPaths, sharedContracts)` reads the
+standard `AssemblyMetadata` keys from the PE, without executing assembly code:
+`cmwf.module.id`, `cmwf.module.version`, `cmwf.module.contract` and optional
+`cmwf.module.requires.<id>` (minimum compatible version). Supply only explicitly
+trusted deployment files. Unmarked dependencies are ignored. Activation still
+checks the actual exported module's identity/descriptor; this is not authentication.
+
+An `IApplicationCommand<TRequest,TResult>` exposes a versioned descriptor and
+async execution, independently of parser or UI. Command extensions can register
+`IApplicationCommand<TextCommandRequest, TextCommandResult>` using standard DI
+`AddKeyedScoped` with the command ID as key. The host checks ID and minimum version
+before invocation. Example ([package-only plugin](../../examples/plugins/ManagedCommands)):
+
+```text
+CMakeWorkflow plugin discover path/to/ManagedCommands.dll
+CMakeWorkflow plugin invoke sample.commands sample.join 1.0 --assembly path/to/ManagedCommands.dll -- hello world
+```
+
+Multiple explicit `--assembly` paths can supply prerequisite modules. `--` passes
+opaque token arguments to the command. The new route uses scoped keyed service
+acquisition in its own collectible Generic Host session, never mutates the built
+application root, and preserves the legacy `plugin author` entry point.
+
+### Real application component catalog (P17 preview)
+
+`framework components` obtains the actual static application module inventory
+through the versioned binary `IComponentCatalogService`; `framework components
+--ipc` starts a separate local process with inherited pipes, rents the same service,
+closes the peer input and awaits drain. The optional TLS listener is explicit and
+serves a single peer: `framework broker listen IP PORT SERVER_CERT_PEM
+SERVER_KEY_PEM CLIENT_SHA256`. It reports the selected port and accepts only the
+configured client certificate pin. Connect using `framework components --tcp
+HOST PORT CLIENT_CERT_PEM CLIENT_KEY_PEM SERVER_SHA256`. The caller must provision
+and protect certificate/key files and distribute exact SHA256 certificate pins
+out of band. The transport uses OS TLS policy, mutual certificate authentication,
+expiry checks and an explicit peer service allowlist, not the global CA store.
+Rotate/revoke by changing the configured pin and closing existing connections.
+No network listener starts by default, and this read-only broker does not change
+the existing public workflow JSON-RPC endpoint or the binary IR/storage.
+
+### Independent preview consumption
+
+The four packages are packable together with matching preview versions:
+`CMakeWorkflow.PluginSdk`, `CMakeWorkflow.Framework`,
+`CMakeWorkflow.Framework.Mef`, `CMakeWorkflow.Framework.ServiceBroker`.
+The [standalone headless example](../../examples/framework/HeadlessApp) and
+[managed plugin](../../examples/plugins/ManagedCommands) have package references
+only. Pack the four projects with the same preview `PackageVersion` into a local
+feed, copy both example directories outside the repo, pass the matching
+`FrameworkPackageVersion` and `RestoreAdditionalProjectSources` to `dotnet
+publish` for the plugin and `dotnet run` for the headless app. The app expects the
+published plugin assembly path. No domain/GUI library or source checkout is
+required. These packages are provisional; do not infer stable SDK contracts from
+successful integration tests.
+
+A [mixed workflow provider](../../examples/plugins/MixedWorkflowProvider) uses
+only the preview PluginSdk and existing domain Contracts package. Register a keyed
+`IApplicationCommand<TextCommandRequest, DockerWorkflowDefinition>` in a trusted
+module, then invoke `plugin compose-binary MODULE PROVIDER MIN_VERSION OUTPUT
+--assembly TRUSTED_ASSEMBLY -- ARG ...`. The app drains the plugin and validates
+and writes the existing Cap'n Proto graph; execution is a separate explicit
+`workflow docker run` using the existing immutable admission/recovery path.

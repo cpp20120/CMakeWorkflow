@@ -10,7 +10,7 @@
         <ProjectReference Include="../fixtures/application-framework/PluginA/PluginA.csproj" ReferenceOutputAssembly="false"/>
         <ProjectReference Include="../fixtures/application-framework/PluginB/PluginB.csproj" ReferenceOutputAssembly="false"/>
         <ProjectReference Include="../fixtures/application-framework/MefPlugin/MefPlugin.csproj" ReferenceOutputAssembly="false"/>
-        <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.0"/>
+        <PackageReference Include="Microsoft.Extensions.Hosting"/>
     </ItemGroup>
     <Target Name="CopyPluginFixtures" AfterTargets="Build">
         <Error Condition="!Exists('../fixtures/application-framework/PluginA/bin/$(Configuration)/net10.0/ApplicationFramework.PluginA.dll')" Text="PluginA must be built in $(Configuration)."/>

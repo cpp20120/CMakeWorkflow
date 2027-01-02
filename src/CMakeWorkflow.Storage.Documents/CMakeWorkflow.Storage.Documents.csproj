@@ -13,8 +13,8 @@
         <ProjectReference Include="../CMakeWorkflow.Pipelines.Serialization/CMakeWorkflow.Pipelines.Serialization.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
-        <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.0"/>
-        <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5"/>
+        <PackageReference Include="Microsoft.Data.Sqlite.Core"/>
+        <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3"/>
         <InternalsVisibleTo Include="CMakeWorkflow"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Host"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Host.Tests"/>

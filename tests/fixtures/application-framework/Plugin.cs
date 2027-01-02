@@ -29,6 +29,7 @@ public sealed class Component : IApplicationModule, IAsyncDisposable
         ProbeEvents.Record($"configure:{Id}");
         _ = builder.Services.AddHostedService(_ => new Lifetime());
         _ = builder.Services.AddScoped<IPluginProbe>(_ => new Probe());
+        _ = builder.Services.AddKeyedScoped<IApplicationCommand<TextCommandRequest, TextCommandResult>>("fixture.command", (_, _) => new TestCommand());
     }
 
     public ValueTask DisposeAsync()
@@ -38,10 +39,28 @@ public sealed class Component : IApplicationModule, IAsyncDisposable
             ? ValueTask.FromException(new InvalidOperationException("Injected module disposal failure")) : ValueTask.CompletedTask;
     }
 
+    private sealed class TestCommand : IApplicationCommand<TextCommandRequest, TextCommandResult>, IDisposable
+    {
+        public ApplicationCommandDescriptor Descriptor { get; } = new("fixture.command", new Version(1, 1), "Fixture command");
+        public Task<TextCommandResult> ExecuteAsync(TextCommandRequest request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(new TextCommandResult(7, string.Join("|", request.Arguments)));
+        }
+        public void Dispose() => ProbeEvents.Record($"command-dispose:{Id}");
+    }
+
     private sealed class Probe : IPluginProbe, IDisposable
     {
         public string PrivateVersion => PrivateDependency.PrivateVersion.Value;
-        public void Dispose() => ProbeEvents.Record($"scope-dispose:{Id}");
+        public void Dispose()
+        {
+            ProbeEvents.Record($"scope-dispose:{Id}");
+            if (ProbeEvents.FailScopeDisposing == Id)
+            {
+                throw new InvalidOperationException("Injected scope disposal failure");
+            }
+        }
     }
 
     private sealed class Lifetime : IHostedService, IAsyncDisposable

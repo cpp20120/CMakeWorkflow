@@ -26,22 +26,26 @@ internal static class StdioHostServer
     /// <param name="output">Binary RPC output; diagnostic text must use a separate channel.</param>
     /// <param name="administration">Optional Host-local Workspace administration service.</param>
     /// <param name="loggerFactory">Caller-owned diagnostic logger factory.</param>
+    /// <param name="createTooling">Optional application-owned per-workspace tooling factory.</param>
+    /// <param name="operations">Optional application-owned admission and recovery catalog.</param>
+    /// <param name="ecosystems">Optional application-owned project inspection and toolchain services.</param>
     /// <param name="ct">Private Host lifetime, linked to transport disconnect.</param>
     internal static async Task RunAsync(Stream input, Stream output, IWorkspaceAdministration? administration,
-        ILoggerFactory loggerFactory, CancellationToken ct)
+        ILoggerFactory loggerFactory, Func<string, ToolingService>? createTooling, HostOperationComposition? operations, HostEcosystemServices? ecosystems, CancellationToken ct)
     {
         using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using FixCoordinator fixes = new();
-        using DurableExecutionCoordinator executions = new(null, lifetime.Token, loggerFactory);
-        using HttpClient downloads = VerifiedCMakeInstaller.CreateDownloadClient();
-        VerifiedCMakeInstaller installer = new(downloads);
+        using DurableExecutionCoordinator executions = new(null, lifetime.Token, loggerFactory, operations: operations);
+        using HttpClient? downloads = createTooling is null ? VerifiedCMakeInstaller.CreateDownloadClient() : null;
+        Func<string, ToolingService> tooling = createTooling ?? HostServer.CreateToolingFactory(new VerifiedCMakeInstaller(downloads));
         using JsonRpc rpc = HostConnection.Create(input, output);
         using DoctorSession session = new(
-            workspace => new ToolingService(new SystemToolingRuntime(workspace), installer),
+            tooling,
             value => rpc.NotifyAsync("tooling/progress", value), lifetime.Token,
             fixes, value => rpc.NotifyAsync("tooling/fixProgress", value), durableExecutions: executions)
         {
-            WorkspaceAdministration = administration
+            WorkspaceAdministration = administration,
+            EcosystemServices = ecosystems
         };
         rpc.AddLocalRpcTarget(RpcTargetMetadata.FromShape<Protocol.IHostRpc>(), session, null);
         ILogger logger = loggerFactory.CreateLogger(typeof(StdioHostServer));

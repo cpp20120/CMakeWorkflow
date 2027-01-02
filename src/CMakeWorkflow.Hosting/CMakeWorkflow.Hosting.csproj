@@ -7,13 +7,20 @@
     <ItemGroup>
         <InternalsVisibleTo Include="CMakeWorkflow"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Host.Tests"/>
-        <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.0"/>
-        <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.0"/>
+        <PackageReference Include="Microsoft.Extensions.Hosting"/>
+        <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices"/>
         <ProjectReference Include="../CMakeWorkflow.Framework/CMakeWorkflow.Framework.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.PluginSdk/CMakeWorkflow.PluginSdk.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Client/CMakeWorkflow.Client.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Host/CMakeWorkflow.Host.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Tooling/CMakeWorkflow.Tooling.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.CMake.ProjectModel/CMakeWorkflow.CMake.ProjectModel.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Profiling/CMakeWorkflow.Profiling.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Node.ProjectModel/CMakeWorkflow.Node.ProjectModel.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.DotNet.ProjectModel/CMakeWorkflow.DotNet.ProjectModel.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.Node.Tooling/CMakeWorkflow.Node.Tooling.csproj"/>
+        <ProjectReference Include="../CMakeWorkflow.DotNet.Tooling/CMakeWorkflow.DotNet.Tooling.csproj"/>
     </ItemGroup>
 </Project>

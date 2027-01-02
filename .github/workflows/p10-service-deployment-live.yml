@@ -9,9 +9,14 @@ on:
       - 'tests/CMakeWorkflow.Host.Tests/Transport/HostServiceDeploymentTests.cs'
       - '.github/workflows/p10-service-deployment-live.yml'
 
+  pull_request:
+    paths:
+      - '.github/workflows/p17-framework-comparison.yml'
+
 permissions:
   contents: read
 
+# P17 final qualification also exercises this exact deployment workflow after composition migration.
 # Actual user managers on disposable hosted machines. Windows SCM uses the documented isolated
 # build-account acceptance; do not register the test Host as the hosted runner's administrator.
 jobs:

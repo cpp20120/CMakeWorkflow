@@ -29,12 +29,17 @@ public sealed class PluginModuleSession : IAsyncDisposable
         PluginModuleSession session = new(contracts);
         try
         {
-            foreach ((PluginModuleRegistration registration, string identity) in registrations)
+            using (PluginDiagnostics.Operation observation = new("activation"))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                ActivatedModule module = new(registration.Descriptor.Id);
-                session.modules.Add(module);
-                await module.StartAsync(registration, identity, contracts, cancellationToken).ConfigureAwait(false);
+                foreach ((PluginModuleRegistration registration, string identity) in registrations)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    ActivatedModule module = new(registration.Descriptor.Id);
+                    session.modules.Add(module);
+                    await module.StartAsync(registration, identity, contracts, cancellationToken).ConfigureAwait(false);
+                }
+
+                observation.Complete();
             }
 
             return session;
@@ -55,9 +60,21 @@ public sealed class PluginModuleSession : IAsyncDisposable
     }
 
     /// <summary>Borrow a registered extension through a default-context, explicitly shared interface and an owned DI scope.</summary>
-    public async Task InvokeAsync<T>(string moduleId, Func<T, CancellationToken, Task> invoke,
+    public Task InvokeAsync<T>(string moduleId, Func<T, CancellationToken, Task> invoke,
+        CancellationToken cancellationToken) where T : class => InvokeCoreAsync(moduleId, null, invoke, cancellationToken);
+
+    /// <summary>Borrow a keyed Microsoft DI extension from an owned plugin scope.</summary>
+    public Task InvokeKeyedAsync<T>(string moduleId, string key, Func<T, CancellationToken, Task> invoke,
         CancellationToken cancellationToken) where T : class
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        return InvokeCoreAsync(moduleId, key, invoke, cancellationToken);
+    }
+
+    private async Task InvokeCoreAsync<T>(string moduleId, string? key, Func<T, CancellationToken, Task> invoke,
+        CancellationToken cancellationToken) where T : class
+    {
+        using PluginDiagnostics.Operation observation = new("invocation");
         ArgumentException.ThrowIfNullOrWhiteSpace(moduleId);
         ArgumentNullException.ThrowIfNull(invoke);
         cancellationToken.ThrowIfCancellationRequested();
@@ -77,8 +94,14 @@ public sealed class PluginModuleSession : IAsyncDisposable
 
         try
         {
-            await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
-            await invoke(scope.ServiceProvider.GetRequiredService<T>(), cancellationToken).ConfigureAwait(false);
+            await using (AsyncServiceScope scope = host.Services.CreateAsyncScope())
+            {
+                T extension = key is null ? scope.ServiceProvider.GetRequiredService<T>() : scope.ServiceProvider.GetRequiredKeyedService<T>(key);
+                await invoke(extension, cancellationToken).ConfigureAwait(false);
+            }
+
+            // Successful completion includes disposal of the owned DI scope.
+            observation.Complete();
         }
         finally
         {
@@ -113,6 +136,7 @@ public sealed class PluginModuleSession : IAsyncDisposable
 
     private async Task DisposeCoreAsync()
     {
+        using PluginDiagnostics.Operation observation = new("drain-unload");
         await drained.Task.ConfigureAwait(false);
         List<Exception> failures = [];
         for (int i = modules.Count - 1; i >= 0; i--)
@@ -135,6 +159,8 @@ public sealed class PluginModuleSession : IAsyncDisposable
         {
             throw new AggregateException("One or more plugin modules failed to stop or dispose.", failures);
         }
+
+        observation.Complete();
     }
 
     private sealed class ActivatedModule(string id) : IAsyncDisposable

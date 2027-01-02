@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Threading.RateLimiting;
 using CMakeWorkflow.CMake.Recovery;
+using CMakeWorkflow.CMake.Toolchains;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Contracts.Workflows;
 using CMakeWorkflow.Host.Execution;
@@ -25,6 +26,7 @@ namespace CMakeWorkflow.Host.Workflows;
 public sealed class DurableExecutionCoordinator : IDisposable
 {
     private readonly CancellationToken shutdown;
+    private readonly HostOperationComposition operations;
     private readonly HostResourceGovernor? governor;
     private readonly ILogger logger;
     private readonly ILogger workflowLogger;
@@ -41,16 +43,25 @@ public sealed class DurableExecutionCoordinator : IDisposable
 
     // The persistent server owns the governor and disposes it only after DrainAsync.
     internal DurableExecutionCoordinator(HostResourceGovernor? governor, CancellationToken shutdown,
-        ILoggerFactory? loggerFactory = null, TimeSpan? cleanupInterval = null)
+        ILoggerFactory? loggerFactory = null, TimeSpan? cleanupInterval = null, HostOperationComposition? operations = null)
     {
         TimeSpan interval = cleanupInterval ?? TimeSpan.FromSeconds(30);
         cleanupTimer = TimeProvider.System.CreateTimer(_ => RetryCleanup(), null, interval, interval);
         this.shutdown = shutdown;
+        this.operations = operations ?? HostOperationComposition.CreateDefault();
         this.governor = governor;
         ILoggerFactory logging = loggerFactory ?? NullLoggerFactory.Instance;
         logger = logging.CreateLogger<DurableExecutionCoordinator>();
         workflowLogger = logging.CreateLogger(typeof(CMake.Execution.WorkflowRunner));
     }
+
+    internal IWorkflowToolchainProvider InspectionToolchains => operations.WorkflowServices.InspectionToolchains;
+
+    internal ValueTask<HostProfileLease> BeginConnectionProfileAsync(CancellationToken ct) =>
+        operations.WorkflowServices.ProfileForAsync(nativeEvidence: false, nativeAnalysis: false, ct);
+
+    internal Task<OperationReference> StartAsync(string workspace, ExecutionStartRequest request, CancellationToken ct) =>
+        operations.StartAsync(this, workspace, request, ct);
 
     /// <summary>Accepts a CMake request durably and schedules eligible work under Host ownership.</summary>
     /// <remarks>
@@ -189,7 +200,7 @@ public sealed class DurableExecutionCoordinator : IDisposable
                 try
                 {
                     _ = await DurableWorkflowExecutor.ExecuteAcceptedAsync(workspace, accepted.OperationId,
-                        request, accepted, null, token, governor?.BuildParallelism, workflowLogger);
+                        request, accepted, null, token, governor?.BuildParallelism, workflowLogger, operations.WorkflowServices);
                 }
                 finally
                 {
@@ -264,7 +275,7 @@ public sealed class DurableExecutionCoordinator : IDisposable
                 try
                 {
                     _ = await DurableProcessWorkflowExecutor.ExecuteAcceptedAsync(workspace, accepted.OperationId,
-                        immutable, request.Jobs, token);
+                        immutable, request.Jobs, token, operations.ProcessLaunches);
                 }
                 finally
                 {
@@ -293,10 +304,7 @@ public sealed class DurableExecutionCoordinator : IDisposable
         using DurableAcceptanceStore store = new(workspace);
         DurableAcceptanceStore.RecoveryInspection inspection = store.InspectRecovery(operationId);
         string domain = store.GetDomainKind(operationId);
-        if (domain is not ("workflow" or "process"))
-        {
-            throw new InvalidOperationException("resume_unsupported_for_execution_domain");
-        }
+        IHostOperationDomain adapter = operations.ResolveRecovery(domain);
 
         if (inspection.Revision != 2 || inspection.Decision != "needs_attention" ||
             inspection.TerminalState is not null || inspection.CancellationRequested)
@@ -306,13 +314,12 @@ public sealed class DurableExecutionCoordinator : IDisposable
 
         // Both existing resume executors run with jobs=1. Process resume remains exclusive.
         ScheduleOperation(store.WorkspaceId, operationId, domain,
-            governor?.Demand(1, exclusive: domain == "process") ?? 0,
+            governor?.Demand(1, exclusive: adapter.ResumeExclusive) ?? 0,
             () => store.InspectRecovery(operationId).CancellationRequested, async token =>
             {
                 try
                 {
-                    _ = await HostOperationComposition.ResumeAsync(domain, workspace, operationId, token,
-                        governor?.BuildParallelism, workflowLogger);
+                    _ = await adapter.ResumeAsync(workspace, operationId, governor?.BuildParallelism, workflowLogger, token);
                 }
                 finally
                 {

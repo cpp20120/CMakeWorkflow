@@ -8,8 +8,12 @@ namespace CMakeWorkflow.Tooling.Tools;
 
 public sealed class VerifiedCMakeInstaller(HttpClient? client = null) : ICMakeInstaller
 {
-    private static readonly HttpClient DefaultClient = CreateDownloadClient();
-    private readonly HttpClient client = client ?? DefaultClient;
+    private static class CompatibilityClient
+    {
+        internal static HttpClient Instance { get; } = CreateDownloadClient();
+    }
+
+    private readonly HttpClient client = client ?? CompatibilityClient.Instance;
 
     public async Task InstallAsync(string installDirectory, CancellationToken ct)
     {

@@ -1,8 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
-using CMakeWorkflow.CMake.Build;
-using CMakeWorkflow.DotNet.ProjectModel;
 using CMakeWorkflow.Ecosystems;
 using CMakeWorkflow.Node.ProjectModel;
 using CMakeWorkflow.Node.Tooling;
@@ -10,49 +8,23 @@ using CMakeWorkflow.Storage.Documents.Workspaces;
 
 namespace CMakeWorkflow.Commands;
 
-internal static partial class NodeWorkspaceCommand
+internal sealed partial class NodeWorkspaceCommand(NodeEcosystemProvider node, Func<string?, NodeToolchainService> toolchains)
 {
-    private static readonly NodeEcosystemProvider Node = new();
-
-    private static readonly EcosystemProviders Providers = new(new CMakeEcosystemProvider(), Node,
-        new DotNetEcosystemProvider());
-
-    internal static async Task<int> ProjectsAsync(WorkspaceCatalog catalog, string[] args,
+    internal async Task<int> ProjectsAsync(EcosystemWorkspace scope, string[] options,
         CancellationToken cancellationToken)
     {
-        if (args is not [string id, string root, .. string[] tail])
-        {
-            return CliUsage.Write();
-        }
-
-        EcosystemWorkspace scope = Scope(catalog, id, root);
-        if (tail.Length == 0)
-        {
-            return Write(Providers.Discover(scope, cancellationToken), NodeWorkspaceJson.Default.EcosystemDiscovery);
-        }
-
-        if (tail is ["dotnet", .. string[] dotNetOptions])
-        {
-            return await DotNetWorkspaceCommand.ProjectsAsync(catalog, id, scope, dotNetOptions, cancellationToken);
-        }
-
-        if (tail is not ["node", .. string[] options])
-        {
-            return CliUsage.Write();
-        }
-
         NodeOptions selected = NodeOptions.Parse(options);
         if (selected.Lock is not null || selected.Approval is not null || selected.Yes || selected.Offline)
         {
             return CliUsage.Write();
         }
 
-        NodeInspection inspection = await Node.InspectAsync(scope, selected.Selection, cancellationToken);
+        NodeInspection inspection = await node.InspectAsync(scope, selected.Selection, cancellationToken);
         return Write(inspection, NodeWorkspaceJson.Default.NodeInspection,
             inspection.Diagnostics.Any(item => item.IsError) ? 1 : 0);
     }
 
-    internal static async Task<int> ToolingAsync(string[] args, CancellationToken cancellationToken)
+    internal async Task<int> ToolingAsync(string[] args, CancellationToken cancellationToken)
     {
         string? directory = null;
         if (args is ["--catalog", string catalogPath, .. string[] remainder])
@@ -90,7 +62,7 @@ internal static partial class NodeWorkspaceCommand
 
         EcosystemWorkspace scope = Scope(catalog, id, root);
         string relative = scope.Relative(scope.RequirePath(project));
-        NodeInspection inspection = await Node.InspectAsync(scope, selected.Selection, cancellationToken);
+        NodeInspection inspection = await node.InspectAsync(scope, selected.Selection, cancellationToken);
         StringComparison comparison =
             OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         NodePackage package =
@@ -116,8 +88,8 @@ internal static partial class NodeWorkspaceCommand
         return new(descriptor.Id.Value, root);
     }
 
-    private static NodeToolchainService Tools(WorkspaceCatalog catalog, string id, bool writable = false) =>
-        new(ManagedToolStorePath(catalog, id, writable));
+    private NodeToolchainService Tools(WorkspaceCatalog catalog, string id, bool writable = false) =>
+        toolchains(ManagedToolStorePath(catalog, id, writable));
 
     internal static string? ManagedToolStorePath(WorkspaceCatalog catalog, string id, bool writable = false)
     {
@@ -220,7 +192,6 @@ internal static partial class NodeWorkspaceCommand
 
     [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true,
         GenerationMode = JsonSourceGenerationMode.Metadata, WriteIndented = true)]
-    [JsonSerializable(typeof(EcosystemDiscovery))]
     [JsonSerializable(typeof(NodeInspection))]
     [JsonSerializable(typeof(NodeToolchainResolution))]
     [JsonSerializable(typeof(NodeToolchainInstallation))]

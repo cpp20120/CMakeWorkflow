@@ -16,33 +16,86 @@ public sealed class WorkflowToolchainProvider : IWorkflowToolchainProvider
 {
     private readonly string? snapshotId;
     private readonly string? snapshotRoot;
+    private readonly Dictionary<string, IWorkflowToolchainProfileProvider> profiles = new(StringComparer.Ordinal);
 
-    public WorkflowToolchainProvider()
+    public WorkflowToolchainProvider() : this(null, null, [])
+    {
+    }
+
+    public WorkflowToolchainProvider(IEnumerable<IWorkflowToolchainProfileProvider> extensions)
+        : this(null, null, extensions)
     {
     }
 
     internal WorkflowToolchainProvider(string? snapshotId, string? snapshotRoot)
+        : this(snapshotId, snapshotRoot, [])
     {
+    }
+
+    internal WorkflowToolchainProvider(string? snapshotId, string? snapshotRoot,
+        IEnumerable<IWorkflowToolchainProfileProvider> extensions)
+    {
+        ArgumentNullException.ThrowIfNull(extensions);
         this.snapshotId = snapshotId;
         this.snapshotRoot = snapshotRoot;
+        Register(new BuiltInProfile("native-provisioned", ResolveNativeLockAsync));
+        Register(new BuiltInProfile("linux-managed-clang", (binding, ct) => ResolveLinuxAsync(binding, ToolResolutionPolicy.ManagedOnly, ct)));
+        Register(new BuiltInProfile("macos-appleclang", ResolveAppleClangAsync));
+        Register(new BuiltInProfile("linux-ambient-gcc", (binding, ct) => ResolveLinuxAsync(binding, ToolResolutionPolicy.AllowSystem, ct)));
+        Register(new BuiltInProfile("linux-ambient-clang", (binding, ct) => ResolveLinuxAsync(binding, ToolResolutionPolicy.AllowSystem, ct)));
+        Register(new BuiltInProfile("linux-managed-tools-system-compiler", (binding, ct) => ResolveLinuxAsync(binding, ToolResolutionPolicy.ManagedOnly, ct)));
+        Register(new BuiltInProfile("linux-allow-system-tools", (binding, ct) => ResolveLinuxAsync(binding, ToolResolutionPolicy.AllowSystem, ct)));
+        foreach (IWorkflowToolchainProfileProvider provider in extensions)
+        {
+            ArgumentNullException.ThrowIfNull(provider);
+            if (string.IsNullOrWhiteSpace(provider.ProfileId) || !provider.ProfileId.StartsWith("extension.", StringComparison.Ordinal) ||
+                provider.ProfileId.Length <= "extension.".Length)
+            {
+                throw new ArgumentException("External toolchain profile IDs must be namespaced under extension.", nameof(extensions));
+            }
+
+            Register(provider);
+        }
+    }
+
+    private void Register(IWorkflowToolchainProfileProvider provider)
+    {
+        if (!profiles.TryAdd(provider.ProfileId, provider))
+        {
+            throw new InvalidOperationException($"Duplicate toolchain profile '{provider.ProfileId}'.");
+        }
     }
 
     public Task<WorkflowToolchainRuntime> ResolveAsync(WorkflowToolchainBinding binding, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(binding);
-        return binding.EnvironmentProfileId switch
-        {
-            "native-provisioned" => ResolveNativeLockAsync(binding, ct),
-            "linux-managed-clang" => ResolveLinuxAsync(binding, ToolResolutionPolicy.ManagedOnly, ct),
-            _ when binding.EnvironmentLockSha256 is not null || binding.VcpkgProjectSha256 is not null =>
-                throw new InvalidOperationException("Linux environment and vcpkg digests require linux-managed-clang."),
-            "macos-appleclang" => ResolveAppleClangAsync(binding, ct),
-            "linux-ambient-gcc" or "linux-ambient-clang" => ResolveLinuxAsync(binding, ToolResolutionPolicy.AllowSystem,
-                ct),
-            "linux-managed-tools-system-compiler" => ResolveLinuxAsync(binding, ToolResolutionPolicy.ManagedOnly, ct),
-            "linux-allow-system-tools" => ResolveLinuxAsync(binding, ToolResolutionPolicy.AllowSystem, ct),
-            _ => new WindowsWorkflowToolchainProvider().ResolveAsync(binding, ct)
-        };
+        // Existing lock fields cannot be reassigned to an arbitrary extension.
+        // Perform the same policy refusal before extension or platform dispatch.
+        return binding.EnvironmentProfileId is not ("native-provisioned" or "linux-managed-clang") &&
+               (binding.EnvironmentLockSha256 is not null || binding.VcpkgProjectSha256 is not null)
+            ? throw new InvalidOperationException("Linux environment and vcpkg digests require linux-managed-clang.")
+            : ResolveProfileAsync(binding, ct);
+    }
+
+    private Task<WorkflowToolchainRuntime> ResolveProfileAsync(WorkflowToolchainBinding binding, CancellationToken ct) =>
+        binding.EnvironmentProfileId is { } id && profiles.TryGetValue(id, out IWorkflowToolchainProfileProvider? provider)
+            ? (provider is BuiltInProfile ? provider.ResolveAsync(binding, ct) : ResolveExtensionAsync(provider, binding, ct))
+            : new WindowsWorkflowToolchainProvider().ResolveAsync(binding, ct);
+
+    private static async Task<WorkflowToolchainRuntime> ResolveExtensionAsync(IWorkflowToolchainProfileProvider provider,
+        WorkflowToolchainBinding binding, CancellationToken ct)
+    {
+        WorkflowToolchainRuntime runtime = await provider.ResolveAsync(binding, ct);
+        return string.Equals(runtime.EnvironmentProfileId, binding.EnvironmentProfileId, StringComparison.Ordinal)
+            ? runtime
+            : throw new InvalidDataException("Extension toolchain returned a different profile identity.");
+    }
+
+    private sealed class BuiltInProfile(string profileId, Func<WorkflowToolchainBinding, CancellationToken, Task<WorkflowToolchainRuntime>> resolve)
+        : IWorkflowToolchainProfileProvider
+    {
+        public string ProfileId => profileId;
+        public Task<WorkflowToolchainRuntime> ResolveAsync(WorkflowToolchainBinding binding, CancellationToken ct) => resolve(binding, ct);
     }
 
     private static async Task<WorkflowToolchainRuntime> ResolveNativeLockAsync(WorkflowToolchainBinding request,

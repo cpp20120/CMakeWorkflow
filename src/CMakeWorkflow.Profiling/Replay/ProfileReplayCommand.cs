@@ -1,4 +1,5 @@
 using CMakeWorkflow.CMake;
+using CMakeWorkflow.Core;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -282,8 +283,11 @@ public static class ProfileReplayCommand
         }
     }
 
-    public static async Task<int> ExecuteAsync(string[] args, CancellationToken ct,
-        Action<string>? onRunDirectory = null)
+    public static Task<int> ExecuteAsync(string[] args, CancellationToken ct,
+        Action<string>? onRunDirectory = null) => ExecuteAsync(args, null, onRunDirectory, ct);
+
+    public static async Task<int> ExecuteAsync(string[] args, IWorkflowOperationExecutor? extension,
+        Action<string>? onRunDirectory, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(args);
         if (args.Length < 4 || args[0] != "replay")
@@ -319,7 +323,7 @@ public static class ProfileReplayCommand
                 System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture,
                 out double parsedSeconds)
                 ? parsedSeconds
-                : double.NaN), ct, onRunDirectory);
+                : double.NaN), extension, onRunDirectory, null, ct);
         Console.WriteLine($"Profile replay: {result.RunDirectory}");
         return 0;
     }
@@ -444,8 +448,12 @@ public static class ProfileReplayCommand
 
     // Typed application entry: validation/replay are shared by the CLI adapter
     // and Host RPC. The optional guard restricts all executable evidence paths.
-    public static async Task<ProfileReplayOutcome> ReplayAsync(ProfileReplayOptions request,
-        CancellationToken ct, Action<string>? onRunDirectory = null, Action<string>? pathGuard = null)
+    public static Task<ProfileReplayOutcome> ReplayAsync(ProfileReplayOptions request,
+        CancellationToken ct, Action<string>? onRunDirectory = null, Action<string>? pathGuard = null) =>
+        ReplayAsync(request, null, onRunDirectory, pathGuard, ct);
+
+    internal static async Task<ProfileReplayOutcome> ReplayAsync(ProfileReplayOptions request,
+        IWorkflowOperationExecutor? extension, Action<string>? onRunDirectory, Action<string>? pathGuard, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (string.IsNullOrWhiteSpace(request.NodeId) || request.HarnessIndex is < 0 or > 1000
@@ -494,7 +502,7 @@ public static class ProfileReplayCommand
         };
         await File.WriteAllTextAsync(Path.Combine(output, "replay.json"), metadata.ToJsonString() + "\n", ct);
         int code = await WorkflowCommand.RunPreparedAsync(replay, Path.Combine(output, "replay-workflow.json"), output,
-            new ProfileWorkflowExecutor(), onRunDirectory, ct);
+            extension ?? new ProfileWorkflowExecutor(), onRunDirectory, ct);
         ct.ThrowIfCancellationRequested();
         if (code != 0)
         {
