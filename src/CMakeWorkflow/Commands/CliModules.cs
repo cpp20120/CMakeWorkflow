@@ -195,9 +195,12 @@ internal sealed class ScriptingCliModule() : CliModule("cmwf.cli.scripting", "cm
         services.AddRoute("script", ScriptCommand.ExecuteAsync);
         _ = services.AddScoped<IApplicationCommand<PluginAuthorArguments, PluginAuthorResult>>(_ => new PluginCommand());
         services.AddTypedRoute<PluginAuthorArguments, PluginAuthorResult>("plugin author", TypedCliCommands.AuthorAsync);
-        services.AddRoute("plugin discover", PluginExtensionCommand.DiscoverAsync);
-        services.AddRoute("plugin invoke", PluginExtensionCommand.InvokeAsync);
-        services.AddRoute("plugin compose-binary", PluginExtensionCommand.ComposeBinaryAsync);
+        _ = services.AddScoped<IApplicationCommand<PluginDiscoveryArguments, IReadOnlyList<ModuleDescriptor>>>(_ => new PluginDiscoveryOperation());
+        _ = services.AddScoped<IApplicationCommand<PluginInvokeArguments, TextCommandResult>>(_ => new PluginInvokeOperation());
+        _ = services.AddScoped<IApplicationCommand<PluginComposeArguments, string>>(_ => new PluginComposeOperation());
+        services.AddTypedRoute<PluginDiscoveryArguments, IReadOnlyList<ModuleDescriptor>>("plugin discover", PluginExtensionCommand.DiscoverAsync);
+        services.AddTypedRoute<PluginInvokeArguments, TextCommandResult>("plugin invoke", PluginExtensionCommand.InvokeAsync);
+        services.AddTypedRoute<PluginComposeArguments, string>("plugin compose-binary", PluginExtensionCommand.ComposeBinaryAsync);
     }
 }
 

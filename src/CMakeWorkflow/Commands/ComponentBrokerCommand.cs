@@ -26,7 +26,9 @@ internal sealed class ComponentBrokerModule : IApplicationModule
         // Microsoft DI owns the broker, but the factory is lazy and ordinary commands never activate it.
         _ = builder.Services.AddSingleton(services => new BinaryBroker(services.GetServices<BinaryServiceOffer>(),
             new TraceSource("CMakeWorkflow.ComponentBroker")));
-        builder.Services.AddRoute("framework components", ComponentBrokerCommand.ReadAsync);
+        _ = builder.Services.AddScoped<IApplicationCommand<ComponentReadArguments, ComponentCatalogEntry[]>>(services =>
+            new ComponentBrokerCommand.InventoryOperation(() => services.GetRequiredService<BinaryBroker>()));
+        builder.Services.AddTypedRoute<ComponentReadArguments, ComponentCatalogEntry[]>("framework components", ComponentBrokerCommand.ReadAsync);
         builder.Services.AddRoute("framework broker stdio", ComponentBrokerCommand.ServeStdioAsync);
         builder.Services.AddRoute("framework broker listen", ComponentBrokerCommand.ServeTcpAsync);
     }
@@ -42,35 +44,48 @@ internal sealed class ComponentCatalogFacade(ModuleCatalog catalog) : IComponent
     }
 }
 
+internal abstract record ComponentReadArguments
+{
+    internal sealed record Local : ComponentReadArguments;
+    internal sealed record Child : ComponentReadArguments;
+    internal sealed record Tcp(string Hostname, int Port, string Certificate, string Key, string Pin) : ComponentReadArguments;
+}
+
 internal static class ComponentBrokerCommand
 {
-    internal static async Task<int> ReadAsync(IServiceProvider scope, string[] args, CancellationToken ct)
+    internal sealed class InventoryOperation(Func<BinaryBroker> localBroker) : IApplicationCommand<ComponentReadArguments, ComponentCatalogEntry[]>
     {
-        ComponentCatalogEntry[] entries;
-        if (args.Length == 0)
+        public ApplicationCommandDescriptor Descriptor { get; } = new("framework.components", new Version(1, 0),
+            "Read the versioned component inventory through ServiceHub");
+
+        public Task<ComponentCatalogEntry[]> ExecuteAsync(ComponentReadArguments request, CancellationToken cancellationToken) => request switch
         {
-            entries = await ReadCatalogAsync(scope.GetRequiredService<BinaryBroker>().Local, ct);
-        }
-        else if (args is ["--ipc"])
+            ComponentReadArguments.Local => ReadCatalogAsync(localBroker().Local, cancellationToken),
+            ComponentReadArguments.Child => ReadChildAsync(cancellationToken),
+            ComponentReadArguments.Tcp tcp => ReadTcpAsync(tcp, cancellationToken),
+            _ => throw new ArgumentException("Unknown component catalog transport.", nameof(request))
+        };
+    }
+
+    internal static async Task<int> ReadAsync(IApplicationCommand<ComponentReadArguments, ComponentCatalogEntry[]> command,
+        string[] args, CancellationToken ct)
+    {
+        ComponentReadArguments? request = args switch
         {
-            entries = await ReadChildAsync(ct);
-        }
-        else if (args is ["--tcp", string hostname, string rawPort, string certificate, string key, string pin] &&
-            int.TryParse(rawPort, NumberStyles.None, CultureInfo.InvariantCulture, out int port) && port is > 0 and <= 65535)
-        {
-            using X509Certificate2 clientCertificate = LoadCertificate(certificate, key);
-            using TcpClient peer = new();
-            await peer.ConnectAsync(hostname, port, ct);
-            await using Stream tls = await PinnedBrokerTransport.ConnectAsync(peer.GetStream(), hostname, clientCertificate, pin, ct);
-            await using RemoteServiceBroker remote = await BinaryBroker.ConnectAsync(tls, ct);
-            entries = await ReadCatalogAsync(remote, ct);
-        }
-        else
+            [] => new ComponentReadArguments.Local(),
+            ["--ipc"] => new ComponentReadArguments.Child(),
+            ["--tcp", string hostname, string rawPort, string certificate, string key, string pin] when
+                int.TryParse(rawPort, NumberStyles.None, CultureInfo.InvariantCulture, out int port) && port is > 0 and <= 65535
+                => new ComponentReadArguments.Tcp(hostname, port, certificate, key, pin),
+            _ => null
+        };
+        if (request is null)
         {
             await Console.Error.WriteLineAsync("Usage: CMakeWorkflow framework components [--ipc | --tcp HOST PORT CLIENT_CERT_PEM CLIENT_KEY_PEM SERVER_SHA256]");
             return 2;
         }
 
+        ComponentCatalogEntry[] entries = await command.ExecuteAsync(request, ct);
         foreach (ComponentCatalogEntry entry in entries)
         {
             await Console.Out.WriteLineAsync($"{entry.Id}\t{entry.Version}\t{entry.RequiredContractVersion}\t{string.Join(',', entry.Dependencies)}");
@@ -116,6 +131,16 @@ internal static class ComponentBrokerCommand
         await using Stream tls = await PinnedBrokerTransport.AcceptAsync(peer.GetStream(), serverCertificate, pin, ct);
         await scope.GetRequiredService<BinaryBroker>().ServeAsync(tls, [ComponentCatalogServiceContract.Descriptor.Moniker], ct);
         return 0;
+    }
+
+    private static async Task<ComponentCatalogEntry[]> ReadTcpAsync(ComponentReadArguments.Tcp tcp, CancellationToken ct)
+    {
+        using X509Certificate2 clientCertificate = LoadCertificate(tcp.Certificate, tcp.Key);
+        using TcpClient peer = new();
+        await peer.ConnectAsync(tcp.Hostname, tcp.Port, ct);
+        await using Stream tls = await PinnedBrokerTransport.ConnectAsync(peer.GetStream(), tcp.Hostname, clientCertificate, tcp.Pin, ct);
+        await using RemoteServiceBroker remote = await BinaryBroker.ConnectAsync(tls, ct);
+        return await ReadCatalogAsync(remote, ct);
     }
 
     private static X509Certificate2 LoadCertificate(string certificate, string key)
