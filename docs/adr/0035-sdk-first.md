@@ -132,3 +132,25 @@ Strict Workspace.Administration/Application/CLI builds, 48/48 architecture gates
 and 53 exact historical CLI compatibility cases passed locally. Full platform,
 fault-injection and external remote parity evidence remain required before
 marking the matrix rows qualified.
+
+### P18.2 slice: offline pipeline ledger migration
+
+`IPipelineStorageAdministration` and typed plan/approval/offline apply/result
+records expose the existing PipelineLedger migration from
+Workspace.Administration. PipelineStorageModule uses standard DI, and the CLI
+binds and presents only these typed operations. Planning preserves the ledger
+and publishes the exact existing binary approval frame; the SQLite cutover
+runs off the caller thread under the existing exclusive deployment lease and
+digest/fingerprint checks, verified backup, transaction/receipt and recovery
+fault points. No persistence schema or native format was changed.
+
+Independent PipelineStorageController (only the Workspace.Administration
+package) passed a historical v2 fixture: exact approval digest, wrong/stale
+approval refusal, cancellation, live shared owner lease refusal, verified
+unchanged historical backup, native authoritative JSON-column removal, exact
+operation/stage/child evidence, one migration receipt and idempotent retry.
+Existing pipeline migration/fencing/concurrent admission/recovery/blob integrity
+regression also passed. Strict Workspace.Administration/Application/CLI
+builds and architecture 48/48 passed. Cross-platform interrupted CLI/SDK
+qualification remains in the unchanged CI regression plus the package-only
+consumer gate.

@@ -174,10 +174,10 @@ internal sealed class HistoryCliModule() : CliModule("cmwf.cli.history")
             : throw new ArgumentException("history --html requires an output path ending in .html.");
 }
 
-internal sealed class PipelineCliModule() : CliModule("cmwf.cli.pipeline")
+internal sealed class PipelineCliModule() : CliModule("cmwf.cli.pipeline", "cmwf.application.pipeline-storage")
 {
     protected override void Register(IServiceCollection services) =>
-        services.AddRoute("pipeline", PipelineStorageCommand.ExecuteAsync);
+        services.AddRoute("pipeline", (scope, args, ct) => PipelineStorageCommand.ExecuteAsync(scope.GetRequiredService<IPipelineStorageAdministration>(), args, ct));
 }
 
 internal sealed class RemoteCliModule() : CliModule("cmwf.cli.remote", "cmwf.application.artifacts")

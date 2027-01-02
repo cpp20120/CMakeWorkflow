@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <ApplicationPackageVersion Condition="'$(ApplicationPackageVersion)' == ''">0.18.0-preview.local4</ApplicationPackageVersion>
+    <ApplicationPackageVersion Condition="'$(ApplicationPackageVersion)' == ''">0.18.0-preview.local5</ApplicationPackageVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CMakeWorkflow.Workspace.Administration" Version="$(ApplicationPackageVersion)"/>
