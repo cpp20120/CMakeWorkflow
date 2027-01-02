@@ -1,9 +1,6 @@
 using System.CommandLine;
-using CMakeWorkflow.Framework;
+using CMakeWorkflow.Application;
 using CMakeWorkflow.PluginSdk;
-using CMakeWorkflow.Host.Execution;
-using CMakeWorkflow.Contracts.Docker;
-using CMakeWorkflow.Core.Persistence;
 
 namespace CMakeWorkflow.Commands;
 
@@ -105,7 +102,7 @@ internal sealed record PluginInvokeArguments(string ModuleId, string CommandId, 
 internal sealed record PluginComposeArguments(string ModuleId, string ProviderId, Version MinimumVersion,
     string OutputPath, IReadOnlyList<string> Assemblies, TextCommandRequest Request);
 
-internal sealed class PluginDiscoveryOperation : IApplicationCommand<PluginDiscoveryArguments, IReadOnlyList<ModuleDescriptor>>
+internal sealed class PluginDiscoveryOperation(ITrustedPluginService plugins) : IApplicationCommand<PluginDiscoveryArguments, IReadOnlyList<ModuleDescriptor>>
 {
     public ApplicationCommandDescriptor Descriptor { get; } = new("plugin.discover", new Version(1, 0),
         "Inspect explicitly trusted plugin assembly metadata without activation");
@@ -113,13 +110,11 @@ internal sealed class PluginDiscoveryOperation : IApplicationCommand<PluginDisco
     public Task<IReadOnlyList<ModuleDescriptor>> ExecuteAsync(PluginDiscoveryArguments request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        cancellationToken.ThrowIfCancellationRequested();
-        PluginModuleCatalog catalog = PluginModuleCatalog.DiscoverAssemblies(request.Assemblies, []);
-        return Task.FromResult<IReadOnlyList<ModuleDescriptor>>(catalog.Graph.Ordered);
+        return plugins.DiscoverAsync(new(request.Assemblies), cancellationToken);
     }
 }
 
-internal sealed class PluginInvokeOperation : IApplicationCommand<PluginInvokeArguments, TextCommandResult>
+internal sealed class PluginInvokeOperation(ITrustedPluginService plugins) : IApplicationCommand<PluginInvokeArguments, TextCommandResult>
 {
     public ApplicationCommandDescriptor Descriptor { get; } = new("plugin.invoke", new Version(1, 0),
         "Invoke a command registered by an explicitly trusted plugin");
@@ -127,14 +122,12 @@ internal sealed class PluginInvokeOperation : IApplicationCommand<PluginInvokeAr
     public Task<TextCommandResult> ExecuteAsync(PluginInvokeArguments request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        cancellationToken.ThrowIfCancellationRequested();
-        PluginModuleCatalog catalog = PluginModuleCatalog.DiscoverAssemblies(request.Assemblies, []);
-        return PluginCommandInvocation.InvokeAsync(catalog, request.ModuleId, request.CommandId, request.MinimumVersion,
-            request.Request, cancellationToken);
+        return plugins.InvokeAsync(new(request.ModuleId, request.CommandId, request.MinimumVersion, request.Assemblies,
+            request.Request), cancellationToken);
     }
 }
 
-internal sealed class PluginComposeOperation : IApplicationCommand<PluginComposeArguments, string>
+internal sealed class PluginComposeOperation(ITrustedPluginService plugins) : IApplicationCommand<PluginComposeArguments, string>
 {
     public ApplicationCommandDescriptor Descriptor { get; } = new("plugin.compose-binary", new Version(1, 0),
         "Compose a typed workflow via a trusted registered provider");
@@ -142,29 +135,8 @@ internal sealed class PluginComposeOperation : IApplicationCommand<PluginCompose
     public async Task<string> ExecuteAsync(PluginComposeArguments request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        cancellationToken.ThrowIfCancellationRequested();
-        PluginModuleCatalog catalog = PluginModuleCatalog.DiscoverAssemblies(request.Assemblies, [typeof(DockerWorkflowDefinition).Assembly]);
-        string moduleId = request.ModuleId;
-        string providerId = request.ProviderId;
-        DockerWorkflowDefinition? graph = null;
-        await using (PluginModuleSession session = await catalog.ActivateAsync(moduleId, cancellationToken))
-        {
-            await session.InvokeKeyedAsync<IApplicationCommand<TextCommandRequest, DockerWorkflowDefinition>>(moduleId, providerId,
-                async (command, cancellation) =>
-                {
-                    ApplicationCommandDescriptor descriptor = command.Descriptor;
-                    if (descriptor.Id != providerId || descriptor.Version.Major != request.MinimumVersion.Major || descriptor.Version < request.MinimumVersion)
-                    {
-                        throw new InvalidOperationException("Incompatible workflow provider version or identity.");
-                    }
-
-                    graph = await command.ExecuteAsync(request.Request, cancellation);
-                }, cancellationToken);
-        }
-
-        string destination = Path.GetFullPath(request.OutputPath);
-        ProcessWorkflowManifest plan = ProcessWorkflowDomain.ValidatePlan(ProcessWorkflowDomain.FromDockerDefinition(
-            graph ?? throw new InvalidDataException("Plugin returned no workflow graph.")), new WorkspaceReadPaths(Path.GetDirectoryName(destination)!));
-        return await WorkflowCliCommand.PublishBinaryFrameAsync(NativeProcessInput.EncodeDockerSubmission(plan), destination, cancellationToken);
+        AuthoredWorkflowArtifact artifact = await plugins.ComposeBinaryAsync(new(request.ModuleId, request.ProviderId,
+            request.MinimumVersion, request.Assemblies, request.Request, request.OutputPath), cancellationToken);
+        return artifact.Sha256;
     }
 }

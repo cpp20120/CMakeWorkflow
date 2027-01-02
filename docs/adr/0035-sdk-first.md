@@ -52,3 +52,24 @@ One feature branch and one PR, separate verified commits per vertical slice. No 
 Baseline verification: strict Roslyn inventory runner succeeded twice against the unchanged tracked production tree; the four TSV outputs were byte-identical. Architecture dependency policy passed for 47 governed production projects and all fixtures (the source inventory also includes the separately tracked nested project). The checked P17 merge tree and original full qualification runs above are the controlling pre-P18 runtime evidence. P18.1 capability semantics and actual parity are not claimed by the extractor.
 
 P18.1 source review: all 49 registered prefixes (expanded real declarations, including foreach aliases) reconciled with 372 leaf/behavior rows and common grammar. All 105 conservative source candidates explicitly classified for extraction/retirement versus retained domain algorithms/external processes/transport/worker. The strict inventory validator passes complete source review and exact CLI option-spelling reconciliation; 902 source-located test/consumer candidate references supplement the named baseline test families. The strict `--require-parity` gate intentionally refuses because 372 rows still lack independently qualified parity. No claim of API completeness or removal authorization. See [matrix](p18-inventory/capabilities.tsv), [coverage](p18-inventory/route-coverage.tsv), [candidate disposition](p18-inventory/candidate-disposition.tsv), [test/consumer candidates](p18-inventory/test-and-consumer-evidence.tsv), [shared grammar](p18-inventory/shared-grammar.tsv). The verified tests/links per individual row must be added during vertical API/SDK migration; the validator is an inventory integrity gate, not evidence that tests passed.
+
+### P18.2 slice: trusted plugins and artifact authoring
+
+`CMakeWorkflow.Application` is a managed **controller** package, separate from the
+AOT transport client. `TrustedPluginModule` registers `ITrustedPluginService` in
+the existing module graph and Microsoft DI. Typed requests cover metadata discovery,
+versioned scoped invocation, validated legacy external JSON authoring and canonical
+binary workflow composition. `WorkflowArtifactWriter` publishes canonical frames
+atomically, preserving create-new semantics and flushing durable bytes. The CLI
+only binds/presents results during P18; there is no CLI invocation from application
+services. Trust is explicit; collectible ALC is not a security sandbox.
+
+Local strict builds (0 warnings/errors), architecture 48/48, and an independent
+package-only consumer passed discovery, literal invocation, incompatible versions,
+re-invocation, legacy authoring byte parity, canonical binary comparison, no
+overwrite, and cancellation checks using independently built plugin fixtures.
+A local preview feed contains the 22-project dependency closure; it is not a
+public release. The binary comparison is against the compatibility binder using
+the same input and destination directory. Existing lifecycle/unload and real mixed
+workflow tests remain in CI. The matrix remains pending until remote qualification
+and each row's full evidence are recorded.

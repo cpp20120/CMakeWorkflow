@@ -161,3 +161,27 @@ jobs:
           test "$(od -An -tu1 -N1 "$root/external.capnp" | tr -d ' ')" = 0
           dotnet "$cli" workflow docker run "$root" "$root/external.capnp" "$root/results-external" mixed-external-ci --jobs 3 | tee out/p17-external-report.json
           jq -e '.status == "succeeded" and .recoveryPhase == "finished" and .resumeCount == 0 and ([.nodes[].id] == ["cmake", "managed", "js", "up", "ready", "integration", "collect", "down"]) and all(.nodes[]; .status == "succeeded" and .exitCode == 0) and (.nodes[] | select(.id == "up") | .dependencies == ["cmake", "managed", "js"])' out/p17-external-report.json
+      - name: Qualify typed plugin controller from independent NuGet packages
+        shell: bash
+        run: |
+          version=0.18.0-preview.local1
+          feed="$PWD/out/p18-app-feed"
+          mkdir -p "$feed"
+          while IFS= read -r project; do
+            dotnet pack "$project" -c Release --no-build -m:1 -warnaserror "-p:PackageVersion=$version" -o "$feed" </dev/null
+          done < tools/scripts/p18-application-package-projects.txt
+          external=$(mktemp -d)
+          for example in ManagedCommands ComposePlan MixedWorkflowProvider; do
+            mkdir -p "$external/$example"
+            cp -a "examples/plugins/$example/." "$external/$example/"
+            dotnet publish "$external/$example/$example.csproj" -c Release --no-self-contained -m:1 -warnaserror "-p:FrameworkPackageVersion=$version" "-p:PluginPackageVersion=$version" "-p:RestoreAdditionalProjectSources=$feed" -o "$external/$example/published"
+          done
+          root="$PWD/examples/docker/mixed"
+          node=$(jq -r '.nodes[] | select(.id == "js") | .node.toolchainLock' "$root/mixed.json")
+          sdk=$(jq -r '.nodes[] | select(.id == "managed") | .dotNet.toolchainLock' "$root/mixed.json")
+          cli="$PWD/src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll"
+          dotnet "$cli" plugin author "$external/ComposePlan/published/ComposePlan.dll" "$root/p18-reference.json"
+          mkdir -p "$external/consumer"
+          cp -a examples/sdk/PluginController/. "$external/consumer/"
+          dotnet build "$external/consumer/PluginController.csproj" -c Release -m:1 -warnaserror "-p:ApplicationPackageVersion=$version" --source "$feed" --source https://api.nuget.org/v3/index.json
+          dotnet "$external/consumer/bin/Release/net10.0/PluginController.dll" "$external/ManagedCommands/published/ManagedCommands.dll" "$external/ComposePlan/published/ComposePlan.dll" "$external/MixedWorkflowProvider/published/MixedWorkflowProvider.dll" "$root" "$root/p18-reference.json" "$root/external.capnp" "$node" "$sdk"

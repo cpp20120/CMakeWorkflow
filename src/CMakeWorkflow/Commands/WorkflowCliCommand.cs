@@ -1,8 +1,7 @@
+using CMakeWorkflow.Application;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using CMakeWorkflow.Binary.Capnp;
 using CMakeWorkflow.Contracts.Workflows;
-using CMakeWorkflow.Core.Persistence;
 using CMakeWorkflow.CMake;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.CMake.Recipes;
@@ -91,35 +90,10 @@ internal sealed class WorkflowCliCommand(IWorkflowOperationExecutor extension, I
     }
 
     internal static async Task<string> PublishBinaryFrameAsync(WorkflowDocument workflow, string frame,
-        CancellationToken ct)
-    {
-        byte[] segment = CapnpWire.Canonicalize(ProductionWorkflowCodec.Encode(workflow));
-        return await PublishBinaryFrameAsync(CapnpWire.Frame(segment), frame, ct);
-    }
+        CancellationToken ct) => (await WorkflowArtifactWriter.PublishAsync(workflow, frame, ct)).Sha256;
 
-    internal static async Task<string> PublishBinaryFrameAsync(byte[] bytes, string frame, CancellationToken ct)
-    {
-        string destination = Path.GetFullPath(frame);
-        string stage = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            await using (FileStream output = new(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                await output.WriteAsync(bytes, ct);
-                await output.FlushAsync(ct);
-                RandomAccess.FlushToDisk(output.SafeFileHandle);
-            }
-
-            ct.ThrowIfCancellationRequested();
-            DurableByteWriter.PublishNewFile(stage, destination);
-        }
-        finally
-        {
-            File.Delete(stage);
-        }
-
-        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
-    }
+    internal static Task<string> PublishBinaryFrameAsync(byte[] bytes, string frame, CancellationToken ct) =>
+        WorkflowArtifactWriter.PublishFrameAsync(bytes, frame, ct);
 
     private static async Task<int> RunBinaryAsync(string workspace, string frame, string sha, string requestId,
         string results, CancellationToken ct)

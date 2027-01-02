@@ -5,6 +5,7 @@
         <Platform Name="x86"/>
     </Configurations>
     <Folder Name="/src/">
+        <Project Path="src/CMakeWorkflow.Application/CMakeWorkflow.Application.csproj"/>
         <Project Path="src/CMakeWorkflow.Framework/CMakeWorkflow.Framework.csproj"/>
         <Project Path="src/CMakeWorkflow.Framework.ServiceBroker/CMakeWorkflow.Framework.ServiceBroker.csproj"/>
         <Project Path="src/CMakeWorkflow.Framework.Mef/CMakeWorkflow.Framework.Mef.csproj"/>
