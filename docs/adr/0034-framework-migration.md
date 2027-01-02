@@ -159,3 +159,7 @@ The four domain-free projects now produce local preview NuGet packages with read
 ### P17.7 remove replaced Node/.NET wiring
 
 The launch adapters now require their composed tooling services, rather than silently constructing an alternative. The bound .NET launch carries that service through exact SDK-resolution and binlog/EventPipe inspection; repeated verified-lock checks remain mandatory, not cached away. The real CLI binlog command uses the registered .NET factory too. Existing standalone runtime callers use the same compatibility catalog and default types. Strict Host/Hosting/CLI/Host.Tests 0/0, exact Host DLL copies, actual Host composition and launch graph, Node/.NET native input/cache/credential regressions and 53 paired legacy CLI cases/mixed discovery PASS. Full live CI pending.
+
+### P17.5 scope-drain diagnostics precision
+
+A successful invocation is recorded only after the owned Microsoft DI scope has disposed; a successful callback followed by a failed scoped-service cleanup is therefore a failed invocation. A separately built plugin fixture injects that cleanup failure and verifies the error Activity status and continued session drain/unload request. Strict Framework and Framework.Tests/fixtures 0/0, exact Framework DLL copies and full dynamic/MEF/legacy lifecycle tests PASS. No change to the plugin's execution or cleanup contract.

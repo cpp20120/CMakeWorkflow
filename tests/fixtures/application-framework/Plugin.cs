@@ -53,7 +53,14 @@ public sealed class Component : IApplicationModule, IAsyncDisposable
     private sealed class Probe : IPluginProbe, IDisposable
     {
         public string PrivateVersion => PrivateDependency.PrivateVersion.Value;
-        public void Dispose() => ProbeEvents.Record($"scope-dispose:{Id}");
+        public void Dispose()
+        {
+            ProbeEvents.Record($"scope-dispose:{Id}");
+            if (ProbeEvents.FailScopeDisposing == Id)
+            {
+                throw new InvalidOperationException("Injected scope disposal failure");
+            }
+        }
     }
 
     private sealed class Lifetime : IHostedService, IAsyncDisposable

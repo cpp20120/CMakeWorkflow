@@ -144,6 +144,29 @@ internal static class DynamicPluginTests
             ProbeEvents.FailModuleDisposing = null;
         }
 
+        ProbeEvents.Clear();
+        ProbeEvents.FailScopeDisposing = "b";
+        try
+        {
+            await using PluginModuleSession session = await catalog.ActivateAsync("b", CancellationToken.None);
+            try
+            {
+                await session.InvokeAsync<IPluginProbe>("b", (_, _) => Task.CompletedTask, CancellationToken.None);
+                throw new UnreachableException("Scope disposal failure was lost");
+            }
+            catch (InvalidOperationException failure) when (failure.Message == "Injected scope disposal failure")
+            {
+                Check(activities.Last(activity => activity.Name == "invocation").Status == ActivityStatusCode.Error,
+                    "Invocation diagnostic includes owned scope disposal failure");
+            }
+        }
+        finally
+        {
+            ProbeEvents.FailScopeDisposing = null;
+        }
+
+        Check(ProbeEvents.Snapshot().Contains("module-dispose:b", StringComparer.Ordinal),
+            "Invocation scope failure still permits session drain and unload request");
         await MefPluginTests.RunAsync();
         Check(DiagnosticOperations.All(name =>
             activities.Any(activity => activity.Name == name && activity.Status == ActivityStatusCode.Ok)), "Standard diagnostic activities observe all plugin control-plane operations");

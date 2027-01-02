@@ -94,9 +94,13 @@ public sealed class PluginModuleSession : IAsyncDisposable
 
         try
         {
-            await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
-            T extension = key is null ? scope.ServiceProvider.GetRequiredService<T>() : scope.ServiceProvider.GetRequiredKeyedService<T>(key);
-            await invoke(extension, cancellationToken).ConfigureAwait(false);
+            await using (AsyncServiceScope scope = host.Services.CreateAsyncScope())
+            {
+                T extension = key is null ? scope.ServiceProvider.GetRequiredService<T>() : scope.ServiceProvider.GetRequiredKeyedService<T>(key);
+                await invoke(extension, cancellationToken).ConfigureAwait(false);
+            }
+
+            // Successful completion includes disposal of the owned DI scope.
             observation.Complete();
         }
         finally
