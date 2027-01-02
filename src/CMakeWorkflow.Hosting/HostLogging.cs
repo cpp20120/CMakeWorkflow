@@ -5,10 +5,6 @@ namespace CMakeWorkflow.Host.Transport;
 // Composition-only logging policy. All console diagnostics go to stderr, including Trace.
 internal static class HostLogging
 {
-    internal static ILoggerFactory CreateFactory() => LoggerFactory.Create(builder => Configure(builder,
-        Environment.GetEnvironmentVariable("CMAKEWORKFLOW_HOST_LOG_LEVEL"),
-        Environment.GetEnvironmentVariable("CMAKEWORKFLOW_HOST_LOG_FORMAT")));
-
     internal static void Configure(ILoggingBuilder builder, string? configuredLevel, string? configuredFormat)
     {
         LogLevel level = LogLevel.Information;

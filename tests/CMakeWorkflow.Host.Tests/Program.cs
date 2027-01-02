@@ -71,8 +71,15 @@ if (args is ["--named-pipe-accept-tests"])
     return;
 }
 
+if (args is ["--host-composition-tests"])
+{
+    HostApplicationCompositionTests.Run();
+    return;
+}
+
 if (args is ["--host-lifecycle-tests"])
 {
+    HostApplicationCompositionTests.Run();
     await NamedPipeAcceptTests.RunAsync();
     await PersistentHostLifetimeTests.RunAsync();
     await HostServiceDeploymentTests.RunAsync();
