@@ -1,0 +1,52 @@
+# ADR 0035: SDK-first application platform (P18–P19)
+
+Status: proposed, incremental. P18.0 baseline recorded; **no CLI capability may be retired until P18 parity has passed**. The requested breaking change is removal of the user-facing CLI, not a second CLI or an argument dispatcher behind an API.
+
+## Qualified baseline
+
+P17 PR [#26](https://github.com/cpp20120/CMakeWorkflow/pull/26) was fully qualified at `99f21014e57239bfc2a286621e750ba836c41b4f` (13/13 workflows). Owner approved the merge; current main is `6f48ce5a06ddab4355d1ff1bdae1c26b8c3bf28b`. [GitHub comparison](https://github.com/cpp20120/CMakeWorkflow/compare/99f21014e57239bfc2a286621e750ba836c41b4f...6f48ce5a06ddab4355d1ff1bdae1c26b8c3bf28b) reports ahead one, behind zero, no changed files. The feature branch `feature/p18-p19-sdk-first` starts at that exact current main. Baseline tree: `75c399a3ea281b9e4adf206b39c59315f2ee27ec`.
+
+- [Push CI](https://github.com/cpp20120/CMakeWorkflow/actions/runs/53304999713) and [PR CI](https://github.com/cpp20120/CMakeWorkflow/actions/runs/53305005334): strict compile/analyzer and full test/publish 6/6 in each, Windows x64, Linux x64 and macOS ARM64, package-only SDK/headless/plugin and independent NativeAOT consumers.
+- [P13 managed/R2R live](https://github.com/cpp20120/CMakeWorkflow/actions/runs/53304999698) 6/6, [Docker](https://github.com/cpp20120/CMakeWorkflow/actions/runs/53305005305) 7/7 including external package-only mixed DAG, [provisioning](https://github.com/cpp20120/CMakeWorkflow/actions/runs/53305005314) 5/5, [P10 native service deployment](https://github.com/cpp20120/CMakeWorkflow/actions/runs/53305005301) both Unix OS; SSH, Cap'n Proto and ETW passed. Real dedicated non-admin Windows SCM service-manager acceptance remains a separately documented condition; do not imply this ran.
+- [P17 exact paired ABBA artifact](https://github.com/cpp20120/CMakeWorkflow/actions/runs/53304999681/artifacts/18470896208), digest SHA256 `22701c7e990fffd4464f41f8bd44292ec046bcd5f3bf16640fa8850083ffa59c`: SDK 10.0.405, .NET 10.0.16, Linux AMD EPYC 9V74, same runner per pair, candidate R2R size 241,954,897 B (234,262,645 without symbols), CLI catalog 103.308 ms, Host readiness 103.367 ms, settled RSS 83,793,920 B, idle CPU 0 ms/s at resolution, 16 threads, 176 descriptors. Existing 12 scheduler and 30 storage workloads measured ABBA, no sustained scheduler/storage regression; plugin discovery/activation/drain/GC and real broker local/IPC/mTLS raw data retained. These historical figures provide context; final P18/P19 performance uses a fresh paired comparison against this main commit, identical runners, flags and SDK with SDK-native startup/call measurements instead of pretending deleted CLI startup is comparable.
+
+### Source-derived baseline
+
+Run the following from the baseline tree to regenerate the inventory:
+
+```sh
+dotnet run --file tools/scripts/p18-source-inventory.cs -c Release -p:TreatWarningsAsErrors=true -- "$PWD" "$PWD/docs/adr/p18-inventory"
+```
+
+The engineering tool uses Roslyn syntax and tracked source/project files. It is not a production dependency or a runtime dispatcher.
+
+| Inventory artifact | Baseline scope | Interpretation |
+|---|---:|---|
+| [Projects and direct references](p18-inventory/projects.tsv) | 48 tracked production project files, 372 project/reference/link records | Actual direct edges incl source links; centralized package versions remain in Directory.Packages.props. See [P17 root dependency graph](0034-production-dependencies.md) for the architecture-level view. |
+| [CLI source candidates](p18-inventory/cli-source-candidates.tsv) | 105 source files | Conservative candidates; 44 command-folder C# files plus Program.cs, 7,522 source-text lines in the CLI project; other candidates include real CLI handlers in Hosting/Tooling/History/Campaign/Profiling/CMake, and external tool/worker/app code that must not be deleted merely because it accepts arguments. |
+| [Grammar evidence](p18-inventory/cli-grammar-evidence.tsv) | 2,682 source-located literal evidence rows | Parsed routes, patterns, switches, options/comparisons; intentionally overinclusive. These are **not** 2,682 commands or parity claims. Explicitly classify dynamic routes, helper parsers, defaults, combinations, aliases and semantic errors in P18.1. |
+| [Public source declarations](p18-inventory/public-source-declarations.tsv) | 869 declaration rows in exported Client/Contracts/Scripting/PluginSdk/Framework/MEF/ServiceBroker projects | Source-level declaration snapshot incl properties/records/interfaces; not a compiled ABI claim; compare with existing [external SDK metadata inventory](../api/public-api.md) and [framework API inventory](../api/application-framework-api.md). Preserve wire schema versions and public SDK contracts unless a concrete necessary change is justified. |
+
+Final CLI file/LOC counts will use this baseline plus verified CLI-only code in secondary assemblies, distinguishing mixed files and retained essential entrypoints from physically removed code. Grammar evidence alone is not a semantic inventory. P18.1 will add checkable capability IDs, source entrypoint, variants/parameters/results/errors/ownership, existing service/SDK mapping, mode and exact qualification evidence. No unverified entry may be marked parity-complete.
+
+## Design and sequencing
+
+The established application component graph, DI scopes and service ownership remain the composition mechanisms. Stateless computation and storage libraries remain libraries. Classify each CLI handler's responsibilities before moving them: existing application operation, transport adapter, offline exclusive administrative operation, client-side composition, or solely argument binding/rendering. Migrate actual uniquely held application policy rather than making an RPC route for each CLI command. Do not send CLI argument arrays, launch a user CLI or parse stdout inside the Client SDK; preserve structured request/result/error/operation handles, async/cancellation/progress/event streams and durable reconnect/recovery. The process launch dependency on `host serve` today is a Host lifetime seam, to be replaced by minimal dedicated executable entrypoints, not a command-language transport. External process adapters are not CLI dependencies on CMakeWorkflow's own user commands.
+
+Maintain typed offline administrative API with explicit exclusive leases, ownership and quiescence. Preserve existing auth, resource governance and binary IR/Cap'n Proto/durable ledger/RPC. NativeAOT compatibility remains on Client and specialized workers; managed application and plugins remain CoreCLR/R2R. Reuse standard Microsoft and P16/P17 infrastructure; no new container, mediator, parallel command framework or CLI compatibility facade.
+
+## Completion gates
+
+- [x] **P18.0** Baseline actual main/graph/contracts/qualifications recorded and independently verified.
+- [ ] **P18.1** Exhaustive real-source semantic capability matrix, including all subcommands, aliases, parameter variants and error/ownership rules; source evidence reconciled with hand-verified grammar and actual tests.
+- [ ] **P18.2** Every application operation in a cohesive application service or explicit offline service with correct lifecycle/ownership; shared implementation used by current CLI and SDK during the migration.
+- [ ] **P18.3** Complete typed Client SDK, local/remote, operations/events/cancellation/recovery and offline administration; no hidden CLI invocation.
+- [ ] **P18.4** Every matrix entry verified with actual independent package-only clients, real applicable integration modes, examples migrated, consumers identified (including VS Code); qualified P18 completion commit before P19.
+- [ ] **P19.1** Physically remove user CLI parser/routing/handlers/help/binding/presentation/deps/executable/artifacts after parity, not a deprecated facade; retain only essential transport/Host/worker/service entrypoints and external tool adapters.
+- [ ] **P19.2** Migrate all repository consumers, actions, release/test infrastructure, docs/examples; inventory external integration dependencies and provide programmatic alternatives, no unapproved changes to external repositories. Breaking-change migration guide.
+- [ ] **P19.3** Architecture gates enforce no production dependency on CLI, no dispatch in Client, no application policy trapped in executable entrypoints, independent contracts/transport/services/hosting/client, preserve bounded binary contracts.
+- [ ] **Final qualification** Strict WAE solution, unit/integration/regression/architecture, actual platform deployment/Docker/SSH/provisioning, published self-contained R2R Windows/Linux/macOS, package-only SDK and NativeAOT consumer, real plugin lifecycle, paired P17 performance comparison (Host RSS, size, startup; typed SDK throughput/latency; scheduler/storage/RPC/durable execution). Report actual deleted commands/files/LOC, API and graph delta, exact SHA CI, raw benchmarks and residual caveats.
+
+One feature branch and one PR, separate verified commits per vertical slice. No automatic merge and no test weakening.
+
+Baseline verification: strict Roslyn inventory runner succeeded twice against the unchanged tracked production tree; the four TSV outputs were byte-identical. Architecture dependency policy passed for 47 governed production projects and all fixtures (the source inventory also includes the separately tracked nested project). The checked P17 merge tree and original full qualification runs above are the controlling pre-P18 runtime evidence. P18.1 capability semantics and actual parity are not claimed by the extractor.
