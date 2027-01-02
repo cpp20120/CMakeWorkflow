@@ -29,6 +29,7 @@ namespace CMakeWorkflow.Client;
 public sealed partial class CMakeWorkflowClient : IAsyncDisposable
 {
     private readonly Stream transport;
+    private readonly Stream? transportOutput;
     private readonly JsonRpc rpc;
     private readonly Process? ownedHost;
     private readonly string? ownedSocketDirectory;
@@ -36,9 +37,10 @@ public sealed partial class CMakeWorkflowClient : IAsyncDisposable
     private bool disposed;
 
     private CMakeWorkflowClient(Stream stream, JsonRpc connection, IClientRpc target, HostIdentity identity,
-        Process? ownedHost, string? ownedSocketDirectory, IRemoteSshConnection? sshConnection = null)
+        Process? ownedHost, string? ownedSocketDirectory, IRemoteSshConnection? sshConnection = null, Stream? transportOutput = null)
     {
         transport = stream;
+        this.transportOutput = transportOutput;
         rpc = connection;
         Proxy = target;
         Host = identity;
@@ -120,6 +122,42 @@ public sealed partial class CMakeWorkflowClient : IAsyncDisposable
         catch
         {
             await stream.DisposeAsync();
+            throw;
+        }
+    }
+
+    /// <summary>Connects to an already established Host stdio or other reliable stream channel.</summary>
+    /// <remarks>The caller establishes and authenticates the channel before calling this method. After
+    /// argument validation, both streams transfer ownership to the Client, including on handshake failure.
+    /// This does not start a process, invoke a CLI, negotiate encryption, or cancel durable operations on disposal.
+    /// The caller retains responsibility for any external Host process and its lifecycle.</remarks>
+    public static async Task<CMakeWorkflowClient> ConnectStreamsAsync(Stream receiveFromHost, Stream sendToHost,
+        string workspace, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(receiveFromHost);
+        ArgumentNullException.ThrowIfNull(sendToHost);
+        ArgumentException.ThrowIfNullOrWhiteSpace(workspace);
+        if (!receiveFromHost.CanRead || !sendToHost.CanWrite)
+        {
+            throw new ArgumentException("Expected a readable Host input and writable Host output.");
+        }
+
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            return await InitializeAsync(receiveFromHost, workspace, null, null, ct, sendToHost);
+        }
+        catch (Exception failure)
+        {
+            CleanupFailures cleanup = new();
+            cleanup.Add(failure);
+            await cleanup.DisposeAsync(receiveFromHost);
+            if (!ReferenceEquals(receiveFromHost, sendToHost))
+            {
+                await cleanup.DisposeAsync(sendToHost);
+            }
+
+            cleanup.ThrowIfAny("Stream connection and cleanup reported multiple failures.");
             throw;
         }
     }
@@ -298,11 +336,11 @@ public sealed partial class CMakeWorkflowClient : IAsyncDisposable
             rpc.StartListening();
             initialization = proxy.InitializeAsync(new(1, workspace), ct);
             // RPC cancellation is cooperative: a silent peer may never acknowledge
-            // it. SSH connection establishment also needs a local deadline.
-            HostIdentity info = ssh is null ? await initialization : await initialization.WaitAsync(ct);
+            // it. An explicit stream/SSH handshake must observe the caller deadline locally.
+            HostIdentity info = output is null ? await initialization : await initialization.WaitAsync(ct);
             return info.ProtocolVersion != 1
                 ? throw new InvalidDataException("Unsupported Host protocol version.")
-                : new(stream, rpc, proxy, info, process, directory, ssh);
+                : new(stream, rpc, proxy, info, process, directory, ssh, ssh is null && !ReferenceEquals(stream, output) ? output : null);
         }
         catch (Exception failure)
         {
@@ -314,9 +352,18 @@ public sealed partial class CMakeWorkflowClient : IAsyncDisposable
             {
                 await cleanup.DisposeAsync(ssh);
             }
+            else if (output is not null)
+            {
+                // Close explicit streams before disposing pending RPC I/O.
+                await cleanup.DisposeAsync(stream);
+                if (!ReferenceEquals(stream, output))
+                {
+                    await cleanup.DisposeAsync(output);
+                }
+            }
 
             cleanup.Dispose(rpc);
-            if (ssh is not null && initialization is not null)
+            if (output is not null && initialization is not null)
             {
                 // Observe the failed handshake after the transport is shut down.
                 try
@@ -448,6 +495,7 @@ public sealed partial class CMakeWorkflowClient : IAsyncDisposable
 #pragma warning restore CA1031
 
         await cleanup.DisposeAsync(transport);
+        await cleanup.DisposeAsync(transportOutput);
         if (ownedHost is not null)
         {
             await cleanup.AttemptAsync(async () =>
