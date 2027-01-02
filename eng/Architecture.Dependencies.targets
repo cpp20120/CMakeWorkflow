@@ -123,6 +123,7 @@
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Operations.Persistence/CMakeWorkflow.Operations.Persistence.csproj"/>
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Workspace.Administration/CMakeWorkflow.Workspace.Administration.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Storage.Documents/CMakeWorkflow.Storage.Documents.csproj"/>
             </ItemGroup>
         </When>
         <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow'">

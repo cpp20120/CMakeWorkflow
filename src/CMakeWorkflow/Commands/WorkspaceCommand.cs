@@ -2,13 +2,13 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
-using CMakeWorkflow.CMake.Recovery;
 using CMakeWorkflow.Ecosystems;
 using CMakeWorkflow.Storage.Documents.Workspaces;
 
 namespace CMakeWorkflow.Commands;
 
-internal sealed class WorkspaceCommand(NodeWorkspaceCommand node, DotNetWorkspaceCommand dotnet, EcosystemProviders providers)
+internal sealed class WorkspaceCommand(NodeWorkspaceCommand node, DotNetWorkspaceCommand dotnet, EcosystemProviders providers,
+    Func<string?, WorkspaceCatalog> catalogs)
 {
     internal Task<int> ExecuteAsync(string[] args, CancellationToken ct)
     {
@@ -24,7 +24,7 @@ internal sealed class WorkspaceCommand(NodeWorkspaceCommand node, DotNetWorkspac
             args = command;
         }
 
-        WorkspaceCatalog authority = OpenAuthority(catalog);
+        WorkspaceCatalog authority = catalogs(catalog);
         return args switch
         {
             [
@@ -73,14 +73,6 @@ internal sealed class WorkspaceCommand(NodeWorkspaceCommand node, DotNetWorkspac
             ["dotnet", .. string[] options] => dotnet.ProjectsAsync(catalog, id, scope, options, ct),
             _ => Task.FromResult(CliUsage.Write())
         };
-    }
-
-    internal static WorkspaceCatalog OpenAuthority(string? directory)
-    {
-        string catalog = directory ?? Environment.GetEnvironmentVariable("CMAKEWORKFLOW_WORKSPACE_CATALOG") ??
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
-                Environment.SpecialFolderOption.DoNotVerify), "CMakeWorkflow.Workspaces");
-        return new(catalog, static (boundary, token) => RecoveryFaults.HitAsync(boundary, null, token));
     }
 
     private static async Task<int> CreateAsync(WorkspaceCatalog catalog, string name, string tenant, string owner,

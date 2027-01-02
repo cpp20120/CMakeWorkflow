@@ -1,3 +1,4 @@
+using CMakeWorkflow.Storage.Documents.Workspaces;
 using CMakeWorkflow.Application;
 using CMakeWorkflow.Campaigns;
 using CMakeWorkflow.CMake.Build;
@@ -117,13 +118,14 @@ internal sealed class DockerCliModule() : CliModule("cmwf.cli.docker", "cmwf.cli
         services.AddRoute("workflow docker", ProcessWorkflowCommand.DockerAsync);
 }
 
-internal sealed class WorkspaceCliModule() : CliModule("cmwf.cli.workspace", "cmwf.cli.cmake", "cmwf.cli.node", "cmwf.cli.dotnet")
+internal sealed class WorkspaceCliModule() : CliModule("cmwf.cli.workspace", "cmwf.cli.cmake", "cmwf.cli.node", "cmwf.cli.dotnet", "cmwf.application.workspace")
 {
     protected override void Register(IServiceCollection services)
     {
         _ = services.AddSingleton(scope => new EcosystemProviders([.. scope.GetServices<IEcosystemProvider>()]));
         _ = services.AddScoped(scope => new WorkspaceCommand(scope.GetRequiredService<NodeWorkspaceCommand>(),
-            scope.GetRequiredService<DotNetWorkspaceCommand>(), scope.GetRequiredService<EcosystemProviders>()));
+            scope.GetRequiredService<DotNetWorkspaceCommand>(), scope.GetRequiredService<EcosystemProviders>(),
+            scope.GetRequiredService<Func<string?, WorkspaceCatalog>>()));
         services.AddRoute("workspace", (scope, args, ct) => scope.GetRequiredService<WorkspaceCommand>().ExecuteAsync(args, ct));
     }
 }

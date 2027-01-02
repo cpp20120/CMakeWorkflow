@@ -52,7 +52,7 @@ internal sealed partial class DotNetWorkspaceCommand(DotNetEcosystemProvider pro
             args = command;
         }
 
-        WorkspaceCatalog catalog = WorkspaceCommand.OpenAuthority(directory);
+        WorkspaceCatalog catalog = WorkspaceCatalogAccess.Open(directory);
         if (args is
             [
                 "verify", string verifyId, "--lock", string approvedLock, "--offline", .. string[] verificationOptions

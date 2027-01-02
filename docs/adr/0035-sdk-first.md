@@ -154,3 +154,26 @@ regression also passed. Strict Workspace.Administration/Application/CLI
 builds and architecture 48/48 passed. Cross-platform interrupted CLI/SDK
 qualification remains in the unchanged CI regression plus the package-only
 consumer gate.
+
+### P18.2 slice: workspace authority and offline lifecycle
+
+The existing WorkspaceLifecycleService is now public for capability discovery,
+exact archive/retire/restore plans, approved file-plan apply, archive
+verification and admitted restore resume. Raw frame apply remains internal;
+transition plan creation accepts only a restore or retirement. WorkspaceCatalogAccess
+opens the same explicit/configured/default catalog authority and existing fault
+hook. WorkspaceAuthorityModule supplies that factory via standard DI to the
+current CLI; Node/.NET workspace binders use the same authority API. The already
+public catalog retains typed lifecycle migration/inspection/receipt operations.
+Native storage, domain leases, quiescence, durable lifecycle intents and
+recovery are unchanged.
+
+Independent WorkspaceLifecycleController consuming only the packaged
+Workspace.Administration library passed real two-domain native document
+archive/verify, nested-path and wrong-approval refusal, retirement with
+unchanged original data, restore with divergent destination refused intact,
+exact native document identities and unrelated workspace preservation,
+restore resume/replay and tamper rejection. Strict WAE Workspace.Administration,
+Application and CLI builds plus architecture 48/48 passed locally.
+Fault-interrupted restore and remote/persistent Host modes remain full CI
+qualification; no CLI-only functionality was removed.
