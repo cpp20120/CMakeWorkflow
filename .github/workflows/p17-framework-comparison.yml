@@ -2,6 +2,8 @@ name: P17 framework comparison
 
 on:
   workflow_dispatch:
+  push:
+    branches: [feature/p17-framework-migration]
 
 permissions:
   contents: read

@@ -159,4 +159,5 @@ jobs:
           cli="$PWD/src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll"
           dotnet "$cli" plugin compose-binary sample.mixed sample.mixed.compose 1.0 "$root/external.capnp" --assembly "$PWD/out/mixed-external-provider/MixedWorkflowProvider.dll" -- "$root" "$node" "$sdk"
           test "$(od -An -tu1 -N1 "$root/external.capnp" | tr -d ' ')" = 0
-          dotnet "$cli" workflow docker run "$root" "$root/external.capnp" "$root/results-external" mixed-external-ci --jobs 3
+          dotnet "$cli" workflow docker run "$root" "$root/external.capnp" "$root/results-external" mixed-external-ci --jobs 3 | tee out/p17-external-report.json
+          jq -e '.status == "succeeded" and .recoveryPhase == "finished" and .resumeCount == 0 and ([.nodes[].id] == ["cmake", "managed", "js", "up", "ready", "integration", "collect", "down"]) and all(.nodes[]; .status == "succeeded" and .exitCode == 0) and (.nodes[] | select(.id == "up") | .dependencies == ["cmake", "managed", "js"])' out/p17-external-report.json
