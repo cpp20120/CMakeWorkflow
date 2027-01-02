@@ -1,5 +1,6 @@
 using CMakeWorkflow.Developer;
 using CMakeWorkflow.Tooling;
+using CMakeWorkflow.Tooling.Tools;
 
 namespace CMakeWorkflow.Commands;
 
@@ -10,7 +11,7 @@ internal static class ProjectSdkCommand
         "project new SDK NAME DIRECTORY [--sdk-version VERSION] [--variants] [--environment-lock SHA256] | " +
         "project tooling <plan|doctor|setup> [--json] [--yes --plan-sha SHA256] | project sdk <list|plan|lock|verify|workflow>";
 
-    internal static async Task<int> ExecuteAsync(string[] args, CancellationToken ct)
+    internal static async Task<int> ExecuteAsync(string[] args, Func<VerifiedCMakeInstaller> createInstaller, CancellationToken ct)
     {
         if (args is ["config", .. string[] configuration])
         {
@@ -38,10 +39,10 @@ internal static class ProjectSdkCommand
                 }
             }
 
-            return await ToolingCommand.ExecuteAsync(
+            return await ToolingCommand.ExecuteWithInstallerAsync(
             [
                 args[1], "--profile", "linux-clang", "--profile", "packaging", "--tool-policy", "ManagedOnly", .. tail
-            ], ct);
+            ], createInstaller, null, null, ct);
         }
 
         if (args is not ["new", string sdkName, string name, string directory, .. string[] options])

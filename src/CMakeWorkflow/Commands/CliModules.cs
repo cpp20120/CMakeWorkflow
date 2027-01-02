@@ -42,12 +42,12 @@ internal sealed class ToolingCliModule() : CliModule("cmwf.cli.tooling", Tooling
         services.AddRoute("kit", KitCommand.ExecuteAsync);
         services.AddRoute("env", EnvironmentCommand.ExecuteAsync);
         services.AddRoute("tooling", (scope, args, ct) =>
-            ToolingCommand.ExecuteAsync(args, scope.GetRequiredService<VerifiedCMakeInstaller>(), null, null, ct));
+            ToolingCommand.ExecuteWithInstallerAsync(args, scope.GetRequiredService<VerifiedCMakeInstaller>, null, null, ct));
         services.AddRoute("tooling provision", (scope, args, ct) =>
-            ToolingCommand.ExecuteAsync(["provision", .. args], scope.GetRequiredService<VerifiedCMakeInstaller>(),
+            ToolingCommand.ExecuteWithInstallerAsync(["provision", .. args], scope.GetRequiredService<VerifiedCMakeInstaller>,
                 scope.GetServices<IProvisioningProvider>(), scope.GetServices<ProvisioningCandidate>(), ct));
         services.AddRoute("setup", (scope, args, ct) =>
-            ToolingCommand.ExecuteAsync(["setup", .. args], scope.GetRequiredService<VerifiedCMakeInstaller>(), null, null, ct));
+            ToolingCommand.ExecuteWithInstallerAsync(["setup", .. args], scope.GetRequiredService<VerifiedCMakeInstaller>, null, null, ct));
     }
 }
 
@@ -66,7 +66,7 @@ internal sealed class CMakeCliModule() : CliModule("cmwf.cli.cmake", "cmwf.cli.t
             services.AddRoute(command, (args, ct) => ClangCommand.ExecuteAsync(command, args, ct));
         }
 
-        services.AddRoute("project", ProjectSdkCommand.ExecuteAsync);
+        services.AddRoute("project", (scope, args, ct) => ProjectSdkCommand.ExecuteAsync(args, scope.GetRequiredService<VerifiedCMakeInstaller>, ct));
         services.AddRoute("target", TargetCommand.ExecuteAsync);
         _ = services.AddScoped<IApplicationCommand<ContextInspectArguments, ObservedBuildContext>>(_ =>
             new ContextInspectionCommand());
@@ -206,7 +206,12 @@ internal sealed class ScriptingCliModule() : CliModule("cmwf.cli.scripting", "cm
 
 internal sealed class HostCliModule() : CliModule("cmwf.cli.host")
 {
-    protected override void Register(IServiceCollection services) =>
-        services.AddRoute("host", (args, ct) => HostCommand.ExecuteAsync(args,
-            args is ["serve", ..] ? WorkspaceAdminRpc.FromEnvironment() : null, ct));
+    // A serving process owns the Host application lifetime, not a short-lived
+    // CLI command lifetime. Select that transport at the process boundary.
+    internal static bool IsServingInvocation(string[] args) => args is ["host", "serve", ..];
+
+    internal static Task<int> ExecuteAsync(string[] args, CancellationToken ct) => HostCommand.ExecuteAsync(args,
+        args is ["serve", ..] ? WorkspaceAdminRpc.FromEnvironment() : null, ct);
+
+    protected override void Register(IServiceCollection services) => services.AddRoute("host", ExecuteAsync);
 }

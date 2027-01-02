@@ -39,8 +39,21 @@ internal static class ProvisioningTests
             using StringWriter error = new(System.Globalization.CultureInfo.InvariantCulture);
             Console.SetOut(output);
             Console.SetError(error);
-            int code = await ToolingCommand.ExecuteAsync(["provision", "plan", path], new VerifiedCMakeInstaller(),
+            int installerActivations = 0;
+            VerifiedCMakeInstaller CreateInstaller()
+            {
+                installerActivations++;
+                return new VerifiedCMakeInstaller();
+            }
+
+            int catalogCode = await ToolingCommand.ExecuteWithInstallerAsync(["catalog"], CreateInstaller,
+                null, null, cancellationToken);
+            Check(catalogCode == 0 && installerActivations == 0, "read-only catalog must not activate the downloader");
+            _ = output.GetStringBuilder().Clear();
+            _ = error.GetStringBuilder().Clear();
+            int code = await ToolingCommand.ExecuteWithInstallerAsync(["provision", "plan", path], CreateInstaller,
                 [provider], [candidate], cancellationToken);
+            Check(installerActivations == 1, "provisioning borrows the registered installer exactly once");
             Check(code == 0, "registered provider selected by actual provisioning command: " + error);
             ProvisioningPlan plan = JsonSerializer.Deserialize(output.ToString(), ProvisioningJson.Default.ProvisioningPlan)
                 ?? throw new InvalidDataException("Expected a typed provisioning plan.");

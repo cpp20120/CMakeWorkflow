@@ -10,7 +10,7 @@ namespace CMakeWorkflow.Commands;
 /// <summary>The CLI composition root; the process entry point owns command cancellation and exit codes.</summary>
 internal static class CliApplication
 {
-    internal static HostApplicationBuilder CreateBuilder()
+    internal static HostApplicationBuilder CreateBuilder(bool includeBroker)
     {
         HostApplicationBuilder builder = GenericHost.CreateApplicationBuilder(new HostApplicationBuilderSettings
         {
@@ -23,15 +23,23 @@ internal static class CliApplication
             new NodeCliModule(), new DotNetCliModule(), new DockerCliModule(),
             new WorkflowCliModule(), new WorkspaceCliModule(), new ProfileCliModule(),
             new CampaignCliModule(), new HistoryCliModule(), new PipelineCliModule(),
-            new RemoteCliModule(), new ScriptingCliModule(), new HostCliModule(), new ComponentBrokerModule()
+            new RemoteCliModule(), new ScriptingCliModule(), new HostCliModule()
         ];
-        _ = ApplicationComposition.Configure(builder, modules);
+        // ServiceHub is an optional application adapter, not a prerequisite
+        // for independent tooling and workflow CLI commands. The inventory
+        // command composes the complete graph, including its own adapter.
+        _ = ApplicationComposition.Configure(builder, includeBroker ? [.. modules, new ComponentBrokerModule()] : modules);
         return builder;
     }
 
     internal static async Task<int> ExecuteAsync(string[] args, CancellationToken ct)
     {
-        using IHost host = CreateBuilder().Build();
+        if (HostCliModule.IsServingInvocation(args))
+        {
+            return await HostCliModule.ExecuteAsync(args[1..], ct);
+        }
+
+        using IHost host = CreateBuilder(args is ["framework", ..]).Build();
         CliRoute? route = host.Services.GetRequiredService<CliCommandCatalog>().Find(args);
         if (route is null)
         {
