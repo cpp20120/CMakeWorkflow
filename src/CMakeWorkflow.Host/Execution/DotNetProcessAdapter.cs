@@ -45,11 +45,11 @@ internal static class DotNetProcessAdapter
     internal static async Task<ProcessStartInfo> PrepareAsync(ProcessWorkflowNode step,
         ProcessWorkflowManifest manifest,
         IReadOnlyDictionary<string, ProcessNodeReport> reports, WorkspaceReadPaths paths,
-        string output, string log, CancellationToken ct)
+        string output, string log, CancellationToken ct, DotNetToolchainService? toolchains = null)
     {
         DotNetExecutionSpec spec = step.DotNet!;
         await VerifyInputsAsync(spec, paths, ct);
-        DotNetToolchainInstallation tools = await new DotNetToolchainService().VerifyAsync(spec.ToolchainLock, ct);
+        DotNetToolchainInstallation tools = await (toolchains ?? new DotNetToolchainService()).VerifyAsync(spec.ToolchainLock, ct);
         bool fileRestore = spec.Kind == DotNetOperationKind.Restore &&
                            Path.GetExtension(spec.Project).Equals(".cs", StringComparison.OrdinalIgnoreCase);
         bool toolRestore = DotNetProcessContract.IsLocalToolRestore(spec);

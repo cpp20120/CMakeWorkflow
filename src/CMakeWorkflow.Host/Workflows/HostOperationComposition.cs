@@ -22,10 +22,11 @@ internal sealed class HostOperationComposition
     private readonly Dictionary<string, IHostOperationDomain> admission = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IHostOperationDomain> recovery = new(StringComparer.Ordinal);
 
-    internal HostOperationComposition(IEnumerable<IHostOperationDomain> domains, HostWorkflowServices? workflowServices = null)
+    internal HostOperationComposition(IEnumerable<IHostOperationDomain> domains, HostWorkflowServices? workflowServices = null, ProcessLaunchCatalog? processLaunches = null)
     {
         ArgumentNullException.ThrowIfNull(domains);
         WorkflowServices = workflowServices ?? HostWorkflowServices.Default;
+        ProcessLaunches = processLaunches ?? ProcessLaunchCatalog.Default;
         foreach (IHostOperationDomain adapter in domains)
         {
             ArgumentNullException.ThrowIfNull(adapter);
@@ -46,6 +47,7 @@ internal sealed class HostOperationComposition
     }
 
     internal HostWorkflowServices WorkflowServices { get; }
+    internal ProcessLaunchCatalog ProcessLaunches { get; }
 
     // Compatibility for direct callers of the pure Host runtime, rather than a second DI container.
     internal static HostOperationComposition CreateDefault() => new([new CMakeOperationDomain(), new ProcessOperationDomain()]);
@@ -84,7 +86,7 @@ internal sealed class CMakeOperationDomain(HostWorkflowServices? workflowService
             buildParallelism, ct, diagnosticLogger, workflowServices);
 }
 
-internal sealed class ProcessOperationDomain : IHostOperationDomain
+internal sealed class ProcessOperationDomain(ProcessLaunchCatalog? launchCatalog = null) : IHostOperationDomain
 {
     public IReadOnlyList<string> AdmissionDomains { get; } = Array.AsReadOnly<string>(["process"]);
     public string DurableDomain => "process";
@@ -98,5 +100,5 @@ internal sealed class ProcessOperationDomain : IHostOperationDomain
             : Task.FromResult(coordinator.StartProcess(workspace, request));
 
     public Task<int> ResumeAsync(string workspace, string operationId, int? buildParallelism, ILogger? diagnosticLogger,
-        CancellationToken ct) => DurableProcessWorkflowExecutor.ExecuteResumedAsync(workspace, operationId, ct);
+        CancellationToken ct) => DurableProcessWorkflowExecutor.ExecuteResumedAsync(workspace, operationId, ct, launchCatalog);
 }

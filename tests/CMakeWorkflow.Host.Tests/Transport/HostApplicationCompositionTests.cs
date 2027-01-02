@@ -1,6 +1,11 @@
 using CMakeWorkflow.Framework;
 using CMakeWorkflow.CMake.Toolchains;
 using CMakeWorkflow.Contracts.Workflows;
+using CMakeWorkflow.Contracts.Docker;
+using CMakeWorkflow.Contracts.DotNet;
+using CMakeWorkflow.Contracts.Node;
+using CMakeWorkflow.Core.Persistence;
+using CMakeWorkflow.Host.Execution;
 using CMakeWorkflow.DotNet.ProjectModel;
 using CMakeWorkflow.DotNet.Tooling;
 using CMakeWorkflow.Host.Sessions;
@@ -36,6 +41,7 @@ internal static class HostApplicationCompositionTests
                   operations.ResolveRecovery("process") is ProcessOperationDomain { ResumeExclusive: true },
                 "registered durable domains and recovery reservation policy");
             await VerifyOperationAdmissionAsync(operations);
+            await VerifyLaunchCatalogAsync(services, operations);
             Check(!services.GetRequiredService<IHostApplicationLifetime>().ApplicationStarted.IsCancellationRequested,
                 "private composition does not start Generic Host signal/SCM lifetime");
             Check(services.GetRequiredService<IOptions<HostOptions>>().Value.ShutdownTimeout == Timeout.InfiniteTimeSpan,
@@ -78,6 +84,49 @@ internal static class HostApplicationCompositionTests
         VerifyConfigurationBoundaries(borrowed);
         await VerifyProfileScopeAsync(borrowed);
         await Console.Out.WriteLineAsync("Shared Host policy/tooling/operation composition and DI ownership passed.");
+    }
+
+    private static async Task VerifyLaunchCatalogAsync(IServiceProvider services, HostOperationComposition operations)
+    {
+        ProcessLaunchCatalog catalog = services.GetRequiredService<ProcessLaunchCatalog>();
+        Check(ReferenceEquals(catalog, operations.ProcessLaunches), "durable execution uses the registered launch catalog");
+        string hash = new('a', 64);
+        ProcessWorkflowManifest mixed = new(1, "process",
+        [
+            new("literal", "dotnet"),
+            new("cmake", null, CMakeBuildDirectory: "build"),
+            new("node", null, Node: new(".", hash, NodeOperationKind.Build)),
+            new("dotnet", null, DotNet: new("App.csproj", hash, DotNetOperationKind.Build)),
+            new("docker", null, Docker: new(DockerOperationKind.Version)),
+            new("http", null, Docker: new(DockerOperationKind.Version) { Backend = DockerBackend.EngineHttp })
+        ]);
+        IReadOnlyDictionary<string, ProcessLaunchProvider> launches = catalog.Bind(mixed);
+        Check(mixed.Nodes.Select(node => launches[node.Id].Id).SequenceEqual(["literal", "cmake", "node", "dotnet", "docker-child", "docker-http"]),
+            "all typed node shapes bind to their providers, with Docker HTTP retaining its transport boundary");
+        try
+        {
+            _ = new ProcessLaunchCatalog([ProcessLaunchProvider.Literal, ProcessLaunchProvider.Literal]);
+            throw new InvalidOperationException("Duplicate launch registration admitted.");
+        }
+        catch (ArgumentException)
+        {
+        }
+
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("p17-launch-catalog-");
+        try
+        {
+            WorkspaceReadPaths paths = new(temp.FullName);
+            ProcessWorkflowManifest literal = new(1, "process",
+                [new("first", Environment.ProcessPath, ["--version"]), new("second", Environment.ProcessPath, ["--version"], ["first"])]);
+            int code = await ProcessWorkflowRunner.RunAsync(literal, hash, paths, Path.Combine(temp.FullName, "run"), 2,
+                () => Task.CompletedTask, launchPlan: catalog.Bind(literal));
+            Check(code == 0 && Directory.GetFiles(Path.Combine(temp.FullName, "run"), "*.stdout.log").Length == 2,
+                "registered adapters executed a dependency graph through the existing runner and supervisor");
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
     }
 
     private static async Task VerifyProfileScopeAsync(ILoggerFactory borrowed)

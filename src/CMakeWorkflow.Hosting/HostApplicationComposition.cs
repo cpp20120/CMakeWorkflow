@@ -2,6 +2,7 @@ using CMakeWorkflow.Framework;
 using CMakeWorkflow.DotNet.ProjectModel;
 using CMakeWorkflow.DotNet.Tooling;
 using CMakeWorkflow.Host.Sessions;
+using CMakeWorkflow.Host.Execution;
 using CMakeWorkflow.Node.ProjectModel;
 using CMakeWorkflow.Node.Tooling;
 using CMakeWorkflow.CMake.Toolchains;
@@ -128,8 +129,15 @@ internal sealed class HostOperationModule : IApplicationModule
     public void Configure(IHostApplicationBuilder builder)
     {
         _ = builder.Services.AddSingleton<IHostOperationDomain>(services => new CMakeOperationDomain(services.GetRequiredService<HostWorkflowServices>()));
-        _ = builder.Services.AddSingleton<IHostOperationDomain>(_ => new ProcessOperationDomain());
-        _ = builder.Services.AddSingleton(services => new HostOperationComposition(services.GetServices<IHostOperationDomain>(), services.GetRequiredService<HostWorkflowServices>()));
+        _ = builder.Services.AddSingleton(ProcessLaunchProvider.CMake);
+        _ = builder.Services.AddSingleton(ProcessLaunchProvider.DockerHttp);
+        _ = builder.Services.AddSingleton(ProcessLaunchProvider.DockerChild);
+        _ = builder.Services.AddSingleton(ProcessLaunchProvider.Literal);
+        _ = builder.Services.AddSingleton(services => ProcessLaunchProvider.DotNet(services.GetRequiredService<Func<string?, DotNetToolchainService>>()));
+        _ = builder.Services.AddSingleton(services => ProcessLaunchProvider.Node(services.GetRequiredService<Func<string?, NodeToolchainService>>()));
+        _ = builder.Services.AddSingleton(services => new ProcessLaunchCatalog(services.GetServices<ProcessLaunchProvider>()));
+        _ = builder.Services.AddSingleton<IHostOperationDomain>(services => new ProcessOperationDomain(services.GetRequiredService<ProcessLaunchCatalog>()));
+        _ = builder.Services.AddSingleton(services => new HostOperationComposition(services.GetServices<IHostOperationDomain>(), services.GetRequiredService<HostWorkflowServices>(), services.GetRequiredService<ProcessLaunchCatalog>()));
     }
 }
 

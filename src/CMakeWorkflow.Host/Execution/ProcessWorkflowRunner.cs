@@ -43,13 +43,15 @@ internal static class ProcessWorkflowRunner
     /// <param name="claimResume">Permanent attempt claim callback required for resume; invoked under the run lease before report mutation.</param>
     /// <param name="cancellationToken">Host execution lifetime token; not the RPC token that submitted durable work.</param>
     /// <param name="persistence">Ledger publication context for a native process run.</param>
+    /// <param name="launchPlan">Pre-bound validated node adapters; direct compatibility callers use the default catalog.</param>
     /// <returns>0 for success, 1 for failure, 130 for cancellation, or 4 for unresolved outcome; persistence failures may throw.</returns>
     internal static async Task<int> RunAsync(ProcessWorkflowManifest manifest, string snapshotSha256,
         WorkspaceReadPaths paths, string output, int jobs, Func<Task> confirmDispatch, bool resume = false,
         string? expectedCheckpointSha256 = null,
         Func<Task>? claimResume = null, ProcessRunPersistence? persistence = null,
-        CancellationToken cancellationToken = default)
+        IReadOnlyDictionary<string, ProcessLaunchProvider>? launchPlan = null, CancellationToken cancellationToken = default)
     {
+        launchPlan ??= ProcessLaunchCatalog.Default.Bind(manifest);
         if (resume && !Directory.Exists(output))
         {
             throw new DirectoryNotFoundException(output);
@@ -207,7 +209,7 @@ internal static class ProcessWorkflowRunner
                     },
                     BeforeExecute = (node, token) => RecoveryFaults.HitAsync("process-before-spawn", node.Id, token),
                     Execute = (node, reservation, token) => ExecuteNodeAsync(node.Payload,
-                        states[node.Id], manifest, states, paths, output, persistence, report.ResumeCount, token,
+                        states[node.Id], manifest, states, paths, output, persistence, report.ResumeCount, launchPlan[node.Id], token,
                         cancellationToken),
                     AfterExecute = (node, token) => RecoveryFaults.HitAsync("process-child-completed", node.Id, token),
                     Complete = (node, completed) =>
@@ -290,11 +292,12 @@ internal static class ProcessWorkflowRunner
     /// <param name="requestCancellation">Outer Host execution token used to classify cancellation; despite the name, durable callers do not pass an RPC token.</param>
     /// <param name="persistence">Optional native lifecycle sink.</param>
     /// <param name="attempt">Durable attempt number for this node.</param>
+    /// <param name="launchProvider">Adapter bound from the validated graph before execution.</param>
     private static async Task<ProcessNodeReport> ExecuteNodeAsync(ProcessWorkflowNode node,
         ProcessNodeReport state, ProcessWorkflowManifest manifest,
         IReadOnlyDictionary<string, ProcessNodeReport> reports,
         WorkspaceReadPaths paths, string output,
-        ProcessRunPersistence? persistence, int attempt, CancellationToken stop, CancellationToken requestCancellation)
+        ProcessRunPersistence? persistence, int attempt, ProcessLaunchProvider launchProvider, CancellationToken stop, CancellationToken requestCancellation)
     {
         bool started = false;
         bool completed = false;
@@ -346,7 +349,7 @@ internal static class ProcessWorkflowRunner
 
         try
         {
-            if (node.Docker?.Backend == DockerBackend.EngineHttp)
+            if (launchProvider.UsesDockerHttp)
             {
                 await DockerHttpExecution.RunAsync(node, manifest, reports, paths, output, persistence, state, result,
                     deadline.Token);
@@ -358,24 +361,9 @@ internal static class ProcessWorkflowRunner
                 ? null
                 : await AcquireDotNetLeaseAsync(paths, deadline.Token);
 
-            DockerLaunch? docker = node.Docker is null ? null :
-                await DockerProcessAdapter.PrepareAsync(node, manifest, reports, paths, output,
-                    persistence?.OperationId ?? output, deadline.Token);
-            ProcessStartInfo info = node.CMakeBuildDirectory is { } build
-                ? new ProcessStartInfo("cmake")
-                {
-                    WorkingDirectory = paths.WorkspaceDirectory,
-                    UseShellExecute = false,
-                    ArgumentList = { "--build", paths.Require(Path.Combine(paths.WorkspaceDirectory, build)) }
-                }
-                : docker is not null
-                ? docker.Info
-                : node.DotNet is not null
-                ? await DotNetProcessAdapter.PrepareAsync(node, manifest, reports, paths, output, state.Stdout!,
-                    deadline.Token)
-                : node.Node is null
-                    ? PrepareLiteral(node, paths)
-                    : await NodeProcessAdapter.PrepareAsync(node, paths, output, state.Stdout!, deadline.Token);
+            PreparedProcessLaunch launch = await launchProvider.Prepare!(new(node, manifest, reports, paths, output,
+                state.Stdout!, persistence?.OperationId ?? output), deadline.Token);
+            ProcessStartInfo info = launch.Info;
             launchInfo = info;
             info.RedirectStandardInput = true;
             info.RedirectStandardOutput = true;
@@ -424,7 +412,7 @@ internal static class ProcessWorkflowRunner
                     protectedError ?? (Stream)stderr,
                     resources => result.ProcessResources = resources, persistence is null ? null : Observe)
                 {
-                    StandardInput = docker?.Input ?? default
+                    StandardInput = launch.Input
                 };
                 WorkflowProcessBackend.Outcome execution;
                 if (node.DotNet?.Profile == DotNetDiagnosticProfile.Native)
@@ -617,31 +605,6 @@ internal static class ProcessWorkflowRunner
 
         result.FinishedAt = DateTimeOffset.UtcNow;
         return result;
-    }
-
-    private static ProcessStartInfo PrepareLiteral(ProcessWorkflowNode node, WorkspaceReadPaths paths)
-    {
-        string wd = node.WorkingDirectory is null
-            ? paths.WorkspaceDirectory
-            : Path.IsPathFullyQualified(node.WorkingDirectory)
-                ? node.WorkingDirectory
-                : Path.Combine(paths.WorkspaceDirectory, node.WorkingDirectory);
-        ProcessStartInfo info = new(node.Executable!)
-        {
-            UseShellExecute = false,
-            WorkingDirectory = paths.Require(wd)
-        };
-        foreach (string arg in node.Arguments ?? [])
-        {
-            info.ArgumentList.Add(arg);
-        }
-
-        foreach ((string key, string value) in node.Environment ?? [])
-        {
-            info.Environment[key] = value;
-        }
-
-        return info;
     }
 
     private static async Task<FileStream> AcquireDotNetLeaseAsync(WorkspaceReadPaths paths, CancellationToken ct)

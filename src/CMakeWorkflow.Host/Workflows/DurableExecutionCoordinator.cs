@@ -272,7 +272,7 @@ public sealed class DurableExecutionCoordinator : IDisposable
                 try
                 {
                     _ = await DurableProcessWorkflowExecutor.ExecuteAcceptedAsync(workspace, accepted.OperationId,
-                        immutable, request.Jobs, token);
+                        immutable, request.Jobs, token, operations.ProcessLaunches);
                 }
                 finally
                 {
