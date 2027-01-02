@@ -470,8 +470,14 @@ jobs:
             if ($LASTEXITCODE -ne 0 -or $joined -ne 'one|@literal|--help') { throw "Keyed command binding changed: $joined" }
             $count = & "out/native/${{ matrix.executable }}" plugin invoke sample.commands sample.count 1.0 --assembly $plugin -- one two
             if ($LASTEXITCODE -ne 0 -or $count -ne '2') { throw "Second keyed command selection failed: $count" }
-            & "out/native/${{ matrix.executable }}" plugin invoke sample.commands sample.join 2.0 --assembly $plugin
-            if ($LASTEXITCODE -eq 0) { throw "Incompatible version admitted" }
+            $refused = & "out/native/${{ matrix.executable }}" plugin invoke sample.commands sample.join 2.0 --assembly $plugin 2>&1
+            if ($LASTEXITCODE -ne 1 -or -not ($refused -join "`n").Contains("Incompatible command 'sample.join' 1.1; required 2.0.")) {
+              throw "Incompatible version refusal changed: $LASTEXITCODE / $refused"
+            }
+            # The refusal must not poison a subsequent invocation. End with a
+            # checked successful native command so the pwsh step exits zero.
+            $count = & "out/native/${{ matrix.executable }}" plugin invoke sample.commands sample.count 1.0 --assembly $plugin -- one two
+            if ($LASTEXITCODE -ne 0 -or $count -ne '2') { throw "Post-refusal keyed command selection failed: $count" }
           } finally {
             Remove-Item $external -Recurse -Force -ErrorAction SilentlyContinue
           }
