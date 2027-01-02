@@ -71,10 +71,13 @@ internal static class NamedPipeAcceptTests
         await client.ConnectAsync(deadline.Token);
         await using NamedPipeServerStream accepted = await accepting;
         Check(attempts == 2 && accepted.IsConnected, "Fresh listener accepted the next client");
+        Console.WriteLine("Abandoned peer discarded; fresh pipe accepted the next client.");
         byte[] payload = [0xA5];
-        await client.WriteAsync(payload, deadline.Token);
         byte[] received = new byte[1];
-        await accepted.ReadExactlyAsync(received, deadline.Token);
+        // With the default zero-sized pipe buffers, a Windows write may wait
+        // for its peer's read. Issue both operations before awaiting either.
+        await Task.WhenAll(accepted.ReadExactlyAsync(received, deadline.Token).AsTask(),
+            client.WriteAsync(payload, deadline.Token).AsTask());
         Check(received[0] == 0xA5, "Next client transfers actual binary bytes");
     }
 
