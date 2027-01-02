@@ -14,7 +14,8 @@ using CMakeWorkflow.Core;
 
 namespace CMakeWorkflow.Commands;
 
-internal sealed class WorkflowCliCommand(IWorkflowOperationExecutor extension, IWorkflowToolchainProvider toolchains)
+internal sealed class WorkflowCliCommand(IWorkflowOperationExecutor extension, IWorkflowToolchainProvider toolchains,
+    IDeploymentStorageAdministration deployment)
 {
     internal Task<int> ExecuteAsync(string[] args, CancellationToken ct) => args switch
     {
@@ -23,7 +24,7 @@ internal sealed class WorkflowCliCommand(IWorkflowOperationExecutor extension, I
         ["binary-export-json", string workspace, string operation] => ReadBinaryAsync(workspace, operation,
             export: true, ct),
         ["init" or "init-binary", string workspace] => InitializeBinaryAsync(workspace),
-        ["storage", .. string[] tail] => WorkflowDeploymentCommand.ExecuteAsync(tail, ct),
+        ["storage", .. string[] tail] => WorkflowDeploymentCommand.ExecuteAsync(deployment, tail, ct),
         ["storage-inspect", string workspace] => InspectStorageAsync(workspace, ct),
         ["pack-binary", string json, string frame] => PackBinaryAsync(json, frame, ct),
         ["run-binary", string workspace, string frame, string sha, string id, string results] =>
@@ -41,9 +42,9 @@ internal sealed class WorkflowCliCommand(IWorkflowOperationExecutor extension, I
         _ => Task.FromResult(CliUsage.Write())
     };
 
-    private static async Task<int> InspectStorageAsync(string workspace, CancellationToken ct)
+    private async Task<int> InspectStorageAsync(string workspace, CancellationToken ct)
     {
-        WorkflowStorageFormats formats = await WorkflowStorageFormats.InspectAsync(Path.GetFullPath(workspace), ct);
+        WorkflowStorageFormats formats = await deployment.InspectStorageAsync(workspace, ct);
         Console.WriteLine(JsonSerializer.Serialize(formats, WorkflowStorageJson.Default.WorkflowStorageFormats));
         return 0;
     }
@@ -68,9 +69,9 @@ internal sealed class WorkflowCliCommand(IWorkflowOperationExecutor extension, I
         return 0;
     }
 
-    private static Task<int> InitializeBinaryAsync(string workspace)
+    private Task<int> InitializeBinaryAsync(string workspace)
     {
-        BinaryWorkflowSubmission.InitializeWorkspace(Path.GetFullPath(workspace));
+        deployment.InitializeNativeWorkspace(workspace);
         return Task.FromResult(0);
     }
 

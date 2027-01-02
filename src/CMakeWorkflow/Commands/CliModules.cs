@@ -76,12 +76,12 @@ internal sealed class CMakeCliModule() : CliModule("cmwf.cli.cmake", "cmwf.cli.t
     }
 }
 
-internal sealed class WorkflowCliModule() : CliModule("cmwf.cli.workflow", "cmwf.cli.cmake", "cmwf.cli.profile")
+internal sealed class WorkflowCliModule() : CliModule("cmwf.cli.workflow", "cmwf.cli.cmake", "cmwf.cli.profile", "cmwf.application.deployment-storage")
 {
     protected override void Register(IServiceCollection services)
     {
         _ = services.AddScoped(scope => new WorkflowCliCommand(scope.GetRequiredService<IWorkflowOperationExecutor>(),
-            scope.GetRequiredService<IWorkflowToolchainProvider>()));
+            scope.GetRequiredService<IWorkflowToolchainProvider>(), scope.GetRequiredService<IDeploymentStorageAdministration>()));
         services.AddRoute("workflow", (scope, args, ct) => scope.GetRequiredService<WorkflowCliCommand>().ExecuteAsync(args, ct));
     }
 }

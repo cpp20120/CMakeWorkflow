@@ -199,3 +199,23 @@ WorkspaceLifecycleController rerun through the consolidated facade passed.
 Strict Workspace.Administration/Application/CLI builds, architecture and
 53 historical CLI cases passed. Cross-platform/fault/remote and remaining
 individual parity cases are still required.
+
+### P18.2 slice: native deployment storage administration
+
+IDeploymentStorageAdministration and the standard DI DeploymentStorageModule
+expose native initialization, read-only format inspection, exact reviewed
+inventory (including external roots and approval SHA), offline upgrade, backup,
+verify and restore. The existing native deployment routines retain their
+exclusive lease, exact frame, approval, backup, epoch fence and recovery;
+their upgrade/restore result is now typed rather than interpreted from text.
+The CLI alone prints the original status messages. Restore requires explicit
+confirmation of no later external effects.
+
+Independent DeploymentStorageController package-only verification passed a real
+native epoch-11 ledger, canonical plan, wrong/stale digest refusal, epoch-12
+upgrade and exact committed replay, pre-upgrade backup and restore to original
+vacant path, divergent-state refusal, restore replay, external-store refusal
+without opt-in, multi-store backup/verified recovery, and tamper verification
+failure. Strict build, architecture48/48 and 53 old CLI cases passed. Historical
+writer/operation evidence and fault interruption are still qualified by existing
+CI; current local fixture is not a replacement for the full historical run.

@@ -245,3 +245,12 @@ jobs:
           cp -a examples/sdk/WorkspaceRetentionController/. "$external/"
           dotnet build "$external/WorkspaceRetentionController.csproj" -c Release -m:1 -warnaserror "-p:ApplicationPackageVersion=$version" --source "$feed" --source https://api.nuget.org/v3/index.json
           dotnet "$external/bin/Release/net10.0/WorkspaceRetentionController.dll"
+      - name: Qualify independent offline deployment storage SDK
+        shell: bash
+        run: |
+          version=0.18.0-preview.local8
+          feed="$PWD/out/p18-app-feed"
+          external=$(mktemp -d)
+          cp -a examples/sdk/DeploymentStorageController/. "$external/"
+          dotnet build "$external/DeploymentStorageController.csproj" -c Release -m:1 -warnaserror "-p:ApplicationPackageVersion=$version" --source "$feed" --source https://api.nuget.org/v3/index.json
+          dotnet "$external/bin/Release/net10.0/DeploymentStorageController.dll"
