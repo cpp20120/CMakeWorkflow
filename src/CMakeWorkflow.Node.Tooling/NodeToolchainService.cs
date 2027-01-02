@@ -21,10 +21,15 @@ public sealed class NodeToolchainService
     private readonly IReadOnlyDictionary<string, ArtifactSource>? sources;
     private readonly Func<ProcessStartInfo, TimeSpan, CancellationToken, Task<ToolCommandResult>> execute;
 
-    public NodeToolchainService(string? managedToolStore = null) : this(
-        managedToolStore ?? ManagedToolStore.GetRoot(), NodeReleaseCatalog.Runtimes, NodeReleaseCatalog.Managers,
-        new VerifiedCMakeInstaller(), null)
+    public NodeToolchainService(string? managedToolStore = null) : this(managedToolStore, new VerifiedCMakeInstaller())
     {
+    }
+
+    public NodeToolchainService(string? managedToolStore, VerifiedCMakeInstaller installer) : this(
+        managedToolStore ?? ManagedToolStore.GetRoot(), NodeReleaseCatalog.Runtimes, NodeReleaseCatalog.Managers,
+        installer, null)
+    {
+        ArgumentNullException.ThrowIfNull(installer);
     }
 
     internal NodeToolchainService(string managedToolStore, ImmutableArray<NodeRuntimeDistribution> runtimes,

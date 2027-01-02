@@ -7,11 +7,11 @@ namespace CMakeWorkflow.Node.Tooling;
 internal static class NodeHostInspection
 {
     internal static async Task<NodeProjectInspection> InspectAsync(Guid id, string root, NodeProjectQuery query,
-        CancellationToken cancellationToken)
+        NodeEcosystemProvider provider, Func<string?, NodeToolchainService> toolchains, CancellationToken cancellationToken)
     {
         EcosystemWorkspace scope = new(id, root);
         string? selected = query.Project is null ? null : scope.Relative(scope.RequirePath(query.Project));
-        NodeInspection inspection = await new NodeEcosystemProvider().InspectAsync(scope, new(), cancellationToken);
+        NodeInspection inspection = await provider.InspectAsync(scope, new(), cancellationToken);
         NodeToolchainResolution? resolution = null;
         if (selected is not null)
         {
@@ -22,7 +22,7 @@ internal static class NodeHostInspection
                 inspection.Packages.SingleOrDefault(item => item.Project.Id.Directory.Equals(selected, comparison))
                 ?? throw new InvalidDataException("A Node.js package was not found at the requested Workspace path.");
             resolution =
-                await new NodeToolchainService().ResolveAsync(package.Toolchain, query.ToolchainLock,
+                await toolchains(null).ResolveAsync(package.Toolchain, query.ToolchainLock,
                     cancellationToken);
         }
         else if (query.ToolchainLock is not null)

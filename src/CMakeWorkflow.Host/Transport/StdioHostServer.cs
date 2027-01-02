@@ -28,9 +28,10 @@ internal static class StdioHostServer
     /// <param name="loggerFactory">Caller-owned diagnostic logger factory.</param>
     /// <param name="createTooling">Optional application-owned per-workspace tooling factory.</param>
     /// <param name="operations">Optional application-owned admission and recovery catalog.</param>
+    /// <param name="ecosystems">Optional application-owned project inspection and toolchain services.</param>
     /// <param name="ct">Private Host lifetime, linked to transport disconnect.</param>
     internal static async Task RunAsync(Stream input, Stream output, IWorkspaceAdministration? administration,
-        ILoggerFactory loggerFactory, Func<string, ToolingService>? createTooling, HostOperationComposition? operations, CancellationToken ct)
+        ILoggerFactory loggerFactory, Func<string, ToolingService>? createTooling, HostOperationComposition? operations, HostEcosystemServices? ecosystems, CancellationToken ct)
     {
         using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using FixCoordinator fixes = new();
@@ -43,7 +44,8 @@ internal static class StdioHostServer
             value => rpc.NotifyAsync("tooling/progress", value), lifetime.Token,
             fixes, value => rpc.NotifyAsync("tooling/fixProgress", value), durableExecutions: executions)
         {
-            WorkspaceAdministration = administration
+            WorkspaceAdministration = administration,
+            EcosystemServices = ecosystems
         };
         rpc.AddLocalRpcTarget(RpcTargetMetadata.FromShape<Protocol.IHostRpc>(), session, null);
         ILogger logger = loggerFactory.CreateLogger(typeof(StdioHostServer));

@@ -33,8 +33,8 @@ public static class HostServer
 
     internal static Task RunStdioAsync(Stream input, Stream output, IWorkspaceAdministration? administration,
         CancellationToken ct, ILoggerFactory? loggerFactory = null, Func<string, ToolingService>? createTooling = null,
-        HostOperationComposition? operations = null) =>
-        StdioHostServer.RunAsync(input, output, administration, loggerFactory ?? NullLoggerFactory.Instance, createTooling, operations, ct);
+        HostOperationComposition? operations = null, HostEcosystemServices? ecosystems = null) =>
+        StdioHostServer.RunAsync(input, output, administration, loggerFactory ?? NullLoggerFactory.Instance, createTooling, operations, ecosystems, ct);
 
     /// <summary>Serves a persistent local Host with at most 16 simultaneous clients.</summary>
     /// <remarks>
@@ -57,7 +57,7 @@ public static class HostServer
 
     internal static async Task RunAsync(string endpoint, IWorkspaceAdministration? administration, CancellationToken ct,
         HostResourceOptions? resources = null, ILoggerFactory? loggerFactory = null,
-        Func<string, ToolingService>? createTooling = null, HostOperationComposition? operations = null)
+        Func<string, ToolingService>? createTooling = null, HostOperationComposition? operations = null, HostEcosystemServices? ecosystems = null)
     {
         ILoggerFactory logging = loggerFactory ?? NullLoggerFactory.Instance;
         ILogger logger = logging.CreateLogger(typeof(HostServer));
@@ -89,7 +89,8 @@ public static class HostServer
                         value => rpc.NotifyAsync("tooling/progress", value), disconnected.Token,
                         fixes, value => rpc.NotifyAsync("tooling/fixProgress", value), durableExecutions: executions)
                     {
-                        WorkspaceAdministration = administration
+                        WorkspaceAdministration = administration,
+                        EcosystemServices = ecosystems
                     };
                     rpc.AddLocalRpcTarget(RpcTargetMetadata.FromShape<Protocol.IHostRpc>(), session, null);
                     rpc.Disconnected += (_, _) => disconnected.Cancel();

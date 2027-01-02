@@ -2,7 +2,6 @@ using CMakeWorkflow.Contracts.Node;
 using CMakeWorkflow.Contracts.DotNet;
 using CMakeWorkflow.Execution.Persistence;
 using CMakeWorkflow.Node.Tooling;
-using CMakeWorkflow.DotNet.ProjectModel;
 using CMakeWorkflow.Ecosystems;
 using CMakeWorkflow.DotNet.Tooling;
 using System.Text.Json;
@@ -13,6 +12,9 @@ namespace CMakeWorkflow.Host.Sessions;
 
 public sealed partial class DoctorSession
 {
+    internal HostEcosystemServices? EcosystemServices { get; init; }
+    private HostEcosystemServices ProjectServices => EcosystemServices ?? HostEcosystemServices.Default;
+
     public Task<DotNetProjectInspection> InspectDotNetProjectsAsync(DotNetProjectQuery request,
         CancellationToken cancellationToken) => ReadAsync(request, async (paths, ct) =>
     {
@@ -37,7 +39,7 @@ public sealed partial class DoctorSession
             }
 
             DotNetToolchainInstallation tools =
-                await new DotNetToolchainService().VerifyAsync(request.ToolchainLock, ct);
+                await ProjectServices.DotNetToolchains(null).VerifyAsync(request.ToolchainLock, ct);
             string cliHome = paths.Require(Path.Combine(paths.WorkspaceDirectory, ".cmakeworkflow", "dotnet-cli-home"));
             string packageStore =
                 paths.Require(Path.Combine(paths.WorkspaceDirectory, ".cmakeworkflow", "dotnet-packages"));
@@ -47,7 +49,7 @@ public sealed partial class DoctorSession
             environment = tools.CreateEnvironment(cliHome, packageStore);
         }
 
-        return await new DotNetEcosystemProvider().InspectAsync(workspace, request, executable, environment, ct);
+        return await ProjectServices.DotNet.InspectAsync(workspace, request, executable, environment, ct);
     }, cancellationToken);
 
     public Task<NodeProjectInspection> InspectNodeProjectsAsync(NodeProjectQuery request,
@@ -56,7 +58,7 @@ public sealed partial class DoctorSession
         _ = paths.Database(WorkflowLedgerPath.Resolve(paths.WorkspaceDirectory));
         using DurableAcceptanceStore store = new(paths.WorkspaceDirectory, readOnly: true);
         return await NodeHostInspection.InspectAsync(Guid.Parse(store.WorkspaceId), paths.WorkspaceDirectory, request,
-            ct);
+            ProjectServices.Node, ProjectServices.NodeToolchains, ct);
     }, cancellationToken);
 
     public Task<JsonElement> ExecutionReportAsync(OperationGetRequest request,

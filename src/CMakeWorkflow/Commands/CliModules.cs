@@ -10,6 +10,9 @@ using CMakeWorkflow.DotNet.ProjectModel;
 using CMakeWorkflow.Ecosystems;
 using CMakeWorkflow.History;
 using CMakeWorkflow.Host;
+using CMakeWorkflow.Host.Transport;
+using CMakeWorkflow.Node.Tooling;
+using CMakeWorkflow.DotNet.Tooling;
 using CMakeWorkflow.Node.ProjectModel;
 using CMakeWorkflow.PluginSdk;
 using CMakeWorkflow.Tooling;
@@ -31,7 +34,7 @@ internal abstract class CliModule(string id, params string[] dependencies) : IAp
     protected abstract void Register(IServiceCollection services);
 }
 
-internal sealed class ToolingCliModule() : CliModule("cmwf.cli.tooling")
+internal sealed class ToolingCliModule() : CliModule("cmwf.cli.tooling", ToolingPlatformModule.Metadata.Id)
 {
     protected override void Register(IServiceCollection services)
     {
@@ -93,7 +96,7 @@ internal sealed class NodeCliModule() : CliModule("cmwf.cli.node", "cmwf.cli.too
     {
         _ = services.AddSingleton<NodeEcosystemProvider>();
         _ = services.AddSingleton<IEcosystemProvider>(scope => scope.GetRequiredService<NodeEcosystemProvider>());
-        _ = services.AddScoped(scope => new NodeWorkspaceCommand(scope.GetRequiredService<NodeEcosystemProvider>()));
+        _ = services.AddScoped(scope => new NodeWorkspaceCommand(scope.GetRequiredService<NodeEcosystemProvider>(), scope.GetRequiredService<Func<string?, NodeToolchainService>>()));
         services.AddRoute("tooling node", (scope, args, ct) => scope.GetRequiredService<NodeWorkspaceCommand>().ToolingAsync(args, ct));
         services.AddRoute("tooling vscode", NodeWorkflowCommand.VsCodeAsync);
         services.AddRoute("workflow node", NodeWorkflowCommand.ExecuteAsync);
@@ -106,8 +109,8 @@ internal sealed class DotNetCliModule() : CliModule("cmwf.cli.dotnet", "cmwf.cli
     {
         _ = services.AddSingleton<DotNetEcosystemProvider>();
         _ = services.AddSingleton<IEcosystemProvider>(scope => scope.GetRequiredService<DotNetEcosystemProvider>());
-        _ = services.AddScoped(scope => new DotNetWorkspaceCommand(scope.GetRequiredService<DotNetEcosystemProvider>()));
-        services.AddRoute("tooling dotnet", DotNetWorkspaceCommand.ToolingAsync);
+        _ = services.AddScoped(scope => new DotNetWorkspaceCommand(scope.GetRequiredService<DotNetEcosystemProvider>(), scope.GetRequiredService<Func<string?, DotNetToolchainService>>()));
+        services.AddRoute("tooling dotnet", (scope, args, ct) => scope.GetRequiredService<DotNetWorkspaceCommand>().ToolingAsync(args, ct));
         services.AddRoute("workflow dotnet", DotNetWorkflowCommand.ExecuteAsync);
     }
 }

@@ -1,4 +1,5 @@
 using CMakeWorkflow.Core.Authority;
+using CMakeWorkflow.Host.Sessions;
 using CMakeWorkflow.Host.Transport;
 using CMakeWorkflow.Host.Workflows;
 using CMakeWorkflow.Tooling.Tools;
@@ -59,7 +60,8 @@ public static class HostCommand
             await HostServer.RunStdioAsync(input, output, administration, ct,
                 host.Services.GetRequiredService<ILoggerFactory>(),
                 host.Services.GetRequiredService<Func<string, ToolingService>>(),
-                host.Services.GetRequiredService<HostOperationComposition>());
+                host.Services.GetRequiredService<HostOperationComposition>(),
+                host.Services.GetRequiredService<HostEcosystemServices>());
             return 0;
         }
 

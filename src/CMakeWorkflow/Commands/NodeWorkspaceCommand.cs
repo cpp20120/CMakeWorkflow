@@ -8,7 +8,7 @@ using CMakeWorkflow.Storage.Documents.Workspaces;
 
 namespace CMakeWorkflow.Commands;
 
-internal sealed partial class NodeWorkspaceCommand(NodeEcosystemProvider node)
+internal sealed partial class NodeWorkspaceCommand(NodeEcosystemProvider node, Func<string?, NodeToolchainService> toolchains)
 {
     internal async Task<int> ProjectsAsync(EcosystemWorkspace scope, string[] options,
         CancellationToken cancellationToken)
@@ -88,8 +88,8 @@ internal sealed partial class NodeWorkspaceCommand(NodeEcosystemProvider node)
         return new(descriptor.Id.Value, root);
     }
 
-    private static NodeToolchainService Tools(WorkspaceCatalog catalog, string id, bool writable = false) =>
-        new(ManagedToolStorePath(catalog, id, writable));
+    private NodeToolchainService Tools(WorkspaceCatalog catalog, string id, bool writable = false) =>
+        toolchains(ManagedToolStorePath(catalog, id, writable));
 
     internal static string? ManagedToolStorePath(WorkspaceCatalog catalog, string id, bool writable = false)
     {

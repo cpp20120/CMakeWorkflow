@@ -1,4 +1,5 @@
 using CMakeWorkflow.Core.Authority;
+using CMakeWorkflow.Host.Sessions;
 using CMakeWorkflow.PluginSdk;
 using CMakeWorkflow.Host.Workflows;
 using Microsoft.Extensions.DependencyInjection;
@@ -49,7 +50,8 @@ internal sealed class PersistentHostTransportModule(string endpoint, IWorkspaceA
     public ModuleDescriptor Descriptor { get; } = new("cmwf.host.transport", new Version(1, 0), new Version(1, 0),
         [new(HostPolicyModule.Metadata.Id, HostPolicyModule.Metadata.Version),
             new(HostToolingModule.Metadata.Id, HostToolingModule.Metadata.Version),
-            new(HostOperationModule.Metadata.Id, HostOperationModule.Metadata.Version)]);
+            new(HostOperationModule.Metadata.Id, HostOperationModule.Metadata.Version),
+            new(HostEcosystemModule.Metadata.Id, HostEcosystemModule.Metadata.Version)]);
 
     public void Configure(IHostApplicationBuilder builder)
     {
@@ -69,7 +71,7 @@ internal sealed partial class PersistentHostService(
     IHostApplicationLifetime lifetime,
     ILogger<PersistentHostService> logger,
     ILoggerFactory loggerFactory,
-    Func<string, ToolingService> createTooling, HostOperationComposition operations) : BackgroundService
+    Func<string, ToolingService> createTooling, HostOperationComposition operations, HostEcosystemServices ecosystems) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -79,7 +81,7 @@ internal sealed partial class PersistentHostService(
         try
         {
             await HostServer.RunAsync(settings.Endpoint, settings.Administration, execution.Token, settings.Resources,
-                loggerFactory, createTooling, operations);
+                loggerFactory, createTooling, operations, ecosystems);
         }
         finally
         {

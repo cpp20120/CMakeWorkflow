@@ -4,6 +4,7 @@ using CMakeWorkflow.Client;
 using CMakeWorkflow.Client.Workflows;
 using CMakeWorkflow.Contracts.History;
 using CMakeWorkflow.Host.Transport;
+using HostEcosystemServices = CMakeWorkflow.Host.Sessions.HostEcosystemServices;
 using HostOperationComposition = CMakeWorkflow.Host.Workflows.HostOperationComposition;
 using CMakeWorkflow.Tooling.Tools;
 using Microsoft.Extensions.DependencyInjection;
@@ -85,7 +86,8 @@ public sealed class LocalDeveloperHost : IAsyncDisposable
         await HostServer.RunAsync(endpoint, null, ct,
             loggerFactory: host.Services.GetRequiredService<ILoggerFactory>(),
             createTooling: host.Services.GetRequiredService<Func<string, ToolingService>>(),
-            operations: host.Services.GetRequiredService<HostOperationComposition>());
+            operations: host.Services.GetRequiredService<HostOperationComposition>(),
+            ecosystems: host.Services.GetRequiredService<HostEcosystemServices>());
     }
 
     /// <summary>Waits for a finalized report or the end of scheduling by this local Host.</summary>

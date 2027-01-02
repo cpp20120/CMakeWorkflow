@@ -1,4 +1,9 @@
 using CMakeWorkflow.Framework;
+using CMakeWorkflow.DotNet.ProjectModel;
+using CMakeWorkflow.DotNet.Tooling;
+using CMakeWorkflow.Host.Sessions;
+using CMakeWorkflow.Node.ProjectModel;
+using CMakeWorkflow.Node.Tooling;
 using CMakeWorkflow.PluginSdk;
 using CMakeWorkflow.Profiling.Capture;
 using CMakeWorkflow.Host.Transport;
@@ -23,7 +28,7 @@ internal static class HostApplicationCompositionTests
             Check(ReferenceEquals(services.GetRequiredService<ILoggerFactory>(), borrowed), "borrowed logger identity");
             ModuleCatalog catalog = services.GetRequiredService<ModuleCatalog>();
             Check(catalog.Ordered.Select(module => module.Id).SequenceEqual(
-                ["cmwf.host.policy", "cmwf.host.tooling", "cmwf.host.workflow-services", "cmwf.host.operations"]), "private static composition");
+                ["cmwf.host.policy", "cmwf.tooling.platform", "cmwf.host.ecosystem", "cmwf.host.tooling", "cmwf.host.workflow-services", "cmwf.host.operations"]), "private static composition");
             HostOperationComposition operations = services.GetRequiredService<HostOperationComposition>();
             Check(operations.ResolveRecovery("workflow") is CMakeOperationDomain { ResumeExclusive: false } &&
                   operations.ResolveRecovery("process") is ProcessOperationDomain { ResumeExclusive: true },
@@ -36,6 +41,14 @@ internal static class HostApplicationCompositionTests
             downloads = services.GetRequiredService<HttpClient>();
             Check(downloads.Timeout == TimeSpan.FromMinutes(10) &&
                   downloads.DefaultRequestHeaders.UserAgent.ToString() == "CMakeWorkflow-Tooling/1.0", "download policy");
+            Check(ReferenceEquals(services.GetRequiredService<ICMakeInstaller>(), services.GetRequiredService<VerifiedCMakeInstaller>()),
+                "one verified installer owned by the shared platform composition");
+            HostEcosystemServices ecosystems = services.GetRequiredService<HostEcosystemServices>();
+            Check(ReferenceEquals(ecosystems.Node, services.GetRequiredService<NodeEcosystemProvider>()) &&
+                  ReferenceEquals(ecosystems.DotNet, services.GetRequiredService<DotNetEcosystemProvider>()) &&
+                  ReferenceEquals(ecosystems.NodeToolchains, services.GetRequiredService<Func<string?, NodeToolchainService>>()) &&
+                  ReferenceEquals(ecosystems.DotNetToolchains, services.GetRequiredService<Func<string?, DotNetToolchainService>>()),
+                "Host inspection uses the actual registered ecosystem and toolchain services");
             Func<string, ToolingService> factory = services.GetRequiredService<Func<string, ToolingService>>();
             Check(ReferenceEquals(factory, services.GetRequiredService<Func<string, ToolingService>>()), "one shared factory");
             Check(!ReferenceEquals(factory(Path.GetTempPath()), factory(Path.GetTempPath())), "per-workspace runtime instances");
@@ -56,7 +69,7 @@ internal static class HostApplicationCompositionTests
         using IHost persistent = HostApplicationComposition.CreateBuilder(
             new PersistentHostTransportModule("unused", null, new(1, 1, 0)), borrowed).Build();
         Check(persistent.Services.GetRequiredService<ModuleCatalog>().Ordered.Select(module => module.Id)
-            .SequenceEqual(["cmwf.host.policy", "cmwf.host.tooling", "cmwf.host.workflow-services", "cmwf.host.operations", "cmwf.host.transport"]),
+            .SequenceEqual(["cmwf.host.policy", "cmwf.tooling.platform", "cmwf.host.ecosystem", "cmwf.host.tooling", "cmwf.host.workflow-services", "cmwf.host.operations", "cmwf.host.transport"]),
             "persistent composition has same modules plus transport");
         Check(persistent.Services.GetServices<IHostedService>().OfType<PersistentHostService>().Count() == 1,
             "exactly one persistent transport");

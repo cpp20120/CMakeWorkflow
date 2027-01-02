@@ -1,4 +1,9 @@
 using CMakeWorkflow.Framework;
+using CMakeWorkflow.DotNet.ProjectModel;
+using CMakeWorkflow.DotNet.Tooling;
+using CMakeWorkflow.Host.Sessions;
+using CMakeWorkflow.Node.ProjectModel;
+using CMakeWorkflow.Node.Tooling;
 using CMakeWorkflow.CMake.Toolchains;
 using CMakeWorkflow.Profiling.Capture;
 using CMakeWorkflow.Profiling.Workflows;
@@ -27,8 +32,10 @@ internal static class HostApplicationComposition
             Args = []
         });
         IApplicationModule[] modules = transport is null
-            ? [new HostPolicyModule(borrowedLogger), new HostToolingModule(), new HostWorkflowServiceModule(), new HostOperationModule()]
-            : [new HostPolicyModule(borrowedLogger), new HostToolingModule(), new HostWorkflowServiceModule(), new HostOperationModule(), transport];
+            ? [new HostPolicyModule(borrowedLogger), new ToolingPlatformModule(), new HostToolingModule(), new HostEcosystemModule(),
+                new HostWorkflowServiceModule(), new HostOperationModule()]
+            : [new HostPolicyModule(borrowedLogger), new ToolingPlatformModule(), new HostToolingModule(), new HostEcosystemModule(),
+                new HostWorkflowServiceModule(), new HostOperationModule(), transport];
         _ = ApplicationComposition.Configure(builder, additionalModules is null ? modules : [.. modules, .. additionalModules]);
         return builder;
     }
@@ -57,19 +64,57 @@ internal sealed class HostPolicyModule(ILoggerFactory? borrowedLogger) : IApplic
     }
 }
 
-internal sealed class HostToolingModule : IApplicationModule
+internal sealed class ToolingPlatformModule : IApplicationModule
 {
-    internal static ModuleDescriptor Metadata { get; } = new("cmwf.host.tooling", new Version(1, 0), new Version(1, 0), []);
+    internal static ModuleDescriptor Metadata { get; } = new("cmwf.tooling.platform", new Version(1, 0), new Version(1, 0), []);
     public ModuleDescriptor Descriptor => Metadata;
 
     public void Configure(IHostApplicationBuilder builder)
     {
-        // Preserve the verified installer's long-lived, 10-minute download
-        // client and User-Agent. No network request or worker starts here.
+        // Shared by CLI and Host composition roots. Each root owns the same
+        // standard client/installer registrations for its lifetime.
         _ = builder.Services.AddSingleton(_ => VerifiedCMakeInstaller.CreateDownloadClient());
-        _ = builder.Services.AddSingleton<ICMakeInstaller, VerifiedCMakeInstaller>();
+        _ = builder.Services.AddSingleton<VerifiedCMakeInstaller>();
+        _ = builder.Services.AddSingleton<ICMakeInstaller>(services => services.GetRequiredService<VerifiedCMakeInstaller>());
+        _ = builder.Services.AddSingleton<Func<string?, NodeToolchainService>>(services =>
+        {
+            VerifiedCMakeInstaller installer = services.GetRequiredService<VerifiedCMakeInstaller>();
+            return store => new NodeToolchainService(store, installer);
+        });
+        _ = builder.Services.AddSingleton<Func<string?, DotNetToolchainService>>(services =>
+        {
+            VerifiedCMakeInstaller installer = services.GetRequiredService<VerifiedCMakeInstaller>();
+            return store => new DotNetToolchainService(store, installer);
+        });
+    }
+}
+
+internal sealed class HostToolingModule : IApplicationModule
+{
+    internal static ModuleDescriptor Metadata { get; } = new("cmwf.host.tooling", new Version(1, 0), new Version(1, 0),
+        [new(ToolingPlatformModule.Metadata.Id, ToolingPlatformModule.Metadata.Version)]);
+    public ModuleDescriptor Descriptor => Metadata;
+
+    public void Configure(IHostApplicationBuilder builder) =>
         _ = builder.Services.AddSingleton(services =>
             HostServer.CreateToolingFactory(services.GetRequiredService<ICMakeInstaller>()));
+}
+
+internal sealed class HostEcosystemModule : IApplicationModule
+{
+    internal static ModuleDescriptor Metadata { get; } = new("cmwf.host.ecosystem", new Version(1, 0), new Version(1, 0),
+        [new(ToolingPlatformModule.Metadata.Id, ToolingPlatformModule.Metadata.Version)]);
+    public ModuleDescriptor Descriptor => Metadata;
+
+    public void Configure(IHostApplicationBuilder builder)
+    {
+        _ = builder.Services.AddSingleton<NodeEcosystemProvider>();
+        _ = builder.Services.AddSingleton<DotNetEcosystemProvider>();
+        _ = builder.Services.AddSingleton(services => new HostEcosystemServices(
+            services.GetRequiredService<NodeEcosystemProvider>(),
+            services.GetRequiredService<DotNetEcosystemProvider>(),
+            services.GetRequiredService<Func<string?, NodeToolchainService>>(),
+            services.GetRequiredService<Func<string?, DotNetToolchainService>>()));
     }
 }
 
