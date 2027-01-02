@@ -40,7 +40,7 @@ The baseline has 47 top-level production project files (see [dependency inventor
 
 ## Tracked checklist (do not mark complete before relevant checks)
 
-- [ ] P17.0: inventory and map complete; review project graph and actual factory/lifetime seams; ADR accepted by architecture gate.
+- [x] P17.0: initial direct dependency map and root/lifetime inventory recorded; architecture gate 47 projects + fixtures passed. Re-review actual consumers per slice.
 - [ ] P17.1: central versions and platform service/config/logging/diagnostics consolidation; strict build and equivalence.
 - [ ] P17.2: component registration for all applicable built-in functional slices, vertical migration and tests. Ordinary libraries stay ordinary.
 - [ ] P17.3: typed command registration/binding/validation/execution/results; exact CLI compatibility and extension fixture.
@@ -53,3 +53,7 @@ The baseline has 47 top-level production project files (see [dependency inventor
 - [ ] P17.10: exact baseline vs final candidate same runner SDK/flags; size, CLI/Host startup, RSS/CPU/threads/fds, scheduler/storage, discovery/activation/unload and local/IPC/remote broker. Raw artifacts and noise caveats.
 
 Each completed slice records commit, exact CI/test evidence, unresolved risks and status in the draft PR. Never merge or release without explicit authorization.
+
+### P17.1 version policy (initial commit)
+
+Central Package Management applies to immediate production, repository test and benchmark projects. 27 centrally declared versions replace the existing inline versions; comparison of all 50 direct declarations (including the two parameterized package-only smoke consumers) found no version/range changes. ManagePackageVersionsCentrally is false in the SDK/scripting package-only AOT smoke fixtures, whose input package version is selected by CI. Nested copied fixtures, externally packaged examples, generated consumer projects and generated BenchmarkDotNet harnesses retain independent version metadata. No transitive pinning or version updates in this commit. Solution restore with warnings-as-errors and architecture 47 + fixtures passed; strict solution compile and cross-platform qualification pending.

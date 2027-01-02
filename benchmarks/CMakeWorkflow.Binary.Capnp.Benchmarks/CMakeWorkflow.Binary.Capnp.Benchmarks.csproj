@@ -7,6 +7,6 @@
     <ItemGroup>
         <ProjectReference Include="../../src/CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
         <ProjectReference Include="../../src/CMakeWorkflow.CMake/CMakeWorkflow.CMake.csproj"/>
-        <PackageReference Include="BenchmarkDotNet" Version="0.15.8"/>
+        <PackageReference Include="BenchmarkDotNet"/>
     </ItemGroup>
 </Project>

@@ -11,8 +11,8 @@
         <InternalsVisibleTo Include="CMakeWorkflow.Host.Tests"/>
         <InternalsVisibleTo Include="CMakeWorkflow.Workspace.Administration"/>
         <InternalsVisibleTo Include="CMakeWorkflow"/>
-        <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.0"/>
-        <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5"/>
+        <PackageReference Include="Microsoft.Data.Sqlite.Core"/>
+        <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3"/>
         <ProjectReference Include="../Capnp.Managed/Capnp.Managed.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.CMake/CMakeWorkflow.CMake.csproj"/>

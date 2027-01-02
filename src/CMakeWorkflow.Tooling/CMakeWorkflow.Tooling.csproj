@@ -8,7 +8,7 @@
     </PropertyGroup>
     <ItemGroup><InternalsVisibleTo Include="CMakeWorkflow.Node.Tooling"/><InternalsVisibleTo Include="CMakeWorkflow.DotNet.Tooling"/></ItemGroup>
     <ItemGroup>
-        <PackageReference Include="SharpCompress" Version="0.50.12"/>
+        <PackageReference Include="SharpCompress"/>
         <ProjectReference Include="../CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Binary.Capnp/CMakeWorkflow.Binary.Capnp.csproj"/>
         <InternalsVisibleTo Include="CMakeWorkflow.CMake.SourceTools"/>

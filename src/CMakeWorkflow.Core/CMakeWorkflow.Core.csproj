@@ -15,8 +15,8 @@
 
         <ProjectReference Include="../CMakeWorkflow.Execution.Evidence/CMakeWorkflow.Execution.Evidence.csproj"/>
         <ProjectReference Include="../CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj" />
-        <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.0"/>
-        <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5"/>
+        <PackageReference Include="Microsoft.Data.Sqlite.Core"/>
+        <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3"/>
     </ItemGroup>
 
   <ItemGroup>

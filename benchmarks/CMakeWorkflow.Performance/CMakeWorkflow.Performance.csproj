@@ -5,7 +5,7 @@
         <OutputType>Exe</OutputType>
     </PropertyGroup>
     <ItemGroup>
-        <PackageReference Include="BenchmarkDotNet" Version="0.15.8"/>
+        <PackageReference Include="BenchmarkDotNet"/>
         <ProjectReference Include="../../src/CMakeWorkflow.Host/CMakeWorkflow.Host.csproj"/>
         <ProjectReference Include="../../src/CMakeWorkflow.Client/CMakeWorkflow.Client.csproj"/>
         <ProjectReference Include="../../src/CMakeWorkflow.Hosting/CMakeWorkflow.Hosting.csproj"/>
