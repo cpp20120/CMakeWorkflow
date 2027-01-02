@@ -2,8 +2,13 @@
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
-        <IsPackable>false</IsPackable>
+        <IsPackable>true</IsPackable>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <Description>Headless component composition, validated dependency graph, metadata discovery and collectible plugin activation over Microsoft.Extensions.Hosting.</Description>
     </PropertyGroup>
+    <ItemGroup>
+        <None Update="README.md" Pack="true" PackagePath="/"/>
+    </ItemGroup>
     <ItemGroup>
         <PackageReference Include="Microsoft.Extensions.Hosting"/>
         <ProjectReference Include="../CMakeWorkflow.PluginSdk/CMakeWorkflow.PluginSdk.csproj"/>

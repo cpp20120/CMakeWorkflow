@@ -2,8 +2,13 @@
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
-        <IsPackable>false</IsPackable>
+        <IsPackable>true</IsPackable>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <Description>Optional Microsoft ServiceHub adapter for versioned binary MessagePack service rentals and caller-authenticated transports.</Description>
     </PropertyGroup>
+    <ItemGroup>
+        <None Update="README.md" Pack="true" PackagePath="/"/>
+    </ItemGroup>
     <ItemGroup>
         <PackageReference Include="Microsoft.ServiceHub.Framework"/>
         <PackageReference Include="Microsoft.VisualStudio.Composition"/>

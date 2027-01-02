@@ -116,3 +116,26 @@ expiry checks and an explicit peer service allowlist, not the global CA store.
 Rotate/revoke by changing the configured pin and closing existing connections.
 No network listener starts by default, and this read-only broker does not change
 the existing public workflow JSON-RPC endpoint or the binary IR/storage.
+
+### Independent preview consumption
+
+The four packages are packable together with matching preview versions:
+`CMakeWorkflow.PluginSdk`, `CMakeWorkflow.Framework`,
+`CMakeWorkflow.Framework.Mef`, `CMakeWorkflow.Framework.ServiceBroker`.
+The [standalone headless example](../../examples/framework/HeadlessApp) and
+[managed plugin](../../examples/plugins/ManagedCommands) have package references
+only. Pack the four projects with the same preview `PackageVersion` into a local
+feed, copy both example directories outside the repo, pass the matching
+`FrameworkPackageVersion` and `RestoreAdditionalProjectSources` to `dotnet
+publish` for the plugin and `dotnet run` for the headless app. The app expects the
+published plugin assembly path. No domain/GUI library or source checkout is
+required. These packages are provisional; do not infer stable SDK contracts from
+successful integration tests.
+
+A [mixed workflow provider](../../examples/plugins/MixedWorkflowProvider) uses
+only the preview PluginSdk and existing domain Contracts package. Register a keyed
+`IApplicationCommand<TextCommandRequest, DockerWorkflowDefinition>` in a trusted
+module, then invoke `plugin compose-binary MODULE PROVIDER MIN_VERSION OUTPUT
+--assembly TRUSTED_ASSEMBLY -- ARG ...`. The app drains the plugin and validates
+and writes the existing Cap'n Proto graph; execution is a separate explicit
+`workflow docker run` using the existing immutable admission/recovery path.

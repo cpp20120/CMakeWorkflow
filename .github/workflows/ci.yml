@@ -438,6 +438,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Scripting pack failed: $LASTEXITCODE" }
           dotnet pack src/CMakeWorkflow.PluginSdk -c Release -p:Version=$env:SDK_VERSION -p:PackageVersion=$env:SDK_VERSION -p:TreatWarningsAsErrors=true -o out/sdk-packages
           if ($LASTEXITCODE -ne 0) { throw "Plugin SDK pack failed" }
+          foreach ($package in @("Framework", "Framework.Mef", "Framework.ServiceBroker")) {
+            dotnet pack "src/CMakeWorkflow.$package" -c Release -p:Version=$env:SDK_VERSION -p:PackageVersion=$env:SDK_VERSION -p:TreatWarningsAsErrors=true -o out/sdk-packages
+            if ($LASTEXITCODE -ne 0) { throw "$package preview pack failed" }
+          }
       - name: Load trusted IL and ReadyToRun authoring plugins from NuGet
         shell: pwsh
         run: |
@@ -468,6 +472,26 @@ jobs:
             if ($LASTEXITCODE -ne 0 -or $count -ne '2') { throw "Second keyed command selection failed: $count" }
             & "out/native/${{ matrix.executable }}" plugin invoke sample.commands sample.join 2.0 --assembly $plugin
             if ($LASTEXITCODE -eq 0) { throw "Incompatible version admitted" }
+          } finally {
+            Remove-Item $external -Recurse -Force -ErrorAction SilentlyContinue
+          }
+      - name: Independent packaged headless application and externally compiled plugin
+        shell: pwsh
+        run: |
+          $packages = (Resolve-Path out/sdk-packages).Path
+          $external = Join-Path ([System.IO.Path]::GetTempPath()) ("cmwf-headless-" + [Guid]::NewGuid().ToString("N"))
+          New-Item -ItemType Directory -Path $external | Out-Null
+          try {
+            Copy-Item examples/framework/HeadlessApp "$external/app" -Recurse
+            Copy-Item examples/plugins/ManagedCommands "$external/plugin" -Recurse
+            dotnet publish "$external/plugin/ManagedCommands.csproj" -c Release --no-self-contained "-p:FrameworkPackageVersion=$env:SDK_VERSION" "-p:RestoreAdditionalProjectSources=$packages" -warnaserror -o "$external/published"
+            if ($LASTEXITCODE -ne 0) { throw "External plugin publish failed" }
+            dotnet run --project "$external/app/HeadlessApp.csproj" -c Release "-p:FrameworkPackageVersion=$env:SDK_VERSION" "-p:RestoreAdditionalProjectSources=$packages" -p:TreatWarningsAsErrors=true -- "$external/published/ManagedCommands.dll"
+            if ($LASTEXITCODE -ne 0) { throw "Independent headless application failed" }
+            $assets = Get-Content "$external/app/obj/project.assets.json" -Raw | ConvertFrom-Json
+            $cmwfPackages = @($assets.libraries.PSObject.Properties.Name | Where-Object { $_ -like 'CMakeWorkflow.*' } | ForEach-Object { ($_ -split '/')[0] } | Sort-Object -Unique)
+            $allowed = @('CMakeWorkflow.Framework', 'CMakeWorkflow.Framework.Mef', 'CMakeWorkflow.Framework.ServiceBroker', 'CMakeWorkflow.PluginSdk') | Sort-Object
+            if (Compare-Object $allowed $cmwfPackages) { throw "Domain dependency in independent framework packaging: $cmwfPackages" }
           } finally {
             Remove-Item $external -Recurse -Force -ErrorAction SilentlyContinue
           }

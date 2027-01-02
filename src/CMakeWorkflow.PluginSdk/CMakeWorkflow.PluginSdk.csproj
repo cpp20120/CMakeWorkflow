@@ -3,7 +3,12 @@
         <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <IsPackable>true</IsPackable>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <Description>Provisional versioned contracts for headless modules and trusted authoring/command extensions.</Description>
     </PropertyGroup>
+    <ItemGroup>
+        <None Update="README.md" Pack="true" PackagePath="/"/>
+    </ItemGroup>
     <ItemGroup>
         <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions"/>
     </ItemGroup>
