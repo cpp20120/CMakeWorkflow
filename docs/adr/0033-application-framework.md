@@ -120,3 +120,21 @@ honors the Host cancellation token. The regression creates and closes the
 first Windows client before starting its accept, then verifies a new client
 can connect and transfer bytes. This does not change RPC, scheduler or ledger
 contracts; the production comparison is rerun for the corrected tree.
+
+## Process observation ownership qualification correction
+
+The macOS resource-governance integration exposed a pre-existing concurrency
+hazard in the process backend. A resource sampler refreshed the very
+`System.Diagnostics.Process` instance whose lifecycle owner awaited exit
+and read the exit code. The [.NET 10 implementation of Refresh](https://github.com/dotnet/runtime/blob/v10.0.16/src/libraries/System.Diagnostics.Process/src/System/Diagnostics/Process.cs)
+clears its cached exited state; concurrently reading exit information is
+therefore unsafe. The sampler now receives the PID and birth identity as
+values, not the owner's Process. Linux observations check the root start
+counter before traversing procfs; other platforms acquire a fresh independent
+Process view, verify the birth token and observe only that view. No cached
+exit state is shared with lifecycle supervision. Missing/changed identity
+ends sampling rather than attributing another process. Resource telemetry
+remains best-effort; exact child exit codes and failure propagation remain
+strict. The backend regression includes concurrent groups of short children
+with distinct nonzero exits across sampling intervals and checks exact
+completion evidence. No scheduler, durable ledger or wire contract changes.

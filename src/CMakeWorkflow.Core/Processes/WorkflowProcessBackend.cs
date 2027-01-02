@@ -84,7 +84,7 @@ internal static class WorkflowProcessBackend
             return new(null, new IOException("Process.Start returned null."));
         }
 
-        ProcessResourceSampler resources = new(process);
+        ProcessResourceSampler resources = new(process.Id);
         using CancellationTokenSource resourceStop = new();
         Task resourceTask = Task.CompletedTask;
         WindowsProcessJob? windowsJob = null;
@@ -111,17 +111,23 @@ internal static class WorkflowProcessBackend
             windowsJob = OperatingSystem.IsWindows() ? WindowsProcessJob.Attach(process) : null;
 #pragma warning restore CA2000
 
+            string? birthToken;
             if (specification.Observe is { } observer)
             {
                 observer(new(LifecycleStage.Started));
                 long? started = TryReadStartTicks(process);
-                if (started is not null && ReadBirthToken(process) is { } token)
+                birthToken = ReadBirthToken(process);
+                if (started is not null && birthToken is { } token)
                 {
                     observer(new(LifecycleStage.IdentityObserved, process.Id, started, BirthToken: token));
                 }
             }
+            else
+            {
+                birthToken = ReadBirthToken(process);
+            }
 
-            resourceTask = resources.ObserveAsync(resourceStop.Token);
+            resourceTask = resources.ObserveAsync(birthToken, resourceStop.Token);
 
 #pragma warning disable CA2000 // These handles transfer into the monitored cleanup path, which stops workers and aggregates disposal failures.
             CancellationTokenSource heartbeatCancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);

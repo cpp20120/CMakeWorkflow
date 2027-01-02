@@ -458,6 +458,9 @@ internal static class WorkflowProcessTestWorker
                 }
 
                 return 0;
+            case "sample-exit":
+                await Task.Delay(int.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture));
+                return int.Parse(args[2], System.Globalization.CultureInfo.InvariantCulture);
             case "resource-burn":
                 {
                     byte[] resident = new byte[32 * 1024 * 1024];
