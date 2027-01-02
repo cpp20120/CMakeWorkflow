@@ -12,6 +12,7 @@ try
 {
     string root = temp.FullName;
     WorkspaceCatalog catalog = WorkspaceCatalogAccess.Open(Path.Combine(root, "catalog"));
+    LocalWorkspaceAdministration administration = new(catalog);
     TenantId tenant = new(Guid.NewGuid());
     PrincipalId owner = new(Guid.NewGuid());
     WorkspaceDescriptor workspace = (await catalog.CreateAsync(Guid.NewGuid(), tenant, owner, "archived workspace", ct)).Descriptor;
@@ -38,33 +39,35 @@ try
     catalog.UpgradeCollection(ct);
     catalog.UpgradeCollectionExecution(ct);
     catalog.UpgradeLifecycle(ct);
-    LifecycleCapabilities capabilities = WorkspaceLifecycleService.Capabilities(catalog, workspace.Id);
+    LifecycleCapabilities capabilities = administration.GetLifecycleCapabilities(workspace.Id);
     Check(capabilities.Domains.Length == 2 && capabilities.Domains.All(x => x.ArchiveCapability == "StandaloneDocumentStore"),
         "Standalone native capability discovery");
 
     string archive = Path.Combine(root, "archive");
     string archivePlan = Path.Combine(root, "archive.capnp");
     Guid archiveId = Guid.NewGuid();
-    await RefuseAsync<InvalidOperationException>(() => WorkspaceLifecycleService.PlanArchiveAsync(catalog, workspace.Id,
+    await RefuseAsync<InvalidOperationException>(() => administration.PlanArchiveOfflineAsync(workspace.Id,
         Path.Combine(storage[0], "nested"), archivePlan, archiveId, ct));
-    LifecyclePlanProjection plan = await WorkspaceLifecycleService.PlanArchiveAsync(catalog, workspace.Id, archive, archivePlan, archiveId, ct);
+    LifecyclePlanProjection plan = await administration.PlanArchiveOfflineAsync(workspace.Id, archive, archivePlan, archiveId, ct);
+    await RefuseAsync<InvalidDataException>(() => administration.ApplyLifecycleOfflineAsync(WorkspaceLifecycleKind.None,
+        archivePlan, plan.Sha256, archiveId, ct));
     Check(!Directory.Exists(archive) && catalog.InspectLifecycle(workspace.Id).PendingOperation is null,
         "Plan-only did not publish archive or admit intent");
-    await RefuseAsync<InvalidDataException>(() => WorkspaceLifecycleService.ApplyFileAsync(catalog, WorkspaceLifecycleKind.Archive,
+    await RefuseAsync<InvalidDataException>(() => administration.ApplyLifecycleOfflineAsync( WorkspaceLifecycleKind.Archive,
         archivePlan, new string('0', 64), archiveId, ct));
-    WorkspaceLifecycleReceipt published = await WorkspaceLifecycleService.ApplyFileAsync(catalog, WorkspaceLifecycleKind.Archive,
+    WorkspaceLifecycleReceipt published = await administration.ApplyLifecycleOfflineAsync( WorkspaceLifecycleKind.Archive,
         plan.Path, plan.Sha256, archiveId, ct);
-    Check(published == await WorkspaceLifecycleService.ApplyFileAsync(catalog, WorkspaceLifecycleKind.Archive,
+    Check(published == await administration.ApplyLifecycleOfflineAsync( WorkspaceLifecycleKind.Archive,
         plan.Path, plan.Sha256, archiveId, ct) && published == catalog.InspectLifecycleReceipt(archiveId),
         "Archive durable receipt replay");
-    LifecycleArchiveVerification verified = await WorkspaceLifecycleService.VerifyAsync(archive, plan.Sha256, ct);
+    LifecycleArchiveVerification verified = await administration.VerifyArchiveAsync(archive, plan.Sha256, ct);
     Check(verified.Roots == 2 && verified.Workspace == workspace.Id && verified.MatchingRuntime,
         "Archive native inventory verification");
 
     Guid retireId = Guid.NewGuid();
-    LifecyclePlanProjection retirement = await WorkspaceLifecycleService.PlanTransitionAsync(catalog, WorkspaceLifecycleKind.Retirement,
+    LifecyclePlanProjection retirement = await administration.PlanRetirementOfflineAsync(
         archive, plan.Sha256, Path.Combine(root, "retire.capnp"), retireId, ct);
-    _ = await WorkspaceLifecycleService.ApplyFileAsync(catalog, WorkspaceLifecycleKind.Retirement, retirement.Path, retirement.Sha256, retireId, ct);
+    _ = await administration.ApplyLifecycleOfflineAsync( WorkspaceLifecycleKind.Retirement, retirement.Path, retirement.Sha256, retireId, ct);
     WorkspaceLifecycleStatus retired = catalog.InspectLifecycle(workspace.Id);
     Check(retired.State == WorkspaceLifecycleState.Retired && retired.Workspace.Revision.Value == workspace.Revision.Value + 1,
         "Retirement preserved identity/revision");
@@ -76,23 +79,21 @@ try
     }
 
     Guid restoreId = Guid.NewGuid();
-    await RefuseAsync<ArgumentOutOfRangeException>(() => WorkspaceLifecycleService.PlanTransitionAsync(catalog, WorkspaceLifecycleKind.None,
-        archive, plan.Sha256, Path.Combine(root, "invalid.capnp"), restoreId, ct));
-    LifecyclePlanProjection restoration = await WorkspaceLifecycleService.PlanTransitionAsync(catalog, WorkspaceLifecycleKind.Restore,
+    LifecyclePlanProjection restoration = await administration.PlanRestoreOfflineAsync(
         archive, plan.Sha256, Path.Combine(root, "restore.capnp"), restoreId, ct);
     _ = Directory.CreateDirectory(storage[0]);
     string divergent = Path.Combine(storage[0], "later-work.txt");
     await File.WriteAllTextAsync(divergent, "later work", ct);
-    await RefuseAsync<InvalidDataException>(() => WorkspaceLifecycleService.ApplyFileAsync(catalog, WorkspaceLifecycleKind.Restore,
+    await RefuseAsync<InvalidDataException>(() => administration.ApplyLifecycleOfflineAsync( WorkspaceLifecycleKind.Restore,
         restoration.Path, restoration.Sha256, restoreId, ct));
     Check(await File.ReadAllTextAsync(divergent, ct) == "later work", "Divergent destination left intact");
     File.Delete(divergent);
     Directory.Delete(storage[0]);
 
-    WorkspaceLifecycleReceipt restoredReceipt = await WorkspaceLifecycleService.ApplyFileAsync(catalog, WorkspaceLifecycleKind.Restore,
+    WorkspaceLifecycleReceipt restoredReceipt = await administration.ApplyLifecycleOfflineAsync( WorkspaceLifecycleKind.Restore,
         restoration.Path, restoration.Sha256, restoreId, ct);
-    Check(restoredReceipt == await WorkspaceLifecycleService.ResumeAsync(catalog, restoreId, ct) &&
-        restoredReceipt == await WorkspaceLifecycleService.ApplyFileAsync(catalog, WorkspaceLifecycleKind.Restore,
+    Check(restoredReceipt == await administration.ResumeRestoreOfflineAsync( restoreId, ct) &&
+        restoredReceipt == await administration.ApplyLifecycleOfflineAsync( WorkspaceLifecycleKind.Restore,
             restoration.Path, restoration.Sha256, restoreId, ct), "Restore resume/replay exact receipt");
     WorkspaceLifecycleStatus restored = catalog.InspectLifecycle(workspace.Id);
     Check(restored.Workspace == (workspace with { Revision = new(workspace.Revision.Value + 2) }) &&
@@ -107,7 +108,7 @@ try
     await catalog.VerifyAsync(workspace.Id, ct);
     string payload = Directory.EnumerateFiles(Path.Combine(archive, "root-0", "blobs")).First();
     await File.WriteAllTextAsync(payload, "changed", ct);
-    await RefuseAsync<InvalidDataException>(() => WorkspaceLifecycleService.VerifyAsync(archive, plan.Sha256, ct));
+    await RefuseAsync<InvalidDataException>(() => administration.VerifyArchiveAsync(archive, plan.Sha256, ct));
     Console.WriteLine("PASS package-only offline workspace catalog authority, archive/verify, retirement, restore, divergent destination refusal and durable receipt replay.");
 }
 finally

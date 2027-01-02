@@ -11,7 +11,7 @@ namespace CMakeWorkflow.Developer.Workspaces;
 /// <remarks>The supplied catalog is the existing workspace authority. The service uses existing lifecycle,
 /// storage ownership and quiescence boundaries; plans never authorize the later apply. Only exact approved
 /// file plans or an already admitted restore can mutate lifecycle state.</remarks>
-public static class WorkspaceLifecycleService
+internal static class WorkspaceLifecycleService
 {
     public static LifecycleCapabilities Capabilities(WorkspaceCatalog catalog, WorkspaceId id)
     {

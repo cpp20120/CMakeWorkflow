@@ -84,9 +84,9 @@ internal sealed class WorkspaceCommand(NodeWorkspaceCommand node, DotNetWorkspac
     private static int Probe(string kind, string path)
     {
         WorkspaceStorageKind storage = ParseEnum<WorkspaceStorageKind>(kind);
-        string location = WorkspaceStorageProbe.Canonical(path);
-        (string schema, WorkspaceStorageCapabilities capabilities) = WorkspaceStorageProbe.Observe(storage, location);
-        return Write(new WorkspaceProbeProjection(1, storage.ToString(), location, schema, capabilities.ToString()),
+        WorkspaceStorageObservation observation = LocalWorkspaceAdministration.ProbeStorageOffline(storage, path);
+        return Write(new WorkspaceProbeProjection(1, observation.Kind.ToString(), observation.Location,
+            observation.Schema, observation.Capabilities.ToString()),
             WorkspaceJson.Default.WorkspaceProbeProjection);
     }
 
@@ -116,20 +116,18 @@ internal sealed class WorkspaceCommand(NodeWorkspaceCommand node, DotNetWorkspac
         string planPath, Guid operation,
         CancellationToken ct)
     {
-        AdoptionReview reviewed =
-            await WorkspaceAdoptionService.PlanAsync(catalog, id, deployment, planPath, operation, ct);
-        WorkspaceAdoptionPlan plan = reviewed.Plan;
-        return Write(new WorkspacePlanProjection(1, WorkspaceIdentity.Encode(plan.Catalog), Format(id),
-                plan.ExpectedRevision.Value,
-                WorkspaceIdentity.Encode(plan.Operation), plan.Deployment, plan.LegacyId, plan.Epoch, reviewed.Path,
-                reviewed.Sha256,
-                plan.Fingerprint, [.. reviewed.ExternalRoots], [.. plan.Bindings.Select(Project)]),
+        WorkspaceAdoptionPlanReview reviewed =
+            await new LocalWorkspaceAdministration(catalog).PlanAdoptionOfflineAsync(id, deployment, planPath, operation, ct);
+        return Write(new WorkspacePlanProjection(1, WorkspaceIdentity.Encode(reviewed.Catalog), Format(id),
+                reviewed.ExpectedRevision.Value,
+                WorkspaceIdentity.Encode(reviewed.Operation), reviewed.Deployment, reviewed.LegacyExecutionId, reviewed.LedgerEpoch,
+                reviewed.Path, reviewed.Sha256, reviewed.InventorySha256, [.. reviewed.ExternalRoots], [.. reviewed.Bindings.Select(Project)]),
             WorkspaceJson.Default.WorkspacePlanProjection);
     }
 
     private static async Task<int> ApplyAsync(WorkspaceCatalog catalog, string planPath, string approval,
         CancellationToken ct) =>
-        Write(Project(await WorkspaceAdoptionService.ApplyAsync(catalog, planPath, approval, ct)),
+        Write(Project(await new LocalWorkspaceAdministration(catalog).ApplyAdoptionOfflineAsync(planPath, approval, ct)),
             WorkspaceJson.Default.WorkspaceMutationProjection);
 
     private static async Task<int> VerifyAsync(WorkspaceCatalog catalog, WorkspaceId workspace, CancellationToken ct)
@@ -164,7 +162,7 @@ internal sealed class WorkspaceCommand(NodeWorkspaceCommand node, DotNetWorkspac
         WorkspaceIdentity.Encode(binding.Domain.Tenant.Value),
         WorkspaceIdentity.Encode(binding.Domain.Authority.Value), binding.Domain.ShareContract);
 
-    private static WorkspacePlanBindingProjection Project(AdoptionBinding binding) => new(
+    private static WorkspacePlanBindingProjection Project(WorkspaceAdoptionBindingView binding) => new(
         WorkspaceIdentity.Encode(binding.Id.Value),
         WorkspaceIdentity.Encode(binding.Domain.Value), binding.Kind.ToString(), binding.Location, binding.Schema,
         binding.Capabilities.ToString(), nameof(WorkspaceStorageMode.Dedicated));

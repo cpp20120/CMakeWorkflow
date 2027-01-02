@@ -177,3 +177,25 @@ restore resume/replay and tamper rejection. Strict WAE Workspace.Administration,
 Application and CLI builds plus architecture 48/48 passed locally.
 Fault-interrupted restore and remote/persistent Host modes remain full CI
 qualification; no CLI-only functionality was removed.
+
+### P18.2 slice: consolidate offline Workspace administration
+
+The preexisting LocalWorkspaceAdministration facade now exposes canonical
+retention plan publication/approved application, exact policy revision lookup,
+pin/lease observation at a single injected clock, detailed graph scope,
+fail-closed generation matching and policy evaluation. Existing collection
+planning, approval, execution and recovery APIs are used directly by the CLI;
+typed storage probing and adoption review use the same authority facade.
+Lifecycle calls are likewise consolidated on the existing facade, with the
+native lifecycle engine kept internal instead of adding a second exposed API.
+
+Independent WorkspaceRetentionController package-only verification passed
+canonical policy bytes, no overwrite and bad digest refusal, exact activation,
+pin/lease observation including clock rollback, incomplete raw graph with
+unresolved policy evidence, generation mismatch refusal, coordinated approved
+collection, mapped-reader fence, exact native deletion and receipt/resume
+replay. Existing native collection planning/execution CLI acceptance passed.
+WorkspaceLifecycleController rerun through the consolidated facade passed.
+Strict Workspace.Administration/Application/CLI builds, architecture and
+53 historical CLI cases passed. Cross-platform/fault/remote and remaining
+individual parity cases are still required.

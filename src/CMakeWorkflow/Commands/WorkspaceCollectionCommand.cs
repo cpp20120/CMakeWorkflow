@@ -21,12 +21,7 @@ internal static partial class WorkspaceCollectionCommand
             ApplyExecutionAsync(catalog, plan, sha, new(WorkspaceIdentity.Parse(operation)),
                 WorkspaceIdentity.Parse(approval), ct),
         ["migrate", "--offline"] => Task.FromResult(Migrate(catalog, ct)),
-        ["capabilities", string workspace] => Task.FromResult(Write(new CollectionCapabilities(1,
-                CollectionPlanner.Capability,
-                [
-                    .. catalog.ListStorage(Workspace(workspace)).Select(static binding =>
-                        new CollectionDomainCapability(binding.Domain, CollectionPlanner.Supports(binding.Domain)))
-                ]),
+        ["capabilities", string workspace] => Task.FromResult(Write(new LocalWorkspaceAdministration(catalog).GetCollectionCapabilities(Workspace(workspace)),
             WorkspaceCollectionJson.Default.CollectionCapabilities)),
         ["inspect" or "candidates", string workspace, .. string[] options] =>
             InspectAsync(catalog, Parse(workspace, options), args[0] == "candidates", null, ct),
@@ -35,7 +30,7 @@ internal static partial class WorkspaceCollectionCommand
                 new(new(WorkspaceIdentity.Parse(domain)), WorkspaceGraphCommand.ParseKind(kind), resource), ct),
         ["plan", string workspace, string path, "--operation", string operation, .. string[] options] =>
             PlanAsync(catalog, Parse(workspace, options), path, WorkspaceIdentity.Parse(operation), ct),
-        ["show", string path] => ShowAsync(path, ct),
+        ["show", string path] => ShowAsync(catalog, path, ct),
         [
                 "approve", string path, "--plan-sha", string sha, "--operation", string operation, "--principal",
                 string principal
@@ -61,33 +56,33 @@ internal static partial class WorkspaceCollectionCommand
     private static async Task<int> InspectAsync(WorkspaceCatalog catalog, CollectionObservationOptions options,
         bool showCandidates,
         ResourceIdentity? focus, CancellationToken ct) =>
-        Write(await WorkspaceCollectionService.InspectAsync(catalog, options, showCandidates, focus, ct),
+        Write(await new LocalWorkspaceAdministration(catalog).InspectCollectionOfflineAsync(options, showCandidates, focus, ct),
             WorkspaceCollectionJson.Default.CollectionInspection);
 
     private static async Task<int> PlanAsync(WorkspaceCatalog catalog, CollectionObservationOptions options,
         string destination, Guid operation, CancellationToken ct)
     {
         CollectionPublication result =
-            await WorkspaceCollectionService.PlanAsync(catalog, options, destination, operation, ct);
+            await new LocalWorkspaceAdministration(catalog).PlanCollectionOfflineAsync(options, destination, operation, ct);
         _ = Write(result, WorkspaceCollectionJson.Default.CollectionPublication);
         return result.Readiness == CollectionReadiness.Ready ? 0 : 1;
     }
 
-    private static async Task<int> ShowAsync(string path, CancellationToken ct) =>
-        Write(await WorkspaceCollectionService.ShowAsync(path, ct), WorkspaceCollectionJson.Default.CollectionReview);
+    private static async Task<int> ShowAsync(WorkspaceCatalog catalog, string path, CancellationToken ct) =>
+        Write(await new LocalWorkspaceAdministration(catalog).ShowCollectionAsync(path, ct), WorkspaceCollectionJson.Default.CollectionReview);
 
     private static async Task<int> ApproveAsync(WorkspaceCatalog catalog, string path, string sha, Guid operation,
         PrincipalId principal,
         CancellationToken ct) =>
-        Write(await WorkspaceCollectionService.ApproveAsync(catalog, path, sha, operation, principal, ct),
+        Write(await new LocalWorkspaceAdministration(catalog).ApproveCollectionAsync(path, sha, operation, principal, ct),
             WorkspaceCollectionJson.Default.CollectionReceipt);
 
     private static int Status(WorkspaceCatalog catalog, WorkspaceId id, string sha) =>
-        Write(WorkspaceCollectionService.Status(catalog, id, sha), WorkspaceCollectionJson.Default.CollectionReview);
+        Write(new LocalWorkspaceAdministration(catalog).GetCollection(id, sha), WorkspaceCollectionJson.Default.CollectionReview);
 
     private static async Task<int> VerifyAsync(WorkspaceCatalog catalog, string path, CancellationToken ct)
     {
-        CollectionValidation result = await WorkspaceCollectionService.VerifyAsync(catalog, path, ct);
+        CollectionValidation result = await new LocalWorkspaceAdministration(catalog).VerifyCollectionOfflineAsync(path, ct);
         _ = Write(result, WorkspaceCollectionJson.Default.CollectionValidation);
         return result.State == CollectionValidationState.Valid ? 0 : 1;
     }

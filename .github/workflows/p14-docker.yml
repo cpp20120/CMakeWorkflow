@@ -164,7 +164,7 @@ jobs:
       - name: Qualify typed plugin controller from independent NuGet packages
         shell: bash
         run: |
-          version=0.18.0-preview.local6
+          version=0.18.0-preview.local8
           feed="$PWD/out/p18-app-feed"
           mkdir -p "$feed"
           while IFS= read -r project; do
@@ -188,7 +188,7 @@ jobs:
       - name: Qualify typed script controller with real native workflow and durable replay
         shell: bash
         run: |
-          version=0.18.0-preview.local6
+          version=0.18.0-preview.local8
           feed="$PWD/out/p18-app-feed"
           export RestoreAdditionalProjectSources="$feed"
           external=$(mktemp -d)
@@ -211,7 +211,7 @@ jobs:
       - name: Qualify independent offline artifact-store SDK
         shell: bash
         run: |
-          version=0.18.0-preview.local6
+          version=0.18.0-preview.local8
           feed="$PWD/out/p18-app-feed"
           external=$(mktemp -d)
           cp -a examples/sdk/CasController/. "$external/"
@@ -220,7 +220,7 @@ jobs:
       - name: Qualify independent offline pipeline migration SDK
         shell: bash
         run: |
-          version=0.18.0-preview.local6
+          version=0.18.0-preview.local8
           feed="$PWD/out/p18-app-feed"
           external=$(mktemp -d)
           cp -a examples/sdk/PipelineStorageController/. "$external/"
@@ -229,9 +229,19 @@ jobs:
       - name: Qualify independent offline workspace lifecycle SDK
         shell: bash
         run: |
-          version=0.18.0-preview.local6
+          version=0.18.0-preview.local8
           feed="$PWD/out/p18-app-feed"
           external=$(mktemp -d)
           cp -a examples/sdk/WorkspaceLifecycleController/. "$external/"
           dotnet build "$external/WorkspaceLifecycleController.csproj" -c Release -m:1 -warnaserror "-p:ApplicationPackageVersion=$version" --source "$feed" --source https://api.nuget.org/v3/index.json
           dotnet "$external/bin/Release/net10.0/WorkspaceLifecycleController.dll"
+
+      - name: Qualify independent offline workspace retention and collection SDK
+        shell: bash
+        run: |
+          version=0.18.0-preview.local8
+          feed="$PWD/out/p18-app-feed"
+          external=$(mktemp -d)
+          cp -a examples/sdk/WorkspaceRetentionController/. "$external/"
+          dotnet build "$external/WorkspaceRetentionController.csproj" -c Release -m:1 -warnaserror "-p:ApplicationPackageVersion=$version" --source "$feed" --source https://api.nuget.org/v3/index.json
+          dotnet "$external/bin/Release/net10.0/WorkspaceRetentionController.dll"
