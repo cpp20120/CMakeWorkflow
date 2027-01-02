@@ -45,7 +45,10 @@ public sealed class PluginModuleCatalog
     {
         ArgumentNullException.ThrowIfNull(assemblyPaths);
         ArgumentNullException.ThrowIfNull(sharedContracts);
-        return Discover(assemblyPaths.Select(PluginAssemblyMetadata.Read).OfType<PluginModuleRegistration>(), sharedContracts);
+        using PluginDiagnostics.Operation observation = new("metadata-discovery");
+        PluginModuleCatalog result = Discover(assemblyPaths.Select(PluginAssemblyMetadata.Read).OfType<PluginModuleRegistration>(), sharedContracts);
+        observation.Complete();
+        return result;
     }
 
     public static PluginModuleCatalog Discover(IEnumerable<PluginModuleRegistration> registrations,

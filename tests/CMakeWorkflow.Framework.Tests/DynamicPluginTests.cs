@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using ApplicationFramework.TestContracts;
@@ -7,8 +9,28 @@ using CMakeWorkflow.PluginSdk;
 
 internal static class DynamicPluginTests
 {
+    private static readonly string[] DiagnosticOperations = ["metadata-discovery", "activation", "invocation", "drain-unload"];
     internal static async Task RunAsync()
     {
+        ConcurrentQueue<(string Name, ActivityStatusCode Status)> activities = new();
+        ConcurrentQueue<double> durations = new();
+        using ActivityListener listener = new()
+        {
+            ShouldListenTo = source => source.Name == "CMakeWorkflow.Framework.Plugins",
+            Sample = (ref _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activity => activities.Enqueue((activity.OperationName, activity.Status))
+        };
+        ActivitySource.AddActivityListener(listener);
+        using MeterListener metrics = new();
+        metrics.InstrumentPublished = (instrument, meterListener) =>
+        {
+            if (instrument.Meter.Name == "CMakeWorkflow.Framework.Plugins" && instrument.Name == "plugin.operation.duration")
+            {
+                meterListener.EnableMeasurementEvents(instrument);
+            }
+        };
+        metrics.SetMeasurementEventCallback<double>((_, duration, _, _) => durations.Enqueue(duration));
+        metrics.Start();
         string pluginA = Path.Combine(AppContext.BaseDirectory, "plugins", "a", "ApplicationFramework.PluginA.dll");
         string pluginB = Path.Combine(AppContext.BaseDirectory, "plugins", "b", "ApplicationFramework.PluginB.dll");
         Version v1 = new(1, 0);
@@ -123,6 +145,10 @@ internal static class DynamicPluginTests
         }
 
         await MefPluginTests.RunAsync();
+        Check(DiagnosticOperations.All(name =>
+            activities.Any(activity => activity.Name == name && activity.Status == ActivityStatusCode.Ok)), "Standard diagnostic activities observe all plugin control-plane operations");
+        Check(activities.Any(activity => activity.Status == ActivityStatusCode.Error) && durations.Count > 10 && durations.All(duration => duration >= 0),
+            "Diagnostic failure outcomes and elapsed metrics observed");
         Console.WriteLine("Dynamic plugin metadata, lazy activation, dependency isolation, scoped extensions, failure drain, legacy compatibility and collectible unload PASS");
     }
 
