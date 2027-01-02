@@ -28,6 +28,8 @@ try
         ["benchmark", "--help"], ["pack", "--help"], ["dagflow", "help"],
         ["mutation", "--help"], ["weak-memory", "--help"], ["fuzz", "--help"],
         ["context", "inspect"], ["context", "inspect", missing, "--json"],
+        ["context", "inspect", "@literal-path"], ["context", "inspect", "--"],
+        ["context", "inspect", "--help"], ["plugin", "author", missing, Path.Combine(root.FullName, "not-created.json")],
         ["workspace", "--catalog", catalog, "unknown"], ["workflow", "unknown"],
         ["workflow", "node", "tests", "failed", missing], ["workflow", "docker", "plan", root.FullName, missing],
         ["workflow", "dotnet", "plan", root.FullName, missing], ["target", "--help"]
@@ -108,6 +110,7 @@ static async Task<Observation> RunAsync(string cli, string workingDirectory, str
         WorkingDirectory = workingDirectory
     };
     info.Environment["CMAKEWORKFLOW_WORKSPACE_CATALOG"] = catalog;
+    info.Environment["CMAKEWORKFLOW_TOOL_STORE"] = Path.Combine(workingDirectory, "tools");
     if (managed)
     {
         info.ArgumentList.Add(cli);

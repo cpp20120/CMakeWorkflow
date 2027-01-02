@@ -55,4 +55,9 @@ internal static class CliRouteRegistration
     internal static void AddRoute(this IServiceCollection services, string name,
         Func<IServiceProvider, string[], CancellationToken, Task<int>> execute) =>
         _ = services.AddSingleton(new CliRoute(name, execute));
+
+    internal static void AddTypedRoute<TRequest, TResult>(this IServiceCollection services, string name,
+        Func<IApplicationCommand<TRequest, TResult>, string[], CancellationToken, Task<int>> bindAndInvoke) =>
+        services.AddRoute(name, (scope, args, ct) => bindAndInvoke(
+            scope.GetRequiredService<IApplicationCommand<TRequest, TResult>>(), args, ct));
 }

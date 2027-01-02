@@ -1,7 +1,5 @@
-using System.Text.Json;
 using CMakeWorkflow.Campaigns;
 using CMakeWorkflow.CMake.Build;
-using CMakeWorkflow.CMake.Serialization;
 using CMakeWorkflow.CMake.Toolchains;
 using CMakeWorkflow.Core;
 using CMakeWorkflow.Profiling.Capture;
@@ -63,20 +61,9 @@ internal sealed class CMakeCliModule() : CliModule("cmwf.cli.cmake", "cmwf.cli.t
 
         services.AddRoute("project", ProjectSdkCommand.ExecuteAsync);
         services.AddRoute("target", TargetCommand.ExecuteAsync);
-        services.AddRoute("context inspect", (args, ct) => args switch
-        {
-            [string directory] => InspectContextAsync(directory, ct),
-            [string directory, "--json"] => InspectContextAsync(directory, ct),
-            _ => Task.FromResult(CliUsage.Write())
-        });
-    }
-
-    private static async Task<int> InspectContextAsync(string directory, CancellationToken ct)
-    {
-        ObservedBuildContext observed =
-            await CMakeInspection.InspectAsync(BuildTreeOwnership.CanonicalPath(directory), ct);
-        Console.WriteLine(JsonSerializer.Serialize(observed, WorkflowJson.Default.ObservedBuildContext));
-        return 0;
+        _ = services.AddScoped<IApplicationCommand<ContextInspectArguments, ObservedBuildContext>>(_ =>
+            new ContextInspectionCommand());
+        services.AddTypedRoute<ContextInspectArguments, ObservedBuildContext>("context inspect", TypedCliCommands.InspectAsync);
     }
 }
 
@@ -196,9 +183,8 @@ internal sealed class ScriptingCliModule() : CliModule("cmwf.cli.scripting", "cm
     protected override void Register(IServiceCollection services)
     {
         services.AddRoute("script", ScriptCommand.ExecuteAsync);
-        services.AddRoute("plugin author", (args, ct) => args is [string assembly, string output]
-            ? PluginCommand.AuthorAsync(assembly, output, ct)
-            : Task.FromResult(CliUsage.Write()));
+        _ = services.AddScoped<IApplicationCommand<PluginAuthorArguments, PluginAuthorResult>>(_ => new PluginCommand());
+        services.AddTypedRoute<PluginAuthorArguments, PluginAuthorResult>("plugin author", TypedCliCommands.AuthorAsync);
     }
 }
 

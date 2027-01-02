@@ -2,19 +2,23 @@ using System.Reflection;
 using System.Text.Json;
 using CMakeWorkflow.Contracts.Docker;
 using CMakeWorkflow.Framework;
+using CMakeWorkflow.PluginSdk;
 using CMakeWorkflow.Host.Execution;
 
 namespace CMakeWorkflow.Commands;
 
-internal static class PluginCommand
+internal sealed class PluginCommand : IApplicationCommand<PluginAuthorArguments, PluginAuthorResult>
 {
-    internal static async Task<int> AuthorAsync(string assembly, string output, CancellationToken cancellationToken)
+    public ApplicationCommandDescriptor Descriptor { get; } = new("plugin.author", new Version(1, 0), "Author a workflow through a trusted plugin");
+
+    public async Task<PluginAuthorResult> ExecuteAsync(PluginAuthorArguments request, CancellationToken cancellationToken)
     {
-        string path = Path.GetFullPath(output);
+        ArgumentNullException.ThrowIfNull(request);
+        string path = Path.GetFullPath(request.Output);
         DockerWorkflowDefinition graph;
         try
         {
-            graph = await PluginLoader.CreateAsync<DockerWorkflowDefinition>(assembly, cancellationToken);
+            graph = await PluginLoader.CreateAsync<DockerWorkflowDefinition>(request.Assembly, cancellationToken);
         }
         catch (Exception error) when (error is BadImageFormatException or ReflectionTypeLoadException
             or TargetInvocationException or MissingMethodException or TypeLoadException)
@@ -27,6 +31,6 @@ internal static class PluginCommand
         cancellationToken.ThrowIfCancellationRequested();
         await using FileStream stream = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         await stream.WriteAsync(bytes, cancellationToken);
-        return 0;
+        return new(0, path);
     }
 }
