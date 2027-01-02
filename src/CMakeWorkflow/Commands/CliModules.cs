@@ -194,6 +194,7 @@ internal sealed class ScriptingCliModule() : CliModule("cmwf.cli.scripting", "cm
         services.AddTypedRoute<PluginAuthorArguments, PluginAuthorResult>("plugin author", TypedCliCommands.AuthorAsync);
         services.AddRoute("plugin discover", PluginExtensionCommand.DiscoverAsync);
         services.AddRoute("plugin invoke", PluginExtensionCommand.InvokeAsync);
+        services.AddRoute("plugin compose-binary", PluginExtensionCommand.ComposeBinaryAsync);
     }
 }
 

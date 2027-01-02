@@ -123,3 +123,40 @@ jobs:
       - name: Run three build providers and the Compose integration gate
         working-directory: examples/docker/mixed
         run: dotnet ../../../src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll workflow docker run . mixed.json results mixed-ci --jobs 3
+
+  mixed-external-provider:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CMAKEWORKFLOW_TOOL_STORE: ${{ github.workspace }}/out/p17-tools
+      CMAKEWORKFLOW_ARTIFACT_CAS: ${{ github.workspace }}/out/p17-cas
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build src/CMakeWorkflow -c Release -warnaserror
+      - run: mkdir -p out/p17-tools out/p17-cas out/p17-feed
+      - run: cmake -S examples/docker/mixed/native -B examples/docker/mixed/build -G Ninja
+      # Existing explicit authoring fixture provisions the verified scoped toolchains.
+      # Its public JSON export supplies the lock IDs only; the external provider emits binary directly.
+      - run: dotnet run --file examples/scripting/docker/mixed.cs -c Release -- examples/docker/mixed --provision
+      - name: Pack SDK and independently build external workflow provider
+        shell: bash
+        run: |
+          for package in PluginSdk Contracts; do
+            dotnet pack "src/CMakeWorkflow.$package" -c Release --no-build -p:PackageVersion=0.17.0-preview.local3 -warnaserror -o out/p17-feed
+          done
+          external=$(mktemp -d)
+          cp -a examples/plugins/MixedWorkflowProvider/. "$external/"
+          dotnet publish "$external/MixedWorkflowProvider.csproj" -c Release -warnaserror --no-self-contained "-p:RestoreAdditionalProjectSources=$PWD/out/p17-feed" -o "$PWD/out/mixed-external-provider"
+      - name: Discover, activate, validate and execute external provider's binary mixed DAG
+        shell: bash
+        run: |
+          root="$PWD/examples/docker/mixed"
+          node=$(jq -r '.nodes[] | select(.id == "js") | .node.toolchainLock' "$root/mixed.json")
+          sdk=$(jq -r '.nodes[] | select(.id == "managed") | .dotNet.toolchainLock' "$root/mixed.json")
+          cli="$PWD/src/CMakeWorkflow/bin/Release/net10.0/CMakeWorkflow.dll"
+          dotnet "$cli" plugin compose-binary sample.mixed sample.mixed.compose 1.0 "$root/external.capnp" --assembly "$PWD/out/mixed-external-provider/MixedWorkflowProvider.dll" -- "$root" "$node" "$sdk"
+          test "$(od -An -tu1 -N1 "$root/external.capnp" | tr -d ' ')" = 0
+          dotnet "$cli" workflow docker run "$root" "$root/external.capnp" "$root/results-external" mixed-external-ci --jobs 3

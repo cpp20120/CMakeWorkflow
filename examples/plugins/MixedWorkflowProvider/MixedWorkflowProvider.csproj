@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <FrameworkPackageVersion Condition="'$(FrameworkPackageVersion)' == ''">0.17.0-preview.local3</FrameworkPackageVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CMakeWorkflow.PluginSdk" Version="$(FrameworkPackageVersion)" />
+    <PackageReference Include="CMakeWorkflow.Contracts" Version="$(FrameworkPackageVersion)" />
+    <AssemblyMetadata Include="cmwf.module.id" Value="sample.mixed" />
+    <AssemblyMetadata Include="cmwf.module.version" Value="1.0" />
+    <AssemblyMetadata Include="cmwf.module.contract" Value="1.0" />
+  </ItemGroup>
+</Project>
