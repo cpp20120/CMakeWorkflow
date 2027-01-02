@@ -7,6 +7,9 @@
         <DefineConstants>$(DefineConstants);PLUGIN_A</DefineConstants>
     </PropertyGroup>
     <ItemGroup>
+        <AssemblyMetadata Include="cmwf.module.id" Value="a"/>
+        <AssemblyMetadata Include="cmwf.module.version" Value="1.0"/>
+        <AssemblyMetadata Include="cmwf.module.contract" Value="1.0"/>
         <Compile Include="../Plugin.cs" Link="Plugin.cs"/>
         <ProjectReference Include="../../../../src/CMakeWorkflow.PluginSdk/CMakeWorkflow.PluginSdk.csproj"/>
         <ProjectReference Include="../Contracts/Contracts.csproj"/>

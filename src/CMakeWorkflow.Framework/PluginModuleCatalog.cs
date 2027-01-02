@@ -38,6 +38,16 @@ public sealed class PluginModuleCatalog
 
     public ModuleCatalog Graph { get; }
 
+    /// <summary>Inspect explicit deployment assemblies without loading plugin code. Unmarked libraries are ignored.</summary>
+    /// <remarks>Only trusted paths may be supplied. Assembly metadata is a discovery hint, not an authorization or sandbox boundary.</remarks>
+    public static PluginModuleCatalog DiscoverAssemblies(IEnumerable<string> assemblyPaths,
+        IEnumerable<Assembly> sharedContracts)
+    {
+        ArgumentNullException.ThrowIfNull(assemblyPaths);
+        ArgumentNullException.ThrowIfNull(sharedContracts);
+        return Discover(assemblyPaths.Select(PluginAssemblyMetadata.Read).OfType<PluginModuleRegistration>(), sharedContracts);
+    }
+
     public static PluginModuleCatalog Discover(IEnumerable<PluginModuleRegistration> registrations,
         IEnumerable<Assembly> sharedContracts)
     {

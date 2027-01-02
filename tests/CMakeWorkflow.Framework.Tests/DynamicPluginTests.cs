@@ -21,6 +21,14 @@ internal static class DynamicPluginTests
         Check(catalog.Graph.Ordered.Select(module => module.Id).SequenceEqual(["a", "b", "unused"]), "Discovery validates dependency order");
         Check(!AssemblyLoadContext.Default.Assemblies.Any(assembly => assembly.GetName().Name is "ApplicationFramework.PluginA" or "ApplicationFramework.PluginB"), "No plugin loaded into default context");
 
+        PluginModuleCatalog discovered = PluginModuleCatalog.DiscoverAssemblies([pluginB, typeof(IPluginProbe).Assembly.Location, pluginA], [typeof(IPluginProbe).Assembly]);
+        Check(discovered.Graph.Ordered.Select(module => module.Id).SequenceEqual(["a", "b"]), "PE discovery ignores unmarked shared dependency and orders metadata graph");
+        Check(ProbeEvents.Snapshot().Length == 0, "PE discovery executes no plugin code");
+        await VerifyUnloadedAsync(await ExerciseAsync(discovered));
+        ProbeEvents.Clear();
+        RefusedDiscovery([pluginB], "Missing metadata dependency");
+        RefusedDiscovery([pluginA, pluginA], "Duplicate metadata identity");
+
         using (CancellationTokenSource canceled = new())
         {
             await canceled.CancelAsync();
@@ -100,6 +108,19 @@ internal static class DynamicPluginTests
 
         await MefPluginTests.RunAsync();
         Console.WriteLine("Dynamic plugin metadata, lazy activation, dependency isolation, scoped extensions, failure drain, legacy compatibility and collectible unload PASS");
+    }
+
+    private static void RefusedDiscovery(string[] paths, string description)
+    {
+        try
+        {
+            _ = PluginModuleCatalog.DiscoverAssemblies(paths, [typeof(IPluginProbe).Assembly]);
+            throw new UnreachableException(description + " was accepted");
+        }
+        catch (InvalidOperationException)
+        {
+            Check(ProbeEvents.Snapshot().Length == 0, description + " must be rejected before activation");
+        }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
