@@ -19,6 +19,46 @@ internal static class ProvisioningTests
         Console.WriteLine("Synthetic SDK and provisioning PAL fixtures passed.");
     }
 
+    internal static async Task RunRegisteredCommandAsync(CancellationToken cancellationToken)
+    {
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("p17-provision-provider-");
+        string? previousStore = System.Environment.GetEnvironmentVariable("CMAKEWORKFLOW_TOOL_STORE");
+        TextWriter previousOut = Console.Out;
+        TextWriter previousError = Console.Error;
+        try
+        {
+            System.Environment.SetEnvironmentVariable("CMAKEWORKFLOW_TOOL_STORE", Path.Combine(temp.FullName, "tools"));
+            SyntheticSdk provider = new("extension-fixture", temp.FullName);
+            ProvisioningHost host = new(new SystemToolingRuntime().Platform, RuntimeInformation.ProcessArchitecture.ToString());
+            ProvisioningCandidate candidate = Candidate("extension-sample-sdk", provider.Id, host);
+            ProvisioningRequest request = Request(new ProvisioningRequirement(candidate.Component, candidate.Version, Provider: provider.Id));
+            string path = Path.Combine(temp.FullName, "request.json");
+            await File.WriteAllBytesAsync(path, JsonSerializer.SerializeToUtf8Bytes(request,
+                ProvisioningJson.Default.ProvisioningRequest), cancellationToken);
+            using StringWriter output = new(System.Globalization.CultureInfo.InvariantCulture);
+            using StringWriter error = new(System.Globalization.CultureInfo.InvariantCulture);
+            Console.SetOut(output);
+            Console.SetError(error);
+            int code = await ToolingCommand.ExecuteAsync(["provision", "plan", path], new VerifiedCMakeInstaller(),
+                [provider], [candidate], cancellationToken);
+            Check(code == 0, "registered provider selected by actual provisioning command: " + error);
+            ProvisioningPlan plan = JsonSerializer.Deserialize(output.ToString(), ProvisioningJson.Default.ProvisioningPlan)
+                ?? throw new InvalidDataException("Expected a typed provisioning plan.");
+            Check(plan.Entries.Length == 1 && plan.Entries[0].Candidate.Provider == provider.Id &&
+                provider.Applies == 0 && !Directory.Exists(provider.Location(candidate)),
+                "registered external provider plans read-only with existing approval contract");
+        }
+        finally
+        {
+            Console.SetOut(previousOut);
+            Console.SetError(previousError);
+            System.Environment.SetEnvironmentVariable("CMAKEWORKFLOW_TOOL_STORE", previousStore);
+            temp.Delete(recursive: true);
+        }
+
+        await Console.Out.WriteLineAsync("PASS actual provisioning command with registered external provider.");
+    }
+
     private static async Task ResolveAndApplyAsync(string root, CancellationToken cancellationToken)
     {
         ProvisioningHost host = new(ToolPlatform.Linux, RuntimeInformation.ProcessArchitecture.ToString());

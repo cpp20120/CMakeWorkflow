@@ -10,15 +10,17 @@ internal static class ProvisioningCommand
     internal const string Usage =
         "tooling provision discover | plan REQUEST.json | apply PLAN.json --plan-sha SHA | reconcile PLAN.json --plan-sha SHA | native plan/verify/lock REQUEST.json | native verify-lock SHA | native apply/reconcile REQUEST.json PLAN.json --plan-sha SHA";
 
-    internal static async Task<int> ExecuteAsync(string[] args, CancellationToken cancellationToken)
+    internal static async Task<int> ExecuteAsync(string[] args, VerifiedCMakeInstaller? installer,
+        IEnumerable<IProvisioningProvider>? providers, IEnumerable<ProvisioningCandidate>? candidates,
+        CancellationToken cancellationToken)
     {
         if (args is ["native", .. string[] native])
         {
             return await ExecuteNativeAsync(native, cancellationToken);
         }
 
-        ToolingService tooling = new(new SystemToolingRuntime(), new VerifiedCMakeInstaller());
-        ProvisioningEngine engine = tooling.CreateProvisioningEngine(await SourcesAsync(cancellationToken), null, null,
+        ToolingService tooling = new(new SystemToolingRuntime(), installer ?? new VerifiedCMakeInstaller());
+        ProvisioningEngine engine = tooling.CreateProvisioningEngine(await SourcesAsync(cancellationToken), providers, candidates,
             PackageManagerKind.Auto, null);
         ProvisioningJson json = ProvisioningJson.Default;
         switch (args)

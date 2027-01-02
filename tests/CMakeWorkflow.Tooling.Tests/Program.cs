@@ -19,6 +19,12 @@ static void Check(bool condition, string name)
     }
 }
 
+if (args is ["--provisioning-provider-cli-tests"])
+{
+    await ProvisioningTests.RunRegisteredCommandAsync(CancellationToken.None);
+    return 0;
+}
+
 if (args is ["--toolchain-provider-tests"])
 {
     await ToolchainProviderCatalogTests.RunAsync();

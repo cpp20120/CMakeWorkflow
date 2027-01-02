@@ -14,6 +14,8 @@ using CMakeWorkflow.DotNet.Tooling;
 using CMakeWorkflow.Node.ProjectModel;
 using CMakeWorkflow.PluginSdk;
 using CMakeWorkflow.Tooling;
+using CMakeWorkflow.Tooling.Provisioning;
+using CMakeWorkflow.Tooling.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -39,8 +41,13 @@ internal sealed class ToolingCliModule() : CliModule("cmwf.cli.tooling", Tooling
         _ = services.AddSingleton<IWorkflowToolchainProvider>(scope => new WorkflowToolchainProvider(scope.GetServices<IWorkflowToolchainProfileProvider>()));
         services.AddRoute("kit", KitCommand.ExecuteAsync);
         services.AddRoute("env", EnvironmentCommand.ExecuteAsync);
-        services.AddRoute("tooling", ToolingCommand.ExecuteAsync);
-        services.AddRoute("setup", (args, ct) => ToolingCommand.ExecuteAsync(["setup", .. args], ct));
+        services.AddRoute("tooling", (scope, args, ct) =>
+            ToolingCommand.ExecuteAsync(args, scope.GetRequiredService<VerifiedCMakeInstaller>(), null, null, ct));
+        services.AddRoute("tooling provision", (scope, args, ct) =>
+            ToolingCommand.ExecuteAsync(["provision", .. args], scope.GetRequiredService<VerifiedCMakeInstaller>(),
+                scope.GetServices<IProvisioningProvider>(), scope.GetServices<ProvisioningCandidate>(), ct));
+        services.AddRoute("setup", (scope, args, ct) =>
+            ToolingCommand.ExecuteAsync(["setup", .. args], scope.GetRequiredService<VerifiedCMakeInstaller>(), null, null, ct));
     }
 }
 
