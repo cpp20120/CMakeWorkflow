@@ -143,7 +143,59 @@ internal static class WorkflowProcessBackendTests
             throw new UnreachableException("Supervised stdin round trip failed.");
         }
 
+        await VerifySamplingExitOwnershipAsync(outputDirectory);
         Console.WriteLine("Neutral workflow process backend direct checks passed.");
+    }
+
+    private static async Task VerifySamplingExitOwnershipAsync(string workingDirectory)
+    {
+        // Vary short child lifetimes around the 50-ms sampling period. Exact
+        // nonzero exit codes must survive concurrent resource observation.
+        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(30));
+        ProcessResourceSampler wrongIdentity = new(Environment.ProcessId);
+        await wrongIdentity.ObserveAsync("unrelated-birth-token", deadline.Token);
+        if (wrongIdentity.Result is not null)
+        {
+            throw new UnreachableException("Resource observations must not attach to an unverified PID.");
+        }
+
+        for (int batch = 0; batch < 4; batch++)
+        {
+            Task[] children = [.. Enumerable.Range(batch * 4, 4)
+                .Select(index => VerifySampledChildAsync(workingDirectory, index, deadline.Token))];
+            await Task.WhenAll(children);
+        }
+        Console.WriteLine("16 concurrent-group sampled child exits retained exact lifecycle evidence.");
+    }
+
+    private static async Task VerifySampledChildAsync(string workingDirectory, int index, CancellationToken ct)
+    {
+        int exitCode = 17 + index;
+        ProcessStartInfo start = new(Environment.ProcessPath ??
+            throw new InvalidOperationException("The .NET host path is unavailable."))
+        {
+            UseShellExecute = false,
+            WorkingDirectory = workingDirectory,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        start.ArgumentList.Add(typeof(WorkflowProcessBackendTests).Assembly.Location);
+        start.ArgumentList.Add("--workflow-process-worker");
+        start.ArgumentList.Add("sample-exit");
+        start.ArgumentList.Add((45 + (index * 7)).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        start.ArgumentList.Add(exitCode.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        List<WorkflowProcessBackend.LifecycleObservation> observations = [];
+        WorkflowProcessBackend.Outcome outcome = await WorkflowProcessBackend.RunAsync(
+            new(start, Stream.Null, Stream.Null, Observe: observations.Add), null, _ => { }, ct);
+        if (outcome.StartError is not null || outcome.ExitCode != exitCode ||
+            observations.Count(e => e.Stage == WorkflowProcessBackend.LifecycleStage.CompletionObserved &&
+                                    e.ExitCode == exitCode) != 1 ||
+            observations.Any(e => e.Stage is WorkflowProcessBackend.LifecycleStage.TerminationRequested or
+                WorkflowProcessBackend.LifecycleStage.OutcomeUnknown))
+        {
+            throw new UnreachableException("Resource sampling must not compete with the lifetime owner's exit evidence.");
+        }
     }
 
     private sealed class QuietChildExitBarrier(string pidPath) : MemoryStream

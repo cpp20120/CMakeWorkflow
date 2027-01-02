@@ -1,0 +1,76 @@
+# Application Framework API (P16 draft)
+
+These are provisional headless component contracts, separate from the existing Client/Contracts workflow API. The existing packaged `IWorkflowPlugin<T>.CreateAsync(CancellationToken)` contract is unchanged. No domain assemblies are referenced by the framework or PluginSdk.
+
+## `CMakeWorkflow.PluginSdk`
+
+- [`IApplicationModule`](../../src/CMakeWorkflow.PluginSdk/ApplicationModule.cs): `ModuleDescriptor Descriptor { get; }`; `void Configure(IHostApplicationBuilder builder)`. Registration occurs before Generic Host builds its immutable service provider.
+- [`ModuleDescriptor`](../../src/CMakeWorkflow.PluginSdk/ModuleDescriptor.cs): constructor `(string id, Version version, Version requiredContractVersion, IEnumerable<ModuleDependency> dependencies)`; get-only `Id`, `Version`, `RequiredContractVersion`, `ReadOnlyCollection<ModuleDependency> Dependencies` (snapshot).
+- `ModuleDependency`: constructor `(string id, Version minimumVersion)`; get-only `Id`, `MinimumVersion`. Same major and minimum version; ordinal case-sensitive IDs.
+
+## `CMakeWorkflow.Framework`
+
+- [`ModuleCatalog`](../../src/CMakeWorkflow.Framework/ModuleCatalog.cs): `static Version ContractVersion { get; }`, `static ModuleCatalog Create(IEnumerable<ModuleDescriptor> descriptors)`, `ReadOnlyCollection<ModuleDescriptor> Ordered { get; }`. Invalid identities, duplicate requirements, incompatible or missing dependencies and cycles are rejected before registration. Ordered is an immutable deterministic topological sequence.
+- [`ApplicationComposition`](../../src/CMakeWorkflow.Framework/ApplicationComposition.cs): `static ModuleCatalog Configure(IHostApplicationBuilder builder, IEnumerable<IApplicationModule> modules)` validates the graph, registers the catalog in standard DI, then applies modules in graph order. Single composition per builder. Failed configuration requires discarding the builder.
+
+Lifecycle is the standard Generic Host contract; the caller owns start, stop and disposal. See [ADR 0033](../adr/0033-application-framework.md).
+
+### Dynamic component activation (draft)
+
+- [`PluginModuleRegistration`](../../src/CMakeWorkflow.Framework/PluginModuleCatalog.cs): `(ModuleDescriptor descriptor, string assemblyPath)`, get-only `Descriptor`, `AssemblyPath`. Explicit trusted registration, normalized path.
+- `PluginModuleCatalog.Discover(IEnumerable<PluginModuleRegistration> registrations, IEnumerable<Assembly> sharedContracts)`, get-only `ModuleCatalog Graph`, `Task<PluginModuleSession> ActivateAsync(string moduleId, CancellationToken cancellationToken)`. Discovery reads assembly identity metadata without loading code and validates the same module graph. Activation includes only the selected module and transitive prerequisites in deterministic order. The plugin's exported `IApplicationModule` must match the registration. Each activation owns independent hosts; static root DI is not mutated.
+- [`PluginModuleSession`](../../src/CMakeWorkflow.Framework/PluginModuleSession.cs): `Task InvokeAsync<T>(string moduleId, Func<T, CancellationToken, Task> invoke, CancellationToken cancellationToken) where T : class`, `ValueTask DisposeAsync()`. Extension types must be interfaces from explicitly shared default-context assemblies. Each invocation owns a standard async DI scope; disposal excludes new invocations, drains existing ones, stops/disposes hosts and module instances in reverse order, and requests collectible unload. The caller must not retain plugin objects or dispose reentrantly inside the invocation. Cancellation is cooperative; no claim of forced termination or a security sandbox.
+
+The explicit dynamic catalog is not an implicit directory scanner or cross-process service registry. Dynamic siblings have separate providers; cross-component calls will use the broker/extension contracts, not root provider mutation. ServiceHub and optional MEF discovery integration remain separate stages.
+
+## Optional Service Broker
+
+Consumers that need versioned local or remote service rentals may reference
+`CMakeWorkflow.Framework.ServiceBroker` (not required by the core framework).
+Compose `BinaryServiceOffer` registrations with explicit versioned Microsoft
+`ServiceRpcDescriptor` and a standard `BrokeredServiceFactory`; the
+`BinaryBroker` owns the ServiceHub registrations. Only MessagePack descriptors
+with a big-endian length header are accepted. Use Microsoft's `ServiceBrokerClient`
+and dispose each rental; the local broker view itself remains composition-owned.
+
+`BinaryBroker.ServeAsync` accepts a caller-authenticated stream and explicitly
+approved service monikers. `BinaryBroker.ConnectAsync` returns the standard
+`RemoteServiceBroker`. Only services opted into external access and approved for
+that connection can be requested. Neither peer can select a different control
+formatter or a remote code-loading path. The caller must implement peer
+authentication and authorization, and await serving tasks during shutdown.
+The broker's disposal revokes local acquisitions and cancels its connections.
+The adapter is separate from the CMakeWorkflow binary IR and existing RPC.
+
+## Optional attributed extension discovery
+
+A trusted, explicitly activated module can reference
+`CMakeWorkflow.Framework.Mef` and use
+`MefExtensionCatalog.CreateAsync(ownAssembly, cancellationToken)` to obtain the
+standard VS-MEF `ExportProvider`. It validates discovery/composition errors and
+uses the module's assembly load context to resolve its private dependencies.
+Use standard lazy exports and metadata views; the module's own DI/host lifetime
+must dispose the provider, release all export references, and avoid returning
+plugin-private metadata objects outside its context.
+
+VS-MEF attributed metadata discovery can execute attribute constructors, so this
+API is not used for untrusted or pre-activation path discovery. Only the explicit
+module descriptor and PE identity are read before activation.
+
+### Offering a plugin extension over the broker
+
+Declare the versioned RPC interface and scoped plugin interface in shared
+default-context contract assemblies. Register a default-context service facade
+with the standard ServiceHub factory. Have the facade call
+`PluginModuleSession.InvokeAsync<T>` and copy only values conforming to the
+shared service contract out of that call; never return a plugin object,
+metadata view, provider or private reflection type. This maintains independent
+plugin DI scopes and the broker's version/admission policy.
+
+The composing application owns the activated session and registers the optional broker as a standard DI singleton in a static application module.
+Dispose the client rentals, revoke admission/close connections and await the
+serving tasks before disposing the plugin session. The caller authenticates
+external streams before handing them to the broker; the framework does not
+implicitly bind a listener or choose a peer identity. See
+`tests/CMakeWorkflow.Framework.ServiceBroker.Tests/PluginBrokerIntegrationTests.cs`
+for a real local rental and mutually authenticated TCP/TLS loopback example.

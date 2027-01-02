@@ -65,8 +65,15 @@ if (args is ["--host-service-deployment-tests"])
     return;
 }
 
+if (args is ["--named-pipe-accept-tests"])
+{
+    await NamedPipeAcceptTests.RunAsync();
+    return;
+}
+
 if (args is ["--host-lifecycle-tests"])
 {
+    await NamedPipeAcceptTests.RunAsync();
     await PersistentHostLifetimeTests.RunAsync();
     await HostServiceDeploymentTests.RunAsync();
     return;

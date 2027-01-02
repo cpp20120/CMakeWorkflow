@@ -94,7 +94,11 @@ Console.WriteLine(FormattableString.Invariant(
     $"cli_catalog_ms={Median(cli):F3} host_endpoint_ms={Median(host):F3} host_idle_rss_bytes={Median(idleRss)} idle_{windowMilliseconds}ms_cpu_ms={Median(idleCpu):F3}"));
 long distribution = Directory.EnumerateFiles(Path.GetDirectoryName(executable)!, "*", SearchOption.AllDirectories)
     .Sum(file => new FileInfo(file).Length);
-Console.WriteLine($"distribution_bytes={distribution} executable_bytes={new FileInfo(executable).Length} host_threads={Median(idleThreads)} host_fds={Median(idleFileDescriptors)}");
+long withoutSymbols = Directory.EnumerateFiles(Path.GetDirectoryName(executable)!, "*", SearchOption.AllDirectories)
+    .Where(file => !string.Equals(Path.GetExtension(file), ".pdb", StringComparison.OrdinalIgnoreCase) &&
+                   !string.Equals(Path.GetExtension(file), ".dbg", StringComparison.OrdinalIgnoreCase))
+    .Sum(file => new FileInfo(file).Length);
+Console.WriteLine($"distribution_bytes={distribution} distribution_without_symbols_bytes={withoutSymbols} executable_bytes={new FileInfo(executable).Length} host_threads={Median(idleThreads)} host_fds={Median(idleFileDescriptors)}");
 if (args.Length == 2 && !settled)
 {
     await MeasureMatrixAsync(Path.GetFullPath(args[1]));

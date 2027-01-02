@@ -1,0 +1,88 @@
+name: P16 framework comparison
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/p16-application-framework]
+    paths:
+      - '.github/workflows/p16-framework-comparison.yml'
+      - 'src/CMakeWorkflow.Framework/**'
+      - 'src/CMakeWorkflow.Framework.Mef/**'
+      - 'src/CMakeWorkflow.Framework.ServiceBroker/**'
+      - 'src/CMakeWorkflow.PluginSdk/**'
+      - 'src/CMakeWorkflow.Hosting/**'
+      - 'src/CMakeWorkflow.Host/**'
+      - 'src/CMakeWorkflow.Core/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: p16-comparison-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-comparison:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/checkout@v4
+        with:
+          ref: 59f39cc59ab306d80ff781d91d9cf731e1774ed4
+          path: baseline
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.405'
+      - name: Pin identical SDK selection for both checkouts
+        shell: bash
+        run: |
+          # The comparison workspace is the parent of both checkouts. Without
+          # a global.json there, dotnet invoked with a project path selects 11.x
+          # installed on the runner rather than the repository's .NET 10 SDK.
+          printf '%s\n' '{"sdk":{"version":"10.0.405","rollForward":"disable","allowPrerelease":false}}' > global.json
+          for variant in baseline candidate; do
+            cp global.json "$variant/global.json"
+            (cd "$variant" && test "$(dotnet --version)" = '10.0.405')
+          done
+          test "$(dotnet --version)" = '10.0.405'
+      - name: Record environment
+        shell: bash
+        run: |
+          mkdir -p results
+          { dotnet --info; lscpu; uname -a; git -C baseline rev-parse HEAD; git -C candidate rev-parse HEAD; } > results/environment.txt
+      - name: Publish both clean R2R bundles and build existing benchmark harnesses
+        shell: bash
+        run: |
+          for variant in baseline candidate; do
+            dotnet publish "$variant/src/CMakeWorkflow" -c Release -r linux-x64 -warnaserror -o "$PWD/results/$variant/publish"
+            dotnet build "$variant/benchmarks/CMakeWorkflow.Performance" -c Release -warnaserror
+          done
+      - name: Compare startup and settled resources in ABBA order
+        shell: bash
+        run: |
+          for run in baseline:1 candidate:1 candidate:2 baseline:2; do
+            variant=${run%:*}
+            attempt=${run#*:}
+            dotnet run --file candidate/benchmarks/measure-persistence-startup.cs -c Release -p:TreatWarningsAsErrors=true -- "$PWD/results/$variant/publish/CMakeWorkflow" --settled | tee "results/$variant/startup-$attempt.txt"
+          done
+      - name: Compare scheduler throughput with identical BenchmarkDotNet schedule workloads
+        shell: bash
+        run: |
+          for variant in baseline candidate; do
+            (cd "$variant" && dotnet run --project benchmarks/CMakeWorkflow.Performance -c Release --no-build -- --bdn --filter '*EngineBenchmarks.Schedule*') | tee "results/$variant/scheduler.log"
+            cp -a "$variant/out/performance/bdn" "results/$variant/bdn"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p16-framework-comparison-${{ github.sha }}
+          path: |
+            results/environment.txt
+            results/*/startup-*.txt
+            results/*/scheduler.log
+            results/*/bdn/**
+            !results/*/bdn/**/bin/**
+            !results/*/bdn/**/obj/**

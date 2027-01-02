@@ -6,6 +6,16 @@
         <_ArchitecturePolicySourceRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../src'))</_ArchitecturePolicySourceRoot>
     </PropertyGroup>
     <Choose>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Framework.Mef'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+        </When>
+        <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Framework.ServiceBroker'">
+            <PropertyGroup>
+                <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
+            </PropertyGroup>
+        </When>
         <When Condition="'$(_ArchitectureModuleName)' == 'CMakeWorkflow.Framework'">
             <PropertyGroup>
                 <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
@@ -233,6 +243,8 @@
                 <_ArchitectureModuleKnown>true</_ArchitectureModuleKnown>
             </PropertyGroup>
             <ItemGroup>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Framework/CMakeWorkflow.Framework.csproj"/>
+                <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.PluginSdk/CMakeWorkflow.PluginSdk.csproj"/>
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Client/CMakeWorkflow.Client.csproj"/>
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Contracts/CMakeWorkflow.Contracts.csproj"/>
                 <_ArchitectureAllowedReference Include="$(_ArchitecturePolicySourceRoot)/CMakeWorkflow.Core/CMakeWorkflow.Core.csproj"/>
