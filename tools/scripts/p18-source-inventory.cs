@@ -23,6 +23,7 @@ _ = Directory.CreateDirectory(output);
 string[] tracked = Tracked(root);
 List<string> projects = ["project\tkind\tdependency\tversion_or_link"];
 List<string> files = ["file\tclassification\tlines\tsha256"];
+List<string> routes = ["route\tfile\tline\tmodule\tregistration\tbinding"];
 List<string> grammar = ["file\tline\tmember\tkind\tliteral"];
 List<string> api = ["file\tline\tcontaining_type\tkind\tsource_header"];
 HashSet<string> exported = new(StringComparer.Ordinal)
@@ -66,6 +67,41 @@ foreach (string path in tracked)
     string source = File.ReadAllText(absolute);
     SyntaxTree tree = CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Preview), path);
     CompilationUnitSyntax syntax = tree.GetCompilationUnitRoot();
+    if (path is "src/CMakeWorkflow/Commands/CliModules.cs" or "src/CMakeWorkflow/Commands/ComponentBrokerCommand.cs")
+    {
+        foreach (InvocationExpressionSyntax invocation in syntax.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        {
+            if (invocation.Expression is not MemberAccessExpressionSyntax memberAccess ||
+                memberAccess.Name.Identifier.ValueText is not ("AddRoute" or "AddTypedRoute"))
+            {
+                continue;
+            }
+
+            SeparatedSyntaxList<ArgumentSyntax> arguments = invocation.ArgumentList.Arguments;
+            ExpressionSyntax name = arguments[0].Expression;
+            string[] names = name switch
+            {
+                LiteralExpressionSyntax literal when literal.IsKind(SyntaxKind.StringLiteralExpression) =>
+                    [literal.Token.ValueText],
+                IdentifierNameSyntax identifier when invocation.Ancestors().OfType<ForEachStatementSyntax>()
+                    .FirstOrDefault(loop => loop.Identifier.ValueText == identifier.Identifier.ValueText)?.Expression
+                    is ImplicitArrayCreationExpressionSyntax array =>
+                    [.. array.Initializer.Expressions.OfType<LiteralExpressionSyntax>().Select(literal => literal.Token.ValueText)],
+                _ => throw new InvalidDataException("Unresolved route registration: " + invocation)
+            };
+            if (names.Length == 0)
+            {
+                throw new InvalidDataException("Empty route registration: " + invocation);
+            }
+
+            foreach (string route in names)
+            {
+                routes.Add(Row(route, path, Line(invocation), ContainingType(invocation),
+                    memberAccess.Name.Identifier.ValueText, arguments[1].Expression.NormalizeWhitespace().ToString()));
+            }
+        }
+    }
+
     string projectName = path.Split('/')[1];
     bool primary = string.Equals(projectName, "CMakeWorkflow", StringComparison.Ordinal);
     bool rawArguments = syntax.DescendantNodes().OfType<ParameterSyntax>().Any(parameter =>
@@ -144,8 +180,9 @@ foreach (string path in tracked)
 Write("projects.tsv", projects);
 Write("cli-source-candidates.tsv", files);
 Write("cli-grammar-evidence.tsv", grammar);
+Write("registered-routes.tsv", routes);
 Write("public-source-declarations.tsv", api);
-Console.WriteLine($"P18 baseline: {projects.Count - 1} project/reference rows, {files.Count - 1} source candidates, {grammar.Count - 1} grammar evidence rows, {api.Count - 1} source declarations.");
+Console.WriteLine($"P18 baseline: {routes.Count - 1} registered routes, {projects.Count - 1} project/reference rows, {files.Count - 1} source candidates, {grammar.Count - 1} grammar evidence rows, {api.Count - 1} source declarations.");
 return 0;
 
 void Write(string name, List<string> rows) =>

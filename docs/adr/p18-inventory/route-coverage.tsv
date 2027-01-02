@@ -1,0 +1,50 @@
+route	source	module	semantic_review	capability_ids
+kit	src/CMakeWorkflow/Commands/CliModules.cs:42	ToolingCliModule	audited	KIT.LIST,KIT.SHOW,KIT.CURRENT,KIT.USE,KIT.CLEAR,KIT.PLAN,KIT.LOCK,KIT.VERIFY,KIT.DOCTOR
+env	src/CMakeWorkflow/Commands/CliModules.cs:43	ToolingCliModule	audited	ENV.PROBE.USER,ENV.PROBE.KERNEL_CPU,ENV.PROBE.KERNEL_SCHEDULER,ENV.DOCTOR,ENV.PLAN,ENV.SETUP
+tooling	src/CMakeWorkflow/Commands/CliModules.cs:44	ToolingCliModule	audited	TOOLING.LIST,TOOLING.DOCTOR,TOOLING.PLAN,TOOLING.SETUP,TOOLING.ENV.CATALOG,TOOLING.ENV.INSTALLED,TOOLING.ENV.RESOLVE,TOOLING.ENV.LOCK,TOOLING.ENV.VERIFY,TOOLING.LEGACY_LOCK.READ,TOOLING.LEGACY_LOCK.WRITE,TOOLING.VCPKG.LEGACY.PLAN,TOOLING.VCPKG.LEGACY.INSTALL,TOOLING.VCPKG.BINARY.PLAN,TOOLING.VCPKG.BINARY.INSTALL,TOOLING.VS.DOCTOR,TOOLING.VS.PLAN,TOOLING.VS.SETUP
+tooling provision	src/CMakeWorkflow/Commands/CliModules.cs:46	ToolingCliModule	audited	PROVISION.DISCOVER,PROVISION.PLAN,PROVISION.APPLY,PROVISION.RECONCILE,PROVISION.NATIVE.VERIFY_LOCK,PROVISION.NATIVE.PLAN,PROVISION.NATIVE.VERIFY,PROVISION.NATIVE.LOCK,PROVISION.NATIVE.APPLY,PROVISION.NATIVE.RECONCILE
+setup	src/CMakeWorkflow/Commands/CliModules.cs:49	ToolingCliModule	audited	TOOLING.SETUP.ALIAS
+new	src/CMakeWorkflow/Commands/CliModules.cs:61	CMakeCliModule	audited	DEV.NEW
+restore	src/CMakeWorkflow/Commands/CliModules.cs:61	CMakeCliModule	audited	DEV.RESTORE.PLAN,DEV.RESTORE.APPLY
+inspect	src/CMakeWorkflow/Commands/CliModules.cs:61	CMakeCliModule	audited	DEV.INSPECT
+doctor	src/CMakeWorkflow/Commands/CliModules.cs:61	CMakeCliModule	audited	DEV.DOCTOR
+configure	src/CMakeWorkflow/Commands/CliModules.cs:61	CMakeCliModule	audited	DEV.CONFIGURE.PLAN,DEV.CONFIGURE.RUN
+build	src/CMakeWorkflow/Commands/CliModules.cs:61	CMakeCliModule	audited	DEV.BUILD.PLAN,DEV.BUILD.RUN
+test	src/CMakeWorkflow/Commands/CliModules.cs:61	CMakeCliModule	audited	DEV.TEST.PLAN,DEV.TEST.RUN
+run	src/CMakeWorkflow/Commands/CliModules.cs:61	CMakeCliModule	audited	DEV.RUN.PLAN,DEV.RUN.RUN
+benchmark	src/CMakeWorkflow/Commands/CliModules.cs:61	CMakeCliModule	audited	DEV.BENCHMARK.PLAN,DEV.BENCHMARK.RUN
+pack	src/CMakeWorkflow/Commands/CliModules.cs:61	CMakeCliModule	audited	DEV.PACK.PLAN,DEV.PACK.RUN
+format	src/CMakeWorkflow/Commands/CliModules.cs:66	CMakeCliModule	audited	QUALITY.FORMAT.CHECK,QUALITY.FORMAT.APPLY,QUALITY.FORMAT.DIFF
+lint	src/CMakeWorkflow/Commands/CliModules.cs:66	CMakeCliModule	audited	QUALITY.LINT.CLANG_TIDY,QUALITY.LINT.CLANG_CHECK,QUALITY.LINT.IWYU,QUALITY.LINT.APPLY_REPLACEMENTS
+analyze	src/CMakeWorkflow/Commands/CliModules.cs:66	CMakeCliModule	audited	QUALITY.ANALYZE
+project	src/CMakeWorkflow/Commands/CliModules.cs:69	CMakeCliModule	audited	PROJECT.NEW,PROJECT.TOOLING.PLAN,PROJECT.TOOLING.DOCTOR,PROJECT.TOOLING.SETUP,PROJECT.SDK.LIST,PROJECT.SDK.SHOW,PROJECT.SDK.REQUIREMENTS,PROJECT.SDK.PLAN,PROJECT.SDK.LOCK,PROJECT.SDK.VERIFY,PROJECT.SDK.WORKFLOW,PROJECT.CONFIG.LIST,PROJECT.CONFIG.PLAN,PROJECT.CONFIG.LOCK,PROJECT.CONFIG.VERIFY,PROJECT.CONFIG.WORKFLOW
+target	src/CMakeWorkflow/Commands/CliModules.cs:70	CMakeCliModule	audited	TARGET.BUILD,TARGET.BUILD.PREPARED,TARGET.INVOKE,TARGET.RUN,TARGET.RUN.PREPARED,TARGET.RESOLVE
+context inspect	src/CMakeWorkflow/Commands/CliModules.cs:73	CMakeCliModule	audited	CONTEXT.INSPECT
+workflow	src/CMakeWorkflow/Commands/CliModules.cs:83	WorkflowCliModule	pending	-
+tooling node	src/CMakeWorkflow/Commands/CliModules.cs:94	NodeCliModule	pending	-
+tooling vscode	src/CMakeWorkflow/Commands/CliModules.cs:95	NodeCliModule	pending	-
+workflow node	src/CMakeWorkflow/Commands/CliModules.cs:96	NodeCliModule	pending	-
+tooling dotnet	src/CMakeWorkflow/Commands/CliModules.cs:107	DotNetCliModule	pending	-
+workflow dotnet	src/CMakeWorkflow/Commands/CliModules.cs:108	DotNetCliModule	pending	-
+workflow docker	src/CMakeWorkflow/Commands/CliModules.cs:116	DockerCliModule	pending	-
+workspace	src/CMakeWorkflow/Commands/CliModules.cs:126	WorkspaceCliModule	pending	-
+dagflow profile	src/CMakeWorkflow/Commands/CliModules.cs:139	ProfileCliModule	pending	-
+profile	src/CMakeWorkflow/Commands/CliModules.cs:141	ProfileCliModule	pending	DEV.PROFILE.PLAN,DEV.PROFILE.RUN
+experiment	src/CMakeWorkflow/Commands/CliModules.cs:153	CampaignCliModule	pending	-
+dagflow	src/CMakeWorkflow/Commands/CliModules.cs:154	CampaignCliModule	pending	-
+mutation	src/CMakeWorkflow/Commands/CliModules.cs:157	CampaignCliModule	pending	-
+weak-memory	src/CMakeWorkflow/Commands/CliModules.cs:157	CampaignCliModule	pending	-
+fuzz	src/CMakeWorkflow/Commands/CliModules.cs:157	CampaignCliModule	pending	-
+history	src/CMakeWorkflow/Commands/CliModules.cs:165	HistoryCliModule	pending	-
+pipeline	src/CMakeWorkflow/Commands/CliModules.cs:179	PipelineCliModule	pending	-
+remote	src/CMakeWorkflow/Commands/CliModules.cs:186	RemoteCliModule	audited	REMOTE.START,REMOTE.DOCKER_START,REMOTE.DOCKER_CLEANUP,REMOTE.START_BINARY,REMOTE.FIND,REMOTE.STATUS,REMOTE.INSPECT,REMOTE.EVENTS,REMOTE.REPORT,REMOTE.ARTIFACTS,REMOTE.DOWNLOAD,REMOTE.STASH,REMOTE.CANCEL,REMOTE.HISTORY_STATUS,REMOTE.HISTORY_RETRY,REMOTE.PROVISION.PLAN,REMOTE.PROVISION.APPLY
+cas	src/CMakeWorkflow/Commands/CliModules.cs:187	RemoteCliModule	audited	CAS.INIT,CAS.IMPORT_ACTIONS,CAS.IMPORT_RECEIPTS,CAS.SHOW,CAS.FETCH,CAS.PIN,CAS.UNPIN,CAS.DROP_ACTION,CAS.GC.PLAN,CAS.GC.APPLY
+script	src/CMakeWorkflow/Commands/CliModules.cs:195	ScriptingCliModule	audited	SCRIPT.COMPOSE,SCRIPT.COMPOSE_BINARY,SCRIPT.PLAN_PROCESS,SCRIPT.PLAN_CMAKE,SCRIPT.RUN_PROCESS,SCRIPT.RUN_BINARY_CMAKE,SCRIPT.RUN_LEGACY_CMAKE
+plugin author	src/CMakeWorkflow/Commands/CliModules.cs:197	ScriptingCliModule	audited	PLUGIN.AUTHOR
+plugin discover	src/CMakeWorkflow/Commands/CliModules.cs:201	ScriptingCliModule	audited	PLUGIN.DISCOVER
+plugin invoke	src/CMakeWorkflow/Commands/CliModules.cs:202	ScriptingCliModule	audited	PLUGIN.INVOKE
+plugin compose-binary	src/CMakeWorkflow/Commands/CliModules.cs:203	ScriptingCliModule	audited	PLUGIN.COMPOSE
+host	src/CMakeWorkflow/Commands/CliModules.cs:216	HostCliModule	audited	HOST.SERVE.ENDPOINT,HOST.SERVE.STDIO,HOST.BRIDGE,HOST.STATUS,HOST.QUEUE,HOST.RESOURCES,HOST.DOCTOR,HOST.FIX.PLAN,HOST.FIX.APPLY,HOST.SERVICE.PLAN,HOST.SERVICE.INSTALL,HOST.SERVICE.UPGRADE,HOST.SERVICE.START,HOST.SERVICE.STOP,HOST.SERVICE.RESTART,HOST.SERVICE.STATUS,HOST.SERVICE.UNINSTALL
+framework components	src/CMakeWorkflow/Commands/ComponentBrokerCommand.cs:31	ComponentBrokerModule	audited	BROKER.READ.LOCAL,BROKER.READ.IPC,BROKER.READ.TLS
+framework broker stdio	src/CMakeWorkflow/Commands/ComponentBrokerCommand.cs:32	ComponentBrokerModule	audited	BROKER.SERVE.STDIO
+framework broker listen	src/CMakeWorkflow/Commands/ComponentBrokerCommand.cs:33	ComponentBrokerModule	audited	BROKER.SERVE.TLS
